@@ -1,0 +1,747 @@
+import { t, type Lang, type StringKey } from '../i18n.ui.ts';
+import {
+	PDF_ZOOM_MAX,
+	PDF_ZOOM_MIN,
+	adaptivePdfRasterBudget,
+	calculateFitZoom,
+	calculatePdfScaleAtZoom,
+	destroyPdfRenderCache,
+	pdfBytesSha256,
+	renderPdfPageWindow,
+	visiblePageNumbers,
+	type PdfRasterBudget,
+	type PdfFitMode,
+	type PdfPageBounds,
+	type PdfPageCanvasRender,
+} from '../pdfview.ui.ts';
+
+import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
+
+interface ViewerGeometry {
+	readonly fallback: PdfPageBounds;
+	readonly measured: Map<number, PdfPageBounds>;
+}
+
+const DEFAULT_PAGE_BOUNDS = { width: 612, height: 792 };
+const MOUNT_OVERSCAN = 2;
+const MAX_MOUNTED_SHEETS = 128;
+const SCROLL_RECENTER_DELTA = 2_000;
+
+function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
+	const measured = new Map<number, PdfPageBounds>();
+	let fallback = DEFAULT_PAGE_BOUNDS;
+	if (info?.boxesMm && info.boxesMm.length === info.pages) {
+		let first = true;
+		for (const [index, box] of info.boxesMm.entries()) {
+			const bounds = { width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 };
+			if (![bounds.width, bounds.height].every((value) => Number.isFinite(value) && value > 0)) continue;
+			if (first) {
+				fallback = bounds;
+				first = false;
+			} else if (bounds.width !== fallback.width || bounds.height !== fallback.height) {
+				measured.set(index + 1, bounds);
+			}
+		}
+	}
+	return { fallback, measured };
+}
+
+export interface ViewerPdfInfo {
+	readonly pages: number;
+	readonly boxesMm?: readonly { readonly w: number; readonly h: number }[];
+}
+
+export interface ViewerCandidate {
+	readonly pdf: ArrayBuffer;
+	readonly info: ViewerPdfInfo;
+	readonly publicationId: string;
+	readonly verifiedPdfSha256?: string;
+}
+
+export interface PreparedViewer {
+	readonly pages: PdfPageCanvasRender[];
+	readonly geometry?: ViewerGeometry;
+	readonly documentRevision: number;
+	readonly renderRevision: number;
+	readonly pdf: ArrayBuffer;
+	readonly pageCount: number;
+	readonly publicationId: string;
+	readonly contentSha256: string;
+	readonly replacePdf: boolean;
+}
+
+export interface PdfViewerControllerDependencies {
+	readonly language: () => Lang;
+	readonly reportFailure: (error: unknown) => void;
+	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
+}
+
+interface ViewerScrollAnchor extends PdfViewerReadingAnchor {
+	readonly documentRevision: number;
+	readonly publicationId: string;
+}
+
+const VIEWER_CRISP_DELAY_MS = 140;
+const SHA256_HEX = /^[0-9a-f]{64}$/u;
+
+export class PdfViewerController {
+	private readonly root: HTMLElement;
+	private readonly viewer: HTMLDivElement;
+	private readonly pages: HTMLDivElement;
+	private readonly frameEmpty: HTMLDivElement;
+	private readonly resultPanel: HTMLElement;
+	private readonly zoomOut: HTMLButtonElement;
+	private readonly zoomIn: HTMLButtonElement;
+	private readonly fitWidth: HTMLButtonElement;
+	private readonly fitPageHeight: HTMLButtonElement;
+	private readonly fitAllPages: HTMLButtonElement;
+	private readonly resetView: HTMLButtonElement;
+	private readonly fullscreen: HTMLButtonElement;
+	private readonly zoomLevel: HTMLInputElement;
+	private readonly pageJump: HTMLInputElement;
+	private readonly pageJumpTotal: HTMLOutputElement;
+	private readonly pageCountLabel: HTMLSpanElement;
+	private readonly openPdf: HTMLAnchorElement;
+	private readonly downloadPdf: HTMLAnchorElement;
+	private pdf: ArrayBuffer | null = null;
+	private finalPdfBlob: Blob | null = null;
+	private finalPdfUrl: string | null = null;
+	private publicationId = '';
+	private contentSha256 = '';
+	private documentRevision = 0;
+	private renderRevision = 0;
+	private geometry = boundsFromInfo();
+	private layout: PdfViewerLayout | null = null;
+	private track: PdfViewerScrollTrack | null = null;
+	private trackAnchor = 0;
+	private readonly sheets = new Map<number, HTMLElement>();
+	private crispTimer: ReturnType<typeof setTimeout> | null = null;
+	private idleRasterTimer: ReturnType<typeof setTimeout> | null = null;
+	private windowTimer: ReturnType<typeof setTimeout> | null = null;
+	private rasterController: AbortController | null = null;
+	private zoom = 1;
+	private activePage = 1;
+	private scrollFrame = 0;
+	private pageCount = 0;
+	private resizeAnchor: ViewerScrollAnchor | null = null;
+	private resizeScheduleRevision = 0;
+	private exportable = false;
+	private lastInteractionAt: number | null = null;
+
+	constructor(private readonly dependencies: PdfViewerControllerDependencies) {
+		this.viewer = this.element('viewer');
+		this.pages = this.element('pages');
+		this.frameEmpty = this.element('frameEmpty');
+		const resultPanel = document.querySelector<HTMLElement>('.result-panel');
+		const root = resultPanel?.querySelector<HTMLElement>('.result-viewer');
+		if (!resultPanel || !root) throw new Error('Missing PDF viewer .result-panel');
+		this.resultPanel = resultPanel;
+		this.root = root;
+		this.zoomOut = this.element('zoomOut');
+		this.zoomIn = this.element('zoomIn');
+		this.fitWidth = this.element('fitWidth');
+		this.fitPageHeight = this.element('fitPageHeight');
+		this.fitAllPages = this.element('fitAllPages');
+		this.resetView = this.element('resetView');
+		this.fullscreen = this.element('fullscreen');
+		this.zoomLevel = this.element('zoomLevel');
+		this.pageJump = this.element('pageJump');
+		this.pageJumpTotal = this.element('pageJumpTotal');
+		this.pageCountLabel = this.element('pageCount');
+		this.openPdf = this.element('openPdf');
+		this.downloadPdf = this.element('downloadPdf');
+		this.wireEvents();
+	}
+
+	get hasPdf(): boolean {
+		return this.pdf !== null;
+	}
+
+	get totalPages(): number {
+		return this.pageCount;
+	}
+
+	setPdf(pdf: ArrayBuffer, info?: ViewerPdfInfo | null, publicationId = '', verifiedPdfSha256 = ''): void {
+		this.invalidateResizeAnchor();
+		this.cancelCrispRender();
+		this.rasterController?.abort();
+		this.rasterController = null;
+		this.pdf = pdf;
+		this.publicationId = publicationId;
+		this.contentSha256 = SHA256_HEX.test(verifiedPdfSha256) ? verifiedPdfSha256 : '';
+		this.pages.dataset.pdfPublicationId = publicationId;
+		this.documentRevision++;
+		this.renderRevision++;
+		this.pageCount = Math.max(0, info?.pages ?? this.pageCount);
+		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
+		this.geometry = boundsFromInfo(info);
+		this.clearSheets();
+		if (!this.pageCount) {
+			this.pdf = null;
+			this.layout = null;
+			this.track = null;
+			this.pages.style.removeProperty('height');
+			this.pages.style.removeProperty('width');
+			this.viewer.scrollTop = 0;
+			this.frameEmpty.classList.remove('hidden');
+			this.renderPageSummary();
+			return;
+		}
+		this.rebuildGeometry(null);
+		// Replacing a document cancels the previous idle-upgrade timer. If the
+		// user is still in the active interaction window, schedule the crisp
+		// idle raster pass for this newly selected PDF as well.
+		if (this.lastInteractionAt !== null
+			&& performance.now() - this.lastInteractionAt < VIEWER_CRISP_DELAY_MS) {
+			this.scheduleIdleRasterRender();
+		}
+	}
+
+	invalidate(): void {
+		this.renderRevision++;
+		this.cancelCrispRender();
+		this.rasterController?.abort();
+		this.rasterController = null;
+		this.invalidateResizeAnchor();
+	}
+
+	cancelPending(): void {
+		this.invalidate();
+	}
+
+	setEnabled(on: boolean, exportable = false): void {
+		this.exportable = on && exportable;
+		this.root.classList.toggle('result-viewer--ready', on);
+		this.root.classList.toggle('result-viewer--exportable', this.exportable);
+		for (const control of [
+			this.zoomOut,
+			this.zoomIn,
+			this.zoomLevel,
+			this.fitWidth,
+			this.fitPageHeight,
+			this.fitAllPages,
+			this.resetView,
+			this.fullscreen,
+			this.pageJump,
+		]) control.disabled = !on;
+		this.zoomIn.disabled = !on || this.zoom >= PDF_ZOOM_MAX;
+		this.zoomOut.disabled = !on || this.zoom <= PDF_ZOOM_MIN;
+		this.syncExportLinks();
+	}
+
+	setFinalPdf(pdf: ArrayBuffer): void {
+		this.finalPdfBlob = new Blob([pdf], { type: 'application/pdf' });
+		this.replaceFinalPdfUrl();
+		this.syncExportLinks();
+	}
+
+	refreshLabels(): void {
+		this.renderPageSummary();
+		this.renderFitMode();
+	}
+
+	async prepare(candidate?: ViewerCandidate): Promise<PreparedViewer | null> {
+		const sourcePdf = candidate?.pdf ?? this.pdf;
+		const pageCount = candidate?.info.pages ?? this.pageCount;
+		if (!sourcePdf || pageCount === 0) return null;
+		const pdf = candidate ? sourcePdf.slice(0) : sourcePdf;
+		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
+		const renderRevision = ++this.renderRevision;
+		const publicationId = candidate?.publicationId ?? this.publicationId;
+		const verifiedPdfSha256 = candidate?.verifiedPdfSha256 && SHA256_HEX.test(candidate.verifiedPdfSha256)
+			? candidate.verifiedPdfSha256
+			: candidate === undefined && SHA256_HEX.test(this.contentSha256)
+				? this.contentSha256
+				: '';
+		this.rasterController?.abort();
+		const controller = new AbortController();
+		this.rasterController = controller;
+		const candidateGeometry = candidate ? boundsFromInfo(candidate.info) : undefined;
+		let contentSha256 = '';
+		let rendered: PdfPageCanvasRender[];
+		try {
+			controller.signal.throwIfAborted();
+			contentSha256 = verifiedPdfSha256 || await pdfBytesSha256(pdf, controller.signal);
+			controller.signal.throwIfAborted();
+			const rasterBudget = this.currentRasterBudget();
+			const geometry = candidateGeometry ?? this.geometry;
+			const layout = candidate || !this.layout ? this.createLayout(geometry, pageCount) : this.layout;
+			const active = Math.min(this.activePage, pageCount);
+			const offset = candidate ? this.pageFocusOffset(layout, active) : this.logicalScrollTop();
+			const range = layout.visibleRange(offset, this.viewerSizing().height);
+			const pages = visiblePageNumbers(pageCount, active)
+				.filter((page) => range && page >= range.first && page <= range.last);
+			rendered = await renderPdfPageWindow(pdf, pages.length ? pages : [active], {
+				zoomRatio: this.zoom,
+				revision: documentRevision,
+				publicationId,
+				knownPdfSha256: contentSha256,
+				rasterBudget,
+				signal: controller.signal,
+			});
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'AbortError') return null;
+			if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
+			throw error;
+		} finally {
+			if (this.rasterController === controller) this.rasterController = null;
+		}
+		if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
+		return {
+			pages: rendered,
+			geometry: candidateGeometry,
+			documentRevision,
+			renderRevision,
+			pdf,
+			pageCount,
+			publicationId,
+			contentSha256,
+			replacePdf: candidate !== undefined,
+		};
+	}
+
+	publish(prepared: PreparedViewer): boolean {
+		if (prepared.documentRevision !== this.documentRevision || prepared.renderRevision !== this.renderRevision) return false;
+		const anchor = prepared.replacePdf ? null : this.captureAnchor();
+		if (prepared.replacePdf) {
+			this.pdf = prepared.pdf;
+			this.publicationId = prepared.publicationId;
+			this.pages.dataset.pdfPublicationId = prepared.publicationId;
+			this.pageCount = prepared.pageCount;
+			this.geometry = prepared.geometry ?? boundsFromInfo();
+			this.clearSheets();
+		}
+		this.contentSha256 = prepared.contentSha256;
+		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
+		const measured = this.geometry.measured;
+		let geometryChanged = prepared.replacePdf || !this.layout;
+		for (const page of prepared.pages) {
+			const previous = measured.get(page.pageNumber) ?? this.geometry.fallback;
+			if (Math.abs(previous.width - page.bounds.width) < 0.02 && Math.abs(previous.height - page.bounds.height) < 0.02) continue;
+			measured.set(page.pageNumber, page.bounds);
+			geometryChanged = true;
+		}
+		if (geometryChanged) this.rebuildGeometry(anchor);
+		this.mountSheets(new Map(prepared.pages.map(({ pageNumber, canvas }) => [pageNumber, canvas])));
+		this.frameEmpty.classList.add('hidden');
+		this.renderPageSummary();
+		this.pages.dataset.renderedPublicationId = prepared.publicationId;
+		return true;
+	}
+
+	async render(anchor: ViewerScrollAnchor | null = null): Promise<void> {
+		const prepared = await this.prepare();
+		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return;
+		this.publish(prepared);
+	}
+
+	private element<T extends HTMLElement>(id: string): T {
+		const element = document.getElementById(id);
+		if (!element) throw new Error(`Missing PDF viewer element #${id}`);
+		return element as T;
+	}
+
+	private viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
+		const viewerStyle = getComputedStyle(this.viewer);
+		const pagesStyle = getComputedStyle(this.pages);
+		return {
+			width: Math.max(180, this.viewer.clientWidth - parseFloat(viewerStyle.paddingLeft) - parseFloat(viewerStyle.paddingRight)),
+			height: Math.max(100, this.viewer.clientHeight - parseFloat(viewerStyle.paddingTop) - parseFloat(viewerStyle.paddingBottom)),
+			gap: Number.parseFloat(pagesStyle.rowGap) || 16,
+			labelHeight: 18,
+		};
+	}
+
+	private displayedZoom(): string {
+		const percent = this.zoom * 100;
+		if (percent > 0 && percent < 1) return '<1%';
+		const rounded = Math.round(percent * 10) / 10;
+		return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
+	}
+
+	private renderFitMode(): void {
+		for (const button of [this.fitWidth, this.fitPageHeight, this.fitAllPages]) {
+			button.classList.remove('is-active');
+			button.removeAttribute('aria-pressed');
+		}
+		this.pages.dataset.zoomRatio = String(this.zoom);
+		if (document.activeElement !== this.zoomLevel) this.zoomLevel.value = this.displayedZoom();
+		this.zoomLevel.setAttribute('aria-label', `${this.displayedZoom()} ${t('zoomLevelLabel', this.dependencies.language())}`);
+		this.zoomIn.disabled = !this.pdf || this.zoom >= PDF_ZOOM_MAX;
+		this.zoomOut.disabled = !this.pdf || this.zoom <= PDF_ZOOM_MIN;
+	}
+
+	private renderPageSummary(): void {
+		this.pageCountLabel.hidden = this.pageCount === 0;
+		this.pageJump.disabled = this.pageCount === 0;
+		this.pageJump.max = String(Math.max(1, this.pageCount));
+		this.pageJump.value = String(Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount)));
+		this.pageJumpTotal.textContent = String(this.pageCount);
+		if (this.pageCount === 0) return;
+		this.pageCountLabel.textContent = `${this.pageCount} ${t(this.pageCount === 1 ? 'pageSingular' : 'pagePlural', this.dependencies.language())}`;
+		this.pages.querySelectorAll<HTMLElement>('.pdf-sheet').forEach((sheet, index) => {
+			const pageNumber = Number(sheet.dataset.page ?? index + 1);
+			const label = `${t('pageSingular', this.dependencies.language())} ${pageNumber} / ${this.pageCount}`;
+			sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent = label;
+			sheet.setAttribute('aria-label', label);
+			sheet.querySelector('canvas')?.setAttribute('aria-label', label);
+		});
+	}
+
+	private createLayout(geometry: ViewerGeometry, pageCount: number): PdfViewerLayout {
+		const { gap, labelHeight } = this.viewerSizing();
+		const measurements = [...geometry.measured].map(([page, bounds]) => ({ page, ...bounds }));
+		return new PdfViewerLayout({
+			pageCount, fallback: geometry.fallback, measurements, gap, labelHeight,
+			pixelsPerPoint: calculatePdfScaleAtZoom(geometry.fallback, this.zoom),
+		});
+	}
+
+	private logicalScrollTop(): number {
+		return this.track?.toLogical(this.viewer.scrollTop) ?? 0;
+	}
+
+	private pageFocusOffset(layout: PdfViewerLayout, page: number): number {
+		const { height, labelHeight } = this.viewerSizing();
+		return Math.min(Math.max(0, layout.pageStart(page) + (layout.surfaceSize(page).height + labelHeight - height) / 2),
+			Math.max(0, layout.height - height));
+	}
+
+	private placeOnTrack(logicalOffset: number): void {
+		const layout = this.layout;
+		if (!layout) return;
+		this.track = new PdfViewerScrollTrack(layout.height, this.viewerSizing().height, logicalOffset);
+		this.trackAnchor = logicalOffset;
+		this.pages.style.height = `${this.track.height}px`;
+		this.viewer.scrollTop = this.track.toPhysical(logicalOffset);
+	}
+
+	private rebuildGeometry(anchor: ViewerScrollAnchor | null): void {
+		this.layout = this.createLayout(this.geometry, this.pageCount);
+		const offset = anchor && this.anchorIsCurrent(anchor)
+			? this.layout.restoreAnchor(anchor)
+			: this.pageFocusOffset(this.layout, this.activePage);
+		this.placeOnTrack(offset);
+		this.mountSheets();
+		this.renderFitMode();
+	}
+
+	private captureAnchor(): ViewerScrollAnchor | null {
+		const anchor = this.layout?.captureAnchor(this.logicalScrollTop(), this.viewerSizing().height / 2);
+		return anchor ? { ...anchor, documentRevision: this.documentRevision, publicationId: this.publicationId } : null;
+	}
+
+	private anchorIsCurrent(anchor: ViewerScrollAnchor): boolean {
+		return this.pdf !== null && anchor.documentRevision === this.documentRevision && anchor.publicationId === this.publicationId;
+	}
+
+	private clearSheets(): void {
+		this.pages.replaceChildren();
+		this.sheets.clear();
+		delete this.pages.dataset.renderedPublicationId;
+	}
+
+	private mountSheets(rendered?: ReadonlyMap<number, HTMLCanvasElement>): void {
+		const layout = this.layout;
+		if (!layout || !this.track) return;
+		const physical = this.viewer.scrollTop;
+		const logical = this.track.toLogical(physical);
+		const viewport = this.viewerSizing();
+		const range = layout.visibleRange(logical, viewport.height, MOUNT_OVERSCAN);
+		if (!range) return;
+		const first = Math.max(range.first, this.activePage - Math.floor(MAX_MOUNTED_SHEETS / 2));
+		const last = Math.min(range.last, first + MAX_MOUNTED_SHEETS - 1);
+		for (const [page, sheet] of this.sheets) {
+			if (page < first || page > last) {
+				sheet.remove();
+				this.sheets.delete(page);
+			}
+		}
+
+		let width = viewport.width;
+		let cursor = this.pages.firstChild;
+		for (let page = first; page <= last; page++) {
+			const sheet = this.sheets.get(page) ?? this.createSheet(page);
+			if (sheet !== cursor) this.pages.insertBefore(sheet, cursor);
+			cursor = sheet.nextSibling;
+			const label = sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent ?? '';
+			const current = sheet.querySelector<HTMLElement>('.pdf-page')!;
+			const next = rendered?.get(page);
+			let surface = current;
+			if (next) {
+				next.setAttribute('role', 'img');
+				next.setAttribute('aria-label', label);
+				current.replaceWith(next);
+				surface = next;
+			} else if (rendered && current instanceof HTMLCanvasElement) {
+				surface = this.placeholderSurface();
+				current.replaceWith(surface);
+			}
+			const bounds = layout.surfaceSize(page);
+			surface.style.width = `${bounds.width}px`;
+			surface.style.height = `${bounds.height}px`;
+			sheet.style.top = `${physical + layout.pageStart(page) - logical}px`;
+			width = Math.max(width, bounds.width);
+		}
+		this.pages.style.width = `${width}px`;
+	}
+
+	private createSheet(page: number): HTMLElement {
+		const sheet = document.createElement('figure');
+		sheet.className = 'pdf-sheet';
+		sheet.dataset.page = String(page);
+		const caption = document.createElement('figcaption');
+		caption.className = 'pdf-page-label';
+		caption.textContent = `${t('pageSingular', this.dependencies.language())} ${page} / ${this.pageCount}`;
+		sheet.setAttribute('aria-label', caption.textContent);
+		sheet.append(caption, this.placeholderSurface());
+		this.sheets.set(page, sheet);
+		return sheet;
+	}
+
+	private invalidateResizeAnchor(): void {
+		this.resizeAnchor = null;
+		this.resizeScheduleRevision++;
+	}
+
+	private placeholderSurface(): HTMLDivElement {
+		const placeholder = document.createElement('div');
+		placeholder.className = 'pdf-page pdf-placeholder';
+		placeholder.setAttribute('aria-hidden', 'true');
+		return placeholder;
+	}
+
+	private cancelCrispRender(): void {
+		if (this.crispTimer) clearTimeout(this.crispTimer);
+		if (this.idleRasterTimer) clearTimeout(this.idleRasterTimer);
+		if (this.windowTimer) clearTimeout(this.windowTimer);
+		this.crispTimer = null;
+		this.idleRasterTimer = null;
+		this.windowTimer = null;
+	}
+
+	private currentRasterBudget(): PdfRasterBudget {
+		const deviceMemoryGiB = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+		const interaction = this.lastInteractionAt !== null
+			&& performance.now() - this.lastInteractionAt < VIEWER_CRISP_DELAY_MS
+			? 'active'
+			: 'idle';
+		return adaptivePdfRasterBudget({
+			viewportWidthCssPx: this.viewer.clientWidth,
+			viewportHeightCssPx: this.viewer.clientHeight,
+			devicePixelRatio: window.devicePixelRatio,
+			deviceMemoryGiB,
+			interaction,
+		});
+	}
+
+	private markInteraction(): void {
+		this.lastInteractionAt = performance.now();
+		this.scheduleIdleRasterRender();
+	}
+
+	private scheduleIdleRasterRender(): void {
+		if (this.idleRasterTimer) clearTimeout(this.idleRasterTimer);
+		this.idleRasterTimer = setTimeout(() => {
+			this.idleRasterTimer = null;
+			if (!this.pdf) return;
+			const offset = this.logicalScrollTop();
+			if (this.track && this.track.logicalMaximum > this.track.physicalMaximum
+				&& Math.abs(offset - this.trackAnchor) > SCROLL_RECENTER_DELTA) {
+				this.placeOnTrack(offset);
+				this.mountSheets();
+			}
+			void this.render().catch(this.dependencies.reportFailure);
+		}, VIEWER_CRISP_DELAY_MS);
+	}
+
+	private scheduleCrispRender(
+		anchor: ViewerScrollAnchor | null = null,
+		onComplete?: () => void,
+		invalidateCurrentRender = true,
+	): void {
+		if (!anchor) this.invalidateResizeAnchor();
+		this.cancelCrispRender();
+		if (invalidateCurrentRender) this.renderRevision++;
+		const geometryAnchor = anchor ?? this.captureAnchor();
+		if (this.layout) this.rebuildGeometry(geometryAnchor);
+		if (!geometryAnchor) {
+			onComplete?.();
+			return;
+		}
+		this.crispTimer = setTimeout(() => {
+			this.crispTimer = null;
+			if (!this.anchorIsCurrent(geometryAnchor)) {
+				onComplete?.();
+				return;
+			}
+			void this.render(geometryAnchor)
+				.catch(this.dependencies.reportFailure)
+				.finally(() => onComplete?.());
+		}, VIEWER_CRISP_DELAY_MS);
+	}
+
+	private scheduleWindowRender(): void {
+		if (this.windowTimer) clearTimeout(this.windowTimer);
+		this.windowTimer = setTimeout(() => {
+			this.windowTimer = null;
+			void this.render().catch(this.dependencies.reportFailure);
+		}, 50);
+	}
+
+	private applyZoom(value: number): void {
+		this.zoom = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, Number.isFinite(value) ? value : 1));
+		this.markInteraction();
+		this.scheduleCrispRender();
+		this.scheduleWindowRender();
+	}
+
+	private applyZoomInput(): void {
+		const value = Number(this.zoomLevel.value.replace('%', '').trim().replace(',', '.'));
+		if (!Number.isFinite(value) || value <= 0) {
+			this.zoomLevel.value = this.displayedZoom();
+			return;
+		}
+		this.applyZoom(value / 100);
+	}
+
+	private applyFitMode(mode: PdfFitMode): void {
+		if (!this.pageCount) return;
+		let bounds = this.geometry.measured.get(this.activePage) ?? this.geometry.fallback;
+		if (mode === 'document-height') {
+			const { fallback, measured } = this.geometry;
+			let width = measured.size < this.pageCount ? fallback.width : 0;
+			let height = fallback.height * (this.pageCount - measured.size);
+			for (const page of measured.values()) {
+				width = Math.max(width, page.width);
+				height += page.height;
+			}
+			bounds = { width, height };
+		}
+		this.applyZoom(calculateFitZoom([bounds], mode, this.viewerSizing()));
+	}
+
+	private focusPage(pageNumber: number): void {
+		if (!this.layout || !Number.isFinite(pageNumber)) return;
+		this.markInteraction();
+		this.selectPage(Math.min(Math.max(1, Math.floor(pageNumber)), this.pageCount));
+		this.placeOnTrack(this.pageFocusOffset(this.layout, this.activePage));
+		this.mountSheets();
+		this.renderPageSummary();
+		this.scheduleWindowRender();
+	}
+
+	private selectPage(page: number): void {
+		if (page === this.activePage) return;
+		this.activePage = page;
+		this.renderRevision++;
+		this.rasterController?.abort();
+	}
+
+	private wireEvents(): void {
+		this.zoomOut.addEventListener('click', () => this.applyZoom(this.zoom / 1.25));
+		this.zoomIn.addEventListener('click', () => this.applyZoom(this.zoom * 1.25));
+		this.zoomLevel.addEventListener('focus', () => this.zoomLevel.select());
+		this.zoomLevel.addEventListener('change', () => this.applyZoomInput());
+		this.zoomLevel.addEventListener('keydown', (event) => this.handleZoomKey(event));
+		this.fitWidth.addEventListener('click', () => this.applyFitMode('width'));
+		this.fitPageHeight.addEventListener('click', () => this.applyFitMode('page-height'));
+		this.fitAllPages.addEventListener('click', () => this.applyFitMode('document-height'));
+		this.resetView.addEventListener('click', () => this.applyZoom(1));
+		this.pageJump.addEventListener('change', () => this.focusPage(Number(this.pageJump.value)));
+		this.pageJump.addEventListener('keydown', (event) => {
+			if (event.key === 'Enter') this.focusPage(Number(this.pageJump.value));
+		});
+		this.viewer.addEventListener('scroll', () => this.handleScroll());
+		this.fullscreen.addEventListener('click', () => {
+			if (document.fullscreenElement) void document.exitFullscreen();
+			else void this.resultPanel.requestFullscreen?.();
+		});
+		document.addEventListener('fullscreenchange', () => setTimeout(() => this.scheduleCrispRender(), 60));
+		document.getElementById('measurementRailToggle')?.addEventListener('click', () => {
+			this.resizeScheduleRevision++;
+			this.resizeAnchor = this.pdf ? this.captureAnchor() : null;
+		}, { capture: true });
+		new ResizeObserver(() => this.handleResize()).observe(this.viewer);
+		window.addEventListener('pagehide', () => {
+			this.revokeFinalPdfUrl();
+			void destroyPdfRenderCache();
+		});
+		window.addEventListener('pageshow', (event) => {
+			if (event.persisted && this.finalPdfBlob) {
+				this.replaceFinalPdfUrl();
+				this.syncExportLinks();
+			}
+		});
+		for (const anchor of [this.openPdf, this.downloadPdf]) {
+			anchor.addEventListener('click', (event) => {
+				if (!this.exportable || !this.finalPdfUrl) {
+					event.preventDefault();
+					if (!this.exportable) this.dependencies.setStatus('noPdfYet', 'error');
+				}
+			});
+		}
+	}
+
+	private syncExportLinks(): void {
+		const enabled = this.exportable && this.finalPdfUrl !== null;
+		for (const anchor of [this.openPdf, this.downloadPdf]) {
+			anchor.classList.toggle('disabled', !enabled);
+			anchor.setAttribute('aria-disabled', String(!enabled));
+			if (enabled) anchor.href = this.finalPdfUrl!;
+			else anchor.removeAttribute('href');
+		}
+	}
+
+	private replaceFinalPdfUrl(): void {
+		this.revokeFinalPdfUrl();
+		if (!this.finalPdfBlob) return;
+		try {
+			this.finalPdfUrl = URL.createObjectURL(this.finalPdfBlob);
+		} catch {
+			this.finalPdfUrl = null;
+		}
+	}
+
+	private revokeFinalPdfUrl(): void {
+		if (!this.finalPdfUrl) return;
+		URL.revokeObjectURL(this.finalPdfUrl);
+		this.finalPdfUrl = null;
+	}
+
+	private handleZoomKey(event: KeyboardEvent): void {
+		if (event.key === 'Enter') this.zoomLevel.blur();
+		if (event.key === 'Escape') {
+			this.zoomLevel.value = this.displayedZoom();
+			this.zoomLevel.blur();
+		}
+	}
+
+	private handleScroll(): void {
+		if (!this.layout || !this.track) return;
+		this.markInteraction();
+		if (this.scrollFrame) return;
+		this.scrollFrame = requestAnimationFrame(() => {
+			this.scrollFrame = 0;
+			if (!this.layout) return;
+			const page = this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
+			if (page !== null) this.selectPage(page);
+			this.mountSheets();
+			this.renderPageSummary();
+			this.scheduleWindowRender();
+		});
+	}
+
+	private handleResize(): void {
+		if (!this.pdf) return;
+		const anchor = this.resizeAnchor && this.anchorIsCurrent(this.resizeAnchor)
+			? this.resizeAnchor
+			: this.captureAnchor();
+		if (!anchor) return;
+		this.resizeAnchor = anchor;
+		const scheduleRevision = ++this.resizeScheduleRevision;
+		this.scheduleCrispRender(anchor, () => {
+			if (scheduleRevision === this.resizeScheduleRevision && anchor === this.resizeAnchor) this.resizeAnchor = null;
+		}, false);
+	}
+}
