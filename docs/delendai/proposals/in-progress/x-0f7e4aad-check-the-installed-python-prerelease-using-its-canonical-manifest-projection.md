@@ -2,7 +2,7 @@
 id: x-0f7e4aad
 title: "Check the installed Python prerelease using its canonical manifest projection"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
