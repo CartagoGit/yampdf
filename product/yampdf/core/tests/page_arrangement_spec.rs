@@ -1,5 +1,5 @@
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
-use yampdf::pdf::pdf_service::{arrange_pages, arrange_pages_in_order, inspect, BulkMergeLimits, PageParity, PageSelection};
+use yampdf::pdf::pdf_service::{arrange_pages, arrange_pages_in_order, inspect, split, BulkMergeLimits, PageParity, PageSelection};
 
 fn limits() -> BulkMergeLimits {
     BulkMergeLimits::conservative(
@@ -67,6 +67,66 @@ fn pages(bytes: &[u8]) -> Vec<(ObjectId, i64, i64)> {
         assert!(page.get(b"Resources").is_ok(), "resources survive import");
         (*id, width, rotation)
     }).collect()
+}
+
+#[test]
+fn split_copies_only_selected_content_and_keeps_shared_inherited_resources() {
+    let mut source = Document::load_mem(&source_pdf(&[200, 300], 90)).unwrap();
+    let source_pages = source.get_pages();
+    let page_tree = source.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap();
+    let font = source.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+    source.get_dictionary_mut(page_tree).unwrap().set("Resources", dictionary! {
+        "Font" => dictionary! { "F1" => Object::Reference(font) },
+    });
+    let markers = ["retained split text", "excluded split text"];
+    for (number, marker) in (1..=2).zip(markers) {
+        let page_id = source_pages[&number];
+        source.get_dictionary_mut(page_id).unwrap().remove(b"Resources");
+        let content_id = source.get_page_contents(page_id)[0];
+        let content = format!("BT /F1 12 Tf 25 25 Td ({marker}) Tj ET");
+        source.get_object_mut(content_id).unwrap().as_stream_mut().unwrap().set_content(content.into_bytes());
+    }
+    let link = source.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+        "Dest" => vec![source_pages[&2].into(), Object::Name(b"Fit".to_vec())],
+    });
+    source.get_dictionary_mut(source_pages[&1]).unwrap().set("Annots", vec![Object::Reference(link)]);
+    let metadata = source.add_object(Stream::new(
+        dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+        b"<test>source-wide split metadata</test>".to_vec(),
+    ));
+    source.catalog_mut().unwrap().set("Metadata", Object::Reference(metadata));
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+
+    let outputs = split(&bytes, &["2-".into(), "1".into(), "1-2".into()], "split").unwrap();
+    assert_eq!(
+        outputs.iter().map(|bytes| pages(bytes).iter().map(|(_, width, rotation)| (*width, *rotation)).collect::<Vec<_>>()).collect::<Vec<_>>(),
+        [vec![(300, 90)], vec![(200, 90)], vec![(200, 90), (300, 90)]],
+    );
+    let selected = Document::load_mem(&outputs[1]).unwrap();
+    let page = selected.get_dictionary(selected.get_pages()[&1]).unwrap();
+    let font = page.get(b"Resources").unwrap().as_dict().unwrap()
+        .get(b"Font").unwrap().as_dict().unwrap().get(b"F1").unwrap().as_reference().unwrap();
+    assert_eq!(selected.get_dictionary(font).unwrap().get(b"BaseFont").unwrap().as_name().unwrap(), b"Helvetica");
+    let streams: Vec<_> = selected.objects.values().filter_map(|object| object.as_stream().ok())
+        .map(|stream| stream.get_plain_content().unwrap()).collect();
+    let contains = |needle: &str| streams.iter().any(|stream| {
+        stream.windows(needle.len()).any(|window| window == needle.as_bytes())
+    });
+    assert!(contains(markers[0]));
+    assert!(!contains(markers[1]));
+    assert!(!contains("source-wide split metadata"));
+
+    let link_destination = |document: &Document| {
+        let page = document.get_dictionary(document.get_pages()[&1]).unwrap();
+        let link = page.get(b"Annots").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+        document.get_dictionary(link).unwrap().get(b"Dest").ok()
+            .map(|destination| destination.as_array().unwrap()[0].as_reference().unwrap())
+    };
+    assert_eq!(link_destination(&selected), None);
+    let all = Document::load_mem(&outputs[2]).unwrap();
+    assert_eq!(link_destination(&all), Some(all.get_pages()[&2]));
 }
 
 #[test]

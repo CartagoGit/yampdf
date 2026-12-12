@@ -240,7 +240,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             ));
         }
         super::validate_merge_source(&src, OPERATION, input_index)?;
-        let initially_reachable = reachable_source_ids(&src, &source_page_ids, None, input_index, OPERATION)?;
+        let initially_reachable = reachable_source_ids(&src, &source_page_ids, None, |_| true, input_index, OPERATION)?;
         let mut local_images = HashMap::<[u8; 32], ObjectId>::new();
         let mut image_decisions = HashMap::<ObjectId, ImageDecision>::new();
         for source_id in &initially_reachable {
@@ -286,7 +286,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             })
             .collect();
         let selected_ids =
-            reachable_source_ids(&src, &source_page_ids, Some(&aliases), input_index, OPERATION)?;
+            reachable_source_ids(&src, &source_page_ids, Some(&aliases), |_| true, input_index, OPERATION)?;
         let alias_count = selected_ids
             .iter()
             .filter(|source_id| aliases.contains_key(source_id))
@@ -525,16 +525,18 @@ fn allocate_output_id(next_id: &mut u32, input_index: usize) -> Result<ObjectId,
 pub(super) fn reachable_page_ids(
     src: &Document,
     page_ids: &[ObjectId],
+    include: impl Fn(ObjectId) -> bool,
     input_index: usize,
     operation: &str,
 ) -> Result<BTreeSet<ObjectId>, YamPdfError> {
-    reachable_source_ids(src, page_ids, None, input_index, operation)
+    reachable_source_ids(src, page_ids, None, include, input_index, operation)
 }
 
 fn reachable_source_ids(
     src: &Document,
     page_ids: &[ObjectId],
     aliases: Option<&HashMap<ObjectId, ImageAlias>>,
+    include: impl Fn(ObjectId) -> bool,
     input_index: usize,
     operation: &str,
 ) -> Result<BTreeSet<ObjectId>, YamPdfError> {
@@ -562,7 +564,7 @@ fn reachable_source_ids(
 
     let mut reachable = BTreeSet::new();
     while let Some(source_id) = pending.pop() {
-        if !reachable.insert(source_id) {
+        if !include(source_id) || !reachable.insert(source_id) {
             continue;
         }
         if let Some(alias) = aliases.and_then(|aliases| aliases.get(&source_id)) {
@@ -571,11 +573,11 @@ fn reachable_source_ids(
             }
             continue;
         }
-        let object = src.get_object(source_id).map_err(|error| {
+        let object = src.objects.get(&source_id).ok_or_else(|| {
             YamPdfError::new(
                 crate::contract::errors_constant::PDF_INVALID,
                 operation,
-                format!("input {input_index} references missing object {source_id:?}: {error}"),
+                format!("input {input_index} references missing object {source_id:?}"),
             )
         })?;
         collect_references(object, page_set.contains(&source_id), &mut pending);
