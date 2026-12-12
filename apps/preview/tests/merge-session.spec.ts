@@ -1,11 +1,20 @@
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expectedMergeRevision, readMergeRequest } from '../src/server/pdf-merge.service.ts';
 import { createPreviewServer } from '../src/server/preview.script.ts';
-import { onePagePdf } from './synthetic-pdf.helper.ts';
+import { encryptedOnePagePdf, onePagePdf } from './synthetic-pdf.helper.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
+
+function pdfFilesUnder(root: string): string[] {
+	if (!existsSync(root)) return [];
+	return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+		const path = join(root, entry.name);
+		if (entry.isDirectory()) return pdfFilesUnder(path);
+		return entry.isFile() && entry.name.toLowerCase().endsWith('.pdf') ? [path] : [];
+	}).sort();
+}
 
 function requestWithBody(body: string): Request {
 	return new Request('http://127.0.0.1/api/merge', { method: 'POST', body });
@@ -86,8 +95,12 @@ test('merge publishes one viewer-only generation and refusals preserve it', asyn
 	const mergeMetrics: MergeWork[] = [];
 	const preview = await createPreviewServer({ port: 0, onMergeMetrics: (metrics) => mergeMetrics.push(metrics) });
 	const originalTemp = process.env.TMPDIR;
-	process.env.TMPDIR = '/nonexistent-yampdf-preview-merge-temp';
+	let privateTemp: string | undefined;
 	try {
+		privateTemp = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-no-pdf-'));
+		const cache = join(import.meta.dir, '../../../.cache/yampdf');
+		const cachePdfsBefore = pdfFilesUnder(cache);
+		process.env.TMPDIR = join(privateTemp, 'nonexistent');
 		const inputs = [onePagePdf(400), onePagePdf(612)];
 		const merge = (expectedRevision: number, inputsBase64 = inputs, origin = preview.url) =>
 			fetch(`${preview.url}/api/merge`, {
@@ -114,19 +127,37 @@ test('merge publishes one viewer-only generation and refusals preserve it', asyn
 		});
 		const errors = [
 			await merge(1, [inputs[0]!, Buffer.from('synthetic invalid PDF').toString('base64')]),
+			await merge(1, [inputs[0]!, encryptedOnePagePdf()]),
 			await merge(1, Array.from({ length: 65 }, () => inputs[0]!)),
 			await merge(1, inputs, 'https://example.invalid'),
 		];
-		expect(await Promise.all(errors.map((response) => response.json())))
-			.toMatchObject([{ code: 'PDF_INVALID' }, { code: 'INVALID_INPUT' }, { code: 'INVALID_ORIGIN' }]);
+		expect(errors[1]!.status).toBe(400);
+		const errorBodies = await Promise.all(errors.map((response) => response.json()));
+		expect(errorBodies).toMatchObject([
+			{ code: 'PDF_INVALID' },
+			{ code: 'PDF_INVALID', message: expect.stringContaining('input 1 is encrypted; decrypt first') },
+			{ code: 'INVALID_INPUT' },
+			{ code: 'INVALID_ORIGIN' },
+		]);
 		expect(await fetch(`${preview.url}/api/session`).then((response) => response.json())).toEqual(session);
 		const current = await fetch(`${preview.url}/api/pdf`);
 		expect(current.headers.get('x-yampdf-pdf-sha256')).toBe(success.headers.get('x-yampdf-pdf-sha256'));
 		expect(Buffer.from(await current.arrayBuffer())).toEqual(output);
+
+		process.env.TMPDIR = privateTemp;
+		const privateTempMerge = await merge(1, inputs);
+		expect(privateTempMerge.status).toBe(200);
+		const privateTempPdf = Buffer.from(await privateTempMerge.arrayBuffer());
+		expect(privateTempPdf.subarray(0, 5).toString()).toBe('%PDF-');
+		expect(await fetch(`${preview.url}/api/session`).then((response) => response.json()))
+			.toMatchObject({ revision: 2, sourceKind: 'merge', job: null });
+		expect(readdirSync(privateTemp)).toEqual([]);
+		expect(pdfFilesUnder(cache)).toEqual(cachePdfsBefore);
 	} finally {
 		if (originalTemp === undefined) delete process.env.TMPDIR;
 		else process.env.TMPDIR = originalTemp;
 		preview.stop();
+		if (privateTemp) rmSync(privateTemp, { recursive: true, force: true });
 	}
 }, 60_000);
 
