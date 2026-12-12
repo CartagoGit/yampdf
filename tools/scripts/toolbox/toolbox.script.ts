@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // YamPdf toolbox helper — the ONE project Docker image (PROJECT-POLICY §3).
 // Tools convention §3.1: TypeScript + Bun. Replaces scripts/toolbox.sh.
-// Usage: bun tools/scripts/toolbox/toolbox.script.ts build | run <cmd...> | shell
+// Usage: bun tools/scripts/toolbox/toolbox.script.ts build | run [--offline] <cmd...> | shell
 // NOTE: always the WSL-native /usr/bin/docker — the Windows Docker Desktop CLI
 // on PATH talks to a different daemon that cannot see this image. Containers
 // run as the invoking user so artifacts are never root-owned.
@@ -40,8 +40,12 @@ switch (cmd) {
 			join(ROOT, 'docker/toolbox'),
 		]));
 	}
-	case 'run':
-		process.exit(run(['run', '--rm', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, ...rest]));
+	case 'run': {
+		const offline = rest[0] === '--offline';
+		const network = offline ? ['--network=none', '--pull=never'] : [];
+		const command = offline ? rest.slice(1) : rest;
+		process.exit(run(['run', '--rm', ...network, '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, ...command]));
+	}
 	case 'shell':
 		process.exit(run(['run', '--rm', '-it', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, 'bash']));
 	default:

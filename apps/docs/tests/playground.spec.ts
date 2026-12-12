@@ -1,9 +1,12 @@
 import { beforeAll, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
 import { compileCapabilityCatalog } from "../../../libs/capabilities/capability-compiler.service.ts";
 import { createPreviewLinkQuery, parsePreviewLinkQuery } from "../../../libs/capabilities/preview-link.model.ts";
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
+import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
 import { buildDocs } from "../src/server/build.script";
 
 const root = resolve(import.meta.dir, "../../..");
@@ -50,8 +53,42 @@ test("static playground routes carry generated samples and link only to local Pr
   const spanish = readFileSync(resolve(dist, "es/playground/index.html"), "utf8");
   expect(english).toContain("Explore the SDK examples.");
   expect(spanish).toContain("Explora los ejemplos del SDK.");
-  expect(english).toContain("This static page displays generated source");
-  expect(spanish).toContain("Esta página estática muestra código generado.");
+  expect(english).toContain("Verified results come from running these examples");
+  expect(spanish).toContain("Los resultados verificados se obtienen");
+  expect(english).toContain("This example has no saved output yet.");
+  expect(spanish).toContain("Este ejemplo todavía no tiene un resultado guardado.");
+  expect(spanish).toContain("Inspeccionar la estructura del PDF");
+  expect(spanish).toContain("Consultar las medidas de página");
   expect(english).toContain("/yampdf/playground/");
   expect(spanish).toContain('lang="es"');
+});
+
+
+test("maps verified result fragments, source and local handoff to the same selection", () => {
+  const pdf = "/yampdf/assets/playground-output/ts-merge-merge-documents.pdf";
+  const merge: PlaygroundExample = {
+    operation: "merge", operationTitle: "Merge PDFs", language: "ts", languageTitle: "TypeScript",
+    example: "merge-documents", exampleTitle: "Combine ordered PDFs", entrypoint: "yampdf",
+    setup: [], source: "merge(['first.pdf', 'second.pdf']);",
+    previewQuery: "?operation=merge&language=ts&example=merge-documents&theme=brand",
+    result: { kind: "pdf", sdkVersion: "1.2.3", runtime: "Bun 1.4.3", pdf, thumbnail: pdf.replace(/\.pdf$/, ".png") },
+  };
+  const inspect: PlaygroundExample = {
+    ...merge,
+    operation: "inspect", operationTitle: "Inspect structure", language: "php", languageTitle: "PHP",
+    example: "inspect-pages", exampleTitle: "Read page geometry", source: "inspect('source.pdf');",
+    previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
+    result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
+  };
+  const html = render(h(PlaygroundPage, { locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] }));
+  expect(html).toContain("Resultado del ejemplo");
+  expect(html).toContain(`href="${pdf}"`);
+  expect(html).not.toContain(`src="${pdf}"`);
+  expect(html).toContain('loading="lazy"');
+  expect(html).toContain("TypeScript SDK 1.2.3 · Bun 1.4.3");
+  expect(html).toContain("PHP SDK 1.2.3 · PHP 8.2.36");
+  expect(html).toContain("data-playground-report");
+  expect(html).toContain("data-playground-record-source");
+  expect(html).toContain("data-example=\"inspect-pages\"");
+  expect(html).toContain("operation=merge&amp;language=ts&amp;example=merge-documents&amp;theme=brand&amp;locale=es");
 });
