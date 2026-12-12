@@ -5,12 +5,14 @@
 	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
 	"type": "module",
 	"workspaces": [
-		"apps/*"
+		"apps/*",
+		"libs/*"
 	],
 	"scripts": {
 		"validate": "bun tools/scripts/validate/validate.script.ts",
 		"prove": "bun tools/scripts/validate/validate.script.ts",
 		"land": "bun tools/scripts/dev/land-work.script.ts",
+		"yampdf": "bun apps/yampdf/src/yampdf.script.ts",
 		"typecheck": "bun x tsc --noEmit",
 		"preview": "bun install --frozen-lockfile && bun run --cwd apps/preview dev",
 		"test:preview": "bun install --frozen-lockfile && bun run --cwd apps/preview test",
@@ -35,7 +37,8 @@
 		"package:signing": "bun run package && bun tools/scripts/package/build-package.script.ts --signing",
 		"smoke": "bun tools/scripts/package/smoke-install.script.ts && bun run smoke:mcp",
 		"smoke:mcp": "bun tools/scripts/package/mcp-smoke.script.ts",
-		"smoke:signing": "bun tools/scripts/package/smoke-signing.script.ts"
+		"smoke:signing": "bun tools/scripts/package/smoke-signing.script.ts",
+		"docs:build": "bun run --cwd apps/docs build"
 	},
 	"catalog": {
 		"typescript": "5.9.3"

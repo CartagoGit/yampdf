@@ -14,7 +14,7 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
-import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../tools/scripts/rust/native.helper.ts';
+import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -846,13 +846,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& Math.abs(statusRow.getBoundingClientRect().height - rowHeightBefore) < 1;
 		formatState.hidden = true;
 		const viewerFrameBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
-		const initialProgressClass = progressElement.className;
-		progressElement.className = 'viewer-progress-border busy';
+		const initialProgressState = progressElement.dataset.state;
+		progressElement.dataset.state = 'busy';
 		const busyProgressStyle = getComputedStyle(progressElement);
-		const thickLoadingPerimeter = busyProgressStyle.position === 'absolute' && Number.parseFloat(busyProgressStyle.paddingTop) >= 5;
+		const thickLoadingPerimeter = busyProgressStyle.position === 'absolute' && Number.parseFloat(busyProgressStyle.paddingTop) >= 5
+			&& busyProgressStyle.animationName.includes('viewer-border-progress');
 		const loadingPerimeterStable = Math.abs(document.querySelector('.viewer-workspace').getBoundingClientRect().height - viewerFrameBefore.height) < 0.5
 			&& Math.abs(document.querySelector('.viewer-workspace').getBoundingClientRect().width - viewerFrameBefore.width) < 0.5;
-		progressElement.className = initialProgressClass;
+		progressElement.dataset.state = initialProgressState;
 		const viewerGuideLinesRemoved = getComputedStyle(byId('viewer')).backgroundImage === 'none';
 		const headerDropdowns = [...document.querySelectorAll('.global-controls .dd')].map((dropdown) => dropdown.getBoundingClientRect());
 		const headerControlGap = headerDropdowns.length === 2 ? headerDropdowns[1].left - headerDropdowns[0].right : 999;
@@ -1647,7 +1648,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const progress = document.querySelector('.viewer-progress-border');
 		const originalTheme = document.documentElement.dataset.theme;
 		const originalFooterClass = footerStatus.className;
-		const originalProgressClass = progress.className;
+		const originalProgressState = progress.dataset.state;
 		const noTransition = document.createElement('style');
 		noTransition.textContent = '* { transition: none !important; }';
 		document.head.append(noTransition);
@@ -1657,7 +1658,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			themeStateStyles[theme] = {};
 			for (const kind of ['idle', 'busy', 'ok', 'error']) {
 				footerStatus.className = 'footer-status-badge ' + kind;
-				progress.className = 'viewer-progress-border ' + kind;
+				progress.dataset.state = kind;
 				const badgeStyle = getComputedStyle(footerStatus);
 				const progressStyle = getComputedStyle(progress);
 				themeStateStyles[theme][kind] = {
@@ -1669,7 +1670,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		}
 		document.documentElement.dataset.theme = originalTheme;
 		footerStatus.className = originalFooterClass;
-		progress.className = originalProgressClass;
+		progress.dataset.state = originalProgressState;
 		noTransition.remove();
 		stateObserver.disconnect();
 		checkpoint('done');

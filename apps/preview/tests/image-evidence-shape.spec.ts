@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { decodeNativeImageEvidenceResult } from '../../../tools/scripts/rust/native.helper.ts';
+import { decodeNativeImageEvidenceResult } from '../../../libs/native/native.helper.ts';
 import { imageEvidenceForPublication } from '../src/domain/image-evidence.model.ts';
 
 const source = { kind: 'inline-data', mime: 'image/png', sha256: 'a'.repeat(64), pixelSha256: null, byteLength: 70 };

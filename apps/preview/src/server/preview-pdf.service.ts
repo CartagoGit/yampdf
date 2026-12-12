@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { NativeError, nativeExecutePdfAsync, nativeInspect, nativeInspectAsync, nativeWorkerTimeoutMs } from '../../../../tools/scripts/rust/native.helper.ts';
+import { NativeError, nativeExecutePdfAsync, nativeInspect, nativeInspectAsync, nativeWorkerTimeoutMs } from '../../../../libs/native/native.helper.ts';
 
 const cache = join(import.meta.dir, '../../../../.cache/yampdf');
 const inspectionPrefix = join(cache, 'preview-inspect-');
