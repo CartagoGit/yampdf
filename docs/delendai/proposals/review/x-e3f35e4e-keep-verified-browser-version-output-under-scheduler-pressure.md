@@ -2,7 +2,7 @@
 id: x-e3f35e4e
 title: "Keep verified browser version output under scheduler pressure"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-11
@@ -38,6 +38,8 @@ The full PHP contract run under concurrent cold compilation sometimes rejected t
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib engine_manager_service` proves that a successfully exited child with a pending pipe can still deliver a verified version and bounded overflow is rejected."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec -- --test-threads=1` passes with timeout, corruption and descendant cleanup cases intact."
   - "`bun run validate` passes, and the pinned browser status reports the exact version in a local real-engine smoke."
+- ledger: {"activeMs":680682,"agent":"gpt-6.2-sol","at":"2026-12-12T00:06:05.682Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e3f35e4e-S1/drain-verified-output-with-child-lifetime","wallMs":680682}
+- shipped-in: `d4f43f3af936`
 
 ## acceptance
 
