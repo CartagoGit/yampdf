@@ -49,6 +49,7 @@ Preview independently clamps requested copies to 2,000, so a two-page original c
   - "`bun test apps/preview/tests/viewer-progress.spec.ts --bail` verifies computed busy outline in all current themes and a visible stationary outline when reduced motion is requested, using the real component state and compiled SCSS."
   - "`bun run typecheck` and `bun run validate` exit zero."
 - criterion-evidence: 1 fail apps/preview/tests/viewer-progress.spec.ts @bacb6d7
+- ledger: {"activeMs":821007,"agent":"gpt-6.2-sol","at":"2026-12-12T12:54:04.007Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c88fb9e6-S2/wire-visible-preview-progress-outline","wallMs":821007}
 
 ## acceptance
 
