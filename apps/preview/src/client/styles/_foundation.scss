@@ -1,0 +1,259 @@
+/* YamPdf preview — design system.
+ * Aesthetic follows the tanit style guide: everything is a token, themes only
+ * redefine variables, calm surfaces, soft borders, gentle motion
+ * (cubic-bezier(.2,.8,.2,1), 160–210ms reveals). Palette comes from the app
+ * logo / brand policy §4: navy #0A1E5E, teal #3FE0D0, cream #F7F0E3,
+ * blue #2E6FD8, red #E63946 (all five live in the PRIMARY brand theme).
+ * Light and dark exist besides it. Custom dropdowns, themed scrollbars,
+ * fullscreen PDF reader, owner footer. */
+
+/* ---------- tokens: shared studio primitives ---------- */
+:root {
+	/* brand constants (never redefined) */
+	--brand-navy: #0A1E5E;
+	--brand-teal: #3FE0D0;
+	--brand-cream: #F7F0E3;
+	--brand-blue: #2E6FD8;
+	--brand-red: #E63946;
+
+	/* spacing, shape and motion */
+	--space-1: 4px;
+	--space-2: 8px;
+	--space-3: 12px;
+	--space-4: 16px;
+	--space-5: 20px;
+	--space-6: 24px;
+	--space-7: 28px;
+	--space-8: 32px;
+	--radius-sm: 4px;
+	--radius-md: 6px;
+	--radius-lg: 8px;
+	--radius-xl: 8px;
+	--motion-standard: cubic-bezier(.2, .9, .2, 1);
+	--motion-emphasized: cubic-bezier(.16, .94, .25, 1);
+	--speed-fast: 120ms;
+	--speed: 180ms;
+	--speed-slow: 280ms;
+	--speed-theme: 420ms;
+	--font-ui: "Ubuntu Condensed", "Liberation Sans Narrow", "DejaVu Sans", sans-serif;
+	--font-display: "URW Palladio L", "P052", "C059", "Liberation Serif", serif;
+	--font-code: "Ubuntu Mono", "Nimbus Mono PS", "DejaVu Sans Mono", monospace;
+}
+
+/* ---------- PRIMARY theme: brand ---------- */
+[data-theme='brand'] {
+	color-scheme: dark;
+	--surface: #0B1B3F;
+	--surface-deep: #07142F;
+	--panel: #12264D;
+	--panel-soft: #183158;
+	--ink: #F7F0E3;
+	--muted: #B2C0D8;
+	--line: #334866;
+	--line-soft: #263B5B;
+	--accent: #7FD6CC;
+	--accent-ink: #0A1E5E;
+	--accent-2: #7898C8;
+	--focus: #94E1D9;
+	--danger: #D86F7C;
+	--ok: #8EDCCF;
+	--warn: #E0C17B;
+	--icon-idle: #9FB0CC;
+	--icon-active: #7FD6CC;
+	--shadow: rgba(3, 10, 28, .46);
+	--shadow-soft: rgba(3, 10, 28, .3);
+	--code-bg: #08162F;
+	--code-ink: #E3EAF4;
+	--viewer-bg: #D8DEDE;
+	--viewer-grid: rgba(10, 30, 94, .08);
+	--proof-ink: #24314C;
+	--thumb: #465C7C;
+	--thumb-hover: #5C7396;
+	--tk-tg: #8BC4DE;
+	--tk-at: #7FD6CC;
+	--tk-st: #E4B890;
+	--tk-cm: #8C9DBA;
+	--tk-kw: #DFA6B3;
+	--tk-sl: #92D5C7;
+	--tk-pr: #A6BCE2;
+	--tk-vl: #E1C39E;
+	--tk-nm: #D8C68F;
+	--tk-pn: #AAB8D0;
+}
+[data-theme='brand'] body {
+	background:
+		linear-gradient(128deg, rgba(120, 152, 200, .14), transparent 46%),
+		repeating-linear-gradient(90deg, transparent 0 79px, rgba(127, 214, 204, .022) 80px),
+		repeating-linear-gradient(0deg, transparent 0 79px, rgba(247, 240, 227, .014) 80px),
+		var(--surface);
+	background-attachment: fixed;
+}
+
+/* ---------- light theme: warm paper ---------- */
+[data-theme='light'] {
+	color-scheme: light;
+	--surface: #f6f4ee;
+	--surface-deep: #ece8dd;
+	--panel: #ffffff;
+	--panel-soft: #faf8f3;
+	--ink: #1c2340;
+	--muted: #5d6479; /* AA 4.5:1 on every light surface (surface, viewer, cream) */
+	--line: #e2ddd0;
+	--line-soft: #ece8dd;
+	--accent: #2E6FD8;
+	--accent-ink: #ffffff;
+	--accent-2: #14b8a8;
+	--focus: #2E6FD8;
+	--danger: #c22f3c;
+	--ok: #0e8f6f;
+	--warn: #9a6700;
+	--icon-idle: #667189;
+	--icon-active: #2E6FD8;
+	--shadow: rgba(28, 35, 64, .12);
+	--shadow-soft: rgba(28, 35, 64, .07);
+	--code-bg: #fbfaf6;
+	--code-ink: #2a3050;
+	--viewer-bg: #e7e3d8;
+	--viewer-grid: rgba(28, 35, 64, .07);
+	--proof-ink: #4d5568;
+	--thumb: #cdc7b8;
+	--thumb-hover: #b3ac99;
+	--tk-tg: #1d5fbf;
+	--tk-at: #0c7f74;
+	--tk-st: #a05a1f;
+	--tk-cm: #8b90a3;
+	--tk-kw: #b03060;
+	--tk-sl: #0c7f74;
+	--tk-pr: #1d5fbf;
+	--tk-vl: #a05a1f;
+	--tk-nm: #8a6d00;
+	--tk-pn: #5d6479;
+}
+[data-theme='light'] body {
+	background:
+		linear-gradient(135deg, rgba(46, 111, 216, .05), transparent 42%),
+		repeating-linear-gradient(0deg, transparent 0 79px, rgba(28, 35, 64, .018) 80px),
+		var(--surface);
+	background-attachment: fixed;
+}
+
+/* ---------- dark theme: charcoal ---------- */
+[data-theme='dark'] {
+	color-scheme: dark;
+	--surface: #14161c;
+	--surface-deep: #0e1015;
+	--panel: #1c1f27;
+	--panel-soft: #232733;
+	--ink: #e9ecf3;
+	--muted: #9aa3b5;
+	--line: #303646;
+	--line-soft: #262b38;
+	--accent: #3FE0D0;
+	--accent-ink: #0e1015;
+	--accent-2: #5b9cf8;
+	--focus: #3FE0D0;
+	--danger: #ff6b74;
+	--ok: #3FE0D0;
+	--warn: #e5b567;
+	--icon-idle: #9099ad;
+	--icon-active: #3FE0D0;
+	--shadow: rgba(0, 0, 0, .45);
+	--shadow-soft: rgba(0, 0, 0, .3);
+	--code-bg: #12141a;
+	--code-ink: #dde3f0;
+	--viewer-bg: #242832;
+	--viewer-grid: rgba(233, 236, 243, .055);
+	--proof-ink: #aeb8ca;
+	--thumb: #3a4152;
+	--thumb-hover: #4d5568;
+	--tk-tg: #6fd3ff;
+	--tk-at: #3FE0D0;
+	--tk-st: #f4bf8a;
+	--tk-cm: #6f7890;
+	--tk-kw: #ff9db0;
+	--tk-sl: #8fe3d9;
+	--tk-pr: #9fc2ff;
+	--tk-vl: #f4bf8a;
+	--tk-nm: #ffd479;
+	--tk-pn: #93a1c8;
+}
+[data-theme='dark'] body {
+	background:
+		linear-gradient(135deg, rgba(46, 111, 216, .08), transparent 44%),
+		repeating-linear-gradient(0deg, transparent 0 79px, rgba(233, 236, 243, .012) 80px),
+		var(--surface);
+	background-attachment: fixed;
+}
+
+/* ---------- base ---------- */
+* {
+	box-sizing: border-box;
+	scrollbar-width: thin;
+	scrollbar-color: var(--thumb) transparent;
+}
+[hidden] { display: none !important; }
+html, body { margin: 0; padding: 0; }
+html { min-width: 320px; }
+body {
+	font-family: var(--font-ui);
+	font-size: 14px;
+	line-height: 1.5;
+	color: var(--ink);
+	min-height: 100vh;
+	overflow-x: hidden;
+	transition: background-color var(--speed-theme) var(--motion-standard), color var(--speed-theme) var(--motion-standard);
+	-webkit-font-smoothing: antialiased;
+}
+.sr-only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+h1, h2 {
+	font-family: var(--font-display);
+	font-weight: 700;
+	letter-spacing: 0;
+	margin: 0;
+}
+a { color: var(--accent); }
+button, a, summary { -webkit-tap-highlight-color: transparent; }
+::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--ink); }
+
+/* themed scrollbars — every scroll surface carries the theme */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+	background: var(--thumb);
+	border-radius: var(--radius-lg);
+	border: 2px solid transparent;
+	background-clip: content-box;
+	transition: background-color var(--speed) var(--motion-standard);
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ---------- motion primitives ---------- */
+@keyframes rise {
+	from { opacity: 0; transform: translateY(8px); }
+	to { opacity: 1; transform: translateY(0); }
+}
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes pop {
+	from { opacity: 0; transform: translateY(10px) scale(.98); }
+	to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes pulse { 50% { opacity: .45; } }
+@keyframes viewer-border-progress { to { --viewer-progress-angle: 360deg; } }
+@property --viewer-progress-angle {
+	syntax: '<angle>';
+	initial-value: 0deg;
+	inherits: false;
+}
+
