@@ -25,6 +25,7 @@ import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, to
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
+import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
@@ -346,7 +347,20 @@ export class PreviewCommandService {
 			if (mergeOnly && !mergeOnly.response && merged && this.displayedMerge && session.revision === this.displayedRevision) {
 				return true;
 			}
-			const pdfResponse = mergeOnly?.response ?? await fetch('/api/pdf', request);
+			const rangeBacked = !merged && session.generation.repeat !== null;
+			const pdfResponse = rangeBacked ? null : (mergeOnly?.response ?? await fetch('/api/pdf', request));
+			if (rangeBacked) {
+				const generation = session.generation;
+				const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
+				if (!isCurrent()) return false;
+				this.dependencies.pdfViewer.setRangeSource(source, session.info, generation.publicationId);
+				this.finalReady = true;
+				this.displayedRevision = session.revision;
+				this.displayedMerge = false;
+				this.dependencies.pdfViewer.setEnabled(true, true);
+				return true;
+			}
+			if (!pdfResponse) return false;
 			if (!pdfResponse.ok) return false;
 			const pdf = await pdfResponse.arrayBuffer();
 			const generation = session.generation;
