@@ -1,0 +1,46 @@
+---
+id: x-1a7f3272
+title: "Share bounded inherited PDF page lookups with compose"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T01:07:22.244Z
+---
+
+# x-1a7f3272 — Share bounded inherited PDF page lookups with compose
+
+## goal
+
+Bound compose traversal and preserve valid inherited geometry, resources and page contents.
+
+## why
+
+Audit N02 and N09 match current develop. Compose performs independent unbounded Parent walks for geometry, rotation and resources; other PDF operations already use a bounded resolver. Its content assembler also accepts direct Contents arrays but rejects an equivalent indirect array. Existing geometry fidelity proposals do not cover these underlying input paths.
+
+## non-goals
+
+- Keep existing compose geometry, resource deduplication and public job data for supported inputs.
+
+## slices
+
+- global_gate: none
+
+### S1 — Reuse checked inheritance and bounded indirect content resolution
+- **Status**: pending
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/compose_service.rs`, `product/yampdf/core/tests/compose_import_spec.rs`, `product/yampdf/core/tests/compose_fidelity_spec.rs`
+- **Gate**: type
+- **Decisions**: Reuse the shared ancestor traversal with a checked outcome and source object identity. Reuse bounded indirect resolution for Contents while preserving operator order and existing optional property defaults.
+- acceptance:
+  - "`cargo test --release --test compose_import_spec --test compose_fidelity_spec --manifest-path product/yampdf/core/Cargo.toml` preserves valid inherited resources and coordinates, rejects invalid graph states within a bounded traversal, and proves equivalent direct and indirect content arrays."
+
+## acceptance
+
+- `cargo test --release --test compose_import_spec --test compose_fidelity_spec --manifest-path product/yampdf/core/Cargo.toml` preserves valid inherited resources and coordinates, rejects invalid graph states within a bounded traversal, and proves equivalent direct and indirect content arrays.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T01:07:29.178Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-1a7f3272-all/work"}
