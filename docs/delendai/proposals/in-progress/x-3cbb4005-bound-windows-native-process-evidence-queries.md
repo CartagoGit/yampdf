@@ -2,7 +2,7 @@
 id: x-3cbb4005
 title: "Bound Windows native process evidence queries"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
