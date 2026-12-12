@@ -14,7 +14,7 @@ import { compileAsync } from 'sass';
 import { nativeExecute, nativeExecuteWithImageEvidence, nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
-import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
+import { createDocumentPublicationModel, type DocumentPublicationModel, type SessionGeneration } from '../domain/document-publication.model.ts';
 import type { ImageEvidenceDescriptor, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
 // Engine status comes from the native engine-manager bin.
@@ -184,23 +184,6 @@ export interface PreviewServer {
 	stop(): void;
 }
 
-interface SessionGeneration {
-	readonly byteLength: number;
-	readonly sourceByteLength: number;
-	readonly renderDurationMs: number;
-	readonly sourceRenderCount: number;
-	readonly mergeInputCount?: number;
-	readonly finalPageCount: number;
-	readonly publicationId: string;
-	readonly templateId: string | null;
-	readonly applicationIntentId: string | null;
-	readonly publicationIndependentToken: string;
-	readonly generationRevision: number;
-	readonly pdfSha256: string;
-	readonly sourceSha256: string;
-	readonly selectedStyleSource: SelectedStyleSource | null;
-}
-
 function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
 	if (value === undefined) return createNeutralPublicationIdentity(fallbackToken);
 	if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -240,7 +223,7 @@ interface FinalSessionSnapshot {
 	readonly generation: SessionGeneration;
 	readonly imageEvidence: PublishedImageEvidence | null;
 }
-type SessionSource = { kind: 'render'; job: Record<string, unknown> }
+type SessionSource = { kind: 'render'; job: Record<string, unknown>; editorSourceSha256?: string }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
 const MAX_STAGED_RECORDS = 4;
 const MAX_SUPERSEDED_STAGE_METADATA_BYTES = 16 * 1024 * 1024;
@@ -417,12 +400,13 @@ export async function createPreviewServer(opts: {
 			...(source.kind === 'merge' ? { mergeInputCount: source.inputCount } : {}),
 			finalPageCount: info.pages,
 			publicationId: publication.publicationId,
-			templateId: publication.identity.templateId,
-			applicationIntentId: publication.identity.applicationIntentId,
-			publicationIndependentToken: publication.identity.publicationIndependentToken,
+			...publication.identity,
 			generationRevision: publication.revision,
 			pdfSha256: publication.pdfSha256,
 			sourceSha256: publication.sourceSha256,
+			...(source.kind === 'render' && source.editorSourceSha256 !== undefined
+				? { editorSourceSha256: source.editorSourceSha256 }
+				: {}),
 			selectedStyleSource,
 		});
 	}
@@ -617,10 +601,14 @@ export async function createPreviewServer(opts: {
 	function commitSession(
 		token: unknown,
 		publicationIdentity: unknown,
+		editorSourceSha256: unknown,
 		commitSignal?: AbortSignal,
 		commitDeadline?: ReturnType<typeof startProjectionDeadline>,
 	): Response {
 		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
+		if (editorSourceSha256 !== undefined && (typeof editorSourceSha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(editorSourceSha256))) {
+			return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'editor source fingerprint is invalid' }, 400);
+		}
 		const staged = stagedSessions.get(token);
 		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
 		if (staged.kind === 'superseded' || token !== latestStagedToken) {
@@ -640,7 +628,7 @@ export async function createPreviewServer(opts: {
 		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
 		const snapshot = createFinalSessionSnapshot(
 			staged.pdf,
-			{ kind: 'render', job: staged.job },
+			{ kind: 'render', job: staged.job, editorSourceSha256 },
 			staged.info,
 			staged.renderDurationMs,
 			token.slice(0, 8),
@@ -939,8 +927,12 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
 					const commitDeadline = startProjectionDeadline(opts.projectionTimeoutMs);
 					const uploadAllowance = Math.min(remainingProjectionTime(commitDeadline, 'commit request upload'), PREVIEW_REQUEST_BODY_TIMEOUT_MS);
-					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as { token?: unknown; publicationIdentity?: unknown };
-					return commitSession(body.token, body.publicationIdentity, req.signal, commitDeadline);
+					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as {
+						token?: unknown;
+						publicationIdentity?: unknown;
+						editorSourceSha256?: unknown;
+					};
+					return commitSession(body.token, body.publicationIdentity, body.editorSourceSha256, req.signal, commitDeadline);
 				}
 				if (url.pathname === '/api/session') {
 					return json({

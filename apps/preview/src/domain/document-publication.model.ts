@@ -1,10 +1,24 @@
 import type { PublicationIdentity } from '../client/publication-identity.model.ts';
 import type { PublicationFingerprints } from './document-fingerprint.service.ts';
+import type { SelectedStyleSource } from './selected-style.model.ts';
 
 export interface DocumentPublicationModel extends PublicationFingerprints {
 	readonly publicationId: string;
 	readonly revision: number;
 	readonly identity: PublicationIdentity;
+}
+
+export interface SessionGeneration extends PublicationFingerprints, PublicationIdentity {
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly mergeInputCount?: number;
+	readonly finalPageCount: number;
+	readonly publicationId: string;
+	readonly generationRevision: number;
+	readonly editorSourceSha256?: string;
+	readonly selectedStyleSource: SelectedStyleSource | null;
 }
 
 function digest(value: string, label: string): string {
