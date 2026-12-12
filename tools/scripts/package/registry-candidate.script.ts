@@ -7,6 +7,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { pathToFileURL } from 'node:url';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
+import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
@@ -253,7 +255,7 @@ function runCandidateCommand(command: string, args: string[], cwd: string, env =
 	return execFileSync(command, args, { cwd, env, timeout: 600_000, maxBuffer: 8 * 1024 * 1024 });
 }
 
-type BindingCandidate = {
+type SourceCandidate = {
 	readonly source: string;
 	readonly staged: string;
 	readonly scratch: string;
@@ -267,12 +269,12 @@ function buildCandidateWorker(core: string): string {
 	return join(target, 'release/yampdf-worker');
 }
 
-async function prepareBindingReceipt(
+async function prepareSourceReceipt(
 	base: string,
 	identity: CandidateIdentity,
-	component: 'python' | 'php',
+	component: 'core' | 'python' | 'php',
 	files: readonly string[],
-	rehearse: (candidate: BindingCandidate, version: string) => Promise<readonly string[]>,
+	rehearse: (candidate: SourceCandidate, version: string) => Promise<readonly string[]>,
 ): Promise<CandidateReceipt> {
 	const destination = join(base, component);
 	const receiptPath = join(destination, 'receipt.json');
@@ -291,10 +293,10 @@ async function prepareBindingReceipt(
 		const license = join(ROOT, 'LICENSE');
 		await mkdir(source);
 		await mkdir(staged);
-		const binding = relative(ROOT, product.bindings[component]);
-		const trackedFiles = files.map((file) => `${binding}/${file}`);
+		const sourceRoot = relative(ROOT, component === 'core' ? product.core : product.bindings[component]);
+		const trackedFiles = files.length ? files.map((file) => `${sourceRoot}/${file}`) : [sourceRoot];
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
-		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(binding.split(sep).length)], { input: committedSource });
+		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
 		const archiveNames = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
 		const artifacts = await Promise.all(archiveNames.map(async (file) => {
@@ -317,7 +319,7 @@ async function prepareBindingReceipt(
 
 const pythonSources = ['src', 'pyproject.toml', 'README.md'];
 
-async function rehearsePython({ source, staged, scratch, license, core }: BindingCandidate, version: string): Promise<readonly string[]> {
+async function rehearsePython({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
 	runCandidateCommand('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
 	const files = (await readdir(staged)).sort();
 	const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
@@ -347,7 +349,7 @@ if (file_put_contents('merged.pdf', YamPdf\mergeBytes([$input, $input])) === fal
 if (YamPdf\inspect('merged.pdf')['pages'] !== $expected) exit(3);
 `;
 
-async function rehearseComposer({ source, staged, scratch, license, core }: BindingCandidate, version: string): Promise<readonly string[]> {
+async function rehearseComposer({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
 	const manifest = record(await Bun.file(join(source, 'composer.json')).json());
 	const name = stringField(manifest, 'name');
 	if (manifest.version !== version) throw new Error('The Composer package version does not match the release ledger');
@@ -377,20 +379,50 @@ async function rehearseComposer({ source, staged, scratch, license, core }: Bind
 	return [archive];
 }
 
+async function rehearseCrate({ source, staged, scratch, license }: SourceCandidate, version: string): Promise<readonly string[]> {
+	const metadata = record(JSON.parse(runCandidateCommand('cargo', ['metadata', '--offline', '--no-deps', '--format-version', '1'], source).toString()));
+	const packages = entries(metadata.packages);
+	const manifest = record(packages[0]);
+	const name = stringField(manifest, 'name');
+	if (packages.length !== 1 || manifest.version !== version) throw new Error('The crate version does not match the release ledger');
+	const target = join(scratch, 'package-target');
+	runCandidateCommand('cargo', ['package', '--locked', '--offline', '--no-verify', '--target-dir', target], source);
+	const archive = `${name}-${version}.crate`;
+	const path = join(staged, archive);
+	await rename(join(target, 'package', archive), path);
+	const packedLicense = runCandidateCommand('tar', ['-xOzf', path, `${name}-${version}/LICENSE`], scratch);
+	if (!packedLicense.equals(await readFile(license))) throw new Error('The crate must include the canonical license');
+	const consumer = join(scratch, 'consumer');
+	const consumerTarget = join(scratch, 'consumer-target');
+	await mkdir(consumer);
+	runCandidateCommand('tar', ['-xzf', path, '--strip-components', '1', '-C', consumer], scratch);
+	// Use a clean target directory. An extracted crate can have older timestamps than the build script from another checkout.
+	runCandidateCommand('cargo', ['build', '--locked', '--offline', '--bin', 'yampdf-worker', '--target-dir', consumerTarget], consumer);
+	const fixture = join(consumer, 'tests/fixtures/signatures/certification.pdf');
+	const job = { contractVersion: CONTRACT_VERSION, operation: 'inspect', inputs: [fixture] };
+	const frames = execFileSync(join(consumerTarget, 'debug/yampdf-worker'), [], {
+		cwd: consumer, input: `${JSON.stringify(job)}\n`, timeout: 30_000, maxBuffer: receiptByteLimit,
+	});
+	if (record(parseFrames(frames, 1)[0]).pages !== 1) throw new Error('The installed crate worker did not inspect the one-page fixture');
+	return [archive];
+}
+
 type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;
 const preparers = new Map<string, { component: string; prepare: CandidatePreparer }>([
 	['--prepare-npm', { component: 'ts', prepare: prepareNpmReceipt }],
+	['--prepare-crate', { component: 'core', prepare: (base, identity) =>
+		prepareSourceReceipt(base, identity, 'core', [], rehearseCrate) }],
 	['--prepare-python', { component: 'python', prepare: (base, identity) =>
-		prepareBindingReceipt(base, identity, 'python', pythonSources, rehearsePython) }],
+		prepareSourceReceipt(base, identity, 'python', pythonSources, rehearsePython) }],
 	['--prepare-composer', { component: 'php', prepare: (base, identity) =>
-		prepareBindingReceipt(base, identity, 'php', composerSources, rehearseComposer) }],
+		prepareSourceReceipt(base, identity, 'php', composerSources, rehearseComposer) }],
 ]);
 
 async function run(): Promise<void> {
 	const mode = process.argv[2] ?? '';
 	const preparer = preparers.get(mode);
 	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer)) {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer');
+		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer|--prepare-crate');
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
