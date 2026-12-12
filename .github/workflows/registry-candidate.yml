@@ -1,0 +1,92 @@
+name: Registry candidate
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: Component ID from releases/distribution.json
+        required: true
+        type: string
+      tag:
+        description: Exact component tag on the certified main promotion
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  stage-candidate:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Verify the release promotion
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_COMPONENT: ${{ inputs.component }}
+          CANDIDATE_TAG: ${{ inputs.tag }}
+          CANDIDATE_PR: ${{ inputs.promotion }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/yampdf-registry-artifact"
+          bun tools/scripts/package/registry-candidate-provenance.script.ts \
+            "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
+            > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
+      - name: Build and verify the exact registry candidate
+        run: |
+          staged="$RUNNER_TEMP/yampdf-registry-artifact"
+          commit=$(jq -er '.commit' "$staged/provenance.json")
+          component=$(jq -er '.component' "$staged/provenance.json")
+          version=$(jq -er '.version' "$staged/provenance.json")
+          candidate="$RUNNER_TEMP/yampdf-registry-source"
+          seed="$RUNNER_TEMP/yampdf-registry-dependencies"
+          mkdir -p "$seed/cargo" "$seed/maven"
+          git clone --no-hardlinks --no-checkout . "$candidate"
+          git -C "$candidate" checkout --detach "$commit"
+          (cd "$candidate" && bun run toolbox build)
+
+          docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/tmp
+            -e CARGO_HOME=/dependency-seed/cargo -e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven
+            -v "$candidate:/work" -v "$seed:/dependency-seed" -w /work)
+          docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
+            cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
+            if [[ "$1" == ts ]]; then
+              bun install --frozen-lockfile
+            elif [[ "$1" == java ]]; then
+              mvn --batch-mode --strict-checksums --no-transfer-progress \
+                "-Dmaven.repo.local=$YAMPDF_MAVEN_LOCAL_REPOSITORY" -DskipTests \
+                --file product/yampdf/bindings/java/pom.xml install
+            fi
+          ' seed "$component"
+          docker run "${docker_args[@]}" --network none yampdf-toolbox \
+            bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
+          docker run "${docker_args[@]}" --network none yampdf-toolbox \
+            bun tools/scripts/package/registry-candidate.script.ts "--verify-component=$component" > "$staged/receipt.json"
+          jq -e --arg commit "$commit" --arg component "$component" --arg version "$version" \
+            '.commit == $commit and .component == $component and .version == $version' "$staged/receipt.json" > /dev/null
+
+          archive_root="$candidate/.cache/yampdf/registry-candidates/$commit/$component"
+          jq -r '.artifacts[] | [.sha256, .file] | @tsv' "$staged/receipt.json" | while IFS=$'\t' read -r digest archive; do
+            cp -- "$archive_root/$archive" "$staged/"
+            (cd "$staged" && printf '%s  %s\n' "$digest" "$archive" | sha256sum --check -)
+          done
+          (cd "$staged" && sha256sum -- * > SHA256SUMS)
+      - uses: actions/upload-artifact@v7
+        with:
+          name: registry-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/yampdf-registry-artifact/
+          if-no-files-found: error
+          retention-days: 30
