@@ -149,6 +149,30 @@ fn sass_resolves_inline_and_nested_modules_from_the_caller_base() {
     }
 }
 
+#[cfg(target_os = "linux")]
+#[test]
+fn sass_does_not_charge_unrelated_project_files_to_its_staging_budget() {
+    use std::fs;
+    use yampdf::io::process_guard::TempDir;
+    let _env = COMPILER_ENV.lock().unwrap();
+    let source = TempDir::create(&std::env::temp_dir(), "yampdf-sass-unrelated-files").unwrap();
+    let dependencies = source.path().join("dependencies");
+    fs::create_dir(&dependencies).unwrap();
+    for index in 0..=16_384 {
+        fs::write(dependencies.join(format!("{index}.js")), b"").unwrap();
+    }
+
+    let inline = StyleSpec {
+        kind: "scss".into(),
+        content: Some("$ink: red; p { color: $ink; }".into()),
+        file: None,
+    };
+    assert_eq!(
+        compile_style(&inline, source.path().to_str()).unwrap().trim(),
+        "p {\n  color: red;\n}"
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn a_successful_sass_compiler_with_an_inherited_pipe_returns_promptly() {
