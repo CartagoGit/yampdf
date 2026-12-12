@@ -8,6 +8,8 @@ track: metadata
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T20:56:10.189Z
+shipped-in:
+  - "38fcea128f9f315560a43240232b2eea38774a71"
 ---
 
 # x-a247e669 — Harden capability, publication, and template metadata trust boundaries
@@ -63,7 +65,7 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - shipped-in: `39cc2a956721`
 
 ### S3 — Make template archive identity, overwrite and aliases exact
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -73,6 +75,11 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
   - "The SDK/media suite verifies canonical versioned aliases, reserved names and media reference ownership."
 - ledger: {"activeMs":18393,"agent":"gpt-6.2-sol","at":"2026-12-11T14:50:56.393Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-a247e669-S3/preserve-exact-template-import-identity","wallMs":18393}
 - shipped-in: `0c9a26ccf5ca`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 38fcea128f9f, validate exit 0 and tests 52/52 claimed, no recorded run cited; acceptance 3/3: (1) Editor/spec suite passed 52/52 across editor and sdk-media; archive overwrite, target record ID, unchanged/bilingual name conflict and storage roundtrip tests … (2) The editor suite passed legacy archive normalization, explicit v2/v3 format, unsupported format/version rejection and 18 canonical archive checks. (3) sdk-media canonical alias, reserved name and media ownership tests passed in the same 52/52 run. — Verified exact archive identity, overwrite and alias behavior plus media ownership. The editor/media suites passed 52/52 and validate/typecheck passed.
+- review-attribution: gpt-6.2-sol from commit 38fcea128f9f names refs/heads/wip/implement/gpt-6.2-sol/x-a247e669-S3/preserve-exact-template-import-identity (38fcea128f9f315560a43240232b2eea38774a71), opened by mai-code-2
 
 ### S4 — Preserve explicit version-one template archive compatibility
 - **Status**: done

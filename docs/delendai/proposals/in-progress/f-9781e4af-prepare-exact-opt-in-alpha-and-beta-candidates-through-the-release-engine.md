@@ -2,7 +2,7 @@
 id: f-9781e4af
 title: "Prepare exact opt-in alpha and beta candidates through the Release Engine"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-12
@@ -40,6 +40,8 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
   - "`bun test tools/scripts/release/engine/tests/engine.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` verifies numeric-history parity, deterministic prerelease precedence, same-input retries, explicit-only planning and invalid forms."
   - "`bun run release:plan --json` retains the ordinary numeric default with no lifecycle transition, and a synthetic explicit candidate fixture proves its Python alpha and beta version projections."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/engine.spec.ts @a8b4acb
+- ledger: {"activeMs":1939094,"agent":"gpt-6.2-sol","at":"2026-12-12T15:26:11.094Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-9781e4af-S1/prepare-exact-opt-in-alpha-and-beta-candidates","wallMs":10658094}
 
 ### S2 — Prepare and reconcile prerelease candidates without weakening Git promotion gates
 - **Status**: pending

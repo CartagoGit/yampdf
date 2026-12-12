@@ -116,6 +116,7 @@
       "manifest": null,
       "versionField": null,
       "tagPrefix": "go/v",
+      "goModuleRepository": "github.com/CartagoGit/yampdf",
       "dependsOn": [
         "core"
       ],
