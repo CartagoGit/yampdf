@@ -40,6 +40,9 @@ The exact range response and file-backed worker publication are separate server 
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 400000-page file-backed preview` proves exact 400,000-page publication, first/middle/last navigation, viewport-only rasterization, bounded range requests, independent download count and separate creation/load metrics."
   - "`bun run typecheck` and `bun run validate` pass."
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves retired files remain readable until their last reader closes, completed or cancelled streams release exactly once, and awaited disposal removes the directory deterministically."
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @358cfaf
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @358cfaf
+- criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @358cfaf
 
 ## acceptance
 
