@@ -39,6 +39,7 @@ The file-backed worker in f-977a0813 can return a bounded receipt for a 400,000-
 - acceptance:
   - "`bun test apps/preview/tests/pdf-range.spec.ts --bail` verifies full PDF equivalence, HEAD, closed/open/suffix ranges, bounds, 416, If-Range, unsupported/multi-range fallback, exact range response headers, download disposition and stale publication rejection after replacement."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/pdf-range.spec.ts @62e2d0b
 
 ## acceptance
 
