@@ -37,6 +37,7 @@ The YamPdf bootstrap and owner require an independent review. The shipped x-120e
 - acceptance:
   - "`delendai config get plugins.proposals.options.requirePeerReview` reports true and `bun run validate` passes."
   - "`delendai proposals review-queue` shows delivered evidence waiting for review, with no fabricated approval and no paid request."
+- shipped-in: `24863ff0fcc6`
 
 ## acceptance
 
