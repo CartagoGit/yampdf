@@ -1,0 +1,51 @@
+---
+id: x-afa113fa
+title: "Make Preview continuity proof execute each browser scenario once"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T18:08:49.822Z
+---
+
+# x-afa113fa — Make Preview continuity proof execute each browser scenario once
+
+## goal
+
+Make the existing desktop and mobile Preview continuity checks fail at the actual phase, avoid repeating mutable setup, and retain every visual, PDF, keyboard, reload and publication assertion.
+
+## why
+
+The documentation deep link passes in Chromium, but its full acceptance run in f-9cedc316 failed at tabs-html in the existing desktop continuity test. A clean detached baseline at 0832769b reproduced the existing test failure against the same source with 180s outer timeout. The same test has also passed alone on the candidate. The existing INITIAL_SCENARIO is a long, stateful expression run through evaluateEventually, which can retry the entire expression after evaluation errors. Preserve the existing checks and remove test-harness retries that repeat actions.
+
+## non-goals
+
+- Changing Preview product behavior to satisfy the harness
+- Blanket timeout increases
+- Skipping desktop or mobile behaviors
+- Changing local browser or worker ownership and cleanup
+
+## slices
+
+- global_gate: none
+
+### S1 — Run the continuity scenario once and report bounded phase state
+- **Status**: pending
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`
+- **Gate**: e2e
+- **Decisions**: Reuse owned CDP navigation and existing browser helpers. Execute mutable setup once per intended page context, observe milestones and collect a result with bounded phase timeouts and the last useful diagnostic. Keep sequential browser ownership and existing assertions. Capture prior/current test evidence on the same host.
+- acceptance:
+  - "`bun test apps/preview/tests/browser.spec.ts -t 'final PDF remains nonblank through tabs, templates, reload and hot reload' --bail` proves both desktop and mobile scenario paths without errors."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` covers the broader suite with the same checks; typecheck and validate also pass."
+
+## acceptance
+
+- `bun test apps/preview/tests/browser.spec.ts -t 'final PDF remains nonblank through tabs, templates, reload and hot reload' --bail` proves both desktop and mobile scenario paths without errors.
+- `bun test apps/preview/tests/browser.spec.ts --bail` covers the broader suite with the same checks; typecheck and validate also pass.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T18:08:54.913Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-afa113fa-all/work"}
