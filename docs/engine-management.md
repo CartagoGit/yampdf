@@ -63,9 +63,11 @@ the job, terminating its processes even when the owner cannot run cleanup.
 A Windows runtime that refuses job assignment receives an engine startup error.
 
 The [native consumer workflow](https://github.com/CartagoGit/yampdf/actions/workflows/native-consumer.yml)
-checks SDK installation and the matching worker's offline render on Linux
-ARM64, both macOS architectures and Windows x64. The macOS and Windows runs use
-the default browser sandbox. The
+checks local npm installation, offline rendering with the matching worker,
+and the HTML/CSS Preview on Linux GNU x64, Linux GNU ARM64, both macOS
+architectures and Windows x64. The macOS and Windows runs use the default
+browser sandbox. The [support matrix](planning/support-matrix.json) records
+exact platform evidence. The
 [Windows x64 qualification](https://github.com/CartagoGit/yampdf/actions/runs/48911248418)
 also checks the lifetime of a live child and descendant, and prints a document
 from a path containing spaces and non-ASCII characters.
