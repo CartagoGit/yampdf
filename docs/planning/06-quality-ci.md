@@ -13,7 +13,7 @@ Described reference machine (CPU, RAM, OS, engine, font, fixtures, date); p50/p9
 ## CI per change — four validation levels (no Cartesian explosion)
 
 **Implemented (S12)**: `.github/workflows/pr.yml` (cumulative changed-surface
-certification, an always-on aggregator and cancellation of obsolete runs),
+certification, an always-on aggregator and cancellation of obsolete pull-request runs),
 `nightly.yml` (cron, declared Tier-1 runtime matrix, package smoke, bench
 artifacts), `release.yml` (workflow_dispatch only, dry-run artifacts, no
 publication). Structural audit: `bun tools/scripts/ci/workflows.script.ts`.
@@ -32,8 +32,10 @@ includes the paths changed by every intervening commit, including merged
 ancestry. An unchanged surface inherits coverage at the candidate SHA. A
 changed surface advances only after its required jobs succeed at that SHA.
 Missing, expired, failed, cancelled or non-ancestor evidence selects the suite
-conservatively. New runs can cancel obsolete runs, while the accumulated
-coverage requirement carries forward to the next candidate.
+conservatively. A newer pull-request run cancels its predecessor. Develop pushes
+let the active certification finish and replace any older pending push with the
+newest push. The accumulated coverage requirement still applies to every
+candidate that runs.
 
 The aggregate writes an immutable, attempt-specific artifact recording the
 candidate SHA, covered commits and source per surface after the local gate
