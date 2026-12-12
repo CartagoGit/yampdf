@@ -1,6 +1,6 @@
 # Distribution
 
-YamPdf's [component catalog](../releases/components.json) declares release identities. The [distribution catalog](../releases/distribution.json) declares candidate formats. The [release ledger](../releases/state.json) records component versions and actual registry publication. A local receipt certifies the exact files and consumer named in the receipt. It does not record a registry publication.
+YamPdf's [component catalog](../releases/components.json) declares release identities. The [distribution catalog](../releases/distribution.json) declares candidate formats. The [release ledger](../releases/state.json) records component versions and actual registry publication. A local receipt records the exact staged files and identifies the archives used by the clean consumer. For Java, the consumer resolves the binary JAR and POM. The rehearsal separately checks the source and Javadoc JARs, all four detached signatures and checksums, and the Central ZIP layout. It does not record a registry publication.
 
 ## Rehearse a candidate locally
 
@@ -30,7 +30,7 @@ For Java, also pass `-e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven` an
 | PHP | `--prepare-composer` | Composer ZIP | Composer installs from a local feed and invokes a real worker |
 | Go | `--prepare-go` | Module `.info`, `.mod` and `.zip` | A new Go project resolves the nested tag through a local proxy and calls the worker |
 | .NET | `--prepare-nuget` | `.nupkg` | A new .NET project restores from the isolated feed and invokes the worker |
-| Java | `--prepare-maven` | JAR and POM | A separate Maven project resolves the checked package and calls the worker |
+| Java | `--prepare-maven` | JAR, POM, sources, Javadoc, signed rehearsal ZIP and its public key | A separate Maven project resolves the checked package and calls the worker; receipt verification checks the ZIP layout, checksums and signatures |
 
 Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.json`. Run `bun run toolbox run bun tools/scripts/package/registry-candidate.script.ts --rehearse` to verify the receipts against the checked-out commit and the artifact files. The aggregation returns a nonzero exit code when any supported component lacks valid evidence. Consumer results are scoped to their recorded platforms. The current rehearsal harness produces Linux x64 glibc evidence. The [support matrix](planning/support-matrix.json) records additional native platform qualification separately.
 
@@ -91,7 +91,7 @@ When a publishing workflow is approved and exists, open **Settings → Environme
 ### Maven Central
 
 1. Claim the namespace for the [Java coordinates](../product/yampdf/bindings/java/pom.xml) in the Central Portal and complete the ownership challenge.
-2. Obtain a scoped Portal user token and prepare the approved signing identity. Rehearse the full upload bundle with JAR, POM, sources, Javadoc, signatures and checksums. The current offline JAR/POM test certifies local installation and does not cover the signed Central bundle.
+2. Obtain a scoped Portal user token and prepare the approved signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload.
 3. Use Central's manual publication step to review the validated bundle and explicitly release it after approval. Resolve the exact coordinates from a separate Maven project and run the worker smoke. [Central requirements](https://central.sonatype.org/publish/requirements/) · [Central Portal token](https://central.sonatype.org/publish/generate-portal-token/)
 
 ## Add a distribution target
