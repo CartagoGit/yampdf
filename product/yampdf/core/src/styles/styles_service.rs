@@ -34,6 +34,7 @@ const SASS_PIN: &str = include_str!("../../toolchain/dart-sass-linux-x64.json");
 const MAX_NATIVE_FILE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_STAGED_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_STAGED_ENTRIES: usize = 16_384;
+const MAX_SCANNED_ENTRIES: usize = 256 * 1024;
 const MAX_STAGED_DEPTH: usize = 64;
 const MAX_COMPILER_OUTPUT: usize = 16 * 1024 * 1024;
 const MAX_COMPILER_DIAGNOSTICS: usize = 256 * 1024;
@@ -145,12 +146,16 @@ fn ensure_staged_directory(directory: &Path) -> io::Result<()> {
 }
 
 struct StagingBudget {
-    entries: usize,
+    scanned: usize,
+    staged: usize,
     bytes: u64,
 }
 
 impl StagingBudget {
     fn copy(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
+        if self.staged >= MAX_STAGED_ENTRIES {
+            return Err(io::Error::other("Sass staging exceeded its entry limit"));
+        }
         let mut options = OpenOptions::new();
         options.read(true);
         #[cfg(unix)]
@@ -173,6 +178,7 @@ impl StagingBudget {
         if copied > remaining {
             return Err(io::Error::other("Sass staging exceeded its byte limit"));
         }
+        self.staged += 1;
         self.bytes += copied;
         Ok(())
     }
@@ -192,9 +198,11 @@ fn stage_modules(
     }
     for module in fs::read_dir(source)? {
         let module = module?;
-        budget.entries += 1;
-        if budget.entries > MAX_STAGED_ENTRIES {
-            return Err(io::Error::other("Sass staging exceeded its entry limit"));
+        // Inspecting a directory entry costs metadata, while staging a
+        // stylesheet also creates a private copy and charges its bytes.
+        budget.scanned += 1;
+        if budget.scanned > MAX_SCANNED_ENTRIES {
+            return Err(io::Error::other("Sass staging exceeded its directory scan limit"));
         }
         let name = module.file_name();
         let kind = module.file_type()?;
@@ -233,8 +241,9 @@ fn stage_stylesheet(
     let source_base = source_file.map(|file| {
         base_dir.filter(|base| file.starts_with(base)).or_else(|| file.parent())
     }).unwrap_or(base_dir);
-    let mut budget = StagingBudget { entries: 0, bytes: 0 };
+    let mut budget = StagingBudget { scanned: 0, staged: 0, bytes: 0 };
     if let Some(content) = &style.content {
+        budget.staged = 1;
         budget.bytes = content.len() as u64;
         if budget.bytes > MAX_STAGED_BYTES {
             return Err(io::Error::other("Sass staging exceeded its byte limit"));

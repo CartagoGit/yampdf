@@ -349,14 +349,18 @@ function checkRustNaming(): void {
 	ok(`Rust naming audited (${n} files, {name}_{type}.rs) + 8 domain folders`);
 }
 
-function checkNoBytecode(): void {
-	// Build artifacts never enter version control (owner: no legacy remnants).
-	// __pycache__/*.pyc were tracked historically — audit the INDEX, not the
-	// working tree (tests regenerate them locally and gitignore hides them).
-	const r = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' });
-	const tracked = (r.stdout ?? '').split('\n').filter((f) => /__pycache__|\.pyc$/u.test(f));
-	if (tracked.length > 0) fail('git index', `tracked bytecode: ${tracked.slice(0, 3).join(', ')} — remove from version control`);
+function checkTrackedArtifactsAndLegacyWording(): void {
+	// Tests regenerate local outputs. The index tells us what a checkout
+	// would deliver, including a symlink at the build directory itself.
+	const r = spawnSync('git', ['ls-files', '-z'], { cwd: root, encoding: 'utf8' });
+	const tracked = (r.stdout ?? '').split('\0');
+	const bytecode = tracked.filter((file) => /__pycache__|\.pyc$/u.test(file));
+	if (bytecode.length > 0) fail('git index', `tracked bytecode: ${bytecode.slice(0, 3).join(', ')} — remove from version control`);
 	else ok('no tracked bytecode (__pycache__/.pyc)');
+	const cargoTarget = `${coreRel}/target`;
+	const cargoOutput = tracked.filter((file) => file === cargoTarget || file.startsWith(`${cargoTarget}/`));
+	if (cargoOutput.length > 0) fail('git index', `tracked Rust build output: ${cargoOutput.slice(0, 3).join(', ')} — remove from version control`);
+	else ok('no tracked Rust build output');
 	// No legacy wording ANYWHERE in product surfaces: the project reads as
 	// designed from scratch (honest status: 'pre-alpha, contract v0'). Recursive
 	// sweep — a hardcoded list missed bindings/ts/README.md once (reviewer
@@ -736,7 +740,7 @@ const steps: Record<string, () => void> = {
 	bindingPaths: checkCrossLanguagePaths,
 	dependabot: checkDependabot,
 	rustNaming: checkRustNaming,
-	bytecode: checkNoBytecode,
+	bytecode: checkTrackedArtifactsAndLegacyWording,
 	apps: checkPreviewApp,
 	buildExclusions: checkBuildOutputExclusions,
 	previewGuard: checkPreviewGuardedRoutes,
