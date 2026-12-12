@@ -126,6 +126,7 @@ export function EditorComponent() {
 						<section className="repeat-options" aria-labelledby="repeatOptionsHeading">
 							<div className="repeat-options-head"><h3 id="repeatOptionsHeading" data-i18n="repeatOptionsLabel">Repetition</h3><label className="toggle-field"><input id="repeatEnabled" type="checkbox" /><span className="toggle-track" aria-hidden="true" /><span data-i18n="repeatEnabled">Repeat content</span></label></div>
 							<label className="field" id="countField"><span className="field-label" data-i18n="repeatCountLabel">Copies</span><input type="number" id="repeatCount" min="1" max={MAX_PREVIEW_REPEAT_COUNT} value="3" /></label>
+							<label className="toggle-field"><input id="allowLargeOutput" type="checkbox" /><span className="toggle-track" aria-hidden="true" /><span data-i18n="repeatLargeOutput">Allow large local output</span></label>
 							<fieldset className="repeat-order-field"><legend data-i18n="repeatOrderLabel">Page order</legend><div className="segmented-control"><label><input id="repeatOrderSequential" name="repeatOrder" type="radio" value="sequential" checked /><span data-i18n="repeatOrderSequential">Whole documents</span></label><label><input id="repeatOrderInterleaved" name="repeatOrder" type="radio" value="interleaved" /><span data-i18n="repeatOrderInterleaved">Interleaved pages</span></label></div></fieldset>
 						</section>
 					</div>
