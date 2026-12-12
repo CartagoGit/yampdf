@@ -2,7 +2,7 @@
 id: x-7fc98313
 title: "Normalize the native startup test socket before its live handshake"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
