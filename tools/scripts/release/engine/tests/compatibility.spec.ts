@@ -18,6 +18,7 @@ import {
 } from '../compatibility.service.ts';
 import { versionFilePath, versionFileSource } from '../version_files.service.ts';
 import { nativeDependencyDrift, writeNativeDependencies } from '../native_dependencies.service.ts';
+import { tryParseVersion } from '../version.helper.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
@@ -35,6 +36,11 @@ test('ranges: the supported grammar is evaluated exactly', () => {
 	expect(satisfiesRange('0.1.1', '^0.1.0')).toBe(false);
 	expect(satisfiesRange('0.1.1', '')).toBe(false);
 	expect(satisfiesRange('not-a-version', '>=0.1.0 <0.2.0')).toBe(false);
+	expect(satisfiesRange('0.10.0-alpha.1', '>=0.10.0-alpha.1 <0.11.0')).toBe(true);
+	expect(satisfiesRange('0.10.0-alpha.1', '>=0.10.0a1,<0.11.0')).toBe(true);
+	expect(satisfiesRange('0.10.0-beta.2', '>=0.10.0a1,<0.11.0')).toBe(true);
+	expect(satisfiesRange('0.10.0-alpha.1', '>=0.10.0b1 <0.11.0')).toBe(false);
+	expect(satisfiesRange('0.10.0', '>=0.10.0a1,<0.11.0')).toBe(true);
 });
 
 test('every binding declares the core range it requires', () => {
@@ -67,6 +73,8 @@ test('the TS native worker optional versions are generated from each core versio
 		expect(Object.keys(generated.optionalDependencies)).toHaveLength(8);
 		expect(new Set(Object.values(generated.optionalDependencies))).toEqual(new Set(['9.8.7']));
 		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.8')).not.toBeNull();
+		writeNativeDependencies(scratch, manifestPath, '0.10.0-alpha.1');
+		expect(nativeDependencyDrift(scratch, manifestPath, '0.10.0-alpha.1')).toBeNull();
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}
@@ -82,7 +90,7 @@ test('the manifest records every component with its contract versions', () => {
 	const m = buildCompatibility(registry, ledger.versions, ROOT);
 	for (const [id, c] of Object.entries(m.components)) {
 		expect(c.component, id).toBe(id);
-		expect(c.version, id).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(tryParseVersion(c.version), id).not.toBeNull();
 		expect(c.contractVersions, id).toEqual([0]);
 		expect(c.workerProtocolVersions, id).toEqual([0]);
 		expect(c.abiVersions, id).toEqual([0]);

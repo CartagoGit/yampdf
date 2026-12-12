@@ -19,6 +19,7 @@ import { join } from 'node:path';
 import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
 import { componentVersionAt, manifestVersion, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
+import { canonicalManifestVersion } from './version.helper.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -69,7 +70,9 @@ for (const [id, def] of Object.entries(registry.components)) {
 	versions[id] = version;
 	const working = workingRegistry.components[id];
 	if (working?.manifest && working.versionField) {
-		carriedVersions[id] = readManifestVersion(readFileSync(join(ROOT, working.manifest), 'utf8'), working);
+		carriedVersions[id] = canonicalManifestVersion(
+			readManifestVersion(readFileSync(join(ROOT, working.manifest), 'utf8'), working), working.kind,
+		);
 	}
 }
 
