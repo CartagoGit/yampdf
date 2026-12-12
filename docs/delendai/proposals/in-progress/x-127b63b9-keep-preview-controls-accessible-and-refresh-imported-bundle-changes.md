@@ -36,6 +36,7 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - **Decisions**: Use the dependency information already available to the Preview bundler, preserving the existing debounce and CSS-only path. Exercise dependency edits inside the isolated test workspace.
 - acceptance:
   - "`bun test apps/preview/tests/hot-reload.spec.ts --bail` proves that editing an actual client dependency outside the client folder updates the bundle and ETag, and unrelated changes leave it stable."
+- criterion-evidence: 1 fail apps/preview/tests/hot-reload.spec.ts @50af647
 
 ### S2 — Reflect native disabled and label state in the animated dropdown
 - **Status**: pending
