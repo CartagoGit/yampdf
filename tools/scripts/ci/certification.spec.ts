@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, reusableSurfaceBases, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, extractAuditArchive, reusableSurfaceBases, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -85,6 +85,11 @@ test('artifact command output is bounded while streaming', async () => {
 		.resolves.toEqual(new TextEncoder().encode('bounded'));
 	await expect(boundedCommandOutput(['bun', '-e', 'process.stdout.write("x".repeat(8192))'], 16))
 		.rejects.toThrow(/size limit/u);
+});
+
+test('archive admission rejects empty or oversized compressed audit input before extraction', async () => {
+	await expect(extractAuditArchive(new Uint8Array(0))).rejects.toThrow('invalid size');
+	await expect(extractAuditArchive(new Uint8Array(4 * 1024 * 1024 + 1))).rejects.toThrow('invalid size');
 });
 
 test('failed-attempt reuse rejects gate failures and non-success or mismatched exact-attempt evidence', () => {
