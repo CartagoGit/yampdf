@@ -973,14 +973,18 @@ fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> 
         ));
     }
     // Only a binary whose digest matches the recorded one is executed.
-    let stdout = run_engine_version(bin, "engine.verify")?;
+    verify_engine_version(bin, "engine.verify", "installed")
+}
+
+fn verify_engine_version(bin: &Path, operation: &str, state: &str) -> Result<(), YamPdfError> {
+    let stdout = run_engine_version(bin, operation)?;
     let reported = String::from_utf8_lossy(&stdout);
     if !reported.contains(engine_version()) {
         return Err(YamPdfError::new(
             ENGINE_VERSION_MISMATCH,
             "engine",
             format!(
-                "installed engine reports {:?}, pin is {}",
+                "{state} engine reports {:?}, pin is {}",
                 reported.trim(),
                 engine_version()
             ),
@@ -1126,11 +1130,7 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
         if !new_bin.exists() {
             return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "archive does not contain the expected binary"));
         }
-        let v = Command::new(&new_bin).arg("--version").output()
-            .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "provisioned binary does not run"))?;
-        if !v.status.success() {
-            return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "provisioned binary does not run"));
-        }
+        verify_engine_version(&new_bin, "engine.provision", "provisioned")?;
         // atomic activation; keep the previous tree under engine.prev/
         let target = root.join(&pin.archive_root);
         if target.exists() {
