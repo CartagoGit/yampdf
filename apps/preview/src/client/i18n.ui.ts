@@ -267,6 +267,7 @@ export const STRINGS = {
 	repeatOrderSequential: { en: 'Whole documents', es: 'Documentos completos' },
 	repeatOrderInterleaved: { en: 'Interleaved pages', es: 'Páginas intercaladas' },
 	repeatCountLabel: { en: 'Copies', es: 'Copias' },
+	repeatLargeOutput: { en: 'Allow large local output', es: 'Permitir salida local grande' },
 	repeatDataLabel: { en: 'Data (JSON)', es: 'Datos (JSON)' },
 	repeatTemplateLabel: { en: 'Projection (runtime callback)', es: 'Proyección (callback de runtime)' },
 	repeatPreset: { en: 'Data + projection preset', es: 'Preset de datos + proyección' },

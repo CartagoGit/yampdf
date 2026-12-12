@@ -193,6 +193,7 @@ export class PreviewCommandService {
 					const generation = receipt.generation;
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
 					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
+					await this.dependencies.pdfViewer.render();
 					this.dependencies.pdfViewer.setEnabled(true, true);
 					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${formatRenderDuration(generation.renderDurationMs)})`);
 					return;
@@ -555,7 +556,7 @@ export class PreviewCommandService {
 		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
-		if (mode === 'count' && !isSupportedRepeatCount(state.repeatCount)) {
+		if (mode === 'count' && !(state.allowLargeOutput && state.repeatOrder === 'sequential') && !isSupportedRepeatCount(state.repeatCount)) {
 			if (notify) this.dependencies.setStatus('repeatInvalidCount', 'error', this.repeatLimitSuffix());
 			return null;
 		}
