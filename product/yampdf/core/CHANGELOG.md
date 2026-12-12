@@ -4,6 +4,28 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.9.0 - 2026-12-12
+
+### Added
+
+- Collate page selections using the shared page order
+- Own Windows browser processes from creation
+
+### Changed
+
+- Share managed Chrome target metadata and test resolution
+- Keep Unix verifier pipe ownership typed
+
+### Fixed
+
+- Drain verifier output without a Unix reader race
+- Verify new binaries through the owned version process
+- Write only the selected page closure when splitting
+- Preserve valid indirect links when splitting
+- Preserve the inherited MediaBox when repeating pages
+- Bound Sass capture and preserve private relative staging
+- Share checked page ancestry and compose indirect content
+
 ## 0.8.0 - 2026-12-11
 
 ### Changed

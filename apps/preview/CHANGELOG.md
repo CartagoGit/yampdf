@@ -4,6 +4,32 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.4.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+
+### Added
+
+- Generate copyable page arrangement SDK examples
+- Install the matching native worker with npm
+- Collate page selections using the shared page order
+- Expose PDF collation in adapters and copyable examples
+
+### Changed
+
+- Share the final session receipt type
+
+### Fixed
+
+- Query manager status without requiring the FFI library
+- Preserve the active draft when renaming templates
+- Preserve native dropdown accessibility
+- Preserve dynamic dropdown label associations
+- Match restored finals to their editor source
+- Reload transitive workspace inputs
+- Preserve the default stylesheet entrypoint
+
 ## 0.3.0 - 2026-12-11
 
 ### Compatibility
