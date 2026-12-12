@@ -2,7 +2,7 @@
 id: f-bdc4274f
 title: "Keep the Preview viewer bounded across the entire PDF"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
@@ -37,6 +37,8 @@ The current controller bounds raster canvases but creates one figure per page, c
 - acceptance:
   - "`bun test apps/preview/tests/viewer-layout.spec.ts --bail` proves first/middle/last navigation on 200,000 pages at supported zoom extremes, mixed orientations, sparse corrected geometry, a bounded physical track and stable round-trip anchors."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
+- ledger: {"activeMs":736693,"agent":"gpt-6.2-sol","at":"2026-12-12T13:56:12.693Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bdc4274f-S1/keep-the-preview-viewer-bounded-across-the","wallMs":1823693}
 
 ### S2 — Mount a bounded viewport window and retain exact PDF navigation
 - **Status**: pending
