@@ -506,8 +506,10 @@ export async function loadRangedPdfDocument(
 
 function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): PDFDocumentLoadingTask {
 	const transport = new pdfjs.PDFDataRangeTransport(source.byteLength, new Uint8Array(), false);
-	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => transport.abort()); };
-	return pdfjs.getDocument({ range: transport, disableStream: true, disableAutoFetch: true, rangeChunkSize: PDF_RANGE_CHUNK_SIZE, ...PDFJS_RESOURCES });
+	let task: PDFDocumentLoadingTask | null = null;
+	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => { void task?.destroy(); }); };
+	task = pdfjs.getDocument({ range: transport, disableStream: true, disableAutoFetch: true, rangeChunkSize: PDF_RANGE_CHUNK_SIZE, ...PDFJS_RESOURCES });
+	return task;
 }
 
 /** Render only the requested page window with an optional truthful zoom ratio. */
