@@ -48,7 +48,7 @@ test('precompiled preview assets rebuild and notify live clients without changin
 	const jsEtag = initialJsResponse.headers.get('etag');
 	expect(initialCssResponse.status).toBe(200);
 	expect(initialJsResponse.status).toBe(200);
-	expect(initialCss).toContain('color: red');
+	expect(initialCss).toContain('color:red');
 	expect(initialJs).toContain('initial-shared-input');
 	expect(cssEtag).toMatch(/^"[0-9a-f]{64}"$/u);
 	expect(jsEtag).toMatch(/^"[0-9a-f]{64}"$/u);
@@ -83,7 +83,7 @@ test('precompiled preview assets rebuild and notify live clients without changin
 		expect(css.status).toBe(200);
 		expect(css.headers.get('etag')).not.toBe(cssEtag);
 		expect(css.headers.get('cache-control')).toBe('no-cache');
-		expect(await css.text()).toContain('color: blue');
+		expect(await css.text()).toContain('color:blue');
 		expect(appJsRevalidated.status).toBe(304);
 		expect((await appJsRevalidated.arrayBuffer()).byteLength).toBe(0);
 		expect(server.port).toBe(initialPort);
@@ -189,5 +189,55 @@ test('hot reload recovers when a missing relative import is created', async () =
 	} finally {
 		await reader.cancel();
 		controller.abort();
+	}
+}, 10_000);
+
+
+test('hot reload retains only the current and previous chunk sets through a failed rebuild', async () => {
+	const signal = AbortSignal.timeout(8_000);
+	const response = await fetch(`${server.url}/__preview/events`, { signal });
+	const reader = response.body!.getReader();
+	const readEvent = async () => new TextDecoder().decode((await reader.read()).value);
+	const readChunk = async () => {
+		const bundled = await fetch(`${server.url}/app.js`).then((asset) => asset.text());
+		const path = bundled.match(/\/preview-chunks\/shared\.service-[a-z0-9]+\.js/u)?.[0];
+		if (!path) throw new Error('Hot reload fixture did not produce its lazy chunk');
+		return path;
+	};
+	const fetchChunk = (path: string) => fetch(server.url + path);
+	const writeGeneration = async (label: string) => {
+		const event = readEvent();
+		writeFileSync(sharedPath, `export const marker = "${label}";`);
+		expect(await event).toContain('data: reload');
+		return readChunk();
+	};
+	try {
+		expect(await readEvent()).toContain('connected');
+		const firstReload = readEvent();
+		writeFileSync(sharedPath, 'export const marker = "first-chunk-set";');
+		writeFileSync(applicationPath, "void import('../libs/shared.service.ts').then(({ marker }) => console.log(marker));");
+		expect(await firstReload).toContain('data: reload');
+		const first = await readChunk();
+		expect(await fetchChunk(first).then((asset) => asset.text())).toContain('first-chunk-set');
+
+		const second = await writeGeneration('second-chunk-set');
+		expect(second).not.toBe(first);
+		expect(await fetchChunk(second).then((asset) => asset.text())).toContain('second-chunk-set');
+		expect(await fetchChunk(first).then((asset) => asset.text())).toContain('first-chunk-set');
+
+		const failedReload = readEvent();
+		writeFileSync(sharedPath, "import './unlisted-dependency';");
+		expect(await failedReload).toContain('data: rebuild-error');
+		expect(await readChunk()).toBe(second);
+		expect((await fetchChunk(first)).status).toBe(200);
+		expect((await fetchChunk(second)).status).toBe(200);
+
+		const third = await writeGeneration('third-chunk-set');
+		expect(third).not.toBe(second);
+		expect(await fetchChunk(third).then((asset) => asset.text())).toContain('third-chunk-set');
+		expect((await fetchChunk(second)).status).toBe(200);
+		expect((await fetchChunk(first)).status).toBe(404);
+	} finally {
+		await reader.cancel();
 	}
 }, 10_000);
