@@ -2,7 +2,7 @@
 id: x-95c9d7de
 title: "Continue verifier cleanup through bounded output drain"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,7 +29,7 @@ Hosted Core run 48938690653 intermittently returned engine verify output read fa
 - global_gate: none
 
 ### S1 — Drain both verifier pipes under continued process ownership
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/io/process_guard.rs`
 - **Gate**: type
 - **Decisions**: Use one bounded post-exit drain for both pipes and continue existing process ownership refresh on Linux while output remains incomplete. Keep existing termination on wait failures and preserve fail-closed behavior for incomplete or oversized output. Preserve existing non-Linux behavior while testing the drain protocol independently of process scheduling.
@@ -38,6 +38,8 @@ Hosted Core run 48938690653 intermittently returned engine verify output read fa
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_engine_trust_spec -- --test-threads=1` passes the existing managed-verifier cases."
   - "`cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` and `bun run validate` pass."
 - shipped-in: `ec53a7d534b6`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
