@@ -2,7 +2,7 @@
 id: x-a1088acf
 title: "x-127b63b9 S3 follow-up: Recover hot reload when a previously missing import becomes available"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
