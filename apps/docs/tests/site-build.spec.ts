@@ -2,6 +2,9 @@ import { beforeAll, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDocs } from "../src/server/build.script";
+import { copy } from "../src/i18n/site.constant";
+import support from "../../../docs/planning/support-matrix.json";
+import catalog from "../../../releases/distribution.json";
 
 const dist = join(import.meta.dir, "../dist");
 
@@ -32,4 +35,16 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(matrix).toContain("linux-x64-gnu");
   expect(matrix).toContain("/yampdf/es/distribution/");
   expect(matrix).not.toContain("<style>");
+});
+
+test.each(["en", "es"] as const)("shows catalog runtime and planned registry evidence in %s", (locale) => {
+  const languageRoot = locale === "es" ? "es" : "";
+  const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
+  expect(matrix).toContain(copy[locale].compatibility);
+  for (const id of ["go", "dotnet", "java"] as const) {
+    const { minimum, tested } = support.runtimeVersions[id];
+    expect(matrix).toContain(minimum);
+    for (const version of tested) expect(matrix).toContain(version);
+    expect(matrix).toContain(`${catalog.candidateFormats[id].plannedRegistry}<small>${copy[locale].plannedRegistry}</small>`);
+  }
 });
