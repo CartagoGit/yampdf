@@ -37,6 +37,7 @@ The review of r-95adccf5 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: Preserve the product relocation at ecc9b50e. Verify current source and build paths after native helpers moved to libs/native. Treat the independent proposal status file as a lifecycle projection; its status-directory path is not a product source artifact.
 - acceptance:
   - "`bun run validate` and `bun run typecheck` exit 0 and detect stale active source references. — proven by apps/preview/tests/projection.spec.ts, apps/preview/tests/sdk-truth.spec.ts, product/yampdf/bindings/ts/test/contract-codes.spec.ts, product/yampdf/bindings/ts/test/errors.spec.ts, product/yampdf/bindings/ts/test/network-contract.spec.ts, tools/scripts/capabilities/capabilities.spec.ts, tools/scripts/ci/certification.spec.ts, tools/scripts/ci/rust-all-targets.spec.ts, tools/scripts/release/engine/tests/baseline.spec.ts, tools/scripts/release/engine/tests/compatibility.spec.ts, tools/scripts/release/engine/tests/engine.spec.ts, tools/scripts/release/engine/tests/fingerprint.spec.ts, tools/scripts/release/engine/tests/release_gates.spec.ts"
+- shipped-in: `ecc9b50e63bbe8b467ae0f2816fcdfc6cceecef7`
 
 ## acceptance
 
