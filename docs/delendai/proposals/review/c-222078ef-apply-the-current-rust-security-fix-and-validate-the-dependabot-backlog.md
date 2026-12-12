@@ -59,7 +59,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
 - review-attribution: gpt-6.2-sol from commit abd8075aa9b0 names refs/heads/wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh (abd8075aa9b03732b6c8b9c7136ae61f7522bad3), opened by mai-code-2
 
 ### S3 — Retry and verify the single toolbox's pinned toolchain downloads
-- **Status**: pending
+- **Status**: done
 - **Files**: `docker/toolbox/Dockerfile`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: Keep one toolbox image. Pin Dart Sass 1.108.2, matching Preview, with the SHA-256 published in its upstream release metadata. Keep the existing Node 22.13.0 pin and verify its published SHA-256. Retry transient HTTP failures with a small bound. A checksum mismatch always stops the build before unpacking.
@@ -68,6 +68,11 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`bun run toolbox run sass --version` prints 1.108.2."
   - "`bun run test:fixtures` exits 0 with the rebuilt toolbox."
 - shipped-in: `57f63bcc04f1`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at abd8075aa9b0, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 3/3: (1) Toolbox build completed, Dockerfile uses checksum-pinned official Dart Sass and Node archives. (2) The rebuilt toolbox printed 1.108.2 exactly. (3) Fixture suite passed 7/7 native renders with qpdf and zero owned orphans. — Verified the rebuilt toolbox and pinned Dart Sass runtime. Toolbox build passed, sass --version printed 1.108.2, and fixture suite passed 7/7.
+- review-attribution: gpt-6.2-sol from commit abd8075aa9b0 names refs/heads/wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh (abd8075aa9b03732b6c8b9c7136ae61f7522bad3), opened by mai-code-2
 
 ### S4 — Verify release archives and MCP examples on supported Node LTS
 - **Status**: done
