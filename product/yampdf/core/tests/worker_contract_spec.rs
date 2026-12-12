@@ -479,13 +479,21 @@ fn real_worker_file_repeat_returns_one_json_receipt_and_default_repeat_returns_p
     let job = two_page_file_repeat(&output, 2);
     let payload = one_repeat_worker_request(job.clone(), "json");
     let receipt: Value = serde_json::from_slice(&payload).unwrap();
-    assert_eq!(receipt["path"], output.canonicalize().unwrap().to_string_lossy().as_ref());
+    assert_eq!(
+        std::path::Path::new(receipt["path"].as_str().unwrap()),
+        output.canonicalize().unwrap(),
+    );
     assert_eq!(receipt["pages"], 4);
     assert_eq!(receipt["copies"], 2);
     assert_eq!(receipt["byteLength"], output.metadata().unwrap().len());
     let bytes = std::fs::read(&output).unwrap();
     let info = yampdf::pdf_service::inspect(&bytes, "repeat test").unwrap();
     assert_eq!(info.pages, 4);
+
+    let (code, message) = refusal(&job.to_string());
+    assert_eq!(code, "IO_ERROR");
+    assert!(message.contains("refusing to overwrite"), "{message}");
+    assert_eq!(std::fs::read(&output).unwrap(), bytes);
 
     let mut byte_job = job;
     byte_job["repeat"] = json!({"count": 2, "allowLargeOutput": false});
@@ -505,7 +513,10 @@ fn worker_repeat_large_file_exact_count() {
     let receipt: Value = serde_json::from_slice(&result).unwrap();
     assert_eq!(receipt["copies"], 200000);
     assert_eq!(receipt["pages"], 400000);
-    assert_eq!(receipt["path"], output.canonicalize().unwrap().to_string_lossy().as_ref());
+    assert_eq!(
+        std::path::Path::new(receipt["path"].as_str().unwrap()),
+        output.canonicalize().unwrap(),
+    );
     assert_eq!(receipt["byteLength"], output.metadata().unwrap().len());
     let worker_ms = started.elapsed().as_millis();
     let mount = format!("{}:/scratch:ro", directory.0.display());
