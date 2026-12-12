@@ -2,7 +2,7 @@
 id: r-23f6a705
 title: "r-95adccf5 S2 follow-up: Move the product sources and update active consumers atomically"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
