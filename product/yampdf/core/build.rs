@@ -15,6 +15,7 @@ fn main() {
         ("linux", "aarch64", "gnu") => Some("linux-arm64-glibc"),
         ("macos", "aarch64", _) => Some("macos-arm64"),
         ("macos", "x86_64", _) => Some("macos-x64"),
+        ("windows", "x86_64", _) => Some("windows-x64"),
         _ => None,
     };
     let target = key.map(|key| manifest["targets"].get(key).expect("managed engine target record"));

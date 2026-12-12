@@ -874,7 +874,20 @@ export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: n
 	}
 }
 /** Engine status from the native Rust manager (yampdf-engine status). */
-const ENGINE_BIN = join(CRATE, 'target/release/yampdf-engine');
+const ENGINE_BIN = join(CRATE, 'target', 'release', process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine');
+
+/** Inspect only the exact executable owned by a Windows smoke run. */
+export function windowsProcessIdsForExecutable(executable: string): number[] {
+	const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+		$ErrorActionPreference = 'Stop'
+		$expected = [IO.Path]::GetFullPath($env:YAMPDF_SMOKE_EXECUTABLE)
+		Get-CimInstance Win32_Process | Where-Object {
+			[System.StringComparer]::OrdinalIgnoreCase.Equals($_.ExecutablePath, $expected)
+		} | ForEach-Object { $_.ProcessId }
+	`], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, YAMPDF_SMOKE_EXECUTABLE: executable } });
+	if (result.status !== 0) throw new Error(`Windows process evidence failed: ${result.stderr || result.error}`);
+	return result.stdout.trim().split(/\s+/u).map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0);
+}
 export interface NativeEngineStatus {
 	available: boolean;
 	version: string | null;

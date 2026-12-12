@@ -102,8 +102,10 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - **Gate**: e2e
 - **Decisions**: Qualify official pins on Windows x64 only when the managed browser launches, renders and cleans up on native runners. Own the renderer and version verifier through their native process lifetime, using a private Windows Job Object when the runner supports it. Keep configured renderer overrides available on unsupported targets. Qualify Windows ARM64 and Linux musl only when suitable upstream artifacts and runtime evidence exist.
 - acceptance:
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_startup_spec -- --test-threads=1` passes with the matching verified browser on each target it qualifies."
-  - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies native ESM and CJS installation and worker cleanup on each target it qualifies."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant."
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes."
+- ledger: {"activeMs":1880046,"agent":"gpt-6.2-sol","at":"2026-12-12T01:18:50.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S6/own-native-windows-browser-tree","wallMs":1880046}
 
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
 - **Status**: pending
@@ -126,3 +128,6 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - `bun test apps/preview/tests/design.spec.ts --bail` exercises the installed browser, published output, preset and both locales at real viewport sizes.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` and `bun test apps/preview/tests/design.spec.ts --bail` pass on native platforms for every claimed stage, with exact hosted evidence linked.
 - `bun run validate` verifies synchronized support matrix statements and release gates.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant.
+- `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes.
