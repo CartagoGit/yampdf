@@ -2,7 +2,7 @@
 id: c-679b148f
 title: "Certify the same Go and NuGet artifacts across consumer runtime lines"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,13 +31,17 @@ The current Go manifest requires Go 1.26 and the .NET package targets net10.0. T
 - global_gate: none
 
 ### S1 — Measure and document the clean-consumer compatibility floors
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/go/go.mod`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/dotnet/src/YamPdf.csproj`, `product/yampdf/bindings/dotnet/smoke/Consumer.csproj`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `tools/scripts/package/language-runtime-provision.service.ts`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
 - **Decisions**: Derive the consumer floors from the actual compiler input and application target, verify them with installed artifact smokes, and only widen the manifests where API checks and the exact offline consumer prove the lower floor. Keep the Go module version and NuGet version independent of the consuming SDK version.
 - acceptance:
   - "`bun tools/scripts/package/registry-candidate.script.ts --rehearse` reports the same Go/VCS and NuGet archive checksums for tested oldest and current consumers and records corresponding runtimes."
   - "`bun run validate` passes and the public support matrix distinguishes verified runtimes and platforms from planned coverage."
+- ledger: {"activeMs":478046,"agent":"gpt-6.2-sol","at":"2026-12-12T20:30:47.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-679b148f-S1/certify-the-same-go-and-nuget-artifacts-across","wallMs":478046}
+- shipped-in: `27756f0d8556`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
