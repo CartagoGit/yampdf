@@ -2,7 +2,7 @@
 id: x-81a3b034
 title: "Preserve the exact inherited MediaBox when repeating PDF pages"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,12 +29,16 @@ Audit N08 remains on current develop. The repeat path omits inherited MediaBox f
 - global_gate: none
 
 ### S1 — Reuse existing exact inherited page property materialization
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/repeat_spec.rs`
 - **Gate**: type
 - **Decisions**: Take MediaBox directly from the selected page or its verified ancestor and remap references as other inherited page properties are remapped.
 - acceptance:
   - "`cargo test --release --test repeat_spec --manifest-path product/yampdf/core/Cargo.toml` proves exact nonzero inherited coordinates survive repeating a valid PDF page."
+- ledger: {"activeMs":98113,"agent":"gpt-6.2-sol","at":"2026-12-12T01:44:10.113Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-81a3b034-S1/repeat-media-box-origin","wallMs":98113}
+- shipped-in: `76d297d1d735`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
