@@ -1,0 +1,201 @@
+import { expect, test } from 'bun:test';
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { git } from '../git.helper.ts';
+import { insertProjectRelease, projectChangeNotes } from '../project-changelog.service.ts';
+import { ROOT, loadRegistry } from '../registry.helper.ts';
+import { buildReleaseNotes } from '../release-notes.service.ts';
+import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
+
+test('project notes use the requested Git revision range and product paths', () => {
+	const fixture = createFixture();
+	try {
+		const commit = (subject: string, file: string) => {
+			const path = join(fixture.root, file);
+			mkdirSync(dirname(path), { recursive: true });
+			writeFileSync(path, subject);
+			git(['add', '--', file], fixture.root);
+			git(['commit', '-qm', subject], fixture.root);
+		};
+		commit('feat(preview): copy [source]', 'apps/preview/src/editor.ts');
+		commit('feat(preview): copy [source]', 'apps/preview/src/viewer.ts');
+		commit('fix(ci): adjust the test runtime', 'apps/preview/src/ci.ts');
+		commit('fix(security): reject unsafe dependency', 'product/yampdf/core/Cargo.lock');
+		commit('fix(preview): mention a documentation-only change', 'docs/preview.txt');
+		const target = git(['rev-parse', 'HEAD'], fixture.root).trim();
+		commit('feat(preview): exclude changes after target', 'apps/preview/src/future.ts');
+
+		const notes = projectChangeNotes(fixture.baseline, target, { productionPaths: ['apps/preview', 'product/yampdf/core'] }, fixture.root);
+		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Security\n\n- Reject unsafe dependency');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+test('Git history can distinguish a hexadecimal filename from its commit ID', () => {
+	const fixture = createFixture();
+	try {
+		const commit = (subject: string, ...paths: string[]) => {
+			for (const path of paths) writeFileSync(join(fixture.root, path), subject);
+			git(['add', '--', ...paths], fixture.root);
+			git(['commit', '-qm', subject], fixture.root);
+		};
+		commit('fix: include multiple root paths', 'abcdea', 'deadbeef');
+		commit('fix: keep the next commit distinct', 'cafe');
+		const details = projectChangeNotes(fixture.target, 'HEAD', { productionPaths: [], additionalPaths: ['.'] }, fixture.root);
+		expect(details).toBe('### Fixed\n\n- Include multiple root paths\n- Keep the next commit distinct');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+test('refreshing project notes preserves the release date and historical text and is byte-idempotent', () => {
+	const previous = '# Changelog\n\n## [Unreleased]\n\nUpcoming note.\n\n## [0.8.0] - 2026-12-11\n\nPrior release.\n';
+	const prepared = insertProjectRelease(previous, '0.8.1', '2026-12-11', [
+		'Lifecycle stage: pre-alpha.', '', '### Fixed\n\n- Copy exact source.',
+	]);
+	expect(prepared).toContain('## [0.8.1] - 2026-12-11\n\nLifecycle stage: pre-alpha.\n\n### Fixed\n\n- Copy exact source.');
+	expect(prepared).toContain('## [Unreleased]\n\nUpcoming note.');
+	expect(prepared.endsWith('## [0.8.0] - 2026-12-11\n\nPrior release.\n')).toBe(true);
+	const refreshed = insertProjectRelease(prepared, '0.8.1', '2026-12-12', ['Updated candidate notes.']);
+	expect(refreshed).toContain('## [0.8.1] - 2026-12-11\n\nUpdated candidate notes.');
+	expect(refreshed).toContain('## [0.8.0] - 2026-12-11\n\nPrior release.');
+	expect(insertProjectRelease(refreshed, '0.8.1', '2026-12-13', ['Updated candidate notes.'])).toBe(refreshed);
+});
+
+
+test('preparation and exact release bodies attribute a shared production fix to both consumers', () => {
+	const fixture = createFixture();
+	try {
+		const write = (path: string, value: string) => {
+			const absolute = join(fixture.root, path);
+			mkdirSync(dirname(absolute), { recursive: true });
+			writeFileSync(absolute, value);
+		};
+		const commit = (subject: string, ...paths: string[]) => {
+			git(['add', '--', ...paths], fixture.root);
+			git(['commit', '-qm', subject], fixture.root);
+		};
+		const sdkPath = 'bindings/lib/CHANGELOG.md';
+		const previewPath = 'apps/preview/CHANGELOG.md';
+		const corePath = 'core/CHANGELOG.md';
+		const paths = ['CHANGELOG.md', sdkPath, previewPath, corePath];
+		const releaseSection = '## 0.1.0 - 2026-01-01\n\nOriginal component release.\n';
+		const unchangedCore = '# Core\n\n' + releaseSection;
+		const shared = 'libs/native/platform-package.service.ts';
+		const docs = 'libs/native/docs/resolver.md';
+		const spec = 'libs/native/platform-package.service.spec.ts';
+		const historicalPreview = { ...loadRegistry(ROOT).components.preview!, productionInputs: undefined };
+		const historicalSdk = { ...fixture.registry.components.lib!, registry: 'npm' };
+		const historical = {
+			...fixture.registry,
+			components: { ...fixture.registry.components, lib: historicalSdk, preview: historicalPreview },
+		};
+
+		git(['checkout', '--detach', fixture.baseline], fixture.root);
+		write('package.json', '{"version":"0.0.1"}\n');
+		write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n## [0.0.1] - 2026-01-01\n\nOriginal project release.\n');
+		write(corePath, unchangedCore);
+		write(sdkPath, '# SDK\n\n' + releaseSection);
+		write(previewPath, '# Preview\n\n' + releaseSection);
+		write('releases/components.json', JSON.stringify(historical));
+		write('releases/state.json', '{"versions":{"core":"0.1.0","lib":"0.1.0","preview":"0.1.0"},"published":{}}\n');
+		write('releases/policy.json', readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		write('bindings/lib/package.json', '{"name":"fixture-lib","version":"0.1.0","yampdfCore":">=0.1.0 <0.2.0"}\n');
+		write('bindings/lib/src/index.ts', "import { selection } from '../../../libs/native/platform-package.service.ts';\nexport function render(input: string): string { return selection + input; }\n");
+		write('apps/preview/view.ts', "export { render } from '../../bindings/lib/src/index.ts';\n");
+		const resolver = readFileSync(join(ROOT, shared), 'utf8');
+		write(shared, resolver + "\nexport const selection = 'linux-x64';\n");
+		commit('fixture: establish published shared inputs', '.');
+		// A fast consecutive release can share the previous tag's creator timestamp.
+		const tagRelease = (tag: string, revision: string) => {
+			const run = Bun.spawnSync(['git', 'tag', '--force', '--annotate', '--message', tag, tag, revision], {
+				cwd: fixture.root,
+				env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
+				stderr: 'pipe',
+			});
+			expect(run.exitCode, run.stderr.toString()).toBe(0);
+		};
+		for (const tag of [FIXTURE_PROJECT_TAG, ...Object.values(FIXTURE_COMPONENT_TAGS), 'preview/v0.1.0']) {
+			tagRelease(tag, 'HEAD');
+		}
+
+		const registry = {
+			...historical,
+			components: {
+				...historical.components,
+				lib: { ...historicalSdk, productionInputs: ['libs/native', shared] },
+				preview: { ...historicalPreview, productionInputs: [shared] },
+			},
+		};
+		write('releases/components.json', JSON.stringify(registry));
+		commit('chore: declare existing production inputs', 'releases/components.json');
+		write(docs, '# Resolver example\n');
+		commit('fix(runtime): explain what the resolver does', docs);
+		write(spec, "import { selection } from './platform-package.service.ts';\n");
+		commit('fix(runtime): cover more resolver examples', spec);
+		write(shared, resolver + "\nexport const selection = 'linux-musl';\n");
+		commit('fix(runtime): select the correct native package', shared);
+		write(shared, resolver + "\nexport const selection = 'linux-arm64';\n");
+		commit('fix(runtime): select the correct native package', shared);
+		expect(git(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], fixture.root).trim()).toBe(shared);
+
+		const engine = join(fixture.root, 'tools/scripts/release/engine');
+		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
+		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
+		const dependencies = join(fixture.root, 'node_modules');
+		mkdirSync(dependencies);
+		symlinkSync(typescript, join(dependencies, 'typescript'), process.platform === 'win32' ? 'junction' : 'dir');
+		const prepare = () => {
+			const run = Bun.spawnSync([process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json'], {
+				cwd: fixture.root, stdout: 'pipe', stderr: 'pipe',
+			});
+			expect(run.exitCode, run.stderr.toString()).toBe(0);
+			return JSON.parse(run.stdout.toString());
+		};
+		const readChangelogs = () => paths.map((path) => readFileSync(join(fixture.root, path), 'utf8'));
+		const changes = prepare();
+		expect(changes.project.nextVersion).toBe('0.0.2');
+		expect(changes.changes.map(({ component }: { component: string }) => component)).toEqual(['lib', 'preview']);
+		const initial = readChangelogs();
+		const expectedFix = /Select the correct native package/gu;
+		for (const notes of initial.slice(0, 3)) {
+			expect(notes.match(expectedFix)).toHaveLength(1);
+			expect(notes).not.toContain('Explain what the resolver does');
+			expect(notes).not.toContain('Cover more resolver examples');
+		}
+		expect(initial[1]).toContain('Updated YamPdf Core to 0.1.0.');
+		expect(initial[3]).toBe(unchangedCore);
+
+		const preparePaths = ['package.json', 'releases', ...paths, 'bindings/lib/package.json'];
+		commit('chore(release): prepare fixture', ...preparePaths);
+		const prepared = git(['rev-parse', 'HEAD'], fixture.root).trim();
+		prepare();
+		expect(readChangelogs()).toEqual(initial);
+		const notes = buildReleaseNotes({ root: fixture.root, revision: prepared, repositoryUrl: 'https://github.com/example/yampdf' });
+		for (const tag of ['v0.0.2', 'lib/v0.1.1', 'preview/v0.1.1']) {
+			expect(notes.byTag[tag]?.match(expectedFix)).toHaveLength(1);
+		}
+		expect(notes.byTag['core/v0.1.0']).not.toMatch(expectedFix);
+
+		for (const tag of ['v0.0.2', 'lib/v0.1.1', 'preview/v0.1.1', 'lib/v99.0.0-preview']) {
+			tagRelease(tag, prepared);
+		}
+		write(shared, resolver + "\nexport const selection = 'linux-x64-musl';\n");
+		commit('fix(runtime): cover a later shared change', shared);
+		prepare();
+		const afterTag = readChangelogs();
+		const publishedHeadings = ['\n## [0.0.2] - ', '\n## 0.1.1 - ', '\n## 0.1.1 - '];
+		for (const [index, heading] of publishedHeadings.entries()) {
+			expect(afterTag[index]).toContain('Cover a later shared change');
+			const original = initial[index]!;
+			const publishedStart = original.indexOf(heading);
+			expect(publishedStart).toBeGreaterThan(0);
+			expect(afterTag[index]?.slice(afterTag[index]!.indexOf(heading))).toBe(original.slice(publishedStart));
+		}
+		expect(afterTag[3]).toBe(unchangedCore);
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
