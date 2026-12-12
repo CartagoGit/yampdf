@@ -39,6 +39,8 @@ The high-volume 400,000-page browser test proves exact range PDF identity, reloa
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern=400000 --bail` proves the same copyable code and ZIP assets before and after reload, open/download digest identity, and a bounded range viewer."
   - "`bun run validate` passes."
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern=2000-page\ viewer --bail` proves that ordinary buffered repeats reload through the byte transport with their exact Summary and current provenance."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @d2c035f
+- criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @d2c035f
 
 ## acceptance
 
