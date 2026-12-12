@@ -44,6 +44,7 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - **Decisions**: Keep the original select state canonical. Propagate its accessible name, disabled state and focus behavior to the custom control without ignoring keyboard and reduced-motion behavior.
 - acceptance:
   - "`bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers."
+- criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
 
 ## acceptance
 
