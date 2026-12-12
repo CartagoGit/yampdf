@@ -2,7 +2,7 @@
 id: f-cf282155
 title: "f-c731a815 S4 follow-up: Use the support matrix as the authority for tested bindings"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-12
