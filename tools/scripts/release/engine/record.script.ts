@@ -16,7 +16,7 @@
 // Tools convention §3.1 (TS+Bun).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { goModuleTagAt, loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
+import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
 import { componentVersionAt, manifestVersion, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 
@@ -27,7 +27,7 @@ const flag = (name: string): string | undefined => {
 };
 const revision = flag('revision');
 const tag = flag('tag');
-if (!revision || !tag || !/^v\d+\.\d+\.\d+$/.test(tag)) {
+if (!revision || !tag || parseReleaseTag(tag)?.prefix !== 'v') {
 	console.error('usage: record.script.ts --revision=<sha> --tag=v0.6.1');
 	process.exit(1);
 }

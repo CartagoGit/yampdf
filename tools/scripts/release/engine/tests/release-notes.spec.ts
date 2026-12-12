@@ -218,9 +218,11 @@ function goFixture(projectVersion: string, version: string) {
 	return { root, revision, historical, previousVersion, commit };
 }
 
-test('Go tag plan, reciprocal notes, remote preflight and publication use the same release commit', async () => {
-	const version = '0.1.2';
-	const projectVersion = '1.0.2';
+test.each([
+	['1.0.2', '0.1.2'],
+	['1.1.0-alpha.10', '0.2.0-alpha.10'],
+	['1.1.0-beta.2', '0.2.0-beta.2'],
+])('Go tag plan and metadata use the same release commit for project %s', async (projectVersion, version) => {
 	const { root, revision, historical, previousVersion, commit } = goFixture(projectVersion, version);
 	const nested = `${goRoot}/v${version}`;
 	const primary = `go/v${version}`;
@@ -283,4 +285,4 @@ test('Go tag plan, reciprocal notes, remote preflight and publication use the sa
 	await expect(publishExistingTags([`--revision=${revision}`, `--version=${projectVersion}`], root, run)).rejects.toThrow(`Origin tag ${nested} does not resolve`);
 	expect(publicationCalls).toHaveLength(1);
 	expect(git(root, ['rev-parse', `refs/tags/go/v${previousVersion}^{commit}`])).toBe(historical);
-});
+}, 10_000);

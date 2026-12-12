@@ -74,8 +74,8 @@ test('refuses mismatched tags and existing drafts before any release changes', a
 	expect(changes).toEqual([]);
 });
 
-test('a nested Go module release uses the peeled exact ref and preserves metadata on retry', async () => {
-	const go = { ...component, tag: 'product/yampdf/bindings/go/v0.1.9', title: 'YamPdf Go module v0.1.9' };
+test.each(['0.1.9', '0.2.0-alpha.10', '0.2.0-beta.2'])('Go module %s uses the peeled ref and preserves metadata on retry', async (version) => {
+	const go = { ...component, tag: `product/yampdf/bindings/go/v${version}`, title: `YamPdf Go module v${version}` };
 	const tagRef = `refs/tags/${go.tag}`;
 	const { runner, changes } = fixture([], `${advertisement}\n${tagObject}\t${tagRef}\n${revision}\t${tagRef}^{}`);
 	await expect(publishReleaseNotices(runner, '.', 'Test/YamPdf', [{ ...go, revision: tagObject }], true))
@@ -141,6 +141,8 @@ test('tagging refuses misspelled or duplicated options before any command runs',
 	expect(() => parseTagArguments([...args, '--dryrun'])).toThrow('Unknown or duplicate tag option');
 	expect(() => parseTagArguments([...args, '--dry-run', '--dry-run'])).toThrow('Unknown or duplicate tag option');
 	expect(() => parseTagArguments([...args, '--version=0.16.0'])).toThrow('Unknown or duplicate tag option');
+	expect(parseTagArguments([...args.slice(0, -1), '--version=0.16.0-alpha.10']).expectedVersion).toBe('0.16.0-alpha.10');
+	expect(() => parseTagArguments([...args.slice(0, -1), '--version=0.16.0-alpha.01'])).toThrow('usage:');
 });
 
 

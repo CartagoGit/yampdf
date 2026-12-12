@@ -11,6 +11,7 @@ import { githubRepository, readRemoteMainRevision } from './release-publication.
 import { componentVersionAt } from './planner.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
 import { publishExistingTags } from './publish.script.ts';
+import { tryParseVersion } from './version.helper.ts';
 import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verifyPrChecks } from '../release.script.ts';
 import type { CommandResult, CommandRunner, Promotion } from '../release.script.ts';
 
@@ -87,12 +88,12 @@ export function planTags(
 	registry: ReturnType<typeof loadTargetRegistry>,
 	target?: { revision: string; root: string },
 ): PlannedTag[] {
-	if (!/^\d+\.\d+\.\d+$/u.test(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
+	if (!tryParseVersion(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
 	const components = topoOrder(registry).flatMap((id) => {
 		const definition = registry.components[id]!;
 		const version = componentVersions[id];
 		if (!definition.tagPrefix || !version || version === previousVersions[id]) return [];
-		if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error(`Invalid ${id} version ${version}`);
+		if (!tryParseVersion(version)) throw new Error(`Invalid ${id} version ${version}`);
 		const primary = { tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` };
 		if (!definition.goModuleRepository) return [primary];
 		if (!target) throw new Error('Go release tags require the certified release revision');
@@ -128,7 +129,7 @@ export function parseTagArguments(args: readonly string[]) {
 	const prNumber = Number(pr);
 	const expectedVersion = values.get('version');
 	if (!revision || !SHA.test(revision) || !candidate || !SHA.test(candidate) || !pr || !/^\d+$/u.test(pr)
-		|| !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !/^\d+\.\d+\.\d+$/u.test(expectedVersion)) {
+		|| !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !tryParseVersion(expectedVersion)) {
 		throw new Error('usage: tag.script.ts --revision=<main-merge-sha> --candidate=<certified-develop-sha> --pr=<merged-pr-number> --version=<engine-version> [--dry-run]');
 	}
 	return { revision, candidate, prNumber, expectedVersion, dryRun: values.has('dry-run') };

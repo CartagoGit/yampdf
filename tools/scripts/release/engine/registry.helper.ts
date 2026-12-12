@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFile as readRevisionFile } from './git.helper.ts';
+import { tryParseVersion } from './version.helper.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const REGISTRY_PATH = 'releases/components.json';
@@ -43,6 +44,13 @@ export function releasesFromGit(component: ComponentDef): boolean {
 	return component.tagPrefix !== null;
 }
 
+export function parseReleaseTag(tag: string): { prefix: string; version: string } | null {
+	const match = /^((?:[a-z0-9][a-z0-9_-]*\/)*v)([^/]+)$/u.exec(tag);
+	const prefix = match?.[1];
+	const version = match?.[2];
+	return prefix && version && tryParseVersion(version) ? { prefix, version } : null;
+}
+
 /** Compute the Go resolver ref from the module declaration at the release commit. */
 export function goModuleTagAt(component: ComponentDef, version: string, revision: string, root = ROOT): string | null {
 	if (!component.goModuleRepository) return null;
@@ -54,7 +62,9 @@ export function goModuleTagAt(component: ComponentDef, version: string, revision
 	if (declarations.length !== 1 || declared !== expected) {
 		throw new Error(`${path} at ${revision} must declare module ${expected}`);
 	}
-	if (!/^[01]\./u.test(version)) throw new Error(`Go module ${expected} does not carry a major version suffix for ${version}`);
+	const parsed = tryParseVersion(version);
+	if (!parsed) throw new Error(`Invalid Go module release version ${version}`);
+	if (parsed.major > 1) throw new Error(`Go module ${expected} does not carry a major version suffix for ${version}`);
 	return `${component.path}/v${version}`;
 }
 
