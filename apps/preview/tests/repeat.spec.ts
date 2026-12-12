@@ -73,14 +73,12 @@ describe('repeat panel wiring', () => {
 			expect(STRINGS[key].es.length).toBeGreaterThan(2);
 		}
 	});
-	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
+	test('count and data modes dispatch to their repeat adapters', () => {
 		expect(previewCommand).toContain("operation: 'repeat'");
 		expect(previewCommand).toContain('repeat: { count: state.repeatCount }');
 		expect(previewCommand).toContain('resolveBrowserProjection(runtime');
 		expect(previewCommand).toContain('resolveJobOnlyProjection({');
 		expect(previewCommand).not.toContain('new Function(');
-		expect(projectionAdapter).toContain('projectionCallbackContract(runtime)');
-		expect(projectionAdapter).toContain('new Function(...callback.argumentNames, options.code)');
 		expect(previewCommand).toContain('resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets)');
 		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
 		expect(previewCommand).toContain("operation: 'renderBatch'");
@@ -88,6 +86,26 @@ describe('repeat panel wiring', () => {
 		expect(previewCommand).toContain("'repeatCancelled',");
 		expect(previewCommand).toContain("validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate'");
 	});
+	test('browser callbacks expand repeat data into an ordered render batch', () => {
+		const job = resolveBrowserProjection('browser-js', {
+			data: [{ title: 'First', size: 'Letter' }, { title: 'Second' }],
+			baseDocument: { html: '<main></main>', size: 'A4' },
+			asset: (reference) => 'local/' + reference,
+			code: 'return { html: base.html.replace("</main>", index + ":" + item.title + ":" + asset("mark") + "</main>") };',
+			repeatOrder: 'interleaved',
+		});
+
+		expect(job).toEqual({
+			contractVersion: 0,
+			operation: 'renderBatch',
+			repeatOrder: 'interleaved',
+			documents: [
+				{ contractVersion: 0, operation: 'render', html: '<main>0:First:local/mark</main>', size: 'Letter' },
+				{ contractVersion: 0, operation: 'render', html: '<main>1:Second:local/mark</main>', size: 'A4' },
+			],
+		});
+	});
+
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
 		expect(app).toContain('currentRepeatMode');
