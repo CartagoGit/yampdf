@@ -5,7 +5,7 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { applyBump, compareVersions, formatPep440Version, formatVersion, maxBump, parsePep440Version, parseVersion, planPrereleaseVersion } from '../version.helper.ts';
+import { applyBump, canonicalManifestVersion, compareVersions, formatManifestVersion, formatPep440Version, formatVersion, maxBump, parsePep440Version, parseVersion, planPrereleaseVersion } from '../version.helper.ts';
 import { classify } from '../classify.service.ts';
 import { diffApi } from '../analyzer.model.ts';
 import { hashJson } from '../hash.helper.ts';
@@ -44,6 +44,9 @@ test('prerelease identity orders numeric counters and projects the same versions
 	] as const) {
 		expect(formatVersion(parseVersion(canonical))).toBe(canonical);
 		expect(formatPep440Version(parseVersion(canonical))).toBe(python);
+		expect(formatManifestVersion(parseVersion(canonical), 'python')).toBe(python);
+		expect(formatManifestVersion(parseVersion(canonical), 'rust')).toBe(canonical);
+		expect(canonicalManifestVersion(python, 'python')).toBe(canonical);
 		expect(formatVersion(parsePep440Version(python))).toBe(canonical);
 	}
 });
