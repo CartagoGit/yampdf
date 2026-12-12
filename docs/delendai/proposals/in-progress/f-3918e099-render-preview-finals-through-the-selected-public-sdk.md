@@ -40,6 +40,8 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - acceptance:
   - "`bun test apps/preview/tests/sdk-execution.spec.ts --bail` verifies catalog allowlists, unavailable and example-only targets, neutral transport and output caps, exact artifact and worker/engine identity validation, cancellation and cleanup, and refusal of caller-supplied executable, environment, mounts or output paths."
   - "`YAMPDF_SDK_EXECUTION_PROOF=package YAMPDF_SDK_EXECUTION_TEST_PLAN=.cache/yampdf/sdk-execution-integration/plan.json bun test apps/preview/tests/sdk-execution.spec.ts --bail` exercises actual locally built npm, Python wheel and Composer consumer artifacts through their public entrypoints with the same synthetic render and repeat inputs. Compare shared-core page count, geometry and visible raster content. Verify receipt metadata matches the actual container OS/arch, runtime/version and SDK/package version rather than the label or host Preview process. The test must distinguish an unavailable selected SDK from a successful native execution."
+- criterion-evidence: 1 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
+- criterion-evidence: 2 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
 
 ### S2 — Bind the selected SDK and its execution evidence to final publication
 - **Status**: pending
