@@ -2,7 +2,7 @@
 id: x-50740fe8
 title: "Verify that PHP timeouts reap the owned fixture child"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
