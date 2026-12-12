@@ -111,12 +111,14 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
 - **Status**: pending
 - **DependsOn**: [S4, S5, S6]
-- **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
+- **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `tools/scripts/rust/native.helper.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
-- **Decisions**: Verify installed browser use through the actual Preview surface, covering both locales and native viewports. Prove successful close, startup failure and abrupt cancellation against suite-owned children before claiming process cleanup across those paths. Record each platform and capability independently.
+- **Decisions**: Verify installed browser use through the actual Preview surface, covering both locales and native viewports. Preserve the full Linux Design suite and the toolbox boundary for server projections. Prove successful close, startup failure and abrupt cancellation against suite-owned children before claiming process cleanup across those paths. Record each platform and capability independently. Record real npm installation separately from Preview using the native renderer.
 - acceptance:
-  - "`bun test apps/preview/tests/design.spec.ts --bail` verifies installed browser use, published output, both locales and native viewports on supported Preview targets."
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup and cancellation on exact qualified host targets."
+  - "`bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1` and `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` qualify abrupt cancellation only for the mechanism and exact native targets each command exercises. Keep unsupported combinations unclaimed. Record SDK installation independently through the managed-renderer and npm-native-smoke receipts."
 
 ## acceptance
 
@@ -132,3 +134,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes.
+- `bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile.
+- `bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1` and `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` qualify abrupt cancellation only for the mechanism and exact native targets each command exercises. Keep unsupported combinations unclaimed. Record SDK installation independently through the managed-renderer and npm-native-smoke receipts.
