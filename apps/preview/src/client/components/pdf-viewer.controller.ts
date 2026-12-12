@@ -129,6 +129,7 @@ export class PdfViewerController {
 	private resizeScheduleRevision = 0;
 	private exportable = false;
 	private lastInteractionAt: number | null = null;
+	private suppressResizeOnce = false;
 
 	constructor(private readonly dependencies: PdfViewerControllerDependencies) {
 		this.viewer = this.element('viewer');
@@ -201,6 +202,7 @@ export class PdfViewerController {
 
 	/** Install an immutable range-backed publication while preserving byte callers. */
 	setRangeSource(source: PdfRangeSource, info: ViewerPdfInfo, publicationId = source.url): void {
+		this.suppressResizeOnce = true;
 		this.invalidateResizeAnchor();
 		this.cancelCrispRender();
 		this.rasterController?.abort();
@@ -761,6 +763,7 @@ export class PdfViewerController {
 	}
 
 	private handleResize(): void {
+		if (this.suppressResizeOnce) { this.suppressResizeOnce = false; return; }
 		if (!this.pdf) return;
 		const anchor = this.resizeAnchor && this.anchorIsCurrent(this.resizeAnchor)
 			? this.resizeAnchor
