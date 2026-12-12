@@ -37,6 +37,7 @@ The review of x-4713bb89 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px. — proven by apps/preview/tests/design.spec.ts"
+- shipped-in: `89bd22de6c67`
 
 ## acceptance
 
