@@ -1,0 +1,17 @@
+{
+	"name": "@yampdf/docs",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"build": "astro build",
+		"dev": "astro dev",
+		"test": "bun test tests/"
+	},
+	"dependencies": {
+		"astro": "7.5.1"
+	},
+	"devDependencies": {
+		"@types/bun": "1.4.5",
+		"typescript": "5.9.3"
+	}
+}

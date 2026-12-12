@@ -1,0 +1,8 @@
+---
+import Layout from '../layouts/site.layout.astro';
+import { copy } from '../i18n/site.constant';
+---
+<Layout title="YamPdf · documentation">
+	<section class="hero"><p class="eyebrow" data-copy data-en={copy.en.eyebrow} data-es={copy.es.eyebrow}>{copy.en.eyebrow}</p><h1 data-copy data-en={copy.en.title} data-es={copy.es.title}>{copy.en.title}</h1><p class="lede" data-copy data-en={copy.en.intro} data-es={copy.es.intro}>{copy.en.intro}</p><a class="button" href={`${import.meta.env.BASE_URL}distribution/`} data-copy data-en={copy.en.explore} data-es={copy.es.explore}>{copy.en.explore}</a></section>
+	<section class="cards"><article><span class="mark">01</span><h2 data-copy data-en={copy.en.support} data-es={copy.es.support}>{copy.en.support}</h2><p data-copy data-en={copy.en.supportNote} data-es={copy.es.supportNote}>{copy.en.supportNote}</p></article><article><span class="mark">02</span><h2 data-copy data-en={copy.en.operations} data-es={copy.es.operations}>{copy.en.operations}</h2><p data-copy data-en={copy.en.operationsNote} data-es={copy.es.operationsNote}>{copy.en.operationsNote}</p></article></section>
+</Layout>
