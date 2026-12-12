@@ -2,7 +2,7 @@
 id: x-35178a43
 title: "Make Preview merge cancellation fixture diagnose worker startup and clean up"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
