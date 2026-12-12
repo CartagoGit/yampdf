@@ -44,13 +44,15 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
 ### S2 — Produce a non-publishing candidate and receipt per ecosystem
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:tools/scripts/package/registry-candidate.script.ts`, `new:tools/scripts/package/registry-candidate.spec.ts`, `new:releases/distribution.json`
+- **Files**: `new:tools/scripts/package/registry-candidate.script.ts`, `new:tools/scripts/package/registry-candidate.spec.ts`, `new:releases/distribution.json`, `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `docker/toolbox/Dockerfile`, `product/yampdf/bindings/python/pyproject.toml`
 - **Gate**: e2e
 - **Decisions**: Read the canonical candidate version and existing native/package identities. Reuse the repository npm packed manifest, consumer commands and native artifacts. Prepare each eligible format and associate identity, source SHA, license, checksum and per-platform consumer proof. Use local disposable services or isolated feeds, explicit unsupported statuses, and fixture failures for missing or changed hashes. Exercise prerelease mapping after f-9781e4af provides a canonical candidate. Registry network writes remain prohibited.
 - acceptance:
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --bail` proves version identity, missing receipts, wrong hashes, and bounded ecosystem handling."
   - "`bun run toolbox run bun tools/scripts/package/registry-candidate.script.ts --rehearse` produces exact candidate receipts or an explicit failed missing-target result without registry credentials."
   - "`bun run validate` passes."
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
+- ledger: {"activeMs":4019078,"agent":"gpt-6.2-sol","at":"2026-12-12T16:30:30.078Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3a7ae6dd-S2/rehearse-registry-distribution-in-the-cumulative","wallMs":9725078}
 
 ### S3 — Document the owner procedure and stage immutable candidate receipts
 - **Status**: pending

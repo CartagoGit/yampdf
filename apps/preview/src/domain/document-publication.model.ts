@@ -19,6 +19,12 @@ export interface SessionGeneration extends PublicationFingerprints, PublicationI
 	readonly generationRevision: number;
 	readonly editorSourceSha256?: string;
 	readonly selectedStyleSource: SelectedStyleSource | null;
+	readonly repeat: {
+		readonly copyCount: number;
+		readonly sourcePageCount: number;
+		readonly totalPageCount: number;
+		readonly order: 'sequential';
+	} | null;
 }
 
 function digest(value: string, label: string): string {
