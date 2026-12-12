@@ -18,7 +18,7 @@ Report equivalent geometry for direct and indirect PDF properties and use the bo
 
 ## why
 
-External audit E04 and E05 were independently checked on b1793464. Inspect reads box and scalar properties without dereferencing their values. The optimizer has its own unchecked Parent traversal before collecting image budgets. Compose already uses the checked resolver introduced in x-1a7f3272, while x-ee977e75 supplies the whole-output acceptance rule.
+External audit E04 and E05 were independently checked on b1793464. Inspect reads box and scalar properties without dereferencing their values. The local v0.17.0 archive reproduced this through Python's public inspect operation: Poppler reports 360 × 216 pt for equivalent direct and indirect inherited MediaBox values, and YamPdf reports 127 × 76.2 mm for the direct value and 0 × 0 mm for the indirect value. The optimizer has its own unchecked Parent traversal before collecting image budgets. Compose already uses the checked resolver introduced in x-1a7f3272, while x-ee977e75 supplies the whole-output acceptance rule.
 
 ## non-goals
 
