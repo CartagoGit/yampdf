@@ -8,9 +8,14 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+#[cfg(not(windows))]
+use std::process::{Child as BrowserChild, Stdio};
+#[cfg(any(not(windows), test))]
+use std::process::Command;
+#[cfg(windows)]
+use crate::io::windows_browser_service::{BrowserChild, VerifierPipe};
 use std::sync::atomic::{AtomicU64, Ordering};
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 use std::{sync::{atomic::AtomicBool, Arc}, thread::JoinHandle};
 use std::time::{Duration, Instant};
 
@@ -378,13 +383,13 @@ impl CapturedPipe {
     }
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 struct PipeReader<R> {
     pipe: Option<R>,
     captured: CapturedPipe,
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 impl<R: Read> PipeReader<R> {
     fn poll(&mut self) {
         let mut chunk = [0; 8192];
@@ -439,14 +444,19 @@ fn capture_pipe<R: Read + AsRawFd>(pipe: Option<R>) -> PipeReader<R> {
     PipeReader { pipe, captured }
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn capture_pipe(pipe: Option<fs::File>) -> PipeReader<VerifierPipe> {
+    PipeReader { pipe: pipe.map(VerifierPipe), captured: CapturedPipe::default() }
+}
+
+#[cfg(not(any(unix, windows)))]
 struct PipeReader {
     cancelled: Arc<AtomicBool>,
     overflow: Arc<AtomicBool>,
     handle: Option<JoinHandle<CapturedPipe>>,
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 impl PipeReader {
     fn poll(&mut self) {}
 
@@ -491,7 +501,7 @@ impl PipeReader {
     }
 }
 
-#[cfg(not(unix))]
+#[cfg(not(any(unix, windows)))]
 fn capture_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> PipeReader {
     let cancelled = Arc::new(AtomicBool::new(false));
     let cancelled_in_reader = Arc::clone(&cancelled);
@@ -671,7 +681,8 @@ fn process_table() -> HashMap<u32, ProcessIdentity> {
         .collect()
 }
 
-fn start_engine_verifier(bin: &Path, owner_marker: &str) -> std::io::Result<Child> {
+#[cfg(not(windows))]
+fn start_engine_verifier(bin: &Path, owner_marker: &str) -> std::io::Result<BrowserChild> {
     let mut command = Command::new(bin);
     command
         .arg("--version")
@@ -687,7 +698,12 @@ fn start_engine_verifier(bin: &Path, owner_marker: &str) -> std::io::Result<Chil
     command.spawn()
 }
 
-fn reap_verifier_bounded(child: &mut Child, max_wait: Duration) {
+#[cfg(windows)]
+fn start_engine_verifier(bin: &Path, _owner_marker: &str) -> std::io::Result<BrowserChild> {
+    BrowserChild::spawn(bin, &[std::ffi::OsStr::new("--version")], true)
+}
+
+fn reap_verifier_bounded(child: &mut BrowserChild, max_wait: Duration) {
     let deadline = Instant::now() + max_wait;
     loop {
         match child.try_wait() {
@@ -743,6 +759,9 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
         match child.try_wait() {
             Ok(Some(status)) => {
                 owned_tree.terminate();
+                // Descendants can outlive the version process and keep pipes open.
+                #[cfg(windows)]
+                let _ = child.kill();
                 break Some(status);
             }
             Ok(None) => {}

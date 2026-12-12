@@ -8,7 +8,10 @@
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
 use std::io::ErrorKind;
-use std::process::{Child, Command, Stdio};
+#[cfg(not(windows))]
+use std::process::{Child as BrowserChild, Command, Stdio};
+#[cfg(windows)]
+use crate::io::windows_browser_service::BrowserChild;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -51,7 +54,7 @@ fn set_parent_death_signal() {
 
 /// The parent-death signal is a Linux facility: elsewhere the child is
 /// killed with the parent's process group.
-#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+#[cfg(all(unix, not(all(target_os = "linux", target_arch = "x86_64"))))]
 fn set_parent_death_signal() {}
 
 pub struct RenderOptions {
@@ -276,7 +279,7 @@ fn pixel_hash_hex(hash: &[u8; 32]) -> String {
 }
 
 pub struct RenderSession {
-    proc: Child,
+    proc: BrowserChild,
     ws: Ws,
     profile_dir: PathBuf,
     next_id: u64,
@@ -292,7 +295,8 @@ pub struct RenderSession {
 /// KILLED — a binding's timeout, a closed pipe — cannot clean up: the engine
 /// it started would keep running and become an orphan. The parent-death
 /// signal makes the kernel kill the child the moment its parent is gone.
-fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<Child> {
+#[cfg(not(windows))]
+fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<BrowserChild> {
     let mut proc = Command::new(binary);
     proc.args(args)
         .stdin(Stdio::null())
@@ -309,6 +313,12 @@ fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<Ch
         });
     }
     proc.spawn()
+}
+
+#[cfg(windows)]
+fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<BrowserChild> {
+    let args: Vec<_> = args.iter().map(std::ffi::OsStr::new).collect();
+    BrowserChild::spawn(binary, &args, false)
 }
 
 /// Public staging dir for the C ABI path (created under the system temp).
@@ -339,7 +349,7 @@ fn temp_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
 /// dropped; the session takes the ownership over only when the
 /// connection is complete.
 struct EngineGuard {
-    proc: Option<Child>,
+    proc: Option<BrowserChild>,
     profile_dir: Option<PathBuf>,
 }
 
@@ -356,16 +366,12 @@ impl EngineGuard {
     }
 
     /// The guard takes the process that was started.
-    fn with_process(&mut self, proc: Child) {
+    fn with_process(&mut self, proc: BrowserChild) {
         self.proc = Some(proc);
     }
 
-    fn new(proc: Child, profile_dir: PathBuf) -> Self {
-        Self { proc: Some(proc), profile_dir: Some(profile_dir) }
-    }
-
     /// The ownership moves to the session: nothing is cleaned up anymore.
-    fn release(mut self) -> (Child, PathBuf) {
+    fn release(mut self) -> (BrowserChild, PathBuf) {
         let proc = self.proc.take().expect("the engine is there");
         let dir = self.profile_dir.take().expect("the profile is there");
         (proc, dir)
@@ -433,7 +439,7 @@ impl RenderSession {
         guard.with_process(proc);
 
         // Read "DevTools listening on ws://…" from stderr with a deadline.
-        let mut proc = guard.proc.as_mut().expect("the guard holds the engine");
+        let proc = guard.proc.as_mut().expect("the guard holds the engine");
         let stderr = proc.stderr.take().unwrap();
         let (tx, rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
@@ -586,6 +592,10 @@ impl RenderSession {
         if !html_path.exists() {
             return Err(YamPdfError::new(RESOURCE_MISSING, "render", format!("html not found: {}", html_path.display())));
         }
+        let absolute_html = std::path::absolute(html_path)
+            .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("document path: {error}")))?;
+        let document_url = url::Url::from_file_path(&absolute_html)
+            .map_err(|()| YamPdfError::new(IO_ERROR, "render", "document path cannot be represented as a file URL"))?;
         if self.reusable_target.is_none() {
             let t = self.send("Target.createTarget", json!({"url": "about:blank"}), None)?;
             let target_id = t["targetId"].as_str().unwrap_or("").to_string();
@@ -625,7 +635,7 @@ impl RenderSession {
                     Some(&session_id),
                 )?;
             }
-            self.send("Page.navigate", json!({"url": format!("file://{}", html_path.display())}), Some(&session_id))?;
+            self.send("Page.navigate", json!({"url": document_url.as_str()}), Some(&session_id))?;
             self.wait_lifecycle(&["load"], &session_id, "load")?;
             if opts.wait_for_network {
                 self.wait_lifecycle(&["networkIdle", "networkAlmostIdle"], &session_id, "networkIdle")?;
@@ -860,31 +870,12 @@ fn document_base_url(job: &RenderJob, source: Option<&PathBuf>) -> Option<String
         None => PathBuf::from(job.base_dir.as_deref()?),
     };
     let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
-    let text = dir.to_str()?;
-    Some(format!("file://{}/", percent_encode_path(text)))
-}
-
-/// Percent-encode a path for a file URL.
-///
-/// A path with a space or a non-ASCII character must be encoded: the URL
-/// would otherwise be malformed and the browser would resolve it against
-/// the wrong base.
-fn percent_encode_path(path: &str) -> String {
-    let mut out = String::with_capacity(path.len());
-    for byte in path.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
-                out.push(byte as char)
-            }
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
+    url::Url::from_directory_path(dir).ok().map(String::from)
 }
 
 /// The `<base>` tag injected into the staged document.
 fn base_tag(base: &str) -> String {
-    format!("<base href=\"{base}\">")
+    format!("<base href=\"{}\">", base.replace('&', "&amp;"))
 }
 
 /// The opening tag of an element, found by its STRUCTURE.

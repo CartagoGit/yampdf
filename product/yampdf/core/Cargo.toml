@@ -20,6 +20,7 @@ lopdf = "0.48"
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 ureq = { version = "2", default-features = false, features = ["tls"] }
+url = "2"
 openssl = { version = "0.10.82", optional = true }
 openssl-sys = { version = "0.9", optional = true }
 foreign-types = { version = "0.3", optional = true }
@@ -30,6 +31,15 @@ pdf-signatures = ["dep:openssl", "dep:openssl-sys", "dep:foreign-types", "dep:ze
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_System_JobObjects",
+    "Win32_System_Pipes",
+    "Win32_System_Threading",
+] }
 
 [[bin]]
 name = "yampdf-worker"

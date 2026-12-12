@@ -2,6 +2,11 @@ name: native-consumer
 
 on:
   workflow_dispatch:
+    inputs:
+      windows-only:
+        description: Run only the Windows native consumer
+        type: boolean
+        default: false
   push:
     branches: [develop]
     paths:
@@ -10,6 +15,8 @@ on:
       - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
       - 'product/yampdf/core/src/engine/**'
       - 'product/yampdf/core/src/render/**'
+      - 'product/yampdf/core/src/io/windows_browser_service.rs'
+      - 'product/yampdf/core/tests/windows_engine_spec.rs'
       - 'product/yampdf/core/Cargo.lock'
       - 'product/yampdf/core/build.rs'
       - 'product/yampdf/bindings/ts/package.json'
@@ -29,6 +36,7 @@ concurrency:
 
 jobs:
   managed-renderer:
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows-only
     name: ${{ matrix.target }} npm and managed renderer
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -85,3 +93,32 @@ jobs:
           name: yampdf-${{ matrix.target }}-consumer-${{ github.sha }}
           path: ${{ runner.temp }}/yampdf-native-consumer/*.json
           retention-days: 7
+
+  windows-renderer:
+    name: Windows x64 sandboxed managed browser
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-engine
+      - name: Provision and verify the pinned browser
+        run: |
+          bun run fetch-engine
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run fetch-engine verify
+      - name: Prove cancellation of an owned process tree
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests:: -- --test-threads=1
+      - name: Print a real document with the verified browser offline
+        env:
+          YAMPDF_NO_SANDBOX: '0'
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored --nocapture
