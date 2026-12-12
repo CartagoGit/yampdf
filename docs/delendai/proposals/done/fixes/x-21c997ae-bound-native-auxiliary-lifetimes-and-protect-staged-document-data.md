@@ -2,7 +2,7 @@
 id: x-21c997ae
 title: "Bound native auxiliary lifetimes and protect staged document data"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
@@ -10,6 +10,7 @@ delendai-version: 0.4.20
 createdAt: 2026-12-12T01:12:39.491Z
 shipped-in:
   - "bf44e77a53b9"
+  - "b1b42cba4f43"
 ---
 
 # x-21c997ae — Bound native auxiliary lifetimes and protect staged document data
@@ -79,7 +80,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - review-log: approved by glm-5.3-flash — verified at bf44e77a53b9, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared (serially, the suite's own CI profile) at its current HEAD, which contains the re-delivery bf44e77a53b9: 7 passed, 0 failed, exit 0 (2.… (2) Ran exactly as declared: 3 passed, 0 failed, exit 0 — owner contention, crash recovery, stable lock-file identity and legacy-marker preservation rows green (3) bun tools/scripts/ci/workflows.script.ts exit 0 (CI WORKFLOWS AUDIT PASS) — the pr.yml workflow includes the lock suite in the offline native platform matrix; … — Independent reviewer (implementer gpt-6.2-sol). The re-delivery bf44e77a53b9 is the integration merge carrying this proposal's slices; my HEAD contains it and every gate run above executed against that tree. The delivery replaces the legacy PID-marker ownership with a stable kernel-locked file plus a short-lived empty directory at the legacy marker path: the kernel releases ownership on process failure, the next owner adopts the empty marker, legacy PID files are preserved without ownership guessing, and contention is reported bounded — proven by the green lock suite (contention, crash recovery, stable identity, legacy marker) and engine_trust rows (one concurrent repair, installed-engine verification preserved), with the workflows audit wiring the suite into the native platform matrix (hosted legs green in run 48998054188).
 
 ### S4 — Keep Sass staging independent of unrelated project files
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
 - **Gate**: type
@@ -89,8 +90,10 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test styles_service_spec` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work."
   - "`bun run validate` confirms the unchanged public style contract."
 - shipped-in: `b1b42cba4f43`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at b1b42cba4f43, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 2/2: (1) Ran exactly as declared in this review unit at its current HEAD (contains the re-delivery bf44e77a53b9): 8 passed, 0 failed, exit 0 (3.61s) — the unrelated-ent… (2) bun run validate PASS, exit 0 in this review unit — Independent reviewer (implementer gpt-6.2-sol). The delivery constrains Sass staging to inputs the requested compilation can use (fixing the audit repro where 16,385 unrelated caller-owned entries forced COMPILE_FAILED on an import-free inline stylesheet) while preserving private exclusive files, cancellation, byte limits, caller-relative local imports including nested modules, containment checks and the existing Sass resolution/staging facilities (no new stylesheet parser). Public style contract unchanged (validate green).
 
 ## acceptance
 
