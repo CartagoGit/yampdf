@@ -45,12 +45,12 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 ### S2 — Carry language, operation, example and theme between the guide and Preview
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:apps/docs/src/pages/playground.astro`, `new:apps/docs/src/components/playground.component.astro`, `new:apps/docs/tests/playground.spec.ts`, `new:libs/capabilities/preview-link.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/browser.spec.ts`
+- **Files**: `new:apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `new:apps/docs/tests/playground.spec.ts`, `new:libs/capabilities/preview-link.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Build exact language-specific code and capability facts from the shared catalog. Show generated example results as prebuilt examples and allow the selected state to open the corresponding real local workspace via a validated allowlist of public identifiers. Apply operation, language, example and theme reproducibly after the local catalog is ready. Refuse unknown IDs and never carry HTML, paths, callback code or credentials in URLs. Explain actual execution context clearly in both locales.
+- **Decisions**: Use Preact for both static documentation and the local Preview app. Generate playground examples from the shared catalog. A local Preview link carries only catalog identifiers for locale, operation, SDK language, theme and example; validate them on both ends. Describe local runtime execution and prebuilt public examples in both locales.
 - acceptance:
-  - "`bun test apps/docs/tests/playground.spec.ts --bail` exercises portable links under the Pages base, code generation, hostile or unknown link values and truthful example labels."
-  - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000 --bail` proves a deep link restores the same four settings into local Preview through the normal capability initialization and preserves its otherwise existing local behavior."
+  - "`bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist."
+  - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization."
 
 ### S3 — Certify the Pages build and document its activation
 - **Status**: pending
@@ -65,8 +65,8 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 
 - `bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts` proves generated release status, both locales, published versus local targets and the configured Pages base path.
 - `bun run docs:build`, `bun run typecheck` and `bun run validate` pass.
-- `bun test apps/docs/tests/playground.spec.ts --bail` exercises portable links under the Pages base, code generation, hostile or unknown link values and truthful example labels.
-- `bun test apps/preview/tests/browser.spec.ts --timeout 120000 --bail` proves a deep link restores the same four settings into local Preview through the normal capability initialization and preserves its otherwise existing local behavior.
+- `bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist.
+- `bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization.
 - `bun run docs:build` and `bun run validate` prove a reproducible documented build, correct internal links and a valid workflow with no deploy invocation.
 
 ## Ledger
