@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-5d2411a7",
+	"slice": "all",
+	"phase": "create",
+	"agent": "minimax-m3.1-flash",
+	"unit": "wip/create/minimax-m3.1-flash/f-5d2411a7-all/preview-template-media-workspace",
+	"generation": 1,
+	"models": [
+		{
+			"model": "minimax-m3.1-flash",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T19:41:55.603Z"
+}
