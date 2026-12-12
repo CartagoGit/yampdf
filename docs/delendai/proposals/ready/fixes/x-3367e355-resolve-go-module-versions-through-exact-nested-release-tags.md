@@ -31,7 +31,7 @@ The published component tag go/v0.1.8 points to a commit containing product/yamp
 
 ### S1 — Derive the Go registry tag and bind it to the certified release
 - **Status**: pending
-- **Files**: `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`
+- **Files**: `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/publish.script.ts`, `tools/scripts/release/engine/release-publication.service.ts`
 - **Gate**: e2e
 - **Decisions**: Derive the registry-resolvable tag from the canonical Go component root and version after checking the actual go.mod module path. Maintain historical go/v tags and relate their product release notes to any nested tag that the release workflow creates for the exact certified main merge. Prepare against disposable repositories and refuse conflicting existing nested tags. No authorization to push production tags in this slice.
 - acceptance:
