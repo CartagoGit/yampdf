@@ -2,7 +2,7 @@
 id: x-4aa93f92
 title: "Remediate Astro security advisories in the documentation app"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-12
