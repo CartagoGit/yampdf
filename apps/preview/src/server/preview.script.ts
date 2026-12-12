@@ -519,6 +519,16 @@ export async function createPreviewServer(opts: {
 	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
 		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
 	}
+	function assertPreviewRepeatOutput(job: Record<string, unknown>, operation: string): void {
+		const repeat = job.repeat;
+		const optedIn = repeat !== null && typeof repeat === 'object'
+			&& (repeat as Record<string, unknown>).allowLargeOutput === true;
+		if (job.operation === 'repeat' && (optedIn || Object.hasOwn(job, 'outputPath'))) {
+			throw new PreviewRequestError({
+				code: 'INVALID_INPUT', operation, message: 'file-backed repeat requires the local worker',
+			});
+		}
+	}
 	function sourceJobByteLength(job: Record<string, unknown>): number {
 		return Buffer.byteLength(JSON.stringify(job), 'utf8');
 	}
@@ -1083,6 +1093,7 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
 					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					assertPreviewRepeatOutput(canonicalJob, 'preview');
 					const { pdf, pages } = await drafts.render(canonicalJob, req.signal);
 					return new Response(pdf, {
 						headers: {
@@ -1107,6 +1118,7 @@ export async function createPreviewServer(opts: {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					assertPreviewRepeatOutput(canonicalJob, 'render');
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
 					return await withFinalIntent(req.signal, 'render', (signal) => renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested), ({ pdf, imageEvidence, info, renderDurationMs }) => {
 						if (stagedMode) {
