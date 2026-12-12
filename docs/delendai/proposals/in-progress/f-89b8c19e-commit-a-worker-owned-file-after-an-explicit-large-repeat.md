@@ -37,6 +37,7 @@ The integrated worker writes 400,000 exact pages and returns a small JSON receip
 - acceptance:
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves receipt shape and private output ownership, compact exact counts, file identity, SHA-256 and exact bounded/full GET, old-publication 404 after replacement, uninterrupted previously opened downloads, active-read cleanup, abort, timeout, invalid receipt, stale commits and existing ordinary repeat behavior."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @5b1f46b
 
 ## acceptance
 
