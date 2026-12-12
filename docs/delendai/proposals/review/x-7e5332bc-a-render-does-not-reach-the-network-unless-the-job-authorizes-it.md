@@ -8,6 +8,8 @@ track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T15:50:15.742Z
+shipped-in:
+  - "4111b6893010"
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it
@@ -33,7 +35,7 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - global_gate: none
 
 ### S1 — The renderer blocks the network unless the job authorizes it
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/tests/render_network_spec.rs`, `product/yampdf/core/tests/render_stage_structural_spec.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/render_wait_spec.rs`, `product/yampdf/core/tests/engine_orphan_spec.rs`
 - **Gate**: type
 - **Decisions**: Files record reconciled to the paths as they stand: the repository restructure (f08ddf35249b) moved the Rust crate from core/ to product/yampdf/core/. The delivery 4111b6893010 needs no code change — every file travels intact; the declared gate `cd core && cargo test --release --test render_network_spec` was verified at the current path (product/yampdf/core): 5 passed, 0 failed, exit 0 (18.44s test time), including the no-connection-by-default negative proof, the authorized-network switch and the PDF-still-produced row.
@@ -44,8 +46,10 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":830771,"agent":"minimax-m3.1-flash","at":"2026-12-08T16:35:20.771Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-7e5332bc-S1/renderer-blocks-network","wallMs":1885771}
 - shipped-in: `4111b6893010`
-- review-state: in_review
+- review-state: done
 - review-implementer: claude-haiku-4.5
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at 4111b6893010, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 4/4: (1) Ran at the current path (product/yampdf/core after the f08ddf35249b restructure, Files amended): `cargo test --release --test render_network_spec -- --test-thr… (2) (ok) a_job_that_authorizes_the_network_reaches_it and (ok) a_reused_render_session_resets_network_policy_for_every_document in the same green run (3) The suite exits 0 with 5/5; the default-off row asserts the render produces a real PDF while the listener stays silent; the network option defaults to off is i… (4) bun run validate PASS, exit 0 in this review unit, with the gate line 'the network option is declared in the schema, read by the contract and applied by the re… — Independent reviewer (implementer claude-haiku-4.5; proposal author minimax-m3.1-flash). The declared cargo gate passes 5/5 at the current path (release profile, --test-threads=1; 4m39s cold compile, 18.44s run): default-off blocks every network scheme (http, https, ws, wss, ftp) via Network.setBlockedURLs applied BEFORE navigation (render_service.rs:588-600), an authorized job clears the blocklist and reaches the network, and the PDF is still produced. I additionally exercised the gate-level negative proof myself (patched the gating off: validate exits 1 naming the renderer; restored: validate exit 0). Static chain verified end to end: threat model line 32 names the option, schema line 94 declares default false, job_contract.rs validates/reads it, renderer applies it, validate gate enforces all three layers. Files amended (clerical, mine) to the post-restructure product/yampdf/core/ paths.
 
 ### S2 — The contract states that the network is off by default, and the gate proves the schema and the code agree
 - **Status**: review
