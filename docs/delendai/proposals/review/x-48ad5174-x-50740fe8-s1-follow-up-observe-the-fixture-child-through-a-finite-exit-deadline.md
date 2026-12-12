@@ -2,7 +2,7 @@
 id: x-48ad5174
 title: "x-50740fe8 S1 follow-up: Observe the fixture child through a finite exit deadline"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -32,13 +32,17 @@ The review of x-50740fe8 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Observe the fixture child through a finite exit deadline
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun run test:worker` passes with the PHP contract proving that the owned child started and exited after the real worker timeout. A locally retained live-child control proves that the finite check rejects the same live identity and reports its last state. — proven by a spec `delendai work deliver` runs"
   - "`bun run validate` passes. Record repeated focused PHP contract results and any remaining failures rather than accepting a failed run based on an uninstrumented retry. — proven by a spec `delendai work deliver` runs"
+- ledger: {"activeMs":783015,"agent":"gpt-6-luna","at":"2026-12-12T19:02:17.015Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-48ad5174-S1/x-50740fe8-s1-follow-up-observe-the-fixture","wallMs":783015}
+- shipped-in: `f172ec93223d`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
