@@ -2,7 +2,7 @@
 id: f-0433fa54
 title: "f-3f838dc2 S1 follow-up: Verify the published measurements and PHP example in the complete Preview suite"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -31,7 +31,7 @@ The review of f-3f838dc2 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Verify the published measurements and PHP example in the complete Preview suite
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/tsconfig.json`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Extend the repository TypeScript configuration from the Preview workspace so Bun uses the same Preact JSX runtime from either working directory. Scope the app config to its own sources and tests.
@@ -39,6 +39,10 @@ The review of f-3f838dc2 S1 delegated these criteria here (follow-up), so the re
   - "`bun run --cwd apps/preview test --test-name-pattern "app validates empty HTML"` resolves Preact JSX and executes the previously unreachable test."
   - "`bun run test:preview --timeout 60000` passes the complete Preview suite from its regular app workspace, including published measurements after draft edits and the exact PHP example renderer."
   - "`bun run validate` passes."
+- ledger: {"activeMs":151242,"agent":"gpt-6.2-sol","at":"2026-12-12T22:32:30.242Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-0433fa54-S1/f-3f838dc2-s1-follow-up-verify-the-published","wallMs":3460242}
+- shipped-in: `899a89b8c1ab`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
