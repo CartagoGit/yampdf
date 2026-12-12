@@ -111,25 +111,31 @@ describe('local registry candidate evidence', () => {
 		async () => {
 			const java = { ...identity, component: 'java' };
 			const name = `yampdf-java-${java.version}`;
-			const files = [`${name}.jar`, `${name}.pom`, `${name}-sources.jar`, `${name}-javadoc.jar`];
+			const files = [`${name}.jar`, `${name}.pom`, `${name}-sources.jar`, `${name}-javadoc.jar`] as const;
 			for (const file of files) await writeFile(join(directory, file), `fixture for ${file}`);
 			const [bundle, keyring] = await prepareMavenBundle(directory, directory, java.version);
-			const createReceipt = async (names: readonly string[]) => {
+			const createReceipt = async (names: readonly string[], used: readonly string[] = files.slice(0, 2)) => {
 				const artifacts = await Promise.all(names.map(async (file) => {
 					const bytes = await readFile(join(directory, file));
 					return { file, bytes: bytes.length, sha256: sha256(bytes) };
 				}));
 				return { ...java, schemaVersion: 1, artifacts, consumers: [{ platform: 'linux-x64-glibc',
-					archives: artifacts.map(({ sha256 }) => sha256) }] };
+					archives: artifacts.filter(({ file }) => used.includes(file)).map(({ sha256 }) => sha256) }] };
 			};
-			const names = [...files, bundle!, keyring!];
-			expect((await verifyRegistryReceipt(directory, java, await createReceipt(names))).artifacts).toHaveLength(6);
+			const names = [...files, bundle, keyring];
+			const verified = await verifyRegistryReceipt(directory, java, await createReceipt(names));
+			expect(verified.artifacts).toHaveLength(6);
+			expect(verified.consumers[0]?.archives).toHaveLength(2);
+			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names, [files[0], bundle])))
+				.rejects.toThrow('claimed a bundle-only artifact');
+			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names, [files[0]])))
+				.rejects.toThrow('Missing consumer proof');
 			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names.filter((file) => file !== files[2]))))
 				.rejects.toThrow('Missing or unexpected Maven Central rehearsal artifacts');
 
 			const entry = `io/yampdf/yampdf-java/${java.version}/${files[0]}`;
 			const staged = join(directory, 'central-bundle');
-			const update = (suffix: string) => execFileSync('jar', ['--update', '--file', join(directory, bundle!), entry + suffix], { cwd: staged });
+			const update = (suffix: string) => execFileSync('jar', ['--update', '--file', join(directory, bundle), entry + suffix], { cwd: staged });
 			const checksumPath = join(staged, entry + '.md5');
 			const checksum = await readFile(checksumPath);
 			await writeFile(checksumPath, '0'.repeat(32));

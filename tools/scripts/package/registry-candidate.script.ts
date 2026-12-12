@@ -134,7 +134,7 @@ async function archivePath(root: string, file: string): Promise<string> {
 	return path;
 }
 
-/** Check the same bytes and commit used by each successful clean consumer run. */
+/** Check the candidate bytes, clean consumer proof, and any registry-specific bundle. */
 export async function verifyRegistryReceipt(
 	directory: string,
 	expected: CandidateIdentity,
@@ -158,12 +158,17 @@ export async function verifyRegistryReceipt(
 		knownDigests.add(archive.sha256);
 	}
 
+	const consumerArtifacts = expected.component === 'java'
+		? new Set(mavenBundleLayout(expected.version).consumerFiles)
+		: new Set(receipt.artifacts.map(({ file }) => file));
+	const requiredDigests = new Set(receipt.artifacts.filter(({ file }) => consumerArtifacts.has(file)).map(({ sha256 }) => sha256));
 	const coveredArchives = new Set<string>();
 	const coveredPlatforms = new Set<string>();
 	for (const consumer of receipt.consumers) {
 		if (coveredPlatforms.has(consumer.platform)) throw new Error(`Duplicate consumer platform ${consumer.platform}`);
 		for (const digest of consumer.archives) {
 			if (!knownDigests.has(digest)) throw new Error(`Consumer ${consumer.platform} used an unlisted archive`);
+			if (!requiredDigests.has(digest)) throw new Error(`Consumer ${consumer.platform} claimed a bundle-only artifact`);
 			coveredArchives.add(digest);
 		}
 		coveredPlatforms.add(consumer.platform);
@@ -171,7 +176,7 @@ export async function verifyRegistryReceipt(
 	for (const platform of requiredPlatforms) {
 		if (!coveredPlatforms.has(platform)) throw new Error(`Missing consumer proof for ${platform}`);
 	}
-	if (coveredArchives.size !== knownDigests.size) throw new Error('Missing consumer proof for one or more registry archives');
+	if (coveredArchives.size !== consumerArtifacts.size) throw new Error('Missing consumer proof for one or more registry archives');
 	if (expected.component === 'java') await verifyMavenBundle(root, expected.version, receipt.artifacts);
 	return receipt;
 }
@@ -269,10 +274,10 @@ function mavenBundleLayout(version: string) {
 	const coordinate = `io/yampdf/yampdf-java/${version}`;
 	const entries = files.flatMap((file) => ['', '.asc', ...mavenChecksumAlgorithms.map((algorithm) => `.${algorithm}`)]
 		.map((suffix) => `${coordinate}/${file}${suffix}`));
-	return { files, coordinate, entries, zip: `${name}-central-rehearsal.zip` };
+	return { files, consumerFiles: files.slice(0, 2), coordinate, entries, zip: `${name}-central-rehearsal.zip` };
 }
 
-export async function prepareMavenBundle(staged: string, scratch: string, version: string): Promise<readonly string[]> {
+export async function prepareMavenBundle(staged: string, scratch: string, version: string): Promise<readonly [string, string]> {
 	const { files, coordinate, entries, zip } = mavenBundleLayout(version);
 	const bundle = join(scratch, 'central-bundle');
 	const target = join(bundle, coordinate);
@@ -386,11 +391,14 @@ async function prepareSourceReceipt(
 			const path = join(staged, file);
 			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
 		}));
+		const mavenConsumerFiles: readonly string[] | undefined = component === 'java'
+			? mavenBundleLayout(identity.version).consumerFiles : undefined;
+		const consumerArtifacts = mavenConsumerFiles ? artifacts.filter(({ file }) => mavenConsumerFiles.includes(file)) : artifacts;
 		const receipt = await verifyRegistryReceipt(staged, identity, {
 			schemaVersion: 1,
 			...identity,
 			artifacts,
-			consumers: [{ platform: platform.id, archives: artifacts.map(({ sha256 }) => sha256) }],
+			consumers: [{ platform: platform.id, archives: consumerArtifacts.map(({ sha256 }) => sha256) }],
 		});
 		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 		await rename(staged, destination);
