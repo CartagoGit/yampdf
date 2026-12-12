@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-88cfa336",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-88cfa336-all-G2/contract-hardening",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T21:17:52.199Z"
+}
