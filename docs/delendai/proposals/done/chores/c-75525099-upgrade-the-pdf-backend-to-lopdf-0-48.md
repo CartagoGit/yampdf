@@ -2,12 +2,14 @@
 id: c-75525099
 title: "Upgrade the PDF backend to lopdf 0.48"
 kind: chore
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T00:20:26.927Z
+shipped-in:
+  - "23be5f823695"
 ---
 
 # c-75525099 — Upgrade the PDF backend to lopdf 0.48
