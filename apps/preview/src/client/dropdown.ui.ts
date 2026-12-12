@@ -178,17 +178,9 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		btn.tabIndex = select.tabIndex;
 		if (btn.disabled) close();
 
-		const references = (select.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/u);
-		const root = select.getRootNode();
-		const names = (root instanceof Document || root instanceof ShadowRoot)
-			? references.filter((id) => id !== '' && root.getElementById(id))
-			: [];
-		if (names.length > 0) {
-			btn.setAttribute('aria-labelledby', names.join(' '));
-			btn.removeAttribute('aria-label');
-			return;
-		}
-		btn.removeAttribute('aria-labelledby');
+		const labelledBy = select.getAttribute('aria-labelledby')?.trim();
+		if (labelledBy) btn.setAttribute('aria-labelledby', labelledBy);
+		else btn.removeAttribute('aria-labelledby');
 		const label = select.getAttribute('aria-label')?.trim()
 			|| Array.from(select.labels ?? [], (node) => nativeLabelText(node, wrap)).filter(Boolean).join(' ')
 			|| select.title.trim();
@@ -200,6 +192,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		if (mutations.some(({ target }) => target === select || !wrap.contains(target))) syncNativeState();
 	});
 
+	const knownLabels = new Set<HTMLLabelElement>();
 	let boundLabels = new AbortController();
 	function onLabelClick(event: MouseEvent): void {
 		const label = event.currentTarget;
@@ -215,7 +208,10 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		boundLabels.abort();
 		boundLabels = new AbortController();
 		nativeObserver.observe(select, { attributeFilter: ['disabled', 'aria-label', 'aria-labelledby', 'title', 'tabindex'] });
-		for (const label of select.labels ?? []) {
+		// Keep watching labels whose "for" temporarily points at another control.
+		for (const label of knownLabels) if (!label.isConnected) knownLabels.delete(label);
+		for (const label of select.labels ?? []) knownLabels.add(label);
+		for (const label of knownLabels) {
 			label.addEventListener('click', onLabelClick, { signal: boundLabels.signal });
 			nativeObserver.observe(label, {
 				attributeFilter: ['for', 'hidden', 'aria-hidden'],

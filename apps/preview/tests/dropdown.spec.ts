@@ -75,7 +75,8 @@ const dropdownFixture = `<!doctype html>
 <span id="override-label">Formato</span>
 <script type="module">
 	import { enhanceDropdown } from '/dropdown.js';
-	for (const select of document.querySelectorAll('select')) enhanceDropdown(select);
+	const dropdowns = new Map(Array.from(document.querySelectorAll('select'), (select) => [select.id, enhanceDropdown(select)]));
+	window.refreshDropdown = (id) => dropdowns.get(id).refresh();
 </script>
 </html>`;
 
@@ -153,8 +154,24 @@ test('the animated dropdown mirrors the native label, availability and keyboard 
 			expect(await dropdownAx(client, nativeTrigger)).toEqual({ name: 'Modo', role: 'combobox', value: 'Separate files', disabled: false });
 			await client.evaluate(`${native}.setAttribute('aria-label', 'Salida'); ${native}.setAttribute('aria-labelledby', 'override-label');`);
 			expect(await dropdownAx(client, nativeTrigger)).toEqual({ name: 'Formato', role: 'combobox', value: 'Separate files', disabled: false });
+			await client.evaluate(`${native}.setAttribute('aria-labelledby', 'late-label');`);
+			expect((await dropdownAx(client, nativeTrigger)).name).toBe('Salida');
+			await client.evaluate(`(() => {
+				const label = document.createElement('span');
+				label.id = 'late-label';
+				label.textContent = 'Archivo';
+				document.body.appendChild(label);
+			})()`);
+			expect((await dropdownAx(client, nativeTrigger)).name).toBe('Archivo');
 			await client.evaluate(`${native}.removeAttribute('aria-labelledby');`);
 			expect(await dropdownAx(client, nativeTrigger)).toEqual({ name: 'Salida', role: 'combobox', value: 'Separate files', disabled: false });
+			await client.evaluate(`${native}.removeAttribute('aria-label');
+				document.getElementById('mode-label').htmlFor = 'before';
+				refreshDropdown('native');`);
+			expect((await dropdownAx(client, nativeTrigger)).name).not.toBe('Modo');
+			await client.evaluate(`document.getElementById('mode-label').htmlFor = 'native';`);
+			expect((await dropdownAx(client, nativeTrigger)).name).toBe('Modo');
+			await client.evaluate(`${native}.setAttribute('aria-label', 'Salida');`);
 			await client.evaluate('document.getElementById("size-label").textContent = "Tamaño";');
 			expect(await dropdownAx(client, sizeTrigger)).toEqual({ name: 'Tamaño', role: 'combobox', value: 'A4', disabled: false });
 
