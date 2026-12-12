@@ -2,7 +2,7 @@
 id: f-1f52d353
 title: "Bind Preview PDF ranges to the exact publication"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
