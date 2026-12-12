@@ -917,10 +917,10 @@ test('draft cancellation only selects the owned process-group path on Linux', ()
 	expect(draftCancellationMode('darwin')).toBe('worker-thread');
 });
 
-test.each(['disconnect', 'supersede'] as const)('a final render can %s while health and the previous PDF stay available', async (mode) => {
+test.each(['disconnect', 'supersede', 'final', 'stageFinal'] as const)('final render intent handles %s while health and the previous PDF stay available', async (mode) => {
 	server = await createPreviewServer({ port: 0 });
 	const baseUrl = server.url;
-	const timeout = AbortSignal.timeout(30_000);
+	const timeout = AbortSignal.timeout(45_000);
 	const bodyHeaders = { origin: baseUrl, 'content-type': 'application/json' };
 	const job = (html: string) => ({ contractVersion: 0, operation: 'render', html, size: ['100mm', '60mm'] });
 	const render = (source: ReturnType<typeof job> & { network?: boolean; waitForNetwork?: boolean }, path = '/api/render', signal = timeout) => fetch(baseUrl + path, {
@@ -964,6 +964,12 @@ test.each(['disconnect', 'supersede'] as const)('a final render can %s while hea
 		waitForNetwork: true,
 	}, '/api/render', AbortSignal.any([controller.signal, timeout]));
 	const slowResult = slow.then((response) => response, (error: unknown) => error);
+	const expectSuperseded = async () => {
+		const stale = await slowResult;
+		if (!(stale instanceof Response)) throw new Error('Superseded final render did not return an HTTP response', { cause: stale });
+		expect(stale.status).toBe(409);
+		expect(await stale.json()).toMatchObject({ code: 'STALE_RENDER' });
+	};
 	try {
 		await Promise.race([
 			connected.promise,
@@ -990,18 +996,25 @@ test.each(['disconnect', 'supersede'] as const)('a final render can %s while hea
 			]);
 			expect((await download()).equals(previousPdf)).toBe(true);
 		}
+		if (mode === 'final' || mode === 'stageFinal') {
+			// A failure after the projection takes ownership must not revive the older render.
+			const rejectedProjection = await fetch(baseUrl + '/api/projection', {
+				method: 'POST',
+				headers: bodyHeaders,
+				body: JSON.stringify({ runtime: 'server-ts', code: ' ', data: [], baseDocument: { size: 'A4' }, [mode]: true }),
+				signal: timeout,
+			});
+			expect(rejectedProjection.status).toBe(400);
+			expect(await rejectedProjection.json()).toMatchObject({ code: 'INVALID_INPUT', operation: 'projection' });
+			await expectSuperseded();
+			expect((await download()).equals(previousPdf)).toBe(true);
+		}
 		const latest = await render(job('<main>Latest final PDF</main>'), '/api/render?staged=1&imageEvidence=1');
 		expect(latest.status, latest.ok ? '' : await latest.text()).toBe(200);
 		const publication = await commit(latest.headers.get('x-yampdf-staged-token'));
 		expect(publication.status).toBe(200);
 		expect(await publication.json()).toMatchObject({ info: { pages: 1 } });
-		if (mode === 'supersede') {
-			const stale = await slowResult;
-			expect(stale).toBeInstanceOf(Response);
-			if (!(stale instanceof Response)) throw stale;
-			expect(stale.status).toBe(409);
-			expect(await stale.json()).toMatchObject({ code: 'STALE_RENDER' });
-		}
+		if (mode === 'supersede') await expectSuperseded();
 		expect((await download()).equals(Buffer.from(await latest.arrayBuffer()))).toBe(true);
 	} finally {
 		controller.abort();
