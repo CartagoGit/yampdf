@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-1b0bb5c3",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-1b0bb5c3-all-G2/ci-aggregator",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T04:35:43.015Z"
+}
