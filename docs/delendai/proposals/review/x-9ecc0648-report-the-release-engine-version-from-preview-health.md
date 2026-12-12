@@ -2,7 +2,7 @@
 id: x-9ecc0648
 title: "Report the Release Engine version from Preview health"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,7 +29,7 @@ Preview 0.4.0 is recorded in releases/state.json and its changelog, but /api/hea
 - global_gate: none
 
 ### S1 — Generate and serve the canonical Preview version
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/version_files.service.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/version.constant.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Add the Preview runtime constant to the existing compatibility generator over its ledger-derived entry and import the generated value only in the server. Use the existing generated-file validation to catch version drift without reading repository metadata per request.
@@ -37,6 +37,9 @@ Preview 0.4.0 is recorded in releases/state.json and its changelog, but /api/hea
   - "`bun test tools/scripts/release/engine/tests --bail` proves generation and release preparation agree with the ledger for the Preview constant."
   - "`bun test apps/preview/tests/preview.spec.ts -t "health reports" --bail` proves health reports the generated product version and preserves engine status."
   - "`bun tools/scripts/release/engine/compatibility.script.ts --check`, `bun run typecheck` and `bun run validate` pass."
+- shipped-in: `34b96ead5c24`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
