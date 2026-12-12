@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import { compileAsync } from 'sass';
 import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
@@ -28,6 +29,7 @@ import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } 
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
+import type { LocalRepeatPublication } from './local-repeat-worker.service.ts';
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
@@ -305,13 +307,17 @@ interface SessionInfo {
 /** One committed PDF and every identity/measurement field derived from it. */
 interface FinalSessionSnapshot {
 	readonly revision: number;
-	readonly pdf: Buffer;
+	readonly pdf: Buffer | LocalRepeatPublication;
 	readonly info: SessionInfo;
 	readonly sourceKind: SessionSource['kind'];
 	readonly job: Record<string, unknown> | null;
 	readonly publication: DocumentPublicationModel;
 	readonly generation: SessionGeneration;
 	readonly imageEvidence: PublishedImageEvidence | null;
+}
+
+function pdfByteLength(pdf: Buffer | LocalRepeatPublication): number {
+	return Buffer.isBuffer(pdf) ? pdf.byteLength : pdf.byteLength;
 }
 type SessionSource = { kind: 'render'; job: Record<string, unknown>; editorSourceSha256?: string }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
@@ -646,7 +652,9 @@ export async function createPreviewServer(opts: {
 		return previewPdfResponse({
 			generation: snapshot.generation,
 			sourceKind: snapshot.sourceKind,
-			body: (start, end) => new Uint8Array(snapshot.pdf.subarray(start, end)),
+			body: (start, end) => Buffer.isBuffer(snapshot.pdf)
+				? new Uint8Array(snapshot.pdf.subarray(start, end))
+				: snapshot.pdf.body(start, end),
 		}, download, request);
 	}
 
@@ -1204,6 +1212,9 @@ export async function createPreviewServer(opts: {
      // so the guarantee is the core's: an exclusive create that never
      // replaces an existing file. The preview keeps no second save
      // implementation that could drift from it.
+     if (!Buffer.isBuffer(finalSession.pdf)) {
+      	throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'save', message: 'file-backed publication must be downloaded before saving' });
+     }
      const saved = coreSave(finalSession.pdf, path, { overwrite: overwrite === true });
      return json({ ok: true, path: saved, bytes: finalSession.pdf.length });
 				}

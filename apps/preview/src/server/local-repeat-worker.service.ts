@@ -76,7 +76,7 @@ export async function renderLocalRepeatToFile(
 			if (retired) throw new Error('publication file has been retired');
 			active += 1;
 			const stream = createReadStream(path, { start, end: end - 1 });
-			const web = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+			const web = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
 			const reader = web.getReader();
 			return new ReadableStream<Uint8Array>({
 				async pull(controller) {
