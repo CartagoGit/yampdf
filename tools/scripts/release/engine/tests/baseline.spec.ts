@@ -14,13 +14,15 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
 import { planRelease, resolveBaseline, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
+import { TS_PACKAGE_FILE } from '../native_dependencies.service.ts';
+import { nativeWorkerOptionalDependencies } from '../../../../../libs/native/platform-package.service.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 
 const policy: PolicyOptions = {
@@ -369,14 +371,19 @@ test('prepare and record a Preview Git release without writing registry state', 
 	const fixture = createFixture();
 	try {
 		const enginePath = 'tools/scripts/release/engine';
-		cpSync(join(ROOT, enginePath), join(fixture.root, enginePath), { recursive: true });
+		for (const path of [enginePath, 'libs/native/platform-package.service.ts']) {
+			cpSync(join(ROOT, path), join(fixture.root, path), { recursive: true });
+		}
 		const write = (file: string, value: unknown) => writeFileSync(join(fixture.root, file), JSON.stringify(value));
 		const preview = { ...registry.components.preview!, dependsOn: [], contract: undefined };
 		write('releases/components.json', { schemaVersion: 1, components: { preview } });
 		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
 		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
 		write('releases/policy.json', fixturePolicy);
-		write('releases/state.json', { versions: {}, published: {} });
+		const coreVersion = versionFromTag(FIXTURE_COMPONENT_TAGS.core!);
+		write('releases/state.json', { versions: { core: coreVersion }, published: {} });
+		mkdirSync(join(fixture.root, dirname(TS_PACKAGE_FILE)), { recursive: true });
+		write(TS_PACKAGE_FILE, { name: 'fixture-yampdf', version: '0.1.0' });
 		write('package.json', { version: fixture.projectTag.slice(1) });
 		writeFileSync(join(fixture.root, 'CHANGELOG.md'), '# Releases\n\n## [Unreleased]\n');
 		mkdirSync(join(fixture.root, preview.path), { recursive: true });
@@ -390,6 +397,8 @@ test('prepare and record a Preview Git release without writing registry state', 
 			return result.stdout.toString();
 		};
 		run('prepare.script.ts');
+		const generatedPackage = JSON.parse(readFileSync(join(fixture.root, TS_PACKAGE_FILE), 'utf8'));
+		expect(generatedPackage.optionalDependencies).toEqual(nativeWorkerOptionalDependencies(coreVersion));
 		const ledgerPath = join(fixture.root, 'releases/state.json');
 		const prepared = readFileSync(ledgerPath, 'utf8');
 		const rootChangelogPath = join(fixture.root, 'CHANGELOG.md');
