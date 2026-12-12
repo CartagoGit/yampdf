@@ -49,6 +49,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - acceptance:
   - "`cargo test --release --test render_stage_spec --test engine_profile_spec --manifest-path product/yampdf/core/Cargo.toml` checks restrictive creation under a normal caller mask, exact document contents and cleanup after render failure."
 - ledger: {"activeMs":526884,"agent":"gpt-6.2-sol","at":"2026-12-12T04:20:34.884Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S2/private-render-stage-owner","wallMs":4902884}
+- shipped-in: `f1dd5b210c8f`
 
 ### S3 — Use bounded cross-platform ownership for managed engine activation
 - **Status**: pending
