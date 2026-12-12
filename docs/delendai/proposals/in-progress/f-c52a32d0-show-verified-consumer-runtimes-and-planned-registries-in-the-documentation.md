@@ -38,6 +38,7 @@ The public distribution data service currently reads only support status, target
 - acceptance:
   - "`bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts --bail` proves that Go and NuGet show their runtime floors and rehearsed versions on both locales and that the planned registry label never implies publication."
   - "`bun run validate` passes with the same catalogs as the source for registry status and runtimes."
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @791140e
 
 ## acceptance
 
