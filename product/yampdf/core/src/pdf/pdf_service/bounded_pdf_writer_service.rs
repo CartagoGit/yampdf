@@ -57,6 +57,7 @@ struct XrefRecord {
 struct BoundedSink<W> {
     inner: W,
     max_bytes: u64,
+    position: u64,
     high_water: u64,
 }
 
@@ -71,6 +72,7 @@ impl<W: Write + Seek> BoundedSink<W> {
         Ok(Self {
             inner,
             max_bytes,
+            position,
             high_water: 0,
         })
     }
@@ -82,15 +84,15 @@ impl<W: Write + Seek> BoundedSink<W> {
 
 impl<W: Write + Seek> Write for BoundedSink<W> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        let start = self.inner.stream_position()?;
-        let requested_end = start
+        let requested_end = self.position
             .checked_add(buf.len() as u64)
             .ok_or_else(|| capacity("output byte position overflow"))?;
         if requested_end.max(self.high_water) > self.max_bytes {
             return Err(capacity("PDF output exceeds configured byte limit"));
         }
         let written = self.inner.write(buf)?;
-        self.high_water = self.high_water.max(start.saturating_add(written as u64));
+        self.position += written as u64;
+        self.high_water = self.high_water.max(self.position);
         Ok(written)
     }
 
@@ -101,7 +103,12 @@ impl<W: Write + Seek> Write for BoundedSink<W> {
 
 impl<W: Write + Seek> Seek for BoundedSink<W> {
     fn seek(&mut self, position: SeekFrom) -> io::Result<u64> {
-        self.inner.seek(position)
+        self.position = self.inner.seek(position)?;
+        Ok(self.position)
+    }
+
+    fn stream_position(&mut self) -> io::Result<u64> {
+        Ok(self.position)
     }
 }
 
