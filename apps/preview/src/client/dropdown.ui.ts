@@ -1,9 +1,9 @@
 // YamPdf preview — custom accessible dropdown. Replaces a native <select>
 // (kept hidden for value/state) with a styled button + animated listbox so
 // every open/close/hover carries the app's motion tokens. Pure DOM: works in
-// the Bun bundle and is testable with a minimal fake document in bun test.
+// the Bun bundle and uses the select-only ARIA combobox pattern.
 // Keyboard: Enter/Space/Arrows open, Arrows move, Enter picks, Esc closes,
-// Home/End jump, typeahead by first letter. ARIA combobox pattern.
+// Home/End jump, typeahead by first letter.
 import { applyTechnologyIcon } from './icons.ui.ts';
 
 export interface DropdownOption {
@@ -116,6 +116,22 @@ function optionText(option: DropdownOption, className: string): HTMLSpanElement 
 	return text;
 }
 
+function nativeLabelText(label: HTMLLabelElement, wrap: HTMLElement): string {
+	const text = label.ownerDocument.createTreeWalker(label, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+		acceptNode(node) {
+			if (node === wrap || (node instanceof Element && node.matches('[hidden], [aria-hidden="true"]'))) {
+				return NodeFilter.FILTER_REJECT;
+			}
+			return node.nodeType === Node.TEXT_NODE ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+		},
+	});
+	let content = '';
+	while (text.nextNode()) content += text.currentNode.textContent;
+	return content.replace(/\s+/gu, ' ').trim();
+}
+
+let dropdownSequence = 0;
+
 /**
  * Enhance a native select into a styled dropdown. The select stays in the DOM
  * (hidden) so existing `.value` reads/writes and 'change' listeners keep
@@ -131,6 +147,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	const btn = document.createElement('button');
 	btn.type = 'button';
 	btn.className = 'dd-btn';
+	btn.setAttribute('role', 'combobox');
 	btn.setAttribute('aria-haspopup', 'listbox');
 	btn.setAttribute('aria-expanded', 'false');
 	const btnVisual = document.createElement('span');
@@ -145,13 +162,72 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 
 	const menu = document.createElement('div');
 	menu.className = 'dd-menu';
+	menu.id = `yampdf-dropdown-${++dropdownSequence}`;
+	menu.inert = true;
 	menu.setAttribute('role', 'listbox');
 	menu.tabIndex = -1;
+	btn.setAttribute('aria-controls', menu.id);
 	wrap.append(btn, menu);
 
 	let options: DropdownOption[] = [];
 	let open = false;
 	let active = -1;
+
+	function syncNativeState(): void {
+		btn.disabled = select.matches(':disabled');
+		btn.tabIndex = select.tabIndex;
+		if (btn.disabled) close();
+
+		const references = (select.getAttribute('aria-labelledby') ?? '').trim().split(/\s+/u);
+		const root = select.getRootNode();
+		const names = (root instanceof Document || root instanceof ShadowRoot)
+			? references.filter((id) => id !== '' && root.getElementById(id))
+			: [];
+		if (names.length > 0) {
+			btn.setAttribute('aria-labelledby', names.join(' '));
+			btn.removeAttribute('aria-label');
+			return;
+		}
+		btn.removeAttribute('aria-labelledby');
+		const label = select.getAttribute('aria-label')?.trim()
+			|| Array.from(select.labels ?? [], (node) => nativeLabelText(node, wrap)).filter(Boolean).join(' ')
+			|| select.title.trim();
+		if (label) btn.setAttribute('aria-label', label);
+		else btn.removeAttribute('aria-label');
+	}
+
+	const nativeObserver = new MutationObserver((mutations) => {
+		if (mutations.some(({ target }) => target === select || !wrap.contains(target))) syncNativeState();
+	});
+
+	let boundLabels = new AbortController();
+	function onLabelClick(event: MouseEvent): void {
+		const label = event.currentTarget;
+		const target = event.target;
+		if (event.defaultPrevented || select.matches(':disabled') || !(label instanceof HTMLLabelElement)
+			|| label.control !== select || !(target instanceof Element) || wrap.contains(target)
+			|| target.closest('a, button, input, select, textarea')) return;
+		event.preventDefault();
+		btn.focus();
+	}
+	function observeNativeState(): void {
+		nativeObserver.disconnect();
+		boundLabels.abort();
+		boundLabels = new AbortController();
+		nativeObserver.observe(select, { attributeFilter: ['disabled', 'aria-label', 'aria-labelledby', 'title', 'tabindex'] });
+		for (const label of select.labels ?? []) {
+			label.addEventListener('click', onLabelClick, { signal: boundLabels.signal });
+			nativeObserver.observe(label, {
+				attributeFilter: ['for', 'hidden', 'aria-hidden'],
+				childList: true,
+				characterData: true,
+				subtree: true,
+			});
+		}
+		for (let ancestor = select.parentElement; ancestor; ancestor = ancestor.parentElement) {
+			if (ancestor instanceof HTMLFieldSetElement) nativeObserver.observe(ancestor, { attributeFilter: ['disabled'] });
+		}
+	}
 
 	function currentLabel(): string {
 		const cur = options.find((o) => o.value === select.value);
@@ -181,7 +257,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 			item.style.alignItems = 'center';
 			item.style.gap = '8px';
 			item.setAttribute('role', 'option');
-			item.id = `${select.id}-opt-${i}`;
+			item.id = `${menu.id}-option-${i}`;
 			item.dataset.value = o.value;
 			const visual = optionVisual(o);
 			if (visual) item.append(visual);
@@ -189,7 +265,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 			item.setAttribute('aria-selected', String(o.value === select.value));
 			item.classList.toggle('selected', o.value === select.value);
 			item.addEventListener('pointerenter', () => setActive(i, false));
-			item.addEventListener('click', () => { pick(i); close(); btn.focus(); });
+			item.addEventListener('click', () => { if (open) { pick(i); close(); btn.focus(); } });
 			menu.appendChild(item);
 		});
 	}
@@ -203,15 +279,16 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	}
 	function pick(i: number): void {
 		const o = options[i];
-		if (!o) return;
+		if (!o || select.matches(':disabled')) return;
 		select.value = o.value;
 		select.dispatchEvent(new Event('change', { bubbles: true }));
 		syncButton();
 		renderMenu();
 	}
 	function openMenu(): void {
-		if (open) return;
+		if (open || select.matches(':disabled')) return;
 		open = true;
+		menu.inert = false;
 		renderMenu();
 		wrap.classList.add('open');
 		btn.setAttribute('aria-expanded', 'true');
@@ -220,6 +297,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	function close(): void {
 		if (!open) return;
 		open = false;
+		menu.inert = true;
 		wrap.classList.remove('open');
 		btn.setAttribute('aria-expanded', 'false');
 		btn.removeAttribute('aria-activedescendant');
@@ -229,6 +307,7 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	}
 	btn.addEventListener('click', () => (open ? close() : openMenu()));
 	btn.addEventListener('keydown', (ev) => {
+		if (select.matches(':disabled')) return;
 		const selectable = options.map((o, i) => ({ o, i })).filter(({ o }) => o.value !== '');
 		switch (ev.key) {
 			case 'ArrowDown': case 'ArrowUp': case 'Enter': case ' ':
@@ -252,10 +331,21 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	document.addEventListener('pointerdown', onDocPointer);
 
 	const api: Dropdown = {
-		refresh() { options = collectOptions(select); syncButton(); if (open) renderMenu(); },
+		refresh() {
+			options = collectOptions(select);
+			syncNativeState();
+			syncButton();
+			if (open) {
+				renderMenu();
+				setActive(Math.min(active, options.length - 1), false);
+			}
+			observeNativeState();
+		},
 		get value() { return select.value; },
 		setValue(v: string) { select.value = v; syncButton(); renderMenu(); },
 		destroy() {
+			nativeObserver.disconnect();
+			boundLabels.abort();
 			document.removeEventListener('pointerdown', onDocPointer);
 			select.classList.remove('dd-native');
 			wrap.parentNode?.insertBefore(select, wrap);
