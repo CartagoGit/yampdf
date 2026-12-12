@@ -355,10 +355,10 @@ export class PdfViewerController {
 		return true;
 	}
 
-	async render(anchor: ViewerScrollAnchor | null = null): Promise<void> {
+	async render(anchor: ViewerScrollAnchor | null = null): Promise<boolean> {
 		const prepared = await this.prepare();
-		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return;
-		this.publish(prepared);
+		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return false;
+		return this.publish(prepared);
 	}
 
 	private element<T extends HTMLElement>(id: string): T {
@@ -714,7 +714,9 @@ export class PdfViewerController {
 		for (const anchor of [this.openPdf, this.downloadPdf]) {
 			anchor.classList.toggle('disabled', !enabled);
 			anchor.setAttribute('aria-disabled', String(!enabled));
-			if (enabled) anchor.href = this.finalPdfUrl!;
+			if (enabled) anchor.href = anchor === this.downloadPdf && this.pdf && 'fetchRange' in this.pdf
+				? this.finalPdfUrl! + (this.finalPdfUrl!.includes('?') ? '&' : '?') + 'download=1'
+				: this.finalPdfUrl!;
 			else anchor.removeAttribute('href');
 		}
 	}

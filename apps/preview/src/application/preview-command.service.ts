@@ -193,7 +193,7 @@ export class PreviewCommandService {
 					const generation = receipt.generation;
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
 					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
-					await this.dependencies.pdfViewer.render();
+					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
 					this.dependencies.pdfViewer.setEnabled(true, true);
 					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${formatRenderDuration(generation.renderDurationMs)})`);
 					return;
