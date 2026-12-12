@@ -205,6 +205,37 @@ afterAll(() => {
 });
 
 describe('preview server (localhost only, real core)', () => {
+	test('file-backed repeat cannot write through raw Preview HTTP', async () => {
+		const destination = join(dir, 'retained-repeat.pdf');
+		const previous = Buffer.from('retained destination');
+		writeFileSync(destination, previous);
+		const missing = join(dir, 'forbidden-new-repeat.pdf');
+		const job = {
+			operation: 'repeat',
+			html: '<main>A local file must never be published through Preview</main>',
+			repeat: { count: 200_000, allowLargeOutput: true },
+			outputPath: destination,
+			overwrite: true,
+		};
+		for (const [path, body] of [
+			['/api/preview', job],
+			['/api/render', { ...job, outputPath: missing }],
+			['/api/render?staged=1', { job }],
+		] as const) {
+			const response = await fetch(server.url + path, {
+				method: 'POST',
+				headers: { origin: server.url, 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({
+				code: 'INVALID_INPUT',
+				message: 'file-backed repeat requires the local worker',
+			});
+			expect(readFileSync(destination)).toEqual(previous);
+			expect(existsSync(missing)).toBe(false);
+		}
+	});
 	test('binds 127.0.0.1', () => {
 		expect(server.url.startsWith('http://127.0.0.1:')).toBe(true);
 	});

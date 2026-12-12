@@ -127,16 +127,19 @@
 			"type": "object",
 			"description": "count+identical source OR data+host callback; mutually exclusive (callback runs in the host SDK, never shipped to the engine).",
 			"properties": {
-				"count": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Copy count for an identical source. The same maximum applies to total output pages (source pages multiplied by copies)." },
-				"data": { "type": "array" }
-			}
+				"count": { "type": "integer", "minimum": 1, "description": "Copy count for an identical source. The applicable page limit also bounds the total source pages multiplied by copies." },
+				"data": { "type": "array" },
+				"allowLargeOutput": { "type": "boolean", "default": false, "description": "Local worker only. Write an atomic file at outputPath and return JSON instead of PDF bytes." }
+			},
+			"if": { "required": ["allowLargeOutput"], "properties": { "allowLargeOutput": { "const": true } } },
+			"else": { "properties": { "count": { "$ref": "#/definitions/defaultRepeatCount" } } }
 		},
 		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/arrangePages/inspect/verifySignatures/signPdf/compose: explicit PDF paths." },
 		"discardTaggedStructure": { "type": "boolean", "default": false, "description": "arrangePages only: explicitly discard catalog tagged-structure metadata and page StructParents. Omission refuses tagged PDFs." },
 		"filePaths": { "type": "array", "minItems": 1, "maxItems": 200000, "items": { "type": "string", "minLength": 1 }, "description": "mergeFiles: paths of existing regular PDFs in source order." },
-		"outputPath": { "type": "string", "minLength": 1, "description": "mergeFiles/signPdf: local destination path for atomic publication." },
-		"overwrite": { "type": "boolean", "default": false, "description": "mergeFiles/signPdf: explicitly replace an existing destination." },
-		"deadlineMs": { "type": "integer", "minimum": 1, "maximum": 600000, "description": "mergeFiles: optional shorter cooperative native deadline." },
+		"outputPath": { "type": "string", "minLength": 1, "description": "mergeFiles/signPdf/file-backed repeat: local destination path for atomic publication." },
+		"overwrite": { "type": "boolean", "default": false, "description": "mergeFiles/signPdf/file-backed repeat: explicitly replace an existing destination." },
+		"deadlineMs": { "type": "integer", "minimum": 1, "maximum": 600000, "description": "mergeFiles/file-backed repeat: optional shorter cooperative native deadline." },
 		"inputsBase64": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/definitions/inlinePdf" }, "description": "merge: PDF bytes in source order." },
 		"bytesBase64": { "$ref": "#/definitions/inlinePdf", "description": "inspect/verifySignatures/signPdf: one inline PDF. Signing paths are also bounded by x-yampdf-signing-limits.pdfBytes." },
 		"trustedRootsPem": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 65536 }, "description": "verifySignatures: optional explicit public X.509 trust anchors in PEM form; no system roots or network lookup are used." },
@@ -178,6 +181,7 @@
 		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
 	},
 	"definitions": {
+		"defaultRepeatCount": { "maximum": 100000 },
 		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
 	},
 	"allOf": [
@@ -187,7 +191,14 @@
 				"required": ["filePaths", "outputPath"],
 				"not": { "anyOf": [{ "required": ["inputs"] }, { "required": ["inputsBase64"] }, { "required": ["bytesBase64"] }] }
 			},
-			"else": { "not": { "anyOf": [{ "required": ["filePaths"] }, { "required": ["deadlineMs"] }] } }
+			"else": {
+				"not": {
+					"anyOf": [
+						{ "required": ["filePaths"] },
+						{ "required": ["deadlineMs"], "properties": { "operation": { "not": { "const": "repeat" } } } }
+					]
+				}
+			}
 		},
 		{
 			"if": { "required": ["includeImageEvidence"] },
@@ -216,7 +227,18 @@
 		},
 		{
 			"if": { "properties": { "operation": { "const": "repeat" } } },
-			"then": { "required": ["repeat"] }
+			"then": {
+				"required": ["repeat"],
+				"if": { "properties": { "repeat": { "required": ["allowLargeOutput"], "properties": { "allowLargeOutput": { "const": true } } } } },
+				"then": {
+					"required": ["outputPath"],
+					"properties": {
+						"repeat": { "required": ["count"], "not": { "anyOf": [{ "required": ["data"] }, { "required": ["template"] }] } },
+						"includeImageEvidence": { "const": false }
+					}
+				},
+				"else": { "not": { "anyOf": [{ "required": ["outputPath"] }, { "required": ["overwrite"] }, { "required": ["deadlineMs"] }] } }
+			}
 		},
 		{
 			"if": { "properties": { "operation": { "enum": ["split", "arrangePages", "compose"] } } },
