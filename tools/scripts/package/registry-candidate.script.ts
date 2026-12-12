@@ -174,9 +174,19 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 		return verifyRegistryReceipt(destination, identity, await readRegistryReceipt(receiptPath));
 	}
 	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare npm archives from a clean source revision');
-	const proof = JSON.parse(execFileSync(process.execPath, [
-		join(ROOT, 'tools/scripts/package/npm-native-smoke.script.ts'), '--retain-archives',
-	], { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 1024 * 1024 })) as NpmSmokeReceipt;
+	await mkdir(base, { recursive: true });
+	const cache = await mkdtemp(join(base, '.npm-cache-'));
+	let proof: NpmSmokeReceipt;
+	try {
+		proof = JSON.parse(execFileSync(process.execPath, [
+			join(ROOT, 'tools/scripts/package/npm-native-smoke.script.ts'), '--retain-archives',
+		], {
+			cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 1024 * 1024,
+			env: { ...process.env, npm_config_cache: cache, npm_config_userconfig: join(cache, 'npmrc') },
+		})) as NpmSmokeReceipt;
+	} finally {
+		await rm(cache, { recursive: true, force: true });
+	}
 	if (proof.result !== 'passed' || !proof.consumerRemoved || !proof.noWorkerProcessRemained) {
 		throw new Error('The offline npm consumer did not complete successfully');
 	}
@@ -187,7 +197,6 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 		|| packed.some(({ path }) => dirname(path) !== packedDirectory)) {
 		throw new Error('Expected npm smoke tarballs in their local packaging directory');
 	}
-	await mkdir(base, { recursive: true });
 	const staged = await mkdtemp(join(base, '.npm-'));
 	try {
 		const license = await readFile(join(ROOT, 'LICENSE'));
@@ -342,7 +351,13 @@ async function rehearseComposer({ source, staged, scratch, license, core }: Bind
 	const manifest = record(await Bun.file(join(source, 'composer.json')).json());
 	const name = stringField(manifest, 'name');
 	if (manifest.version !== version) throw new Error('The Composer package version does not match the release ledger');
-	const env = { ...process.env, COMPOSER_HOME: join(scratch, 'composer-home'), COMPOSER_DISABLE_NETWORK: '1' };
+	const env = {
+		...process.env,
+		COMPOSER: 'composer.json',
+		COMPOSER_AUTH: '{}',
+		COMPOSER_HOME: join(scratch, 'composer-home'),
+		COMPOSER_DISABLE_NETWORK: '1',
+	};
 	runCandidateCommand('composer', ['validate', '--no-check-publish', '--no-interaction'], source, env);
 	const archive = 'yampdf-composer.zip';
 	const zipPath = join(staged, archive);
