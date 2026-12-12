@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-b6e7cb9c",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-b6e7cb9c-all/s3-pdf-backend-repeat",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T04:10:58.117Z"
+}
