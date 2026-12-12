@@ -8,6 +8,8 @@ track: general
 date: 2026-12-08
 delendai-version: 0.4.10
 createdAt: 2026-12-08T05:40:23.643Z
+shipped-in:
+  - "29d64825eb618ea43e7ff3a927246b663d2a303a"
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it
@@ -62,7 +64,7 @@ The owner observed the TypeScript server becoming slow on every change and added
 - shipped-in: `0798175b9c1c`
 
 ### S3 — The gate proves the exclusions are there
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: A check in the local gate reads tsconfig.json and .vscode/settings.json and fails when a build-output path is not excluded. It exists so that a future edit which drops one of the exclusions is caught by the gate and not by an editor that has quietly become slow: a rule that is only written down is a rule that decays, and this repository's whole method is that a rule is PROVED. The check names the paths it requires, so the failure says exactly which one is missing. It reads the two files and compares their declared sets against the required ones; it does not measure the editor's behaviour, which cannot be measured from a terminal.
@@ -71,9 +73,11 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`bun run validate` exits 1 when tsconfig.json no longer excludes core/target, and the failure names the path that is missing (the negative proof: the entry is removed, the gate fails naming it, the entry is restored and the gate passes again)"
   - "`bun run validate` exits 1 when .vscode/settings.json no longer excludes core/target from the watcher, and the failure names the path that is missing (the negative proof: the entry is removed, the gate fails naming it, the entry is restored and the gate passes again)"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `29d64825eb61`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 29d64825eb61, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact-delivery receipt records exit 0, the validator line `ok build output is excluded from the TypeScript project and the editor`, and `validate: PASS`. (2) disposable exact-commit worktree removed only the tsconfig core/target entry; validator exited 1 naming `tsconfig.json is missing core/target`; restoration ret… (3) disposable exact-commit worktree removed only the watcher core/target/** entry while retaining search; validator exited 1 naming the missing watcher key; resto… (4) exact-delivery typecheck exited 0 with no output. — Independent review of S3 only passed at exact delivery 29d64825eb618ea43e7ff3a927246b663d2a303a. Evidence receipt .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/oldest/c-06c5c424-s3.md records positive validator, whole-project typecheck and both negative exclusion gate oracles plus restoration. S1 and S2 remain unjudged because their own exact criteria receipts are incomplete. No finish or publish.
 
 ## acceptance
 
