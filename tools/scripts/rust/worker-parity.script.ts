@@ -27,6 +27,26 @@ function fail(msg: string): never { console.error(`WORKER PARITY FAIL: ${msg}`);
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
 	spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
 
+function failureOutput(result: ReturnType<typeof sh>): string {
+	const output = [result.error?.message, result.stdout, result.stderr].filter(Boolean).join('\n');
+	if (output.length <= 16_000) return output;
+
+	// A suite can report the assertion long before its final failure summary.
+	const excerpts = [output.slice(0, 1000)];
+	const tailStart = output.length - 3000;
+	let coveredThrough = 1000;
+	for (const match of output.matchAll(/^[ \t]*(?:error:|\(fail\)|FAIL(?:URE|ED)?\b|\w*Error:|Traceback\b|Fatal error:|Uncaught\b)/gim)) {
+		if (match.index >= tailStart) break;
+		if (match.index < coveredThrough) continue;
+		const start = Math.max(coveredThrough, match.index - 240);
+		coveredThrough = Math.min(tailStart, match.index + 1600);
+		excerpts.push(output.slice(start, coveredThrough));
+		if (excerpts.length === 7) break;
+	}
+	excerpts.push(output.slice(tailStart));
+	return excerpts.join('\n… output omitted …\n');
+}
+
 console.log('· cargo build (lib + native worker)');
 if (sh('cargo', ['build', '--release'], { cwd: CRATE }).status !== 0) fail('cargo build');
 if (!existsSync(WORKER)) fail('native worker binary missing');
@@ -38,18 +58,18 @@ const env = { ...process.env, YAMPDF_WORKER: WORKER, YAMPDF_TEST_ENGINE_SCOPE: E
 
 console.log('· corruption fixtures are the ones the generator writes (no drift)');
 const fx = sh('bun', ['tools/scripts/bindings/make-corruption-fixtures.script.ts', '--check']);
-if (fx.status !== 0) fail(`corruption fixtures:\n${(fx.stdout + fx.stderr).slice(-1500)}`);
+if (fx.status !== 0) fail(`corruption fixtures:\n${failureOutput(fx)}`);
 console.log(`  ${(fx.stdout + fx.stderr).trim().split('\n').pop()}`);
 
 console.log('· TS binding contract suite against the native worker');
 const ts = sh('bun', ['test', ROOT_REL(PRODUCT.bindings.ts)], { env, timeout: 300000 });
-if (ts.status !== 0) fail(`TS suite:\n${(ts.stdout + ts.stderr).slice(-1500)}`);
+if (ts.status !== 0) fail(`TS suite:\n${failureOutput(ts)}`);
 const tsPass = [...(ts.stdout + ts.stderr).matchAll(/(\d+) pass/g)].reduce((a, m) => a + Number(m[1]), 0);
 console.log(`  TS: ${tsPass} pass`);
 
 console.log('· Python binding contract suite against the native worker');
 const py = sh('python3', [join(PRODUCT.bindings.python, 'tests/test_contract.py')], { env, timeout: 300000 });
-if (py.status !== 0) fail(`Python suite:\n${(py.stdout + py.stderr).slice(-1500)}`);
+if (py.status !== 0) fail(`Python suite:\n${failureOutput(py)}`);
 const pyPass = Number(((py.stdout + py.stderr).match(/Ran (\d+) tests/) ?? [])[1] ?? 0);
 console.log(`  Python: ${pyPass} tests OK`);
 
@@ -63,7 +83,7 @@ const php = sh('/usr/bin/docker', ['run', '--rm',
 	'-e', 'YAMPDF_NO_SANDBOX=1',
 	'--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 	'yampdf-toolbox', 'php', `/work/${ROOT_REL(join(PRODUCT.bindings.php, 'tests/contract.php'))}`], { timeout: 300000 });
-if (php.status !== 0) fail(`PHP suite:\n${(php.stdout + php.stderr).slice(-1500)}`);
+if (php.status !== 0) fail(`PHP suite:\n${failureOutput(php)}`);
 const phpPass = Number(((php.stdout + php.stderr).match(/(\d+) (?:pass|PASS|ok)/) ?? [])[1] ?? 0);
 console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
 

@@ -5,9 +5,8 @@
 //! Target reuse across sequential renders; drop target on failure; SIGKILL +
 //! profile cleanup on close (no orphan processes — tested).
 
-use std::io::{BufRead, BufReader, Read};
-use std::path::PathBuf;
-use std::io::ErrorKind;
+use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Child as BrowserChild, Command, Stdio};
 #[cfg(windows)]
@@ -22,6 +21,7 @@ use tungstenite::{Message, WebSocket};
 use super::image_evidence_service::unique_direct_rgb_images;
 use crate::contract::job_contract::{image_evidence_limits, ImageEvidenceLimits};
 use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
+use crate::io::process_guard::{create_private_file, TempDir};
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
 
@@ -279,9 +279,8 @@ fn pixel_hash_hex(hash: &[u8; 32]) -> String {
 }
 
 pub struct RenderSession {
-    proc: BrowserChild,
+    engine: EngineGuard,
     ws: Ws,
-    profile_dir: PathBuf,
     next_id: u64,
     reusable_target: Option<(String, String)>,
     timeout: Duration,
@@ -321,72 +320,44 @@ fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<Br
     BrowserChild::spawn(binary, &args, false)
 }
 
-/// Public staging dir for the C ABI path (created under the system temp).
+/// Allocate a private staging directory and transfer cleanup to the caller.
 pub fn staging_dir() -> Result<PathBuf, YamPdfError> {
+    owned_staging_dir().map(TempDir::release)
+}
+
+pub(super) fn owned_staging_dir() -> Result<TempDir, YamPdfError> {
     temp_dir("yampdf-rs-planner-")
 }
 
-fn temp_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
-    let base = std::env::temp_dir();
-    for _ in 0..64 {
-        let n = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let p = base.join(format!("{prefix}{n:x}"));
-        if std::fs::create_dir(&p).is_ok() { return Ok(p); }
-    }
-    Err(YamPdfError::new(IO_ERROR, "render", "cannot create staging dir"))
+fn temp_dir(prefix: &str) -> Result<TempDir, YamPdfError> {
+    TempDir::create(&std::env::temp_dir(), prefix)
+        .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("cannot create staging dir: {error}")))
 }
 
-/// The engine and its profile, owned from the moment they exist.
-///
-/// Dropping a `Child` does NOT kill it: the process keeps running. A
-/// startup that fails AFTER the engine was spawned (the CDP URL is
-/// unreadable, the connection is refused, the handshake fails) used to
-/// return the error and leave the engine running and its profile on
-/// disk. This guard owns both from the start and cleans up when it is
-/// dropped; the session takes the ownership over only when the
-/// connection is complete.
+/// Owns the profile before engine startup and removes it after the engine
+/// stops, including startup errors and explicit session shutdown.
 struct EngineGuard {
     proc: Option<BrowserChild>,
-    profile_dir: Option<PathBuf>,
+    profile: Option<TempDir>,
 }
 
 impl EngineGuard {
-    /// A guard that owns the profile directory and NOTHING else yet.
-    ///
-    /// The directory is created BEFORE the engine is started, so there is a
-    /// moment in which it exists and nobody owns it — and that moment is
-    /// exactly when the spawn fails. The guard is made FIRST, with the
-    /// directory and no process, so the directory is owned from the moment
-    /// it exists.
-    fn with_profile(profile_dir: PathBuf) -> Self {
-        Self { proc: None, profile_dir: Some(profile_dir) }
+    fn new(profile: TempDir) -> Self {
+        Self { proc: None, profile: Some(profile) }
     }
 
-    /// The guard takes the process that was started.
-    fn with_process(&mut self, proc: BrowserChild) {
-        self.proc = Some(proc);
-    }
-
-    /// The ownership moves to the session: nothing is cleaned up anymore.
-    fn release(mut self) -> (BrowserChild, PathBuf) {
-        let proc = self.proc.take().expect("the engine is there");
-        let dir = self.profile_dir.take().expect("the profile is there");
-        (proc, dir)
+    fn close(&mut self) {
+        if let Some(mut proc) = self.proc.take() {
+            let _ = proc.kill();
+            let _ = proc.wait();
+        }
+        drop(self.profile.take());
     }
 }
 
 impl Drop for EngineGuard {
     fn drop(&mut self) {
-        if let Some(mut proc) = self.proc.take() {
-            let _ = proc.kill();
-            let _ = proc.wait();
-        }
-        if let Some(dir) = self.profile_dir.take() {
-            let _ = std::fs::remove_dir_all(dir);
-        }
+        self.close();
     }
 }
 
@@ -405,7 +376,7 @@ impl RenderSession {
         let mut args: Vec<String> = vec![
             "--headless".into(),
             "--remote-debugging-port=0".into(),
-            format!("--user-data-dir={}", profile_dir.display()),
+            format!("--user-data-dir={}", profile_dir.path().display()),
             "--no-first-run".into(),
             "--no-default-browser-check".into(),
             "--disable-background-networking".into(),
@@ -419,10 +390,7 @@ impl RenderSession {
             args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
         }
         args.push("about:blank".into());
-        // The guard owns the profile directory BEFORE the engine starts: the
-        // directory was created before the spawn, so a spawn that fails must
-        // leave nothing behind — and the guard is what removes it.
-        let mut guard = EngineGuard::with_profile(profile_dir.clone());
+        let mut guard = EngineGuard::new(profile_dir);
         let proc = match spawn_engine(&chrome, &args) {
             Ok(proc) => proc,
             Err(e) => {
@@ -436,7 +404,7 @@ impl RenderSession {
         };
         // From here on the engine and its profile belong to the guard: every
         // path that fails cleans them up.
-        guard.with_process(proc);
+        guard.proc = Some(proc);
 
         // Read "DevTools listening on ws://…" from stderr with a deadline.
         let proc = guard.proc.as_mut().expect("the guard holds the engine");
@@ -475,13 +443,9 @@ impl RenderSession {
         let (ws, _resp) = tungstenite::client(url, stream)
             .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;
 
-        // The connection is complete: the session owns the engine and the
-        // profile from here on.
-        let (proc, profile_dir) = guard.release();
         let mut s = Self {
-            proc,
+            engine: guard,
             ws,
-            profile_dir,
             next_id: 0,
             reusable_target: None,
             timeout,
@@ -801,9 +765,7 @@ impl RenderSession {
             let _ = self.send("Target.closeTarget", json!({"targetId": target_id}), None);
         }
         let _ = self.ws.close(None);
-        let _ = self.proc.kill();
-        let _ = self.proc.wait();
-        let _ = std::fs::remove_dir_all(&self.profile_dir);
+        self.engine.close();
     }
 }
 
@@ -1096,9 +1058,30 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
         Some(rule) => format!("{html}{rule}"),
         None => html,
     };
-    let out = staging.join(format!("doc-{:x}.html", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-    std::fs::write(&out, html).map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("stage write: {e}")))?;
-    Ok(out)
+    write_staged_document(staging, html.as_bytes())
+        .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("stage write: {error}")))
+}
+
+fn write_staged_document(staging: &Path, html: &[u8]) -> io::Result<PathBuf> {
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    for attempt in 0..64 {
+        let path = staging.join(format!("doc-{stamp:x}-{attempt:x}.html"));
+        let mut file = match create_private_file(&path) {
+            Ok(file) => file,
+            Err(error) if error.kind() == ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(error),
+        };
+        if let Err(error) = file.write_all(html) {
+            drop(file);
+            let _ = std::fs::remove_file(&path);
+            return Err(error);
+        }
+        return Ok(path);
+    }
+    Err(io::Error::other("cannot allocate a unique staged document"))
 }
 
 fn resolve_relative(base_dir: Option<&str>, p: &str) -> PathBuf {
