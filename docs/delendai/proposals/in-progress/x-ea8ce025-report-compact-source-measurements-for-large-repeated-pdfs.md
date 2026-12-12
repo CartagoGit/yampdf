@@ -2,7 +2,7 @@
 id: x-ea8ce025
 title: "Report compact source measurements for large repeated PDFs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
