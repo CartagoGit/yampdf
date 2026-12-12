@@ -2,7 +2,7 @@
 id: x-a1088acf
 title: "x-127b63b9 S3 follow-up: Recover hot reload when a previously missing import becomes available"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -32,7 +32,7 @@ A proposal in review never returns to work: x-127b63b9 S3 is delegated here (fol
 - global_gate: none
 
 ### S1 — Recover hot reload when a previously missing import becomes available
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/hot-reload.spec.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -40,6 +40,8 @@ A proposal in review never returns to work: x-127b63b9 S3 is delegated here (fol
   - "`bun test apps/preview/tests/hot-reload.spec.ts --timeout 60000` starts the real Preview bundler, observes a rebuild error after importing a missing local file, recovers when that file is created without a second edit of its importer, and verifies the recovered asset plus healthy-state filtering. — proven by apps/preview/tests/hot-reload.spec.ts"
   - "`bun run typecheck` and `bun run validate` pass. — proven by apps/preview/tests/hot-reload.spec.ts"
 - shipped-in: `71f4a473ee0e`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
