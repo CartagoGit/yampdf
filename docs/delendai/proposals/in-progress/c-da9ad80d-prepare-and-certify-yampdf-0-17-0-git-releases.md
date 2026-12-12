@@ -40,6 +40,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` agrees with real preparation and leaves a clean checkout. `bun tools/scripts/release/engine/prepare.script.ts --json` updates only the scoped generated files, retains registry publication state and the previous Git release receipt, and yields an identical tracked patch with no further changes on retry."
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail`, `bun run typecheck`, `bun run validate` and `bun tools/scripts/release/engine/compatibility.script.ts --check` pass. Validate local release archives with `bun run package:signing`, `bun run smoke` and `bun run smoke:signing` using the pinned local toolchain. Record checksums and test receipts for the exact prepared tree without uploading archives."
   - "`delendai work publish` lands the scoped validated unit through the protected route. Record exact origin/develop candidate and compare its tree with the validated source before any promotion."
+- criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @3f39374
 
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
