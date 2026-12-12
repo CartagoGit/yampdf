@@ -36,7 +36,7 @@ function processIsRunning(pid: number): boolean {
 	}
 }
 const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
-	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true, requireRenderedPublication = true) => {
 		const root = document.documentElement;
 		const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
 		const generation = session.generation;
@@ -46,7 +46,7 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 			|| generation.templateId !== (root.dataset.committedTemplateId || null)
 			|| generation.applicationIntentId !== (root.dataset.committedTemplateApplicationId || null)
 			|| generation.publicationIndependentToken !== root.dataset.committedPublicationToken
-			|| generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+			|| (requireRenderedPublication && generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId)
 			|| generation.byteLength !== Number(root.dataset.committedPdfByteLength)
 			|| generation.finalPageCount !== session.info?.pages) return null;
 		if (expectedTemplateId !== undefined && generation.templateId !== expectedTemplateId) return null;
@@ -1057,14 +1057,17 @@ describe('preview server (localhost only, real core)', () => {
 				'SHA-256', canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data,
 			))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 			const committedUiSignature = async () => {
-				const publication = await semanticPublication(null);
+				const publication = await semanticPublication(null, true, false);
+				if (!publication) throw new Error('Committed publication is unavailable');
+				const canvas = document.querySelector('#pages canvas');
 				return {
-					publication,
+					publicationId: publication.generation.publicationId,
 					viewerPublicationId: byId('pages').dataset.pdfPublicationId,
 					summary: byId('summarySource').textContent,
 					measurementState: byId('measurementState').textContent,
 					measurements: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|'),
-					canvasHash: await canvasSignature(document.querySelector('#pages canvas')),
+					canvasHash: await canvasSignature(canvas),
+					canvasSize: [canvas.width, canvas.height].join('x'),
 				};
 			};
 			await waitFor(() => document.readyState === 'complete' && byId('render'));
@@ -1100,7 +1103,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(async () => {
 				const publication = await semanticPublication(null);
 				return !byId('render').disabled
-					&& publication?.generation.publicationId !== publicationBeforeManual;
+					&& publication && publication.generation.publicationId !== publicationBeforeManual;
 			});
 			const css = byId('css');
 			const browserFetch = window.fetch.bind(window);
@@ -1148,17 +1151,33 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => secondPreviewReturned
 				&& byId('pages').dataset.pdfPublicationId?.startsWith('draft:')
 				&& byId('pages').dataset.renderedPublicationId === byId('pages').dataset.pdfPublicationId, 30000);
+			const pages = byId('pages');
+			let previousCanvas;
+			let stableSince = performance.now();
+			await waitFor(() => {
+				const canvas = pages.querySelector('canvas');
+				const ready = canvas && pages.dataset.renderedPublicationId === pages.dataset.pdfPublicationId;
+				if (!ready || canvas !== previousCanvas) stableSince = performance.now();
+				previousCanvas = canvas;
+				return ready && performance.now() - stableSince >= 250;
+			}, 10000);
 			const beforeStaleRelease = await committedUiSignature();
+			const replacedViewer = [];
+			const observer = new MutationObserver((records) => {
+				for (const record of records) {
+					if (record.oldValue !== beforeStaleRelease.viewerPublicationId) replacedViewer.push(record.oldValue);
+				}
+			});
+			observer.observe(pages, { attributes: true, attributeOldValue: true, attributeFilter: ['data-pdf-publication-id'] });
 			releaseStale();
 			await waitFor(() => staleResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterStaleRelease = await committedUiSignature();
-			const staleStable = beforeStaleRelease.viewerPublicationId === afterStaleRelease.viewerPublicationId
-				&& beforeStaleRelease.publication?.generation.publicationId === afterStaleRelease.publication?.generation.publicationId
-				&& beforeStaleRelease.summary === afterStaleRelease.summary
-				&& beforeStaleRelease.measurementState === afterStaleRelease.measurementState
-				&& beforeStaleRelease.measurements === afterStaleRelease.measurements
-				&& beforeStaleRelease.canvasHash === afterStaleRelease.canvasHash;
+			observer.disconnect();
+			const staleDifferences = Object.keys(beforeStaleRelease).filter((key) => beforeStaleRelease[key] !== afterStaleRelease[key]);
+			if (staleDifferences.length > 0 || replacedViewer.length > 0) {
+				throw new Error('Stale draft changed visible or committed state: ' + JSON.stringify({ staleDifferences, replacedViewer, beforeStaleRelease, afterStaleRelease }));
+			}
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			const beforeCanceledFinal = await committedUiSignature();
@@ -1185,7 +1204,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => canceledFinalResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterCanceledFinal = await committedUiSignature();
-			const cancelledFinalStable = beforeCanceledFinal.publication?.generation.publicationId === afterCanceledFinal.publication?.generation.publicationId
+			const cancelledFinalStable = beforeCanceledFinal.publicationId === afterCanceledFinal.publicationId
 				&& beforeCanceledFinal.viewerPublicationId === afterCanceledFinal.viewerPublicationId
 				&& beforeCanceledFinal.summary === afterCanceledFinal.summary
 				&& beforeCanceledFinal.measurementState === afterCanceledFinal.measurementState
@@ -1202,7 +1221,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => !byId('render').disabled);
 			const afterCommitFailure = await committedUiSignature();
 			window.fetch = browserFetch;
-			const commitFailureReady = beforeCommitFailure.publication?.generation.publicationId === afterCommitFailure.publication?.generation.publicationId
+			const commitFailureReady = beforeCommitFailure.publicationId === afterCommitFailure.publicationId
 				&& beforeCommitFailure.viewerPublicationId === afterCommitFailure.viewerPublicationId
 				&& beforeCommitFailure.summary === afterCommitFailure.summary
 				&& beforeCommitFailure.measurementState === afterCommitFailure.measurementState
@@ -1222,7 +1241,6 @@ describe('preview server (localhost only, real core)', () => {
 				immediateZoom,
 				stableFrame,
 				draftReady,
-				staleStable,
 				cancelledFinalStable,
 				commitFailureReady,
 				statuses: [inline.status, download.status],
@@ -1230,14 +1248,13 @@ describe('preview server (localhost only, real core)', () => {
 				identical,
 				attachment: download.headers.get('content-disposition'),
 			};
-		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; staleStable: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
 		expect(result.revisionAtRestore).toBe(sessionBefore.revision);
 		expect(result).toMatchObject({
 			restoredOnLoad: true,
 			immediateZoom: true,
 			stableFrame: true,
 			draftReady: true,
-			staleStable: true,
 			cancelledFinalStable: true,
 			commitFailureReady: true,
 			statuses: [200, 200],
@@ -1676,10 +1693,16 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(commandText.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()')).toBeLessThan(commandText.indexOf('this.renderButton.disabled = true'));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = commandText.slice(commandText.indexOf('async renderFinalDocument'), commandText.indexOf('async bootstrapFinalSession'));
-		expect(renderHandler).toContain('pdfViewer.setFinalPdf(committedPdf)');
-		expect(renderHandler.indexOf('pdfViewer.prepare({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
-		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('pdfViewer.publish({'));
-		expect(renderHandler.indexOf('pdfViewer.publish({')).toBeLessThan(renderHandler.indexOf('this.finalReady = true'));
+		const prepare = renderHandler.indexOf('const stagedViewer = await this.prepareFinalViewer({');
+		const commit = renderHandler.indexOf('commitStagedPdf(stagedToken');
+		const publish = renderHandler.indexOf('pdfViewer.publish({');
+		const showFinal = renderHandler.indexOf('this.finalReady = true', publish);
+		const enableExports = renderHandler.indexOf('pdfViewer.setFinalPdf(committedPdf)', showFinal);
+		expect(prepare).toBeGreaterThanOrEqual(0);
+		expect(prepare).toBeLessThan(commit);
+		expect(commit).toBeLessThan(publish);
+		expect(publish).toBeLessThan(showFinal);
+		expect(showFinal).toBeLessThan(enableExports);
 		expect(commandText).toContain('pdfViewer.setEnabled(true, this.finalReady)');
 		expect(commandText).not.toContain('if (!lastPdf || !finalPdfReady)');
 		expect(commandText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
@@ -1766,7 +1789,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey || cachedDocument?.contentSha256 === contentSha256');
 		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
 		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels)');
-		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
+		expect(viewerText).toMatch(/'fetchRange' in bytes\s*\? createRangedTask\(bytes, signal\)/);
+		expect(viewerText).toContain('pdfjs.getDocument({ data: bytes.slice(0)');
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
 		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
 		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');
@@ -1782,13 +1806,15 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(commandText).toContain("fetch('/api/pdf', request)");
 		expect(viewerText).toContain('const publicationId = candidate?.publicationId ?? this.publicationId');
 		expect(commandText).toContain('`stage:${stagedToken}`');
-		expect(commandText).toContain('session.generation.publicationId');
+		expect(commandText).toContain('confirmed.generation.publicationId !== generation.publicationId');
+		expect(commandText).toContain('session.revision < this.displayedRevision');
 		expect(bootstrapInit.indexOf('await previewCommand.bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
 		expect(viewerText).toContain('documentRevision !== this.documentRevision');
 		expect(viewerText).toContain('renderRevision !== this.renderRevision');
 		expect(viewerText.indexOf('renderRevision !== this.renderRevision')).toBeLessThan(viewerText.indexOf('this.pages.replaceChildren'));
 		expect(viewerText).toContain('VIEWER_CRISP_DELAY_MS = 140');
-		expect(viewerText).toContain('this.applyGeometry()');
+		expect(viewerText).toContain('this.layout.restoreAnchor(anchor)');
+		expect(viewerText).toContain('this.render(geometryAnchor)');
 		expect(viewerText).not.toContain('zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));\n\t}\n\tvoid this.render()');
 	});
 });

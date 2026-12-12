@@ -1414,8 +1414,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			};
 		};
 		const measurementViewer = document.querySelector('.viewer-workspace');
-		const baselineViewerRect = documentRect(measurementViewer);
-		const baselinePageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
 		const transitionDurations = getComputedStyle(measurementResultBody).transitionDuration.split(',');
 		const measurementRailTransition = transitionDurations.some((duration) => Number.parseFloat(duration) > 0);
 		let measurementRailNoOverlap = true;
@@ -1426,9 +1424,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let measurementRailRepeatedStable = true;
 		const measurementRailGeometry = [];
 		const waitForRailGeometry = async (expectedState) => {
-			const deadline = performance.now() + 2000;
+			const deadline = performance.now() + 4000;
 			let previous = null;
-			let stableFrames = 0;
+			let stableSince = null;
 			while (performance.now() < deadline) {
 				const stateMatches = measurementResultBody.dataset.measurementRail === expectedState;
 				const railBounds = documentRect(measurementRail);
@@ -1444,14 +1442,22 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 						const bounds = documentRect(element);
 						return [bounds.left, bounds.top, bounds.width, bounds.height];
 					});
-				const unchanged = previous !== null && geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
-				stableFrames = stateMatches && targetGeometry && unchanged ? stableFrames + 1 : 0;
-				if (stableFrames >= 2) return;
+				const unchanged = previous !== null && geometry.length === previous.length
+					&& geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
+				const rasterCurrent = byId('pages').dataset.renderedPublicationId === finalPublication.generation.publicationId
+					&& document.querySelectorAll('#pages canvas').length > 0;
+				const now = performance.now();
+				stableSince = stateMatches && targetGeometry && rasterCurrent && unchanged ? stableSince ?? now : null;
+				if (stableSince !== null && now - stableSince >= 200) return;
 				previous = geometry;
 				await new Promise((resolve) => requestAnimationFrame(resolve));
 			}
 			throw new Error('Measurement rail did not reach stable ' + expectedState + ' geometry');
 		};
+		await waitForRailGeometry('collapsed');
+		const baselineViewerRect = documentRect(measurementViewer);
+		const baselinePageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
+		measurementRailGeometry.push({ baselineViewer: baselineViewerRect, baselinePages: baselinePageRects, page: byId('pageJump').value });
 		for (let cycle = 0; cycle < 3; cycle++) {
 			measurementRailToggle.focus({ preventScroll: true });
 			measurementRailToggle.click();
@@ -1508,6 +1514,17 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 						&& Math.abs(rect.width - baseline.width) <= 1
 						&& Math.abs(rect.height - baseline.height) <= 1;
 				});
+			measurementRailGeometry.push({
+				cycle,
+				restoredViewer: restoredViewerRect,
+				restoredPages: restoredPageRects,
+				viewerRestored,
+				pagesRestored,
+				page: byId('pageJump').value,
+				scrollTop: byId('viewer').scrollTop,
+				railAria: measurementRail.getAttribute('aria-hidden'),
+				toggleAria: measurementRailToggle.getAttribute('aria-expanded'),
+			});
 			measurementRailWidthRestored &&= viewerRestored;
 			measurementRailRepeatedStable &&= viewerRestored && pagesRestored
 				&& measurementResultBody.dataset.measurementRail === 'collapsed'
