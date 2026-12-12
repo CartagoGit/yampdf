@@ -25,10 +25,23 @@ jobs:
         with:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - name: Build the native worker for certified playground examples
+        run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker
+      - name: Generate the pinned synthetic PDF fixtures
+        run: bun run fixtures:images
+      - name: Build the project toolbox
+        run: bun run toolbox build
+      - name: Verify the exact revision's SDK playground examples offline
+        run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"
       - name: Build static documentation for the repository Pages path
         run: bun run docs:build
         env:
           DOCS_BASE: /yampdf/
+          DOCS_PLAYGROUND_REVISION: ${{ github.sha }}
       - name: Validate repository documentation and workflow
         run: bun run validate
       - uses: actions/upload-artifact@v7

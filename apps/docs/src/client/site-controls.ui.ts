@@ -30,6 +30,27 @@ if (playground) {
   const setup = playground.querySelector<HTMLElement>("[data-playground-setup]");
   const previewLink = playground.querySelector<HTMLAnchorElement>("[data-playground-preview]");
   const records = [...playground.querySelectorAll<HTMLTemplateElement>("template[data-playground-record]")];
+  const output = playground.querySelector<HTMLElement>("[data-playground-output]");
+  const copyButton = playground.querySelector<HTMLButtonElement>("[data-playground-copy]");
+  const copyStatus = playground.querySelector<HTMLElement>("[data-playground-copy-status]");
+  let selectedRecord = records[0];
+
+  if (code && copyButton && copyStatus) {
+    copyButton.hidden = false;
+    copyButton.addEventListener("click", async () => {
+      const record = selectedRecord;
+      let message: string | undefined;
+      try {
+        await navigator.clipboard.writeText(code.textContent ?? "");
+        message = copyButton.dataset.copied;
+      } catch {
+        message = copyButton.dataset.copyFailed;
+      }
+      if (record !== selectedRecord) return;
+      copyStatus.textContent = message ?? "";
+      copyStatus.classList.remove("sr-only");
+    });
+  }
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && previewLink && records.length > 0) {
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
@@ -48,7 +69,16 @@ if (playground) {
         && item.dataset.language === languageSelect.value
         && item.dataset.example === exampleSelect.value);
       if (!record) return;
-      code.textContent = record.content.textContent?.trim() ?? "";
+      if (record !== selectedRecord) {
+        code.textContent = record.content.querySelector("[data-playground-record-source]")?.textContent ?? "";
+        const result = record.content.querySelector("[data-playground-record-output]");
+        if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
+        if (copyStatus) {
+          copyStatus.textContent = "";
+          copyStatus.classList.add("sr-only");
+        }
+        selectedRecord = record;
+      }
       entrypoint.textContent = record.dataset.entrypoint ?? "";
       setup.textContent = record.dataset.setup || "—";
       const query = record.dataset.previewQuery;
@@ -70,7 +100,7 @@ if (playground) {
       selectOptions(languageSelect, allowedLanguages, languageTitles, languageSelect.value);
       const languageRecords = operationRecords.filter((record) => record.dataset.language === languageSelect.value);
       const allowedExamples = languageRecords.map((record) => record.dataset.example ?? "").filter(Boolean);
-      const exampleTitles = new Map(allowedExamples.map((value) => [value, value]));
+      const exampleTitles = new Map(languageRecords.map((record) => [record.dataset.example ?? "", record.dataset.exampleTitle ?? ""]));
       if (!allowedExamples.includes(exampleSelect.value)) exampleSelect.value = allowedExamples[0] ?? "";
       selectOptions(exampleSelect, allowedExamples, exampleTitles, exampleSelect.value);
       refreshPlaygroundLink();
