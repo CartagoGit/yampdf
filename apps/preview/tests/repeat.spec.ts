@@ -8,7 +8,6 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { MAX_PREVIEW_REPEAT_COUNT } from '../src/client/document-state.model.ts';
 import { STRINGS } from '../src/client/i18n.ui.ts';
 import { REPEAT_PRESETS, buildRepeatRenderIntent, findRepeatPreset, suggestRepeatPreset } from '../src/client/repeat-presets.ui.ts';
 import { allExamples, loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
@@ -65,7 +64,7 @@ describe('repeat panel wiring', () => {
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="sequential"');
 		expect(html).toContain('value="interleaved"');
-		expect(html).toContain(`min="1" max="${MAX_PREVIEW_REPEAT_COUNT}"`);
+		expect(html).toContain('id="repeatCount" min="1" max={MAX_PREVIEW_REPEAT_COUNT}');
 	});
 	test('i18n en/es parity for every new repeat key', () => {
 		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'dataPresetPreview', 'dataPresetUndefined', 'dataPresetAllAvailable', 'dataPresetCompatibleOnly', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatInvalidCount', 'repeatTooManyPages', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {

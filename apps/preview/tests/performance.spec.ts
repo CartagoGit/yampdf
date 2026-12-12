@@ -1426,7 +1426,7 @@ describe('2000-page preview performance truth', () => {
 		};
 		try {
 			const before = await session();
-			await browser.client.evaluate(`(() => {
+			const displayedCountLimit = await browser.client.evaluate(`(() => {
 				const set = (id, value, event = 'input') => {
 					const field = document.getElementById(id);
 					if (typeof value === 'boolean') field.checked = value;
@@ -1443,7 +1443,9 @@ describe('2000-page preview performance truth', () => {
 				set('repeatEnabled', true, 'change');
 				set('repeatCount', '2001');
 				document.getElementById('render').click();
+				return document.getElementById('repeatCount').max;
 			})()`);
+			expect(displayedCountLimit).toBe('100000');
 			const published = await waitFor(async () => {
 				const current = await session();
 				return current.revision > before.revision && current.generation ? current : null;
