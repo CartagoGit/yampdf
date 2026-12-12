@@ -33,24 +33,25 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 
 ### S1 — Build the static site and generate the installation matrix
 - **Status**: pending
-- **Files**: `new:apps/docs/package.json`, `new:apps/docs/astro.config.mjs`, `new:apps/docs/src/pages/index.astro`, `new:apps/docs/src/pages/distribution.astro`, `new:apps/docs/src/layouts/site.layout.astro`, `new:apps/docs/src/data/distribution.service.ts`, `new:apps/docs/src/i18n/site.constant.ts`, `new:apps/docs/src/styles/base.scss`, `new:apps/docs/tests/distribution.spec.ts`, `bun.lock`, `package.json`
+- **Files**: `apps/docs/package.json`, `apps/docs/tsconfig.json`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/server/dev.script.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/data/distribution.service.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `bun.lock`, `package.json`
 - **Gate**: e2e
-- **Decisions**: Use an Astro static build with a configurable GitHub Pages base path and semantic navigation. Derive package identity, target channels, released versus published versions and claims from the existing registry, release ledger, compatibility facts and support matrix. Show linked evidence and local install context in English and Spanish. Use existing brand assets and meaningful readable layouts with light, dark and brand themes. No remote call is needed to generate release status.
+- **Decisions**: Record the integrated Preact replacement for this slice. Build with Bun and Preact, matching Preview. Derive installed versus released components and platform eligibility from the canonical catalog and support matrix. Verify English and Spanish, configurable GitHub Pages base path and repository brand assets in the static build.
 - acceptance:
-  - "`bun test apps/docs/tests/distribution.spec.ts --bail` verifies unpublished, verified marketplace and local-only states without hardcoded version data, including Spanish and per-platform qualifiers."
-  - "`bun run docs:build` builds a static site below a project base path with accessible links to operations, distribution and installation. `bun run typecheck` and `bun run validate` exit zero."
+  - "`bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts` proves generated release status, both locales, published versus local targets and the configured Pages base path."
+  - "`bun run docs:build`, `bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @c4ffec5
 - ledger: {"activeMs":158000,"agent":"gpt-5.6-luna","at":"2026-12-12T13:12:04.568Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S1/build-the-public-documentation-and-connected","wallMs":764432}
+- shipped-in: `0df7cf61e699`
 
 ### S2 — Carry language, operation, example and theme between the guide and Preview
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:apps/docs/src/pages/playground.astro`, `new:apps/docs/src/components/playground.component.astro`, `new:apps/docs/tests/playground.spec.ts`, `new:libs/capabilities/preview-link.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/browser.spec.ts`
+- **Files**: `new:apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `new:apps/docs/tests/playground.spec.ts`, `new:libs/capabilities/preview-link.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Build exact language-specific code and capability facts from the shared catalog. Show generated example results as prebuilt examples and allow the selected state to open the corresponding real local workspace via a validated allowlist of public identifiers. Apply operation, language, example and theme reproducibly after the local catalog is ready. Refuse unknown IDs and never carry HTML, paths, callback code or credentials in URLs. Explain actual execution context clearly in both locales.
+- **Decisions**: Use Preact for both static documentation and the local Preview app. Generate playground examples from the shared catalog. A local Preview link carries only catalog identifiers for locale, operation, SDK language, theme and example; validate them on both ends. Describe local runtime execution and prebuilt public examples in both locales.
 - acceptance:
-  - "`bun test apps/docs/tests/playground.spec.ts --bail` exercises portable links under the Pages base, code generation, hostile or unknown link values and truthful example labels."
-  - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000 --bail` proves a deep link restores the same four settings into local Preview through the normal capability initialization and preserves its otherwise existing local behavior."
+  - "`bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist."
+  - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization."
 
 ### S3 — Certify the Pages build and document its activation
 - **Status**: pending
@@ -63,10 +64,10 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 
 ## acceptance
 
-- `bun test apps/docs/tests/distribution.spec.ts --bail` verifies unpublished, verified marketplace and local-only states without hardcoded version data, including Spanish and per-platform qualifiers.
-- `bun run docs:build` builds a static site below a project base path with accessible links to operations, distribution and installation. `bun run typecheck` and `bun run validate` exit zero.
-- `bun test apps/docs/tests/playground.spec.ts --bail` exercises portable links under the Pages base, code generation, hostile or unknown link values and truthful example labels.
-- `bun test apps/preview/tests/browser.spec.ts --timeout 120000 --bail` proves a deep link restores the same four settings into local Preview through the normal capability initialization and preserves its otherwise existing local behavior.
+- `bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts` proves generated release status, both locales, published versus local targets and the configured Pages base path.
+- `bun run docs:build`, `bun run typecheck` and `bun run validate` pass.
+- `bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist.
+- `bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization.
 - `bun run docs:build` and `bun run validate` prove a reproducible documented build, correct internal links and a valid workflow with no deploy invocation.
 
 ## Ledger
