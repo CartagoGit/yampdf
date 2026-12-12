@@ -11,23 +11,30 @@ on:
     branches: [develop]
     paths:
       - '.github/workflows/native-consumer.yml'
+      - 'apps/preview/package.json'
       - 'apps/preview/src/**'
       - 'apps/preview/tests/design.spec.ts'
       - 'apps/preview/tests/devtools-*.helper.ts'
+      - 'apps/preview/tests/navigation-ownership.helper.ts'
       - 'apps/preview/templates/**'
+      - 'bun.lock'
       - 'libs/native/platform-package.service.ts'
+      - 'libs/native/product-path.helper.ts'
       - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
       - 'product/yampdf/core/src/engine/**'
       - 'product/yampdf/core/src/render/**'
+      - 'product/yampdf/core/src/io/process_guard.rs'
       - 'product/yampdf/core/src/io/windows_browser_service.rs'
       - 'product/yampdf/core/tests/windows_engine_spec.rs'
       - 'product/yampdf/core/tests/engine_startup_spec.rs'
       - 'product/yampdf/core/Cargo.lock'
+      - 'product/yampdf/core/Cargo.toml'
       - 'product/yampdf/core/build.rs'
       - 'product/yampdf/bindings/ts/package.json'
       - 'product/yampdf/bindings/ts/src/client.service.ts'
       - 'tools/scripts/package/*native*.script.ts'
       - 'tools/scripts/package/managed-renderer-smoke.script.ts'
+      - 'tools/scripts/engine/fetch-engine.script.ts'
       - 'tools/scripts/rust/chrome-toolchain.helper.ts'
       - 'tools/scripts/rust/engine-process.helper.ts'
       - 'tools/scripts/rust/native.helper.ts'
@@ -99,6 +106,10 @@ jobs:
       - name: Verify native startup failure cleanup
         shell: bash
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/startup.log"
+      - name: Verify Linux x64 cancellation on worker death
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/cancel.log"
       - name: Render and publish through native Preview
         shell: bash
         env:
