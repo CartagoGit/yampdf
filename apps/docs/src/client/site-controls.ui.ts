@@ -38,12 +38,16 @@ if (playground) {
   if (code && copyButton && copyStatus) {
     copyButton.hidden = false;
     copyButton.addEventListener("click", async () => {
+      const record = selectedRecord;
+      let message: string | undefined;
       try {
         await navigator.clipboard.writeText(code.textContent ?? "");
-        copyStatus.textContent = copyButton.dataset.copied ?? "";
+        message = copyButton.dataset.copied;
       } catch {
-        copyStatus.textContent = copyButton.dataset.copyFailed ?? "";
+        message = copyButton.dataset.copyFailed;
       }
+      if (record !== selectedRecord) return;
+      copyStatus.textContent = message ?? "";
       copyStatus.classList.remove("sr-only");
     });
   }
