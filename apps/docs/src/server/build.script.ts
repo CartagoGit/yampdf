@@ -6,17 +6,18 @@ import { compileString } from "sass";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
-import { playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
+import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
-import { PlaygroundPage, type PlaygroundExample } from "../components/playground-page.component";
+import { PlaygroundPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
 
 const appRoot = resolve(import.meta.dir, "../..");
 const output = join(appRoot, "dist");
 const distribution = loadDistribution();
+const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
 
 export async function buildDocs(
   docsBase = process.env.DOCS_BASE ?? "/",
@@ -76,16 +77,28 @@ export async function buildDocs(
           example: example.id,
         }, catalog);
         if (!previewQuery) continue;
+        const verified = playgroundOutputs?.get(playgroundOutputKey(language.id, operation.id, example.id));
+        let result: PlaygroundResult | undefined;
+        if (verified) {
+          const { entry } = verified;
+          const provenance = { sdkVersion: entry.sdkVersion, runtime: `${runtimeNames[entry.runtime.name]} ${entry.runtime.version}` };
+          const assetPath = `${base}assets/playground-output/`;
+          result = entry.thumbnail
+            ? { ...provenance, kind: "pdf", pdf: assetPath + entry.output.name, thumbnail: assetPath + entry.thumbnail.name }
+            : { ...provenance, kind: "json", report: verified.output.toString("utf8").trim() };
+        }
         playgroundExamples.push({
           operation: operation.id,
           operationTitle: operation.title,
           language: language.id,
           languageTitle: language.title,
           example: example.id,
+          exampleTitle: example.title,
           entrypoint: generated.entrypoint,
           setup: generated.setup,
           source: generated.source,
           previewQuery,
+          result,
         });
       }
     }
