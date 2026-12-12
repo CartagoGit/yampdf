@@ -2,7 +2,7 @@
 id: x-3efca097
 title: "Restore copyable exports for a range-backed final Preview session"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
