@@ -45,6 +45,7 @@ The December 12 V01 and V03 were independently reproduced against actual current
 - **Decisions**: Update the named saved template's metadata without switching the document identity. Keep the existing dirty state if another template is active; an intentional load remains the single operation that installs the saved contents.
 - acceptance:
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template."
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @81f6f0e
 
 ## acceptance
 
