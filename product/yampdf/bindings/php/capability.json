@@ -14,7 +14,11 @@
       "transport": "server",
       "setup": [
         "composer require yampdf/yampdf"
-      ]
+      ],
+      "sdkExecution": {
+        "runtime": "php",
+        "neutralEntrypoint": "renderJob"
+      }
     }
   ],
   "operations": {

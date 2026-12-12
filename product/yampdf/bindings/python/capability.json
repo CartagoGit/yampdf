@@ -14,7 +14,11 @@
       "transport": "server",
       "setup": [
         "pip install yampdf"
-      ]
+      ],
+      "sdkExecution": {
+        "runtime": "python",
+        "neutralEntrypoint": "render_job"
+      }
     }
   ],
   "operations": {
