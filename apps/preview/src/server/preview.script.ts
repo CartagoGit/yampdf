@@ -608,17 +608,23 @@ export async function createPreviewServer(opts: {
 	function nextPublicationId(suffix: string): string {
 		return `session-${(finalSession?.revision ?? 0) + 1}-${suffix}`;
 	}
-	function fileFinalSnapshot(file: LocalRepeatPublication, job: Record<string, unknown>, started: number): FinalSessionSnapshot {
+	function fileFinalSnapshot(
+		file: LocalRepeatPublication,
+		job: Record<string, unknown>,
+		started: number,
+		selectedStyleSource: SelectedStyleSource | null,
+		identity: PublicationIdentity,
+	): FinalSessionSnapshot {
 		const revision = (finalSession?.revision ?? 0) + 1;
 		const publicationId = nextPublicationId('repeat');
-		const identity = createNeutralPublicationIdentity(`repeat:${randomUUID()}`);
-		const sourceSha256 = createHash('sha256').update(JSON.stringify(job)).digest('hex');
+		const source = selectedStyleSource ? { neutralJob: job, selectedStyleSource } : job;
+		const sourceSha256 = createHash('sha256').update(JSON.stringify(source)).digest('hex');
 		const publication = createDocumentPublicationModel(publicationId, revision, identity, { pdfSha256: file.pdfSha256, sourceSha256 });
 		const info = { pages: file.geometry.totalPageCount, boxesMm: [], encrypted: false } satisfies SessionInfo;
 		const generation: SessionGeneration = {
 			...publication.identity, ...publication,
 			byteLength: file.byteLength, sourceByteLength: Buffer.byteLength(JSON.stringify(job)), renderDurationMs: Math.max(0, Math.round(performance.now() - started)), sourceRenderCount: 1,
-			finalPageCount: file.geometry.totalPageCount, publicationId, generationRevision: revision, selectedStyleSource: null, editorSourceSha256: undefined, repeat: file.geometry,
+			finalPageCount: file.geometry.totalPageCount, publicationId, generationRevision: revision, selectedStyleSource, editorSourceSha256: undefined, repeat: file.geometry,
 		};
 		return Object.freeze({ revision, pdf: file, info, sourceKind: 'render', job: structuredClone(job), publication, generation, imageEvidence: null });
 	}
@@ -1152,6 +1158,9 @@ export async function createPreviewServer(opts: {
 					const wrapped = (stagedMode || largeRepeatMode) && Object.hasOwn(requestBody, 'job');
 					const job = (wrapped ? requestBody.job : requestBody) as Record<string, unknown>;
 					const selectedStyleSource = wrapped ? selectedStyleSourceMetadata(requestBody.selectedStyleSource) : null;
+					const requestedIdentity = wrapped
+						? publicationIdentityFromRequest(requestBody.publicationIdentity, `repeat:${randomUUID()}`)
+						: createNeutralPublicationIdentity(`repeat:${randomUUID()}`);
 					if (!job || typeof job !== 'object' || Array.isArray(job)) {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
@@ -1160,7 +1169,7 @@ export async function createPreviewServer(opts: {
 						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
 						const started = performance.now();
 						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
-							const snapshot = fileFinalSnapshot(file, canonicalJob, started);
+							const snapshot = fileFinalSnapshot(file, canonicalJob, started, selectedStyleSource, requestedIdentity);
 							replaceFinalSession(snapshot);
 							stagedSessions.clear();
 							latestStagedToken = null;

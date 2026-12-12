@@ -118,7 +118,7 @@ test('400000-page file-backed preview', async () => {
 			return painted;
 		})()`) as Array<{ page: number; canvas: boolean }>;
 		expect(result.pages, result.status).toBe(400000);
-		expect(result.canvases).toBeGreaterThan(0);
+		expect(result.canvases, result.status).toBeGreaterThan(0);
 		expect(result.canvases).toBeLessThanOrEqual(9);
 		expect(paintedPages).toEqual([
 			{ page: 1, canvas: true },

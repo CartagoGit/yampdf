@@ -168,6 +168,7 @@ export class PreviewCommandService {
 					body: JSON.stringify({
 						job,
 						selectedStyleSource,
+						publicationIdentity,
 					}),
 					signal: controller.signal,
 				});
@@ -188,17 +189,43 @@ export class PreviewCommandService {
 					return;
 				}
 				if (largeRepeat) {
+					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
 					const receipt = await response.json() as { generation?: SessionGeneration; pdfUrl?: string; info?: PdfSessionInfo };
 					if (!receipt.generation || !receipt.info) throw new Error(t('previewBlocked', this.dependencies.language()));
 					const generation = receipt.generation;
+					if (!this.samePublicationIdentity(generation, publicationIdentity)
+						|| !this.sameSelectedStyleSource(generation.selectedStyleSource, selectedStyleSource)) {
+						throw new Error(t('previewBlocked', this.dependencies.language()));
+					}
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
 					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
 					const viewerStarted = performance.now();
 					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
+					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
 					const viewerLoadDurationMs = Math.max(0, Math.round(performance.now() - viewerStarted));
+					const publication = this.dependencies.documentState.publishFinal(token, {
+						neutralJob: job,
+						selectedStyleSource: generation.selectedStyleSource,
+						generation: {
+							byteLength: generation.byteLength,
+							humanByteLength: formatByteSize(generation.byteLength),
+							renderDurationMs: generation.renderDurationMs,
+							revision: token.revision,
+							sessionRevision: generation.generationRevision,
+							publicationId: generation.publicationId,
+							pdfSha256: generation.pdfSha256,
+							sourceSha256: generation.sourceSha256,
+						},
+					});
+					if (!publication || this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					this.finalReady = true;
+					this.displayedRevision = generation.generationRevision;
+					this.displayedMerge = false;
 					this.dependencies.pdfViewer.setEnabled(true, true);
+					this.dependencies.setCodeState('previewApplied', 'ok');
 					const lang = this.dependencies.language();
 					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)} · ${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)})`);
+					this.dependencies.renderSummary();
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
