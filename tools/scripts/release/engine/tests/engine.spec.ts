@@ -5,7 +5,7 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { applyBump, formatVersion, maxBump, parseVersion } from '../version.helper.ts';
+import { applyBump, compareVersions, formatPep440Version, formatVersion, maxBump, parsePep440Version, parseVersion, planPrereleaseVersion } from '../version.helper.ts';
 import { classify } from '../classify.service.ts';
 import { diffApi } from '../analyzer.model.ts';
 import { hashJson } from '../hash.helper.ts';
@@ -31,6 +31,42 @@ test('semver: parse and format round-trip', () => {
 	expect(formatVersion(parseVersion('1.2.3'))).toBe('1.2.3');
 	expect(() => parseVersion('1.2')).toThrow();
 	expect(() => parseVersion('v1.2.3')).toThrow();
+});
+
+test('prerelease identity orders numeric counters and projects the same versions to Python', () => {
+	const identities = ['1.2.3-alpha.2', '1.2.3-alpha.10', '1.2.3-beta.1', '1.2.3', '1.2.4-alpha.1'];
+	expect([...identities].reverse().sort(compareVersions)).toEqual(identities);
+	expect(compareVersions(identities[0]!, identities[0]!)).toBe(0);
+	for (const [canonical, python] of [
+		['1.2.3-alpha.2', '1.2.3a2'],
+		['1.2.3-beta.10', '1.2.3b10'],
+		['1.2.3', '1.2.3'],
+	] as const) {
+		expect(formatVersion(parseVersion(canonical))).toBe(canonical);
+		expect(formatPep440Version(parseVersion(canonical))).toBe(python);
+		expect(formatVersion(parsePep440Version(python))).toBe(canonical);
+	}
+});
+
+test('ambiguous and unsupported build or prerelease spellings cannot enter release history', () => {
+	for (const invalid of [
+		'01.2.3', '1.2.3 ', '1.2.3-alpha', '1.2.3-alpha.01', '1.2.3-alpha.1\n',
+		'1.2.3-beta.-1', '1.2.3-rc.1', '1.2.3+build', '1.2.3a1', '1.2.3-alpha.9007199254740992',
+	]) expect(() => parseVersion(invalid)).toThrow('invalid release version');
+	expect(() => parsePep440Version('1.2.3a01')).toThrow('invalid release version');
+});
+
+test('a candidate must sort above a stable carried version even when the previous tag shares its numeric base', () => {
+	const tagged = parseVersion('0.1.1-alpha.10');
+	for (const [carried, bump, expected] of [
+		['0.1.1', 'none', '0.1.2-alpha.1'],
+		['0.1.1', 'patch', '0.1.2-alpha.1'],
+		['0.1.2', 'patch', '0.1.3-alpha.1'],
+		['0.1.1-alpha.999', 'patch', '0.1.1-alpha.11'],
+	] as const) {
+		const planned = formatVersion(planPrereleaseVersion(tagged, parseVersion(carried), bump, 'alpha', true));
+		expect(planned, `carrying ${carried} with a ${bump} bump`).toBe(expected);
+	}
 });
 
 test('semver: bumps', () => {
