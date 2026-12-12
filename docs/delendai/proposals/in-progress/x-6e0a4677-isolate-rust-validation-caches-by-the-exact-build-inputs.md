@@ -2,7 +2,7 @@
 id: x-6e0a4677
 title: "Isolate Rust validation caches by the exact build inputs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-12
