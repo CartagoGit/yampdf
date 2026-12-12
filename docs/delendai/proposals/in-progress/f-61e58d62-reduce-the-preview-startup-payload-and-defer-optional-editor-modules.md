@@ -2,7 +2,7 @@
 id: f-61e58d62
 title: "Reduce the Preview startup payload and defer optional editor modules"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
