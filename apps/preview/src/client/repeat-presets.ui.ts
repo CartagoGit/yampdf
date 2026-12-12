@@ -1,4 +1,4 @@
-import { MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
+import { isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
 import type { ProjectionDocument } from './projection-adapter.ui.ts';
 import type { LocalizedName } from './template-manager.ui.ts';
 
@@ -153,23 +153,18 @@ export const REPEAT_PRESETS: readonly RepeatPreset[] = [
 	},
 ] as const;
 
-function normalizeRepeatIntentCount(value: number): number {
-	if (!Number.isFinite(value)) return 1;
-	return Math.min(MAX_PREVIEW_REPEAT_COUNT, Math.max(1, Math.floor(value)));
-}
-
 export function buildRepeatRenderIntent(source: ProjectionDocument, count: number): RepeatRenderIntent {
 	if (!source.html && !source.htmlFile) throw new Error('Repeat source requires immutable HTML or an HTML file');
-	const copiedPdfPages = normalizeRepeatIntentCount(count);
+	if (!isSupportedRepeatCount(count)) throw new RangeError(`Repeat count must be an integer from 1 to ${MAX_PREVIEW_REPEAT_COUNT}`);
 	return {
 		sourceDocuments: 1,
 		coreRenders: 1,
-		copiedPdfPages,
+		copiedPdfPages: count,
 		job: {
 			...structuredClone(source),
 			contractVersion: 0,
 			operation: 'repeat',
-			repeat: { count: copiedPdfPages },
+			repeat: { count },
 		},
 	};
 }

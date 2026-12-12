@@ -2,8 +2,9 @@ use serde_json::Value;
 use std::{env, fs, path::PathBuf};
 
 fn main() {
-    let manifest_path = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap())
-        .join("toolchain/chrome-headless-shell.json");
+    let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
+    let out_dir = PathBuf::from(env::var("OUT_DIR").unwrap());
+    let manifest_path = manifest_dir.join("toolchain/chrome-headless-shell.json");
     println!("cargo:rerun-if-changed={}", manifest_path.display());
     let manifest: Value = serde_json::from_slice(&fs::read(manifest_path).expect("read engine manifest"))
         .expect("parse engine manifest");
@@ -36,6 +37,18 @@ fn main() {
         "pub const ENGINE_VERSION: &str = {version:?};\npub const ENGINE_SHA256: &str = {sha256:?};\npub const ENGINE_URL: &str = {url:?};\npub const ENGINE_ARCHIVE_ROOT: &str = {archive_root:?};\npub const ENGINE_EXECUTABLE: &str = {executable:?};\npub const ENGINE_MAX_BYTES: u64 = {max_bytes};\npub const ENGINE_TARGET_SUPPORTED: bool = {};\npub const ENGINE_REVOKED: &[&str] = &{revoked:?};\nconst ENGINE_TARGET_KEY: Option<&str> = {key:?};\n",
         target.is_some()
     );
-    fs::write(PathBuf::from(env::var("OUT_DIR").unwrap()).join("engine_pin.rs"), generated)
-        .expect("write generated engine pin");
+    fs::write(out_dir.join("engine_pin.rs"), generated).expect("write generated engine pin");
+
+    let schema_path = manifest_dir.join("contract/job.schema.json");
+    println!("cargo:rerun-if-changed={}", schema_path.display());
+    let schema: Value = serde_json::from_slice(&fs::read(schema_path).expect("read job schema"))
+        .expect("parse job schema");
+    let limit = schema["properties"]["repeat"]["properties"]["count"]["maximum"]
+        .as_u64()
+        .expect("job schema specifies the repeat count maximum");
+    fs::write(
+        out_dir.join("repeat_limit.rs"),
+        format!("pub(crate) const REPEAT_PAGE_LIMIT: usize = {limit};\n"),
+    )
+    .expect("write generated repeat page limit");
 }
