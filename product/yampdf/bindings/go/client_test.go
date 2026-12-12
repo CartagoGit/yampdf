@@ -134,7 +134,8 @@ func TestActualWorkerByteAndPathParity(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	ctx := t.Context()
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	if os.Getenv("YAMPDF_GO_TEST_RENDER") == "1" {
 		rendered, err := client.Render(ctx, Job{"html": "<p>Packaged Go SDK</p>", "size": "A5"})
 		if err != nil || !bytes.HasPrefix(rendered, []byte("%PDF-")) {
