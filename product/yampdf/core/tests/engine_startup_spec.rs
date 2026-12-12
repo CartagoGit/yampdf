@@ -79,7 +79,7 @@ mod proof {
     fn wait_for_fixture(listener: &TcpListener, host: &mut Child, deadline: Instant) -> TcpStream {
         loop {
             match listener.accept() {
-                Ok((stream, _)) => return stream,
+                Ok((stream, _)) => return blocking_fixture_stream(stream),
                 Err(error) if error.kind() == ErrorKind::WouldBlock => {}
                 Err(error) => panic!("cannot accept the startup fixture: {error}"),
             }
@@ -90,6 +90,50 @@ mod proof {
             assert!(Instant::now() < deadline, "startup fixture never connected");
             thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    fn blocking_fixture_stream(stream: TcpStream) -> TcpStream {
+        // An accepted socket can inherit the nonblocking listener's mode.
+        // The handshake uses blocking reads protected by socket deadlines.
+        stream
+            .set_nonblocking(false)
+            .expect("enable deadline-bound fixture reads");
+        stream
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn accepted_nonblocking_fixture_socket_honors_the_read_deadline() {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let mut peer = TcpStream::connect(listener.local_addr().unwrap()).unwrap();
+        let (mut stream, _) = listener.accept().unwrap();
+        // Linux accept normally returns a blocking stream. Force inherited
+        // nonblocking mode so the regression can be exercised here.
+        stream.set_nonblocking(true).unwrap();
+        let mut byte = [0];
+        assert_eq!(
+            stream.read_exact(&mut byte).unwrap_err().kind(),
+            ErrorKind::WouldBlock
+        );
+        let mut stream = blocking_fixture_stream(stream);
+        stream
+            .set_read_timeout(Some(Duration::from_millis(100)))
+            .unwrap();
+        let started = Instant::now();
+        let error = stream.read_exact(&mut byte).unwrap_err();
+        let elapsed = started.elapsed();
+        assert!(matches!(
+            error.kind(),
+            ErrorKind::WouldBlock | ErrorKind::TimedOut
+        ));
+        assert!(
+            elapsed >= Duration::from_millis(50),
+            "fixture read bypassed its deadline after {elapsed:?}"
+        );
+        peer.write_all(b"x").unwrap();
+        stream.read_exact(&mut byte).unwrap();
+        assert_eq!(&byte, b"x");
+        eprintln!("forced-nonblocking fixture stream honored the read deadline after {elapsed:?}");
     }
 
     pub(super) fn run() {
