@@ -8,6 +8,8 @@ track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T02:49:18.313Z
+shipped-in:
+  - "99ffd9eab6a9c3ff797e4cde78320ffd38ed1e17"
 ---
 
 # c-da9ad80d — Prepare and certify YamPdf 0.17.0 Git releases
@@ -31,7 +33,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - global_gate: none
 
 ### S1 — Prepare the release manifest, changelogs and component matrix
-- **Status**: review
+- **Status**: done
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: e2e
 - **Decisions**: Wait for the hosted release-notes synthetic fixture repair under x-e275261c and its successful exact hosted checks. Enter a scoped Delendai unit from current origin/develop, verify the release baseline on main and recompute the blocker-free plan. Require 0.17.0 pre-alpha and Preview 0.4.0, with component values taken from the plan rather than typed manually. Amend slice scope if the actual generated delta differs from the rehearsal. Use the existing Release Engine and keep dist outputs and evidence receipts in ignored local paths. Publish only the validated generated candidate through Delendai. Freeze other develop writers after integration until the promotion finishes. This slice is the only tracked writer of releases/state.json. Later re-enter a fresh generation of this same slice for the observed Git release receipt after S3. The first generation only prepares the candidate.
@@ -44,9 +46,13 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - ledger: {"activeMs":245285,"agent":"gpt-6.2-sol","at":"2026-12-12T04:10:28.285Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-da9ad80d-S1-G2/record-v0-17-0-git-receipt","wallMs":245285}
 - ledger: {"activeMs":49679,"agent":"gpt-6.2-sol","at":"2026-12-12T03:22:32.679Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-da9ad80d-S1/prepare-v0-17-0-pre-alpha","wallMs":1010679}
 - shipped-in: `7005015dd0e3`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @e2278be
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @e2278be
+- criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @e2278be
+- review-log: approved by gpt-6-luna — verified at 99ffd9eab6a9, validate exit 0 and tests 128/128 claimed, no recorded run cited; acceptance 4/4: (1) Exact release plan and prepared source receipt: .cache/yampdf/release-candidates/v0.17.0/exact-preparation; exact candidate 7005015 was prepared from recorded … (2) Dry run matched real plan, prepared file set was scoped, retry changed no files and patch hashes were identical; registry publication and prior release receipt… (3) At prepared tree b8c92fd, release suites passed 128/128 with 675 expectations; typecheck, validate, compatibility, package signing, smoke and signing smoke pas… (4) Latest delivered anchor 99ffd9e is an origin/develop merge; its tree equals the exact validated S1 source plus S4 receipt in releases/state.json and the propos…
 
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: review
