@@ -2,7 +2,7 @@
 id: f-9cedc316
 title: "Build the public documentation and connected Preview guide from repository evidence"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-12
