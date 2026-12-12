@@ -570,20 +570,70 @@ $writeElapsed = microtime(true) - $writeStarted;
 check($writeTimedOut, 'the deadline covers the write: a job the worker never reads is refused (' . $writeCode . ')');
 check($writeElapsed < 5, 'the blocked write is refused at the deadline, not waited on (' . round($writeElapsed, 1) . 's)');
 
-// The timeout kills the WHOLE TREE, not only the worker. The fixture
-// above sleeps in the shell itself (the shell EXECs the sleep), so the
-// process that was killed WAS the sleep and nothing proved what happens
-// to a process the worker STARTED. This worker starts a long-lived
-// child and waits for it: after the call is refused, that child must be
-// gone — an orphan that outlives the worker is a leak nobody reports.
+function timeoutChildStat(string $stat): ?array
+{
+    // comm is parenthesized and can contain spaces or closing parentheses.
+    // After its last delimiter, state (field 3) is at index 0 and start
+    // time (field 22, clock ticks since boot) is at index 19.
+    $commEnd = strrpos($stat, ') ');
+    if ($commEnd === false || preg_match('/^([1-9][0-9]*) \(/', $stat, $pid) !== 1) {
+        return null;
+    }
+    $fields = explode(' ', substr($stat, $commEnd + 2));
+    if (preg_match('/^[A-Za-z]$/', $fields[0]) !== 1 || !ctype_digit($fields[19] ?? '')) {
+        return null;
+    }
+    return [(int) $pid[1], $fields[0], $fields[19]];
+}
+
+function waitForTimeoutChildExit(int $pid, string $startTime): array
+{
+    $proc = "/proc/$pid";
+    $started = hrtime(true);
+    $deadline = $started + 2_000_000_000;
+    $lastState = 'unknown';
+    do {
+        $stat = @file_get_contents($proc . '/stat');
+        if ($stat === false) {
+            clearstatcache(true, $proc);
+            $gone = !is_dir($proc);
+            $result = $gone ? 'absent' : "unreadable stat (last state=$lastState)";
+            break;
+        }
+        $observed = timeoutChildStat($stat);
+        if ($observed === null || $observed[0] !== $pid) {
+            $gone = false;
+            $result = "invalid stat (last state=$lastState)";
+            break;
+        }
+        [, $lastState, $observedStart] = $observed;
+        $gone = $observedStart !== $startTime || str_contains('ZXx', $lastState);
+        $result = $observedStart !== $startTime
+            ? "replaced (start=$observedStart, state=$lastState)"
+            : "state=$lastState";
+        $remaining = $deadline - hrtime(true);
+        if ($gone || $remaining <= 0) {
+            break;
+        }
+        usleep((int) min(20_000, ceil($remaining / 1000)));
+    } while (true);
+
+    $elapsedMs = (hrtime(true) - $started) / 1_000_000;
+    return [$gone, sprintf('pid=%d start=%s %s elapsed=%.1fms', $pid, $startTime, $result, $elapsedMs)];
+}
+
+// The worker starts a child that records its own identity before it execs
+// sleep, keeping the same PID and start time.
 $treeFake = $dir . '/fake-worker-with-child.sh';
-file_put_contents(
-    $treeFake,
-    "#!/bin/sh\n"
-        . "sleep 300 &\n"
-        . "echo $! > \"$0.child-pid\"\n"
-        . "wait\n",
-);
+file_put_contents($treeFake, <<<'SH'
+#!/bin/sh
+sh -c '
+    IFS= read -r identity < "/proc/$$/stat" &&
+        printf "%s\n" "$identity" > "$1" &&
+        exec sleep 300
+' sh "$0.child-stat" &
+wait
+SH);
 chmod($treeFake, 0755);
 $treeTimedOut = false;
 try {
@@ -596,28 +646,13 @@ try {
     putenv('YAMPDF_WORKER');
 }
 check($treeTimedOut, 'the worker with a child is refused at the deadline');
-$childPid = 0;
-$pidFile = $treeFake . '.child-pid';
-for ($i = 0; $i < 50 && !file_exists($pidFile); $i++) {
-    usleep(20000);
-}
-if (file_exists($pidFile)) {
-    $childPid = (int) trim((string) file_get_contents($pidFile));
-}
-check($childPid > 0, 'the worker really started a child (the fixture says which one)');
-if ($childPid > 0) {
-    // The child must be gone. A zombie is dead: the kernel keeps its
-    // entry until it is reaped, so the STATE is read as well.
-    $gone = !file_exists("/proc/$childPid");
-    if (!$gone) {
-        $stat = @file_get_contents("/proc/$childPid/stat");
-        $state = $stat ? substr($stat, strpos($stat, ')') + 2, 1) : '?';
-        $gone = $state === 'Z';
-    }
-    check(
-        $gone,
-        "the timeout kills the worker's WHOLE TREE: the child $childPid must be gone",
-    );
+$child = timeoutChildStat((string) @file_get_contents($treeFake . '.child-stat'));
+$childStarted = $child !== null && !str_contains('ZXx', $child[1]);
+check($childStarted, 'the worker recorded its live child PID and start time');
+if ($childStarted) {
+    [$childPid, , $childStart] = $child;
+    [$gone, $observation] = waitForTimeoutChildExit($childPid, $childStart);
+    check($gone, "the timeout kills the worker's WHOLE TREE ($observation)");
 }
 
 // A healthy call is unaffected: the timeout does not cut a render short.
