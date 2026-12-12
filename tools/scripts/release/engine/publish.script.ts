@@ -47,12 +47,17 @@ export async function publishExistingTags(args: readonly string[], root = ROOT, 
 		if (runner('git', ['merge-base', '--is-ancestor', target, mainRevision], root).status !== 0) {
 			throw new Error(`Release ${projectTag} at ${target} is not verifiably in origin/main`);
 		}
-		const { project, components } = buildReleaseNotes({ root, revision: target, repositoryUrl, projectTag });
+		const { project, components, moduleTags } = buildReleaseNotes({ root, revision: target, repositoryUrl, projectTag });
 		if (project.tag !== projectTag) throw new Error(`Changelog generator returned ${project.tag} for ${projectTag}`);
 		const prerelease = projectTag.startsWith('v0.');
 		// Components on earlier commits are linked in the project notes but
 		// are published with the project release that first carried their tag.
-		for (const note of [...components, project]) {
+		for (const note of moduleTags) {
+			for (const tag of [note.tag, note.componentTag]) {
+				if (remoteTags.get(tag) !== target) throw new Error(`Origin tag ${tag} does not resolve to ${target}`);
+			}
+		}
+		for (const note of [...components, ...moduleTags, project]) {
 			if (remoteTags.get(note.tag) === target) {
 				notices.push({ ...note, title: `${note.title} v${note.version}`, revision: target, prerelease });
 			}
@@ -64,7 +69,7 @@ export async function publishExistingTags(args: readonly string[], root = ROOT, 
 	const planned = new Set(notices.map((notice) => notice.tag));
 	const unaccounted = expected.filter(([tag]) => !planned.has(tag));
 	if (unaccounted.length > 0) throw new Error(`No mechanical release notes for ${unaccounted.map(([tag]) => tag).join(', ')}`);
-	if (all && ([...remoteTags.keys()].filter((tag) => PROJECT_TAG.test(tag) || COMPONENT_TAG.test(tag)).length !== planned.size)) {
+	if (all && [...remoteTags.keys()].some((tag) => (PROJECT_TAG.test(tag) || COMPONENT_TAG.test(tag)) && !planned.has(tag))) {
 		throw new Error('One or more origin release tags lack an exact project tag association');
 	}
 	const latestStable = projectTags.filter((tag) => !tag.startsWith('v0.')).at(-1);

@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, posix } from 'node:path';
-import { canonicalRepositoryPath, loadRegistryAt, loadTargetRegistry } from './registry.helper.ts';
+import { canonicalRepositoryPath, goModuleTagAt, loadRegistryAt, loadTargetRegistry } from './registry.helper.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { readReleaseSectionBody } from './changelog-section.service.ts';
 import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
@@ -33,6 +33,8 @@ export interface BuiltReleaseNotes {
 	readonly project: ReleaseNote;
 	/** Full component/version/tag matrix carried by the exact packaged ledger. */
 	readonly components: readonly ReleaseNote[];
+	/** Additional Go module resolver releases first shipped at this revision. */
+	readonly moduleTags: readonly (ReleaseNote & { componentTag: string })[];
 	/** Bodies keyed by tag for annotation and publisher consumers. */
 	readonly byTag: Readonly<Record<string, string>>;
 }
@@ -210,6 +212,7 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 	);
 	const project: ReleaseNote = { tag: targetProjectTag, title: 'YamPdf', version: projectVersion, component: null, body: '' };
 	const components: ReleaseNote[] = [];
+	const moduleTags: BuiltReleaseNotes['moduleTags'][number][] = [];
 	if (registry) {
 		for (const [id, definition] of Object.entries(registry.components)) {
 			if (!definition.tagPrefix) continue;
@@ -247,21 +250,30 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const sourceLink = componentSection !== null
 				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`
 				: projectSection !== null ? projectChangelog : null;
-			const body = [text, backlink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
+			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : goModuleTagAt(definition, version, revision, root);
+			const moduleLink = moduleTag ? `Go module release: [${moduleTag}](${tagUrl(repositoryUrl, moduleTag)}).` : null;
+			const body = [text, backlink, moduleLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
 			components.push({ tag, title: definition.title, version, component: id, body });
+			if (moduleTag) {
+				const componentLink = `Component release: [${tag}](${tagUrl(repositoryUrl, tag)}).`;
+				moduleTags.push({
+					tag: moduleTag, title: 'YamPdf Go module', version, component: id, componentTag: tag,
+					body: [text, backlink, componentLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n'),
+				});
+			}
 		}
 	}
 	const matrix = [
 		'## Release matrix', '', '| Component | Version | GitHub release |', '| --- | --- | --- |',
 		`| ${markdownCell(project.title)} | ${project.version} | [${project.tag}](${tagUrl(repositoryUrl, project.tag)}) |`,
-		...components.map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
+		...[...components, ...moduleTags].map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
 	].join('\n');
 	const body = [projectBody, matrix, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
 	const projectNote: ReleaseNote = { ...project, body };
 	const byTag: Record<string, string> = { [projectNote.tag]: projectNote.body };
-	for (const component of components) {
+	for (const component of [...components, ...moduleTags]) {
 		if (byTag[component.tag]) throw new Error(`Duplicate release tag ${component.tag} in release matrix`);
 		byTag[component.tag] = component.body;
 	}
-	return { revision, repositoryUrl, project: projectNote, components, byTag };
+	return { revision, repositoryUrl, project: projectNote, components, moduleTags, byTag };
 }

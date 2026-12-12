@@ -21,6 +21,8 @@ export interface ComponentDef {
 	manifest: string | null;
 	versionField: string | null;
 	tagPrefix: string | null;
+	/** Repository import prefix for a Go module that also ships a nested Git tag. */
+	goModuleRepository?: string;
 	dependsOn: string[];
 	publishable: boolean;
 	publicApi: string[];
@@ -41,6 +43,21 @@ export function releasesFromGit(component: ComponentDef): boolean {
 	return component.tagPrefix !== null;
 }
 
+/** Compute the Go resolver ref from the module declaration at the release commit. */
+export function goModuleTagAt(component: ComponentDef, version: string, revision: string, root = ROOT): string | null {
+	if (!component.goModuleRepository) return null;
+	const path = `${component.path}/go.mod`;
+	const module = readRevisionFile(revision, path, root);
+	const declarations = [...(module ?? '').matchAll(/^\s*module[ \t]+(?:"([^"\s]+)"|([^"\s]+))[ \t]*(?:\/\/[^\r\n]*)?\r?$/gmu)];
+	const declared = declarations[0]?.[1] ?? declarations[0]?.[2];
+	const expected = `${component.goModuleRepository}/${component.path}`;
+	if (declarations.length !== 1 || declared !== expected) {
+		throw new Error(`${path} at ${revision} must declare module ${expected}`);
+	}
+	if (!/^[01]\./u.test(version)) throw new Error(`Go module ${expected} does not carry a major version suffix for ${version}`);
+	return `${component.path}/v${version}`;
+}
+
 export interface Registry {
 	schemaVersion: number;
 	components: Record<string, ComponentDef>;
@@ -59,6 +76,7 @@ export function legacyComponentLayout(component: ComponentDef): ComponentDef {
 	return {
 		...component,
 		path: canonicalRepositoryPath(component.path),
+		goModuleRepository: undefined,
 		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
 		publicApi: component.publicApi.map(canonicalRepositoryPath),
 		productionInputs: component.productionInputs?.map(canonicalRepositoryPath),
@@ -72,6 +90,11 @@ function parseRegistry(raw: string): Registry {
 	const parsed = JSON.parse(raw) as Registry;
 	for (const [id, c] of Object.entries(parsed.components)) {
 		if (!c.path || !c.kind) throw new Error(`component ${id}: missing path/kind`);
+		if (c.goModuleRepository !== undefined && (c.kind !== 'go' || !c.tagPrefix
+			|| !/^github\.com\/[A-Za-z0-9][A-Za-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.-]*$/u.test(c.goModuleRepository)
+			|| !/^[a-z0-9][a-z0-9_-]*(?:\/[a-z0-9][a-z0-9_-]*)*$/u.test(c.path))) {
+			throw new Error(`component ${id}: goModuleRepository requires a tagged Go component with a repository-relative module path`);
+		}
 		if (c.productionInputs !== undefined && (!Array.isArray(c.productionInputs) || c.productionInputs.some((path) =>
 			typeof path !== 'string' || path !== path.trim() || path.includes(':') || path.includes('\\')
 			|| path.includes('\0') || path.split('/').some((part) => !part || part === '.' || part === '..')))) {

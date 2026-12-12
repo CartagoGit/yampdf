@@ -16,9 +16,9 @@
 // Tools convention §3.1 (TS+Bun).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
+import { goModuleTagAt, loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
 import { componentVersionAt, manifestVersion, readManifestVersion } from './planner.service.ts';
-import { git } from './git.helper.ts';
+import { git, readFile as readRevisionFile } from './git.helper.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -42,6 +42,9 @@ git(['merge-base', '--is-ancestor', releaseRevision, 'origin/main']);
 
 const registry = loadRegistryAt(releaseRevision, ROOT);
 if (!registry) throw new Error(`No component registry at ${releaseRevision}`);
+const releaseLedger = JSON.parse(readRevisionFile(releaseRevision, 'releases/state.json') ?? '{}') as {
+	lastRelease?: { versions?: Record<string, string> };
+};
 const workingRegistry = loadRegistry(ROOT);
 const ledgerPath = join(ROOT, 'releases/state.json');
 const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
@@ -75,11 +78,21 @@ const components: Record<string, unknown> = { ...(ledger.components ?? {}) };
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!versions[id]) continue;
 	const previous = (ledger.components?.[id] ?? {}) as Record<string, unknown>;
-	const componentTag = `${def.tagPrefix}${versions[id]}`;
+	const version = versions[id]!;
+	const componentTag = `${def.tagPrefix}${version}`;
 	const existing = git(['tag', '--list', componentTag]).trim();
 	if (!existing && !def.publishable) throw new Error(`Missing component tag ${componentTag}`);
 	const releasedCommit = existing ? git(['rev-list', '-n', '1', componentTag]).trim() : releaseRevision;
 	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
+	if (version !== releaseLedger.lastRelease?.versions?.[id]) {
+		const moduleTag = goModuleTagAt(def, version, releaseRevision);
+		if (moduleTag) {
+			const moduleCommit = git(['rev-parse', '--verify', `refs/tags/${moduleTag}^{commit}`]).trim();
+			if (moduleCommit !== releaseRevision || releasedCommit !== releaseRevision) {
+				throw new Error(`${moduleTag} and ${componentTag} must both point at ${releaseRevision}`);
+			}
+		}
+	}
 	const core = registry.components.core;
 	const adoptedCoreVersion = core && def.dependsOn.includes('core') ? manifestVersion(releasedCommit, core) : null;
 	components[id] = {

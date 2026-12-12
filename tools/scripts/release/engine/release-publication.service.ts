@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { CommandRunner } from '../release.script.ts';
 
 const SHA = /^[a-f0-9]{40}$/u;
-const RELEASE_TAG = /^(?:[a-z][a-z0-9-]*\/)?v\d+\.\d+\.\d+$/u;
+const RELEASE_TAG = /^(?:[a-z0-9][a-z0-9_-]*\/)*v\d+\.\d+\.\d+$/u;
 
 export interface ReleaseNotice {
 	readonly tag: string;
