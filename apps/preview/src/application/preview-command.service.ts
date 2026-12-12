@@ -193,9 +193,11 @@ export class PreviewCommandService {
 					const generation = receipt.generation;
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
 					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
+					const viewerStarted = performance.now();
 					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
+					const viewerLoadDurationMs = Math.max(0, Math.round(performance.now() - viewerStarted));
 					this.dependencies.pdfViewer.setEnabled(true, true);
-					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${formatRenderDuration(generation.renderDurationMs)})`);
+					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · generation ${formatRenderDuration(generation.renderDurationMs)} · viewer ${formatRenderDuration(viewerLoadDurationMs)})`);
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
