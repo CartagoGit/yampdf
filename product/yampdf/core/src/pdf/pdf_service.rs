@@ -120,20 +120,23 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     )
 }
 
+/// A PDF page box in points, including its origin.
+pub(super) fn box_coordinates(value: &Object) -> Option<[f64; 4]> {
+    let [x0, y0, x1, y1] = value.as_array().ok()?.as_slice() else {
+        return None;
+    };
+    Some([
+        x0.as_float_f64().ok()?,
+        y0.as_float_f64().ok()?,
+        x1.as_float_f64().ok()?,
+        y1.as_float_f64().ok()?,
+    ])
+}
+
 /// The size of an inherited box, in millimetres: (width, height).
 fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
     walk_page_ancestors(doc, page_id, |dict| {
-        let value = dict.get(key).ok()?;
-        let arr = value.as_array().ok()?;
-        if arr.len() != 4 {
-            return None;
-        }
-        let (x0, y0, x1, y1) = (
-            arr[0].as_float_f64().ok()?,
-            arr[1].as_float_f64().ok()?,
-            arr[2].as_float_f64().ok()?,
-            arr[3].as_float_f64().ok()?,
-        );
+        let [x0, y0, x1, y1] = box_coordinates(dict.get(key).ok()?)?;
         Some((
             ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
             ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
@@ -162,41 +165,56 @@ fn normalize_page_range(from: usize, to: Option<usize>, page_count: usize) -> Op
     (from >= 1 && from <= to && to <= page_count).then_some((from, to))
 }
 
-/// Find the closest page-tree property while bounding depth and refusing to
-/// revisit an ancestor. Returning `None` preserves the callers' established
-/// fallback behavior for absent or unusable inherited values.
 fn walk_page_ancestors<'a, T>(
     doc: &'a Document,
     page_id: ObjectId,
     mut inspect: impl FnMut(&'a Dictionary) -> Option<T>,
 ) -> Option<T> {
+    // These callers keep their established fallback for invalid input.
+    walk_page_ancestors_checked(doc, page_id, |_, dictionary| inspect(dictionary)).ok().flatten()
+}
+
+/// Visit the page and the closest ancestors first, retaining the object ID
+/// that owns an inline value. An absent parent ends the walk, while broken
+/// references, revisits, and excessive depth are distinct from absence.
+pub(super) fn walk_page_ancestors_checked<'a, T>(
+    doc: &'a Document,
+    page_id: ObjectId,
+    mut inspect: impl FnMut(ObjectId, &'a Dictionary) -> Option<T>,
+) -> Result<Option<T>, &'static str> {
     let mut current = page_id;
     let mut inline_visited = [(0, 0); INLINE_PAGE_ANCESTORS];
     let mut inline_visited_len = 0;
     let mut overflow_visited: Option<HashSet<ObjectId>> = None;
-    for _ in 0..MAX_PAGE_ANCESTOR_DEPTH {
-        if inline_visited[..inline_visited_len].contains(&current)
-            || overflow_visited.as_ref().is_some_and(|visited| visited.contains(&current))
+    for depth in 0..MAX_PAGE_ANCESTOR_DEPTH {
+        let object = doc.objects.get(&current).ok_or("page or /Parent object is missing")?;
+        let (resolved_id, object) = doc.dereference(object).map_err(|_| "page or /Parent reference does not resolve")?;
+        let owner = resolved_id.unwrap_or(current);
+        if inline_visited[..inline_visited_len].contains(&owner)
+            || overflow_visited.as_ref().is_some_and(|visited| visited.contains(&owner))
         {
-            return None;
+            return Err("repeated page tree /Parent");
         }
         if inline_visited_len < INLINE_PAGE_ANCESTORS {
-            inline_visited[inline_visited_len] = current;
+            inline_visited[inline_visited_len] = owner;
             inline_visited_len += 1;
-        } else if !overflow_visited
-            .get_or_insert_with(HashSet::new)
-            .insert(current)
-        {
-            return None;
+        } else {
+            overflow_visited.get_or_insert_with(HashSet::new).insert(owner);
         }
-        let obj = doc.get_object(current).ok()?;
-        let dict = obj.as_dict().ok()?;
-        if let Some(value) = inspect(dict) {
-            return Some(value);
+        let dictionary = object.as_dict().map_err(|_| "page or /Parent is not a dictionary")?;
+        if depth > 0 && !matches!(dictionary.get_deref(b"Type", doc).and_then(Object::as_name), Ok(b"Pages")) {
+            return Err("page tree /Parent is not a /Pages node");
         }
-        current = dict.get(b"Parent").ok()?.as_reference().ok()?;
+        if let Some(value) = inspect(owner, dictionary) {
+            return Ok(Some(value));
+        }
+        match dictionary.get(b"Parent").ok() {
+            None | Some(Object::Null) => return Ok(None),
+            Some(Object::Reference(parent)) => current = *parent,
+            Some(_) => return Err("page tree /Parent is not a reference"),
+        }
     }
-    None
+    Err("page tree /Parent depth exceeds the limit")
 }
 
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
@@ -1664,8 +1682,14 @@ mod tests {
         let (accepted, page_id) = page_with_ancestor_chain(accepted_ancestors, accepted_ancestors - 1);
         assert_eq!(inherited_box(&accepted, page_id, b"MediaBox"), Some((70.556, 141.111)));
 
+        assert_eq!(walk_page_ancestors_checked(&accepted, page_id, |_, _| None::<()>), Ok(None));
+
         let (too_deep, page_id) = page_with_ancestor_chain(MAX_PAGE_ANCESTOR_DEPTH, MAX_PAGE_ANCESTOR_DEPTH - 1);
         assert_eq!(inherited_box(&too_deep, page_id, b"MediaBox"), None);
+        assert_eq!(
+            walk_page_ancestors_checked(&too_deep, page_id, |_, _| None::<()>),
+            Err("page tree /Parent depth exceeds the limit")
+        );
     }
 
     #[test]
