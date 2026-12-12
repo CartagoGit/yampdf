@@ -6,11 +6,12 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
+import { goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
 import { githubRepository, readRemoteMainRevision } from './release-publication.service.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
 import { publishExistingTags } from './publish.script.ts';
+import { tryParseVersion } from './version.helper.ts';
 import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verifyPrChecks } from '../release.script.ts';
 import type { CommandResult, CommandRunner, Promotion } from '../release.script.ts';
 
@@ -59,8 +60,8 @@ function validateTarget(target: string, candidate: string, prNumber: number): vo
 	verifyHostedCertification(runner, candidate);
 }
 
-function remoteTag(tag: string): string | null {
-	const raw = execute('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+function remoteTag(tag: string, runCommand: CommandRunner): string | null {
+	const raw = execute('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`], runCommand);
 	const refs = raw.split('\n').filter(Boolean).map((line) => {
 		const [sha, ref] = line.split('\t');
 		return { sha, ref };
@@ -69,11 +70,12 @@ function remoteTag(tag: string): string | null {
 	return peeled ?? refs.find((ref) => ref.ref === `refs/tags/${tag}`)?.sha ?? null;
 }
 
-function localTag(tag: string): string | null {
-	const exists = runner('git', ['show-ref', '--verify', '--quiet', `refs/tags/${tag}`]);
+function localTag(tag: string, runCommand: CommandRunner): string | null {
+	const ref = `refs/tags/${tag}`;
+	const exists = runCommand('git', ['show-ref', '--verify', '--quiet', ref], ROOT);
 	if (exists.status === 1) return null;
 	if (exists.status !== 0) throw new Error(`Could not inspect local tag ${tag}: ${exists.stderr}`);
-	return execute('git', ['rev-parse', '--verify', `${tag}^{commit}`]);
+	return execute('git', ['rev-parse', '--verify', `${ref}^{commit}`], runCommand);
 }
 
 export interface PlannedTag { readonly tag: string; readonly message: string }
@@ -84,16 +86,33 @@ export function planTags(
 	componentVersions: Readonly<Record<string, string>>,
 	previousVersions: Readonly<Record<string, string>>,
 	registry: ReturnType<typeof loadTargetRegistry>,
+	target?: { revision: string; root: string },
 ): PlannedTag[] {
-	if (!/^\d+\.\d+\.\d+$/u.test(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
+	if (!tryParseVersion(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
 	const components = topoOrder(registry).flatMap((id) => {
 		const definition = registry.components[id]!;
 		const version = componentVersions[id];
 		if (!definition.tagPrefix || !version || version === previousVersions[id]) return [];
-		if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error(`Invalid ${id} version ${version}`);
-		return [{ tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` }];
+		if (!tryParseVersion(version)) throw new Error(`Invalid ${id} version ${version}`);
+		const primary = { tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` };
+		if (!definition.goModuleRepository) return [primary];
+		if (!target) throw new Error('Go release tags require the certified release revision');
+		const tag = goModuleTagAt(definition, version, target.revision, target.root);
+		return tag ? [primary, { tag, message: `YamPdf Go module ${version} (BSD-3-Clause)` }] : [primary];
 	});
 	return [{ tag: `v${projectVersion}`, message: `YamPdf v${projectVersion} (BSD-3-Clause)` }, ...components];
+}
+
+export function verifyPlannedTags(tags: readonly PlannedTag[], revision: string, runCommand: CommandRunner): TagAction[] {
+	return tags.map(({ tag, message }) => {
+		const local = localTag(tag, runCommand);
+		const remote = remoteTag(tag, runCommand);
+		try {
+			return { tag, message, action: resolveTag(local, remote, revision) };
+		} catch (error) {
+			throw new Error(`${tag}: ${error instanceof Error ? error.message : String(error)}`);
+		}
+	});
 }
 
 export function parseTagArguments(args: readonly string[]) {
@@ -110,7 +129,7 @@ export function parseTagArguments(args: readonly string[]) {
 	const prNumber = Number(pr);
 	const expectedVersion = values.get('version');
 	if (!revision || !SHA.test(revision) || !candidate || !SHA.test(candidate) || !pr || !/^\d+$/u.test(pr)
-		|| !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !/^\d+\.\d+\.\d+$/u.test(expectedVersion)) {
+		|| !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !tryParseVersion(expectedVersion)) {
 		throw new Error('usage: tag.script.ts --revision=<main-merge-sha> --candidate=<certified-develop-sha> --pr=<merged-pr-number> --version=<engine-version> [--dry-run]');
 	}
 	return { revision, candidate, prNumber, expectedVersion, dryRun: values.has('dry-run') };
@@ -172,17 +191,13 @@ async function run(args: readonly string[]): Promise<void> {
 		repositoryUrl: `https://github.com/${githubRepository(execute('git', ['remote', 'get-url', 'origin']))}`,
 		projectTag: `v${projectManifest.version}`,
 	});
-	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry)
+	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry, { revision, root: ROOT })
 		.map(({ tag, message }) => {
 			const body = notes.byTag[tag];
 			if (body === undefined) throw new Error(`No deterministic release notes were generated for ${tag}`);
 			return { tag, message: `${message}\n\n${body}` };
 		});
-	const actions = tags.map(({ tag, message }) => {
-		const local = localTag(tag);
-		const remote = remoteTag(tag);
-		return { tag, message, action: resolveTag(local, remote, revision) };
-	});
+	const actions = verifyPlannedTags(tags, revision, runner);
 
 	if (dryRun) {
 		for (const { tag, action } of actions) console.log(`would ${action} ${tag} at ${revision}`);
