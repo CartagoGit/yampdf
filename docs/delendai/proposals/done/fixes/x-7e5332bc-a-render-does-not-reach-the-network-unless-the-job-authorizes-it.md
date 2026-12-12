@@ -2,7 +2,7 @@
 id: x-7e5332bc
 title: "A render does not reach the network unless the job authorizes it"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-08
@@ -11,6 +11,7 @@ createdAt: 2026-12-08T15:50:15.742Z
 shipped-in:
   - "4111b6893010"
   - "8359817f4d61"
+  - "7c2edf2c364f"
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it
@@ -69,7 +70,7 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - review-log: approved by glm-5.3-flash — verified at 8359817f4d61, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 4/4: (1) Line 32 names it explicitly: 'the NETWORK is disabled unless the job sets `network: true`', the blocked schemes (http, https, ws, wss, ftp), the pre-navigation… (2) validate PASS exit 0 with the check line 'the network option is declared in the schema, read by the contract and applied by the renderer' (checkNetworkOption i… (3) I executed the negative proof in this review unit: patched the renderer's gating (`if !opts.network {` -> `if false && !opts.network {`), validate exited 1 wit… (4) Whole-project tsc ran to completion in this review unit and exited 0 — Independent reviewer (implementer minimax-m3.1-flash). The document and the gate agree with the code: the threat model names the option (line 32), and the gate proves declared + read + applied across the three layers, refusing with the layer named when one drops it — negative proof executed by me during this review (patch -> validate 1 naming the renderer -> restore -> validate 0). testsPassing/testsTotal cite the validate checks (23 ok at PASS) since this slice's gate is the validate script itself. Files are current paths; no amendment needed.
 
 ### S3 — Every public TypeScript job shape exposes the network authorization field
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/native.client.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `new:product/yampdf/bindings/ts/test/network-contract.spec.ts`
 - **Gate**: type
 - **Decisions**: Files record reconciled to the paths as they stand: the repository restructure moved bindings/ to product/yampdf/bindings/. The delivery 7c2edf2c364f needs no code change; the declared suite was verified at the current path product/yampdf/bindings/ts/test/network-contract.spec.ts (5 pass, 0 fail, exit 0) and tsc exits 0 for the whole project.
@@ -78,9 +79,11 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves the preview projection and generated neutral-job types include the field without adding a default that changes caller intent."
   - "`bun x tsc --noEmit` exits 0 for all public and preview TypeScript consumers."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: claude-haiku-4.5
 - shipped-in: `7c2edf2c364f`
+- review-state: done
+- review-implementer: claude-haiku-4.5
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at 7c2edf2c364f, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 4/4: (1) Ran at its current path product/yampdf/bindings/ts/test/network-contract.spec.ts (Files amended for the restructure): 5 pass, 0 fail, 10 expect() calls, exit 0… (2) Green in the same run: the projection-adapter and sdk-source.registry rows assert the field's presence without an injected default (the bindings stay forwardin… (3) Whole-project `bunx tsc --noEmit` ran to completion in this review unit and exited 0 (4) bun run validate PASS, exit 0 in the same review unit — Independent reviewer (implementer claude-haiku-4.5). The network authorization field is public in every TypeScript shape that carries a render job: the suite proves forwarding of network:false/true through render, renderBatch, repeat and the native transport, plus the preview projection and generated neutral-job types without a caller-intent-changing default; tsc 0 and validate 0 complete the gate. Files amended (clerical, mine) to the post-restructure product/yampdf/bindings/ts/ paths; the delivery 7c2edf2c364f travels intact.
 
 ## acceptance
 
