@@ -2,7 +2,7 @@
 id: x-81a3b034
 title: "Preserve the exact inherited MediaBox when repeating PDF pages"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
