@@ -41,6 +41,7 @@ The current offline rehearsal installs the exact Java JAR/POM and proves a real 
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --bail` proves missing or corrupted required bundle entries and wrong signatures are rejected."
   - "`bun run validate` passes and the real offline consumer still generates the expected PDF."
   - "`bun tools/scripts/package/registry-candidate.script.ts --verify-component=java` certifies the exact archives and rehearsal signature provenance without a registry account."
+- criterion-evidence: 3 fail tools/scripts/package/registry-candidate.spec.ts @7e97c55
 
 ## acceptance
 
