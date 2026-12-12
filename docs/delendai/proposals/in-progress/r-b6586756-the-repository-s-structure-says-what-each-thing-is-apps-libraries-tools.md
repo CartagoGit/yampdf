@@ -74,6 +74,8 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits zero, and `bun run typecheck` and `bun run validate` exit zero."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits zero after relocating every consumer."
   - "`bun run test:fixtures` and `bun run test:parity` exit zero using the moved helpers and the independent qpdf oracle."
+- criterion-evidence: 2 fail tools/scripts/rust/native.helper.spec.ts @788806b
+- criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
 
 ### S4 — apps/yampdf/ is the app of the repo
 - **Status**: pending
