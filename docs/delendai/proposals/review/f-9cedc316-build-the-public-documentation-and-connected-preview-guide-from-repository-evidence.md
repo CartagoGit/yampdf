@@ -2,7 +2,7 @@
 id: f-9cedc316
 title: "Build the public documentation and connected Preview guide from repository evidence"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2026-12-12
@@ -32,7 +32,7 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - global_gate: none
 
 ### S1 — Build the static site and generate the installation matrix
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/docs/package.json`, `apps/docs/tsconfig.json`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/server/dev.script.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/data/distribution.service.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/distribution.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `bun.lock`, `package.json`
 - **Gate**: e2e
 - **Decisions**: Record the integrated Preact replacement for this slice. Build with Bun and Preact, matching Preview. Derive installed versus released components and platform eligibility from the canonical catalog and support matrix. Verify English and Spanish, configurable GitHub Pages base path and repository brand assets in the static build.
@@ -42,9 +42,12 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @c4ffec5
 - ledger: {"activeMs":158000,"agent":"gpt-5.6-luna","at":"2026-12-12T13:12:04.568Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S1/build-the-public-documentation-and-connected","wallMs":764432}
 - shipped-in: `0df7cf61e699`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @c4ffec5
 
 ### S2 — Carry language, operation, example and theme between the guide and Preview
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `new:apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `new:apps/docs/tests/playground.spec.ts`, `new:libs/capabilities/preview-link.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -52,15 +55,27 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist."
   - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
+- ledger: {"activeMs":1905342,"agent":"gpt-5.6-luna","at":"2026-12-12T19:41:44.342Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S2/build-the-public-documentation-and-connected","wallMs":7639342}
+- shipped-in: `55a3306fd17a`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
 
 ### S3 — Certify the Pages build and document its activation
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2]
 - **Files**: `new:.github/workflows/docs.yml`, `new:apps/docs/README.md`, `README.md`
 - **Gate**: type
 - **Decisions**: Exercise the static project build and produce an inspectable Actions artifact. Record the repository owner activation step and keep it separate from registry or production publication. Link to the local documentation build until a real public URL is verified.
 - acceptance:
   - "`bun run docs:build` and `bun run validate` prove a reproducible documented build, correct internal links and a valid workflow with no deploy invocation."
+- ledger: {"activeMs":50548,"agent":"gpt-5.6-luna","at":"2026-12-12T19:46:47.548Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S3/build-the-public-documentation-and-connected","wallMs":50548}
+- shipped-in: `b392c740d048`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 

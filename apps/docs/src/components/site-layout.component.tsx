@@ -42,6 +42,7 @@ export function SiteLayout({
           </a>
           <nav aria-label={t.navHome}>
             <a href={`${prefix}distribution/`}>{t.navDistribution}</a>
+            <a href={`${prefix}playground/`}>{t.navPlayground}</a>
             <a href="https://github.com/CartagoGit/yampdf">{t.navRepository}</a>
           </nav>
           <div class="site-controls">
