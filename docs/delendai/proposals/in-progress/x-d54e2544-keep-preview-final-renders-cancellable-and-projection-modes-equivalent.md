@@ -36,6 +36,7 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - **Decisions**: Reuse the existing bounded async native transport and its actual PDF and evidence decoder, with a separate final intent and deadline. Check abort state before staging or advancing the current final.
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --timeout 60000` checks a live health request during final rendering, abort without a late publication and validity of the previous PDF."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
 
 ### S2 — Isolate projection rows and normalize actual TypeScript syntax
 - **Status**: pending
