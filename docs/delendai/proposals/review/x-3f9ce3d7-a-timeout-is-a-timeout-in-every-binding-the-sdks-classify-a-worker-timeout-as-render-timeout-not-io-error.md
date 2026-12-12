@@ -8,6 +8,8 @@ track: general
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T05:02:34.915Z
+shipped-in:
+  - "fc46182a7c96"
 ---
 
 # x-3f9ce3d7 — A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR
@@ -33,7 +35,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - global_gate: none
 
 ### S1 — The TypeScript binding classifies a timeout as RENDER_TIMEOUT, and both worker paths classify the same way
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `new:product/yampdf/bindings/ts/test/errors.spec.ts`
 - **Gate**: type
 - **Decisions**: Files record reconciled to the paths as they stand: commit f08ddf35249b renamed the bindings tree from bindings/ to product/yampdf/bindings/ (repository-structure restructure). The delivery fc46182a7c96 needs no code change — every file travels intact under its new path, verified at develop head 10ff336e during review (errors.spec.ts 5/5, tsc exit 0, validate exit 0, classifyFailure absent from the public index).
@@ -44,10 +46,12 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":167868,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"},{"model":"minimax-m3.1-flash","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":2023487}
-- review-state: in_review
-- review-implementer: minimax-m3.1-flash
-- review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S1 product merge 92f1a0819b74fb4b73b4364c1ef274a81d42161b directly; no approvals are inferred from an absent queue row. All declared executable gates pass: `bun test bindings/ts/test/errors.spec.ts` = 6 pass, 0 fail, 18 expectations, exit 0; `bun x tsc --noEmit` = exit 0; `bun run validate` = PASS, exit 0. The required ETIMEDOUT/timeout -> RENDER_TIMEOUT, ENOENT -> ENGINE_UNAVAILABLE, and shared callWorker/callSplit classifier behavior is present and empirically passing. BLOCKING: the delivery violates the proposal non-goal 'No change to the public API of any binding' by importing and re-exporting `classifyFailure` from bindings/ts/src/index.ts. The tests import it directly from the internal client.service.ts, so the public export is unnecessary. To approve: remove the public import/export from index.ts while keeping the internal shared classifier, rerun the declared gates, and resubmit. Also correct the new references to nonexistent `core/src/contract/errors_constant.rs`; the actual file is `core/src/transport/errors_constant.rs`.
 - shipped-in: `fc46182a7c96`
+- review-state: done
+- review-implementer: minimax-m3.1-flash
+- review-reviewer: glm-5.3-flash
+- review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S1 product merge 92f1a0819b74fb4b73b4364c1ef274a81d42161b directly; no approvals are inferred from an absent queue row. All declared executable gates pass: `bun test bindings/ts/test/errors.spec.ts` = 6 pass, 0 fail, 18 expectations, exit 0; `bun x tsc --noEmit` = exit 0; `bun run validate` = PASS, exit 0. The required ETIMEDOUT/timeout -> RENDER_TIMEOUT, ENOENT -> ENGINE_UNAVAILABLE, and shared callWorker/callSplit classifier behavior is present and empirically passing. BLOCKING: the delivery violates the proposal non-goal 'No change to the public API of any binding' by importing and re-exporting `classifyFailure` from bindings/ts/src/index.ts. The tests import it directly from the internal client.service.ts, so the public export is unnecessary. To approve: remove the public import/export from index.ts while keeping the internal shared classifier, rerun the declared gates, and resubmit. Also correct the new references to nonexistent `core/src/contract/errors_constant.rs`; the actual file is `core/src/transport/errors_constant.rs`.
+- review-log: approved by glm-5.3-flash — verified at fc46182a7c96, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 5/5: (1) Ran in the review unit: 5 pass, 0 fail, exit 0. The suite names the row directly: (pass) TS binding: the shared table > timeout -> RENDER_TIMEOUT. The file liv… (2) (pass) cannot-be-started -> ENGINE_UNAVAILABLE and (pass) failed-after-start -> IO_ERROR — before-start and after-start are distinct rows in the same green sui… (3) (pass) the split path classifies the SAME failure the SAME way — one shared classifier, both paths, 5/5 in 1.0s (4) Whole-project `bunx tsc --noEmit` ran to completion in this review unit at develop head 10ff336e and exited 0 (5) `bun run validate` PASS, exit 0, 23 checks ok, in the same review unit — Independent reviewer (implementer minimax-m3.1-flash; round-1 reviewer gpt-6-luna). Round-1 blocker RESOLVED: bindings/ts/src/index.ts no longer mentions classifyFailure (grep exit 1) — the classifier stays internal to client.service.ts, satisfying the non-goal 'No change to the public API of any binding'. The other round-1 instruction ('correct nonexistent core/src/contract/errors_constant.rs to core/src/transport/errors_constant.rs') was factually WRONG and was correctly not applied: the file lives at product/yampdf/core/src/contract/errors_constant.rs (contract/, never transport/) — the proposal prose was right. This round's amendment (mine, clerical): the slice's Files redeclared at the paths as they stand after the f08ddf35249b restructure (bindings/ -> product/yampdf/bindings/); the delivery fc46182a7c96 is intact there and every declared command passes.
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: review
