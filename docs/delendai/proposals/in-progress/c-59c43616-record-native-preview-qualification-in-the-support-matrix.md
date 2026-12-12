@@ -2,7 +2,7 @@
 id: c-59c43616
 title: "Record native Preview qualification in the support matrix"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
