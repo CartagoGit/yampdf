@@ -2,7 +2,7 @@
 id: r-e770078c
 title: "r-9c34774f S1 follow-up: Adapt viewer raster work and release prior PDF ownership"
 kind: refactor
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -31,12 +31,18 @@ The review of r-9c34774f S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Adapt viewer raster work and release prior PDF ownership
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/reader.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/performance.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/reader.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @2397cdd
+- ledger: {"activeMs":176711,"agent":"gpt-6.2-sol","at":"2026-12-12T18:44:06.711Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-e770078c-S1/r-9c34774f-s1-follow-up-adapt-viewer-raster-work","wallMs":176711}
+- shipped-in: `faa1db8644a6`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @2397cdd
 
 ## acceptance
 

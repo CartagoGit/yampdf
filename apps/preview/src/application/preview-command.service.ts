@@ -20,7 +20,7 @@ import {
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
-import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
+import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
@@ -66,6 +66,10 @@ interface CommittedStagedPdf {
 }
 
 type RepeatDocument = ProjectionDocument;
+
+export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatModeForState(state)): boolean {
+	return mode === 'count' && state.repeatOrder === 'sequential';
+}
 
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
@@ -586,8 +590,15 @@ export class PreviewCommandService {
 		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
-		if (mode === 'count' && !(state.allowLargeOutput && state.repeatOrder === 'sequential') && !isSupportedRepeatCount(state.repeatCount)) {
-			if (notify) this.dependencies.setStatus('repeatInvalidCount', 'error', this.repeatLimitSuffix());
+		const largeRepeat = state.allowLargeOutput && canUseLargeRepeat(state, mode);
+		const validCount = largeRepeat
+			? Number.isSafeInteger(state.repeatCount) && state.repeatCount >= 1
+			: isSupportedRepeatCount(state.repeatCount);
+		if (mode === 'count' && !validCount) {
+			if (notify) {
+				if (largeRepeat) this.dependencies.setStatus('repeatInvalidLargeCount', 'error');
+				else this.dependencies.setStatus('repeatInvalidCount', 'error', this.repeatLimitSuffix());
+			}
 			return null;
 		}
 		if (mode !== 'data' && !state.html.trim()) {
@@ -611,7 +622,7 @@ export class PreviewCommandService {
 				...base,
 				contractVersion: 0,
 				operation: 'repeat',
-				repeat: { count: state.repeatCount, ...(state.allowLargeOutput && state.repeatOrder === 'sequential' ? { allowLargeOutput: true } : {}) },
+				repeat: { count: state.repeatCount, ...(largeRepeat ? { allowLargeOutput: true } : {}) },
 				repeatOrder: state.repeatOrder,
 			};
 		}
