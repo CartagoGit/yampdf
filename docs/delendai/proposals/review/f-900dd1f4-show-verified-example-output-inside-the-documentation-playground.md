@@ -2,7 +2,7 @@
 id: f-900dd1f4
 title: "Show verified example output inside the documentation playground"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -32,7 +32,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
 - global_gate: none
 
 ### S1 — Produce a bounded example artifact with exact runtime provenance
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/docs/playground-output.script.ts`, `new:tools/scripts/docs/playground-output.spec.ts`, `new:apps/docs/src/data/playground-output.service.ts`, `apps/docs/src/server/build.script.ts`, `.github/workflows/docs.yml`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Canonical capability example coordinates identify each artifact. Generate a small reviewed set of PDF and report results through the declared SDK entrypoint in the existing toolbox with synthetic fixtures; store source revision, exact SDK/runtime identity and output and thumbnail hashes. Reject missing or mismatched manifest records. Keep the existing fast static documentation build usable with an explicit missing-artifact state, and certify representative artifacts separately at the exact workflow head before packaging a Pages build. Report unsupported example coordinates honestly.
@@ -41,9 +41,13 @@ The Pages playground currently contains generated code and opens a loopback URL 
   - "`bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources."
 - criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @67fb0af
 - ledger: {"activeMs":478460,"agent":"gpt-6.2-sol","at":"2026-12-12T21:48:02.460Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-900dd1f4-S1/show-verified-example-output-inside-the","wallMs":478460}
+- shipped-in: `5f5404284380`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @67fb0af
 
 ### S2 — Display the selected result and preserve the local Preview handoff
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: e2e
@@ -51,6 +55,11 @@ The Pages playground currently contains generated code and opens a loopback URL 
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves both locales and a Pages base path update example output, code and local handoff for the same coordinates, including an explicit missing-result state."
   - "`bun run validate` passes, and a recorded desktop and mobile browser check proves keyboard navigation, theme persistence, no page overflow and no PDF request before an open or download action."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @f7db809
+- ledger: {"activeMs":453488,"agent":"gpt-6.2-sol","at":"2026-12-12T21:57:08.488Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-900dd1f4-S2/show-verified-example-output-inside-the","wallMs":453488}
+- shipped-in: `f7db80921ed7`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @f7db809
 
 ## acceptance
