@@ -2,7 +2,7 @@
 id: f-1b9464e8
 title: "Collate selected PDF ranges with the shared page order"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-11
@@ -10,6 +10,7 @@ delendai-version: 0.4.19
 createdAt: 2026-12-11T23:22:16.766Z
 shipped-in:
   - "349eb15720a4e6329447cb83217f01dfa05b2407"
+  - "4ba1d170be6a17e61bed3d65e0be8644e4f0490f"
 ---
 
 # f-1b9464e8 — Collate selected PDF ranges with the shared page order
@@ -48,7 +49,7 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
 - review-log: approved by gpt-6-luna — verified at 349eb15720a4, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 3/3: (1) At exact delivered source 349eb15720a4e6329447cb83217f01dfa05b2407, reran the specified locked release command in an isolated worktree with private CARGO_TARGE… (2) At the same exact source, `bun run test:planner` passed (8 Rust planner tests plus four real-worker jobs; qpdf-derived geometry matched recorded dimensions wit… (3) Ran toolbox qpdf 11.3 `--check` on an independently produced six-page interleaved PDF; no syntax/stream errors. Independent page dictionaries confirmed width/o…
 
 ### S2 — Expose collation in the supported SDKs and copyable Preview examples
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse idiomatic existing arrangePages wrappers and the one Preview SDK example plan. Keep current positional and keyword callers compatible. Exercise the same package and shared worker contract across old and recent compiler versions. Keep this as an example surface until the Preview upload flow is scoped.
@@ -59,9 +60,13 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
 - criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
 - ledger: {"activeMs":621388,"agent":"gpt-6.2-sol","at":"2026-12-11T23:40:33.388Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S2/expose-pdf-collation-in-sdks-and-preview","wallMs":621388}
 - shipped-in: `9858408c2eba`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
+- criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
+- review-log: approved by gpt-6-luna — verified at 4ba1d170be6a, validate exit 0 and tests 34/34 claimed, no recorded run cited; acceptance 3/3: (1) At exact latest S2 delivery 4ba1d170be6a17e61bed3d65e0be8644e4f0490f, TypeScript contract suite passed 25/25 with 153 expectations, including arrangePages orde… (2) At the same exact delivery, the specified two-file Bun test suite passed 9/9 with 215 expectations, covering all four server SDK examples, interleaved front/ba… (3) At the same exact delivery, `bun run typecheck` and `bun run validate` exited 0. Built ESM/CJS package declarations, packed the TS SDK locally (no publication)…
 
 ## acceptance
 
