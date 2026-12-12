@@ -4,6 +4,14 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.9.1 - 2026-12-12
+
+### Fixed
+
+- Resolve indirect inherited page properties
+- Retain verifier process ownership while draining output
+- Separate Sass discovery and staging limits
+
 ## 0.9.0 - 2026-12-12
 
 ### Added

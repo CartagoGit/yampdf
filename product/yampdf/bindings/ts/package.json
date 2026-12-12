@@ -1,18 +1,18 @@
 {
 	"name": "yampdf",
-	"version": "0.10.0",
+	"version": "0.10.1",
 	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; explicit engine provisioning.",
 	"license": "BSD-3-Clause",
 	"yampdfCore": ">=0.9.0 <0.10.0",
 	"optionalDependencies": {
-		"yampdf-native-worker-linux-x64-glibc": "0.9.0",
-		"yampdf-native-worker-linux-arm64-glibc": "0.9.0",
-		"yampdf-native-worker-linux-x64-musl": "0.9.0",
-		"yampdf-native-worker-linux-arm64-musl": "0.9.0",
-		"yampdf-native-worker-macos-x64": "0.9.0",
-		"yampdf-native-worker-macos-arm64": "0.9.0",
-		"yampdf-native-worker-windows-x64": "0.9.0",
-		"yampdf-native-worker-windows-arm64": "0.9.0"
+		"yampdf-native-worker-linux-x64-glibc": "0.9.1",
+		"yampdf-native-worker-linux-arm64-glibc": "0.9.1",
+		"yampdf-native-worker-linux-x64-musl": "0.9.1",
+		"yampdf-native-worker-linux-arm64-musl": "0.9.1",
+		"yampdf-native-worker-macos-x64": "0.9.1",
+		"yampdf-native-worker-macos-arm64": "0.9.1",
+		"yampdf-native-worker-windows-x64": "0.9.1",
+		"yampdf-native-worker-windows-arm64": "0.9.1"
 	},
 	"type": "module",
 	"main": "./dist/index.cjs",
