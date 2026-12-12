@@ -40,6 +40,7 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` reproduces the real plan; two real preparations produce identical changes and retain registry history."
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail`, `bun run typecheck`, `bun run validate` and the compatibility check pass. `bun run package:signing`, `bun run smoke` and `bun run smoke:signing` provide local archive validation."
   - "`delendai work publish` lands the scoped, certified version changes on develop."
+- shipped-in: `d74679c182d9`
 
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
