@@ -2,7 +2,7 @@
 id: x-2a32668b
 title: "Preserve effective source PDF versions when rebuilding catalogs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,13 +30,17 @@ An actual worker merged a valid PDF with a 1.4 header and Catalog /Version /1.7 
 - global_gate: none
 
 ### S1 — Carry the late Catalog version across rebuilt page outputs
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Resolve the Catalog Version through lopdf's bounded dereference. Take the greater valid version, recognizing defined PDF version Names and falling back to the original header for malformed and lower values. Preserve the existing header parsing and writer limits. Treat Version as permitted metadata for arrange while rejecting the same unrelated Catalog features. Use one effective-version helper for the two merge paths, selected arrange staging, and split.
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec -- --test-threads=1` verifies valid direct and indirect raises, lower and malformed fallback, and preserves output geometry and ordering through in-memory merge, streaming file merge, selected arrange, and split."
   - "`bun run validate` passes. Record an independent Poppler comparison for the original valid synthetic PDF and the rebuilt output on the tested worker revision."
+- ledger: {"activeMs":257529,"agent":"gpt-6.2-sol","at":"2026-12-12T09:57:44.529Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-2a32668b-S1/preserve-effective-source-pdf-versions-when","wallMs":257529}
+- shipped-in: `57f05aec1a6a`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
