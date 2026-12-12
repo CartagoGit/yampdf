@@ -1,0 +1,26 @@
+{
+  "format": "yampdf-binding-capabilities",
+  "bindingVersion": 1,
+  "bindingId": "java",
+  "exportSyntax": "Java",
+  "exportPattern": "public\\s+byte\\[\\]\\s+{{export}}\\s*\\(",
+  "exportSource": "src/main/java/io/yampdf/YamPdfClient.java",
+  "languages": [
+    {
+      "id": "java",
+      "title": "Java SDK example",
+      "entrypoint": "Example.java",
+      "fileExtension": "java",
+      "transport": "local-worker",
+      "purpose": "code-example",
+      "packageRef": "io.yampdf",
+      "setup": [
+        "Compile against the local JARs included in the extracted YamPdf archive: bindings/java/lib/yampdf-java.jar and the versioned Jackson Core JAR named by the adjacent POM; no Maven Central package is assumed.",
+        "Set YAMPDF_WORKER to the extracted archive yampdf-worker path. MergeBytes preserves the listed input order and does not need a rendering engine."
+      ]
+    }
+  ],
+  "operations": {
+    "merge": "mergeBytes"
+  }
+}
