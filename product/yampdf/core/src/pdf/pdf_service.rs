@@ -1494,23 +1494,42 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
         }
         let pages_id = output.new_object_id();
         write_flat_page_tree(&mut output, pages, pages_id);
-        output.traverse_objects(|object| {
+        let unavailable_destination = |destination: &Object| {
+            match source.dereference(destination).map(|(_, value)| value) {
+                // A fresh split catalog does not carry the source's named destinations.
+                Ok(Object::Name(_) | Object::String(_, _)) => true,
+                Ok(Object::Array(items)) => items.first()
+                    .and_then(|page| source.dereference(page).ok())
+                    .and_then(|(id, _)| id)
+                    .is_some_and(|id| !include(id)),
+                _ => false,
+            }
+        };
+        let unavailable_goto = |action: &Dictionary| {
+            matches!(action.get(b"S").and_then(Object::as_name), Ok(b"GoTo"))
+                && action.get(b"D").is_ok_and(unavailable_destination)
+        };
+        let unavailable_action = |action: &Object| {
+            source.dereference(action).and_then(|(_, value)| value.as_dict()).is_ok_and(unavailable_goto)
+        };
+        let reachable: HashSet<_> = output.traverse_objects(|object| {
             if let Object::Dictionary(dictionary) = object {
-                let key = if matches!(dictionary.get(b"S").and_then(Object::as_name), Ok(b"GoTo")) {
-                    b"D".as_slice()
-                } else {
-                    b"Dest".as_slice()
-                };
-                if dictionary.get(key).and_then(Object::as_array).is_ok_and(|destination| {
-                    matches!(destination.first(), Some(Object::Reference(id)) if !include(*id))
-                }) {
-                    dictionary.remove(key);
+                if unavailable_goto(dictionary) {
+                    *object = Object::Null;
+                    return;
+                }
+                if dictionary.get(b"Dest").is_ok_and(unavailable_destination) {
+                    dictionary.remove(b"Dest");
+                }
+                if dictionary.get(b"A").is_ok_and(unavailable_action) {
+                    dictionary.remove(b"A");
                 }
             }
             if matches!(object, Object::Reference(id) if !include(*id)) {
                 *object = Object::Null;
             }
-        });
+        }).into_iter().collect();
+        output.objects.retain(|id, _| reachable.contains(id));
         output.renumber_objects();
         let mut bytes = Vec::new();
         output.save_to(&mut bytes).map_err(|error| {
