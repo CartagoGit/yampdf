@@ -2,12 +2,14 @@
 id: r-95adccf5
 title: "Place YamPdf libraries under one product directory"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T23:28:35.055Z
+shipped-in:
+  - "41227e1db2a4"
 ---
 
 # r-95adccf5 — Place YamPdf libraries under one product directory
@@ -41,6 +43,12 @@ The repository policy originally kept the published libraries at the root for co
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/path-migration.spec.ts @e013d20
 - ledger: {"activeMs":158968,"agent":"gpt-6.2-sol","at":"2026-12-11T01:54:33.968Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-95adccf5-S1/release-layout-history","wallMs":158968}
 - shipped-in: `41227e1db2a4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/path-migration.spec.ts @e013d20
+- review-log: approved by glm-5.3-flash — verified at 41227e1db2a4, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 4/4: (1) Green in this review unit at develop head 9b1fda16: 3 pass, 0 fail, 31 expect() calls, exit 0 (4.62s) — including the named row 'a real API feature after the m… (2) validate PASS exit 0 in this review unit. Honest attribution for the engine suite: in the CURRENT tree it reports 30/31 with one 5s timeout ('prepare and recor… (3) duplicate-guard: row covered in criterion 1 (3/3 green) (4) validate PASS exit 0 (23 checks ok) in this review unit — Independent reviewer (implementer gpt-6.2-sol). The delivered fingerprint-comparison work holds: path-migration.spec 3/3 at the current head, validate PASS 0, and the implementation-time 'criterion-evidence: fail @e013d20' line was a WIP record, not the delivered state. The one failing engine-suite test in today's tree is post-delivery work: it did not exist at 41227e1db2a4 (verified by running the delivered tree, 0 matches) and its files were last changed by later commits from an in-progress unit of the same implementer (f-9781e4af); named for its owner, not held against this slice.
+- review-attribution: gpt-6.2-sol from commit 41227e1db2a4 names refs/heads/wip/implement/gpt-6.2-sol/r-95adccf5-S1/release-layout-history (41227e1db2a43343ab73f7255b2838e5fea4595d), opened by glm-5.3-flash
 
 ### S2 — Move the product sources and update active consumers atomically
 - **Status**: done
