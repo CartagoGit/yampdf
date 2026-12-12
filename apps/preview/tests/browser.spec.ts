@@ -2153,38 +2153,66 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(server.url, width, height);
-		const result = await evaluateEventually(browser.client, `(async () => {
+			const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
 			${SEMANTIC_PUBLICATION_HELPERS}
+				window.__s11Step = 'ready';
+				const diagnostics = () => ({
+					status: byId('status')?.textContent?.slice(0, 160),
+					health: byId('healthText')?.textContent?.slice(0, 160),
+					zoomRatio: byId('pages')?.dataset.zoomRatio,
+					publicationId: document.documentElement.dataset.committedPublicationId,
+					pageCount: byId('pageCount')?.textContent,
+					canvasCount: document.querySelectorAll('#pages canvas').length,
+					pageThree: (() => {
+						const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+						const rect = sheet?.getBoundingClientRect();
+						return sheet ? { canvas: Boolean(sheet.querySelector('canvas')), top: rect?.top, bottom: rect?.bottom } : null;
+					})(),
+				});
 			const wait = async (read, timeout = 10000) => {
 				const deadline = Date.now() + timeout;
 				while (Date.now() < deadline) {
-					const value = await read();
+						const remaining = deadline - Date.now();
+						let timer;
+						const value = await Promise.race([
+							Promise.resolve().then(read),
+							new Promise((_, reject) => {
+								timer = setTimeout(() => reject(new Error(
+									'Focused viewer phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
+								)), remaining);
+							}),
+						]).finally(() => clearTimeout(timer));
 					if (value) return value;
-					await new Promise((resolve) => setTimeout(resolve, 25));
+						await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(0, deadline - Date.now()))));
 				}
-				throw new Error('Focused viewer condition timed out');
+					throw new Error('Focused viewer condition timed out at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()));
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
 			const beforePublication = document.documentElement.dataset.committedPublicationId;
+				window.__s11Step = 'report-render';
 			byId('examples').value = 'report';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(async () => {
 				const session = await semanticPublication('report');
 				return session && session.generation.publicationId !== beforePublication
-					&& !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
+						&& session.info.pages === 3 && !byId('render').disabled && document.querySelector('#pages canvas');
 			}, 30000);
+				window.__s11Step = 'zoom-800';
 			byId('zoomLevel').value = '800%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => byId('pages').dataset.zoomRatio === '8');
+				window.__s11Step = 'fit-width';
 			byId('fitWidth').click();
 			await wait(() => Number(byId('pages').dataset.zoomRatio) < 8);
+				window.__s11Step = 'jump-page-three';
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
 			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => {
 				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
-				if (!sheet) return false;
+					const canvas = sheet?.querySelector('canvas');
+					if (!sheet || !canvas || canvas.width < 1 || canvas.height < 1) return false;
 				const viewer = byId('viewer').getBoundingClientRect();
 				const rect = sheet.getBoundingClientRect();
 				const center = viewer.top + viewer.height / 2;
@@ -2195,10 +2223,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			const stableSheet = document.querySelector('.pdf-sheet[data-page="3"]');
 			const stableCanvas = stableSheet.querySelector('canvas');
 			const zoomBeforeButton = byId('zoomLevel').value;
+				window.__s11Step = 'zoom-button';
 			byId('zoomIn').click();
 			await wait(() => byId('zoomLevel').value !== zoomBeforeButton);
 			const sameCanvasAfterButton = stableCanvas === stableSheet.querySelector('canvas');
 			const zoomButtonPage = byId('pageJump').value;
+				window.__s11Step = 'zoom-input';
 			byId('zoomLevel').value = '125%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => byId('zoomLevel').value === '125%');
@@ -2210,12 +2240,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				&& stableCanvas.height > 0;
 			const zoomInputPage = byId('pageJump').value;
 			const ratioBeforeDocumentFit = byId('pages').dataset.zoomRatio;
+				window.__s11Step = 'fit-document-height';
 			byId('fitAllPages').click();
 			await wait(() => byId('pages').dataset.zoomRatio !== ratioBeforeDocumentFit);
 			const fitText = byId('zoomLevel').value;
+				window.__s11Step = 'zoom-after-fit';
 			byId('zoomIn').click();
 			await wait(() => byId('zoomLevel').value !== fitText);
 			const zoomed = byId('zoomLevel').value !== fitText;
+				window.__s11Step = 'zoom-reset';
 			byId('zoomLevel').value = '100%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => {
@@ -2250,7 +2283,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				percent: byId('zoomLevel').value,
 				activeFitButtons: ['fitWidth', 'fitPageHeight', 'fitAllPages'].filter((id) => byId(id).classList.contains('is-active')).length,
 			};
-		})()`, 60_000) as Record<string, unknown>;
+			})()`, 60_000) as Record<string, unknown>;
 		expect(Number(result.jumpScrollTop)).toBeGreaterThan(0);
 		expect(result.jumpedPage).toBe('3');
 		expect(result.page).toBe(result.centeredPage);
