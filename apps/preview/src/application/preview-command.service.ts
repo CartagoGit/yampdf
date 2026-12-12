@@ -7,6 +7,7 @@ import { destroyPdfRenderCache, pdfBytesSha256 } from '../client/pdfview.ui.ts';
 import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import {
+	compileBrowserTypeScriptProjection,
 	decodeProjectionPdf,
 	isServerProjection,
 	projectionRuntimeForSdk,
@@ -519,6 +520,7 @@ export class PreviewCommandService {
 
 	async buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
 		this.dependencies.syncDocumentState();
+		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
 		if (mode !== 'data' && !state.html.trim()) {
@@ -564,6 +566,8 @@ export class PreviewCommandService {
 			const data = resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets) as unknown[];
 			let projectionJob;
 			try {
+				const code = runtime === 'browser-ts' ? await compileBrowserTypeScriptProjection(state.projection) : state.projection;
+				if (!this.dependencies.documentState.isCurrent(token)) return null;
 				projectionJob = runtime === 'c-job'
 					? resolveJobOnlyProjection({
 						data,
@@ -573,13 +577,13 @@ export class PreviewCommandService {
 					})
 					: resolveBrowserProjection(runtime, {
 						data,
-						code: state.projection,
+						code,
 						asset: (reference) => mediaAssetUrl(this.dependencies.dataFeature.mediaAssets, reference) ?? reference,
 						baseDocument: base,
 						repeatOrder: state.repeatOrder,
 					});
 			} catch (error) {
-				if (notify) this.dependencies.setStatus(
+				if (notify && this.dependencies.documentState.isCurrent(token)) this.dependencies.setStatus(
 					'repeatCancelled',
 					'error',
 					` — ${t('repeatBadTemplate', this.dependencies.language())}: ${String((error as Error).message ?? error).slice(0, 160)}`,
