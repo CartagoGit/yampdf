@@ -2,7 +2,7 @@
 id: x-6e0a4677
 title: "Isolate Rust validation caches by the exact build inputs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: ci
 date: 2026-12-12
@@ -31,7 +31,7 @@ Two verified offline rehearsals exposed a Cargo build-script cache alias. The Go
 - global_gate: none
 
 ### S1 — Reuse compiled artifacts only for equal Rust inputs
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/rust-all-targets.script.ts`, `tools/scripts/ci/rust-all-targets.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Derive the shared target key from immutable Git objects for the canonical core subtree plus the root toolchain and Cargo configuration inputs. Only reuse a shared target when those relevant files exactly match the described tree. Use an owned temporary target for modified, untracked, unavailable Git state or a proof that cannot establish input identity. Remove that target after the child exits. Keep bounded Git output and existing Cargo locks. Test identical source sharing and different same-version build scripts with older source timestamps. Do not retry a failing gate against stale artifacts or relax Cargo fingerprints globally.
@@ -39,6 +39,11 @@ Two verified offline rehearsals exposed a Cargo build-script cache alias. The Go
   - "`bun test tools/scripts/ci/rust-all-targets.spec.ts --bail` proves unchanged certification skip, stable identical input cache key, different build scripts/schema/toolchain/config keys, and no shared key for dirty inputs."
   - "`bun tools/scripts/ci/rust-all-targets.script.ts` exits zero in both exact linked checkout fixtures containing old and new repeat schemas in either execution order, after reproducing the old shared-cache mismatch."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail tools/scripts/ci/rust-all-targets.spec.ts @5cb0a2a
+- ledger: {"activeMs":675952,"agent":"gpt-6.2-sol","at":"2026-12-12T15:54:11.952Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-6e0a4677-S1/isolate-rust-validation-caches-by-the-exact","wallMs":675952}
+- shipped-in: `98899973060f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/ci/rust-all-targets.spec.ts @5cb0a2a
 
 ## acceptance
