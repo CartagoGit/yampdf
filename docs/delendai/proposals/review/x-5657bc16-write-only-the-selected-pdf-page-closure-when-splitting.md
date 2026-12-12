@@ -35,7 +35,7 @@ December 12 audit N01 remains on develop: split calls delete_pages and saves the
 - **Gate**: type
 - **Decisions**: Reuse the existing selected-page import strategy from arrange_pages. Keep valid shared resources reachable from selected pages and document a policy for source-wide metadata, attachments and forms at the command boundary.
 - acceptance:
-  - "`cargo test --release --test page_arrangement_spec --manifest-path product/yampdf/core/Cargo.toml` proves that selecting one of two ordinary distinct pages retains its expected visual resources and omits the excluded page's unique decoded content from the output object table."
+  - "`cargo test --release --test page_arrangement_spec --manifest-path product/yampdf/core/Cargo.toml` proves that selecting one of two ordinary distinct pages retains its expected visual resources and omits the excluded page's unique decoded content from the output object table. It also checks direct and indirect destinations, removes local links to excluded pages, and preserves remote link actions."
 - ledger: {"activeMs":116093,"agent":"gpt-6.2-sol","at":"2026-12-12T01:32:17.093Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-5657bc16-S1/selected-split-closure","wallMs":116093}
 - shipped-in: `e70b96f38bbe`
 - review-state: in_review
@@ -43,7 +43,7 @@ December 12 audit N01 remains on develop: split calls delete_pages and saves the
 
 ## acceptance
 
-- `cargo test --release --test page_arrangement_spec --manifest-path product/yampdf/core/Cargo.toml` proves that selecting one of two ordinary distinct pages retains its expected visual resources and omits the excluded page's unique decoded content from the output object table.
+- `cargo test --release --test page_arrangement_spec --manifest-path product/yampdf/core/Cargo.toml` proves that selecting one of two ordinary distinct pages retains its expected visual resources and omits the excluded page's unique decoded content from the output object table. It also checks direct and indirect destinations, removes local links to excluded pages, and preserves remote link actions.
 
 ## Ledger
 
