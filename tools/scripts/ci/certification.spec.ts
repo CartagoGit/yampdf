@@ -370,6 +370,9 @@ test('successful offline-platform coverage is recorded and inherited on later do
 const ALL_BASELINES = SURFACES.map((surface) => record(surface, 'base'));
 
 test.each([
+	['apps/yampdf/src/host.service.ts', ['bindings']],
+	['apps/yampdf/tests/host.spec.ts', ['bindings']],
+	['apps/yampdf/CHANGELOG.md', []],
 	['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
 	['apps/yampdf-mcp/tests/mcp.spec.ts', ['mcp']],
 	['apps/yampdf-mcp/README.md', []],
