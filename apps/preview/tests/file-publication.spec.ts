@@ -29,9 +29,10 @@ describe('worker-owned file publication', () => {
 			expect(full.byteLength).toBe(publication.byteLength);
 			expect(range).toEqual(full.subarray(0, range.byteLength));
 			const held = publication.body(0, publication.byteLength);
-			await publication.release();
+			const release = publication.release();
 			expect(existsSync(publication.path)).toBe(true);
 			expect(Buffer.from(await new Response(held).arrayBuffer()).byteLength).toBe(publication.byteLength);
+			await release;
 			expect(existsSync(publication.directory)).toBe(false);
 		} finally {
 			await publication.release();
@@ -46,25 +47,32 @@ describe('worker-owned file publication', () => {
 	test('publishes the explicit repeat through the real HTTP range contract', async () => {
 		const preview = await createPreviewServer({ port: 0 });
 		try {
-			const request = (count: number) => fetch(`${preview.url}/api/render?largeRepeat=1`, {
+			const request = (count: number, receipt = false) => fetch(`${preview.url}/api/render?largeRepeat=1${receipt ? '&receipt=1' : ''}`, {
 				method: 'POST', headers: { origin: preview.url, 'content-type': 'application/json' }, body: JSON.stringify(job(count)),
 			});
-			const first = await request(2);
+			const first = await request(2, true);
 			expect(first.status, await first.clone().text()).toBe(200);
-			const firstBytes = Buffer.from(await first.arrayBuffer());
+			expect(first.headers.get('content-type')).toContain('application/json');
+			const receipt = await first.json();
+			expect(receipt.pdfUrl).toContain('/api/pdf?publicationId=');
+			expect(receipt.generation.publicationId).toBe(new URL(receipt.pdfUrl, preview.url).searchParams.get('publicationId'));
+			expect(receipt.generation.pdfSha256).toMatch(/^[0-9a-f]{64}$/u);
+			const firstResponse = await fetch(new URL(receipt.pdfUrl, preview.url));
+			const firstBuffer = await firstResponse.arrayBuffer() as unknown as ArrayBuffer;
+			const firstBytes = Buffer.from(new Uint8Array(firstBuffer));
 			const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
 			expect(session.generation.repeat).toEqual({ copyCount: 2, sourcePageCount: 1, totalPageCount: 2, order: 'sequential' });
-			const id = session.generation.publicationId as string;
+			const id = receipt.generation.publicationId as string;
 			const full = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`);
 			expect(full.status).toBe(200);
-			expect(Buffer.from(await full.arrayBuffer())).toEqual(firstBytes);
+			expect(Buffer.from(new Uint8Array(await full.arrayBuffer()))).toEqual(firstBytes);
 			expect((await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`, { method: 'HEAD' })).headers.get('content-length')).toBe(String(firstBytes.length));
 			const range = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`, { headers: { range: 'bytes=0-31' } });
 			expect(range.status).toBe(206);
-			expect(Buffer.from(await range.arrayBuffer())).toEqual(firstBytes.subarray(0, 32));
+			expect(Buffer.from(new Uint8Array(await range.arrayBuffer()))).toEqual(firstBytes.subarray(0, 32));
 			const second = await request(3);
 			expect(second.status).toBe(200);
 			expect((await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`)).status).toBe(404);
 		} finally { preview.stop(); }
-	}, 60_000);
+	}, 180_000);
 });

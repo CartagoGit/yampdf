@@ -25,6 +25,7 @@ import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, to
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
+import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
@@ -160,12 +161,14 @@ export class PreviewCommandService {
 				finalJob = response.job;
 				finalInfo = response.info ?? null;
 			} else {
-				const response = await fetch('/api/render?staged=1&imageEvidence=1', {
+				const largeRepeat = job?.operation === 'repeat' && (job.repeat as Record<string, unknown> | undefined)?.allowLargeOutput === true;
+				const response = await fetch(largeRepeat ? '/api/render?largeRepeat=1&receipt=1' : '/api/render?staged=1&imageEvidence=1', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
 						job,
 						selectedStyleSource,
+						publicationIdentity,
 					}),
 					signal: controller.signal,
 				});
@@ -183,6 +186,46 @@ export class PreviewCommandService {
 						this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
 					}
 					this.dependencies.setCodeState('previewBlocked', 'error');
+					return;
+				}
+				if (largeRepeat) {
+					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					const receipt = await response.json() as { generation?: SessionGeneration; pdfUrl?: string; info?: PdfSessionInfo };
+					if (!receipt.generation || !receipt.info) throw new Error(t('previewBlocked', this.dependencies.language()));
+					const generation = receipt.generation;
+					if (!this.samePublicationIdentity(generation, publicationIdentity)
+						|| !this.sameSelectedStyleSource(generation.selectedStyleSource, selectedStyleSource)) {
+						throw new Error(t('previewBlocked', this.dependencies.language()));
+					}
+					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
+					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
+					const viewerStarted = performance.now();
+					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
+					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					const viewerLoadDurationMs = Math.max(0, Math.round(performance.now() - viewerStarted));
+					const publication = this.dependencies.documentState.publishFinal(token, {
+						neutralJob: job,
+						selectedStyleSource: generation.selectedStyleSource,
+						generation: {
+							byteLength: generation.byteLength,
+							humanByteLength: formatByteSize(generation.byteLength),
+							renderDurationMs: generation.renderDurationMs,
+							revision: token.revision,
+							sessionRevision: generation.generationRevision,
+							publicationId: generation.publicationId,
+							pdfSha256: generation.pdfSha256,
+							sourceSha256: generation.sourceSha256,
+						},
+					});
+					if (!publication || this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					this.finalReady = true;
+					this.displayedRevision = generation.generationRevision;
+					this.displayedMerge = false;
+					this.dependencies.pdfViewer.setEnabled(true, true);
+					this.dependencies.setCodeState('previewApplied', 'ok');
+					const lang = this.dependencies.language();
+					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)} · ${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)})`);
+					this.dependencies.renderSummary();
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
@@ -346,7 +389,20 @@ export class PreviewCommandService {
 			if (mergeOnly && !mergeOnly.response && merged && this.displayedMerge && session.revision === this.displayedRevision) {
 				return true;
 			}
-			const pdfResponse = mergeOnly?.response ?? await fetch('/api/pdf', request);
+			const rangeBacked = !merged && session.generation.repeat !== null;
+			const pdfResponse = rangeBacked ? null : (mergeOnly?.response ?? await fetch('/api/pdf', request));
+			if (rangeBacked) {
+				const generation = session.generation;
+				const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
+				if (!isCurrent()) return false;
+				this.dependencies.pdfViewer.setRangeSource(source, session.info, generation.publicationId);
+				this.finalReady = true;
+				this.displayedRevision = session.revision;
+				this.displayedMerge = false;
+				this.dependencies.pdfViewer.setEnabled(true, true);
+				return true;
+			}
+			if (!pdfResponse) return false;
 			if (!pdfResponse.ok) return false;
 			const pdf = await pdfResponse.arrayBuffer();
 			const generation = session.generation;
@@ -530,7 +586,7 @@ export class PreviewCommandService {
 		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
-		if (mode === 'count' && !isSupportedRepeatCount(state.repeatCount)) {
+		if (mode === 'count' && !(state.allowLargeOutput && state.repeatOrder === 'sequential') && !isSupportedRepeatCount(state.repeatCount)) {
 			if (notify) this.dependencies.setStatus('repeatInvalidCount', 'error', this.repeatLimitSuffix());
 			return null;
 		}
@@ -555,7 +611,7 @@ export class PreviewCommandService {
 				...base,
 				contractVersion: 0,
 				operation: 'repeat',
-				repeat: { count: state.repeatCount },
+				repeat: { count: state.repeatCount, ...(state.allowLargeOutput && state.repeatOrder === 'sequential' ? { allowLargeOutput: true } : {}) },
 				repeatOrder: state.repeatOrder,
 			};
 		}

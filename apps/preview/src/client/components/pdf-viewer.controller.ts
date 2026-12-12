@@ -14,6 +14,7 @@ import {
 	type PdfPageBounds,
 	type PdfPageCanvasRender,
 } from '../pdfview.ui.ts';
+import type { PdfRangeSource } from '../pdf-range-source.ui.ts';
 
 import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
 
@@ -52,7 +53,7 @@ export interface ViewerPdfInfo {
 }
 
 export interface ViewerCandidate {
-	readonly pdf: ArrayBuffer;
+	readonly pdf: ArrayBuffer | PdfRangeSource;
 	readonly info: ViewerPdfInfo;
 	readonly publicationId: string;
 	readonly verifiedPdfSha256?: string;
@@ -63,7 +64,7 @@ export interface PreparedViewer {
 	readonly geometry?: ViewerGeometry;
 	readonly documentRevision: number;
 	readonly renderRevision: number;
-	readonly pdf: ArrayBuffer;
+	readonly pdf: ArrayBuffer | PdfRangeSource;
 	readonly pageCount: number;
 	readonly publicationId: string;
 	readonly contentSha256: string;
@@ -83,6 +84,7 @@ interface ViewerScrollAnchor extends PdfViewerReadingAnchor {
 
 const VIEWER_CRISP_DELAY_MS = 140;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
+function pdfIsBytes(value: ArrayBuffer | PdfRangeSource): value is ArrayBuffer { return value instanceof ArrayBuffer; }
 
 export class PdfViewerController {
 	private readonly root: HTMLElement;
@@ -103,7 +105,7 @@ export class PdfViewerController {
 	private readonly pageCountLabel: HTMLSpanElement;
 	private readonly openPdf: HTMLAnchorElement;
 	private readonly downloadPdf: HTMLAnchorElement;
-	private pdf: ArrayBuffer | null = null;
+	private pdf: ArrayBuffer | PdfRangeSource | null = null;
 	private finalPdfBlob: Blob | null = null;
 	private finalPdfUrl: string | null = null;
 	private publicationId = '';
@@ -127,6 +129,7 @@ export class PdfViewerController {
 	private resizeScheduleRevision = 0;
 	private exportable = false;
 	private lastInteractionAt: number | null = null;
+	private suppressBackgroundUntilPublish = false;
 
 	constructor(private readonly dependencies: PdfViewerControllerDependencies) {
 		this.viewer = this.element('viewer');
@@ -197,6 +200,30 @@ export class PdfViewerController {
 		}
 	}
 
+	/** Install an immutable range-backed publication while preserving byte callers. */
+	setRangeSource(source: PdfRangeSource, info: ViewerPdfInfo, publicationId = source.url): void {
+		this.suppressBackgroundUntilPublish = true;
+		this.invalidateResizeAnchor();
+		this.cancelCrispRender();
+		this.rasterController?.abort();
+		this.rasterController = null;
+		this.pdf = source;
+		this.publicationId = publicationId;
+		this.contentSha256 = source.etag.slice(1, -1);
+		this.pages.dataset.pdfPublicationId = publicationId;
+		this.documentRevision++;
+		this.renderRevision++;
+		this.pageCount = Math.max(0, info.pages);
+		this.geometry = boundsFromInfo(info);
+		this.clearSheets();
+		this.rebuildGeometry(null);
+		this.exportable = true;
+		this.revokeFinalPdfUrl();
+		this.finalPdfUrl = source.url;
+		this.syncExportLinks();
+		this.downloadPdf.href = source.url + (source.url.includes('?') ? '&' : '?') + 'download=1';
+	}
+
 	invalidate(): void {
 		this.renderRevision++;
 		this.cancelCrispRender();
@@ -244,7 +271,8 @@ export class PdfViewerController {
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
-		const pdf = candidate ? sourcePdf.slice(0) : sourcePdf;
+		if (!candidate && !ArrayBuffer.isView(sourcePdf) && !(sourcePdf instanceof ArrayBuffer) && !('fetchRange' in sourcePdf)) return null;
+		const pdf = candidate && pdfIsBytes(candidate.pdf) ? candidate.pdf.slice(0) : sourcePdf;
 		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
 		const renderRevision = ++this.renderRevision;
 		const publicationId = candidate?.publicationId ?? this.publicationId;
@@ -261,7 +289,7 @@ export class PdfViewerController {
 		let rendered: PdfPageCanvasRender[];
 		try {
 			controller.signal.throwIfAborted();
-			contentSha256 = verifiedPdfSha256 || await pdfBytesSha256(pdf, controller.signal);
+			contentSha256 = verifiedPdfSha256 || ('fetchRange' in pdf ? pdf.etag.slice(1, -1) : await pdfBytesSha256(pdf, controller.signal));
 			controller.signal.throwIfAborted();
 			const rasterBudget = this.currentRasterBudget();
 			const geometry = candidateGeometry ?? this.geometry;
@@ -326,13 +354,14 @@ export class PdfViewerController {
 		this.frameEmpty.classList.add('hidden');
 		this.renderPageSummary();
 		this.pages.dataset.renderedPublicationId = prepared.publicationId;
+		this.suppressBackgroundUntilPublish = false;
 		return true;
 	}
 
-	async render(anchor: ViewerScrollAnchor | null = null): Promise<void> {
+	async render(anchor: ViewerScrollAnchor | null = null): Promise<boolean> {
 		const prepared = await this.prepare();
-		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return;
-		this.publish(prepared);
+		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return false;
+		return this.publish(prepared);
 	}
 
 	private element<T extends HTMLElement>(id: string): T {
@@ -688,7 +717,9 @@ export class PdfViewerController {
 		for (const anchor of [this.openPdf, this.downloadPdf]) {
 			anchor.classList.toggle('disabled', !enabled);
 			anchor.setAttribute('aria-disabled', String(!enabled));
-			if (enabled) anchor.href = this.finalPdfUrl!;
+			if (enabled) anchor.href = anchor === this.downloadPdf && this.pdf && 'fetchRange' in this.pdf
+				? this.finalPdfUrl! + (this.finalPdfUrl!.includes('?') ? '&' : '?') + 'download=1'
+				: this.finalPdfUrl!;
 			else anchor.removeAttribute('href');
 		}
 	}
@@ -718,13 +749,16 @@ export class PdfViewerController {
 	}
 
 	private handleScroll(): void {
+		if (this.suppressBackgroundUntilPublish) return;
 		if (!this.layout || !this.track) return;
 		this.markInteraction();
 		if (this.scrollFrame) return;
 		this.scrollFrame = requestAnimationFrame(() => {
 			this.scrollFrame = 0;
 			if (!this.layout) return;
-			const page = this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
+			const maxPhysicalScroll = Math.max(0, this.viewer.scrollHeight - this.viewer.clientHeight);
+			const atBottom = this.viewer.scrollTop >= maxPhysicalScroll - 1;
+			const page = atBottom ? this.pageCount : this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
 			if (page !== null) this.selectPage(page);
 			this.mountSheets();
 			this.renderPageSummary();
@@ -733,6 +767,7 @@ export class PdfViewerController {
 	}
 
 	private handleResize(): void {
+		if (this.suppressBackgroundUntilPublish) return;
 		if (!this.pdf) return;
 		const anchor = this.resizeAnchor && this.anchorIsCurrent(this.resizeAnchor)
 			? this.resizeAnchor
