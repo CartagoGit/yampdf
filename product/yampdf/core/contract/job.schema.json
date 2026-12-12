@@ -232,6 +232,10 @@
 				"if": { "properties": { "repeat": { "required": ["allowLargeOutput"], "properties": { "allowLargeOutput": { "const": true } } } } },
 				"then": {
 					"required": ["outputPath"],
+					"oneOf": [
+						{ "required": ["html"], "not": { "required": ["htmlFile"] } },
+						{ "required": ["htmlFile"], "not": { "required": ["html"] } }
+					],
 					"properties": {
 						"repeat": { "required": ["count"], "not": { "anyOf": [{ "required": ["data"] }, { "required": ["template"] }] } },
 						"includeImageEvidence": { "const": false }
@@ -293,7 +297,7 @@
 			}
 		},
 		{
-			"if": { "properties": { "operation": { "enum": ["mergeFiles", "signPdf"] } } },
+			"if": { "properties": { "operation": { "enum": ["mergeFiles", "signPdf", "repeat"] } } },
 			"else": { "not": { "anyOf": [{ "required": ["outputPath"] }, { "required": ["overwrite"] }] }
 			}
 		},
