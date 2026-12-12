@@ -38,6 +38,9 @@ Hosted CI on develop timed out waiting for the worker PID marker before cancella
   - "`bun test apps/preview/tests/merge-session.spec.ts -t 'cancelling an active merge worker preserves the previously published PDF'` passes repeatedly with the cached worker and engine."
   - "`apps/preview/tests/merge-session.spec.ts` reports startup versus stdin-end failure separately, captures an early response or request error, and has no unhandled teardown ECONNRESET."
   - "`apps/preview/tests/merge-session.spec.ts` still verifies positive child PID, cancellation response rejection, child process death within a bounded wait, and unchanged previously published PDF bytes/hash and revision."
+- criterion-evidence: 1 fail apps/preview/tests/merge-session.spec.ts @fd6d089
+- criterion-evidence: 2 fail apps/preview/tests/merge-session.spec.ts @fd6d089
+- criterion-evidence: 3 fail apps/preview/tests/merge-session.spec.ts @fd6d089
 
 ## acceptance
 
