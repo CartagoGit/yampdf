@@ -9,6 +9,12 @@ nothing here is typed by hand.
 ### Compatibility
 - Updated YamPdf Core to 0.9.2.
 
+### Changed
+
+- Defer Preview formatters and Less until editor use
+- Serve compact Preview assets with negotiated validators
+- Prove native Preview publishes the visible final PDF
+
 ### Fixed
 
 - Read the monitor request before yielding on Windows

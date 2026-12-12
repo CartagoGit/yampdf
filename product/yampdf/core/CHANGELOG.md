@@ -6,6 +6,11 @@ nothing here is typed by hand.
 
 ## 0.9.2 - 2026-12-12
 
+### Changed
+
+- Preserve effective PDF versions across rebuilt catalogs
+- Preserve effective PDF versions in compose and repeat
+
 ### Fixed
 
 - Serialize engine provisioning with a portable kernel lock

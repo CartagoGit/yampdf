@@ -19,6 +19,15 @@ Lifecycle stage: pre-alpha.
 - YamPdf Java SDK (source distribution candidate) 0.1.5. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.4.2. See [component changelog](apps/preview/CHANGELOG.md).
 
+### Changed
+
+- Defer Preview formatters and Less until editor use
+- Serve compact Preview assets with negotiated validators
+- Prove native Preview publishes the visible final PDF
+- Observe scoped managed renderer exit through a finite deadline
+- Preserve effective PDF versions across rebuilt catalogs
+- Preserve effective PDF versions in compose and repeat
+
 ### Fixed
 
 - Serialize engine provisioning with a portable kernel lock
