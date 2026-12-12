@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
-use crate::contract::job_contract::{validate_job, Job, RenderJob};
+use crate::contract::job_contract::{validate_job, Job, RenderJob, REPEAT_PAGE_LIMIT};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order};
 use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_html, RenderImageEvidence, RenderSession};
@@ -103,24 +103,16 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             // checked on its own FIRST, so that an absurd count is refused
             // before the render, and the total is checked after it, because
             // only the document knows how many pages it has.
-            const MAX_REPEAT_PAGES: u64 = crate::pdf::pdf_service::MAX_REPEAT_PAGES as u64;
-            if count > MAX_REPEAT_PAGES {
-                return Err(YamPdfError::new(
-                    INVALID_INPUT,
-                    "repeat",
-                    format!("the count is too large: {count} (the maximum is {MAX_REPEAT_PAGES})"),
-                ));
-            }
             let parts = run_documents(&[source], recycle, opts)?;
             let single = optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &source_policy, "repeat")?;
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
             let total = pages.saturating_mul(count);
-            if total > MAX_REPEAT_PAGES {
+            if total > REPEAT_PAGE_LIMIT as u64 {
                 return Err(YamPdfError::new(
                     INVALID_INPUT,
                     "repeat",
                     format!(
-                        "the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})"
+                        "the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {REPEAT_PAGE_LIMIT})"
                     ),
                 ));
             }
@@ -158,18 +150,14 @@ pub fn execute_with_image_evidence(input: &Value, opts: &PlannerOptions) -> Resu
             (pdf, evidence, false, true)
         }
         Job::RepeatCount { source, count } => {
-            const MAX_REPEAT_PAGES: u64 = crate::pdf::pdf_service::MAX_REPEAT_PAGES as u64;
-            if count > MAX_REPEAT_PAGES {
-                return Err(YamPdfError::new(INVALID_INPUT, "repeat", format!("the count is too large: {count} (the maximum is {MAX_REPEAT_PAGES})")));
-            }
             let recycle = input.get("recycleEvery").and_then(Value::as_u64).or(opts.recycle_every).unwrap_or(DEFAULT_RECYCLE);
             let mut rendered = run_documents_with_evidence(&[source.clone()], recycle, opts)?;
             let item = rendered.remove(0);
             let single = optimize_owned_rendered_pdf(item.pdf, &source.image_optimization, "repeat")?;
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
             let total = pages.saturating_mul(count);
-            if total > MAX_REPEAT_PAGES {
-                return Err(YamPdfError::new(INVALID_INPUT, "repeat", format!("the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})")));
+            if total > REPEAT_PAGE_LIMIT as u64 {
+                return Err(YamPdfError::new(INVALID_INPUT, "repeat", format!("the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {REPEAT_PAGE_LIMIT})")));
             }
             let pdf = crate::pdf::pdf_service::repeat(&single, count as usize, "repeat")?;
             (pdf, vec![EvidenceDocument { source_ordinal: 0, evidence: item.evidence }], count != 1, false)

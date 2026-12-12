@@ -10,6 +10,7 @@ delendai-version: 0.4.6
 createdAt: 2026-12-06T22:17:34.387Z
 shipped-in:
   - "e21ecd613f74a6a31d4ebf8de40a8db2e4b275c4"
+  - "d89af2cd699171417ac4d28bf9193eaa3d7c003c"
 ---
 
 # r-b6586756 — The repository's structure says what each thing is: apps, libraries, tools
@@ -51,7 +52,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - shipped-in: `e21ecd613f74`
 
 ### S2 — The gate enforces the layout
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
@@ -64,8 +65,10 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`bun run validate` exits 0 after S3 moves the native helper, the temporary native-helper exception text is absent from tools/scripts/validate/validate.script.ts, and a synthetic app-to-tools import fails absolutely (the negative proof names the app and imported tool, the synthetic file is removed, and the gate passes again)"
 - ledger: {"activeMs":145127,"agent":"gpt-6.2-sol","at":"2026-12-12T12:21:53.127Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S2/enforce-shared-library-ownership","wallMs":145127}
 - shipped-in: `d89af2cd6991`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- review-log: approved by mai-code-2-independent-reviewer — verified at d89af2cd6991, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 5/5: (1) libs/synthetic-negative/demo.script.ts was rejected by name; validate exited 1, fixture removed, then validate passed. (2) apps/synthetic-negative missing manifest was rejected by name; validate exited 1, fixture removed, then validate passed. (3) apps/synthetic-new/package.json declared @yampdf/synthetic-new and tests/ok.spec.ts existed; validate did not flag the app, fixture removed, G4 tree was clean. (4) bun run validate passed and reported repository layout, manifest, core/bindings and tools conventions clean. (5) The temporary native-helper exception text was absent; apps/preview/src/synthetic-tools-import.ts importing tools/scripts/rust/native.helper.ts was rejected by… — Independent review verified the ownership gate positive and negative paths: validate passed cleanly, a synthetic libs command, malformed app and app-to-tools import were each rejected by name, and a synthetic valid app was accepted and removed.
 
 ### S3 — libs/ holds the shared libraries
 - **Status**: review
