@@ -10,6 +10,7 @@ delendai-version: 0.4.20
 createdAt: 2026-12-12T02:49:18.313Z
 shipped-in:
   - "99ffd9eab6a9c3ff797e4cde78320ffd38ed1e17"
+  - "6afa3c80d475"
 ---
 
 # c-da9ad80d — Prepare and certify YamPdf 0.17.0 Git releases
@@ -55,7 +56,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - review-log: approved by gpt-6-luna — verified at 99ffd9eab6a9, validate exit 0 and tests 128/128 claimed, no recorded run cited; acceptance 4/4: (1) Exact release plan and prepared source receipt: .cache/yampdf/release-candidates/v0.17.0/exact-preparation; exact candidate 7005015 was prepared from recorded … (2) Dry run matched real plan, prepared file set was scoped, retry changed no files and patch hashes were identical; registry publication and prior release receipt… (3) At prepared tree b8c92fd, release suites passed 128/128 with 675 expectations; typecheck, validate, compatibility, package signing, smoke and signing smoke pas… (4) Latest delivered anchor 99ffd9e is an origin/develop merge; its tree equals the exact validated S1 source plus S4 receipt in releases/state.json and the propos…
 
 ### S2 — Certify the exact candidate and promote it through main
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `docs/delendai/proposals/review/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: e2e
@@ -65,8 +66,10 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
   - "`bun run release open 0.17.0` uses the existing verified promotion route after all exact push evidence is present. `gh pr view <promotion>` shows exactly one develop-to-main PR with the frozen head. `gh pr checks <promotion>` and the linked pull_request workflow confirm independently successful exact gate and ci checks with valid all-surface evidence. `gh api repos/CartagoGit/yampdf/rules/branches/main` records the effective checks and approval threshold. `gh pr view <promotion> --json reviewDecision,reviews,mergeStateStatus,headRefOid` confirms the PR satisfies those rules and retains the exact candidate SHA."
   - "`gh pr merge <promotion> --merge --match-head-commit <candidate>` is authorized after the exact promotion checks pass and the configured approval threshold is satisfied. `git ls-remote origin refs/heads/main` agrees with the exact PR merge commit, and `git rev-parse <main-merge>^{tree}` matches the protected candidate tree before any tags."
 - shipped-in: `6afa3c80d475`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 6afa3c80d475, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 3/3: (1) Exact candidate push 48924798031 at 7005015 succeeded; push artifact 48924798031.1 matches candidateSha 7005015 and covers bindings, core, MCP, offlinePlatform… (2) PR #41 was the single develop-to-main promotion with frozen head 7005015. Exact PR run 48926416074 attempt 2 passed and covered all five surfaces. Main rules r… (3) Protected PR #41 merged to 2e12de5; live main ref matches merge and its tree equals candidate tree 2c2275c. Exact source records are in review-swarm/release-hi…
 
 ### S3 — Publish exact annotated Git tags and reciprocal release metadata
 - **Status**: review
