@@ -52,6 +52,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
   - "`bun run toolbox run bun tools/scripts/package/registry-candidate.script.ts --rehearse` produces exact candidate receipts or an explicit failed missing-target result without registry credentials."
   - "`bun run validate` passes."
 - criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
+- ledger: {"activeMs":4019078,"agent":"gpt-6.2-sol","at":"2026-12-12T16:30:30.078Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3a7ae6dd-S2/rehearse-registry-distribution-in-the-cumulative","wallMs":9725078}
 
 ### S3 — Document the owner procedure and stage immutable candidate receipts
 - **Status**: pending
