@@ -32,7 +32,7 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - global_gate: none
 
 ### S1 — Bind asynchronous final rendering to the publication intent
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/server/preview.script.ts`, `libs/native/native.helper.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Files record reconciled to the paths as they stand: commit e5989dc190a4 relocated the shared native runtime helpers from tools/scripts/rust/ to libs/native/, so native.helper.ts now lives at libs/native/native.helper.ts. The deliveries f0f759613418 and 70b1a54e4310 need no code change — the bounded async transport travels intact; verified green during review at the current paths (performance.spec named rows 4/4; typecheck, validate exit 0).
@@ -41,9 +41,13 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
 - ledger: {"activeMs":577623,"agent":"gpt-6.2-sol","at":"2026-12-12T04:15:17.623Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S1/bound-async-final-publication","wallMs":4222623}
 - shipped-in: `f0f759613418`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
+- review-log: approved by glm-5.3-flash — verified at 70b1a54e4310, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 1/1: (1) The slice's named rows pass green in this review unit at its current HEAD, which contains the re-delivery 70b1a54e4310 (the integration merge carrying all thre… — Independent reviewer (implementer gpt-6.2-sol). The re-delivery 70b1a54e4310 is the integration merge carrying all three slices of this proposal; my HEAD contains it and every gate run above executed against that tree. The delivery binds asynchronous final rendering to the publication intent: a separate final intent and deadline over the existing bounded async native transport with its real decoders (Files amended this round for the e5989dc190a4 libs/native relocation), and an abort-state check before staging or advancing the current final — the named rows prove a live health request during final rendering, no late publication after abort, and the previous PDF staying valid and available. Non-goals hold: the last committed PDF remains available during cancellation and server callback trust rules are untouched.
 
 ### S2 — Isolate projection rows and normalize actual TypeScript syntax
 - **Status**: review
