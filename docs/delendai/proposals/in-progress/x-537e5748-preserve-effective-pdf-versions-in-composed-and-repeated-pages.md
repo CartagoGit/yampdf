@@ -2,7 +2,7 @@
 id: x-537e5748
 title: "Preserve effective PDF versions in composed and repeated pages"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
