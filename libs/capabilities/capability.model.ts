@@ -25,6 +25,15 @@ export interface CoreCapabilityCatalog {
 	operations: CoreOperationCapability[];
 }
 
+export const SDK_EXECUTION_RUNTIMES = ['node', 'python', 'php'] as const;
+export type SdkExecutionRuntime = (typeof SDK_EXECUTION_RUNTIMES)[number];
+
+export interface SdkExecutionCapability {
+	/** The runtime that can invoke the public packaged neutral-job entrypoint. */
+	runtime: SdkExecutionRuntime;
+	neutralEntrypoint: string;
+}
+
 export interface BindingLanguageCapability {
 	id: string;
 	title: string;
@@ -34,6 +43,7 @@ export interface BindingLanguageCapability {
 	/** `code-example` bindings generate SDK samples but are not Preview projection runtimes. */
 	purpose?: 'projection' | 'code-example';
 	packageRef?: string;
+	sdkExecution?: SdkExecutionCapability;
 	setup: string[];
 }
 
