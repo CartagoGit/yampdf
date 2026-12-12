@@ -8,6 +8,9 @@ track: distribution
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T19:26:25.281Z
+shipped-in:
+  - "8446f3944ab0fa5868cc96de2c2d51dce99ccb1e"
+  - "ff820fcad9647af827e995d4340c90f1b30a9c4c"
 ---
 
 # f-c731a815 — Certify the same SDK artifact across consumer runtime and compiler versions
@@ -43,7 +46,7 @@ The published compatibility manifests identify one version per adapter. Current 
 - shipped-in: `12cde3c2a8ac`
 
 ### S2 — Verify one Java, Python and PHP adapter on multiple versions
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/package/portable-language-runtime-smoke.script.ts`, `new:tools/scripts/package/language-runtime-provision.service.ts`, `tools/scripts/package/smoke-install.script.ts`, `.github/workflows/nightly.yml`, `docker/toolbox/Dockerfile`
 - **Gate**: e2e
@@ -54,9 +57,14 @@ The published compatibility manifests identify one version per adapter. Current 
   - "`bun run typecheck`, `bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass without registry publication or consumer-version-specific releases."
 - ledger: {"activeMs":33644,"agent":"gpt-6.2-sol","at":"2026-12-11T22:28:12.644Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S2/certify-polyglot-runtime-archives-in-nightly","wallMs":1714644}
 - shipped-in: `8446f3944ab0`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 8446f3944ab0, validate exit 0 and tests 37/37 claimed, no recorded run cited; acceptance 3/3: (1) The wrapper smoke produced archive SHA ee90b474..., worker SHA 913f2aa..., and six results: Java 17.0.21.1/25.0.5.1, PHP 8.0.30/8.5.13, Python 3.8.20/3.14.5. E… (2) The full package smoke reported ALL PASS, including the archived adapters, and package/MCP smokes completed on the one slim archive. (3) Typecheck passed, CI workflow audit passed, validate passed, and the workflow diff contains no registry publication. — Verified the portable Java/PHP/Python runtime matrix and the package smoke with the exact same archive and native worker. The matrix covered six profiles and preserved distinct ordered geometries.
+- review-attribution: gpt-6.2-sol from commit 8446f3944ab0 names refs/heads/wip/implement/gpt-6.2-sol/f-c731a815-S2/certify-polyglot-runtime-archives-in-nightly (8446f3944ab0fa5868cc96de2c2d51dce99ccb1e), opened by mai-code-2
 
 ### S3 — Record tested runtime evidence without duplicating package versions
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `docs/planning/support-matrix.json`, `docs/planning/es/support-matrix.json`, `docs/packaging.md`
 - **Gate**: type
@@ -65,6 +73,11 @@ The published compatibility manifests identify one version per adapter. Current 
   - "`bun run validate` confirms synchronized language and platform evidence. The docs describe one YamPdf component version for every verified runtime and identify its artifact digest."
 - ledger: {"activeMs":119831,"agent":"gpt-6.2-sol","at":"2026-12-11T23:02:53.831Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S3/record-exact-runtime-and-platform-evidence","wallMs":119831}
 - shipped-in: `9a8d9e0c88a4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at ff820fcad964, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) bun run validate passed; at delivered commit ff820fcad9647, package.json was 0.16.0 and support-matrix recorded slim-0.16.0 with archiveSha256 ece7586b2983235d… — Verified delivered-state documentation synchronization. At commit ff820fcad9647, package.json was 0.16.0 and support-matrix recorded slim-0.16.0 with archiveSha256 ece758... and runtimeProof YAMPDF_PROVE_CONSUMER_RUNTIMES=1 bun run smoke. Later version 0.18.0 is a changed-since bump, not a defect of this slice.
+- review-attribution: gpt-6.2-sol from commit ff820fcad964 names refs/heads/wip/implement/gpt-6.2-sol/f-c731a815-S3/record-exact-runtime-and-platform-evidence (ff820fcad9647af827e995d4340c90f1b30a9c4c), opened by mai-code-2
 
 ### S4 — Use the support matrix as the authority for tested bindings
 - **Status**: done

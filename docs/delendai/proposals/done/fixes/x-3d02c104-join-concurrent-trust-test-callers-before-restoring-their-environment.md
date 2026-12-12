@@ -2,12 +2,14 @@
 id: x-3d02c104
 title: "Join concurrent trust test callers before restoring their environment"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T08:49:16.769Z
+shipped-in:
+  - "602da944c77a74ad606a445816b040e3f5a66f76"
 ---
 
 # x-3d02c104 — Join concurrent trust test callers before restoring their environment
@@ -29,7 +31,7 @@ Independent review of x-b89ac2fc found that the concurrent repair test can unwin
 - global_gate: none
 
 ### S1 — Scope both intentional repair callers to the environment guards
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/tests/engine_trust_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use scoped Rust threads and collect both join outcomes before checking return values. Observations and the bounded test barrier remain inside the scope so panics join both callers before environmental cleanup.
@@ -38,8 +40,10 @@ Independent review of x-b89ac2fc found that the concurrent repair test can unwin
   - "The named `concurrent_invalid_cache_repair_happens_once_under_the_lock` test with a temporary pre-join assertion failure proves both callers stop before their environment is restored. `bun run validate` passes."
 - ledger: {"activeMs":58946,"agent":"gpt-6.2-sol","at":"2026-12-12T08:55:08.946Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3d02c104-S1/join-concurrent-trust-test-callers-before","wallMs":58946}
 - shipped-in: `da2c06021731`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 602da944c77a, validate exit 0 and tests 21/21 claimed, no recorded run cited; acceptance 2/2: (1) With 8 threads: engine_trust 7/7 and managed_lock 3/3. With 1 thread: 7/7 and 3/3 again. The exact named concurrent test passed separately. (2) The test passed and uses thread::scope with both outcomes joined before assertions over the released environment. bun run validate reported PASS. — Verified concurrent trust/lock repair behavior in 8-thread and 1-thread runs, plus the exact named thread-scope test. The named test joins both scoped callers before environment restoration.
 
 ## acceptance
 
