@@ -583,7 +583,7 @@ export class TemplateFeatureService {
 			projectionRuntime: this.projectionRuntime.value as Example['projectionRuntime'],
 			repeatEnabled: this.repeatEnabled.checked,
 			repeatOrder: this.repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
-			repeatCount: Math.max(1, Math.floor(Number(this.repeatCount.value) || 1)),
+			repeatCount: Number(this.repeatCount.value),
 			mediaArchive: this.dependencies.dataFeature.mediaArchive,
 			imageOptimization: this.dependencies.documentStatePatch().imageOptimization,
 		};
