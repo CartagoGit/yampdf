@@ -63,6 +63,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
 - **Gate**: type
 - **Decisions**: Constrain staging to Sass inputs that the requested compilation can use while preserving private exclusive files, cancellation and existing resource ownership. Retain the legitimate staged dependency and byte limits, caller-relative local imports including nested modules, and containment checks. Use existing Sass resolution or staging facilities so the core does not grow its own stylesheet parser.
+- **Reproduction**: A local v0.17.0 native release build and its verified bundled Sass compiler compile an import-free inline stylesheet against an empty base. The same stylesheet fails with `COMPILE_FAILED` after adding 16,385 unrelated JavaScript entries in a caller-owned dependency directory.
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test styles_service_spec` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work."
   - "`bun run validate` confirms the unchanged public style contract."
