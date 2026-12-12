@@ -10,6 +10,8 @@ import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 
 const root = resolve(import.meta.dir, '../../..');
+const retainArchives = process.argv[2] === '--retain-archives' && process.argv.length === 3;
+if (process.argv.length > 2 && !retainArchives) throw new Error('Usage: npm-native-smoke [--retain-archives]');
 const product = productPaths(root);
 const target = nativeTargetForCurrentRuntime();
 if (!target) throw new Error(`no npm worker target for ${process.platform}/${process.arch} and detected libc`);
@@ -143,9 +145,12 @@ try {
 } finally {
 	const packDirectory = dirname(packed.sdk.path);
 	rmSync(consumer, { recursive: true, force: true });
-	rmSync(packDirectory, { recursive: true, force: true });
+	if (!retainArchives || failures) rmSync(packDirectory, { recursive: true, force: true });
 }
 const consumerRemoved = !existsSync(consumer);
 if (!consumerRemoved) failures++;
-if (summary) console.log(JSON.stringify({ ...summary, consumerDirectoryContainsSpaces: consumer.includes(' '), consumerRemoved }));
+if (summary) {
+	const archives = retainArchives ? { sdk: packed.sdk, worker: packed.worker } : undefined;
+	console.log(JSON.stringify({ ...summary, consumerDirectoryContainsSpaces: consumer.includes(' '), consumerRemoved, archives }));
+}
 if (failures) process.exitCode = 1;
