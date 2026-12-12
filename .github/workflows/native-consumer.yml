@@ -11,12 +11,17 @@ on:
     branches: [develop]
     paths:
       - '.github/workflows/native-consumer.yml'
+      - 'apps/preview/src/**'
+      - 'apps/preview/tests/design.spec.ts'
+      - 'apps/preview/tests/devtools-*.helper.ts'
+      - 'apps/preview/templates/**'
       - 'libs/native/platform-package.service.ts'
       - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
       - 'product/yampdf/core/src/engine/**'
       - 'product/yampdf/core/src/render/**'
       - 'product/yampdf/core/src/io/windows_browser_service.rs'
       - 'product/yampdf/core/tests/windows_engine_spec.rs'
+      - 'product/yampdf/core/tests/engine_startup_spec.rs'
       - 'product/yampdf/core/Cargo.lock'
       - 'product/yampdf/core/build.rs'
       - 'product/yampdf/bindings/ts/package.json'
@@ -43,6 +48,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+            machine: x86_64
+            no_sandbox: '1'
           - target: linux-arm64
             runner: ubuntu-24.04-arm
             machine: aarch64
@@ -87,11 +96,19 @@ jobs:
         env:
           YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
         run: bun tools/scripts/package/managed-renderer-smoke.script.ts "$RUNNER_TEMP/yampdf-native-consumer/npm.json" > "$RUNNER_TEMP/yampdf-native-consumer/render.json"
+      - name: Verify native startup failure cleanup
+        shell: bash
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/startup.log"
+      - name: Render and publish through native Preview
+        shell: bash
+        env:
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
+        run: bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF' 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/preview.log"
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: yampdf-${{ matrix.target }}-consumer-${{ github.sha }}
-          path: ${{ runner.temp }}/yampdf-native-consumer/*.json
+          path: ${{ runner.temp }}/yampdf-native-consumer/
           retention-days: 7
 
   windows-renderer:
@@ -114,7 +131,7 @@ jobs:
         with:
           workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
-      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-engine
+      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
       - name: Provision and verify the pinned browser
         run: |
           bun run fetch-engine
@@ -140,9 +157,25 @@ jobs:
         run: |
           $receipt = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer'
           bun tools/scripts/package/managed-renderer-smoke.script.ts (Join-Path $receipt 'npm.json') > (Join-Path $receipt 'render.json')
+      - name: Verify native startup failure cleanup
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer/startup.log'
+          cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture *> $log
+          $result = $LASTEXITCODE
+          Get-Content $log
+          if ($result -ne 0) { exit $result }
+      - name: Render and publish through native Preview
+        env:
+          YAMPDF_NO_SANDBOX: '0'
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer/preview.log'
+          bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF' *> $log
+          $result = $LASTEXITCODE
+          Get-Content $log
+          if ($result -ne 0) { exit $result }
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: yampdf-windows-x64-consumer-${{ github.sha }}
-          path: ${{ runner.temp }}/yampdf-native-consumer/*.json
+          path: ${{ runner.temp }}/yampdf-native-consumer/
           retention-days: 7
