@@ -82,14 +82,15 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 ### S4 — apps/yampdf/ is the app of the repo
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:apps/yampdf/CHANGELOG.md`, `new:apps/yampdf/package.json`, `new:apps/yampdf/src/host.service.ts`, `new:apps/yampdf/src/yampdf.script.ts`, `new:apps/yampdf/tests/host.spec.ts`, `bun.lock`, `docs/versioning.md`, `package.json`, `releases/compatibility.json`, `releases/components.json`
+- **Files**: `.github/workflows/pr.yml`, `bun.lock`, `docs/versioning.md`, `new:apps/yampdf/CHANGELOG.md`, `new:apps/yampdf/package.json`, `new:apps/yampdf/src/host.service.ts`, `new:apps/yampdf/src/yampdf.script.ts`, `new:apps/yampdf/tests/host.spec.ts`, `package.json`, `releases/compatibility.json`, `releases/components.json`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
-- **Decisions**: Provide an explicitly invoked private Bun app for trusted local scripts through the public TypeScript SDK. Verify output in private temporary storage before the final core save, which refuses replacement. Record the runner and generated compatibility through the release engine, keep the workspace lock synchronized, and retain the companion CI classifier and workflow edit in the CI proposal scope. The existing root TypeScript configuration already includes libs and needs no edit.
+- **Decisions**: Provide an explicitly invoked private Bun app for trusted local scripts through the public TypeScript SDK. Verify output in private temporary storage before the final core save, which refuses replacement. Record the runner and generated compatibility through the release engine and keep the workspace lock synchronized. Land registry-driven CI classification and the contract suite with the runner so its first integration is covered. The existing root TypeScript configuration already includes libs and needs no edit.
 - acceptance:
   - "`bun test apps/yampdf/tests/ --timeout 60000 --bail` verifies `bun run yampdf -- render <script> <output.pdf>` through the public SDK with a real A5 PDF, stable script diagnostics, rejected uninspectable PDFs, and preservation of an existing destination."
   - "`bun run validate` and `bun run release:compatibility --check` prove the private runner has its own registry record and generated compatibility facts; docs/versioning.md describes the exact trusted-script entry point."
   - "`bun install --frozen-lockfile` and `bun run typecheck` pass. A synthetic package under libs/ appears in the workspace lockfile, and an intentional type error in that package is rejected under the existing TypeScript include."
-  - "`git diff --name-only` for the runner product slice contains no Preview source or test changes. The companion CI scope uses `bun test tools/scripts/ci/certification.spec.ts --bail` to prove runner source and test changes select bindings-tier1, where the runner test runs, while changelog-only edits select no suite."
+  - "`bun test tools/scripts/ci/certification.spec.ts --bail` proves runner source and test changes select bindings-tier1, where the runner contract suite executes, while its changelog-only edits select no suite. `bun tools/scripts/ci/workflows.script.ts` exits zero."
+  - "`git diff --name-only` contains no Preview source or test changes."
 
 ### S5 — The structure is written down where a reader looks first
 - **Status**: pending
@@ -120,7 +121,8 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - `bun test apps/yampdf/tests/ --timeout 60000 --bail` verifies `bun run yampdf -- render <script> <output.pdf>` through the public SDK with a real A5 PDF, stable script diagnostics, rejected uninspectable PDFs, and preservation of an existing destination.
 - `bun run validate` and `bun run release:compatibility --check` prove the private runner has its own registry record and generated compatibility facts; docs/versioning.md describes the exact trusted-script entry point.
 - `bun install --frozen-lockfile` and `bun run typecheck` pass. A synthetic package under libs/ appears in the workspace lockfile, and an intentional type error in that package is rejected under the existing TypeScript include.
-- `git diff --name-only` for the runner product slice contains no Preview source or test changes. The companion CI scope uses `bun test tools/scripts/ci/certification.spec.ts --bail` to prove runner source and test changes select bindings-tier1, where the runner test runs, while changelog-only edits select no suite.
+- `bun test tools/scripts/ci/certification.spec.ts --bail` proves runner source and test changes select bindings-tier1, where the runner contract suite executes, while its changelog-only edits select no suite. `bun tools/scripts/ci/workflows.script.ts` exits zero.
+- `git diff --name-only` contains no Preview source or test changes.
 - `grep -n 'apps/' README.md` shows the README stating the layout (an application under apps/, a library under libs/, a utility under tools/) and what a new app has to bring
 - `grep -n 'apps/' docs/planning/02-architecture.md` shows the architecture document with the same map, so the README and the architecture agree on where each thing lives
 - `bun run validate` exits 0 and the three statements name the same folders: the README, the architecture document and the policy agree (the gate compares them)
