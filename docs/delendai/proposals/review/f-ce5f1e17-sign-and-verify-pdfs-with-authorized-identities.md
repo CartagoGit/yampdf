@@ -11,6 +11,7 @@ createdAt: 2026-12-10T23:50:32.776Z
 shipped-in:
   - "74558e6b02c3c203851717fae86a130dc90c21f5"
   - "c4c4be3e25882823d03c340b2afd9be0c4b52e97"
+  - "d8d5becbeb0cfee8e89a8f9a270578c5243fe987"
 ---
 
 # f-ce5f1e17 — Sign and verify PDFs with authorized identities
@@ -75,7 +76,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - review-attribution: gpt-6.2-sol from commit c4c4be3e2588 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S4/verify-signatures-in-worker-and-sdks (c4c4be3e25882823d03c340b2afd9be0c4b52e97), opened by mai-code-2
 
 ### S4 — Expose optional signature verification through the worker and typed SDKs
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S1, S2]
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/capability-catalog.model.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/capability.model.ts`, `new:product/yampdf/bindings/php/tests/signature-verification.php`, `new:product/yampdf/bindings/python/tests/test_signature_verification.py`, `new:product/yampdf/bindings/ts/test/signature-verification.test.ts`, `new:product/yampdf/core/tests/worker_signature_spec.rs`, `product/yampdf/bindings/README.md`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_capabilities_spec.rs`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `tools/scripts/capabilities/capabilities.spec.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
@@ -86,6 +87,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP."
 - ledger: {"activeMs":1784175,"agent":"gpt-6.2-sol","at":"2026-12-11T12:09:17.175Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S4/verify-signatures-in-worker-and-sdks","wallMs":10125175}
 - shipped-in: `c4c4be3e2588`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at d8d5becbeb0c, validate exit 0 and tests 92/92 claimed, no recorded run cited; acceptance 3/3: (1) Default worker_signature_spec passed 1/1 test. (2) Feature worker_signature_spec passed 4/4 tests. (3) worker parity passed: TS 57, Python 30, PHP all checks, no orphan engines. — Verified default/feature worker signature behavior and shared TS/Python/PHP reporting parity.
+- review-attribution: gpt-6.2-sol from commit d8d5becbeb0c names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S6/expose-typed-pdf-signing (d8d5becbeb0cfee8e89a8f9a270578c5243fe987), opened by mai-code-2
 
 ### S5 — Route native certification and approval through configured aliases
 - **Status**: pending
