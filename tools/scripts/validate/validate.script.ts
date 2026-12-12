@@ -192,8 +192,7 @@ function checkRepositoryLayout(): void {
 					const absolute = specifier.startsWith('.') ? join(dirname(path), specifier) : join(root, specifier);
 					const target = absolute.slice(root.length + 1).replaceAll('\\', '/');
 					if (!target.startsWith('tools/')) continue;
-					if (target === 'tools/scripts/rust/native.helper.ts') continue;
-					fail(label, `${path.slice(root.length + 1)} imports ${target}; only tools/scripts/rust/native.helper.ts is temporarily allowed`);
+					fail(label, `${path.slice(root.length + 1)} imports ${target}; apps cannot import tool modules`);
 				}
 			}
 		}
