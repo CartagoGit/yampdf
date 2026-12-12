@@ -2,12 +2,14 @@
 id: x-961d663e
 title: "Compare canonical saved PDF paths in the native platform proof"
 kind: fix
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T19:44:58.939Z
+shipped-in:
+  - "be593f5dd70d"
 ---
 
 # x-961d663e — Compare canonical saved PDF paths in the native platform proof
