@@ -1,5 +1,8 @@
 import { describe, expect, test } from 'bun:test';
-import { decodeNativeImageEvidenceResult, NativeError, WINDOWS_PROCESS_EVIDENCE_SCRIPT, windowsProcessNameFilter } from './native.helper.ts';
+import {
+	decodeNativeImageEvidenceResult, NativeError, runNativeAuxiliary, runNativeAuxiliaryAsync,
+	WINDOWS_PROCESS_EVIDENCE_SCRIPT, windowsProcessNameFilter,
+} from './native.helper.ts';
 
 function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
 	const encoded = Buffer.from(JSON.stringify({ ...header, payloadLength: payload.byteLength }));
@@ -57,3 +60,13 @@ describe('Windows native process evidence query', () => {
 		expect(WINDOWS_PROCESS_EVIDENCE_SCRIPT).toContain('[System.StringComparer]::OrdinalIgnoreCase.Equals($_.ExecutablePath, $expected)');
 	});
 });
+
+test('native monitor returns the child payload through both request clients', async () => {
+	const payload = 'native auxiliary monitor proof';
+	const args = ['-e', `process.stdout.write(${JSON.stringify(payload)})`];
+	const options = { timeoutMs: 5_000 };
+	const sync = runNativeAuxiliary('proof.resolve', process.execPath, args, options);
+	const asynchronous = await runNativeAuxiliaryAsync('proof.resolve', process.execPath, args, options);
+	expect(sync.stdout.toString('utf8')).toBe(payload);
+	expect(asynchronous.stdout.toString('utf8')).toBe(payload);
+}, 15_000);

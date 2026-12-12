@@ -2,7 +2,7 @@
 id: x-9ae88d3f
 title: "Read native auxiliary monitor input before Windows exits"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,13 +29,19 @@ Native Preview job 150576858957 at 565eb0a6 fails with worker.resolve monitor re
 - global_gate: none
 
 ### S1 — Read the monitor request from the dedicated process stdin handle
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Read the single request with the existing synchronous file API inside the dedicated monitor process. The parent still controls the protocol and its deadlines. Exercise real synchronous and asynchronous monitor calls through a synthetic owned Bun child, and retain the failing original Windows receipt.
 - acceptance:
   - "`bun test tools/scripts/rust/native.helper.spec.ts --bail` verifies both monitor clients return the exact synthetic child payload and preserve existing helper tests in Linux and the pinned Windows Bun 1.4.3 host."
   - "`bun run typecheck` and `bun run validate` pass. The normal native-consumer workflow on the exact joined revision records Windows Preview results."
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @83e0306
+- ledger: {"activeMs":279186,"agent":"gpt-6.2-sol","at":"2026-12-12T09:39:07.186Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-9ae88d3f-S1/read-native-auxiliary-monitor-input-before","wallMs":279186}
+- shipped-in: `3a4c580bd439`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @83e0306
 
 ## acceptance
 
