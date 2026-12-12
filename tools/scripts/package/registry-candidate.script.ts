@@ -31,6 +31,7 @@ interface CandidateArchive {
 
 interface ConsumerReceipt {
 	readonly platform: string;
+	readonly runtimes?: readonly string[];
 	readonly archives: readonly string[];
 }
 
@@ -51,6 +52,17 @@ const receiptByteLimit = 64 * 1024;
 const entryLimit = 64;
 const mavenRehearsalKey = 'rehearsal-signing-key.gpg';
 const mavenChecksumAlgorithms = ['md5', 'sha1'] as const;
+const compatibilityToolchains = '/opt/yampdf/toolchains';
+const goConsumers = [join(compatibilityToolchains, 'go-legacy/bin/go'), 'go'];
+const dotnetConsumers = [
+	{ command: join(compatibilityToolchains, 'dotnet-legacy/dotnet'), framework: 'net8.0' },
+	{ command: 'dotnet', framework: 'net10.0' },
+	{ command: join(compatibilityToolchains, 'dotnet-current/dotnet'), framework: 'net11.0' },
+];
+const runtimeProofCounts = new Map([
+	['go', goConsumers.length],
+	['dotnet', dotnetConsumers.length],
+]);
 
 interface NpmSmokeReceipt {
 	readonly result: string;
@@ -119,7 +131,11 @@ function parseReceipt(value: unknown): CandidateReceipt {
 				}
 				return item;
 			});
-			return { platform, archives };
+			const runtimes = consumer.runtimes === undefined ? undefined : entries(consumer.runtimes).map((runtime) => {
+				if (typeof runtime !== 'string' || runtime.trim().length === 0) throw new Error(`Invalid consumer runtime for ${platform}`);
+				return runtime;
+			});
+			return { platform, archives, ...(runtimes && { runtimes }) };
 		}),
 	};
 }
@@ -162,6 +178,7 @@ export async function verifyRegistryReceipt(
 		? new Set(mavenBundleLayout(expected.version).consumerFiles)
 		: new Set(receipt.artifacts.map(({ file }) => file));
 	const requiredDigests = new Set(receipt.artifacts.filter(({ file }) => consumerArtifacts.has(file)).map(({ sha256 }) => sha256));
+	const runtimeCount = runtimeProofCounts.get(expected.component);
 	const coveredArchives = new Set<string>();
 	const coveredPlatforms = new Set<string>();
 	for (const consumer of receipt.consumers) {
@@ -170,6 +187,10 @@ export async function verifyRegistryReceipt(
 			if (!knownDigests.has(digest)) throw new Error(`Consumer ${consumer.platform} used an unlisted archive`);
 			if (!requiredDigests.has(digest)) throw new Error(`Consumer ${consumer.platform} claimed a bundle-only artifact`);
 			coveredArchives.add(digest);
+		}
+		if (runtimeCount && (new Set(consumer.runtimes).size !== runtimeCount || consumer.runtimes?.length !== runtimeCount
+			|| new Set(consumer.archives).size !== consumerArtifacts.size)) {
+			throw new Error(`Missing distinct runtime proofs for every ${expected.component} archive on ${consumer.platform}`);
 		}
 		coveredPlatforms.add(consumer.platform);
 	}
@@ -349,6 +370,11 @@ type SourceCandidate = {
 	readonly core: string;
 };
 
+type SourceRehearsal = {
+	readonly files: readonly string[];
+	readonly runtimes?: readonly string[];
+};
+
 function buildCandidateWorker(core: string): string {
 	const target = resolve(ROOT, process.env.CARGO_TARGET_DIR ?? join(core, 'target'));
 	runCandidateCommand('cargo', ['build', '--offline', '--locked', '--release', '--bin', 'yampdf-worker', '--target-dir', target], core);
@@ -360,7 +386,7 @@ async function prepareSourceReceipt(
 	identity: CandidateIdentity,
 	component: 'core' | 'python' | 'php' | 'dotnet' | 'java' | 'go',
 	files: readonly string[],
-	rehearse: (candidate: SourceCandidate, version: string) => Promise<readonly string[]>,
+	rehearse: (candidate: SourceCandidate, version: string) => Promise<SourceRehearsal>,
 ): Promise<CandidateReceipt> {
 	const destination = join(base, component);
 	const receiptPath = join(destination, 'receipt.json');
@@ -386,7 +412,7 @@ async function prepareSourceReceipt(
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
-		const archiveNames = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
+		const { files: archiveNames, runtimes } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
 		const artifacts = await Promise.all(archiveNames.map(async (file) => {
 			const path = join(staged, file);
 			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
@@ -398,7 +424,7 @@ async function prepareSourceReceipt(
 			schemaVersion: 1,
 			...identity,
 			artifacts,
-			consumers: [{ platform: platform.id, archives: consumerArtifacts.map(({ sha256 }) => sha256) }],
+			consumers: [{ platform: platform.id, archives: consumerArtifacts.map(({ sha256 }) => sha256), ...(runtimes && { runtimes }) }],
 		});
 		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 		await rename(staged, destination);
@@ -410,7 +436,7 @@ async function prepareSourceReceipt(
 
 const pythonSources = ['src', 'pyproject.toml', 'README.md'];
 
-async function rehearsePython({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
+async function rehearsePython({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
 	runCandidateCommand('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
 	const files = (await readdir(staged)).sort();
 	const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
@@ -426,7 +452,7 @@ async function rehearsePython({ source, staged, scratch, license, core }: Source
 	runCandidateCommand(python, ['-IB', '-c', pythonConsumer, installedVersion, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
 		...process.env, YAMPDF_WORKER: buildCandidateWorker(core),
 	});
-	return files;
+	return { files };
 }
 
 const composerSources = ['src', 'composer.json', 'README.md', 'CHANGELOG.md'];
@@ -441,7 +467,7 @@ if (file_put_contents('merged.pdf', YamPdf\mergeBytes([$input, $input])) === fal
 if (YamPdf\inspect('merged.pdf')['pages'] !== $expected) exit(3);
 `;
 
-async function rehearseComposer({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
+async function rehearseComposer({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
 	const manifest = record(await Bun.file(join(source, 'composer.json')).json());
 	const name = stringField(manifest, 'name');
 	if (manifest.version !== version) throw new Error('The Composer package version does not match the release ledger');
@@ -468,7 +494,7 @@ async function rehearseComposer({ source, staged, scratch, license, core }: Sour
 	runCandidateCommand('php', ['-r', phpConsumer, fixture, license, name, version], consumer, {
 		...env, YAMPDF_WORKER: buildCandidateWorker(core),
 	});
-	return [archive];
+	return { files: [archive] };
 }
 
 function workerPdfPageCount(worker: string, pdf: string, cwd: string): unknown {
@@ -479,7 +505,7 @@ function workerPdfPageCount(worker: string, pdf: string, cwd: string): unknown {
 	return record(parseFrames(frames, 1)[0]).pages;
 }
 
-async function rehearseCrate({ source, staged, scratch, license }: SourceCandidate, version: string): Promise<readonly string[]> {
+async function rehearseCrate({ source, staged, scratch, license }: SourceCandidate, version: string): Promise<SourceRehearsal> {
 	const metadata = record(JSON.parse(runCandidateCommand('cargo', ['metadata', '--offline', '--no-deps', '--format-version', '1'], source).toString()));
 	const packages = entries(metadata.packages);
 	const manifest = record(packages[0]);
@@ -501,7 +527,7 @@ async function rehearseCrate({ source, staged, scratch, license }: SourceCandida
 	const fixture = join(consumer, 'tests/fixtures/signatures/certification.pdf');
 	const worker = join(consumerTarget, 'debug/yampdf-worker');
 	if (workerPdfPageCount(worker, fixture, consumer) !== 1) throw new Error('The installed crate worker did not inspect the one-page fixture');
-	return [archive];
+	return { files: [archive] };
 }
 
 const dotnetConsumer = `
@@ -515,14 +541,14 @@ await File.WriteAllBytesAsync(output, result.ToArray());
 using var info = await client.InspectAsync(output);
 if (info.RootElement.GetProperty("pages").GetInt32() != 2)
     throw new Exception("Expected exactly two pages from the installed NuGet SDK");
+Console.WriteLine(Environment.Version);
 `;
 
-async function rehearseNuGet({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
+async function rehearseNuGet({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
 	const runtime = join(scratch, 'runtime');
 	const data = join(scratch, 'data');
-	const consumer = join(scratch, 'consumer');
 	const emptyFeed = join(scratch, 'empty-feed');
-	for (const directory of [runtime, data, consumer, emptyFeed]) await mkdir(directory, { mode: 0o700 });
+	for (const directory of [runtime, data, emptyFeed]) await mkdir(directory, { mode: 0o700 });
 	const env = {
 		...process.env,
 		XDG_RUNTIME_DIR: runtime,
@@ -541,16 +567,31 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 	const archive = `YamPdf.${version}.nupkg`;
 	const packedLicense = runCandidateCommand('unzip', ['-p', join(staged, archive), 'LICENSE'], scratch, env);
 	if (!packedLicense.equals(await readFile(license))) throw new Error('The NuGet package must include the canonical license');
-	await copyFile(join(source, 'smoke', 'Consumer.csproj'), join(consumer, 'Consumer.csproj'));
-	await writeFile(join(consumer, 'Program.cs'), dotnetConsumer);
-	const packages = join(scratch, 'installed-packages');
-	runCandidateCommand('dotnet', ['restore', 'Consumer.csproj', '--source', staged, '--packages', packages, releaseVersion, '-p:NuGetAudit=false'], consumer, env);
+	const project = await readFile(join(source, 'smoke', 'Consumer.csproj'), 'utf8');
+	const targetFramework = /<TargetFramework>net\d+\.0<\/TargetFramework>/u;
+	if (!targetFramework.test(project)) throw new Error('NuGet consumer must declare a single .NET target framework');
+	const worker = buildCandidateWorker(core);
 	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
-	runCandidateCommand('dotnet', ['run', '--no-restore', '--project', 'Consumer.csproj', releaseVersion, '--', buildCandidateWorker(core), fixture], consumer, env);
-	return [archive];
+	const runtimes: string[] = [];
+	for (const { command, framework } of dotnetConsumers) {
+		const consumer = join(scratch, framework);
+		await mkdir(consumer);
+		await writeFile(join(consumer, 'Consumer.csproj'), project.replace(targetFramework, `<TargetFramework>${framework}</TargetFramework>`));
+		await writeFile(join(consumer, 'Program.cs'), dotnetConsumer);
+		const packages = join(consumer, 'packages');
+		runCandidateCommand(command, ['restore', 'Consumer.csproj', '--source', staged, '--packages', packages, releaseVersion, '-p:NuGetAudit=false'], consumer, env);
+		const runtimeVersion = runCandidateCommand(command, [
+			'run', '--no-restore', '--project', 'Consumer.csproj', releaseVersion, '--', worker, fixture,
+		], consumer, env).toString().trim();
+		if (!/^\d+\.\d+\.\d+$/u.test(runtimeVersion) || `net${runtimeVersion.split('.')[0]}.0` !== framework) {
+			throw new Error(`NuGet consumer did not run on ${framework}: ${runtimeVersion}`);
+		}
+		runtimes.push(`.NET ${runtimeVersion}`);
+	}
+	return { files: [archive], runtimes };
 }
 
-async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
+async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
 	const seed = process.env.YAMPDF_MAVEN_LOCAL_REPOSITORY;
 	if (!seed || !(await stat(seed)).isDirectory()) throw new Error('Set YAMPDF_MAVEN_LOCAL_REPOSITORY to a pre-seeded Maven repository');
 	const { files: mavenFiles } = mavenBundleLayout(version);
@@ -612,10 +653,10 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 		...process.env, YAMPDF_WORKER: worker,
 	});
 	if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) throw new Error('The installed Maven SDK did not produce two pages');
-	return [...mavenFiles, ...await prepareMavenBundle(staged, scratch, version)];
+	return { files: [...mavenFiles, ...await prepareMavenBundle(staged, scratch, version)] };
 }
 
-async function rehearseGo({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<readonly string[]> {
+async function rehearseGo({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<SourceRehearsal> {
 	const goMod = await readFile(join(source, 'go.mod'), 'utf8');
 	const modulePath = /^module\s+(\S+)$/mu.exec(goMod)?.[1];
 	const binding = catalog.components.go.path;
@@ -654,22 +695,30 @@ async function rehearseGo({ source, staged, scratch, license, core }: SourceCand
 	}));
 	const packedLicense = runCandidateCommand('unzip', ['-p', stringField(downloaded, 'Zip'), `${modulePath}@${version}/LICENSE`], scratch);
 	if (!packedLicense.equals(await readFile(license))) throw new Error('The Go archive must include the canonical license');
-	const consumer = join(scratch, 'consumer');
-	await mkdir(consumer);
 	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
 	const { entrypoint, source: example } = buildMergeBytesExample('go', [fixture, fixture]);
-	await writeFile(join(consumer, entrypoint), example);
 	const worker = buildCandidateWorker(core);
-	const consumerEnvironment = {
-		...environment,
-		GOPROXY: pathToFileURL(join(producerCache, 'cache/download')).href,
-		GOMODCACHE: join(scratch, 'consumer-cache'), GOVCS: '*:off', YAMPDF_WORKER: worker,
-	};
-	runCandidateCommand('go', ['mod', 'init', 'local.yampdf/consumer'], consumer, consumerEnvironment);
-	runCandidateCommand('go', ['get', `${modulePath}@${version}`], consumer, consumerEnvironment);
-	runCandidateCommand('go', ['run', '.'], consumer, consumerEnvironment);
-	if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) throw new Error('The installed Go SDK did not produce two pages');
-	return files;
+	const runtimes: string[] = [];
+	for (const command of goConsumers) {
+		const runtime = runCandidateCommand(command, ['env', 'GOVERSION'], scratch, environment).toString().trim();
+		if (!/^go\d+\.\d+\.\d+$/u.test(runtime)) throw new Error(`Unexpected Go toolchain version: ${runtime}`);
+		const consumer = join(scratch, runtime);
+		await mkdir(consumer);
+		await writeFile(join(consumer, entrypoint), example);
+		const consumerEnvironment = {
+			...environment,
+			GOPROXY: pathToFileURL(join(producerCache, 'cache/download')).href,
+			GOMODCACHE: join(consumer, 'module-cache'), GOVCS: '*:off', YAMPDF_WORKER: worker,
+		};
+		runCandidateCommand(command, ['mod', 'init', 'local.yampdf/consumer'], consumer, consumerEnvironment);
+		runCandidateCommand(command, ['get', `${modulePath}@${version}`], consumer, consumerEnvironment);
+		runCandidateCommand(command, ['run', '.'], consumer, consumerEnvironment);
+		if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) {
+			throw new Error(`The installed Go SDK did not produce two pages with ${runtime}`);
+		}
+		runtimes.push(runtime);
+	}
+	return { files, runtimes };
 }
 
 type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;
