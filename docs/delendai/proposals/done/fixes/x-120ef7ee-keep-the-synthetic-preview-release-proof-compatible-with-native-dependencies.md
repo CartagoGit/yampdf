@@ -2,7 +2,7 @@
 id: x-120ef7ee
 title: "Keep the synthetic Preview release proof compatible with native dependencies"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,7 +30,7 @@ The develop PR gate for b6072b97 failed deterministically in run 48903263128. Th
 - global_gate: none
 
 ### S1 — Run the real compatibility generator in the Preview fixture
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/tests/baseline.spec.ts`
 - **Gate**: type
 - **Decisions**: Copy the canonical runtime catalog by its real repository path, and provide a synthetic TypeScript manifest and core ledger value. Keep Preview the only released fixture component. Assert the canonical native dependency map is generated and the repeat runs stay idempotent.
