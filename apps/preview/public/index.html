@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="brand">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>YamPdf Preview</title>
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+	<div class="app-shell">
+	<header class="topbar app-bar">
+		<div class="header-identity">
+			<div class="brandline">
+				<span class="brand-mark" aria-hidden="true">
+					<img class="app-logo" src="/favicon.svg" alt="" width="48" height="48">
+				</span>
+				<div class="brandtext">
+					<h1 data-i18n-aria-label="title" aria-label="YamPdf Preview">
+						<span class="brand-wordmark"><span>Yam</span><strong>Pdf</strong></span>
+						<span class="brand-mode" data-i18n="brandMode">Preview studio</span>
+					</h1>
+					<p class="sub" data-i18n="subtitle">Real PDF · real measurements · direct download</p>
+				</div>
+			</div>
+		</div>
+		<div class="header-tools">
+			<div class="global-controls">
+				<label class="field field-compact">
+					<span class="field-label"><span class="field-icon" data-ui-icon="language"></span><span data-i18n="language">Language</span></span>
+					<select id="lang">
+						<option value="en" data-icon-src="/assets/preview/flags/en.svg">English</option>
+						<option value="es" data-icon-src="/assets/preview/flags/es.svg">Español</option>
+					</select>
+				</label>
+				<label class="field field-compact">
+					<span class="field-label"><span class="field-icon" data-ui-icon="palette"></span><span data-i18n="theme">Theme</span></span>
+					<select id="theme">
+						<option value="brand" data-i18n="themeBrand" data-swatch="#7FD6CC">Brand</option>
+						<option value="light" data-i18n="themeLight" data-swatch="#2E6FD8">Light</option>
+						<option value="dark" data-i18n="themeDark" data-swatch="#3FE0D0">Dark</option>
+					</select>
+				</label>
+			</div>
+		</div>
+	</header>
+	<main class="workspace">
+		<section id="editorPanel" class="panel editor-panel" aria-labelledby="editorTitle"></section>
+		<section id="pdfPanel" class="panel result-panel" aria-labelledby="resultTitle"></section>
+</main>
+	<footer class="app-footer" id="appFooter"></footer>
+	</div>
+
+	<dialog id="exampleDialog" class="template-dialog"></dialog>
+
+	<dialog id="dataDialog" class="data-dialog"></dialog>
+	<script type="module" src="/app.js"></script>
+</body>
+</html>
