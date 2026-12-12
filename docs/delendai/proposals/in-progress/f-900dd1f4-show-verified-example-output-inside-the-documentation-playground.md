@@ -40,6 +40,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
   - "`bun test tools/scripts/docs/playground-output.spec.ts --bail` proves catalog ID resolution, artifact path and size bounds, matching hashes, and refusal of stale or mismatched runtime provenance."
   - "`bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources."
 - criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @67fb0af
+- ledger: {"activeMs":478460,"agent":"gpt-6.2-sol","at":"2026-12-12T21:48:02.460Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-900dd1f4-S1/show-verified-example-output-inside-the","wallMs":478460}
 
 ### S2 — Display the selected result and preserve the local Preview handoff
 - **Status**: pending
