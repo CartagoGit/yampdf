@@ -1,0 +1,21 @@
+{
+	"name": "@yampdf/preview",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"dev": "bun src/server/preview.script.ts",
+		"test": "bun test tests/*.spec.ts --bail"
+	},
+	"dependencies": {
+		"fflate": "0.8.4",
+		"less": "4.9.1",
+		"pdfjs-dist": "6.5.438",
+		"preact": "11.3.0",
+		"prettier": "3.10.2",
+		"sass": "1.108.2",
+		"typescript": "catalog:"
+	},
+	"devDependencies": {
+		"@types/less": "3.0.8"
+	}
+}
