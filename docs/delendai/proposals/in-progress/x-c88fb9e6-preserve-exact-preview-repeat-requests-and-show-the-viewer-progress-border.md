@@ -48,6 +48,7 @@ Preview independently clamps requested copies to 2,000, so a two-page original c
 - acceptance:
   - "`bun test apps/preview/tests/viewer-progress.spec.ts --bail` verifies computed busy outline in all current themes and a visible stationary outline when reduced motion is requested, using the real component state and compiled SCSS."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail apps/preview/tests/viewer-progress.spec.ts @bacb6d7
 
 ## acceptance
 
