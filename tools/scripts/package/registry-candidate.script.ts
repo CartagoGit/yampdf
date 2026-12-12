@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
@@ -259,8 +259,10 @@ async function preparePythonReceipt(base: string, identity: CandidateIdentity): 
 		const staged = join(scratch, 'dist');
 		const license = join(ROOT, 'LICENSE');
 		await mkdir(source);
-		await cp(join(product.bindings.python, 'src'), join(source, 'src'), { recursive: true });
-		for (const file of ['pyproject.toml', 'README.md']) await copyFile(join(product.bindings.python, file), join(source, file));
+		const binding = relative(ROOT, product.bindings.python);
+		const trackedFiles = ['src', 'pyproject.toml', 'README.md'].map((file) => `${binding}/${file}`);
+		const committedSource = run('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
+		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(binding.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
 		run('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
 		const files = (await readdir(staged)).sort();
