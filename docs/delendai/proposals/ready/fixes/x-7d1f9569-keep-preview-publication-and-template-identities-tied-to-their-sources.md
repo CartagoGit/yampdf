@@ -1,0 +1,58 @@
+---
+id: x-7d1f9569
+title: "Keep Preview publication and template identities tied to their sources"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T01:01:21.118Z
+---
+
+# x-7d1f9569 — Keep Preview publication and template identities tied to their sources
+
+## goal
+
+Restore and edit the Preview with consistent publication provenance and explicit template state.
+
+## why
+
+The December 12 V01 and V03 were independently reproduced against actual current Preview service classes. Restoring final A while draft B is current marks A as B and hides draft B. Renaming saved template B while A is being edited leaves A's HTML labelled as B and clean. Existing r-29021364 and x-f683995c provide publication identities, and the shipped gallery work provides explicit edit/load actions; these exact state transitions are still uncovered.
+
+## non-goals
+
+- Keep the last valid final PDF downloadable when a newer draft exists.
+- Preserve current editor contents unless the user explicitly loads a different template.
+
+## slices
+
+- global_gate: none
+
+### S1 — Verify source correspondence before marking a restored final current
+- **Status**: pending
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Persist a stable, opaque editor-source correspondence fingerprint at the existing staged commit boundary alongside immutable source identity. A prior or legacy final remains downloadable and does not become current by borrowing the current draft token.
+- acceptance:
+  - "`bun test apps/preview/tests/document-state.spec.ts --bail` proves render A, edit B, restore A retains the previous-final identity and leaves B previewable without losing A's download."
+  - "`bun test apps/preview/tests/browser.spec.ts --timeout 60000` checks the same visible state after reload in both locales."
+
+### S2 — Separate active template editing from library-only renames
+- **Status**: pending
+- **Files**: `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/reader.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Update the named saved template's metadata without switching the document identity. Keep the existing dirty state if another template is active; an intentional load remains the single operation that installs the saved contents.
+- acceptance:
+  - "`bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template."
+
+## acceptance
+
+- `bun test apps/preview/tests/document-state.spec.ts --bail` proves render A, edit B, restore A retains the previous-final identity and leaves B previewable without losing A's download.
+- `bun test apps/preview/tests/browser.spec.ts --timeout 60000` checks the same visible state after reload in both locales.
+- `bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T01:01:28.003Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-7d1f9569-all/work"}
