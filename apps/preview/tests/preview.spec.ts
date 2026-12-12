@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { compileAsync } from 'sass';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { PREVIEW_VERSION } from '../src/server/version.constant.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
 import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from '../src/client/icons.ui.ts';
@@ -182,11 +183,13 @@ describe('preview server (localhost only, real core)', () => {
 	test('binds 127.0.0.1', () => {
 		expect(server.url.startsWith('http://127.0.0.1:')).toBe(true);
 	});
-	test('health reports engine status', async () => {
+	test('health reports the released Preview version and engine status', async () => {
 		const r = await fetch(`${server.url}/api/health`);
-		const j = await r.json() as { ok: boolean; engine: { available: boolean } };
+		const j = await r.json() as { ok: boolean; version: string; engine: { available: boolean } };
+		expect(r.status).toBe(200);
 		expect(j.ok).toBe(true);
 		expect(j.engine.available).toBe(true);
+		expect(j.version).toBe(PREVIEW_VERSION);
 	});
 	test('native auxiliary output and deadlines stay bounded and kill descendants', async () => {
 		const cases = [
