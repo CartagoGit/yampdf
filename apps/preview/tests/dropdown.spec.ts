@@ -106,10 +106,10 @@ async function pressKey(client: PreviewCdpClient, key: string, windowsVirtualKey
 }
 
 test('the animated dropdown mirrors the native label, availability and keyboard focus in Chromium', async () => {
-	const enginePath = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-	if (!existsSync(enginePath)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('Unable to provision the pinned browser for the dropdown test');
+	const provision = spawnSync('bun', ['run', 'fetch-engine'], { cwd: ROOT, encoding: 'utf8', timeout: 300_000 });
+	const enginePath = provision.stdout?.trim().split(/\r?\n/).at(-1);
+	if (provision.status !== 0 || !enginePath || !existsSync(enginePath)) {
+		throw new Error(`The managed Chrome executable could not be provisioned: ${provision.error ?? provision.stderr}`);
 	}
 	const [bundle, styles] = await Promise.all([
 		Bun.build({ entrypoints: [join(HERE, '../src/client/dropdown.ui.ts')], target: 'browser' }),
@@ -195,4 +195,4 @@ test('the animated dropdown mirrors the native label, availability and keyboard 
 	} finally {
 		server.stop(true);
 	}
-}, 240_000);
+}, 360_000);
