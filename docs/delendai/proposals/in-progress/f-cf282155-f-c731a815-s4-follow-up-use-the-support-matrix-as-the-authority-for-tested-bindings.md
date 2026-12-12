@@ -37,6 +37,7 @@ A proposal in review never returns to work: f-c731a815 S4 is delegated here (fol
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` confirms all documentation links and support facts preserve the existing declared scope. The quality page labels the three shared fixture runners precisely and points to the canonical matrix, which includes the separately verified Java worker and compiler target. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `2f2197c8df6e`
 
 ## acceptance
 
