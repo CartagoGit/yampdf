@@ -1155,10 +1155,11 @@ export async function createPreviewServer(opts: {
 						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
 						const started = performance.now();
 						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
-							replaceFinalSession(fileFinalSnapshot(file, canonicalJob, started));
+							const snapshot = fileFinalSnapshot(file, canonicalJob, started);
+							replaceFinalSession(snapshot);
 							stagedSessions.clear();
 							latestStagedToken = null;
-							return finalPdfResponse(finalSession, false, req);
+							return finalPdfResponse(snapshot, false, req);
 						});
 					}
 					assertPreviewRepeatOutput(canonicalJob, 'render');
