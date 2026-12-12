@@ -1,5 +1,5 @@
 {
-  "$comment": "Component registry \u2014 the single source of truth for what YamPdf releases, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
+  "$comment": "Component registry — the single source of truth for what YamPdf releases, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
   "schemaVersion": 1,
   "components": {
     "core": {
@@ -204,6 +204,23 @@
       ],
       "contract": [
         "product/yampdf/core/src/transport"
+      ]
+    },
+    "runner": {
+      "title": "YamPdf local script runner",
+      "path": "apps/yampdf",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "runner/v",
+      "dependsOn": [
+        "ts"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "validations": [
+        "bindings-tier1"
       ]
     }
   }
