@@ -2,7 +2,7 @@
 id: c-679b148f
 title: "Certify the same Go and NuGet artifacts across consumer runtime lines"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
