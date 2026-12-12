@@ -1,22 +1,13 @@
 import { beforeAll, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { buildDocs } from "../src/server/build.script";
 
 const dist = join(import.meta.dir, "../dist");
 
-beforeAll(() => {
-  const root = join(import.meta.dir, "../../..");
-  for (const env of [
-    { ...process.env, DOCS_BASE: "/" },
-    { ...process.env, DOCS_BASE: "/yampdf" },
-  ]) {
-    const result = Bun.spawnSync({
-      cmd: ["bun", "run", "docs:build"],
-      cwd: root,
-      env,
-    });
-    expect(result.exitCode).toBe(0);
-  }
+beforeAll(async () => {
+  await buildDocs("/");
+  await buildDocs("/yampdf");
 });
 
 test("static docs output contains both locales and every route", () => {

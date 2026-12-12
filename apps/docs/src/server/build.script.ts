@@ -10,13 +10,13 @@ import type { Locale } from "../i18n/site.constant";
 
 const appRoot = resolve(import.meta.dir, "../..");
 const output = join(appRoot, "dist");
-const configuredBase = (process.env.DOCS_BASE ?? "/")
-  .replace(/^\/?/, "/")
-  .replace(/\/+$/, "");
-const base = configuredBase ? `${configuredBase}/` : "/";
 const distribution = loadDistribution();
 
-export async function buildDocs(): Promise<void> {
+export async function buildDocs(
+  docsBase = process.env.DOCS_BASE ?? "/",
+): Promise<void> {
+  const configuredBase = docsBase.replace(/^\/?/, "/").replace(/\/+$/, "");
+  const base = configuredBase ? `${configuredBase}/` : "/";
   const styles = compileString(
     await readFile(join(appRoot, "src/styles/base.scss"), "utf8"),
   ).css;
