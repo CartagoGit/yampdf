@@ -138,6 +138,8 @@ test('400000-page file-backed preview', async () => {
 					download: '',
 					publicationId: '',
 					expected: '',
+					measurementRows: [],
+					sourceGeometry: null,
 					status: byId('status').textContent + ' [' + byId('status').className + ']',
 				};
 			}
@@ -150,6 +152,8 @@ test('400000-page file-backed preview', async () => {
 				download: byId('downloadPdf').href,
 				publicationId: generation.publicationId,
 				expected: generation.pdfSha256,
+				measurementRows: [...document.querySelectorAll('#measures tr')].map(row => row.textContent || ''),
+				sourceGeometry: session.info.repeatGeometry ?? null,
 				status: byId('status').textContent,
 			};
 		})()`) as {
@@ -161,6 +165,8 @@ test('400000-page file-backed preview', async () => {
 			download: string;
 			publicationId: string;
 			expected: string;
+			measurementRows: string[];
+			sourceGeometry: { sourceBoxesComplete?: boolean; sourceBoxesMm?: { w: number; h: number; pages: number }[] } | null;
 			status: string;
 		};
 		const paintedPages = await browser.client.evaluate(`(async () => {
@@ -179,6 +185,12 @@ test('400000-page file-backed preview', async () => {
 			return painted;
 		})()`) as Array<{ page: number; canvas: boolean }>;
 		expect(result.pages, result.status).toBe(400000);
+		expect(result.sourceGeometry).toMatchObject({
+			sourceBoxesComplete: true,
+			sourceBoxesMm: [{ pages: 2 }],
+		});
+		expect(result.measurementRows.some(row => row.includes('Source pages 1-2 of 2, repeated 200,000 times')
+			&& row.includes('20.07 × 12.02 mm') && row.includes('400,000 output pages'))).toBe(true);
 		expect(result.canvases, result.status).toBeGreaterThan(0);
 		expect(result.canvases).toBeLessThanOrEqual(9);
 		expect(paintedPages).toEqual([
@@ -215,6 +227,17 @@ test('400000-page file-backed preview', async () => {
 		expect(download.bytes).toBe(result.byteLength);
 		expect(open.digest).toBe(result.expected);
 		expect(download.digest).toBe(result.expected);
+		await browser.client.send('Page.navigate', { url: server.url });
+		const restoredMeasurements = await waitFor(async () => await browser.client.evaluate(`(() => {
+			const rows = [...document.querySelectorAll('#measures tr')].map(row => row.textContent || '');
+			const pageCount = document.getElementById('pageJumpTotal')?.textContent;
+			const canvases = document.querySelectorAll('#pages canvas').length;
+			return rows.some(row => row.includes('Source pages 1-2 of 2, repeated 200,000 times')
+				&& row.includes('400,000 output pages')) && pageCount === '400000' && canvases > 0
+				? { rows, canvases } : null;
+		})()`) as { rows: string[]; canvases: number } | null, 60_000);
+		expect(restoredMeasurements.rows.some((row: string) => row.includes('Source pages 1-2 of 2, repeated 200,000 times'))).toBe(true);
+		expect(restoredMeasurements.canvases).toBeLessThanOrEqual(9);
 	} finally {
 		await browser.close();
 	}

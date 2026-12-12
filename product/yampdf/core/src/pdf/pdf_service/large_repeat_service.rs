@@ -24,6 +24,40 @@ const CATALOG: ObjectId = (1, 0);
 const FIRST_PAGE: u32 = 2;
 const TREE_FANOUT: u64 = 128;
 const WRITE_BUFFER_BYTES: usize = 64 * 1024;
+const MAX_SOURCE_BOX_RUNS: usize = crate::contract::job_contract::SOURCE_BOX_RUN_LIMIT;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SourceBoxRun {
+    pub width_mm: f64,
+    pub height_mm: f64,
+    pub pages: usize,
+}
+
+fn record_source_box(
+    runs: &mut Vec<SourceBoxRun>,
+    complete: &mut bool,
+    width_mm: f64,
+    height_mm: f64,
+) {
+    if !*complete {
+        return;
+    }
+    // Geometry is advisory receipt metadata. Preserve the PDF operation when
+    // a legacy or malformed box cannot be represented as physical dimensions.
+    if !width_mm.is_finite() || !height_mm.is_finite() || width_mm <= 0.0 || height_mm <= 0.0 {
+        *complete = false;
+        return;
+    }
+    if let Some(last) = runs.last_mut().filter(|last|
+        last.width_mm == width_mm && last.height_mm == height_mm
+    ) {
+        last.pages += 1;
+    } else if runs.len() < MAX_SOURCE_BOX_RUNS {
+        runs.push(SourceBoxRun { width_mm, height_mm, pages: 1 });
+    } else {
+        *complete = false;
+    }
+}
 
 #[derive(Clone, Copy, Debug)]
 pub struct LargeRepeatLimits {
@@ -61,6 +95,10 @@ pub struct LargeRepeatResult {
     pub page_tree_nodes: usize,
     pub annotation_objects: usize,
     pub xref_bytes: usize,
+    /// Ordered runs from the source PDF. When incomplete, this is a prefix
+    /// only; `pages` remains the exact publication page total.
+    pub source_boxes_mm: Vec<SourceBoxRun>,
+    pub source_boxes_complete: bool,
 }
 
 struct PageLevel {
@@ -146,6 +184,8 @@ pub fn repeat_to_path(
         return Err(error(INVALID_INPUT, "repeat source exceeds configured object limit"));
     }
     let mut source_pages = Vec::new();
+    let mut source_boxes_mm = Vec::new();
+    let mut source_boxes_complete = true;
     for page in document.page_iter() {
         check_progress(cancel, deadline)?;
         if source_pages.len() == output_page_limit / copies {
@@ -154,6 +194,10 @@ pub fn repeat_to_path(
             )));
         }
         source_pages.push(page);
+        if source_boxes_complete {
+            let (width_mm, height_mm) = super::physical_box_mm(&document, page);
+            record_source_box(&mut source_boxes_mm, &mut source_boxes_complete, width_mm, height_mm);
+        }
     }
     if source_pages.is_empty() {
         return Err(error(PDF_INVALID, "the source has no page to repeat"));
@@ -270,7 +314,45 @@ pub fn repeat_to_path(
         page_tree_nodes: tree_size,
         annotation_objects,
         xref_bytes: object_count * XREF_RECORD_BYTES,
+        source_boxes_mm,
+        source_boxes_complete,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{record_source_box, SourceBoxRun, MAX_SOURCE_BOX_RUNS};
+
+    #[test]
+    fn source_geometry_keeps_ordered_runs_and_marks_a_truncated_prefix() {
+        let mut runs = Vec::new();
+        let mut complete = true;
+        record_source_box(&mut runs, &mut complete, 210.0, 297.0);
+        record_source_box(&mut runs, &mut complete, 210.0, 297.0);
+        record_source_box(&mut runs, &mut complete, 100.0, 200.0);
+        record_source_box(&mut runs, &mut complete, 210.0, 297.0);
+
+        assert_eq!(runs, vec![
+            SourceBoxRun { width_mm: 210.0, height_mm: 297.0, pages: 2 },
+            SourceBoxRun { width_mm: 100.0, height_mm: 200.0, pages: 1 },
+            SourceBoxRun { width_mm: 210.0, height_mm: 297.0, pages: 1 },
+        ]);
+        assert!(complete);
+
+        for index in 0..MAX_SOURCE_BOX_RUNS {
+            record_source_box(&mut runs, &mut complete, (index + 1) as f64, 1.0);
+        }
+        assert_eq!(runs.len(), MAX_SOURCE_BOX_RUNS);
+        assert!(!complete);
+        record_source_box(&mut runs, &mut complete, 999.0, 1.0);
+        assert_eq!(runs.len(), MAX_SOURCE_BOX_RUNS);
+
+        let mut invalid_runs = Vec::new();
+        let mut invalid_complete = true;
+        record_source_box(&mut invalid_runs, &mut invalid_complete, 0.0, 100.0);
+        assert!(invalid_runs.is_empty());
+        assert!(!invalid_complete);
+    }
 }
 
 fn tree_layout(pages: usize) -> (Vec<PageLevel>, usize) {
