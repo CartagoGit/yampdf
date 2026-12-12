@@ -1,0 +1,15 @@
+{
+	"proposalId": "r-365e9405",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/r-365e9405-all/rust-first-layout",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T17:50:10.661Z"
+}
