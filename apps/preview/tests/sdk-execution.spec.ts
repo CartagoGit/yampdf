@@ -161,32 +161,53 @@ function rasterHashes(pdf: Buffer): string[] {
 	return JSON.parse(call.stdout.trim().split('\n').at(-1)!) as string[];
 }
 
+async function checkParity(plan: IntegrationPlan, job: object, pages: number, expectedWidthOrder?: readonly number[]): Promise<void> {
+	const { worker, engine, installations } = plan;
+	const native = workerFrame(worker.path, engine.path, job);
+	expect(native).toBeInstanceOf(Buffer);
+	const inspect = (pdf: Buffer) => workerFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
+	const expected = inspect(native as Buffer) as { pages: number; boxesMm: { w: number; h: number }[] };
+	const expectedRaster = rasterHashes(native as Buffer);
+	expect(expected).toMatchObject({ pages });
+	if (expectedWidthOrder) {
+		expect(expected.boxesMm.map(({ w }) => Math.round(w))).toEqual([...expectedWidthOrder]);
+	}
+	for (const language of ['ts', 'js', 'php', 'python'] as const) {
+		const installation = installations[language === 'js' ? 'ts' : language];
+		const result = await executeSdkRender(catalog, language, job, { worker, engine, installation, repositoryPath });
+		expect(inspect(result.pdf)).toEqual(expected);
+		const raster = rasterHashes(result.pdf);
+		expect(raster).toEqual(expectedRaster);
+		expect(result.execution).toMatchObject({ sdkVersion: installation.version, source: installation.origin, sdkRevision: installation.revision, system: 'linux',
+			worker: { version: worker.version, sha256: worker.sha256 }, engine: { version: engine.version, sha256: engine.sha256 } });
+		expect(result.execution.runtimeVersion).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+/u);
+		console.log(JSON.stringify({ operation: (job as { operation: string }).operation, pages, bytes: result.pdf.byteLength, raster, ...result.execution }));
+	}
+}
+
 test.skipIf(!planPath && !proof)('executes real SDK entrypoints in the offline bounded toolbox', async () => {
-	const { worker, engine, installations } = await loadExecutionPlan();
+	const plan = await loadExecutionPlan();
+	const { worker, engine, installations } = plan;
 	const negative = { repositoryPath, worker, engine, installation: installations.ts };
 	await expect(executeSdkRender(catalog, 'ts', base, { ...negative, worker: { ...worker, version: '9.9.9' } }))
 		.rejects.toThrow('worker did not match its independently recorded version');
 	await expect(executeSdkRender(catalog, 'ts', base, { ...negative, engine: { ...engine, version: '9.9.9.9' } }))
 		.rejects.toThrow('engine did not match its measured version');
-	for (const [job, pages] of [[base, 1], [repeat, 2]] as const) {
-		const native = workerFrame(worker.path, engine.path, job);
-		expect(native).toBeInstanceOf(Buffer);
-		const inspect = (pdf: Buffer) => workerFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
-		const expected = inspect(native as Buffer);
-		const expectedRaster = rasterHashes(native as Buffer);
-		expect(expected).toMatchObject({ pages });
-		for (const language of ['ts', 'js', 'php', 'python'] as const) {
-			const installation = installations[language === 'js' ? 'ts' : language];
-			const result = await executeSdkRender(catalog, language, job, { worker, engine, installation, repositoryPath });
-			expect(inspect(result.pdf)).toEqual(expected);
-			const raster = rasterHashes(result.pdf);
-			expect(raster).toEqual(expectedRaster);
-			expect(result.execution).toMatchObject({ sdkVersion: installation.version, source: installation.origin, sdkRevision: installation.revision, system: 'linux',
-				worker: { version: worker.version, sha256: worker.sha256 }, engine: { version: engine.version, sha256: engine.sha256 } });
-			expect(result.execution.runtimeVersion).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+/u);
-			console.log(JSON.stringify({ operation: job.operation, pages, bytes: result.pdf.byteLength, raster, ...result.execution }));
-		}
-	}
+	await checkParity(plan, base, 1);
+	await checkParity(plan, repeat, 2);
+}, 120_000);
+
+test.skipIf(!planPath && !proof)('preserves heterogeneous interleaved renderBatch through each real SDK', async () => {
+	const plan = await loadExecutionPlan();
+	await checkParity(plan, {
+		contractVersion: 0,
+		operation: 'renderBatch',
+		repeatOrder: 'interleaved',
+		documents: [
+			{ ...base, html: '<section style="break-after: page">Group A first</section><section>Group A second</section>' },
+			{ ...base, html: '<section>Group B</section>', size: ['70mm', '90mm'] },
+		],
+	}, 3, [100, 70, 100]);
 }, 120_000);
 
 function ownedContainers(): string[] {
