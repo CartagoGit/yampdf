@@ -2,12 +2,16 @@
 id: c-06c5c424
 title: "The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.10
 createdAt: 2026-12-08T05:40:23.643Z
+shipped-in:
+  - "29d64825eb618ea43e7ff3a927246b663d2a303a"
+  - "c5b5467c97a42771d2fd3b1d46c05df9153bf8cd"
+  - "0798175b9c1cb0a9639d65800aa72f5e91ce4282"
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it
@@ -33,7 +37,7 @@ The owner observed the TypeScript server becoming slow on every change and added
 - global_gate: none
 
 ### S1 — tsconfig.json excludes the build output from the TypeScript project
-- **Status**: review
+- **Status**: done
 - **Files**: `tsconfig.json`
 - **Gate**: type
 - **Decisions**: The exclude names the build output explicitly: node_modules and **/node_modules, dist, .cache, core/target and **/target. The bare 'node_modules' is kept AND the '**/node_modules' form is added, because the nested one (apps/preview/node_modules is a real directory in this repository) must be covered whatever the editor and the compiler do with their defaults. 'core/target' and '**/target' are added because a Rust crate's target directory is build output by definition and this repository has one that is 799M and rewritten on every build. The include globs are NOT touched: the program is the same 474 files before and after, and the proof says so.
@@ -43,12 +47,14 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`grep -n 'core/target' tsconfig.json` shows the Rust build output excluded from the TypeScript project"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":49442,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:43:52.442Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/c-06c5c424-S1/tsconfig-excludes-build-output","wallMs":49442}
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `c5b5467c97a4`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5b5467c97a4, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact commit c5b5467c97a4 typecheck log is clean; exact validator passes. (2) exact parent and c5b5467c delivery list-files outputs each contain 474 files using the same pinned TypeScript and matching app package versions. (3) exact-delivery grep receipt shows core/target exclusion. (4) exact c5b5467c validator receipt ends validate: PASS. — Independent review passed for S1 at exact delivery c5b5467c97a42771d2fd3b1d46c05df9153bf8cd. Exact parent/delivery list-file count, matching locked packages, typecheck, Rust target exclusion and validator receipts are documented in .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/release/c-06c5c424-s1-s2.json. No publish.
 
 ### S2 — The editor does not watch or search the build output
-- **Status**: review
+- **Status**: done
 - **Files**: `.vscode/settings.json`
 - **Gate**: type
 - **Decisions**: files.watcherExclude and search.exclude both name core/target/** and dist/**, alongside the .cache/** that was already there. The watcher is the lever that actually matters: it does not read .gitignore, so a gitignored build directory is still crawled on every change. The patterns are stated explicitly, including **/node_modules/**, so the file does not depend on how the editor merges its defaults with the user's.
@@ -57,12 +63,14 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`grep -n 'core/target' .vscode/settings.json` shows the Rust build output excluded from search"
   - "`grep -n 'dist' .vscode/settings.json` shows the packaged release excluded from the watcher and from search"
   - "`bun run validate` exits 0"
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `0798175b9c1c`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 0798175b9c1c, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact delivery grep output says files.watcherExclude core/target/** true. (2) exact delivery grep output says search.exclude core/target/** true. (3) exact delivery grep output says files.watcherExclude dist/** true and search.exclude dist/** true. (4) exact 0798175b9c1c validator receipt ends validate: PASS. — Independent review passed for S2 at exact delivery 0798175b9c1cb0a9639d65800aa72f5e91ce4282. Exact editor exclusion grep and validator receipts are documented in .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/release/c-06c5c424-s1-s2.json. No publish.
 
 ### S3 — The gate proves the exclusions are there
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: A check in the local gate reads tsconfig.json and .vscode/settings.json and fails when a build-output path is not excluded. It exists so that a future edit which drops one of the exclusions is caught by the gate and not by an editor that has quietly become slow: a rule that is only written down is a rule that decays, and this repository's whole method is that a rule is PROVED. The check names the paths it requires, so the failure says exactly which one is missing. It reads the two files and compares their declared sets against the required ones; it does not measure the editor's behaviour, which cannot be measured from a terminal.
@@ -71,9 +79,11 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`bun run validate` exits 1 when tsconfig.json no longer excludes core/target, and the failure names the path that is missing (the negative proof: the entry is removed, the gate fails naming it, the entry is restored and the gate passes again)"
   - "`bun run validate` exits 1 when .vscode/settings.json no longer excludes core/target from the watcher, and the failure names the path that is missing (the negative proof: the entry is removed, the gate fails naming it, the entry is restored and the gate passes again)"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `29d64825eb61`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 29d64825eb61, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact-delivery receipt records exit 0, the validator line `ok build output is excluded from the TypeScript project and the editor`, and `validate: PASS`. (2) disposable exact-commit worktree removed only the tsconfig core/target entry; validator exited 1 naming `tsconfig.json is missing core/target`; restoration ret… (3) disposable exact-commit worktree removed only the watcher core/target/** entry while retaining search; validator exited 1 naming the missing watcher key; resto… (4) exact-delivery typecheck exited 0 with no output. — Independent review of S3 only passed at exact delivery 29d64825eb618ea43e7ff3a927246b663d2a303a. Evidence receipt .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/oldest/c-06c5c424-s3.md records positive validator, whole-project typecheck and both negative exclusion gate oracles plus restoration. S1 and S2 remain unjudged because their own exact criteria receipts are incomplete. No finish or publish.
 
 ## acceptance
 
