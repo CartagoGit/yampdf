@@ -16,7 +16,7 @@ import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
 import { classify, type FingerprintDelta } from './classify.service.ts';
 import { applyBump, formatVersion, maxBump, parseVersion, type Bump } from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
-import { dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
+import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 
 const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
 export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
@@ -185,9 +185,19 @@ export function planRelease(
 			historicalRegistries.set(baseline, loadRegistryAt(baseline, root));
 		}
 		const recordedRegistry = historicalRegistries.get(baseline);
-		const baselineDef = recordedRegistry
+		const recordedDef = recordedRegistry
 			? recordedRegistry.components[id] ?? def
 			: legacyComponentLayout(def);
+		// Before production inputs were recorded, compare the declared inputs
+		// against their historical contents. Declaring an existing input alone
+		// must not bump the consumer. Preserve an explicit historical list.
+		const baselineDef: ComponentDef = {
+			...recordedDef,
+			productionInputs: recordedDef.productionInputs ?? def.productionInputs?.map((path) => {
+				const legacyPath = canonicalRepositoryPath(path);
+				return legacyPath !== path && listFiles(baseline, path, root).length === 0 ? legacyPath : path;
+			}),
+		};
 
 		const headerOf = (candidate: ComponentDef): string | undefined => candidate.kind === 'rust'
 			? candidate.publicApi.find((path) => path.endsWith('/include/yampdf.h'))

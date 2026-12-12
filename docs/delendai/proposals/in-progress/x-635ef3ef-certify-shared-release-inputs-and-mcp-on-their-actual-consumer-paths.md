@@ -2,7 +2,7 @@
 id: x-635ef3ef
 title: "Certify shared release inputs and MCP on their actual consumer paths"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
@@ -37,6 +37,7 @@ The December 12 audit targets 21fd6cd0. On current develop the TypeScript SDK st
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` includes a synthetic commit touching only the external resolver and verifies changes for its actual bundled consumers, plus a documentation-only control."
   - "`bun run validate` confirms the current and historical registries remain readable."
+- ledger: {"activeMs":230915,"agent":"gpt-6.2-sol","at":"2026-12-12T01:57:48.915Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-635ef3ef-S1/declare-shared-release-inputs","wallMs":230915}
 
 ### S2 — Select and require MCP and binding jobs for actual production changes
 - **Status**: pending

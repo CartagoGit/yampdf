@@ -19,7 +19,7 @@
 // Tools convention §3.1 (TS+Bun).
 import { listFiles, readFile, type Root } from './git.helper.ts';
 import { hashFiles, hashJson } from './hash.helper.ts';
-import { canonicalRepositoryPath, type ComponentDef } from './registry.helper.ts';
+import { canonicalRepositoryPath, productionInputPaths, type ComponentDef } from './registry.helper.ts';
 
 /**
  * Files that never ship: tests, documentation (including the CHANGELOG the
@@ -57,8 +57,19 @@ function rustDependencyLock(lock: string, manifest: string): string {
 	}
 }
 
-function inComponent(def: ComponentDef, file: string): boolean {
-	return def.path === '' || file === def.path || file.startsWith(`${def.path}/`);
+/** Match a declared production path without counting files that do not ship. */
+export function matchesProductionInput(path: string, file: string): boolean {
+	return (path === '' || file === path || file.startsWith(`${path}/`)) && !NEVER_SHIPS.test(file);
+}
+
+function productionFiles(revision: string, def: ComponentDef, root?: Root): string[] {
+	const files = new Set<string>();
+	for (const path of productionInputPaths(def)) {
+		for (const file of listFiles(revision, path, root)) {
+			if (matchesProductionInput(path, file)) files.add(file);
+		}
+	}
+	return [...files].sort();
 }
 
 /** The lockfiles that belong to THIS component (never the repository root's). */
@@ -121,13 +132,7 @@ export function dependenciesHash(revision: string, def: ComponentDef, root?: Roo
  */
 export function sourceFiles(revision: string, def: ComponentDef, root?: Root): string[] {
 	const locks = ownLockfiles(revision, def, root);
-	return listFiles(revision, def.path, root).filter((f) => {
-		if (!inComponent(def, f)) return false;
-		if (NEVER_SHIPS.test(f)) return false;
-		if (def.manifest && f === def.manifest) return false;
-		if (locks.includes(f)) return false;
-		return true;
-	});
+	return productionFiles(revision, def, root).filter((file) => file !== def.manifest && !locks.includes(file));
 }
 
 /**
@@ -135,7 +140,7 @@ export function sourceFiles(revision: string, def: ComponentDef, root?: Root): s
  * ships, including the manifest, the lockfile and the assets.
  */
 export function artifactFiles(revision: string, def: ComponentDef, root?: Root): string[] {
-	return listFiles(revision, def.path, root).filter((f) => inComponent(def, f) && !NEVER_SHIPS.test(f));
+	return productionFiles(revision, def, root);
 }
 
 /**
@@ -159,10 +164,9 @@ export function implementationHash(revision: string, def: ComponentDef, root?: R
  */
 export function buildInputHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const f of listFiles(revision, def.path, root)) {
-		if (!inComponent(def, f)) continue;
-		if (NEVER_SHIPS.test(f)) continue;
-		if (!BUILD_CONFIG.test(f) && !/\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(f)) continue;
+	for (const f of productionFiles(revision, def, root)) {
+		if (!BUILD_CONFIG.test(f) && !/\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(f)
+			&& !def.productionInputs?.some((path) => matchesProductionInput(path, f))) continue;
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
 		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
