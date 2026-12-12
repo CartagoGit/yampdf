@@ -6,6 +6,24 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.9.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.10.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.10.2. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.9.2. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.8. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.8. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.5. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.4.2. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Fixed
+
+- Serialize engine provisioning with a portable kernel lock
+- Read the monitor request before yielding on Windows
+
 ## [0.17.1] - 2026-12-12
 
 Lifecycle stage: pre-alpha.
