@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import { compileAsync } from 'sass';
-import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
+import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../libs/native/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PREVIEW_VERSION } from '../src/server/version.constant.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';

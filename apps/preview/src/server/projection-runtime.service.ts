@@ -4,7 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../../libs/native/product-path.helper.ts';
-import { decodeNativeImageEvidenceResult, NativeError, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
+import { decodeNativeImageEvidenceResult, NativeError, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { parseFrames, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
 import { projectionCallbackContract } from '../domain/projection-callback.contract.ts';

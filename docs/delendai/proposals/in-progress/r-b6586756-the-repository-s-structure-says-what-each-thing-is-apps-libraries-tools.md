@@ -74,6 +74,9 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits zero, and `bun run typecheck` and `bun run validate` exit zero."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits zero after relocating every consumer."
   - "`bun run test:fixtures` and `bun run test:parity` exit zero using the moved helpers and the independent qpdf oracle."
+- criterion-evidence: 2 fail tools/scripts/rust/native.helper.spec.ts @788806b
+- criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
+- ledger: {"activeMs":273307,"agent":"gpt-6.2-sol","at":"2026-12-12T12:15:49.307Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S3/relocate-shared-native-helpers","wallMs":273307}
 
 ### S4 — apps/yampdf/ is the app of the repo
 - **Status**: pending

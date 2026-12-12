@@ -2,7 +2,7 @@ import { Worker } from 'node:worker_threads';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { NativeError, type NativeDiagnostic } from '../../../../tools/scripts/rust/native.helper.ts';
+import { NativeError, type NativeDiagnostic } from '../../../../libs/native/native.helper.ts';
 import { callWorkerAsync, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
 
 type DraftPdf = { pdf: Uint8Array<ArrayBuffer>; pages: number };
