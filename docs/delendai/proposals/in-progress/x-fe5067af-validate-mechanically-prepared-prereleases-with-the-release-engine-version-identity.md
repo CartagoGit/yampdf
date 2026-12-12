@@ -2,7 +2,7 @@
 id: x-fe5067af
 title: "Validate mechanically prepared prereleases with the Release Engine version identity"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
