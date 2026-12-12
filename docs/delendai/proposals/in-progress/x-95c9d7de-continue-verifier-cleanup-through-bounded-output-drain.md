@@ -37,6 +37,7 @@ Hosted Core run 48938690653 intermittently returned engine verify output read fa
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib verifier_ -- --test-threads=1` passes including complete, incomplete, and over-limit drain coverage."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_engine_trust_spec -- --test-threads=1` passes the existing managed-verifier cases."
   - "`cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` and `bun run validate` pass."
+- shipped-in: `ec53a7d534b6`
 
 ## acceptance
 
