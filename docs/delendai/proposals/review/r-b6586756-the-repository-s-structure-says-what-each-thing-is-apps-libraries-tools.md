@@ -116,6 +116,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`grep -n 'apps/' README.md` shows the README stating the layout (an application under apps/, a library under libs/, a utility under tools/) and what a new app has to bring"
   - "`grep -n 'apps/' docs/planning/02-architecture.md` shows the architecture document with the same map, so the README and the architecture agree on where each thing lives"
   - "`bun run validate` exits 0 and the three statements name the same folders: the README, the architecture document and the policy agree (the gate compares them)"
+- ledger: {"activeMs":83811,"agent":"gpt-6.2-sol","at":"2026-12-12T12:37:06.811Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S5/document-the-app-library-and-tool-boundaries","wallMs":83811}
 
 ## acceptance
 
