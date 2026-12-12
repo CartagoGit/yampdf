@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { CompiledCapabilityCatalog, SdkExecutionRuntime } from '../../../../libs/capabilities/capability.model.ts';
+import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { selectSdkExecution } from '../domain/sdk-execution.model.ts';
 import { PROJECTION_BOUNDARY_POLICY, type ProjectionServerRuntime } from './projection-boundary.model.ts';
@@ -9,7 +10,7 @@ import { prepareProjectionEngine } from './projection-engine.service.ts';
 import { authorizeProjectionRenderBatch } from './projection-render-policy.model.ts';
 import {
 	CONTAINER_PROJECTION_INPUT, CONTAINER_SDK_PACKAGE, projectionError, remainingProjectionTime, runProjectionContainer,
-	startProjectionDeadline, withProjectionRunDirectory,
+	runProjectionProcess, startProjectionDeadline, withProjectionRunDirectory,
 } from './projection-resource.service.ts';
 
 const packageLimit = 1024 * 1024;
@@ -30,7 +31,7 @@ interface BoundSdkInstallation {
 export interface SdkRenderEnvironment {
 	repositoryPath: string;
 	installation: BoundSdkInstallation;
-	worker: { path: string; sha256: string; version: string };
+	worker: { path: string; sha256: string; version: string; origin: 'package' | 'workspace' };
 	engine: { path: string; sha256: string; version: string };
 	signal?: AbortSignal;
 }
@@ -77,6 +78,19 @@ async function hashPath(path: string): Promise<string> {
 		source.releaseLock();
 	}
 	return hash.digest('hex');
+}
+
+async function measureWorkerVersion(environment: SdkRenderEnvironment): Promise<string> {
+	const { worker, repositoryPath } = environment;
+	if (worker.origin === 'package') {
+		const manifest = object(await Bun.file(join(dirname(worker.path), 'package.json')).json(), 'native worker package');
+		if (!nativePlatformTargets().some((target) => target.packageName === manifest.name && target.binaryFilename === basename(worker.path))) {
+			throw projectionError('RUNTIME_UNAVAILABLE', 'The SDK worker has no matching native package identity');
+		}
+		return String(manifest.version);
+	}
+	const ledger = await Bun.file(join(repositoryPath, 'releases/compatibility.json')).json() as { components: { core: { version: string } } };
+	return ledger.components.core.version;
 }
 
 async function stagePackage(installation: BoundSdkInstallation, runtime: SdkExecutionRuntime, staged: string): Promise<string> {
@@ -155,6 +169,16 @@ export async function executeSdkRender(catalog: CompiledCapabilityCatalog, langu
 			throw projectionError('RUNTIME_UNAVAILABLE', `The selected SDK ${label} did not match its provenance`);
 		}
 	}
+	const workerVersion = await measureWorkerVersion(environment);
+	if (workerVersion !== worker.version) throw projectionError('RUNTIME_UNAVAILABLE', 'The SDK worker did not match its independently recorded version');
+	const engineProbe = await runProjectionProcess(engine.path, ['--version', '--password-store=basic', '--use-mock-keychain'], {
+		environment: {}, timeoutMs: Math.min(2_000, remainingProjectionTime(deadline, 'SDK engine version')),
+		signal: environment.signal, deadline,
+	});
+	const engineVersion = /\b(\d+\.\d+\.\d+\.\d+)\s*$/u.exec(engineProbe.stdout)?.[1];
+	if (engineProbe.exitCode !== 0 || !engineVersion || engineVersion !== engine.version) {
+		throw projectionError('RUNTIME_UNAVAILABLE', 'The SDK engine did not match its measured version');
+	}
 	const request = JSON.stringify({ job, entrypoint: target.neutralEntrypoint });
 	if (Buffer.byteLength(request) > PROJECTION_BOUNDARY_POLICY.limits.inputBytes) throw projectionError('INVALID_INPUT', 'SDK job exceeds its byte limit');
 	return await withProjectionRunDirectory(environment.repositoryPath, async (runDirectory) => {
@@ -184,8 +208,8 @@ export async function executeSdkRender(catalog: CompiledCapabilityCatalog, langu
 		return { pdf, execution: {
 			language, binding: target.binding, sdkVersion: installation.version, source: installation.origin, sdkRevision: installation.revision, packageSha256,
 			runtime: target.runtime, runtimeVersion, system, architecture,
-			worker: { version: worker.version, sha256: worker.sha256, protocol: 0 },
-			engine: { version: engine.version, sha256: engine.sha256 },
+			worker: { version: workerVersion, sha256: worker.sha256, protocol: 0, versionSource: worker.origin === 'package' ? 'native-package-manifest' : 'workspace-core-manifest' },
+			engine: { version: engineVersion, sha256: engine.sha256 },
 		} };
 	}, deadline);
 }

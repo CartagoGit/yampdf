@@ -1,6 +1,8 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { createHash } from 'node:crypto';
+import { readdir, readFile, stat } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { selectSdkExecution } from '../src/domain/sdk-execution.model.ts';
 import { authorizeSdkRenderJob, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
@@ -48,7 +50,7 @@ test('fails closed on unavailable execution provenance and pre-aborted owned job
 	const environment: SdkRenderEnvironment = {
 		repositoryPath,
 		installation: { directory: '/missing-installation', version: '0.1.0', revision: '0'.repeat(40), origin: 'workspace' },
-		worker: { path: '/missing-worker', sha256: 'unverified', version: '0.1.0' },
+		worker: { path: '/missing-worker', sha256: 'unverified', version: '0.1.0', origin: 'workspace' },
 		engine: { path: '/missing-engine', sha256: 'unverified', version: '0.1.0' },
 	};
 	await expect(executeSdkRender(catalog, 'go', base, environment)).rejects.toThrow('UNSUPPORTED_SDK_EXECUTION');
@@ -57,10 +59,60 @@ test('fails closed on unavailable execution provenance and pre-aborted owned job
 });
 
 const planPath = process.env.YAMPDF_SDK_EXECUTION_TEST_PLAN;
+const proof = process.env.YAMPDF_SDK_EXECUTION_PROOF;
+interface ProofArchive { path: string; sha256: string }
 interface IntegrationPlan {
-	worker: SdkRenderEnvironment['worker'];
+	worker: SdkRenderEnvironment['worker'] & { archive?: ProofArchive };
 	engine: SdkRenderEnvironment['engine'];
-	installations: Record<'ts' | 'php' | 'python', SdkRenderEnvironment['installation']>;
+	installations: Record<'ts' | 'php' | 'python', SdkRenderEnvironment['installation'] & { archive?: ProofArchive }>;
+}
+
+async function verifyArchive(archive: ProofArchive | undefined): Promise<ProofArchive> {
+	if (!archive || !isAbsolute(archive.path) || !/^[a-f0-9]{64}$/u.test(archive.sha256)) {
+		throw new Error('Packaged SDK proof requires an exact local archive and SHA-256 from the registry receipt');
+	}
+	const meta = await stat(archive.path);
+	if (!meta.isFile() || meta.size > 16 * 1024 * 1024
+		|| createHash('sha256').update(await readFile(archive.path)).digest('hex') !== archive.sha256) {
+		throw new Error('Packaged SDK archive did not match its registry receipt');
+	}
+	return archive;
+}
+
+async function verifyInstalledFile(archive: ProofArchive, member: string, installedPath: string): Promise<void> {
+	const tar = archive.path.endsWith('.tgz');
+	const result = spawnSync(tar ? 'tar' : 'unzip', [tar ? '-xOf' : '-p', archive.path, member], {
+		maxBuffer: 8 * 1024 * 1024, timeout: 5_000,
+	});
+	if (result.error || result.status !== 0 || !result.stdout.equals(await readFile(installedPath))) {
+		throw new Error(`Installed SDK file does not match the verified archive: ${member}`);
+	}
+}
+
+async function loadExecutionPlan(): Promise<IntegrationPlan> {
+	if (!planPath) throw new Error('Explicit SDK proof requires YAMPDF_SDK_EXECUTION_TEST_PLAN');
+	const plan = await Bun.file(planPath).json() as IntegrationPlan;
+	if (proof !== 'package' && proof !== 'workspace') throw new Error('Set YAMPDF_SDK_EXECUTION_PROOF=package or workspace');
+	for (const [component, installation] of Object.entries(plan.installations)) {
+		if (installation.origin !== proof) throw new Error(`SDK proof origin differs for ${component}`);
+		if (installation.origin !== 'package') continue;
+		const archive = await verifyArchive(installation.archive);
+		const directory = component === 'php' ? 'src' : 'yampdf';
+		const members = component === 'ts' ? ['package.json', 'dist/index.cjs']
+			: (await readdir(join(installation.directory, directory)))
+				.filter((file) => file.endsWith(component === 'php' ? '.php' : '.py'))
+				.map((file) => join(directory, file));
+		if (members.length === 0 || members.some((member) => !/^[a-zA-Z0-9._/-]+$/u.test(member))) throw new Error('Invalid installed SDK layout');
+		for (const member of members) {
+			await verifyInstalledFile(archive, component === 'ts' ? `package/${member}` : member, join(installation.directory, member));
+		}
+	}
+	if (proof === 'package') {
+		const nativeArchive = await verifyArchive(plan.worker.archive);
+		await verifyInstalledFile(nativeArchive, 'package/yampdf-worker', plan.worker.path);
+		await verifyInstalledFile(nativeArchive, 'package/package.json', join(dirname(plan.worker.path), 'package.json'));
+	}
+	return plan;
 }
 
 function workerFrame(worker: string, engine: string, job: object): unknown {
@@ -109,8 +161,13 @@ function rasterHashes(pdf: Buffer): string[] {
 	return JSON.parse(call.stdout.trim().split('\n').at(-1)!) as string[];
 }
 
-test.skipIf(!planPath)('executes real SDK entrypoints in the offline bounded toolbox', async () => {
-	const { worker, engine, installations } = await Bun.file(planPath!).json() as IntegrationPlan;
+test.skipIf(!planPath && !proof)('executes real SDK entrypoints in the offline bounded toolbox', async () => {
+	const { worker, engine, installations } = await loadExecutionPlan();
+	const negative = { repositoryPath, worker, engine, installation: installations.ts };
+	await expect(executeSdkRender(catalog, 'ts', base, { ...negative, worker: { ...worker, version: '9.9.9' } }))
+		.rejects.toThrow('worker did not match its independently recorded version');
+	await expect(executeSdkRender(catalog, 'ts', base, { ...negative, engine: { ...engine, version: '9.9.9.9' } }))
+		.rejects.toThrow('engine did not match its measured version');
 	for (const [job, pages] of [[base, 1], [repeat, 2]] as const) {
 		const native = workerFrame(worker.path, engine.path, job);
 		expect(native).toBeInstanceOf(Buffer);
@@ -131,3 +188,37 @@ test.skipIf(!planPath)('executes real SDK entrypoints in the offline bounded too
 		}
 	}
 }, 120_000);
+
+function ownedContainers(): string[] {
+	const docker = spawnSync('/usr/bin/docker', ['ps', '--all', '--format', '{{.Names}}'], {
+		env: {}, encoding: 'utf8', maxBuffer: 128 * 1024, timeout: 2_000,
+	});
+	if (docker.error || docker.status !== 0) throw new Error(docker.error?.message ?? docker.stderr);
+	return docker.stdout.split('\n').filter((name) => name.startsWith(`yampdf-projection-${process.pid}-`));
+}
+
+test.skipIf(!planPath && !proof)('cancels the owned SDK container and removes it', async () => {
+	const { worker, engine, installations } = await loadExecutionPlan();
+	const controller = new AbortController();
+	const rendering = executeSdkRender(catalog, 'ts', repeat, {
+		repositoryPath, worker, engine, installation: installations.ts, signal: controller.signal,
+	});
+	// Observe completion even if provisioning failed before the container appeared.
+	const observed = rendering.then(() => null, (error: unknown) => error);
+	try {
+		const expires = performance.now() + 10_000;
+		let containers = ownedContainers();
+		while (containers.length === 0 && performance.now() < expires) {
+			await Bun.sleep(50);
+			containers = ownedContainers();
+		}
+		expect(containers).toHaveLength(1);
+		controller.abort();
+		const error = await observed;
+		expect(error).toMatchObject({ diagnostic: { code: 'RUNTIME_CANCELLED' } });
+		expect(ownedContainers()).toEqual([]);
+	} finally {
+		controller.abort();
+		await observed;
+	}
+}, 25_000);
