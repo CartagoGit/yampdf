@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 /** Minimal real PDF with one visible mark and an exact page box for Preview tests. */
 export function onePagePdf(width: number): string {
 	let pdf = '%PDF-1.4\n';
@@ -18,4 +20,9 @@ export function onePagePdf(width: number): string {
 	for (const offset of offsets) pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
 	pdf += `trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
 	return Buffer.from(pdf).toString('base64');
+}
+
+/** Synthetic one-page PDF encrypted with Ghostscript for server refusal tests. */
+export function encryptedOnePagePdf(): string {
+	return readFileSync(new URL('./fixtures/encrypted-one-page.pdf', import.meta.url)).toString('base64');
 }
