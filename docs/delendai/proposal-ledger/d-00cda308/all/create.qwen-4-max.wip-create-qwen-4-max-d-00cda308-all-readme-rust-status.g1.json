@@ -1,0 +1,15 @@
+{
+	"proposalId": "d-00cda308",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/d-00cda308-all/readme-rust-status",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T16:15:30.286Z"
+}
