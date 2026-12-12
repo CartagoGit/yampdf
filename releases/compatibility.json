@@ -130,6 +130,24 @@
         0
       ]
     },
+    "runner": {
+      "component": "runner",
+      "title": "YamPdf local script runner",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "apps/yampdf",
+      "coreVersion": "0.9.2",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
