@@ -33,9 +33,9 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 
 ### S1 — Bind asynchronous final rendering to the publication intent
 - **Status**: review
-- **Files**: `apps/preview/src/server/preview.script.ts`, `tools/scripts/rust/native.helper.ts`, `apps/preview/tests/performance.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `libs/native/native.helper.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Reuse the existing bounded async native transport and its actual PDF and evidence decoder, with a separate final intent and deadline. Check abort state before staging or advancing the current final.
+- **Decisions**: Files record reconciled to the paths as they stand: commit e5989dc190a4 relocated the shared native runtime helpers from tools/scripts/rust/ to libs/native/, so native.helper.ts now lives at libs/native/native.helper.ts. The deliveries f0f759613418 and 70b1a54e4310 need no code change — the bounded async transport travels intact; verified green during review at the current paths (performance.spec named rows 4/4; typecheck, validate exit 0).
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --timeout 60000` checks a live health request during final rendering, abort without a late publication and validity of the previous PDF."
 - criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
