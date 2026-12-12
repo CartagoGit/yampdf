@@ -210,3 +210,9 @@ RUN set -eu; \
       --no-index --no-deps --no-cache-dir ./*.whl; \
     cd /work; \
     rm -rf "$wheel_dir"
+
+# Maven Central signature rehearsal uses a temporary local OpenPGP identity.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gpg=2.2.40-1.1+deb12u2 gpg-agent=2.2.40-1.1+deb12u2 \
+      gpgconf=2.2.40-1.1+deb12u2 gpgv=2.2.40-1.1+deb12u2 \
+    && rm -rf /var/lib/apt/lists/*
