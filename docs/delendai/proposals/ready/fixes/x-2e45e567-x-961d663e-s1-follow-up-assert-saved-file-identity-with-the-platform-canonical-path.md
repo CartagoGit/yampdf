@@ -32,12 +32,17 @@ The review of x-961d663e S1 delegated these criteria here (follow-up), so the re
 
 ### S1 — Assert saved file identity with the platform canonical path
 - **Status**: pending
-- **Files**: `product/yampdf/core/tests/worker_contract_spec.rs`
+- **Files**: `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: none
+- **Decisions**: Record the exact hosted revision and per-platform successful PDF-only worker contract steps. Keep the existing canonical-path assertion and runner matrix unchanged because the corrected function already passed on all three platforms.
 - acceptance:
-  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` passes with a private temp alias and on exact Linux ARM64, macOS ARM64 and Windows x64 hosted source. — proven by a spec `delendai work deliver` runs"
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1` passes locally with the existing private alias proof."
+  - "`gh run view 49019369078 --json headSha,jobs` shows successful Linux ARM64, macOS ARM64 and Windows x64 jobs and the exact native PDF-only worker contract step in each job, with the corrected canonical-path assertion."
+  - "`bun run validate` passes."
 
 ## acceptance
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` passes with a private temp alias and on exact Linux ARM64, macOS ARM64 and Windows x64 hosted source.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1` passes locally with the existing private alias proof.
+- `gh run view 49019369078 --json headSha,jobs` shows successful Linux ARM64, macOS ARM64 and Windows x64 jobs and the exact native PDF-only worker contract step in each job, with the corrected canonical-path assertion.
+- `bun run validate` passes.
