@@ -19,7 +19,6 @@ import {
 	TEMPLATE_ARCHIVE_VERSION,
 } from './template-gallery.registry.ts';
 import { parseImageOptimization } from './image-optimization.model.ts';
-import { MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
 import { createTemplatePublicationIdentity, type PublicationIdentity } from './publication-identity.model.ts';
 
 export type { StorageAdapter, StyleLanguage } from './template-manager.ui.ts';
@@ -81,9 +80,7 @@ function normalizeExample(value: unknown, archiveVersion = TEMPLATE_ARCHIVE_VERS
 		? raw.repeatEnabled
 		: operation === undefined ? undefined : operation !== 'off';
 	const repeatOrder = raw.repeatOrder && TEMPLATE_REPEAT_ORDERS.has(raw.repeatOrder) ? raw.repeatOrder : undefined;
-	const repeatCount = typeof raw.repeatCount === 'number' && Number.isInteger(raw.repeatCount) && raw.repeatCount > 0
-		? Math.min(raw.repeatCount, MAX_PREVIEW_REPEAT_COUNT)
-		: undefined;
+	const repeatCount = typeof raw.repeatCount === 'number' ? raw.repeatCount : undefined;
 	const dataVariants = normalizedDataVariants(raw.dataVariants);
 	const imageOptimization = parseImageOptimization(raw.imageOptimization);
 	if (imageOptimization === null) return null;

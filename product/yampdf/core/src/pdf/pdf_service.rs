@@ -32,7 +32,7 @@ const PT_PER_MM: f64 = 72.0 / 25.4;
 /// The most pages a repeat may produce. Every page of a repeated document
 /// is a page dictionary, so a job that asks for ten billion of them would
 /// ask for ten billion dictionaries.
-pub const MAX_REPEAT_PAGES: usize = 100_000;
+pub const MAX_REPEAT_PAGES: usize = crate::contract::job_contract::REPEAT_PAGE_LIMIT;
 const MAX_OPTIMIZED_IMAGE_XOBJECTS: usize = 256;
 const MAX_OPTIMIZED_DECODED_PIXELS: u64 = 64_000_000;
 const MAX_OPTIMIZER_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
