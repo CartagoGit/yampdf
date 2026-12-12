@@ -2,7 +2,7 @@
 id: x-5b66c05f
 title: "Identify legacy compatibility floors in the published SDK matrix"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
