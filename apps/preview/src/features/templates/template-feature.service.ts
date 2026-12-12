@@ -621,19 +621,21 @@ export class TemplateFeatureService {
 			this.name.focus();
 			return;
 		}
-		const fields = {
-			name: { en: name, es: name },
-			...this.selectedSnapshot,
-		};
+		const { documentState, storage } = this.dependencies;
+		const editingId = this.editingId;
+		const localizedName = { en: name, es: name };
 		try {
-			const saved = this.editingId
-				? updateUserExample(this.dependencies.storage, this.editingId, fields)
-				: saveUserExample(this.dependencies.storage, fields, { overwrite: this.overwrite.checked });
+			const record = editingId ? loadUserExamples(storage).find((example) => example.id === editingId) : null;
+			const saved = editingId
+				? record && updateUserExample(storage, editingId, { ...record, name: localizedName })
+				: saveUserExample(storage, { ...this.selectedSnapshot, name: localizedName }, { overwrite: this.overwrite.checked });
 			if (!saved) throw new Error('Template is no longer available');
 			this.dialog.close();
 			this.fillExamples();
-			this.examples.value = saved.id;
-			this.dependencies.documentState.applyTemplate(saved.id, this.dependencies.documentStatePatch());
+			if (!editingId) {
+				this.examples.value = saved.id;
+				documentState.applyTemplate(saved.id, this.dependencies.documentStatePatch());
+			}
 			this.dependencies.renderTemplateIdentity();
 			this.dependencies.syncDropdowns();
 			this.dependencies.setStatus('exampleSaved', 'ok', `: ${name}`);
