@@ -45,7 +45,7 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/release/release.script.ts`
+- **Files**: `docs/delendai/proposals/in-progress/c-c22e2b01-prepare-and-certify-yampdf-0-17-1-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use existing protection and promotion routes. Verify all covered surfaces for the exact develop push and the exact promotion checks before merging an unchanged head.
 - acceptance:
