@@ -2,9 +2,11 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
@@ -272,7 +274,7 @@ function buildCandidateWorker(core: string): string {
 async function prepareSourceReceipt(
 	base: string,
 	identity: CandidateIdentity,
-	component: 'core' | 'python' | 'php' | 'dotnet',
+	component: 'core' | 'python' | 'php' | 'dotnet' | 'java',
 	files: readonly string[],
 	rehearse: (candidate: SourceCandidate, version: string) => Promise<readonly string[]>,
 ): Promise<CandidateReceipt> {
@@ -381,6 +383,14 @@ async function rehearseComposer({ source, staged, scratch, license, core }: Sour
 	return [archive];
 }
 
+function workerPdfPageCount(worker: string, pdf: string, cwd: string): unknown {
+	const job = { contractVersion: CONTRACT_VERSION, operation: 'inspect', inputs: [pdf] };
+	const frames = execFileSync(worker, [], {
+		cwd, input: `${JSON.stringify(job)}\n`, timeout: 30_000, maxBuffer: receiptByteLimit,
+	});
+	return record(parseFrames(frames, 1)[0]).pages;
+}
+
 async function rehearseCrate({ source, staged, scratch, license }: SourceCandidate, version: string): Promise<readonly string[]> {
 	const metadata = record(JSON.parse(runCandidateCommand('cargo', ['metadata', '--offline', '--no-deps', '--format-version', '1'], source).toString()));
 	const packages = entries(metadata.packages);
@@ -401,11 +411,8 @@ async function rehearseCrate({ source, staged, scratch, license }: SourceCandida
 	// Use a clean target directory. An extracted crate can have older timestamps than the build script from another checkout.
 	runCandidateCommand('cargo', ['build', '--locked', '--offline', '--bin', 'yampdf-worker', '--target-dir', consumerTarget], consumer);
 	const fixture = join(consumer, 'tests/fixtures/signatures/certification.pdf');
-	const job = { contractVersion: CONTRACT_VERSION, operation: 'inspect', inputs: [fixture] };
-	const frames = execFileSync(join(consumerTarget, 'debug/yampdf-worker'), [], {
-		cwd: consumer, input: `${JSON.stringify(job)}\n`, timeout: 30_000, maxBuffer: receiptByteLimit,
-	});
-	if (record(parseFrames(frames, 1)[0]).pages !== 1) throw new Error('The installed crate worker did not inspect the one-page fixture');
+	const worker = join(consumerTarget, 'debug/yampdf-worker');
+	if (workerPdfPageCount(worker, fixture, consumer) !== 1) throw new Error('The installed crate worker did not inspect the one-page fixture');
 	return [archive];
 }
 
@@ -455,9 +462,61 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 	return [archive];
 }
 
+async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
+	const seed = process.env.YAMPDF_MAVEN_LOCAL_REPOSITORY;
+	if (!seed || !(await stat(seed)).isDirectory()) throw new Error('Set YAMPDF_MAVEN_LOCAL_REPOSITORY to a pre-seeded Maven repository');
+	if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$/u.test(version)) throw new Error('Invalid Maven candidate version');
+	const repository = join(scratch, 'maven-repository');
+	await cp(seed, repository, { recursive: true });
+	const pom = await readFile(join(source, 'pom.xml'), 'utf8');
+	const { jacksonCoreVersion, jacksonCoreSha256 } = parseJavaToolchainPin(pom);
+	const compilerVersion = /<artifactId>maven-compiler-plugin<\/artifactId>\s*<version>(\d+\.\d+\.\d+)<\/version>/u.exec(pom)?.[1];
+	const javaRelease = /<maven\.compiler\.release>(\d+)<\/maven\.compiler\.release>/u.exec(pom)?.[1];
+	if (!compilerVersion || !javaRelease) throw new Error('The Java POM must pin the Maven compiler and Java release');
+	const jackson = join(repository, 'tools/jackson/core/jackson-core', jacksonCoreVersion, `jackson-core-${jacksonCoreVersion}.jar`);
+	if (await hashFile(jackson) !== jacksonCoreSha256) throw new Error('The local Maven Jackson archive does not match the repository pin');
+	const versionElement = /(<artifactId>yampdf-java<\/artifactId>\s*<version>)[^<]+(<\/version>)/u;
+	if (!versionElement.test(pom)) throw new Error('The Java POM must declare the YamPdf artifact version');
+	await writeFile(join(source, 'pom.xml'), pom.replace(versionElement, (_, opening: string, closing: string) => `${opening}${version}${closing}`));
+	const resources = join(source, 'src/main/resources/META-INF');
+	await mkdir(resources, { recursive: true });
+	await copyFile(license, join(resources, 'LICENSE'));
+	const maven = ['--offline', '--batch-mode', '--strict-checksums', '--no-transfer-progress', `-Dmaven.repo.local=${repository}`, '-DskipTests'];
+	runCandidateCommand('mvn', [...maven, 'install'], source);
+	const archiveBase = `yampdf-java-${version}`;
+	const artifactDirectory = join(repository, 'io/yampdf/yampdf-java', version);
+	const jar = join(artifactDirectory, `${archiveBase}.jar`);
+	const packedLicense = runCandidateCommand('unzip', ['-p', jar, 'META-INF/LICENSE'], scratch);
+	if (!packedLicense.equals(await readFile(license))) throw new Error('The Maven archive must include the canonical license');
+	const files = [`${archiveBase}.jar`, `${archiveBase}.pom`];
+	for (const file of files) await copyFile(join(artifactDirectory, file), join(staged, file));
+	const consumer = join(scratch, 'consumer');
+	const main = join(consumer, 'src/main/java');
+	await mkdir(main, { recursive: true });
+	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
+	const { entrypoint, source: example } = buildMergeBytesExample('java', [fixture, fixture]);
+	await writeFile(join(main, entrypoint), example);
+	await writeFile(join(consumer, 'pom.xml'), `
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion><groupId>local.rehearsal</groupId><artifactId>consumer</artifactId><version>1.0.0</version>
+  <dependencies><dependency><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId><version>${version}</version></dependency></dependencies>
+  <build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>${compilerVersion}</version><configuration><release>${javaRelease}</release></configuration></plugin></plugins></build>
+</project>
+`);
+	runCandidateCommand('mvn', [...maven, 'package'], consumer);
+	const worker = buildCandidateWorker(core);
+	runCandidateCommand('java', ['-cp', [join(consumer, 'target/classes'), jar, jackson].join(':'), 'Example'], consumer, {
+		...process.env, YAMPDF_WORKER: worker,
+	});
+	if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) throw new Error('The installed Maven SDK did not produce two pages');
+	return files;
+}
+
 type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;
 const preparers = new Map<string, { component: string; prepare: CandidatePreparer }>([
 	['--prepare-npm', { component: 'ts', prepare: prepareNpmReceipt }],
+	['--prepare-maven', { component: 'java', prepare: (base, identity) =>
+		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml'], rehearseMaven) }],
 	['--prepare-nuget', { component: 'dotnet', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'dotnet', ['src', 'smoke/Consumer.csproj'], rehearseNuGet) }],
 	['--prepare-crate', { component: 'core', prepare: (base, identity) =>
@@ -472,7 +531,7 @@ async function run(): Promise<void> {
 	const mode = process.argv[2] ?? '';
 	const preparer = preparers.get(mode);
 	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer)) {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer|--prepare-crate|--prepare-nuget');
+		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer|--prepare-crate|--prepare-nuget|--prepare-maven');
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
