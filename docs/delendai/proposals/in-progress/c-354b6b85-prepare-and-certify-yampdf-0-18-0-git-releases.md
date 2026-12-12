@@ -67,7 +67,7 @@ This release supersedes c-a62bc7a3, the unprepared 0.17.2 proposal. The existing
 ### S4 — Rehydrate develop and reconcile the Git release receipt
 - **Status**: pending
 - **DependsOn**: [S3, S1]
-- **Files**: `tools/scripts/release/engine/record.script.ts`
+- **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use the configured release follow route or a certified Delendai work unit when no route exists. Record the exact Git tag and preserve registry-published state. After S1 is delivered, amend the S4 write scope to the generated release ledger before recording the Git receipt.
 - acceptance:
