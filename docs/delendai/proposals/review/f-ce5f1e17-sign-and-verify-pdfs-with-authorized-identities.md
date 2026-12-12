@@ -133,7 +133,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - review-attribution: gpt-6.2-sol from commit d8d5becbeb0c names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S6/expose-typed-pdf-signing (d8d5becbeb0cfee8e89a8f9a270578c5243fe987), opened by mai-code-2
 
 ### S7 — Build and validate a separate opt-in signing archive
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S5, S6]
 - **Files**: `docs/packaging.md`, `package.json`, `product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`, `new:product/yampdf/core/tests/support/bulk_pdf_fixture_helper.rs`, `product/yampdf/core/tests/worker_signing_spec.rs`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-signing.script.ts`
 - **Gate**: e2e
@@ -144,6 +144,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "With YAMPDF_SIGNING_TEST_WORKER pointing to the extracted optional worker, `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --ignored --exact --nocapture` runs the explicit large-file proof of ordered page boxes, exact signed byte prefixes, two distinct trusted synthetic signatures and independent qpdf validity and count. Normal tests leave this profile ignored."
 - ledger: {"activeMs":62019,"agent":"gpt-6.2-sol","at":"2026-12-11T12:20:17.019Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S7/package-optional-signed-pdf-worker","wallMs":62019}
 - shipped-in: `54e0f9eee14a`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 66827c01a1d9, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) package:signing built standard slim and slim-signing tar.gz archives; signing archive checksum and package build completed. (2) smoke:signing passed and printed Optional signing archive smoke passed with synthetic authorities. (3) The ignored exact test passed 1/1 in 378.73s with 160000 inputs, 69058059 merged bytes, 69091577 certified bytes, 69124708 approved bytes, qpdf/count checks an… — Verified standard/signing archive builds, external signing smoke and the opt-in 160k-PDF worker proof.
+- review-attribution: gpt-6.2-sol from commit 66827c01a1d9 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S7/package-optional-signed-pdf-worker (66827c01a1d9e3761b3c6cafb2f03cefdba7c3bb), opened by mai-code-2
 
 ### S8 — Release provisional PDF objects before validating a signed revision
 - **Status**: done
