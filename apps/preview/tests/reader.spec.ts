@@ -7,7 +7,9 @@ import { describe, test, expect, afterAll } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUILTIN_EXAMPLES, allExamples, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { BUILTIN_EXAMPLES, allExamples, loadUserExamples, saveUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { DocumentStateStore } from '../src/client/document-state.model.ts';
+import { TemplateFeatureService } from '../src/features/templates/template-feature.service.ts';
 import {
 	BoundedLruPageCache,
 	MAX_CACHED_PDF_PAGES,
@@ -36,6 +38,65 @@ const pdfViewerComponent = readFileSync(join(HERE, '../src/client/components/pdf
 const pdfViewerController = readFileSync(join(HERE, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
 const viewerProgressComponent = readFileSync(join(HERE, '../src/client/components/viewer-progress.component.tsx'), 'utf8');
 const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
+
+test('renaming a saved template preserves its sources and the active draft', async () => {
+	const records = new Map<string, string>();
+	const storage: StorageAdapter = {
+		get: (key) => records.get(key) ?? null,
+		set: (key, value) => { records.set(key, value); },
+	};
+	const active = saveUserExample(storage, { name: { en: 'Working labels', es: 'Etiquetas de trabajo' }, html: '<p>A</p>', css: '', size: 'A4' });
+	const saved = saveUserExample(storage, { name: { en: 'Shipping labels', es: 'Etiquetas de envío' }, html: '<p>B</p>', css: '', size: 'A4' });
+	const state = new DocumentStateStore();
+	state.applyTemplate(active.id, { html: active.html });
+	state.update({ html: '<p>Draft A</p>', dataJson: '[{"item":"draft"}]' });
+	const draft = state.read();
+	const saveTemplate = Reflect.get(TemplateFeatureService.prototype, 'saveTemplate');
+	const loadedIds: string[] = [];
+	const context = {
+		name: { value: 'Renamed shipping labels' },
+		editingId: saved.id as string | null,
+		selectedId: saved.id,
+		selectedSnapshot: { ...saved, dataJson: draft.dataJson },
+		overwrite: { checked: false },
+		examples: { value: active.id },
+		dialog: { close() {} },
+		fillExamples() {},
+		async loadExample(id: string) { loadedIds.push(id); },
+		dependencies: {
+			storage,
+			documentState: state,
+			documentStatePatch: () => draft,
+			language: () => 'en',
+			renderTemplateIdentity() {},
+			syncDropdowns() {},
+			setStatus() {},
+		},
+	};
+
+	saveTemplate.call(context);
+	expect(loadUserExamples(storage).find(({ id }) => id === saved.id)).toEqual({
+		...saved, name: { en: 'Renamed shipping labels', es: 'Renamed shipping labels' },
+	});
+	expect(state.read()).toEqual(draft);
+	expect(state.templateDirty).toBe(true);
+	expect(context.examples.value).toBe(active.id);
+	expect(loadedIds).toEqual([]);
+
+	await Reflect.get(TemplateFeatureService.prototype, 'loadSelectedTemplate').call(context);
+	expect(loadedIds).toEqual([saved.id]);
+
+	context.editingId = null;
+	context.name.value = 'New draft template';
+	context.selectedSnapshot = { ...active, html: draft.html, dataJson: draft.dataJson };
+	saveTemplate.call(context);
+	const created = loadUserExamples(storage).find(({ name }) => name.en === 'New draft template');
+	if (!created) throw new Error('Saving the current draft did not create its template');
+	expect(created.html).toBe(draft.html);
+	expect(state.read().templateId).toBe(created.id);
+	expect(context.examples.value).toBe(created.id);
+	expect(state.templateDirty).toBe(false);
+});
 
 describe('bounded PDF virtualization', () => {
 	test('a 2000-page document keeps a complete ordered window of at most seven pages', () => {
