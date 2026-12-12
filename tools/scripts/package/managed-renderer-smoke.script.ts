@@ -8,9 +8,9 @@ import { join, resolve } from 'node:path';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { inspect, renderJob } from '../../../product/yampdf/bindings/ts/src/index.ts';
-import { managedChromeTarget, chromeTestPath, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
+import { managedChromeTarget, chromeTestPath, chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { createSyntheticEngineFixture, observeScopedEngineExit, orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
-import { windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
+import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 
 const [receiptPath, ...extraArgs] = process.argv.slice(2);
 assert.ok(receiptPath && extraArgs.length === 0, 'Pass the local npm install smoke receipt.');

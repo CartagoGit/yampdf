@@ -61,6 +61,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`bun run validate` exits 0 and a NEW app needs no change to the rules: a folder under apps/ with a manifest named @yampdf/<name> and its own tests is accepted (the proof: the folder is created, the gate passes, the folder is removed and the tree is clean again)"
   - "`bun run validate` exits 0 and the gate still accepts the repository as it is today (no false positive: the preview's manifest, the core and the bindings are all read correctly)"
   - "`bun run validate` exits 0 after S3 moves the native helper, the temporary native-helper exception text is absent from tools/scripts/validate/validate.script.ts, and a synthetic app-to-tools import fails absolutely (the negative proof names the app and imported tool, the synthetic file is removed, and the gate passes again)"
+- ledger: {"activeMs":145127,"agent":"gpt-6.2-sol","at":"2026-12-12T12:21:53.127Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S2/enforce-shared-library-ownership","wallMs":145127}
 
 ### S3 — libs/ holds the shared libraries
 - **Status**: pending
@@ -74,6 +75,9 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits zero, and `bun run typecheck` and `bun run validate` exit zero."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits zero after relocating every consumer."
   - "`bun run test:fixtures` and `bun run test:parity` exit zero using the moved helpers and the independent qpdf oracle."
+- criterion-evidence: 2 fail tools/scripts/rust/native.helper.spec.ts @788806b
+- criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
+- ledger: {"activeMs":273307,"agent":"gpt-6.2-sol","at":"2026-12-12T12:15:49.307Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S3/relocate-shared-native-helpers","wallMs":273307}
 
 ### S4 — apps/yampdf/ is the app of the repo
 - **Status**: pending

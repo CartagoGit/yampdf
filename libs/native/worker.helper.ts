@@ -13,9 +13,9 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
-import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { productPaths } from './product-path.helper.ts';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const PRODUCT = productPaths(ROOT);
 export const WORKER_BIN = join(PRODUCT.core, 'target/release/yampdf-worker');
 

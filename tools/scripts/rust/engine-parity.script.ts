@@ -9,7 +9,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { chromeToolchain, managedChromeTarget } from './chrome-toolchain.helper.ts';
+import { chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
 
 const targetPin = managedChromeTarget();
 if (!targetPin) fail(`no managed engine pin for ${process.platform}/${process.arch}; explicit engine override required`);
