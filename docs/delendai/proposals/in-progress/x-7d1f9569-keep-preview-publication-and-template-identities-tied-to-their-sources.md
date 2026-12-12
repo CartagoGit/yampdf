@@ -2,7 +2,7 @@
 id: x-7d1f9569
 title: "Keep Preview publication and template identities tied to their sources"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
