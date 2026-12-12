@@ -36,6 +36,7 @@ Hosted CI 48937022458 failed only the repeat wiring assertion that matches the r
 - acceptance:
   - "`bun test apps/preview/tests/repeat.spec.ts --timeout 60000` passes, including count repeat and browser expansion without matching private compile syntax."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `a8b9c050cac9`
 
 ## acceptance
 
