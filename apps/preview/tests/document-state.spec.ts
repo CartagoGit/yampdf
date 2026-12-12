@@ -20,9 +20,11 @@ import { createNeutralPublicationIdentity } from '../src/client/publication-iden
 import { DocumentFingerprintService } from '../src/domain/document-fingerprint.service.ts';
 import { createDocumentPublicationModel } from '../src/domain/document-publication.model.ts';
 import {
+	compileBrowserTypeScriptProjection,
 	resolveBrowserProjection,
 	resolveJobOnlyProjection,
 	validateProjectionDraft,
+	validateServerProjection,
 } from '../src/client/projection-adapter.ui.ts';
 
 import { parseImageOptimization } from '../src/client/image-optimization.model.ts';
@@ -359,8 +361,51 @@ test('keeps projected rows and their nested input values independent', () => {
 test('leaves TypeScript syntax checks to the authoritative server compiler', () => {
 	const source = 'const html: string = base.html; return { html };';
 	expect(validateProjectionDraft('server-ts', '[{}]', source)).toEqual({ ok: true, data: [{}] });
+	expect(validateProjectionDraft('browser-ts', '[{}]', source)).toEqual({ ok: true, data: [{}] });
 	expect(validateProjectionDraft('server-js', '[{}]', source)).toMatchObject({ ok: false, reason: 'invalid-projection' });
 });
+
+	test('a late cancelled compiler response cannot replace the current authored TypeScript or cached JavaScript', async () => {
+		const oldSource = 'const heading: string = "Old"; return { html: heading };';
+		const source = 'const heading: string = "Current"; return { html: heading };';
+		const javascript = 'const heading = "Current"; return { html: heading };';
+		const store = new DocumentStateStore({ projection: oldSource });
+		const oldToken = store.capture();
+		const originalFetch = globalThis.fetch;
+		const oldResponse = Promise.withResolvers<Response>();
+		const controller = new AbortController();
+		let requests = 0;
+		globalThis.fetch = Object.assign(() => {
+			requests++;
+			return requests === 1 ? oldResponse.promise : Promise.resolve(Response.json({ ok: true, runtime: 'browser-ts', javascript }));
+		}, originalFetch);
+		try {
+			const oldCompilation = compileBrowserTypeScriptProjection(oldSource, controller.signal);
+			store.update({ projection: source });
+			controller.abort();
+			expect(await compileBrowserTypeScriptProjection(source)).toBe(javascript);
+			oldResponse.resolve(Response.json({ ok: true, runtime: 'browser-ts', javascript: 'return { html: "Old" };' }));
+			await expect(oldCompilation).rejects.toHaveProperty('name', 'AbortError');
+			expect(await compileBrowserTypeScriptProjection(source)).toBe(javascript);
+			expect(requests).toBe(2);
+			expect(store.isCurrent(oldToken)).toBe(false);
+			expect(store.read().projection).toBe(source);
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test('projection validation preserves cancellation while reading a response body', async () => {
+		const originalFetch = globalThis.fetch;
+		const response = Response.json({ ok: true });
+		response.json = () => Promise.reject(new DOMException('Cancelled body', 'AbortError'));
+		globalThis.fetch = Object.assign(() => Promise.resolve(response), originalFetch);
+		try {
+			await expect(validateServerProjection('server-ts', 'return item;')).rejects.toHaveProperty('name', 'AbortError');
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
 
 	test('a restored final keeps its own export metadata until its source matches the editor', async () => {
 		const finalHtml = '<main>Previous final</main>';
