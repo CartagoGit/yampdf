@@ -2,7 +2,7 @@
 id: x-d54e2544
 title: "Keep Preview final renders cancellable and projection modes equivalent"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
