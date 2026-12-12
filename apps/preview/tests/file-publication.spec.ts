@@ -3,6 +3,7 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderLocalRepeatToFile } from '../src/server/local-repeat-worker.service.ts';
+import { createPreviewServer } from '../src/server/preview.script.ts';
 
 const job = (count: number, outputPath?: string) => ({
 	contractVersion: 0,
@@ -31,9 +32,34 @@ describe('worker-owned file publication', () => {
 			await publication.release();
 		}
 		expect(existsSync(publication.directory)).toBe(false);
-	});
+	}, 30_000);
 
 	test('rejects caller-owned output paths before worker execution', async () => {
 		await expect(renderLocalRepeatToFile(job(2, join(tmpdir(), 'caller-owned.pdf')), new AbortController().signal)).rejects.toThrow('caller-supplied outputPath');
 	});
+
+	test('publishes the explicit repeat through the real HTTP range contract', async () => {
+		const preview = await createPreviewServer({ port: 0 });
+		try {
+			const request = (count: number) => fetch(`${preview.url}/api/render?largeRepeat=1`, {
+				method: 'POST', headers: { origin: preview.url, 'content-type': 'application/json' }, body: JSON.stringify(job(count)),
+			});
+			const first = await request(2);
+			expect(first.status, await first.clone().text()).toBe(200);
+			const firstBytes = Buffer.from(await first.arrayBuffer());
+			const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
+			expect(session.generation.repeat).toEqual({ copyCount: 2, sourcePageCount: 1, totalPageCount: 2, order: 'sequential' });
+			const id = session.generation.publicationId as string;
+			const full = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`);
+			expect(full.status).toBe(200);
+			expect(Buffer.from(await full.arrayBuffer())).toEqual(firstBytes);
+			expect((await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`, { method: 'HEAD' })).headers.get('content-length')).toBe(String(firstBytes.length));
+			const range = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`, { headers: { range: 'bytes=0-31' } });
+			expect(range.status).toBe(206);
+			expect(Buffer.from(await range.arrayBuffer())).toEqual(firstBytes.subarray(0, 32));
+			const second = await request(3);
+			expect(second.status).toBe(200);
+			expect((await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`)).status).toBe(404);
+		} finally { preview.stop(); }
+	}, 60_000);
 });

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { Readable } from 'node:stream';
-import { lstat, mkdtemp, rm } from 'node:fs/promises';
+import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { callWorkerAsync } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
@@ -47,6 +47,7 @@ export async function renderLocalRepeatToFile(
 	}
 	if (Object.hasOwn(job, 'outputPath')) throw invalid('caller-supplied outputPath is not allowed');
 	const root = resolve(options.scratchRoot ?? tmpdir());
+	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, 'yampdf-preview-repeat-'));
 	const path = join(directory, 'publication.pdf');
 	try {
