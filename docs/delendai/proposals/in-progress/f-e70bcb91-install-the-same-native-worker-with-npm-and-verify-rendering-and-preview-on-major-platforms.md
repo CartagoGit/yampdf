@@ -119,6 +119,8 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox."
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target."
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1` and `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` qualify abrupt cancellation only for the mechanism and exact native targets each command exercises. Keep unsupported combinations unclaimed. Record SDK installation independently through the managed-renderer and npm-native-smoke receipts."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
 
 ## acceptance
 
