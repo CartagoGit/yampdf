@@ -31,12 +31,12 @@ The December 12 V01 and V03 were independently reproduced against actual current
 
 ### S1 — Verify source correspondence before marking a restored final current
 - **Status**: pending
-- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Persist a stable, opaque editor-source correspondence fingerprint at the existing staged commit boundary alongside immutable source identity. A prior or legacy final remains downloadable and does not become current by borrowing the current draft token.
 - acceptance:
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` proves render A, edit B, restore A retains the previous-final identity and leaves B previewable without losing A's download."
-  - "`bun test apps/preview/tests/browser.spec.ts --timeout 60000` checks the same visible state after reload in both locales."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'hot reload restores current finals' --timeout 60000` checks matching source, the live draft, and the previous final export after reload in both locales."
 
 ### S2 — Separate active template editing from library-only renames
 - **Status**: pending
@@ -51,7 +51,7 @@ The December 12 V01 and V03 were independently reproduced against actual current
 ## acceptance
 
 - `bun test apps/preview/tests/document-state.spec.ts --bail` proves render A, edit B, restore A retains the previous-final identity and leaves B previewable without losing A's download.
-- `bun test apps/preview/tests/browser.spec.ts --timeout 60000` checks the same visible state after reload in both locales.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'hot reload restores current finals' --timeout 60000` checks matching source, the live draft, and the previous final export after reload in both locales.
 - `bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template.
 
 ## Ledger
