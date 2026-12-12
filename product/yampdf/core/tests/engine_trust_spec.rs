@@ -451,33 +451,37 @@ fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
         let _lifecycle =
             EnvironmentGuard::set("YAMPDF_TEST_ENGINE_LIFECYCLE_DIR", &lifecycle);
 
-        let first = thread::spawn(|| ensure_engine_managed("pinned"));
-        let second = thread::spawn(|| ensure_engine_managed("pinned"));
+        let (first_outcome, second_outcome) = thread::scope(|callers| {
+            let first = callers.spawn(|| ensure_engine_managed("pinned"));
+            let second = callers.spawn(|| ensure_engine_managed("pinned"));
 
-        let invalid_observations =
-            wait_for_lifecycle_markers(&lifecycle, "invalid-cache-", 2);
-        assert_eq!(
-            invalid_observations.len(),
-            2,
-            "both callers must observe the invalid cache before either repairs it"
-        );
-        for marker in invalid_observations {
-            let evidence: serde_json::Value =
-                serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+            let invalid_observations =
+                wait_for_lifecycle_markers(&lifecycle, "invalid-cache-", 2);
             assert_eq!(
-                evidence["provisioningLockPresent"],
-                false,
-                "the shared observation happens before provisioning acquires the lock"
+                invalid_observations.len(),
+                2,
+                "both callers must observe the invalid cache before either repairs it"
             );
-        }
-        fs::write(lifecycle.join("release-invalid-cache"), b"").unwrap();
+            for marker in invalid_observations {
+                let evidence: serde_json::Value =
+                    serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+                assert_eq!(
+                    evidence["provisioningLockPresent"],
+                    false,
+                    "the shared observation happens before provisioning acquires the lock"
+                );
+            }
+            fs::write(lifecycle.join("release-invalid-cache"), b"").unwrap();
 
-        let first_path = first
-            .join()
+            let first_outcome = first.join();
+            let second_outcome = second.join();
+            (first_outcome, second_outcome)
+        });
+
+        let first_path = first_outcome
             .expect("the first caller must return")
             .expect("the first caller must repair the engine");
-        let second_path = second
-            .join()
+        let second_path = second_outcome
             .expect("the second caller must return")
             .expect("the second caller must use the repaired engine");
         assert_eq!(first_path, cache.bin);
