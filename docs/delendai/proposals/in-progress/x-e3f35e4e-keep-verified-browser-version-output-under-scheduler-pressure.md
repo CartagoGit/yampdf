@@ -2,7 +2,7 @@
 id: x-e3f35e4e
 title: "Keep verified browser version output under scheduler pressure"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-11
