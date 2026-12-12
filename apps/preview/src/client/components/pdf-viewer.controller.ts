@@ -756,7 +756,9 @@ export class PdfViewerController {
 		this.scrollFrame = requestAnimationFrame(() => {
 			this.scrollFrame = 0;
 			if (!this.layout) return;
-			const page = this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
+			const maxPhysicalScroll = Math.max(0, this.viewer.scrollHeight - this.viewer.clientHeight);
+			const atBottom = this.viewer.scrollTop >= maxPhysicalScroll - 1;
+			const page = atBottom ? this.pageCount : this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
 			if (page !== null) this.selectPage(page);
 			this.mountSheets();
 			this.renderPageSummary();

@@ -197,7 +197,8 @@ export class PreviewCommandService {
 					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
 					const viewerLoadDurationMs = Math.max(0, Math.round(performance.now() - viewerStarted));
 					this.dependencies.pdfViewer.setEnabled(true, true);
-					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · generation ${formatRenderDuration(generation.renderDurationMs)} · viewer ${formatRenderDuration(viewerLoadDurationMs)})`);
+					const lang = this.dependencies.language();
+					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)} · ${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)})`);
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
