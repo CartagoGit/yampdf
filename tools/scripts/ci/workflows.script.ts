@@ -162,12 +162,13 @@ if (pr) {
 			if?: string;
 			name?: string;
 			needs?: string | string[];
+			'continue-on-error'?: boolean | string;
 			outputs?: Record<string, string>;
 			strategy?: {
 				'fail-fast'?: boolean;
 				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
 			};
-			steps?: Array<{ name?: string; if?: string; run?: string }>;
+			steps?: Array<{ name?: string; if?: string; run?: string; 'continue-on-error'?: boolean | string }>;
 		}>;
 	};
 	const concurrency = workflow.concurrency;
@@ -177,6 +178,13 @@ if (pr) {
 		fail('pr.yml: keep the active develop certification, coalesce pending pushes and cancel obsolete pull-request runs');
 	}
 	const ciNeeds = workflow.jobs.ci?.needs;
+	const gate = workflow.jobs.gate;
+	const toolingTests = 'bun test tools/scripts/capabilities/ libs/capabilities/ libs/native/java-toolchain.helper.spec.ts --bail';
+	if (!gate || gate.if || gate.needs || gate['continue-on-error']
+		|| !Array.isArray(ciNeeds) || !ciNeeds.includes('gate')
+		|| !gate.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === toolingTests)) {
+		fail('pr.yml: ci must wait for an unconditional gate that runs the shared capability and Java toolchain tests');
+	}
 	for (const { name, requiredJobNames } of SURFACES) {
 		if (workflow.jobs.changes?.outputs?.[name] !== `\${{ steps.certification.outputs.${name} }}`) {
 			fail(`pr.yml: changes must expose the cumulative ${name} selection`);

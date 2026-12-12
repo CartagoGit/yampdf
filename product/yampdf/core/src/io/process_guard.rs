@@ -350,6 +350,11 @@ impl<R: Read> PipeReader<R> {
         self.captured.overflow
     }
 
+    #[cfg(target_os = "linux")]
+    pub(crate) fn is_open(&self) -> bool {
+        self.pipe.is_some()
+    }
+
     pub(crate) fn cancel(&mut self) {
         self.captured.failed |= self.pipe.take().is_some();
     }

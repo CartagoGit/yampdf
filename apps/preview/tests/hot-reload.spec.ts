@@ -141,3 +141,53 @@ test('hot reload follows bundled workspace inputs and updates its subscriptions 
 		controller.abort();
 	}
 }, 10_000);
+
+test('hot reload recovers when a missing relative import is created', async () => {
+	const controller = new AbortController();
+	const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]);
+	const response = await fetch(`${server.url}/__preview/events`, { signal });
+	const reader = response.body!.getReader();
+	const decoder = new TextDecoder();
+	const readEvent = async () => decoder.decode((await reader.read()).value, { stream: true });
+	const readBundle = async () => {
+		const asset = await fetch(`${server.url}/app.js`);
+		return { etag: asset.headers.get('etag'), body: await asset.text() };
+	};
+	try {
+		expect(await readEvent()).toContain('connected');
+		const previous = await readBundle();
+		const unresolved = readEvent();
+		writeFileSync(applicationPath, "import { marker } from '../recovery/recovered'; console.log(marker);");
+		expect(await unresolved).toContain('data: rebuild-error');
+		expect(await readBundle()).toEqual(previous);
+
+		const recovered = readEvent();
+		const stagedDirectory = join(fixture, 'recovery-staging');
+		mkdirSync(stagedDirectory);
+		writeFileSync(join(stagedDirectory, 'recovered.ts'), "export const marker = 'recovered-import';");
+		renameSync(stagedDirectory, join(fixture, 'recovery'));
+		expect(await recovered).toContain('data: reload');
+		const recoveredBundle = await readBundle();
+		expect(recoveredBundle.body).toContain('recovered-import');
+		expect(recoveredBundle.etag).not.toBe(previous.etag);
+
+		const unresolvedSibling = readEvent();
+		writeFileSync(applicationPath, "import { marker } from '../recovery/sibling'; console.log(marker);");
+		expect(await unresolvedSibling).toContain('data: rebuild-error');
+		expect(await readBundle()).toEqual(recoveredBundle);
+		const siblingRecovered = readEvent();
+		writeFileSync(join(fixture, 'recovery', 'sibling.ts'), "export const marker = 'recovered-sibling';");
+		expect(await siblingRecovered).toContain('data: reload');
+		const current = await readBundle();
+		expect(current.body).toContain('recovered-sibling');
+		expect(current.etag).not.toBe(recoveredBundle.etag);
+
+		const afterRecovery = readEvent();
+		writeFileSync(join(fixture, 'recovery', 'unrelated.ts'), 'export const unrelated = true;');
+		expect(await Promise.race([afterRecovery, Bun.sleep(200).then(() => null)])).toBeNull();
+		expect(await readBundle()).toEqual(current);
+	} finally {
+		await reader.cancel();
+		controller.abort();
+	}
+}, 10_000);

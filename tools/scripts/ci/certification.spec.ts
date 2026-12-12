@@ -369,6 +369,8 @@ test.each([
 	['apps/yampdf-mcp/tests/mcp.spec.ts', ['mcp']],
 	['apps/yampdf-mcp/README.md', []],
 	['libs/native/platform-package.service.ts', ['bindings', 'preview']],
+	['libs/native/java-toolchain.helper.ts', ['bindings', 'core', 'preview']],
+	['libs/native/java-toolchain.helper.spec.ts', ['bindings', 'core', 'preview']],
 	['libs/capabilities/capability-compiler.service.ts', ['mcp', 'preview']],
 	['libs/capabilities/operation-field-metadata.service.spec.ts', []],
 	['libs/native/docs/resolver.md', []],
