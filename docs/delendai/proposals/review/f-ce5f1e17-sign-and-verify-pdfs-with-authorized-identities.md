@@ -10,6 +10,7 @@ delendai-version: 0.4.19
 createdAt: 2026-12-10T23:50:32.776Z
 shipped-in:
   - "74558e6b02c3c203851717fae86a130dc90c21f5"
+  - "c4c4be3e25882823d03c340b2afd9be0c4b52e97"
 ---
 
 # f-ce5f1e17 — Sign and verify PDFs with authorized identities
@@ -58,7 +59,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - review-attribution: gpt-6.2-sol from commit 74558e6b02c3 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases (74558e6b02c3c203851717fae86a130dc90c21f5), opened by mai-code-2
 
 ### S3 — Verify each signature and its exact revision in a finalized PDF
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2, S1]
 - **Files**: `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/tests/pdf_signature_spec.rs`
 - **Gate**: e2e
@@ -67,6 +68,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` exits 0 and preserves portable bounds and unsigned or malformed document classification."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` exits 0 and reports exact current and earlier revision coverage, explicit caller trust and ordered signers for certificate and approval fixtures."
 - shipped-in: `a50c479882ca`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at c4c4be3e2588, validate exit 0 and tests 9/10 claimed, no recorded run cited; acceptance 2/2: (1) Default pdf_signature_spec passed 3/3 executed tests; 1 independently generated pyHanko fixture remained ignored. (2) Feature-enabled pdf_signature_spec passed 6/6 executed tests; 1 independent pyHanko fixture remained ignored. — Verified default and feature-enabled PDF signature classification/revision coverage.
+- review-attribution: gpt-6.2-sol from commit c4c4be3e2588 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S4/verify-signatures-in-worker-and-sdks (c4c4be3e25882823d03c340b2afd9be0c4b52e97), opened by mai-code-2
 
 ### S4 — Expose optional signature verification through the worker and typed SDKs
 - **Status**: pending
