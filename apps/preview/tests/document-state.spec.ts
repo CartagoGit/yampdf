@@ -117,16 +117,19 @@ describe('preview document state', () => {
 			repeatEnabled: false,
 			repeatCount: 3,
 			repeatOrder: 'sequential',
+			allowLargeOutput: false,
 		});
 		expect(migrateRepeatState({ operation: 'count', repeatCount: 0 })).toEqual({
 			repeatEnabled: true,
 			repeatCount: 0,
 			repeatOrder: 'sequential',
+			allowLargeOutput: false,
 		});
 		expect(migrateRepeatState({ repeatEnabled: true, repeatCount: 12, repeatOrder: 'interleaved' })).toEqual({
 			repeatEnabled: true,
 			repeatCount: 12,
 			repeatOrder: 'interleaved',
+			allowLargeOutput: false,
 		});
 	});
 
