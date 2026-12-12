@@ -7,14 +7,17 @@
 // The plan is the ONLY thing the owner reviews. The engine never asks for a
 // version, a component or a registry.
 // Tools convention §3.1 (TS+Bun).
-import { git, resolveRevision, listFiles, readFile, tagRevision, componentBaseline, ROOT, type Root } from './git.helper.ts';
+import { git, resolveRevision, listFiles, readFile, tagRevision, componentBaseline, highestVersionTag, ROOT, type Root } from './git.helper.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { hashFiles } from './hash.helper.ts';
 import { extractSurface } from './surface.analyzer.ts';
 import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
 import { classify, type FingerprintDelta } from './classify.service.ts';
-import { applyBump, formatVersion, maxBump, parseVersion, type Bump } from './version.helper.ts';
+import {
+	applyBump, compareVersions, formatVersion, maxBump, numericVersion, parsePep440Version, parseVersion,
+	planPrereleaseVersion, tryParseVersion, type Bump, type PrereleaseChannel,
+} from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 
@@ -61,7 +64,7 @@ export interface ComponentPlan {
 
 export interface ReleasePlan {
 	baseline: string;
-	project: { currentVersion: string; nextVersion: string; stage: LifecycleStage };
+	project: { currentVersion: string; nextVersion: string; stage: LifecycleStage; prerelease?: PrereleaseChannel };
 	/** Each component's own baseline revision (its release tag). */
 	componentBaselines?: Record<string, string>;
 	target: string;
@@ -70,6 +73,10 @@ export interface ReleasePlan {
 	publishOrder: string[];
 	/** Blocking problems: the plan is NOT valid when this is non-empty. */
 	blockers: string[];
+}
+
+export interface ReleasePlanOptions {
+	prerelease?: PrereleaseChannel;
 }
 
 export interface PolicyOptions {
@@ -100,11 +107,6 @@ export function loadReleasePolicy(root: Root = ROOT): PolicyOptions {
 	};
 }
 
-function projectTag(args: string[], root?: Root): string {
-	return git(['tag', ...args, '--list', 'v[0-9]*', '--sort=-version:refname'], root)
-		.split('\n').find((tag) => /^v\d+\.\d+\.\d+$/.test(tag)) ?? '';
-}
-
 /** Read the current version of a component from its manifest. */
 export function manifestVersion(revision: string, def: ComponentDef, root?: Root): string {
 	if (!def.manifest || !def.versionField) throw new Error(`${def.title}: no manifest/versionField`);
@@ -115,12 +117,15 @@ export function manifestVersion(revision: string, def: ComponentDef, root?: Root
 
 /** Read manifest-backed versions or the ledger for Git-only products. */
 export function componentVersionAt(revision: string, id: string, def: ComponentDef, root?: Root): string {
-	if (def.manifest && def.versionField) return manifestVersion(revision, def, root);
+	if (def.manifest && def.versionField) {
+		const version = manifestVersion(revision, def, root);
+		return def.kind === 'python' ? formatVersion(parsePep440Version(version)) : version;
+	}
 	if (!releasesFromGit(def)) return '0.0.0';
 	const raw = readFile(revision, 'releases/state.json', root);
 	const version = raw ? (JSON.parse(raw) as { versions?: Record<string, string> }).versions?.[id] : undefined;
 	if (version === undefined) return '0.0.0';
-	if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`${id}: invalid version ${version} in the release ledger`);
+	if (!tryParseVersion(version)) throw new Error(`${id}: invalid version ${version} in the release ledger`);
 	return version;
 }
 
@@ -146,6 +151,7 @@ export function planRelease(
 	targetRevision: string,
 	policy: PolicyOptions,
 	root?: Root,
+	options: ReleasePlanOptions = {},
 ): ReleasePlan {
 	const blockers: string[] = [];
 	const fallbackBaseline = resolveRevision(baselineRevision, root);
@@ -153,7 +159,8 @@ export function planRelease(
 	const target = resolveRevision(targetRevision, root);
 	const plans: ComponentPlan[] = [];
 	const historicalRegistries = new Map<string, Registry | null>();
-	const baselineTag = projectTag(['--points-at', baseline], root);
+	const prerelease = options.prerelease;
+	const baselineTag = highestVersionTag('v', ['--points-at', baseline], root, prerelease !== undefined);
 	const baselinePolicy = baselineTag ? readFile(baseline, 'releases/policy.json', root) : null;
 	const previousStage = baselineTag
 		? stageFrom(baselinePolicy ? JSON.parse(baselinePolicy).versioning?.lifecycleStage : undefined)
@@ -162,6 +169,13 @@ export function planRelease(
 	const stageStep = LIFECYCLE_STAGES.indexOf(stage) - LIFECYCLE_STAGES.indexOf(previousStage);
 	if (stageStep < 0 || stageStep > 1) blockers.push(`Invalid release progression from ${previousStage} to ${stage}`);
 	const firstProduction = stageStep === 1 && stage === 'production';
+	if (prerelease) {
+		const previewStep = LIFECYCLE_STAGES.indexOf(prerelease) - LIFECYCLE_STAGES.indexOf(stage);
+		if (previewStep < 0 || previewStep > 1) blockers.push(`Cannot preview ${prerelease} from the configured ${stage} lifecycle stage`);
+		if (LIFECYCLE_STAGES.indexOf(prerelease) - LIFECYCLE_STAGES.indexOf(previousStage) > 1) {
+			blockers.push(`Cannot preview ${prerelease} before a release records the preceding lifecycle stage`);
+		}
+	}
 
 	// 1. Per-component analysis against EACH COMPONENT'S OWN baseline.
 	for (const id of topoOrder(registry)) {
@@ -176,7 +190,7 @@ export function planRelease(
 		//     last release, so the bump never compounds. Computing it from
 		//     the version the engine itself last wrote is what made
 		//     prepare() loop (0.1.1 → 0.1.2 → 0.1.3 on three runs).
-		const componentBase = componentBaseline(id, target, root);
+		const componentBase = componentBaseline(id, target, root, prerelease !== undefined);
 		const baseline = componentBase.revision ? componentBase.revision : fallbackBaseline;
 		// A repository-only move changes component paths in the current
 		// registry. Read the baseline definition from that exact historical
@@ -245,7 +259,7 @@ export function planRelease(
 		const taggedVersion = firstGitRelease ? '0.0.0' : componentBase.version;
 		const referenceVersion = taggedVersion || carriedVersion;
 		let nextVersion = releases
-			? nextPublishedVersion(taggedVersion, carriedVersion, bump, policy.preReleaseBumpAsMinor)
+			? plannedComponentVersion(taggedVersion, carriedVersion, bump, policy.preReleaseBumpAsMinor, prerelease)
 			: carriedVersion;
 		if (joinsProduction) {
 			if (compareVersions(carriedVersion, '1.0.0') > 0) blockers.push(`${id} already exceeds the shared 1.0.0 baseline`);
@@ -289,11 +303,11 @@ export function planRelease(
 				plan.bump = policy.adoptDependencyAs;
 				plan.rule = 'adopts-dependency';
 				plan.reason = `adopts ${dep} ${depPlan.nextVersion} (${depPlan.rule}); own public API unchanged`;
-				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
+				plan.nextVersion = plannedComponentVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor, prerelease);
 				plan.publish = true;
 			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking' && plan.baselineTag && plan.rule !== 'production-milestone') {
 				plan.bump = maxBump(plan.bump, 'patch');
-				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
+				plan.nextVersion = plannedComponentVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor, prerelease);
 				plan.reason += `; dependency ${dep} has a breaking change`;
 			}
 		}
@@ -318,13 +332,23 @@ export function planRelease(
 	const projectVersion = baselineTag.slice(1)
 		|| (JSON.parse(readFile(baseline, 'package.json', root) ?? '{}') as { version?: string }).version
 		|| '0.0.0';
+	const projectReference = parseVersion(projectVersion);
+	const previousChannel = projectReference.prerelease?.channel;
+	if (prerelease === 'alpha' && previousChannel === 'beta') blockers.push('Cannot plan an alpha candidate after a beta release');
 	const highestBump = plans.reduce<Bump>((bump, plan) => maxBump(bump, plan.bump), 'none');
 	const feature = policy.projectMinorForFeatures && git(['log', '--format=%s', `${baseline}..${target}`], root)
 		.split('\n').some((subject) => /^feat(?:\([^)]+\))?!?: /.test(subject));
-	const projectBump = stageStep === 1 || feature ? maxBump(highestBump, 'minor') : highestBump;
+	const startsNextStage = prerelease && prerelease !== previousChannel
+		&& LIFECYCLE_STAGES.indexOf(prerelease) > LIFECYCLE_STAGES.indexOf(previousStage);
+	const projectMinimum = stageStep === 1 || feature || startsNextStage ? 'minor'
+		: prerelease && !previousChannel ? 'patch' : 'none';
+	const projectBump = maxBump(highestBump, projectMinimum);
 	if (firstProduction && compareVersions(projectVersion, '1.0.0') >= 0) blockers.push('The first production release requires a pre-1.0 project baseline');
-	const nextVersion = firstProduction ? '1.0.0' : formatVersion(applyBump(parseVersion(projectVersion), projectBump, policy.preReleaseBumpAsMinor));
-	const project = { currentVersion: projectVersion, nextVersion, stage };
+	const planned = prerelease
+		? planPrereleaseVersion(projectReference, projectReference, projectBump, prerelease, policy.preReleaseBumpAsMinor)
+		: applyBump(numericVersion(projectReference), projectBump, policy.preReleaseBumpAsMinor);
+	const nextVersion = firstProduction ? '1.0.0' : formatVersion(planned);
+	const project = { currentVersion: projectVersion, nextVersion, stage, ...(prerelease ? { prerelease } : {}) };
 	return { baseline, target, project, components: plans, publishOrder, blockers, componentBaselines };
 }
 
@@ -378,8 +402,8 @@ export function loadPublishedState(root?: string): PublishedState {
  * The newest repository release tag reachable from the target is the
  * baseline. The ledger can lag after the tags have been published.
  */
-export function resolveBaseline(state: PublishedState, target: string, root?: Root): { revision: string; source: string } {
-	const merged = projectTag(['--merged', target], root);
+export function resolveBaseline(state: PublishedState, target: string, root?: Root, options: ReleasePlanOptions = {}): { revision: string; source: string } {
+	const merged = highestVersionTag('v', ['--merged', target], root, options.prerelease !== undefined);
 	if (merged) {
 		const rev = tagRevision(merged, root);
 		if (rev) return { revision: rev, source: `tag ${merged}` };
@@ -442,14 +466,18 @@ export function nextPublishedVersion(
         return publishedVersion(baselineVersion, carried, bump, preReleaseBumpAsMinor);
 }
 
-/** Compare two semver strings: -1, 0 or 1. */
-export function compareVersions(a: string, b: string): number {
-	const pa = parseVersion(a);
-	const pb = parseVersion(b);
-	if (pa.major !== pb.major) return pa.major < pb.major ? -1 : 1;
-	if (pa.minor !== pb.minor) return pa.minor < pb.minor ? -1 : 1;
-	if (pa.patch !== pb.patch) return pa.patch < pb.patch ? -1 : 1;
-	return 0;
+function plannedComponentVersion(
+	baseline: string,
+	carried: string,
+	bump: Bump,
+	preReleaseBumpAsMinor: boolean,
+	prerelease?: PrereleaseChannel,
+): string {
+	const current = parseVersion(carried);
+	if (!prerelease) return nextPublishedVersion(baseline, formatVersion(numericVersion(current)), bump, preReleaseBumpAsMinor);
+	if (bump === 'none') return carried;
+	const reference = baseline ? parseVersion(baseline) : current;
+	return formatVersion(planPrereleaseVersion(reference, current, baseline ? bump : 'none', prerelease, preReleaseBumpAsMinor));
 }
 
-export { loadRegistry };
+export { compareVersions, loadRegistry };

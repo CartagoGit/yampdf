@@ -17,8 +17,9 @@ import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { join } from 'node:path';
 import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
-import { planRelease, resolveBaseline, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
+import { planRelease, resolveBaseline, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions, type ReleasePlan } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
+import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
@@ -286,6 +287,102 @@ test('an implementation-only correction advances the project patch', () => {
 		fixture.cleanup();
 	}
 });
+
+test('alpha Git history uses reachable numeric counters and replay ignores untagged manifest counters', () => {
+	const fixture = createFixture();
+	try {
+		const { root, baseline, registry } = fixture;
+		const state = { versions: {}, adopted: {}, revision: '' };
+		const alpha = { prerelease: 'alpha' } as const;
+		const coreFile = join(root, 'core/src/lib.rs');
+		git(['checkout', '--detach', baseline], root);
+		writeFileSync(coreFile, readFileSync(coreFile, 'utf8').replace('input.to_string()', 'input.trim().to_owned()'));
+		git(['commit', '-am', 'fix(core): normalize input'], root);
+		const first = planRelease(registry, state, baseline, 'HEAD', policy, root, alpha);
+		expect(first.project).toEqual({ currentVersion: '0.0.1', nextVersion: '0.1.0-alpha.1', stage: 'pre-alpha', prerelease: 'alpha' });
+		expect(first.components.filter((component) => component.publish).map((component) => component.nextVersion))
+			.toEqual(['0.1.1-alpha.1', '0.1.1-alpha.1']);
+		expect(planRelease(registry, state, baseline, 'HEAD', policy, root, alpha)).toEqual(first);
+
+		git(['tag', 'v0.1.0-alpha.10'], root);
+		git(['tag', 'core/v0.1.1-alpha.10'], root);
+		git(['tag', 'lib/v0.1.1-alpha.10'], root);
+		git(['tag', 'v0.1.0-alpha.9', baseline], root);
+		git(['tag', 'core/v0.1.1-alpha.9', baseline], root);
+		git(['tag', 'v9.0.0-beta.1', fixture.target], root);
+		git(['tag', 'v0.1.0-alpha.099'], root);
+		const pending = resolveBaseline(state, 'HEAD', root, alpha);
+		expect(pending.source).toBe('tag v0.1.0-alpha.10');
+		expect(componentBaseline('core', 'HEAD', root, true).version).toBe('0.1.1-alpha.10');
+		expect(resolveBaseline(state, 'HEAD', root).revision).toBe(baseline);
+		expect(componentBaseline('core', 'HEAD', root).version).toBe('0.1.0');
+		const unchanged = planRelease(registry, state, pending.revision, 'HEAD', policy, root, alpha);
+		expect(unchanged.project.nextVersion).toBe('0.1.0-alpha.10');
+		expect(unchanged.publishOrder).toEqual([]);
+
+		writeFileSync(coreFile, readFileSync(coreFile, 'utf8').replace('input.trim()', 'input.trim_end()'));
+		const cargo = join(root, 'core/Cargo.toml');
+		writeFileSync(cargo, readFileSync(cargo, 'utf8').replace('"0.1.0"', '"0.1.1-alpha.999"'));
+		git(['commit', '-am', 'fix(core): preserve leading whitespace'], root);
+		const continued = planRelease(registry, state, pending.revision, 'HEAD', policy, root, alpha);
+		expect(continued.project.nextVersion).toBe('0.1.0-alpha.11');
+		expect(continued.components.find((component) => component.component === 'core')?.nextVersion).toBe('0.1.1-alpha.11');
+		expect(planRelease(registry, state, pending.revision, 'HEAD', policy, root, alpha)).toEqual(continued);
+		const ordinary = planRelease(registry, state, baseline, 'HEAD', policy, root);
+		expect(ordinary.project.nextVersion).toBe('0.0.2');
+		expect(ordinary.components.find((component) => component.component === 'core')?.nextVersion).toBe('0.1.1');
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
+
+test('only an explicit plan CLI option previews alpha or beta and projects to Python', () => {
+	const fixture = createFixture();
+	try {
+		const enginePath = 'tools/scripts/release/engine';
+		cpSync(join(ROOT, enginePath), join(fixture.root, enginePath), { recursive: true });
+		const coreOnly = { ...fixture.registry, components: { core: fixture.registry.components.core } };
+		writeFileSync(join(fixture.root, 'releases/components.json'), JSON.stringify(coreOnly));
+		git(['commit', '-am', 'test: plan a core-only candidate'], fixture.root);
+		const initialHead = git(['rev-parse', 'HEAD'], fixture.root);
+		const policyPath = join(fixture.root, 'releases/policy.json');
+		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		const run = (...args: string[]) => Bun.spawnSync([process.execPath, join(fixture.root, enginePath, 'plan.script.ts'), '--json', ...args], { cwd: fixture.root });
+		writeFileSync(policyPath, JSON.stringify(fixturePolicy));
+		const ordinary = run();
+		expect(ordinary.exitCode, ordinary.stderr.toString() || ordinary.stdout.toString()).toBe(0);
+		expect((JSON.parse(ordinary.stdout.toString()) as ReleasePlan).project).toEqual({ currentVersion: '0.0.1', nextVersion: '0.1.0', stage: 'pre-alpha' });
+		const alpha = run('--prerelease=alpha');
+		expect(alpha.exitCode, alpha.stderr.toString() || alpha.stdout.toString()).toBe(0);
+		const alphaPlan = JSON.parse(alpha.stdout.toString()) as ReleasePlan;
+		expect(alphaPlan.project.stage).toBe('pre-alpha');
+		expect(formatPep440Version(parseVersion(alphaPlan.project.nextVersion))).toBe('0.1.0a1');
+		expect(run('--prerelease=beta').exitCode).toBe(1);
+		expect(git(['rev-parse', 'HEAD'], fixture.root)).toBe(initialHead);
+		expect(git(['tag', '--list', '*-alpha.*', '*-beta.*'], fixture.root).trim()).toBe('');
+		for (const args of [['--prerelease'], ['--prerelease=rc'], ['--prerelease=alpha', '--prerelease=alpha']]) {
+			const invalid = run(...args);
+			expect(invalid.exitCode).toBe(1);
+			expect(invalid.stderr.toString()).toContain('Use exactly one --prerelease');
+		}
+		fixturePolicy.versioning.lifecycleStage = 'alpha';
+		writeFileSync(policyPath, JSON.stringify(fixturePolicy));
+		expect(run('--prerelease=beta').exitCode).toBe(1);
+		git(['add', 'releases/policy.json'], fixture.root);
+		git(['commit', '-m', 'test: record the alpha lifecycle'], fixture.root);
+		git(['tag', 'v0.1.0-alpha.1'], fixture.root);
+		const head = git(['rev-parse', 'HEAD'], fixture.root);
+		const beta = run('--prerelease=beta');
+		expect(beta.exitCode, beta.stderr.toString() || beta.stdout.toString()).toBe(0);
+		const betaPlan = JSON.parse(beta.stdout.toString()) as ReleasePlan;
+		expect(betaPlan.project.stage).toBe('alpha');
+		expect(formatPep440Version(parseVersion(betaPlan.project.nextVersion))).toBe('0.2.0b1');
+		expect(git(['rev-parse', 'HEAD'], fixture.root)).toBe(head);
+		expect(git(['tag', '--list', '*-alpha.*', '*-beta.*'], fixture.root).trim()).toBe('v0.1.0-alpha.1');
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
 
 test('project feature commits and lifecycle transitions advance the minor without retagging unchanged components', () => {
 	const state = { versions: {}, adopted: {}, revision: '' };
