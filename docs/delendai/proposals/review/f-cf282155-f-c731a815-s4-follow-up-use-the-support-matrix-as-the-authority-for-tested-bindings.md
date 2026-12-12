@@ -2,7 +2,7 @@
 id: f-cf282155
 title: "f-c731a815 S4 follow-up: Use the support matrix as the authority for tested bindings"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-12
@@ -31,12 +31,15 @@ A proposal in review never returns to work: f-c731a815 S4 is delegated here (fol
 - global_gate: none
 
 ### S1 — Use the support matrix as the authority for tested bindings
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/quality.md`
 - **Gate**: docs
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` confirms all documentation links and support facts preserve the existing declared scope. The quality page labels the three shared fixture runners precisely and points to the canonical matrix, which includes the separately verified Java worker and compiler target. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `2f2197c8df6e`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
