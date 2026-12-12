@@ -56,9 +56,25 @@ The December 12 audit targets 21fd6cd0. On current develop the TypeScript SDK st
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 
+### S3 — Certify shared build helpers and their executable validations
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `.github/workflows/pr.yml`
+- **Gate**: type
+- **Decisions**: Declare Java packaging and toolchain consumers from their actual build graph. Treat specs for shared libraries as validation input explicitly and ensure the selected jobs execute them. Keep test-only changes outside release production fingerprints and notes. Exercise changed-path selection, missing required jobs and documentation-only evidence reuse against a valid retained baseline.
+- acceptance:
+  - "`bun test tools/scripts/ci/ --bail` proves that editing the Java packaging toolchain helper or its spec selects its actual functional suites with a retained baseline. Shared capabilities specs select and execute their actual validation path, while documentation keeps its existing inheritance."
+  - "`bun tools/scripts/ci/workflows.script.ts` proves that those selected required suites cannot be skipped when advancing certification."
+  - "`bun run validate` confirms the release source rules and workflow stay consistent."
+- review-state: delegated
+- follow-up: x-fe226c4d
+
 ## acceptance
 
 - `bun test tools/scripts/release/engine/tests/ --timeout 60000` includes a synthetic commit touching only the external resolver and verifies changes for its actual bundled consumers, plus a documentation-only control.
 - `bun run validate` confirms the current and historical registries remain readable.
 - `bun test tools/scripts/ci/ --bail` proves that with a valid baseline, MCP-only changes select the MCP job, a shared native resolver selects all actual consumers, and docs-only changes reuse evidence.
 - `bun tools/scripts/ci/workflows.script.ts` proves a skipped MCP job cannot advance required MCP coverage and a selected job is wired into the CI aggregate.
+- `bun test tools/scripts/ci/ --bail` proves that editing the Java packaging toolchain helper or its spec selects its actual functional suites with a retained baseline. Shared capabilities specs select and execute their actual validation path, while documentation keeps its existing inheritance.
+- `bun tools/scripts/ci/workflows.script.ts` proves that those selected required suites cannot be skipped when advancing certification.
+- `bun run validate` confirms the release source rules and workflow stay consistent.
