@@ -1,0 +1,51 @@
+---
+id: x-3cbb4005
+title: "Bound Windows native process evidence queries"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T09:18:33.921Z
+---
+
+# x-3cbb4005 — Bound Windows native process evidence queries
+
+## goal
+
+Keep Windows native consumer smoke process evidence complete and bounded by filtering CIM results to the executable name and retrieving only the properties needed for the exact path check.
+
+## why
+
+Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c8881388 passed the real renderer print and Job Object test, then failed the npm native smoke because `powershell.exe` timed out after ten seconds while retrieving every Win32_Process property. The smoke relies on a live self-process positive control and an exact executable-path check before it can establish worker cleanup.
+
+## non-goals
+
+- Keep the live self-process positive control and exact ordinal case-insensitive absolute-path comparison.
+- Do not inspect or terminate unrelated processes, weaken missing or timeout failures, or claim hosted Windows validation without an exact successful CI run.
+
+## slices
+
+- global_gate: none
+
+### S1 — Filter Windows process evidence queries while preserving exact path proof
+- **Status**: pending
+- **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Use Get-CimInstance -Filter with a properly WQL-escaped process basename and -Property ProcessId,ExecutablePath. Preserve the ordinal case-insensitive exact absolute-path check. Use an explicit bounded 30-second cold-run deadline, fail closed for PowerShell startup/query errors or timeout, and retain the caller's known-live-PID positive control. Add focused coverage for WQL escaping and query shape without weakening the Windows smoke assertion.
+- acceptance:
+  - "`bun test tools/scripts/rust/native.helper.spec.ts` passes and covers WQL backslash/apostrophe escaping, server-side Name filtering, selected ProcessId/ExecutablePath properties, and unchanged exact-path matching."
+  - "`bun run typecheck` passes. `bun run validate` passes."
+  - "On Windows, `bun tools/scripts/package/npm-native-smoke.script.ts` exits zero with the helper finding the known live smoke PID for its exact executable path and no installed worker PID after each Node consumer exits. Hosted Windows native consumer CI is green at the exact delivery SHA and its artifact is retained."
+
+## acceptance
+
+- `bun test tools/scripts/rust/native.helper.spec.ts` passes and covers WQL backslash/apostrophe escaping, server-side Name filtering, selected ProcessId/ExecutablePath properties, and unchanged exact-path matching.
+- `bun run typecheck` passes. `bun run validate` passes.
+- On Windows, `bun tools/scripts/package/npm-native-smoke.script.ts` exits zero with the helper finding the known live smoke PID for its exact executable path and no installed worker PID after each Node consumer exits. Hosted Windows native consumer CI is green at the exact delivery SHA and its artifact is retained.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T09:18:38.539Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-3cbb4005-all/work"}
