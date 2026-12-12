@@ -2,7 +2,7 @@
 id: x-3d02c104
 title: "Join concurrent trust test callers before restoring their environment"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
