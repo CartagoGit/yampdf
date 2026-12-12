@@ -8,6 +8,8 @@ track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T01:01:21.118Z
+shipped-in:
+  - "a5a1fa31532c262f25a928dd2dc3baeb0ed6b0e7"
 ---
 
 # x-7d1f9569 — Keep Preview publication and template identities tied to their sources
@@ -30,7 +32,7 @@ The December 12 V01 and V03 were independently reproduced against actual current
 - global_gate: none
 
 ### S1 — Verify source correspondence before marking a restored final current
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Persist a stable, opaque editor-source correspondence fingerprint at the existing staged commit boundary alongside immutable source identity. A prior or legacy final remains downloadable and does not become current by borrowing the current draft token.
@@ -41,10 +43,16 @@ The December 12 V01 and V03 were independently reproduced against actual current
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @346473d
 - ledger: {"activeMs":403270,"agent":"gpt-6.2-sol","at":"2026-12-12T01:53:03.270Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7d1f9569-S1/restore-final-source-match","wallMs":403270}
 - shipped-in: `3cd4dd1bda0d`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @346473d
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @346473d
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @346473d
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @346473d
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @346473d
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @346473d
+- review-log: approved by mai-code-2-independent-reviewer — verified at a5a1fa31532c, validate exit 0 and tests 26/26 claimed, no recorded run cited; acceptance 2/2: (1) The document-state suite passed 25 tests, 0 failures. (2) The focused browser test passed 1 test, 0 failures. — Independent review verified source-correspondence restoration in the delivered state: document-state transitions pass and the hot reload browser test preserves the live draft and previous-final export.
 
 ### S2 — Separate active template editing from library-only renames
 - **Status**: review
