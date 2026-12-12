@@ -33,14 +33,17 @@ function failureOutput(result: ReturnType<typeof sh>): string {
 
 	// A suite can report the assertion long before its final failure summary.
 	const excerpts = [output.slice(0, 1000)];
+	const tailStart = output.length - 3000;
 	let coveredThrough = 1000;
 	for (const match of output.matchAll(/^[ \t]*(?:error:|\(fail\)|FAIL(?:URE|ED)?\b|\w*Error:|Traceback\b|Fatal error:|Uncaught\b)/gim)) {
+		if (match.index >= tailStart) break;
 		if (match.index < coveredThrough) continue;
-		coveredThrough = match.index + 1600;
-		excerpts.push(output.slice(Math.max(1000, match.index - 240), coveredThrough));
+		const start = Math.max(coveredThrough, match.index - 240);
+		coveredThrough = Math.min(tailStart, match.index + 1600);
+		excerpts.push(output.slice(start, coveredThrough));
 		if (excerpts.length === 7) break;
 	}
-	excerpts.push(output.slice(-3000));
+	excerpts.push(output.slice(tailStart));
 	return excerpts.join('\n… output omitted …\n');
 }
 
