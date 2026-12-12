@@ -1039,7 +1039,7 @@ pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
 
         let selected_page_ids: Vec<ObjectId> = page_ids.iter()
             .filter(|page_id| selected_page_set.contains(page_id)).copied().collect();
-        let selected_ids = bulk_merge_service::reachable_page_ids(&document, &selected_page_ids, source_index, op)?;
+        let selected_ids = bulk_merge_service::reachable_page_ids(&document, &selected_page_ids, |_| true, source_index, op)?;
         total_staged_objects = total_staged_objects.checked_add(selected_ids.len()).ok_or_else(|| {
             YamPdfError::new(INVALID_INPUT, op, "selected object count overflow")
         })?;
@@ -1458,11 +1458,21 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
 }
 
 /// Split by explicit 1-based ranges (e.g. '1-3', '4', '5-'); returns PDFs.
+///
+/// Each PDF gets a fresh page tree and catalog. Only page-reachable
+/// resources and annotations are carried over. Document-level metadata,
+/// attachments, named destinations, and interactive form configuration are
+/// omitted; references into excluded pages are cleared.
 pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
     if ranges.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "split requires at least one range"));
     }
-    let info = inspect(bytes, op)?;
+    let source = load(bytes, op)?;
+    if source.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "input is encrypted; decrypt first"));
+    }
+    let page_ids: Vec<_> = source.get_pages().into_values().collect();
+    let page_count = page_ids.len();
     let mut parsed: Vec<(usize, usize)> = Vec::new();
     for r in ranges {
         let (from, to) = if let Some(rest) = r.strip_suffix('-') {
@@ -1476,23 +1486,68 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
             let a: usize = r.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
             (a, Some(a))
         };
-        let (from, to) = normalize_page_range(from, to, info.pages).ok_or_else(|| {
-            YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={})", info.pages))
+        let (from, to) = normalize_page_range(from, to, page_count).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={page_count})"))
         })?;
         parsed.push((from, to));
     }
-    // Extract each range by deleting the other pages from a fresh copy.
-    let mut outs = Vec::new();
-    for (from, to) in parsed {
-        let mut doc = load(bytes, op)?;
-        let pages: Vec<u32> = doc.get_pages().keys().copied().collect();
-        let drop: Vec<u32> = pages.into_iter().filter(|n| *n < from as u32 || *n > to as u32).collect();
-        doc.delete_pages(&drop);
-        let mut buf = Vec::new();
-        doc.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("split save: {e}")))?;
-        outs.push(buf);
+    let source_structure: HashSet<_> = source.objects.iter()
+        .filter(|(_, object)| object.as_dict().is_ok_and(|dict| {
+            dict.has_type(b"Pages") || dict.has_type(b"Catalog") || dict.has_type(b"Page")
+        }))
+        .map(|(id, _)| *id)
+        .chain(page_ids.iter().copied())
+        .collect();
+
+    if source.max_id > u32::MAX - 2 {
+        return Err(YamPdfError::new(PDF_INVALID, op, "no object IDs available for split page tree"));
     }
-    Ok(outs)
+
+    parsed.into_iter().map(|(from, to)| {
+        let pages = &page_ids[from - 1..to];
+        let selected_pages: HashSet<_> = pages.iter().copied().collect();
+        let include = |id| selected_pages.contains(&id) || !source_structure.contains(&id);
+        let reachable = bulk_merge_service::reachable_page_ids(&source, pages, include, 0, op)?;
+        let mut output = Document::with_version(&source.version);
+        output.max_id = source.max_id;
+        output.objects.extend(reachable.into_iter().map(|id| (id, source.objects[&id].clone())));
+        for id in pages {
+            let page = output.objects.get_mut(id).and_then(|object| object.as_dict_mut().ok())
+                .ok_or_else(|| YamPdfError::new(PDF_INVALID, op, "selected page is not a dictionary"))?;
+            for key in MERGE_INHERITED_PAGE_KEYS {
+                if page.get(key).is_err() {
+                    if let Some(value) = inherited_value(&source, *id, key) {
+                        page.set(key, value.clone());
+                    }
+                }
+            }
+        }
+        let pages_id = output.new_object_id();
+        write_flat_page_tree(&mut output, pages, pages_id);
+        output.traverse_objects(|object| {
+            if let Object::Dictionary(dictionary) = object {
+                let key = if matches!(dictionary.get(b"S").and_then(Object::as_name), Ok(b"GoTo")) {
+                    b"D".as_slice()
+                } else {
+                    b"Dest".as_slice()
+                };
+                if dictionary.get(key).and_then(Object::as_array).is_ok_and(|destination| {
+                    matches!(destination.first(), Some(Object::Reference(id)) if !include(*id))
+                }) {
+                    dictionary.remove(key);
+                }
+            }
+            if matches!(object, Object::Reference(id) if !include(*id)) {
+                *object = Object::Null;
+            }
+        });
+        output.renumber_objects();
+        let mut bytes = Vec::new();
+        output.save_to(&mut bytes).map_err(|error| {
+            YamPdfError::new(IO_ERROR, op, format!("split save: {error}"))
+        })?;
+        Ok(bytes)
+    }).collect()
 }
 
 #[cfg(test)]

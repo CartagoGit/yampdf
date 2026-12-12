@@ -31,7 +31,7 @@ December 12 audit N01 remains on develop: split calls delete_pages and saves the
 
 ### S1 — Write only the selected page closure when splitting
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`, `docs/planning/03-api-contract.md`
 - **Gate**: type
 - **Decisions**: Reuse the existing selected-page import strategy from arrange_pages. Keep valid shared resources reachable from selected pages and document a policy for source-wide metadata, attachments and forms at the command boundary.
 - acceptance:
