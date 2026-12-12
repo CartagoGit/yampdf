@@ -51,6 +51,7 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 - acceptance:
   - "`gh run view <push-run>` and `gh run download <push-run> --name yampdf-certification-v1-<attempt>` confirm success and complete all-surface evidence for the exact origin/develop candidate."
   - "`bun run release open 0.17.1` opens the protected promotion. `gh pr checks <promotion>` confirms the required exact CI and gate. `gh pr merge <promotion> --merge --match-head-commit <candidate>` lands only the verified head."
+- shipped-in: `352beff3efb5`
 
 ### S3 — Publish annotated tags and linked release metadata
 - **Status**: pending
