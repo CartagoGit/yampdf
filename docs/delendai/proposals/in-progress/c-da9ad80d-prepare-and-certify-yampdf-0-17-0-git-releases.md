@@ -48,7 +48,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/release/release.script.ts`
+- **Files**: `docs/delendai/proposals/in-progress/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use these tracked files as existing workflow and entrypoint scope with no source edits. Gate the release on a successful candidate push event and complete certification from that exact attempt before opening an approved develop-to-main promotion. Re-run the exact PR checks on the same head and enforce the existing branch protection and required approvals. Stop on any failed, unknown, cancelled or pending check, any changed SHA, or any mismatch between certification and release plan.
 - acceptance:
