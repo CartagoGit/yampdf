@@ -917,6 +917,112 @@ test('draft cancellation only selects the owned process-group path on Linux', ()
 	expect(draftCancellationMode('darwin')).toBe('worker-thread');
 });
 
+test.each(['disconnect', 'supersede', 'final', 'stageFinal'] as const)('final render intent handles %s while health and the previous PDF stay available', async (mode) => {
+	server = await createPreviewServer({ port: 0 });
+	const baseUrl = server.url;
+	const timeout = AbortSignal.timeout(45_000);
+	const bodyHeaders = { origin: baseUrl, 'content-type': 'application/json' };
+	const job = (html: string) => ({ contractVersion: 0, operation: 'render', html, size: ['100mm', '60mm'] });
+	const render = (source: ReturnType<typeof job> & { network?: boolean; waitForNetwork?: boolean }, path = '/api/render', signal = timeout) => fetch(baseUrl + path, {
+		method: 'POST', headers: bodyHeaders, body: JSON.stringify(source), signal,
+	});
+	const commit = (token: string | null) => fetch(baseUrl + '/api/session/commit', {
+		method: 'POST', headers: bodyHeaders, body: JSON.stringify({ token }), signal: timeout,
+	});
+	const download = async () => {
+		const response = await fetch(baseUrl + '/api/pdf?download=1', { signal: timeout });
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-disposition')).toContain('attachment');
+		return Buffer.from(await response.arrayBuffer());
+	};
+
+	const baseline = await render(job('<main>Previously published PDF</main>'));
+	expect(baseline.status, baseline.ok ? '' : await baseline.text()).toBe(200);
+	const previousPdf = Buffer.from(await baseline.arrayBuffer());
+	const firstStage = await render(job('<main>Prepared before the latest intent</main>'), '/api/render?staged=1');
+	expect(firstStage.status, firstStage.ok ? '' : await firstStage.text()).toBe(200);
+	const oldToken = firstStage.headers.get('x-yampdf-staged-token');
+	expect(oldToken).toBeTruthy();
+	await firstStage.arrayBuffer();
+
+	const connected = Promise.withResolvers<void>();
+	const disconnected = Promise.withResolvers<void>();
+	// Chromium cannot finish loading the document until this response ends.
+	const assets = Bun.serve({
+		hostname: '127.0.0.1',
+		port: 0,
+		idleTimeout: 0,
+		fetch: () => new Response(new ReadableStream({
+			start() { connected.resolve(); },
+			cancel() { disconnected.resolve(); },
+		}), { headers: { 'content-type': 'image/svg+xml' } }),
+	});
+	const controller = new AbortController();
+	const slow = render({
+		...job(`<main>Superseded document<img src="${assets.url}held.svg"></main>`),
+		network: true,
+		waitForNetwork: true,
+	}, '/api/render', AbortSignal.any([controller.signal, timeout]));
+	const slowResult = slow.then((response) => response, (error: unknown) => error);
+	const expectSuperseded = async () => {
+		const stale = await slowResult;
+		if (!(stale instanceof Response)) throw new Error('Superseded final render did not return an HTTP response', { cause: stale });
+		expect(stale.status).toBe(409);
+		expect(await stale.json()).toMatchObject({ code: 'STALE_RENDER' });
+	};
+	try {
+		await Promise.race([
+			connected.promise,
+			slowResult.then((result) => { throw new Error(`The final render settled before requesting its resource: ${String(result)}`); }),
+		]);
+		const health = await fetch(baseUrl + '/api/health', { signal: timeout });
+		expect(health.status).toBe(200);
+		expect(await health.json()).toMatchObject({ ok: true, engine: { available: true } });
+		expect((await download()).equals(previousPdf)).toBe(true);
+
+		const previousStage = await fetch(baseUrl + `/api/session/stage?token=${oldToken}`, { signal: timeout });
+		expect(await previousStage.json()).toMatchObject({ ok: true, info: { pages: 1 } });
+		const staleCommit = await commit(oldToken);
+		expect(staleCommit.status).toBe(409);
+		expect(await staleCommit.json()).toMatchObject({ code: 'STALE_RENDER' });
+
+		if (mode === 'disconnect') {
+			controller.abort();
+			expect(await slowResult).toMatchObject({ name: 'AbortError' });
+			timeout.throwIfAborted();
+			await Promise.race([
+				disconnected.promise,
+				new Promise<never>((_, reject) => timeout.addEventListener('abort', () => reject(timeout.reason), { once: true })),
+			]);
+			expect((await download()).equals(previousPdf)).toBe(true);
+		}
+		if (mode === 'final' || mode === 'stageFinal') {
+			// A failure after the projection takes ownership must not revive the older render.
+			const rejectedProjection = await fetch(baseUrl + '/api/projection', {
+				method: 'POST',
+				headers: bodyHeaders,
+				body: JSON.stringify({ runtime: 'server-ts', code: ' ', data: [], baseDocument: { size: 'A4' }, [mode]: true }),
+				signal: timeout,
+			});
+			expect(rejectedProjection.status).toBe(400);
+			expect(await rejectedProjection.json()).toMatchObject({ code: 'INVALID_INPUT', operation: 'projection' });
+			await expectSuperseded();
+			expect((await download()).equals(previousPdf)).toBe(true);
+		}
+		const latest = await render(job('<main>Latest final PDF</main>'), '/api/render?staged=1&imageEvidence=1');
+		expect(latest.status, latest.ok ? '' : await latest.text()).toBe(200);
+		const publication = await commit(latest.headers.get('x-yampdf-staged-token'));
+		expect(publication.status).toBe(200);
+		expect(await publication.json()).toMatchObject({ info: { pages: 1 } });
+		if (mode === 'supersede') await expectSuperseded();
+		expect((await download()).equals(Buffer.from(await latest.arrayBuffer()))).toBe(true);
+	} finally {
+		controller.abort();
+		assets.stop(true);
+		await slowResult;
+	}
+}, 60_000);
+
 test('the non-Linux compatibility mode continues through the reusable worker thread', async () => {
 	const drafts = new DraftRenderService(tmpdir(), 'win32');
 	const job = { contractVersion: 0, operation: 'render', html: '<main>Legacy worker thread</main>', size: ['100mm', '60mm'] };
