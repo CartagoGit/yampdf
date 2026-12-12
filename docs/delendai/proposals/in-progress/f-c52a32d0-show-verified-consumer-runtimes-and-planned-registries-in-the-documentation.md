@@ -2,7 +2,7 @@
 id: f-c52a32d0
 title: "Show verified consumer runtimes and planned registries in the documentation"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
