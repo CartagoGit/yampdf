@@ -72,7 +72,7 @@ This release supersedes c-a62bc7a3, the unprepared 0.17.2 proposal. The existing
 - **Decisions**: Use the configured release follow route or a certified Delendai work unit when no route exists. Record the exact Git tag and preserve registry-published state. After S1 is delivered, amend the S4 write scope to the generated release ledger before recording the Git receipt.
 - acceptance:
   - "`bun tools/scripts/release/engine/record.script.ts` records the release receipt through an owned, certified Delendai unit. `bun run validate` passes and develop includes the promoted revision."
-- ledger: {"activeMs":339845,"agent":"gpt-6.2-sol","at":"2026-12-12T12:00:57.845Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-354b6b85-S4/record-v0-18-0-git-receipt","wallMs":339845}
+- ledger: {"activeMs":390000,"agent":"gpt-6.2-sol","at":"2026-12-12T12:00:57.845Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-354b6b85-S4/record-v0-18-0-git-receipt","wallMs":390000}
 
 ## acceptance
 
