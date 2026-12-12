@@ -2,7 +2,7 @@
 id: x-fe5067af
 title: "Validate mechanically prepared prereleases with the Release Engine version identity"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,13 +31,18 @@ A detached rehearsal on 2026-12-12 at 09d79899 prepared 0.19.0-alpha.1 and nine 
 - global_gate: none
 
 ### S1 — Validate release identity after real candidate preparation
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing Release Engine parsers and the PEP 440 projection for manifest comparisons. Require the canonical format for the ledger, and preserve the existing registry availability, dependency and manifest agreement checks.
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/engine.spec.ts --bail` proves a prepared alpha/beta is accepted when the Python projection is equivalent, and rejects invalid identities and mismatches."
   - "`bun run validate` and `bun run typecheck` pass in the integrated tree; after applying `bun tools/scripts/release/engine/prepare.script.ts --prerelease=alpha` in a disposable exact checkout, the same validate command also passes."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/engine.spec.ts @a5b398f
+- ledger: {"activeMs":92702,"agent":"gpt-6.2-sol","at":"2026-12-12T17:36:41.702Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-fe5067af-S1/validate-mechanically-prepared-prereleases-with","wallMs":92702}
+- shipped-in: `06ddd6ff5932`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/engine.spec.ts @a5b398f
 
 ## acceptance
