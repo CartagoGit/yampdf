@@ -2,9 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { CommandRunner } from '../release.script.ts';
+import { parseReleaseTag } from './registry.helper.ts';
 
 const SHA = /^[a-f0-9]{40}$/u;
-const RELEASE_TAG = /^(?:[a-z][a-z0-9-]*\/)?v\d+\.\d+\.\d+$/u;
 
 export interface ReleaseNotice {
 	readonly tag: string;
@@ -104,7 +104,7 @@ export async function publishReleaseNotices(
 	const existing = existingReleases(runner, root, repository);
 	const seen = new Set<string>();
 	for (const notice of notices) {
-		if (!RELEASE_TAG.test(notice.tag) || !SHA.test(notice.revision) || !notice.title.trim() || !notice.body.trim()) {
+		if (!parseReleaseTag(notice.tag) || !SHA.test(notice.revision) || !notice.title.trim() || !notice.body.trim()) {
 			throw new Error(`Invalid release notice for ${notice.tag}`);
 		}
 		if (seen.has(notice.tag)) throw new Error(`Duplicate planned release notice for ${notice.tag}`);

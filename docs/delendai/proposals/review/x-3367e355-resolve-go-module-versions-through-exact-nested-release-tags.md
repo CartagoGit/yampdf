@@ -2,7 +2,7 @@
 id: x-3367e355
 title: "Resolve Go module versions through exact nested release tags"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-12
@@ -30,14 +30,20 @@ The published component tag go/v0.1.8 points to a commit containing product/yamp
 - global_gate: none
 
 ### S1 — Derive the Go registry tag and bind it to the certified release
-- **Status**: pending
-- **Files**: `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`
+- **Status**: review
+- **Files**: `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/publish.script.ts`, `tools/scripts/release/engine/release-publication.service.ts`
 - **Gate**: e2e
 - **Decisions**: Derive the registry-resolvable tag from the canonical Go component root and version after checking the actual go.mod module path. Maintain historical go/v tags and relate their product release notes to any nested tag that the release workflow creates for the exact certified main merge. Prepare against disposable repositories and refuse conflicting existing nested tags. No authorization to push production tags in this slice.
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/release-publication.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts --bail` verifies stable and prerelease nested names, exact matching commit, conflicting existing ref refusals and reciprocal release metadata without altering historical release tags."
   - "`go mod download -json` from a fresh cache of a network-isolated toolbox resolves both an exact stable and prerelease binding version in a disposable Git fixture and demonstrates the legacy-prefix failure for a Go client."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/release_gates.spec.ts @0293dd8
+- ledger: {"activeMs":1629899,"agent":"gpt-6.2-sol","at":"2026-12-12T15:43:14.899Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3367e355-S1/resolve-go-module-versions-through-exact-nested","wallMs":1629899}
+- shipped-in: `fe9787d50380`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/release_gates.spec.ts @0293dd8
 
 ## acceptance
 
