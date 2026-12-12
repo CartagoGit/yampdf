@@ -1,0 +1,376 @@
+#!/usr/bin/env bun
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { evaluateCumulativeCertification } from './certification.service';
+import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
+import type {
+	CertificationJobResult,
+	ICertificationCommit,
+	ICertificationJobResult,
+	ICertificationRecord,
+	ICertificationSurface,
+} from './certification.service';
+
+const TOOL_PATHS = ['tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**'];
+const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
+const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
+const { components } = loadRegistry();
+const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
+	.filter(({ path }) => /^(?:product\/yampdf\/)?bindings\//.test(path))
+	.flatMap(productionInputPaths))];
+const preview = components.preview;
+export const SURFACES = [
+	{ name: 'core', pathPatterns: CORE_PATHS, requiredJobNames: ['core-suite'] },
+	{
+		name: 'offlinePlatform',
+		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', 'tools/scripts/ci/**'],
+		requiredJobNames: ['offline-platform-suite'],
+		inheritFromSurface: 'core',
+		workflowJobNames: [
+			'Offline PDF-only worker (linux-arm64)',
+			'Offline PDF-only worker (macos-arm64)',
+			'Offline PDF-only worker (windows-x64)',
+		],
+	},
+	{
+		name: 'bindings',
+		pathPatterns: BINDING_PATHS,
+		productionInputs: SDK_PRODUCTION_INPUTS,
+		requiredJobNames: ['bindings-tier1'],
+	},
+	{
+		name: 'preview',
+		pathPatterns: [...BINDING_PATHS, 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		productionInputs: preview ? productionInputPaths(preview) : [],
+		requiredJobNames: ['preview-suite'],
+	},
+	{
+		name: 'mcp',
+		pathPatterns: [
+			'apps/yampdf-mcp/tests/**',
+			'product/yampdf/bindings/*/capability.json',
+			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*',
+			'.github/workflows/pr.yml', 'tools/scripts/ci/**',
+		],
+		productionInputs: [
+			'apps/yampdf-mcp',
+			'libs/capabilities',
+			'libs/native/product-path.helper.ts',
+			'product/yampdf/bindings/ts/src/version.constant.ts',
+			'product/yampdf/bindings/ts/src/worker-frame.service.ts',
+			'product/yampdf/core',
+		],
+		requiredJobNames: ['mcp-suite'],
+	},
+] as const;
+
+const ARTIFACT_PREFIX = 'yampdf-certification-v1-';
+const SHA = /^[a-f0-9]{40}$/;
+const RESULT = new Set(['success', 'failure', 'cancelled', 'skipped']);
+
+interface IRetainedBase {
+	readonly name: string;
+	readonly sha: string;
+	readonly sourceRun: string;
+}
+
+interface IWorkflowRun {
+	readonly id: number;
+	readonly run_attempt: number;
+	readonly head_sha: string;
+	readonly head_branch: string;
+	readonly event: string;
+	readonly status: string;
+	readonly conclusion: string | null;
+}
+
+interface IWorkflowJob {
+	readonly name: string;
+	readonly head_sha: string;
+	readonly run_id: number;
+	readonly run_attempt: number;
+	readonly conclusion: string | null;
+}
+
+interface ICertificationAudit {
+	readonly candidateSha: string;
+	readonly sourceRun?: string;
+	readonly advancedRecords: readonly unknown[];
+	readonly surfaces?: readonly unknown[];
+}
+
+function env(name: string): string {
+	const value = process.env[name];
+	if (!value) throw new Error(`Missing ${name}`);
+	return value;
+}
+
+export function readCertificationHistory(candidate: string): ICertificationCommit[] {
+	if (!SHA.test(candidate)) throw new Error('Invalid candidate Git SHA');
+	// First-parent diffs include merge resolutions, while the log walks every parent.
+	const log = Bun.spawnSync([
+		'git', 'log', '--format=format:%x00%x00%H%x00%P',
+		'--name-only', '-z', '--no-renames', '--diff-merges=first-parent', '--root', candidate,
+	]);
+	if (log.exitCode !== 0) throw new Error('Unable to read complete certification history');
+	return log.stdout.toString().split(/\0{2,}(?=[a-f0-9]{40}\0)/).filter(Boolean).map((entry) => {
+		const [sha, metadata, ...otherPaths] = entry.split('\0');
+		if (!sha || metadata === undefined) throw new Error('Malformed certification history');
+		const delimiter = metadata.indexOf('\n');
+		const parents = delimiter === -1 ? metadata : metadata.slice(0, delimiter);
+		const firstPath = delimiter === -1 ? [] : [metadata.slice(delimiter + 1)];
+		return { sha, parents: parents.split(' ').filter(Boolean), changedPaths: [...firstPath, ...otherPaths].filter(Boolean) };
+	});
+}
+
+function coverage(commits: ReadonlyMap<string, ICertificationCommit>, sha: string): string[] {
+	const pending = [sha];
+	const seen = new Set<string>();
+	while (pending.length > 0) {
+		const next = pending.pop()!;
+		const commit = commits.get(next);
+		if (!commit) throw new Error(`Incomplete ancestry at ${next}`);
+		if (seen.has(next)) continue;
+		seen.add(next);
+		pending.push(...commit.parents);
+	}
+	return [...seen].sort();
+}
+
+function retainedRecords(bases: readonly IRetainedBase[], commits: readonly ICertificationCommit[]): ICertificationRecord[] {
+	const bySha = new Map(commits.map((commit) => [commit.sha, commit]));
+	return bases.flatMap(({ name, sha, sourceRun }) => {
+		const surface = SURFACES.find((entry) => entry.name === name);
+		if (!surface || !bySha.has(sha) || !/^\d+\.\d+$/.test(sourceRun)) return [];
+		return [{
+			surface: name,
+			sha,
+			sourceRun,
+			coveredCommits: coverage(bySha, sha),
+			requiredJobNames: surface.requiredJobNames,
+			jobResults: surface.requiredJobNames.map((job) => ({ name: job, sha, sourceRun, result: 'success' })),
+		}];
+	});
+}
+
+async function github<T>(path: string): Promise<T> {
+	const response = await fetch(`${env('GITHUB_API_URL')}/repos/${env('GITHUB_REPOSITORY')}/actions/${path}`, {
+		headers: { Authorization: `Bearer ${env('GH_TOKEN')}`, Accept: 'application/vnd.github+json' },
+		signal: AbortSignal.timeout(5_000),
+	});
+	if (!response.ok) throw new Error(`GitHub Actions evidence request returned HTTP ${response.status}`);
+	return await response.json() as T;
+}
+
+export async function boundedCommandOutput(command: readonly string[], maximumBytes: number): Promise<Uint8Array> {
+	const child = Bun.spawn([...command], { stdout: 'pipe', stderr: 'ignore' });
+	const reader = child.stdout.getReader();
+	const chunks: Uint8Array[] = [];
+	let totalBytes = 0;
+	let exitCode: number;
+	try {
+		while (true) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			totalBytes += chunk.value.byteLength;
+			if (totalBytes > maximumBytes) throw new Error('Certification audit artifact output exceeds its size limit');
+			chunks.push(chunk.value);
+		}
+		exitCode = await child.exited;
+	} catch (error) {
+		child.kill();
+		await child.exited;
+		throw error;
+	} finally {
+		reader.releaseLock();
+	}
+	if (exitCode !== 0) throw new Error('Unable to inspect certification audit artifact');
+	const result = new Uint8Array(totalBytes);
+	let offset = 0;
+	for (const chunk of chunks) {
+		result.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return result;
+}
+
+async function downloadAuditArtifact(artifactId: number): Promise<ICertificationAudit> {
+	const response = await fetch(`${env('GITHUB_API_URL')}/repos/${env('GITHUB_REPOSITORY')}/actions/artifacts/${artifactId}/zip`, {
+		headers: { Authorization: `Bearer ${env('GH_TOKEN')}`, Accept: 'application/vnd.github+json' },
+		signal: AbortSignal.timeout(10_000),
+	});
+	if (!response.ok) throw new Error(`Certification artifact download returned HTTP ${response.status}`);
+	const advertisedSize = Number(response.headers.get('content-length'));
+	if (Number.isFinite(advertisedSize) && advertisedSize > 1_048_576) throw new Error('Certification audit artifact has an invalid size');
+	const archive = new Uint8Array(await response.arrayBuffer());
+	if (archive.length === 0 || archive.length > 1_048_576) throw new Error('Certification audit artifact has an invalid size');
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-certification-audit-'));
+	const path = join(directory, 'audit.zip');
+	try {
+		writeFileSync(path, archive);
+		const listing = await boundedCommandOutput(['unzip', '-Z1', path], 4_096);
+		const files = new TextDecoder().decode(listing).trim().split(/\r?\n/u).filter(Boolean);
+		if (files.length !== 1 || files[0] !== 'yampdf-certification.json') {
+			throw new Error('Certification audit artifact must contain exactly yampdf-certification.json');
+		}
+		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], 1_048_576);
+		const raw = JSON.parse(new TextDecoder().decode(extracted)) as Partial<ICertificationAudit>;
+		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords) || (raw.surfaces !== undefined && !Array.isArray(raw.surfaces))) {
+			throw new Error('Malformed certification audit artifact');
+		}
+		return raw as ICertificationAudit;
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+/** Select only surface records independently corroborated by this exact completed Actions attempt. */
+export function reusableSurfaceBases(
+	run: IWorkflowRun,
+	jobs: readonly IWorkflowJob[],
+	audit: ICertificationAudit,
+	candidateSha: string,
+	commits: readonly ICertificationCommit[],
+	surfaces: readonly ICertificationSurface[],
+	integrationBranch: string,
+): IRetainedBase[] {
+	if (!Number.isSafeInteger(run.id) || !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1
+		|| !SHA.test(run.head_sha) || run.head_sha === candidateSha
+		|| !/^(?:success|failure)$/.test(run.conclusion ?? '') || run.status !== 'completed'
+		|| run.event !== 'push' || run.head_branch !== integrationBranch) return [];
+	const graph = new Map(commits.map((commit) => [commit.sha, commit]));
+	if (!graph.has(candidateSha) || !graph.has(run.head_sha)) return [];
+	const ancestors = new Set<string>();
+	const pending = [candidateSha];
+	while (pending.length > 0) {
+		const sha = pending.pop();
+		if (!sha || ancestors.has(sha)) continue;
+		ancestors.add(sha);
+		pending.push(...(graph.get(sha)?.parents ?? []));
+	}
+	if (!ancestors.has(run.head_sha)) return [];
+	const sourceRun = `${run.id}.${run.run_attempt}`;
+	if (audit.candidateSha !== run.head_sha
+		|| (audit.sourceRun !== undefined && audit.sourceRun !== sourceRun)
+		|| (run.conclusion === 'failure' && audit.sourceRun !== sourceRun)) return [];
+	const exactJobs = (name: string) => jobs.filter((job) => job.name === name
+		&& job.head_sha === run.head_sha && job.run_id === run.id && job.run_attempt === run.run_attempt
+		&& job.conclusion === 'success').length === 1;
+	if (!exactJobs('changes') || !exactJobs('gate')) return [];
+	const hasCertifiedRecord = (surface: ICertificationSurface): boolean => {
+		const executionJobs = surface.workflowJobNames ?? surface.requiredJobNames;
+		if (!executionJobs.every(exactJobs)) return false;
+		const matching = audit.advancedRecords.filter((value) => {
+			if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+			const record = value as Partial<ICertificationRecord>;
+			return record.surface === surface.name && record.sha === run.head_sha && record.sourceRun === sourceRun;
+		});
+		if (matching.length !== 1) return false;
+		const { inheritFromSurface: _inheritFromSurface, ...recordSurface } = surface;
+		const verified = evaluateCumulativeCertification({
+			candidateSha: run.head_sha,
+			sourceRun,
+			commits,
+			surfaces: [recordSurface],
+			jobResults: [],
+			retainedRecords: matching,
+		});
+		const evidence = verified.surfaces[0]?.evidence;
+		return verified.covered && evidence?.certifiedSha === run.head_sha && evidence.sourceRun === sourceRun;
+	};
+	const selectedWithoutReceipt = new Set(surfaces
+		.filter((surface) => surface.inheritFromSurface !== undefined)
+		.filter((surface) => {
+			const wasSelected = audit.surfaces?.some((value) => typeof value === 'object' && value !== null
+				&& !Array.isArray(value) && (value as { name?: unknown; selected?: unknown }).name === surface.name
+				&& (value as { selected?: unknown }).selected === true) ?? false;
+			return wasSelected && !hasCertifiedRecord(surface);
+		})
+		.map((surface) => surface.inheritFromSurface!));
+	const bases: IRetainedBase[] = [];
+	for (const surface of surfaces) {
+		if (selectedWithoutReceipt.has(surface.name) || !hasCertifiedRecord(surface)) continue;
+		bases.push({ name: surface.name, sha: run.head_sha, sourceRun });
+	}
+	return bases;
+}
+
+async function loadBases(commits: readonly ICertificationCommit[], candidate: string): Promise<IRetainedBase[]> {
+	const ancestors = new Set(commits.map((commit) => commit.sha));
+	const integrationBranch = env('YAMPDF_INTEGRATION_BRANCH');
+	const query = new URLSearchParams({ branch: integrationBranch, event: 'push', status: 'completed', per_page: '20' });
+	const { workflow_runs } = await github<{ workflow_runs: IWorkflowRun[] }>(`workflows/pr.yml/runs?${query}`);
+	const candidates = workflow_runs.filter((run) => SHA.test(run.head_sha) && run.head_sha !== candidate
+		&& (run.conclusion === 'success' || run.conclusion === 'failure') && run.status === 'completed'
+		&& run.head_branch === integrationBranch && run.event === 'push'
+		&& ancestors.has(run.head_sha) && Number.isSafeInteger(run.id) && Number.isSafeInteger(run.run_attempt));
+	const bases = new Map<string, IRetainedBase>();
+	for (let index = 0; index < candidates.length && bases.size < SURFACES.length; index += 4) {
+		const batch = await Promise.all(candidates.slice(index, index + 4).map(async (run) => {
+			try {
+				const artifactName = `${ARTIFACT_PREFIX}${run.run_attempt}`;
+				const { artifacts } = await github<{ artifacts: { id: number; name: string; expired: boolean }[] }>(
+					`runs/${run.id}/artifacts?name=${artifactName}`,
+				);
+				const matchingArtifacts = artifacts.filter((artifact) => artifact.name === artifactName && artifact.expired === false);
+				if (matchingArtifacts.length !== 1) return [];
+				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
+					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
+				);
+				const audit = await downloadAuditArtifact(matchingArtifacts[0]!.id);
+				return reusableSurfaceBases(run, jobs, audit, candidate, commits, SURFACES, integrationBranch);
+			} catch {
+				return [];
+			}
+		}));
+		for (const base of batch.flat()) if (!bases.has(base.name)) bases.set(base.name, base);
+	}
+	return [...bases.values()];
+}
+
+export async function runCertification(mode: string | undefined): Promise<void> {
+	const candidateSha = env('GITHUB_SHA');
+	const sourceRun = `${env('GITHUB_RUN_ID')}.${env('GITHUB_RUN_ATTEMPT')}`;
+	const commits = readCertificationHistory(candidateSha);
+	if (mode === 'select') {
+		let bases: IRetainedBase[] = [];
+		try {
+			bases = await loadBases(commits, candidateSha);
+		} catch {
+			console.warn('Retained Actions evidence unavailable; selecting conservatively');
+		}
+		const decision = evaluateCumulativeCertification({
+			candidateSha, sourceRun, commits, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
+		});
+		if (decision.diagnostics.length > 0) throw new Error(decision.diagnostics.join(', '));
+		const outputs = decision.surfaces.map(({ name, selected }) => `${name}=${selected}`);
+		appendFileSync(env('GITHUB_OUTPUT'), [...outputs, `bases=${JSON.stringify(bases)}`, ''].join('\n'));
+		return;
+	}
+	if (mode !== 'finish') throw new Error('Expected select or finish');
+	const needs = JSON.parse(env('YAMPDF_JOB_RESULTS')) as Record<string, { result: string }>;
+	const localGatePassed = needs.changes?.result === 'success' && needs.gate?.result === 'success';
+	const outputPath = env('YAMPDF_CERTIFICATION_FILE');
+	if (!localGatePassed) {
+		writeFileSync(outputPath, JSON.stringify({
+			candidateSha, sourceRun, covered: false, surfaces: [], advancedRecords: [],
+			diagnostics: [`changes:${needs.changes?.result ?? 'missing'}`, `gate:${needs.gate?.result ?? 'missing'}`],
+		}, null, 2));
+		throw new Error('Changed-surface selection and the local gate must succeed');
+	}
+	const jobResults: ICertificationJobResult[] = SURFACES.flatMap(({ requiredJobNames }) => requiredJobNames).flatMap((name) => {
+		const result = needs[name]?.result;
+		return result && RESULT.has(result) ? [{ name, sha: candidateSha, sourceRun, result: result as CertificationJobResult }] : [];
+	});
+	const verdict = evaluateCumulativeCertification({
+		candidateSha, sourceRun, commits, surfaces: SURFACES,
+		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
+	});
+	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
+	writeFileSync(outputPath, JSON.stringify({ ...verdict, sourceRun }, null, 2));
+	appendFileSync(env('GITHUB_OUTPUT'), 'audit_upload=true\n');
+	if (!verdict.covered) throw new Error(`Incomplete certification for ${candidateSha}`);
+}
+
+if (import.meta.main) await runCertification(Bun.argv[2]);
