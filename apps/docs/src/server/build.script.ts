@@ -6,9 +6,11 @@ import { compileString } from "sass";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
+import { playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
+import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../components/playground-page.component";
 
@@ -21,12 +23,37 @@ export async function buildDocs(
 ): Promise<void> {
   const configuredBase = docsBase.replace(/^\/?/, "/").replace(/\/+$/, "");
   const base = configuredBase ? `${configuredBase}/` : "/";
+  const repositoryRoot = resolve(appRoot, "../..");
+  const catalog = await compileCapabilityCatalog(repositoryRoot);
+  const playgroundRevision = process.env.DOCS_PLAYGROUND_REVISION;
+  const playgroundOutputs = playgroundRevision
+    ? await verifyPlaygroundOutputs(
+        join(repositoryRoot, ".cache/yampdf/docs-playground-output", playgroundRevision),
+        playgroundRevision,
+        catalog,
+        await playgroundWorkerSha256(repositoryRoot),
+      )
+    : null;
   const styles = compileString(
     await readFile(join(appRoot, "src/styles/base.scss"), "utf8"),
   ).css;
   await rm(output, { recursive: true, force: true });
   await mkdir(join(output, "assets"), { recursive: true });
   await writeFile(join(output, "assets/site.css"), styles);
+  if (playgroundOutputs) {
+    const directory = join(output, "assets/playground-output");
+    await mkdir(directory);
+    await writeFile(join(directory, "NOTICE.txt"), [
+      corpus.license,
+      ...corpus.sources.map((source) => `${source.creator}: ${source.license} (${source.source})`),
+      "",
+    ].join("\n"));
+    await writeFile(join(directory, "LICENSE"), await readFile(join(repositoryRoot, "LICENSE")));
+    for (const { entry, output: result, thumbnail } of playgroundOutputs.values()) {
+      await writeFile(join(directory, entry.output.name), result);
+      if (entry.thumbnail && thumbnail) await writeFile(join(directory, entry.thumbnail.name), thumbnail);
+    }
+  }
   const controls = await Bun.build({
     entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
     outdir: join(output, "assets"),
@@ -34,8 +61,6 @@ export async function buildDocs(
   });
   if (!controls.success) throw new Error("Could not build docs controls");
 
-  const repositoryRoot = resolve(appRoot, "../..");
-  const catalog = await compileCapabilityCatalog(repositoryRoot);
   const playgroundExamples: PlaygroundExample[] = [];
   for (const operation of catalog.operations) {
     if (operation.available === false) continue;
