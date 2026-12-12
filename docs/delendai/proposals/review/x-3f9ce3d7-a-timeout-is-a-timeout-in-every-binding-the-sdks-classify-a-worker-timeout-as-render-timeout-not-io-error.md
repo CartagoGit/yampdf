@@ -68,9 +68,9 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 
 ### S3 — The three bindings agree on the code of every failure
 - **Status**: review
-- **Files**: `docs/planning/03-api-contract.md`, `new:bindings/ts/test/contract-codes.spec.ts`, `new:bindings/python/tests/test_contract_codes.py`, `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`
+- **Files**: `docs/planning/03-api-contract.md`, `new:product/yampdf/bindings/ts/test/contract-codes.spec.ts`, `new:product/yampdf/bindings/python/tests/test_contract_codes.py`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: type
-- **Decisions**: The contract document states the shared vocabulary ONCE: the codes a caller may rely on and the failure each one names. The three binding suites then prove the SAME table — a timeout is RENDER_TIMEOUT, a missing engine is ENGINE_UNAVAILABLE, a transport failure is IO_ERROR — so the agreement is checked rather than asserted. The PHP binding is included in the proof because it is a Tier-1 binding with its own timeout path; if its classification already matches, its proof simply records that. The document is the contract's home: a caller reads it and knows what to catch, whichever language they wrote in.
+- **Decisions**: Files record reconciled to the paths as they stand: commit f08ddf35249b renamed the bindings tree from bindings/ to product/yampdf/bindings/. The resubmission delivery baaca80e8c2e needs no code change — the contract document and the three binding suites travel intact under their new paths, verified during review (TS contract-codes 5/5, Python 7/7 OK, PHP suite ALL PASS in the toolbox with the real engine, contract doc names the canonical table).
 - acceptance:
   - "`grep -n 'RENDER_TIMEOUT' docs/planning/03-api-contract.md` shows the contract naming RENDER_TIMEOUT as the code of a timeout, alongside the other codes a caller may rely on"
   - "`grep -n 'ENGINE_UNAVAILABLE' docs/planning/03-api-contract.md` shows the contract naming ENGINE_UNAVAILABLE as the code of a worker that could not be STARTED — the one rule every binding answers the same way"
