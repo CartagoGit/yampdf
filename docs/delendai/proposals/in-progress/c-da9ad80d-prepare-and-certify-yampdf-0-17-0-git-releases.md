@@ -41,6 +41,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail`, `bun run typecheck`, `bun run validate` and `bun tools/scripts/release/engine/compatibility.script.ts --check` pass. Validate local release archives with `bun run package:signing`, `bun run smoke` and `bun run smoke:signing` using the pinned local toolchain. Record checksums and test receipts for the exact prepared tree without uploading archives."
   - "`delendai work publish` lands the scoped validated unit through the protected route. Record exact origin/develop candidate and compare its tree with the validated source before any promotion."
 - criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @3f39374
+- ledger: {"activeMs":49679,"agent":"gpt-6.2-sol","at":"2026-12-12T03:22:32.679Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-da9ad80d-S1/prepare-v0-17-0-pre-alpha","wallMs":1010679}
 
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
