@@ -39,6 +39,7 @@ Two verified offline rehearsals exposed a Cargo build-script cache alias. The Go
   - "`bun test tools/scripts/ci/rust-all-targets.spec.ts --bail` proves unchanged certification skip, stable identical input cache key, different build scripts/schema/toolchain/config keys, and no shared key for dirty inputs."
   - "`bun tools/scripts/ci/rust-all-targets.script.ts` exits zero in both exact linked checkout fixtures containing old and new repeat schemas in either execution order, after reproducing the old shared-cache mismatch."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail tools/scripts/ci/rust-all-targets.spec.ts @5cb0a2a
 
 ## acceptance
 
