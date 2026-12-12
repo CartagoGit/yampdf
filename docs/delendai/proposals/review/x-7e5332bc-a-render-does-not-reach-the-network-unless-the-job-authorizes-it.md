@@ -63,9 +63,9 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 
 ### S3 — Every public TypeScript job shape exposes the network authorization field
 - **Status**: review
-- **Files**: `bindings/ts/src/index.ts`, `bindings/ts/src/native.client.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `new:bindings/ts/test/network-contract.spec.ts`
+- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/native.client.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `new:product/yampdf/bindings/ts/test/network-contract.spec.ts`
 - **Gate**: type
-- **Decisions**: The neutral contract field is public in every TypeScript shape that can carry a render job: render/renderBatch/repeat, native transport, preview projection documents and generated Summary jobs. The bindings stay forwarding-only and do not reinterpret the boolean. Python and PHP already accept the neutral object/array and preserve unknown declared fields, so they require conformance proof rather than an invented typed wrapper.
+- **Decisions**: Files record reconciled to the paths as they stand: the repository restructure moved bindings/ to product/yampdf/bindings/. The delivery 7c2edf2c364f needs no code change; the declared suite was verified at the current path product/yampdf/bindings/ts/test/network-contract.spec.ts (5 pass, 0 fail, exit 0) and tsc exits 0 for the whole project.
 - acceptance:
   - "`bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves TypeScript accepts and forwards network:false and network:true through render, renderBatch, repeat and the native job shape."
   - "`bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves the preview projection and generated neutral-job types include the field without adding a default that changes caller intent."
