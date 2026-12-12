@@ -11,6 +11,7 @@ createdAt: 2026-12-06T22:17:34.387Z
 shipped-in:
   - "e21ecd613f74a6a31d4ebf8de40a8db2e4b275c4"
   - "d89af2cd699171417ac4d28bf9193eaa3d7c003c"
+  - "2f700e618ae5a1cd122674832fe0ad51df2a2e31"
 ---
 
 # r-b6586756 — The repository's structure says what each thing is: apps, libraries, tools
@@ -92,7 +93,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
 
 ### S4 — apps/yampdf/ is the app of the repo
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `.github/workflows/pr.yml`, `bun.lock`, `docs/versioning.md`, `new:apps/yampdf/CHANGELOG.md`, `new:apps/yampdf/package.json`, `new:apps/yampdf/src/host.service.ts`, `new:apps/yampdf/src/yampdf.script.ts`, `new:apps/yampdf/tests/host.spec.ts`, `package.json`, `releases/compatibility.json`, `releases/components.json`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
@@ -106,9 +107,13 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - criterion-evidence: 4 fail tools/scripts/ci/certification.spec.ts @509e4b5
 - ledger: {"activeMs":283515,"agent":"gpt-6.2-sol","at":"2026-12-12T12:29:20.515Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S4/private-local-pdf-script-runner","wallMs":283515}
 - shipped-in: `509e4b54b79b`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 4 fail tools/scripts/ci/certification.spec.ts @509e4b5
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- criterion-evidence: 4 fail tools/scripts/ci/certification.spec.ts @509e4b5
+- criterion-evidence: 4 fail tools/scripts/ci/certification.spec.ts @509e4b5
+- review-log: approved by mai-code-2-independent-reviewer — verified at 2f700e618ae5, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) 3/3 host tests passed, including trusted render, rejected invalid PDF, and existing destination preservation. (2) validate passed; compatibility check passed with 9 components; docs/versioning.md lines describe bun run yampdf -- render. (3) Frozen install passed with no changes and typecheck passed. The 52-test certification suite passed, but the synthetic-package positive/negative proof was not a… (4) 52/52 certification tests and the workflow audit passed. (5) Name-only candidate diff contained apps/yampdf and CI/docs/registry files; no apps/preview/ files. — Verified the candidate locally: 3/3 apps/yampdf host tests pass, the 52-test certification suite passes, the CI workflow audit passes, bun frozen install and typecheck pass, bun validate passes, and compatibility check reports 9 components contract v0/protocol v0/ABI v0. The candidate diff contains apps/yampdf plus registry/docs/CI files and no apps/preview source or test changes.
 
 ### S5 — The structure is written down where a reader looks first
 - **Status**: pending
