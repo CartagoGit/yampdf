@@ -2,7 +2,7 @@
 id: x-48ad5174
 title: "x-50740fe8 S1 follow-up: Observe the fixture child through a finite exit deadline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
