@@ -38,6 +38,7 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
   - "`bun test apps/preview/tests/performance.spec.ts --timeout 60000` checks a live health request during final rendering, abort without a late publication and validity of the previous PDF."
 - criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
 - ledger: {"activeMs":577623,"agent":"gpt-6.2-sol","at":"2026-12-12T04:15:17.623Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S1/bound-async-final-publication","wallMs":4222623}
+- shipped-in: `f0f759613418`
 
 ### S2 — Isolate projection rows and normalize actual TypeScript syntax
 - **Status**: pending
@@ -46,11 +47,26 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - **Decisions**: Use by-value per-row base snapshots with the same yielded-output contract as the server. Use the existing TypeScript compilation route where execution modes promise TypeScript; plain JavaScript syntax errors remain diagnostics.
 - acceptance:
   - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` compares outputs across rows and runtimes with a mutating callback, verifies previous results cannot change and evaluates a correctly annotated TypeScript projection."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @1296cf3
+- ledger: {"activeMs":273874,"agent":"gpt-6.2-sol","at":"2026-12-12T05:19:13.874Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S2/isolate-preview-projection-rows","wallMs":4622874}
+- shipped-in: `f57a82dbc807`
+
+### S3 — Compile browser TypeScript on demand without enlarging Preview startup
+- **Status**: pending
+- **DependsOn**: [S1, S2]
+- **Files**: `package.json`, `apps/preview/package.json`, `bun.lock`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/projection.spec.ts`
+- **Gate**: type
+- **Decisions**: Reuse the guarded loopback projection validation action and pure TypeScript projection compiler. Compile explicit browser TypeScript to JavaScript for execution only in the browser. Preserve original authored TypeScript for editing and export. Reuse existing command and revision ownership for stale compilation responses and keep cancellation distinct from request errors. Load the compiler on demand and keep the client startup bundle free of the compiler. Pin TypeScript once in the root Bun workspace catalog and reference it from the workspace development toolchain and Preview runtime dependency.
+- acceptance:
+  - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits."
+  - "`bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility."
 
 ## acceptance
 
 - `bun test apps/preview/tests/performance.spec.ts --timeout 60000` checks a live health request during final rendering, abort without a late publication and validity of the previous PDF.
 - `bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` compares outputs across rows and runtimes with a mutating callback, verifies previous results cannot change and evaluates a correctly annotated TypeScript projection.
+- `bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits.
+- `bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility.
 
 ## Ledger
 
