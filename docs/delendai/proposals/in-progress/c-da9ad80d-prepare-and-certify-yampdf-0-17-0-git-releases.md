@@ -77,6 +77,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - acceptance:
   - "`delendai release follow` uses only the configured protected route when available. Otherwise a fresh scoped generation of S1 includes the exact main merge before the receipt applies. `bun tools/scripts/release/engine/record.script.ts --revision=<main-merge> --tag=v0.17.0` records the release and exact component matrix, changes only releases/state.json and produces an identical diff on retry."
   - "`bun run validate` and `delendai work publish` verify and land the scoped receipt from the fresh S1 generation. `git merge-base --is-ancestor <main-merge> origin/develop` exits 0 and `git status --porcelain` is empty after following the protected result. Check ledger values and confirm no registry publication, open stale promotion, or unreconciled merged release WIP."
+- shipped-in: `6afa3c80d475`
 
 ## acceptance
 
