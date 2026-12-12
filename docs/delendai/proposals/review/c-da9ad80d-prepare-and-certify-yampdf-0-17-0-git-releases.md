@@ -2,7 +2,7 @@
 id: c-da9ad80d
 title: "Prepare and certify YamPdf 0.17.0 Git releases"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,7 +31,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - global_gate: none
 
 ### S1 — Prepare the release manifest, changelogs and component matrix
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: e2e
 - **Decisions**: Wait for the hosted release-notes synthetic fixture repair under x-e275261c and its successful exact hosted checks. Enter a scoped Delendai unit from current origin/develop, verify the release baseline on main and recompute the blocker-free plan. Require 0.17.0 pre-alpha and Preview 0.4.0, with component values taken from the plan rather than typed manually. Amend slice scope if the actual generated delta differs from the rehearsal. Use the existing Release Engine and keep dist outputs and evidence receipts in ignored local paths. Publish only the validated generated candidate through Delendai. Freeze other develop writers after integration until the promotion finishes. This slice is the only tracked writer of releases/state.json. Later re-enter a fresh generation of this same slice for the observed Git release receipt after S3. The first generation only prepares the candidate.
@@ -44,37 +44,49 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - ledger: {"activeMs":245285,"agent":"gpt-6.2-sol","at":"2026-12-12T04:10:28.285Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-da9ad80d-S1-G2/record-v0-17-0-git-receipt","wallMs":245285}
 - ledger: {"activeMs":49679,"agent":"gpt-6.2-sol","at":"2026-12-12T03:22:32.679Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-da9ad80d-S1/prepare-v0-17-0-pre-alpha","wallMs":1010679}
 - shipped-in: `7005015dd0e3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @e2278be
 
 ### S2 — Certify the exact candidate and promote it through main
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
-- **Files**: `docs/delendai/proposals/in-progress/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
+- **Files**: `docs/delendai/proposals/review/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Record evidence in this proposal without changing the existing workflow or entrypoints. Gate the release on a successful candidate push event and complete certification from that exact attempt before opening a develop-to-main promotion. Check the same head under the effective main rules, including the configured approval threshold. Stop on any failed, unknown, cancelled or pending check, any changed SHA, or any mismatch between certification and release plan.
 - acceptance:
   - "`gh run list --workflow pr.yml --event push --branch develop --commit <candidate>` and `gh run view <push-run>` identify successful gate and ci on the exact candidate. `gh run download <push-run> --name yampdf-certification-v1-<attempt>` saves the exact certification artifact. Its candidateSha matches and every configured core, binding, Preview, MCP and offlinePlatform surface is covered."
   - "`bun run release open 0.17.0` uses the existing verified promotion route after all exact push evidence is present. `gh pr view <promotion>` shows exactly one develop-to-main PR with the frozen head. `gh pr checks <promotion>` and the linked pull_request workflow confirm independently successful exact gate and ci checks with valid all-surface evidence. `gh api repos/CartagoGit/yampdf/rules/branches/main` records the effective checks and approval threshold. `gh pr view <promotion> --json reviewDecision,reviews,mergeStateStatus,headRefOid` confirms the PR satisfies those rules and retains the exact candidate SHA."
   - "`gh pr merge <promotion> --merge --match-head-commit <candidate>` is authorized after the exact promotion checks pass and the configured approval threshold is satisfied. `git ls-remote origin refs/heads/main` agrees with the exact PR merge commit, and `git rev-parse <main-merge>^{tree}` matches the protected candidate tree before any tags."
+- shipped-in: `6afa3c80d475`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S3 — Publish exact annotated Git tags and reciprocal release metadata
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
-- **Files**: `docs/delendai/proposals/in-progress/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
+- **Files**: `docs/delendai/proposals/review/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use the exact existing tagged release tooling with no source edits. Derive tag names and note bodies from the main merge plan, matrix and changelogs. Require annotation and one GitHub Release per changed project or component tag. Verify all releases point at the same certified main commit, include the appropriate links to the project release and component releases, and carry source links and nonempty notes. Retain prior metadata without alteration.
 - acceptance:
   - "`bun run release finish 0.17.0` rechecks the approved exact promotion and writes only Git tags and GitHub Release metadata. `git ls-remote --tags origin` and `git for-each-ref refs/tags` confirm the project and mechanically planned component tags are annotated and peel to the verified main merge SHA."
   - "`gh release view <tag> --json tagName,body,url,assets` proves one nonempty release for each tag. The project release links every component in the release matrix, component releases link back to v0.17.0, and no assets are uploaded. An exact retry is idempotent and existing nonempty notes and tag objects keep their contents."
+- shipped-in: `6afa3c80d475`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S4 — Rehydrate develop and reconcile the Git release receipt
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S3]
-- **Files**: `docs/delendai/proposals/in-progress/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
+- **Files**: `docs/delendai/proposals/review/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: type
 - **Decisions**: Use the existing record entrypoint without source edits. Rehydrate only after tags and release metadata verify. Use the configured certified Delendai follow route when available. Otherwise enter a fresh generation of the ledger-owning S1 unit containing the main merge using a permitted fast-forward inside that unit. Use the canonical record engine there to change only the Git release receipt. Keep registry publication state unchanged and land the verified receipt through the protected route. This slice verifies rehydration and the delivered receipt; it does not claim a second write scope on releases/state.json. Retire only merged temporary refs and worktrees.
 - acceptance:
   - "`delendai release follow` uses only the configured protected route when available. Otherwise a fresh scoped generation of S1 includes the exact main merge before the receipt applies. `bun tools/scripts/release/engine/record.script.ts --revision=<main-merge> --tag=v0.17.0` records the release and exact component matrix, changes only releases/state.json and produces an identical diff on retry."
   - "`bun run validate` and `delendai work publish` verify and land the scoped receipt from the fresh S1 generation. `git merge-base --is-ancestor <main-merge> origin/develop` exits 0 and `git status --porcelain` is empty after following the protected result. Check ledger values and confirm no registry publication, open stale promotion, or unreconciled merged release WIP."
+- shipped-in: `6afa3c80d475`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
