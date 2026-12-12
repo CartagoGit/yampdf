@@ -10,6 +10,7 @@ delendai-version: 0.4.10
 createdAt: 2026-12-08T05:40:23.643Z
 shipped-in:
   - "29d64825eb618ea43e7ff3a927246b663d2a303a"
+  - "c5b5467c97a42771d2fd3b1d46c05df9153bf8cd"
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it
@@ -35,7 +36,7 @@ The owner observed the TypeScript server becoming slow on every change and added
 - global_gate: none
 
 ### S1 — tsconfig.json excludes the build output from the TypeScript project
-- **Status**: review
+- **Status**: done
 - **Files**: `tsconfig.json`
 - **Gate**: type
 - **Decisions**: The exclude names the build output explicitly: node_modules and **/node_modules, dist, .cache, core/target and **/target. The bare 'node_modules' is kept AND the '**/node_modules' form is added, because the nested one (apps/preview/node_modules is a real directory in this repository) must be covered whatever the editor and the compiler do with their defaults. 'core/target' and '**/target' are added because a Rust crate's target directory is build output by definition and this repository has one that is 799M and rewritten on every build. The include globs are NOT touched: the program is the same 474 files before and after, and the proof says so.
@@ -45,9 +46,11 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`grep -n 'core/target' tsconfig.json` shows the Rust build output excluded from the TypeScript project"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":49442,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:43:52.442Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/c-06c5c424-S1/tsconfig-excludes-build-output","wallMs":49442}
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `c5b5467c97a4`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5b5467c97a4, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact commit c5b5467c97a4 typecheck log is clean; exact validator passes. (2) exact parent and c5b5467c delivery list-files outputs each contain 474 files using the same pinned TypeScript and matching app package versions. (3) exact-delivery grep receipt shows core/target exclusion. (4) exact c5b5467c validator receipt ends validate: PASS. — Independent review passed for S1 at exact delivery c5b5467c97a42771d2fd3b1d46c05df9153bf8cd. Exact parent/delivery list-file count, matching locked packages, typecheck, Rust target exclusion and validator receipts are documented in .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/release/c-06c5c424-s1-s2.json. No publish.
 
 ### S2 — The editor does not watch or search the build output
 - **Status**: review
