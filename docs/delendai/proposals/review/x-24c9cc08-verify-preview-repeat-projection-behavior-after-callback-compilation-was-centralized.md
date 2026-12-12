@@ -2,7 +2,7 @@
 id: x-24c9cc08
 title: "Verify Preview repeat projection behavior after callback compilation was centralized"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,13 +29,16 @@ Hosted CI 48937022458 failed only the repeat wiring assertion that matches the r
 - global_gate: none
 
 ### S1 — Exercise repeat projection output through the real adapter
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/repeat.spec.ts`
 - **Gate**: type
 - **Decisions**: Replace the assertions about the private callback expression with a direct adapter test. Keep count-mode wiring coverage and test that browser data mode emits renderBatch with ordered data, the shared callback arguments and per-row dimensions.
 - acceptance:
   - "`bun test apps/preview/tests/repeat.spec.ts --timeout 60000` passes, including count repeat and browser expansion without matching private compile syntax."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `a8b9c050cac9`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
