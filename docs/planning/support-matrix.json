@@ -285,9 +285,63 @@
       "binding": "Java worker SDK, compiled for Java 17",
       "evidence": "bun run smoke verifies a standalone consumer of the extracted JARs, ordered PDF merge and inspection",
       "date": "2026-12-11"
+    },
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "Bun 1.4.3 and Chrome for Testing 158.0.8127.107 (ubuntu-24.04)",
+      "binding": "native Preview HTML/CSS with pinned managed renderer",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48959134214/job/150583994788 verifies English and Spanish at desktop and mobile sizes, matching published PDF bytes and visible canvas, and owned browser close at 9d6625dcf50db634e592b996d6a4b00b4c1dc00a",
+      "date": "2026-12-12"
+    },
+    {
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "glibc",
+      "runtime": "Bun 1.4.3 and Chrome for Testing 158.0.8127.107 (ubuntu-24.04-arm)",
+      "binding": "native Preview HTML/CSS with pinned managed renderer",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48959134214/job/150583994893 verifies English and Spanish at desktop and mobile sizes, matching published PDF bytes and visible canvas, and owned browser close at 9d6625dcf50db634e592b996d6a4b00b4c1dc00a",
+      "date": "2026-12-12"
+    },
+    {
+      "os": "macos",
+      "arch": "arm64",
+      "libc": "system",
+      "runtime": "Bun 1.4.3 and Chrome for Testing 158.0.8127.107 (macos-15)",
+      "binding": "native Preview HTML/CSS with pinned managed renderer",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48959134214/job/150583995086 verifies English and Spanish at desktop and mobile sizes, matching published PDF bytes and visible canvas, and owned browser close at 9d6625dcf50db634e592b996d6a4b00b4c1dc00a",
+      "date": "2026-12-12"
+    },
+    {
+      "os": "macos",
+      "arch": "x64",
+      "libc": "system",
+      "runtime": "Bun 1.4.3 and Chrome for Testing 158.0.8127.107 (macos-15-intel)",
+      "binding": "native Preview HTML/CSS with pinned managed renderer",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48959134214/job/150583995121 verifies English and Spanish at desktop and mobile sizes, matching published PDF bytes and visible canvas, and owned browser close at 9d6625dcf50db634e592b996d6a4b00b4c1dc00a",
+      "date": "2026-12-12"
+    },
+    {
+      "os": "windows",
+      "arch": "x64",
+      "libc": "msvc",
+      "runtime": "Bun 1.4.3 and Chrome for Testing 158.0.8127.107 (windows-2025)",
+      "binding": "native Preview HTML/CSS with pinned managed renderer",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48959134214/job/150583995058 verifies English and Spanish at desktop and mobile sizes, matching published PDF bytes and visible canvas, and owned browser close at 9d6625dcf50db634e592b996d6a4b00b4c1dc00a",
+      "date": "2026-12-12"
+    },
+    {
+      "os": "windows",
+      "arch": "x64",
+      "libc": "msvc",
+      "runtime": "node 24.24.0 and Chrome for Testing 158.0.8127.107 (windows-2025)",
+      "binding": "installed TS SDK with matching native npm worker and managed renderer",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48959134214/job/150583995058 verifies local ESM and CommonJS npm installation, matching worker digest, sandboxed offline rendering, and owned process cleanup at 9d6625dcf50db634e592b996d6a4b00b4c1dc00a",
+      "date": "2026-12-12"
     }
   ],
-  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc, macOS ARM64 and macOS Intel have native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Preview, Sass and signing evidence is attached to specific releases and platform tests.",
+  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc, macOS ARM64 and macOS Intel have native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Native HTML/CSS Preview evidence is listed by platform. Sass and signing evidence is attached to specific releases and platform tests.",
   "ciTiers": {
     "pr": {
       "workflow": "pr.yml",
