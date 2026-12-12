@@ -2,7 +2,7 @@
 id: c-da9ad80d
 title: "Prepare and certify YamPdf 0.17.0 Git releases"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
