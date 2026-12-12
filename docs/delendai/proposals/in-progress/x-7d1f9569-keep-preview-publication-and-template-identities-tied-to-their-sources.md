@@ -46,6 +46,7 @@ The December 12 V01 and V03 were independently reproduced against actual current
 - acceptance:
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template."
 - criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @81f6f0e
+- ledger: {"activeMs":84179,"agent":"gpt-6.2-sol","at":"2026-12-12T01:37:08.179Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7d1f9569-S2/preserve-active-template-on-rename","wallMs":84179}
 
 ## acceptance
 
