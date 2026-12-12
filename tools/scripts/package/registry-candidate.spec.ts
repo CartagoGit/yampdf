@@ -1,0 +1,192 @@
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { SURFACES } from '../ci/certification.script.ts';
+import type { CommandRunner } from '../release/release.script.ts';
+import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import registry from '../../../releases/components.json';
+import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
+import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+
+const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
+const sdk = Buffer.from('synthetic SDK archive');
+const worker = Buffer.from('synthetic native archive');
+const sha256 = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
+const sdkArchive = { file: 'sdk.tgz', bytes: sdk.length, sha256: sha256(sdk) };
+const workerArchive = { file: 'worker.tgz', bytes: worker.length, sha256: sha256(worker) };
+
+function receipt() {
+	return {
+		schemaVersion: 1 as const,
+		...identity,
+		artifacts: [sdkArchive, workerArchive],
+		consumers: [{ platform: 'linux-x64-gnu', archives: [sdkArchive.sha256, workerArchive.sha256] }],
+	};
+}
+
+describe('local registry candidate evidence', () => {
+	let directory: string;
+
+	beforeEach(async () => {
+		directory = await mkdtemp(join(tmpdir(), 'yampdf-registry-receipt-'));
+		await Promise.all([
+			writeFile(join(directory, sdkArchive.file), sdk),
+			writeFile(join(directory, workerArchive.file), worker),
+		]);
+	});
+
+	afterEach(async () => {
+		await rm(directory, { recursive: true, force: true });
+	});
+
+	test('verifies exact archive bytes and the named clean consumer target', async () => {
+		expect(await verifyRegistryReceipt(directory, identity, receipt(), ['linux-x64-gnu'])).toEqual(receipt());
+	});
+
+	test.each([
+		{ ...identity, component: 'python' },
+		{ ...identity, commit: 'b'.repeat(40) },
+		{ ...identity, version: '0.19.0-alpha.2' },
+	])('rejects a receipt for a conflicting identity', async (other) => {
+		await expect(verifyRegistryReceipt(directory, other, receipt())).rejects.toThrow('identity mismatch');
+	});
+
+	test.each([
+		['0.11.0', '0.11.0'],
+		['0.11.0-alpha.1', '0.11.0a1'],
+		['0.11.0-beta.2', '0.11.0b2'],
+	])('keeps canonical Python receipt version %s separate from installed version %s', async (version, installedVersion) => {
+		const expected = { ...identity, component: 'python', version };
+		const candidate = { ...receipt(), ...expected };
+		expect(formatManifestVersion(parseVersion(version), 'python')).toBe(installedVersion);
+		expect((await verifyRegistryReceipt(directory, expected, candidate)).version).toBe(version);
+		if (version !== installedVersion) {
+			await expect(verifyRegistryReceipt(directory, expected, { ...candidate, version: installedVersion })).rejects.toThrow();
+		}
+	});
+
+	test('rejects byte substitutions even if the size is unchanged', async () => {
+		await writeFile(join(directory, workerArchive.file), Buffer.alloc(worker.length, 32));
+		await expect(verifyRegistryReceipt(directory, identity, receipt())).rejects.toThrow('hash mismatch');
+	});
+
+	test('requires the receipt and every artifact to be covered', async () => {
+		await expect(verifyRegistryReceipt(directory, identity, { ...receipt(), consumers: [] })).rejects.toThrow('Missing');
+		const partial = { ...receipt(), consumers: [{ platform: 'linux-x64-gnu', archives: [sdkArchive.sha256] }] };
+		await expect(verifyRegistryReceipt(directory, identity, partial)).rejects.toThrow('Missing consumer proof');
+		await expect(verifyRegistryReceipt(directory, identity, receipt(), ['win32-x64'])).rejects.toThrow('win32-x64');
+	});
+
+	test('rejects consumer references to archives that are absent from the receipt', async () => {
+		const unrelated = { ...receipt(), consumers: [{ platform: 'linux-x64-gnu', archives: ['9'.repeat(64)] }] };
+		await expect(verifyRegistryReceipt(directory, identity, unrelated)).rejects.toThrow('unlisted archive');
+	});
+
+	test('rejects archive paths outside the candidate directory', async () => {
+		const outside = await mkdtemp(join(tmpdir(), 'yampdf-registry-outside-'));
+		try {
+			const outsideFile = join(outside, 'outside.tgz');
+			await writeFile(outsideFile, sdk);
+			await symlink(outsideFile, join(directory, 'elsewhere.tgz'), 'file');
+			await expect(verifyRegistryReceipt(directory, identity, {
+				...receipt(), artifacts: [{ ...sdkArchive, file: 'elsewhere.tgz' }],
+			})).rejects.toThrow('leaves the candidate directory');
+		} finally {
+			await rm(outside, { recursive: true, force: true });
+		}
+	});
+
+	test('rejects excessive receipt entries before reading any archive', async () => {
+		await expect(verifyRegistryReceipt(directory, identity, {
+			...receipt(), artifacts: Array.from({ length: 65 }, () => sdkArchive),
+		})).rejects.toThrow('excessive registry receipt entries');
+	});
+});
+
+describe('hosted registry candidate provenance', () => {
+	let directory: string;
+	let promotion: { number: number; state: string; baseRefName: string; headRefName: string; headRefOid: string; mergeCommit: { oid: string } };
+	const component = 'ts';
+	const version = '0.19.0-alpha.1';
+	const tag = `ts/v${version}`;
+	const pullRequest = 42;
+	const jobs = ['ci', 'gate'].map((name) => ({ name, conclusion: 'success' }));
+	const args = (argv: readonly string[], flag: string) => argv[argv.indexOf(flag) + 1];
+	const json = (value: unknown) => ({ status: 0, stdout: JSON.stringify(value), stderr: '' });
+
+	function gitResult(argv: readonly string[]) {
+		const result = spawnSync('git', ['-c', `core.hooksPath=${join(directory, 'no-hooks')}`,
+			'-c', 'user.name=Registry fixture', '-c', 'user.email=fixture@example.invalid', ...argv], { cwd: directory, encoding: 'utf8' });
+		return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? String(result.error ?? '') };
+	}
+
+	function git(...argv: string[]): string {
+		const result = gitResult(argv);
+		if (result.status !== 0) throw new Error(result.stderr);
+		return result.stdout.trim();
+	}
+
+	const run: CommandRunner = (command, argv) => {
+		if (command === 'git') return gitResult(argv);
+		const event = args(argv, '--event');
+		const successfulRun = { databaseId: event === 'pull_request' ? 101 : 102, attempt: 1,
+			workflowName: 'pr', headBranch: 'develop', headSha: promotion.headRefOid,
+			event, status: 'completed', conclusion: 'success' };
+		if (argv[0] === 'pr' && argv[1] === 'view') return json(promotion);
+		if (argv[0] === 'pr' && argv[1] === 'checks') return json(jobs.map(({ name }) =>
+			({ name, state: 'SUCCESS', link: 'https://github.com/example/yampdf/actions/runs/101/job/1' })));
+		if (argv[0] === 'run' && argv[1] === 'list') return json([successfulRun]);
+		if (argv[0] === 'run' && argv[1] === 'view') return json({ ...successfulRun, event: 'push', jobs });
+		if (argv[0] === 'run' && argv[1] === 'download') {
+			writeFileSync(join(args(argv, '--dir')!, 'yampdf-certification.json'), JSON.stringify({
+				candidateSha: promotion.headRefOid, covered: true,
+				surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+			}));
+			return json(null);
+		}
+		throw new Error(`Unexpected ${command} command ${argv.join(' ')}`);
+	};
+
+	beforeEach(async () => {
+		directory = await mkdtemp(join(tmpdir(), 'yampdf-registry-promotion-'));
+		await mkdir(join(directory, 'releases'));
+		await mkdir(join(directory, 'product/yampdf/bindings/ts'), { recursive: true });
+		await writeFile(join(directory, 'releases/components.json'), JSON.stringify(registry));
+		await writeFile(join(directory, 'releases/state.json'), JSON.stringify({ versions: { ts: version } }));
+		await writeFile(join(directory, 'product/yampdf/bindings/ts/package.json'), JSON.stringify({ version }));
+		git('init', '-b', 'main');
+		git('add', '.');
+		git('commit', '-m', 'Certified candidate');
+		const headRefOid = git('rev-parse', 'HEAD');
+		git('commit', '--allow-empty', '-m', 'Promote certified tree');
+		const oid = git('rev-parse', 'HEAD');
+		git('update-ref', 'refs/remotes/origin/main', oid);
+		git('tag', '-a', tag, '-m', 'Certified package');
+		promotion = { number: pullRequest, state: 'MERGED', baseRefName: 'main', headRefName: 'develop', headRefOid, mergeCommit: { oid } };
+	});
+
+	afterEach(async () => { await rm(directory, { recursive: true, force: true }); });
+
+	test('accepts a prerelease tag only with the exact certified promotion', () => {
+		expect(verifyRegistryCandidateProvenance({ component, tag, pullRequest }, directory, run)).toEqual({
+			schemaVersion: 1, component, tag, pullRequest, version, commit: promotion.mergeCommit.oid, certifiedCandidate: promotion.headRefOid,
+		});
+	});
+
+	test('rejects a matching version tag outside promoted main', () => {
+		git('update-ref', 'refs/remotes/origin/main', promotion.headRefOid);
+		expect(() => verifyRegistryCandidateProvenance({ component, tag, pullRequest }, directory, run)).toThrow('merge-base');
+	});
+
+	test('rejects a tag for a different version or a mismatched release promotion', () => {
+		const wrongTag = 'ts/v0.19.0-alpha.2';
+		git('tag', '-a', wrongTag, '-m', 'Unrelated version');
+		expect(() => verifyRegistryCandidateProvenance({ component, tag: wrongTag, pullRequest }, directory, run)).toThrow('Expected component tag');
+		promotion.mergeCommit.oid = promotion.headRefOid;
+		expect(() => verifyRegistryCandidateProvenance({ component, tag, pullRequest }, directory, run)).toThrow('exact merged develop candidate');
+	});
+});
