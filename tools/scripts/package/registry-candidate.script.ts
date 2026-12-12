@@ -1,8 +1,9 @@
 /** Verify local packaging receipts without permitting registry publication. */
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { realpath, stat } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
@@ -38,6 +39,17 @@ interface CandidateFormat {
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 const receiptByteLimit = 64 * 1024;
 const entryLimit = 64;
+
+interface NpmSmokeReceipt {
+	readonly result: string;
+	readonly platform: string;
+	readonly consumerRemoved: boolean;
+	readonly noWorkerProcessRemained: boolean;
+	readonly archives: {
+		readonly sdk: { path: string; sha256: string };
+		readonly worker: { path: string; sha256: string };
+	};
+}
 
 function record(value: unknown): Record<string, unknown> {
 	if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new Error('Invalid registry receipt record');
@@ -141,15 +153,70 @@ export async function verifyRegistryReceipt(
 	return receipt;
 }
 
+async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
+	const destination = join(base, identity.component);
+	const receiptFile = Bun.file(join(destination, 'receipt.json'));
+	if (await receiptFile.exists()) return verifyRegistryReceipt(destination, identity, await receiptFile.json());
+	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare npm archives from a clean source revision');
+	const proof = JSON.parse(execFileSync(process.execPath, [
+		join(ROOT, 'tools/scripts/package/npm-native-smoke.script.ts'), '--retain-archives',
+	], { cwd: ROOT, encoding: 'utf8', timeout: 600_000, maxBuffer: 1024 * 1024 })) as NpmSmokeReceipt;
+	if (proof.result !== 'passed' || !proof.consumerRemoved || !proof.noWorkerProcessRemained) {
+		throw new Error('The offline npm consumer did not complete successfully');
+	}
+	const packed = [proof.archives.sdk, proof.archives.worker];
+	const packedDirectory = dirname(packed[0]!.path);
+	const packRoot = join(ROOT, '.cache/yampdf');
+	if (dirname(packedDirectory) !== packRoot || !basename(packedDirectory).startsWith('npm-native-packs-')
+		|| packed.some(({ path }) => dirname(path) !== packedDirectory)) {
+		throw new Error('Expected npm smoke tarballs in their local packaging directory');
+	}
+	await mkdir(base, { recursive: true });
+	const staged = await mkdtemp(join(base, '.npm-'));
+	try {
+		const license = await readFile(join(ROOT, 'LICENSE'));
+		const artifacts: CandidateArchive[] = [];
+		for (const { path, sha256 } of packed) {
+			const archivedLicense = execFileSync('tar', ['-xOf', path, 'package/LICENSE'], { maxBuffer: receiptByteLimit });
+			if (!archivedLicense.equals(license)) throw new Error(`The archive ${basename(path)} does not carry the canonical license`);
+			const file = basename(path);
+			await copyFile(path, join(staged, file));
+			artifacts.push({ file, sha256, bytes: (await stat(join(staged, file))).size });
+		}
+		const manifest = JSON.parse(execFileSync('tar', ['-xOf', packed[0]!.path, 'package/package.json'], { encoding: 'utf8', maxBuffer: receiptByteLimit })) as { version?: string };
+		if (manifest.version !== identity.version) throw new Error('The npm archive version does not match the release ledger');
+		const receipt = await verifyRegistryReceipt(staged, identity, {
+			schemaVersion: 1,
+			...identity,
+			artifacts,
+			consumers: [{ platform: proof.platform, archives: artifacts.map(({ sha256 }) => sha256) }],
+		});
+		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
+		await rename(staged, destination);
+		return receipt;
+	} finally {
+		await rm(staged, { recursive: true, force: true });
+		await rm(packedDirectory, { recursive: true, force: true });
+	}
+}
+
 async function run(): Promise<void> {
-	if (process.argv.length !== 3 || process.argv[2] !== '--rehearse') {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse');
+	const mode = process.argv[2];
+	if (process.argv.length !== 3 || (mode !== '--rehearse' && mode !== '--prepare-npm')) {
+		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm');
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT);
 	const ledger = await Bun.file(resolve(ROOT, 'releases/state.json')).json() as { versions: Record<string, string> };
 	const components: Readonly<Record<string, { registry: string | null }>> = catalog.components;
 	const candidateFormats: Readonly<Record<string, CandidateFormat>> = distribution.candidateFormats;
 	const base = resolve(ROOT, '.cache/yampdf/registry-candidates', commit);
+	if (mode === '--prepare-npm') {
+		const version = ledger.versions.ts;
+		if (!version || version === '0.0.0') throw new Error('Missing npm component version');
+		const receipt = await prepareNpmReceipt(base, { component: 'ts', version, commit });
+		process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
+		return;
+	}
 	const results = await Promise.all(Object.entries(candidateFormats).map(async ([component, format]) => {
 		const registry = components[component]?.registry ?? format.plannedRegistry;
 		const version = ledger.versions[component];

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Builds local-only npm tarballs for the TS SDK and the worker matching this host.
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime, nativeWorkerOptionalDependencies, nativeWorkerPackageManifest } from '../../../libs/native/platform-package.service.ts';
@@ -70,11 +70,19 @@ const stage = mkdtempSync(join(cache, 'npm-native-stage-'));
 try {
 	const built = spawnSync('bun', [join(root, 'tools/scripts/package/build-ts-binding.script.ts')], { cwd: root, encoding: 'utf8' });
 	if (built.status !== 0) throw new Error(`TS package build failed: ${built.stderr || built.stdout || built.error}`);
-	const sdkTarball = pack(sdkRoot, output);
+	const sdkStage = join(stage, 'typescript-sdk');
+	mkdirSync(sdkStage, { recursive: true });
+	cpSync(join(sdkRoot, 'dist'), join(sdkStage, 'dist'), { recursive: true });
+	for (const filename of ['package.json', 'README.md', 'CHANGELOG.md']) {
+		copyFileSync(join(sdkRoot, filename), join(sdkStage, filename));
+	}
+	copyFileSync(join(root, 'LICENSE'), join(sdkStage, 'LICENSE'));
+	const sdkTarball = pack(sdkStage, output);
 
 	const nativeRoot = join(stage, 'native-worker');
 	mkdirSync(nativeRoot, { recursive: true });
 	writeFileSync(join(nativeRoot, 'package.json'), `${JSON.stringify(nativeWorkerPackageManifest(target, coreVersion), null, 2)}\n`);
+	copyFileSync(join(root, 'LICENSE'), join(nativeRoot, 'LICENSE'));
 	copyFileSync(workerSource, join(nativeRoot, target.binaryFilename));
 	if (process.platform !== 'win32') chmodSync(join(nativeRoot, target.binaryFilename), 0o755);
 	const workerTarball = pack(nativeRoot, output);
