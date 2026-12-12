@@ -6,6 +6,7 @@ node_modules/
 
 # Build outputs (populated as sprints land)
 dist/
+.astro/
 target/
 /product/yampdf/core/target
 *.tsbuildinfo
