@@ -21,6 +21,7 @@ import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
+import { parsePreviewLinkQuery, PREVIEW_LINK_THEMES } from '../../../../libs/capabilities/preview-link.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
 	compileBrowserTypeScriptProjection,
@@ -113,7 +114,7 @@ setExpectedPublicationIdentity(expectedPublicationIdentity);
 let lang: Lang = (localStorage.getItem('yampdf-lang') as Lang) || (navigator.language.startsWith('es') ? 'es' : 'en');
 if (!LANGS.includes(lang)) lang = 'en';
 let theme = localStorage.getItem('yampdf-theme') || 'brand';
-if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
+if (!PREVIEW_LINK_THEMES.includes(theme as typeof PREVIEW_LINK_THEMES[number])) theme = 'brand';
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
@@ -310,10 +311,27 @@ async function installPreviewCapabilities(): Promise<void> {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		const deepLink = parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
+		if (deepLink) {
+			lang = deepLink.locale;
+			theme = deepLink.theme;
+			localStorage.setItem('yampdf-lang', lang);
+			localStorage.setItem('yampdf-theme', theme);
+			localStorage.setItem('yampdf-operation', deepLink.operation);
+		}
 		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
 		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
 		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
 		populateCapabilityOperations(installedCapabilityCatalog);
+		if (deepLink) {
+			const exampleLanguage = document.getElementById('operationSdkExampleLanguage') as HTMLSelectElement | null;
+			if (exampleLanguage && [...exampleLanguage.options].some((option) => option.value === deepLink.language)) {
+				exampleLanguage.value = deepLink.language;
+				exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+				const examplePanel = document.getElementById('operationSdkExample');
+				if (examplePanel) examplePanel.dataset.selectedExample = deepLink.example;
+			}
+		}
 	} catch (error) {
 		console.error('[preview capabilities]', error);
 		operationType.disabled = true;

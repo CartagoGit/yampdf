@@ -52,6 +52,9 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist."
   - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
+- ledger: {"activeMs":1905342,"agent":"gpt-5.6-luna","at":"2026-12-12T19:41:44.342Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S2/build-the-public-documentation-and-connected","wallMs":7639342}
 
 ### S3 — Certify the Pages build and document its activation
 - **Status**: pending

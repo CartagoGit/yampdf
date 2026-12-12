@@ -219,6 +219,55 @@ td small {
 .note {
   margin: 0 2rem 4rem;
 }
+.playground {
+  max-width: 1100px;
+  margin: 0 auto 4rem;
+  padding: 0 2rem;
+}
+.playground__controls {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+.playground__controls label {
+  display: grid;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+.playground select {
+  min-width: 0;
+  padding: 0.7rem;
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  background: var(--panel);
+  font: inherit;
+}
+.playground__source {
+  padding: 1.2rem;
+  border: 1px solid var(--line);
+  border-radius: 0.8rem;
+  background: var(--panel);
+}
+.playground__source pre {
+  overflow: auto;
+  max-height: 34rem;
+  padding: 1rem;
+  border-radius: 0.5rem;
+  color: #f7f0e3;
+  background: #0a1e5e;
+  tab-size: 2;
+}
+.playground__truth {
+  margin-top: 1rem;
+  padding: 1rem;
+  border-left: 4px solid var(--teal);
+  background: var(--panel);
+}
+.playground__hint {
+  color: var(--muted);
+}
 .sr-only {
   position: absolute;
   width: 1px;
@@ -262,6 +311,12 @@ td small {
   .note {
     margin-right: 1rem;
     margin-left: 1rem;
+  }
+  .playground {
+    padding: 0 1rem;
+  }
+  .playground__controls {
+    grid-template-columns: 1fr;
   }
   h1 {
     font-size: clamp(3rem, 16vw, 5rem);

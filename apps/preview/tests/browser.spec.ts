@@ -6,6 +6,8 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -14,6 +16,45 @@ const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(ROOT, 'product/yampdf/co
 const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
 const OWN_BROWSER_PROFILES = new Set<string>();
+
+test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const query = createPreviewLinkQuery({
+			locale: 'es',
+			operation: 'merge',
+			language: 'go',
+			theme: 'dark',
+			example: 'merge-documents',
+		}, catalog);
+		expect(query).toBeTruthy();
+		browser = await openBrowser(new URL(query!, server.url).href, 1440, 900);
+		await evaluateEventually(browser.client, `document.getElementById('operationSdkExampleLanguage')?.value === 'go'`, 30_000);
+		const state = await browser.client.evaluate(`(() => ({
+			locale: document.documentElement.lang,
+			theme: document.documentElement.dataset.theme,
+			operation: document.getElementById('operationType').value,
+			sdkExampleLanguage: document.getElementById('operationSdkExampleLanguage').value,
+			example: document.getElementById('operationSdkExample').dataset.selectedExample,
+			source: document.getElementById('operationSdkExampleSource').textContent,
+			projectionRuntime: document.getElementById('sdkLang').value,
+		}))()`);
+		expect(state).toMatchObject({
+			locale: 'es',
+			theme: 'dark',
+			operation: 'merge',
+			sdkExampleLanguage: 'go',
+			example: 'merge-documents',
+		});
+		expect((state as { source: string }).source).toContain('MergeBytes');
+		expect((state as { projectionRuntime: string }).projectionRuntime).not.toBe('go');
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
 
 interface CdpReply {
 	id?: number;
