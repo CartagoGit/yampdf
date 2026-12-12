@@ -2,7 +2,7 @@
 id: x-5657bc16
 title: "Write only the selected PDF page closure when splitting"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
