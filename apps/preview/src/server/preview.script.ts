@@ -756,7 +756,7 @@ export async function createPreviewServer(opts: {
 		requestSignal: AbortSignal,
 		operation: 'render' | 'projection',
 		work: (signal: AbortSignal) => Promise<T>,
-		publish: (result: T) => Response,
+		publish: (result: T) => Response | Promise<Response>,
 	): Promise<Response> {
 		const ensureConnected = () => {
 			if (requestSignal.aborted) {
@@ -778,7 +778,7 @@ export async function createPreviewServer(opts: {
 		try {
 			const result = await work(signal);
 			ensureCurrent();
-			return publish(result);
+			return await publish(result);
 		} catch (error) {
 			ensureCurrent();
 			throw error;
@@ -1145,12 +1145,13 @@ export async function createPreviewServer(opts: {
 					if (url.searchParams.get('largeRepeat') === '1') {
 						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
 						const started = performance.now();
-						const file = await renderLocalRepeatToFile(canonicalJob, req.signal, { scratchRoot: join(ROOT, '.cache/yampdf') });
-						if (finalSession?.pdf && !Buffer.isBuffer(finalSession.pdf)) await finalSession.pdf.release();
-						finalSession = fileFinalSnapshot(file, canonicalJob, started);
-						stagedSessions.clear();
-						latestStagedToken = null;
-						return finalPdfResponse(finalSession, false, req);
+						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
+							if (finalSession?.pdf && !Buffer.isBuffer(finalSession.pdf)) await finalSession.pdf.release();
+							finalSession = fileFinalSnapshot(file, canonicalJob, started);
+							stagedSessions.clear();
+							latestStagedToken = null;
+							return finalPdfResponse(finalSession, false, req);
+						});
 					}
 					assertPreviewRepeatOutput(canonicalJob, 'render');
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
