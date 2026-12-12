@@ -2,7 +2,7 @@
 id: x-9ae88d3f
 title: "Read native auxiliary monitor input before Windows exits"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
