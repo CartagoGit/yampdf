@@ -2,7 +2,7 @@
 id: f-bdc4274f
 title: "Keep the Preview viewer bounded across the entire PDF"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -30,7 +30,7 @@ The current controller bounds raster canvases but creates one figure per page, c
 - global_gate: none
 
 ### S1 — Index physical page geometry and bounded logical scrolling
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/src/client/components/pdf-viewer-layout.helper.ts`, `new:apps/preview/tests/viewer-layout.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a uniform fallback without per-page allocation, and an indexed mixed-height representation when authoritative dimensions are supplied. Choose one coordinate model for mount range, scroll-to-page, navigation, zoom anchor and active page. Bound the physical scroll track below browser layout limits and map to a logical total using monotonic clamped transforms. Segment or re-anchor the physical track where needed so a wheel tick remains usable near deep pages. Separate label/gap geometry from zoomed page dimensions. Preserve exact integer page counts and typed invalid-bound handling.
@@ -39,9 +39,13 @@ The current controller bounds raster canvases but creates one figure per page, c
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
 - ledger: {"activeMs":736693,"agent":"gpt-6.2-sol","at":"2026-12-12T13:56:12.693Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bdc4274f-S1/keep-the-preview-viewer-bounded-across-the","wallMs":1823693}
+- shipped-in: `0440bcac24ed`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
 
 ### S2 — Mount a bounded viewport window and retain exact PDF navigation
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`, `new:apps/preview/tests/viewer-window.spec.ts`
 - **Gate**: e2e
@@ -50,6 +54,12 @@ The current controller bounds raster canvases but creates one figure per page, c
   - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves bounded attached figures and canvases at deep navigation, first and last pages, wheel and keyboard movement, mixed geometry, zoom anchor and superseded raster cancellation."
   - "`bun test apps/preview/tests/performance.spec.ts --bail` preserves nonblank rasters, raster budgets and exact full-size download/new-tab publication while bounding viewer DOM."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @4a1fbc9
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
+- ledger: {"activeMs":599440,"agent":"gpt-6.2-sol","at":"2026-12-12T14:42:22.440Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bdc4274f-S2/keep-the-preview-viewer-bounded-across-the","wallMs":1891440}
+- shipped-in: `baeecebc1348`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @4a1fbc9
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
 
