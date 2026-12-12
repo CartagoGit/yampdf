@@ -44,7 +44,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
 ### S2 — Produce a non-publishing candidate and receipt per ecosystem
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:tools/scripts/package/registry-candidate.script.ts`, `new:tools/scripts/package/registry-candidate.spec.ts`, `new:releases/distribution.json`
+- **Files**: `new:tools/scripts/package/registry-candidate.script.ts`, `new:tools/scripts/package/registry-candidate.spec.ts`, `new:releases/distribution.json`, `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`
 - **Gate**: e2e
 - **Decisions**: Read the canonical candidate version and existing native/package identities. Reuse the repository npm packed manifest, consumer commands and native artifacts. Prepare each eligible format and associate identity, source SHA, license, checksum and per-platform consumer proof. Use local disposable services or isolated feeds, explicit unsupported statuses, and fixture failures for missing or changed hashes. Exercise prerelease mapping after f-9781e4af provides a canonical candidate. Registry network writes remain prohibited.
 - acceptance:
