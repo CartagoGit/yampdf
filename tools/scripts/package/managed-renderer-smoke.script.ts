@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -9,7 +10,7 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { inspect, renderJob } from '../../../product/yampdf/bindings/ts/src/index.ts';
 import { managedChromeTarget, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
 import { createSyntheticEngineFixture, orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
-import { nativeEngineStatus, windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
+import { windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
 
 const [receiptPath, ...extraArgs] = process.argv.slice(2);
 assert.ok(receiptPath && extraArgs.length === 0, 'Pass the local npm install smoke receipt.');
@@ -29,9 +30,14 @@ assert.equal(receipt.workerBinarySha256, workerSha256, 'The renderer uses the sa
 delete process.env.YAMPDF_ENGINE;
 delete process.env.YAMPDF_CHROME;
 process.env.YAMPDF_WORKER = worker;
-const engine = nativeEngineStatus();
-assert.equal(engine.state, 'verified');
+const verification = spawnSync(process.execPath, [join(root, 'tools/scripts/engine/fetch-engine.script.ts'), 'verify'], {
+	cwd: root, encoding: 'utf8', timeout: 45_000,
+});
+assert.equal(verification.status, 0, verification.stderr || verification.error?.message);
+const engine = JSON.parse(verification.stdout) as { ok?: boolean; version?: string; sha256?: string; path?: string };
+assert.equal(engine.ok, true);
 assert.equal(engine.version, chromeToolchain.version);
+assert.equal(engine.sha256, pin.sha256);
 assert.ok(engine.path && engine.path.endsWith(join(pin.archiveRoot, pin.executable)));
 
 const scope = `managed-renderer-${process.pid}-${randomUUID()}`;
