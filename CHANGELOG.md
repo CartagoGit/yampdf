@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-12
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.9.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.10.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.10.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.9.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.7. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.7. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.4. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.4.1. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Fixed
+
+- Isolate projection rows by value
+- Compile server TypeScript projection callbacks
+- Bind async final rendering to publication intent
+- Compile browser TypeScript projections on demand
+- Resolve indirect inherited page properties
+- Retain verifier process ownership while draining output
+- Report the generated release version in health
+- Recover hot reload when local imports become available
+- Separate Sass discovery and staging limits
+
 ## [0.17.0] - 2026-12-12
 
 Lifecycle stage: pre-alpha.
