@@ -1,0 +1,19 @@
+---
+import '../styles/base.scss';
+const { title = 'YamPdf documentation' } = Astro.props;
+const base = import.meta.env.BASE_URL;
+---
+<!doctype html>
+<html lang="en" data-theme="brand">
+	<head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width" /><meta name="description" content="YamPdf documentation and distribution evidence" /><title>{title}</title></head>
+	<body>
+		<header class="site-header"><a class="wordmark" href={base}>Yam<span>Pdf</span></a><nav aria-label="Primary"><a href={`${base}distribution/`}>Distribution</a><a href="https://github.com/cartago/yampdf">Repository</a></nav><div class="controls"><button type="button" data-locale="en">EN</button><button type="button" data-locale="es">ES</button><button type="button" data-theme-toggle>Theme</button></div></header>
+		<main><slot /></main>
+		<footer>YamPdf · source-led documentation · <a href={`${base}distribution/`}>distribution evidence</a></footer>
+		<script is:inline>
+			const root = document.documentElement;
+			document.querySelectorAll('[data-theme-toggle]').forEach((button) => button.addEventListener('click', () => root.dataset.theme = root.dataset.theme === 'light' ? 'dark' : 'light'));
+			document.querySelectorAll('[data-locale]').forEach((button) => button.addEventListener('click', () => { root.lang = button.dataset.locale; document.querySelectorAll('[data-copy]').forEach((node) => node.textContent = node.dataset[button.dataset.locale] || node.textContent); }));
+		</script>
+	</body>
+</html>
