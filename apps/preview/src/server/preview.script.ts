@@ -15,7 +15,9 @@ import { compileAsync } from 'sass';
 import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
-import { createDocumentPublicationModel, type DocumentPublicationModel, type SessionGeneration } from '../domain/document-publication.model.ts';
+import {
+	createDocumentPublicationModel, type DocumentPublicationModel, type PublicationSdkReceipt, type SdkExecutionObservation, type SessionGeneration,
+} from '../domain/document-publication.model.ts';
 import type { ImageEvidenceDescriptor, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
 // Engine status comes from the native engine-manager bin.
@@ -27,6 +29,7 @@ import { mergeEncodedWithInspectionAsync, YamPdfBindingError, type MergeWork } f
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
 import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
+import { previewSdkExecution } from './sdk-execution-config.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
 import { renderLocalRepeatToFile, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
@@ -326,6 +329,7 @@ const MAX_STAGED_RECORDS = 4;
 const MAX_SUPERSEDED_STAGE_METADATA_BYTES = 16 * 1024 * 1024;
 
 interface StagedSession {
+	readonly execution?: SdkExecutionObservation;
 	readonly kind: 'ready';
 	readonly pdf: Buffer;
 	readonly byteLength: number;
@@ -343,8 +347,23 @@ interface StagedSession {
 type StageEntry = StagedSession | { readonly kind: 'superseded'; readonly metadata: Buffer | null };
 
 function stagedMetadata(staged: StagedSession) {
-	const { info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource } = staged;
-	return { ok: true, info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource };
+	const { info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource, execution } = staged;
+	return { ok: true, info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource, execution };
+}
+
+function requestedSdk(value: unknown, operation: string): string | null {
+	if (value === undefined || value === null || value === 'native') return null;
+	if (typeof value !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/u.test(value)) {
+		throw new PreviewRequestError({ code: 'INVALID_INPUT', operation, message: 'SDK execution selection is invalid' });
+	}
+	return value;
+}
+
+function assertExecutionIntegrity(execution: SdkExecutionObservation, job: Record<string, unknown>, pdf: Buffer): void {
+	if (execution.jobSha256 !== createHash('sha256').update(JSON.stringify(job)).digest('hex')
+		|| execution.pdfSha256 !== createHash('sha256').update(pdf).digest('hex')) {
+		throw new PreviewRequestError({ code: 'INVALID_EXECUTION_RECEIPT', operation: 'render', message: 'SDK receipt does not match the final job and PDF' });
+	}
 }
 
 function compactSupersededStage(staged: StagedSession): StageEntry {
@@ -362,6 +381,7 @@ export async function createPreviewServer(opts: {
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
 	clientSourceRoot?: string;
+	sdkManifestPath?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
 	function retireFinalSession(): void {
@@ -380,6 +400,7 @@ export async function createPreviewServer(opts: {
 	let latestStagedToken: string | null = null;
 	let pendingFinal: AbortController | null = null;
 	const ROOT = join(HERE, '../../../..');
+	const sdkExecution = await previewSdkExecution(ROOT, opts.sdkManifestPath);
 	const APP_ROOT = join(HERE, '../..');
 	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
 
@@ -571,6 +592,7 @@ export async function createPreviewServer(opts: {
 		renderDurationMs: number,
 		publication: DocumentPublicationModel,
 		selectedStyleSource: SelectedStyleSource | null,
+		execution?: PublicationSdkReceipt,
 	): SessionGeneration {
 		const repeat = source.kind === 'render' && source.job.operation === 'repeat'
 			&& source.job.repeat && typeof source.job.repeat === 'object'
@@ -583,6 +605,7 @@ export async function createPreviewServer(opts: {
 			})()
 			: null;
 		return Object.freeze({
+			...(execution ? { execution } : {}),
 			byteLength: pdf.byteLength,
 			sourceByteLength: source.kind === 'render' ? sourceJobByteLength(source.job) : source.inputBytes,
 			renderDurationMs,
@@ -643,6 +666,7 @@ export async function createPreviewServer(opts: {
 		identity: PublicationIdentity,
 		imageEvidence: PublishedImageEvidence | null = null,
 		selectedStyleSource: SelectedStyleSource | null = null,
+		execution?: SdkExecutionObservation,
 	): FinalSessionSnapshot {
 		const revision = (finalSession?.revision ?? 0) + 1;
 		const committedPdf = source.kind === 'render' ? Buffer.from(pdf) : pdf;
@@ -665,6 +689,10 @@ export async function createPreviewServer(opts: {
 			identity,
 			fingerprints,
 		);
+		if (execution) {
+			if (!committedJob) throw new Error('SDK publication requires a render job');
+			assertExecutionIntegrity(execution, committedJob, committedPdf);
+		}
 		return Object.freeze({
 			revision,
 			pdf: committedPdf,
@@ -679,6 +707,7 @@ export async function createPreviewServer(opts: {
 				renderDurationMs,
 				publication,
 				selectedStyleSource,
+				execution && deepFreeze({ ...execution, publicationId: publication.publicationId, revision }),
 			),
 			imageEvidence,
 		});
@@ -821,10 +850,12 @@ export async function createPreviewServer(opts: {
 		imageEvidence: NativeProjectionEvidence | null = null,
 		selectedStyleSource: SelectedStyleSource | null = null,
 		projectionDeadline?: ReturnType<typeof startProjectionDeadline>,
+		execution?: SdkExecutionObservation,
 	): { token: string; info: SessionInfo; byteLength: number; publicationId: string; imageEvidence: PublishedImageEvidence | null } {
 		const token = randomUUID();
 		const publicationId = nextPublicationId(token.slice(0, 8));
 		const serializedJob = JSON.stringify(job);
+		if (execution) assertExecutionIntegrity(execution, job, pdf);
 		const next: StagedSession = {
 			kind: 'ready', pdf, byteLength: pdf.byteLength, info, job: JSON.parse(serializedJob) as Record<string, unknown>,
 			renderDurationMs, jobBytes: Buffer.byteLength(serializedJob),
@@ -833,6 +864,7 @@ export async function createPreviewServer(opts: {
 			selectedStyleSource,
 			requestSignal,
 			projectionDeadline,
+			execution,
 		};
 		stagedSessions.set(token, next);
 		latestStagedToken = token;
@@ -897,6 +929,7 @@ export async function createPreviewServer(opts: {
 			identity,
 			staged.imageEvidence,
 			staged.selectedStyleSource,
+			staged.execution,
 		);
 		try {
 			ensureStagedRequestActive(staged);
@@ -1024,7 +1057,16 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();
-					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: PREVIEW_VERSION });
+					return json({
+						ok: true,
+						engine: { available: s.available, version: s.version, state: s.state },
+						host: { system: process.platform, architecture: process.arch },
+						sdkExecution: {
+							selections: sdkExecution.selections(await previewCapabilityCatalog(ROOT)),
+							final: finalSession?.generation.execution ?? null,
+						},
+						version: PREVIEW_VERSION,
+					});
 				}
 				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
 					const deadline = startProjectionDeadline(opts.projectionTimeoutMs);
@@ -1054,6 +1096,10 @@ export async function createPreviewServer(opts: {
 					}
 					const final = body.final === true;
 					const stageFinal = body.stageFinal === true;
+					const selection = requestedSdk(body.sdkExecution, 'projection');
+					if (selection && !final && !stageFinal) {
+						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'projection', message: 'SDK execution requires an explicit final render' });
+					}
 					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
@@ -1067,15 +1113,17 @@ export async function createPreviewServer(opts: {
 						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
 					};
 					const publish = (result: Awaited<ReturnType<typeof executeServerProjection>>) => {
+						const { execution, ...projection } = result;
 						const renderDurationMs = Math.max(0, Math.round(performance.now() - deadline.startedAtMs));
 						const pdf = Buffer.from(result.pdfBase64, 'base64');
 						let revision: number | undefined;
 						let stagedToken: string | undefined;
 						let info: SessionInfo | null = null;
 						let publishedEvidence: PublishedImageEvidence | null = null;
+						let publishedExecution: PublicationSdkReceipt | undefined;
 						if (stageFinal) {
 							ensureProjectionRequestActive(req.signal, deadline, 'staging');
-							const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, req.signal, result.imageEvidence, selectedStyleSource, deadline);
+							const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, req.signal, result.imageEvidence, selectedStyleSource, deadline, execution);
 							try {
 								ensureProjectionRequestActive(req.signal, deadline, 'staging');
 							} catch (error) {
@@ -1098,6 +1146,7 @@ export async function createPreviewServer(opts: {
 								publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
 								publishedEvidence,
 								selectedStyleSource,
+								execution,
 							);
 							ensureProjectionRequestActive(req.signal, deadline, 'commit');
 							stagedSessions.clear();
@@ -1106,16 +1155,25 @@ export async function createPreviewServer(opts: {
 							revision = snapshot.revision;
 							info = snapshot.info;
 							publishedEvidence = snapshot.imageEvidence;
+							publishedExecution = snapshot.generation.execution;
 						} else {
 							ensureProjectionRequestActive(req.signal, deadline, 'response');
 							info = result.info;
 						}
-						return json({ ok: true, ...result, imageEvidence: publishedEvidence, final, revision, stagedToken, info }, 200);
+						return json({ ok: true, ...projection, imageEvidence: publishedEvidence, final, revision, stagedToken, info, execution: publishedExecution }, 200);
 					};
 					if (final || stageFinal) {
-						return await withFinalIntent(req.signal, 'projection', (signal) => executeServerProjection(
-							projectionRequest, { deadline, signal, includeImageEvidence: true },
-						), publish);
+						return await withFinalIntent(req.signal, 'projection', async (signal) => {
+							const catalog = selection ? await previewCapabilityCatalog(ROOT) : null;
+							return await executeServerProjection(projectionRequest, {
+								deadline,
+								signal,
+								includeImageEvidence: !selection,
+								renderWithSdk: selection && catalog
+									? async (job, renderDeadline) => await sdkExecution.render(catalog, selection, job as unknown as Record<string, unknown>, signal, renderDeadline)
+									: undefined,
+							});
+						}, publish);
 					}
 					return publish(await executeServerProjection(projectionRequest, { deadline, signal: req.signal }));
 				}
@@ -1161,7 +1219,8 @@ export async function createPreviewServer(opts: {
 					const requestBody = parsedRequestBody as Record<string, unknown>;
 					const stagedMode = url.searchParams.get('staged') === '1';
 					const largeRepeatMode = url.searchParams.get('largeRepeat') === '1';
-					const wrapped = (stagedMode || largeRepeatMode) && Object.hasOwn(requestBody, 'job');
+					const wrapped = (stagedMode || largeRepeatMode || Object.hasOwn(requestBody, 'sdkExecution')) && Object.hasOwn(requestBody, 'job');
+					const selection = requestedSdk(requestBody.sdkExecution, 'render');
 					const job = (wrapped ? requestBody.job : requestBody) as Record<string, unknown>;
 					const selectedStyleSource = wrapped ? selectedStyleSourceMetadata(requestBody.selectedStyleSource) : null;
 					const requestedIdentity = wrapped
@@ -1172,6 +1231,7 @@ export async function createPreviewServer(opts: {
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
 					if (largeRepeatMode) {
+						if (selection) throw new PreviewRequestError({ code: 'UNSUPPORTED_SDK_OPERATION', operation: 'render', message: 'The selected SDK cannot publish a file-backed repeat' });
 						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
 						const started = performance.now();
 						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
@@ -1187,9 +1247,13 @@ export async function createPreviewServer(opts: {
 					}
 					assertPreviewRepeatOutput(canonicalJob, 'render');
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
-					return await withFinalIntent(req.signal, 'render', (signal) => renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested), ({ pdf, imageEvidence, info, renderDurationMs }) => {
+					return await withFinalIntent(req.signal, 'render', async (signal) => {
+						const catalog = selection ? await previewCapabilityCatalog(ROOT) : null;
+						return await renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested,
+							selection && catalog ? (renderSignal) => sdkExecution.render(catalog, selection, canonicalJob, renderSignal) : undefined);
+					}, ({ pdf, imageEvidence, info, renderDurationMs, execution }) => {
 						if (stagedMode) {
-							const staged = stageSession(pdf, canonicalJob, renderDurationMs, info, req.signal, imageEvidence, selectedStyleSource);
+							const staged = stageSession(pdf, canonicalJob, renderDurationMs, info, req.signal, imageEvidence, selectedStyleSource, undefined, execution);
 							return new Response(new Uint8Array(pdf), { headers: {
 								'content-type': 'application/pdf',
 								'x-yampdf-pages': String(staged.info.pages),
@@ -1204,9 +1268,10 @@ export async function createPreviewServer(opts: {
 							info,
 							renderDurationMs,
 							'direct',
-							createNeutralPublicationIdentity(`direct:${randomUUID()}`),
+							wrapped ? requestedIdentity : createNeutralPublicationIdentity(`direct:${randomUUID()}`),
 							deepFreeze(publishImageEvidence(imageEvidence, nextPublicationId('direct'))),
 							selectedStyleSource,
+							execution,
 						);
 						stagedSessions.clear();
 						latestStagedToken = null;
@@ -1315,6 +1380,9 @@ export async function createPreviewServer(opts: {
 }
 
 if (import.meta.main) {
-	const s = await createPreviewServer({ port: Number(process.env.YAMPDF_PREVIEW_PORT ?? 4780) });
+	const s = await createPreviewServer({
+		port: Number(process.env.YAMPDF_PREVIEW_PORT ?? 4780),
+		sdkManifestPath: process.env.YAMPDF_PREVIEW_SDK_INSTALLATIONS,
+	});
 	console.log(`YamPdf preview inspector: ${s.url} (localhost only; Ctrl+C to stop)`);
 }

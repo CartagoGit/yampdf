@@ -1,6 +1,34 @@
 import type { PublicationIdentity } from '../client/publication-identity.model.ts';
 import type { PublicationFingerprints } from './document-fingerprint.service.ts';
 import type { SelectedStyleSource } from './selected-style.model.ts';
+import type { SdkExecutionRuntime } from '../../../../libs/capabilities/capability.model.ts';
+
+export interface SdkExecutionObservation {
+	readonly language: string;
+	readonly binding: string;
+	readonly sdkVersion: string;
+	readonly source: 'package' | 'workspace';
+	readonly sdkRevision: string;
+	readonly packageSha256: string;
+	readonly runtime: SdkExecutionRuntime;
+	readonly runtimeVersion: string;
+	readonly system: string;
+	readonly architecture: string;
+	readonly worker: {
+		readonly version: string;
+		readonly sha256: string;
+		readonly protocol: number;
+		readonly versionSource: 'native-package-manifest' | 'workspace-core-manifest';
+	};
+	readonly engine: { readonly version: string; readonly sha256: string };
+	readonly jobSha256: string;
+	readonly pdfSha256: string;
+}
+
+export interface PublicationSdkReceipt extends SdkExecutionObservation {
+	readonly publicationId: string;
+	readonly revision: number;
+}
 
 export interface SourcePageBoxRun {
 	readonly w: number;
@@ -26,6 +54,7 @@ export interface DocumentPublicationModel extends PublicationFingerprints {
 }
 
 export interface SessionGeneration extends PublicationFingerprints, PublicationIdentity {
+	readonly execution?: PublicationSdkReceipt;
 	readonly byteLength: number;
 	readonly sourceByteLength: number;
 	readonly renderDurationMs: number;
