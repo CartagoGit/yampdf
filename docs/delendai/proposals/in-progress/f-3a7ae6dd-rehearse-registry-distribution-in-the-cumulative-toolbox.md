@@ -2,7 +2,7 @@
 id: f-3a7ae6dd
 title: "Rehearse registry distribution in the cumulative toolbox"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-12
@@ -39,6 +39,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
   - "`bun run toolbox build` builds the image and `bun run toolbox run npm --version` reports a version compatible with trusted publishing."
   - "`bun run toolbox run composer --version`, `bun run toolbox run mvn --version`, `bun run toolbox run cargo --version` and `bun run toolbox run python3 -m twine --version` report the documented pins."
   - "`bun run validate` passes."
+- ledger: {"activeMs":604000,"agent":"gpt-6.2-sol","at":"2026-12-12T13:25:14.946Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"},{"model":"gpt-5.6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3a7ae6dd-S1/rehearse-registry-distribution-in-the-cumulative","wallMs":604000}
 
 ### S2 — Produce a non-publishing candidate and receipt per ecosystem
 - **Status**: pending
