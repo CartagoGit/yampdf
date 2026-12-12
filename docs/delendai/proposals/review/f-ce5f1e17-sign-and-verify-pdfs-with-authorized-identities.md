@@ -12,6 +12,7 @@ shipped-in:
   - "74558e6b02c3c203851717fae86a130dc90c21f5"
   - "c4c4be3e25882823d03c340b2afd9be0c4b52e97"
   - "d8d5becbeb0cfee8e89a8f9a270578c5243fe987"
+  - "66827c01a1d9e3761b3c6cafb2f03cefdba7c3bb"
 ---
 
 # f-ce5f1e17 — Sign and verify PDFs with authorized identities
@@ -94,7 +95,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - review-attribution: gpt-6.2-sol from commit d8d5becbeb0c names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S6/expose-typed-pdf-signing (d8d5becbeb0cfee8e89a8f9a270578c5243fe987), opened by mai-code-2
 
 ### S5 — Route native certification and approval through configured aliases
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S4]
 - **Files**: `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/bin/yampdf_worker/main.rs`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/lib.rs`, `product/yampdf/core/src/pdf/pdf_signer.rs`, `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/src/transport/mod.rs`, `new:product/yampdf/core/src/transport/signer_config_service.rs`, `new:product/yampdf/core/src/transport/signer_registry_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_capabilities_spec.rs`, `new:product/yampdf/core/tests/worker_signing_spec.rs`
 - **Gate**: e2e
@@ -104,6 +105,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability."
 - ledger: {"activeMs":38475,"agent":"gpt-6.2-sol","at":"2026-12-11T12:13:40.475Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases","wallMs":38475}
 - shipped-in: `74558e6b02c3`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 66827c01a1d9, validate exit 0 and tests 8/9 claimed, no recorded run cited; acceptance 2/2: (1) Worker signing spec passed 5 executed tests; 1 opt-in 160k-file test was ignored in normal execution. (2) Default worker capabilities spec passed 3/3 tests. — Verified alias-based native certification/approval signing and default feature-unavailable capability advertisement.
+- review-attribution: gpt-6.2-sol from commit 66827c01a1d9 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S7/package-optional-signed-pdf-worker (66827c01a1d9e3761b3c6cafb2f03cefdba7c3bb), opened by mai-code-2
 
 ### S6 — Expose alias-based signing through the typed worker SDKs
 - **Status**: pending
