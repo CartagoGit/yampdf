@@ -3,7 +3,7 @@
 //! Diagnostics travel INSIDE frames. Host callbacks never cross the boundary.
 //! Pure std I/O with write-all loops (no async runtime, no truncation).
 
-use std::io::{BufRead, Read, Write};
+use std::{io::{BufRead, Read, Write}, sync::atomic::AtomicBool, time::Instant};
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
@@ -12,11 +12,11 @@ use super::bulk_merge_request;
 use super::signer_registry_service::SignerRegistry;
 use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
-use crate::contract::job_contract::{inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
+use crate::contract::job_contract::{file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
-use crate::render::planner_service::{execute, PlannerOptions};
+use crate::render::planner_service::{execute, execute_file_repeat, file_repeat_remaining, PlannerOptions};
 
 fn verify_signatures_job(job: &Value, op: &str) -> Result<Vec<u8>, YamPdfError> {
     #[cfg(not(feature = "pdf-signatures"))]
@@ -327,6 +327,25 @@ pub fn handle_with_signers(
     engine: Option<&ApprovedEngine>,
     signers: &SignerRegistry,
 ) -> Vec<u8> {
+    handle_with_context(line, engine, signers, &AtomicBool::new(false))
+}
+
+/// Dispatch a worker job with a host-owned cooperative file-repeat signal.
+pub fn handle_with_repeat_cancellation(
+    line: &str,
+    engine: Option<&ApprovedEngine>,
+    cancel: &AtomicBool,
+) -> Vec<u8> {
+    handle_with_context(line, engine, &SignerRegistry::empty(), cancel)
+}
+
+fn handle_with_context(
+    line: &str,
+    engine: Option<&ApprovedEngine>,
+    signers: &SignerRegistry,
+    cancel: &AtomicBool,
+) -> Vec<u8> {
+    let dispatched_at = Instant::now();
     if line.len() > inline_pdf_limits().0.request_bytes {
         return err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit");
     }
@@ -392,8 +411,8 @@ pub fn handle_with_signers(
             return Ok(ok_json(&bulk_merge_request::execute(&job)?));
         }
         if job.get("filePaths").is_some()
-            || (op != "signPdf" && job.get("outputPath").is_some())
-            || (op != "mergeFiles" && job.get("deadlineMs").is_some())
+            || (!matches!(op.as_str(), "signPdf" | "repeat") && job.get("outputPath").is_some())
+            || (op != "repeat" && job.get("deadlineMs").is_some())
         {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "file merge fields require mergeFiles"));
         }
@@ -411,13 +430,26 @@ pub fn handle_with_signers(
         if op == "verifySignatures" {
             return verify_signatures_job(&job, &op);
         }
-        if op == "repeat" {
-            if let Some(rep) = job.get("repeat") {
-                if rep.get("data").is_some() {
-                    return Err(YamPdfError::new("UNSUPPORTED_CAPABILITY", &op, "host callbacks cannot cross the worker transport; expand to renderBatch in the binding"));
-                }
+        let file_repeat = if op == "repeat" {
+            if job["repeat"].get("data").is_some() {
+                return Err(YamPdfError::new("UNSUPPORTED_CAPABILITY", &op, "host callbacks cannot cross the worker transport; expand to renderBatch in the binding"));
             }
-        }
+            match file_repeat_request(&job)? {
+                Some(request) => {
+                    if include_image_evidence {
+                        return Err(YamPdfError::new("INVALID_INPUT", &op, "includeImageEvidence requires byte-returning repeat"));
+                    }
+                    let deadline = dispatched_at.checked_add(request.timeout).ok_or_else(|| {
+                        YamPdfError::new("INVALID_INPUT", &op, "deadlineMs is outside the supported clock range")
+                    })?;
+                    file_repeat_remaining(deadline, cancel)?;
+                    Some((request, deadline))
+                }
+                None => None,
+            }
+        } else {
+            None
+        };
         if op == "inspect" {
             let inline = job.get("bytesBase64");
             let bytes = if let Some(value) = inline {
@@ -738,6 +770,16 @@ pub fn handle_with_signers(
                 }
             };
             let opts = PlannerOptions { chrome: Some(resolved), recycle_every: None };
+            if let Some((request, deadline)) = file_repeat {
+                let copies = request.count;
+                let result = execute_file_repeat(request, deadline, cancel, &opts)?;
+                return Ok(ok_json(&json!({
+                    "path": result.path.to_string_lossy(),
+                    "copies": copies,
+                    "pages": result.pages,
+                    "byteLength": result.output_bytes,
+                })));
+            }
             if include_image_evidence {
                 let (pdf, mut evidence) = crate::render::planner_service::execute_with_image_evidence(&job, &opts)?;
                 let encoded = serde_json::to_vec(&evidence).map_err(|_| YamPdfError::new("IO_ERROR", &op, "image evidence serialization failed"))?;

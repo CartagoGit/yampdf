@@ -43,7 +43,7 @@ fn main() {
     println!("cargo:rerun-if-changed={}", schema_path.display());
     let schema: Value = serde_json::from_slice(&fs::read(schema_path).expect("read job schema"))
         .expect("parse job schema");
-    let limit = schema["properties"]["repeat"]["properties"]["count"]["maximum"]
+    let limit = schema["definitions"]["defaultRepeatCount"]["maximum"]
         .as_u64()
         .expect("job schema specifies the repeat count maximum");
     fs::write(

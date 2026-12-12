@@ -66,7 +66,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - review-log: approved by gpt-6-luna — verified at 789622c56a42, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 4/4: (1) At exact current same-file delivery 789622c5, `a docs-only descendant retains a cancelled functional selection` passes; it asserts the core surface remains sel… (2) At 789622c5, `advances only surfaces with exact-candidate successful jobs` passes: core advances at candidate SHA, Preview failure retains the older baseline, … (3) At 789622c5, certification-spec.log reports 23 pass, 0 fail, 114 expectations; it includes missing/cancelled/failed/skipped/malformed/non-ancestor/incomplete r… (4) At exact 789622c5 with its frozen lockfile packages installed offline, `bun x tsc --noEmit` exited 0 with no diagnostics. See command-status.txt and typecheck.… — Independent review at DelendAI-required current slice anchor 789622c56a42c8b3c3a57a31d9c6074e3f443d2f (the later same-file S2 redelivery). Exact locked dependencies installed offline. At this anchor: certification spec 23/23 and 114 expectations; bun x tsc --noEmit exit 0; workflow audit exit 0 including both cumulative ancestry scenarios and toolbox negative check; bun run validate exit 0. Evidence logs: .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/ci/x-b9199d6f-exact-789622/. Scheduler x-df403600 is a separate timing change and not conflated with cumulative selection; current audit after it still passes both ancestry scenarios. S2/S3 remain pending and are not approved here.
 
 ### S2 — Retain certification records and refuse incomplete cumulative green runs
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
@@ -81,6 +81,11 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":322330,"agent":"gpt-6.2-sol","at":"2026-12-10T22:17:55.330Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b9199d6f-S2/preview-toolbox-and-certification","wallMs":322330}
 - shipped-in: `789622c56a42`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- review-log: approved by mai-code-2-independent-reviewer — verified at 789622c56a42, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 7/7: (1) The workflow audit passed and the PR workflow cumulative certification inputs, selected-surface coverage and exact-SHA retention were exercised. (2) The CI workflow audit reported cancelled-functional-then-docs pass. (3) The CI workflow audit reported complete-functional-then-docs pass. (4) The workflow audit negative scenario for missing-record produced the named conservative-selection diagnostic. (5) The workflow audit passed and proved preview-suite build-before-test ordering. (6) The workflow audit negative mutation was executed and named preview-suite plus the missing toolbox build readiness requirement. (7) bun run validate passed in G5. — Independent review verified the cumulative CI workflow scenarios and validate pass in G5.
+- review-attribution: gpt-6.2-sol from commit 789622c56a42 names refs/heads/wip/implement/gpt-6.2-sol/x-b9199d6f-S2/preview-toolbox-and-certification (789622c56a42c8b3c3a57a31d9c6074e3f443d2f), opened by mai-code-2-independent-reviewer
 
 ### S3 — Document the cumulative branch-certification contract
 - **Status**: pending
