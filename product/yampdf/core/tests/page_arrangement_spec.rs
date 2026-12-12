@@ -1,5 +1,13 @@
+use std::fs;
+use std::sync::atomic::AtomicBool;
+
+use lopdf::xref::XrefType;
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
-use yampdf::pdf::pdf_service::{arrange_pages, arrange_pages_in_order, inspect, split, BulkMergeLimits, PageParity, PageSelection};
+use yampdf::io::process_guard::TempDir;
+use yampdf::pdf::pdf_service::{
+    arrange_pages, arrange_pages_in_order, inspect, merge_bytes, merge_files_to_path, split,
+    BulkMergeLimits, PageParity, PageSelection,
+};
 
 fn limits() -> BulkMergeLimits {
     BulkMergeLimits::conservative(
@@ -16,6 +24,13 @@ fn limits() -> BulkMergeLimits {
 }
 
 fn source_pdf(widths: &[i64], inherited_rotation: i64) -> Vec<u8> {
+    let mut document = source_document(widths, inherited_rotation);
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn source_document(widths: &[i64], inherited_rotation: i64) -> Document {
     let mut document = Document::with_version("1.7");
     let pages_id = document.new_object_id();
     let mut page_ids = Vec::new();
@@ -34,9 +49,71 @@ fn source_pdf(widths: &[i64], inherited_rotation: i64) -> Vec<u8> {
     }));
     let catalog_id = document.add_object(dictionary! { "Type" => "Catalog", "Pages" => Object::Reference(pages_id) });
     document.trailer.set("Root", Object::Reference(catalog_id));
+    document
+}
+
+fn versioned_pdf(widths: &[i64], header: &str, version: Option<(Object, bool)>) -> Vec<u8> {
+    let mut document = source_document(widths, 0);
+    document.version = header.to_string();
+    // Keep old headers valid and prevent the fixture writer from raising them.
+    document.reference_table.cross_reference_type = XrefType::CrossReferenceTable;
+    if let Some((version, indirect)) = version {
+        let version = if indirect {
+            Object::Reference(document.add_object(version))
+        } else {
+            version
+        };
+        document.catalog_mut().unwrap().set("Version", version);
+    }
     let mut bytes = Vec::new();
     document.save_to(&mut bytes).unwrap();
+    assert!(bytes.starts_with(format!("%PDF-{header}").as_bytes()));
     bytes
+}
+
+#[test]
+fn rebuilt_page_catalogs_preserve_the_effective_pdf_version() {
+    let scratch = TempDir::create(&std::env::temp_dir(), "yampdf-version-proof-").unwrap();
+    let first = versioned_pdf(&[80], "1.4", None);
+    let first_path = scratch.path().join("first.pdf");
+    fs::write(&first_path, &first).unwrap();
+    let input_path = scratch.path().join("versioned.pdf");
+    let selections = [
+        PageSelection { source_index: 1, from: 2, to: Some(2), parity: PageParity::All, reverse: false, rotation_degrees: 0 },
+        PageSelection { source_index: 0, from: 1, to: Some(1), parity: PageParity::All, reverse: false, rotation_degrees: 0 },
+    ];
+    let cases = [
+        ("direct", "1.4", Object::Name(b"1.7".to_vec()), false, "1.7"),
+        ("indirect", "1.4", Object::Name(b"2.0".to_vec()), true, "2.0"),
+        ("lower", "1.7", Object::Name(b"1.4".to_vec()), false, "1.7"),
+        ("number", "1.5", Object::Real(1.7), false, "1.5"),
+        ("string", "1.5", Object::string_literal("1.7"), true, "1.5"),
+        ("malformed", "1.5", Object::Name(b"1.99".to_vec()), false, "1.5"),
+    ];
+    for (case, header, version, indirect, expected) in cases {
+        let input = versioned_pdf(&[120, 240], header, Some((version, indirect)));
+        fs::write(&input_path, &input).unwrap();
+        let streamed = scratch.path().join(format!("{case}-streamed.pdf"));
+        merge_files_to_path(
+            &[&first_path, &input_path], &streamed, false, limits(), &AtomicBool::new(false),
+        ).unwrap();
+        let inputs = [first.as_slice(), input.as_slice()];
+        let split_pages = split(&input, &["2".to_string()], "split").unwrap();
+        let [split_page] = <[Vec<u8>; 1]>::try_from(split_pages).expect("one split output");
+        let outputs = [
+            ("binary merge", merge_bytes(&inputs, "merge").unwrap(), &[80, 120, 240][..]),
+            ("streamed merge", fs::read(&streamed).unwrap(), &[80, 120, 240][..]),
+            ("arrange", arrange_pages(&inputs, &selections, limits(), false, "arrangePages").unwrap(), &[240, 80][..]),
+            ("split", split_page, &[240][..]),
+        ];
+        for (operation, output, expected_widths) in outputs {
+            let document = Document::load_mem(&output).unwrap();
+            assert_eq!(document.version, expected, "{case} {operation}");
+            assert!(document.catalog().unwrap().get(b"Version").is_err(), "{case} {operation}");
+            let widths = pages(&output).into_iter().map(|(_, width, _)| width).collect::<Vec<_>>();
+            assert_eq!(widths, expected_widths, "{case} {operation}");
+        }
+    }
 }
 
 fn source_pdf_with_indirect_rotation() -> Vec<u8> {
@@ -241,11 +318,15 @@ fn arrangement_rejects_empty_selection_bad_bounds_and_document_features() {
     assert_eq!(arrange_pages(&[source.clone()], &[off_by_one], limits(), false, "arrangePages").unwrap_err().code, "INVALID_INPUT");
 
     let mut with_form = Document::load_mem(&source).unwrap();
-    with_form.catalog_mut().unwrap().set("AcroForm", dictionary! {});
+    let catalog = with_form.catalog_mut().unwrap();
+    catalog.set("Version", Object::Name(b"2.0".to_vec()));
+    catalog.set("AcroForm", dictionary! {});
     let mut bytes = Vec::new();
     with_form.save_to(&mut bytes).unwrap();
     let one_page = PageSelection { source_index: 0, from: 1, to: Some(1), parity: PageParity::All, reverse: false, rotation_degrees: 0 };
-    assert_eq!(arrange_pages(&[bytes], &[one_page], limits(), false, "arrangePages").unwrap_err().code, "UNSUPPORTED_CAPABILITY");
+    let error = arrange_pages(&[bytes], &[one_page], limits(), false, "arrangePages").unwrap_err();
+    assert_eq!(error.code, "UNSUPPORTED_CAPABILITY");
+    assert!(error.message.contains("/AcroForm"));
 
     let mut tagged = Document::load_mem(&source).unwrap();
     let page_id = tagged.get_pages()[&1];
