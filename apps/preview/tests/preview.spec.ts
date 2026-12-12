@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -20,6 +20,7 @@ import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
+import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
@@ -205,6 +206,157 @@ afterAll(() => {
 });
 
 describe('preview server (localhost only, real core)', () => {
+	test('selected SDK publication refuses unavailable, incompatible, and draft selections', async () => {
+		const post = (path: string, body: unknown) => fetch(server.url + path, {
+			method: 'POST',
+			headers: { origin: server.url, 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+		});
+		const previous = await fetch(server.url + '/api/session').then((response) => response.json());
+		const job = { operation: 'render', html: '<main>SDK selection must remain explicit</main>' };
+		const cases = [
+			['/api/render?staged=1', { job, sdkExecution: 'ts' }, 503, 'RUNTIME_UNAVAILABLE'],
+			['/api/render?staged=1', { job, sdkExecution: 'web-ts' }, 400, 'UNSUPPORTED_SDK_EXECUTION'],
+			['/api/render?staged=1', { job: { operation: 'inspect' }, sdkExecution: 'ts' }, 400, 'UNSUPPORTED_SDK_OPERATION'],
+			['/api/render?largeRepeat=1', { job: { ...job, operation: 'repeat' }, sdkExecution: 'ts' }, 400, 'UNSUPPORTED_SDK_OPERATION'],
+			['/api/projection', { sdkExecution: 'ts', runtime: 'server-js', code: 'return rows;', data: [{}], baseDocument: job }, 400, 'INVALID_INPUT'],
+		] as const;
+		for (const [path, body, status, code] of cases) {
+			const response = await post(path, body);
+			expect(response.status).toBe(status);
+			expect(await response.json()).toMatchObject({ ok: false, code });
+		}
+		expect(await fetch(server.url + '/api/session').then((response) => response.json())).toEqual(previous);
+	});
+
+	const sdkManifestPath = process.env.YAMPDF_PREVIEW_SDK_TEST_MANIFEST;
+	test.skipIf(sdkManifestPath === undefined)('selected SDK publication binds the real PDF to its normalized job and measured renderer', async () => {
+		const sdkArtifacts = await Bun.file(sdkManifestPath!).json() as {
+			installations: Record<string, { directory: string; revision: string; version: string; sha256: string }>;
+			worker: { version: string; sha256: string; origin: 'package' | 'workspace' };
+			engine: { version: string; sha256: string };
+			observedRuntimes: Record<string, { runtimeVersion: string; architecture: string; system: string }>;
+		};
+		const testConfig = mkdtempSync(join(dir, 'selected-sdk-'));
+		const php = join(testConfig, 'php');
+		cpSync(sdkArtifacts.installations.php!.directory, php, { recursive: true });
+		sdkArtifacts.installations.php!.directory = php;
+		const config = join(testConfig, 'manifest.json');
+		writeFileSync(config, JSON.stringify(sdkArtifacts));
+		const configured = await createPreviewServer({ port: 0, sdkManifestPath: config });
+		try {
+			const job = {
+				operation: 'render',
+				html: '<main>Verified SDK publication</main>',
+				size: ['100mm', '50mm'],
+				styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }],
+			};
+			const read = (path: string) => fetch(configured.url + path, { cache: 'no-store' });
+			const post = (path: string, body: unknown) => fetch(configured.url + path, {
+				method: 'POST',
+				headers: { origin: configured.url, 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			const session = async () => await read('/api/session').then((response) => response.json()) as {
+				revision: number;
+				generation: SessionGeneration;
+			};
+			let lastGeneration: SessionGeneration | undefined;
+			for (const [language, binding, runtime] of [
+				['ts', 'ts', 'node'], ['js', 'ts', 'node'], ['python', 'python', 'python'], ['php', 'php', 'php'],
+			] as const) {
+				const stage = await post('/api/render?staged=1&imageEvidence=1', { job, sdkExecution: language });
+				expect(stage.status).toBe(200);
+				const pdf = Buffer.from(await stage.arrayBuffer());
+				const token = stage.headers.get('x-yampdf-staged-token');
+				expect(token).toBeTruthy();
+				const metadata = await read(`/api/session/stage?token=${token}`).then((response) => response.json()) as {
+					job: Record<string, unknown>;
+					execution: NonNullable<SessionGeneration['execution']>;
+					imageEvidence: unknown;
+				};
+				const pdfSha256 = createHash('sha256').update(pdf).digest('hex');
+				const jobSha256 = createHash('sha256').update(JSON.stringify(metadata.job)).digest('hex');
+				expect(metadata.imageEvidence).toBeNull();
+				expect(metadata.execution).toMatchObject({
+					language,
+					binding,
+					runtime,
+					sdkVersion: sdkArtifacts.installations[binding]!.version,
+					sdkRevision: sdkArtifacts.installations[binding]!.revision,
+					packageSha256: sdkArtifacts.installations[binding]!.sha256,
+					worker: { version: sdkArtifacts.worker.version, sha256: sdkArtifacts.worker.sha256,
+						versionSource: sdkArtifacts.worker.origin === 'package' ? 'native-package-manifest' : 'workspace-core-manifest' },
+					engine: { version: sdkArtifacts.engine.version, sha256: sdkArtifacts.engine.sha256 },
+					...sdkArtifacts.observedRuntimes[runtime],
+					jobSha256,
+					pdfSha256,
+				});
+				expect(sdkArtifacts.observedRuntimes[runtime]?.runtimeVersion).toMatch(/^\d+\.\d+\.\d+/u);
+				expect((await session()).revision).toBe(lastGeneration?.generationRevision ?? 0);
+				const commit = await post('/api/session/commit', { token });
+				expect(commit.status).toBe(200);
+				const { generation } = await commit.json() as { generation: SessionGeneration };
+				expect(generation.execution).toEqual({ ...metadata.execution, publicationId: generation.publicationId, revision: generation.generationRevision });
+				expect(generation.pdfSha256).toBe(pdfSha256);
+				expect(generation.finalPageCount).toBe(1);
+				const publication = `/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`;
+				expect((await read('/')).status).toBe(200);
+				expect((await session()).generation).toEqual(generation);
+				const [open, download] = await Promise.all([read(publication), read(publication + '&download=1')]);
+				expect(open.headers.get('content-disposition')).toContain('inline');
+				expect(download.headers.get('content-disposition')).toContain('attachment');
+				for (const response of [open, download]) {
+					expect(response.status).toBe(200);
+					expect(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex')).toBe(pdfSha256);
+				}
+				lastGeneration = generation;
+			}
+			if (!lastGeneration) throw new Error('SDK proof did not produce any final PDFs');
+			const earlier = await post('/api/render?staged=1', { job, sdkExecution: 'js' });
+			expect(earlier.status).toBe(200);
+			const earlierToken = earlier.headers.get('x-yampdf-staged-token');
+			await earlier.arrayBuffer();
+			const rejected = await post('/api/render?staged=1', { job, sdkExecution: 'web-ts' });
+			expect(rejected.status).toBe(400);
+			const stale = await post('/api/session/commit', { token: earlierToken });
+			expect(stale.status).toBe(409);
+			expect(await stale.json()).toMatchObject({ code: 'STALE_RENDER' });
+			expect((await session()).generation).toEqual(lastGeneration);
+			const projection = await post('/api/projection', {
+				sdkExecution: 'python',
+				runtime: 'server-js',
+				code: 'return { html: "<h1>" + item.name + "</h1>" };',
+				data: [{ name: 'First' }, { name: 'Second' }],
+				baseDocument: job,
+				final: true,
+				stageFinal: true,
+			});
+			expect(projection.status).toBe(200);
+			const projected = await projection.json() as { stagedToken: string; job: Record<string, unknown> };
+			expect(projected.job.operation).toBe('renderBatch');
+			const committed = await post('/api/session/commit', { token: projected.stagedToken });
+			expect(committed.status).toBe(200);
+			const { generation } = await session();
+			expect(generation.finalPageCount).toBe(2);
+			expect(generation.execution).toMatchObject({
+				language: 'python',
+				jobSha256: createHash('sha256').update(JSON.stringify(projected.job)).digest('hex'),
+			});
+			const phpEntry = join(php, 'src/functions.php');
+			writeFileSync(phpEntry, Buffer.concat([readFileSync(phpEntry), Buffer.from('\n')]));
+			const tampered = await post('/api/render?staged=1', { job, sdkExecution: 'php' });
+			expect(tampered.status).toBe(503);
+			expect(await tampered.json()).toMatchObject({ code: 'RUNTIME_UNAVAILABLE', message: 'The selected SDK install did not match its provenance' });
+			expect((await session()).generation).toEqual(generation);
+			const health = await read('/api/health').then((response) => response.json());
+			expect(health).toMatchObject({ host: { system: process.platform, architecture: process.arch }, sdkExecution: { final: generation.execution } });
+			expect(JSON.stringify(health)).not.toContain(testConfig);
+		} finally {
+			configured.stop();
+		}
+	}, 120_000);
+
 	test('file-backed repeat cannot write through raw Preview HTTP', async () => {
 		const destination = join(dir, 'retained-repeat.pdf');
 		const previous = Buffer.from('retained destination');

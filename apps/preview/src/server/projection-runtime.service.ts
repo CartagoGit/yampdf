@@ -30,6 +30,7 @@ import {
 } from './projection-resource.service.ts';
 import { authorizeProjectionRenderBatch, ProjectionRenderProfileError } from './projection-render-policy.model.ts';
 import { prepareProjectionEngine, ProjectionEngineSelectionError } from './projection-engine.service.ts';
+import type { SdkExecutionObservation } from '../domain/document-publication.model.ts';
 
 export { ProjectionRuntimeError } from './projection-resource.service.ts';
 
@@ -59,6 +60,7 @@ export interface ServerProjectionResult {
 	info: ProjectionInspection;
 	pdfBase64: string;
 	imageEvidence: NativeProjectionEvidence | null;
+	execution?: SdkExecutionObservation;
 }
 
 export interface ProjectionInspection {
@@ -73,6 +75,8 @@ export interface ServerProjectionOptions {
 	readonly deadline?: ProjectionDeadline;
 	/** Set only by the trusted Preview host for final or staged projections. */
 	readonly includeImageEvidence?: boolean;
+	/** Optional final renderer for the already authorised, normalized job. */
+	readonly renderWithSdk?: (job: RenderBatchJob, deadline: ProjectionDeadline) => Promise<{ pdf: Buffer; execution: SdkExecutionObservation }>;
 }
 
 interface ProjectionContainerOptions extends ServerProjectionOptions {
@@ -423,28 +427,35 @@ export async function executeServerProjection(
 				throw error;
 			}
 			const job = applyProjectionImageOptimization(authorizedJob, selectedPolicy);
-			const evidenceJob = options.includeImageEvidence ? { ...job, includeImageEvidence: true } : job;
 			remainingProjectionTime(deadline, 'projection normalization');
-			const rendered = await runProjectionWorker(
-				evidenceJob,
-				'render',
-				runDirectory,
-				{ ...options, deadline },
-				PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes,
-				options.includeImageEvidence === true,
-			);
 			let pdf: Buffer;
 			let imageEvidence: NativeProjectionEvidence | null = null;
-			if (options.includeImageEvidence) {
-				if (!rendered || typeof rendered !== 'object' || !('pdf' in rendered) || !('imageEvidence' in rendered)
-					|| !Buffer.isBuffer(rendered.pdf)) {
-					throw projectionError('IO_ERROR', 'Projection render worker returned invalid evidence metadata');
-				}
-				pdf = rendered.pdf;
-				imageEvidence = rendered.imageEvidence as NativeProjectionEvidence;
+			let execution: SdkExecutionObservation | undefined;
+			if (options.renderWithSdk) {
+				const sdkResult = await options.renderWithSdk(job, deadline);
+				pdf = sdkResult.pdf;
+				execution = sdkResult.execution;
 			} else {
-				if (!Buffer.isBuffer(rendered)) throw projectionError('IO_ERROR', 'Projection render worker returned no PDF bytes');
-				pdf = rendered;
+				const evidenceJob = options.includeImageEvidence ? { ...job, includeImageEvidence: true } : job;
+				const rendered = await runProjectionWorker(
+					evidenceJob,
+					'render',
+					runDirectory,
+					{ ...options, deadline },
+					PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes,
+					options.includeImageEvidence === true,
+				);
+				if (options.includeImageEvidence) {
+					if (!rendered || typeof rendered !== 'object' || !('pdf' in rendered) || !('imageEvidence' in rendered)
+						|| !Buffer.isBuffer(rendered.pdf)) {
+						throw projectionError('IO_ERROR', 'Projection render worker returned invalid evidence metadata');
+					}
+					pdf = rendered.pdf;
+					imageEvidence = rendered.imageEvidence as NativeProjectionEvidence;
+				} else {
+					if (!Buffer.isBuffer(rendered)) throw projectionError('IO_ERROR', 'Projection render worker returned no PDF bytes');
+					pdf = rendered;
+				}
 			}
 			assertDecodedOutputBytes(pdf);
 			remainingProjectionTime(deadline, 'projection inspection');
@@ -455,7 +466,10 @@ export async function executeServerProjection(
 			}, 'inspect', runDirectory, { ...options, deadline }, 20 * 1024 * 1024);
 			const info = assertProjectionInspection(inspected);
 			remainingProjectionTime(deadline, 'projection completion');
-			return { runtime: request.runtime, job, info, pdfBase64: pdf.toString('base64'), imageEvidence };
+			return {
+				runtime: request.runtime, job, info, pdfBase64: pdf.toString('base64'), imageEvidence,
+				...(execution ? { execution } : {}),
+			};
 		}, deadline);
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) throw error;
