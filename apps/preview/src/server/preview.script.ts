@@ -1148,14 +1148,15 @@ export async function createPreviewServer(opts: {
 					}
 					const requestBody = parsedRequestBody as Record<string, unknown>;
 					const stagedMode = url.searchParams.get('staged') === '1';
-					const wrapped = stagedMode && Object.hasOwn(requestBody, 'job');
+					const largeRepeatMode = url.searchParams.get('largeRepeat') === '1';
+					const wrapped = (stagedMode || largeRepeatMode) && Object.hasOwn(requestBody, 'job');
 					const job = (wrapped ? requestBody.job : requestBody) as Record<string, unknown>;
 					const selectedStyleSource = wrapped ? selectedStyleSourceMetadata(requestBody.selectedStyleSource) : null;
 					if (!job || typeof job !== 'object' || Array.isArray(job)) {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
-					if (url.searchParams.get('largeRepeat') === '1') {
+					if (largeRepeatMode) {
 						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
 						const started = performance.now();
 						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
