@@ -2,7 +2,7 @@
 id: x-2e45e567
 title: "x-961d663e S1 follow-up: Assert saved file identity with the platform canonical path"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-12
