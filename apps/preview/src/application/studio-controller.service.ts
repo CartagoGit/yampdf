@@ -10,7 +10,7 @@ import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrow
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
 import { createNeutralPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
-import { documentProtectionMetadata, groupPageMeasurements } from '../client/document-metrics.ui.ts';
+import { documentProtectionMetadata, groupPageMeasurements, groupRepeatedPageMeasurements } from '../client/document-metrics.ui.ts';
 import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
@@ -620,13 +620,27 @@ function renderMeasures(): void {
 	const j = lastMeasures;
 	measurementState.hidden = false;
 	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
-	const grouped = groupPageMeasurements(j.boxesMm);
+	const grouped = j.repeatGeometry
+		? groupRepeatedPageMeasurements(j.repeatGeometry)
+		: groupPageMeasurements(j.boxesMm);
 	const rows: [string, string][] = [['pages', String(j.pages)]];
 	for (const range of grouped.ranges) {
-		const pageLabel = range.firstPage === range.lastPage
-			? `${t('pageSingular', lang)} ${range.firstPage}`
-			: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
-		rows.push([pageLabel, `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`]);
+		const pageLabel = grouped.repeat
+			? t('repeatSourcePages', lang)
+				.replace('{range}', `${range.firstPage}-${range.lastPage}`)
+				.replace('{source}', new Intl.NumberFormat(lang).format(grouped.repeat.sourcePageCount))
+				.replace('{copies}', new Intl.NumberFormat(lang).format(grouped.repeat.copyCount))
+			: range.firstPage === range.lastPage
+				? `${t('pageSingular', lang)} ${range.firstPage}`
+				: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
+		const dimensions = `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`;
+		const occurrences = range.totalOccurrences === undefined
+			? ''
+			: ` · ${t('repeatOutputPages', lang).replace('{count}', new Intl.NumberFormat(lang).format(range.totalOccurrences))}`;
+		rows.push([pageLabel, `${dimensions}${occurrences}`]);
+	}
+	if (grouped.repeat && !grouped.repeat.complete) {
+		rows.push([t('pageGeometry', lang), t('repeatGeometryIncomplete', lang)]);
 	}
 	const protection = documentProtectionMetadata(j.encrypted);
 	rows.push([t(protection.labelKey, lang), `${t(protection.explanationKey, lang)}`]);

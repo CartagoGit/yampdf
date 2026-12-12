@@ -2,6 +2,7 @@ import { t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { formatByteSize } from '../client/file-size.ui.ts';
 import { formatRenderDuration } from '../client/document-metrics.ui.ts';
+import type { RepeatedPageGeometry } from '../domain/document-publication.model.ts';
 import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { destroyPdfRenderCache, pdfBytesSha256 } from '../client/pdfview.ui.ts';
 import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';
@@ -55,6 +56,7 @@ export interface PdfSessionInfo {
 	readonly pages: number;
 	readonly boxesMm: { readonly w: number; readonly h: number }[];
 	readonly encrypted: boolean;
+	readonly repeatGeometry?: RepeatedPageGeometry;
 }
 
 interface CommittedStagedPdf {
@@ -201,8 +203,11 @@ export class PreviewCommandService {
 						|| !this.sameSelectedStyleSource(generation.selectedStyleSource, selectedStyleSource)) {
 						throw new Error(t('previewBlocked', this.dependencies.language()));
 					}
+					const info = receipt.info.repeatGeometry || !generation.repeat
+						? receipt.info
+						: { ...receipt.info, repeatGeometry: generation.repeat };
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
-					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
+					this.dependencies.pdfViewer.setRangeSource(source, info, generation.publicationId);
 					const viewerStarted = performance.now();
 					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
 					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
@@ -229,6 +234,7 @@ export class PreviewCommandService {
 					this.dependencies.setCodeState('previewApplied', 'ok');
 					const lang = this.dependencies.language();
 					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)} · ${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)})`);
+					this.dependencies.publishMeasurements(info, null);
 					this.dependencies.renderSummary();
 					return;
 				}
@@ -397,13 +403,43 @@ export class PreviewCommandService {
 			const pdfResponse = rangeBacked ? null : (mergeOnly?.response ?? await fetch('/api/pdf', request));
 			if (rangeBacked) {
 				const generation = session.generation;
+				if (session.revision < this.displayedRevision
+					|| generation.generationRevision !== session.revision
+					|| generation.finalPageCount !== session.info.pages
+					|| !Number.isSafeInteger(generation.byteLength) || generation.byteLength < 1
+					|| !/^[0-9a-f]{64}$/u.test(generation.pdfSha256)) return false;
+				const confirmedResponse = await fetch('/api/session', request);
+				if (!confirmedResponse.ok) return false;
+				const confirmed = await confirmedResponse.json() as {
+					revision: number;
+					info?: PdfSessionInfo | null;
+					generation?: SessionGeneration | null;
+				};
+				if (!confirmed.info || !confirmed.generation
+					|| confirmed.revision !== session.revision
+					|| confirmed.generation.generationRevision !== generation.generationRevision
+					|| confirmed.generation.publicationId !== generation.publicationId
+					|| confirmed.generation.pdfSha256 !== generation.pdfSha256
+					|| confirmed.generation.byteLength !== generation.byteLength
+					|| confirmed.generation.finalPageCount !== generation.finalPageCount
+					|| !this.samePublicationIdentity(confirmed.generation, generation)
+					|| JSON.stringify(confirmed.generation.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
+					|| JSON.stringify(confirmed.generation.repeat ?? null) !== JSON.stringify(generation.repeat ?? null)
+					|| JSON.stringify(confirmed.info.repeatGeometry ?? null) !== JSON.stringify(session.info.repeatGeometry ?? null)
+					|| confirmed.info.pages !== session.info.pages
+					|| !isCurrent()) return false;
 				const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
-				if (!isCurrent()) return false;
-				this.dependencies.pdfViewer.setRangeSource(source, session.info, generation.publicationId);
+				const measurementInfo = session.info.repeatGeometry || !generation.repeat
+					? session.info
+					: { ...session.info, repeatGeometry: generation.repeat };
+				this.dependencies.pdfViewer.setRangeSource(source, measurementInfo, generation.publicationId);
+				if (!await this.dependencies.pdfViewer.render() || !isCurrent()) return false;
 				this.finalReady = true;
 				this.displayedRevision = session.revision;
 				this.displayedMerge = false;
 				this.dependencies.pdfViewer.setEnabled(true, true);
+				this.dependencies.publishMeasurements(measurementInfo, imageEvidenceForPublication(session.imageEvidence, generation.publicationId));
+				this.dependencies.markMeasurementsPrevious();
 				return true;
 			}
 			if (!pdfResponse) return false;

@@ -489,6 +489,12 @@ fn real_worker_file_repeat_returns_one_json_receipt_and_default_repeat_returns_p
     let bytes = std::fs::read(&output).unwrap();
     let info = yampdf::pdf_service::inspect(&bytes, "repeat test").unwrap();
     assert_eq!(info.pages, 4);
+    assert_eq!(receipt["sourceBoxesComplete"], true);
+    let source_boxes = receipt["sourceBoxesMm"].as_array().unwrap();
+    assert_eq!(source_boxes.len(), 1);
+    assert_eq!(source_boxes[0]["pages"], 2);
+    assert!((source_boxes[0]["width"].as_f64().unwrap() - info.boxes_mm[0].0).abs() < 0.001);
+    assert!((source_boxes[0]["height"].as_f64().unwrap() - info.boxes_mm[0].1).abs() < 0.001);
 
     let (code, message) = refusal(&job.to_string());
     assert_eq!(code, "IO_ERROR");
