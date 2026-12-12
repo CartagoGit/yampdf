@@ -2,7 +2,7 @@
 id: x-6c1f56e7
 title: "Cover encrypted merge rejection and temporary PDF isolation in Preview"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
