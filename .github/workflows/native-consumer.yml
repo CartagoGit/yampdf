@@ -1,0 +1,193 @@
+name: native-consumer
+
+on:
+  workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Run only the Windows native consumer
+        type: boolean
+        default: false
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/native-consumer.yml'
+      - 'apps/preview/package.json'
+      - 'apps/preview/src/**'
+      - 'apps/preview/tests/design.spec.ts'
+      - 'apps/preview/tests/devtools-*.helper.ts'
+      - 'apps/preview/tests/navigation-ownership.helper.ts'
+      - 'apps/preview/templates/**'
+      - 'bun.lock'
+      - 'libs/native/platform-package.service.ts'
+      - 'libs/native/product-path.helper.ts'
+      - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
+      - 'product/yampdf/core/src/engine/**'
+      - 'product/yampdf/core/src/render/**'
+      - 'product/yampdf/core/src/io/process_guard.rs'
+      - 'product/yampdf/core/src/io/windows_browser_service.rs'
+      - 'product/yampdf/core/tests/windows_engine_spec.rs'
+      - 'product/yampdf/core/tests/engine_startup_spec.rs'
+      - 'product/yampdf/core/Cargo.lock'
+      - 'product/yampdf/core/Cargo.toml'
+      - 'product/yampdf/core/build.rs'
+      - 'product/yampdf/bindings/ts/package.json'
+      - 'product/yampdf/bindings/ts/src/client.service.ts'
+      - 'tools/scripts/package/*native*.script.ts'
+      - 'tools/scripts/package/managed-renderer-smoke.script.ts'
+      - 'tools/scripts/engine/fetch-engine.script.ts'
+      - 'libs/native/chrome-toolchain.helper.ts'
+      - 'tools/scripts/rust/engine-process.helper.ts'
+      - 'libs/native/native.helper.ts'
+      - 'tools/scripts/rust/native-auxiliary-monitor.script.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-consumer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  managed-renderer:
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
+    name: ${{ matrix.target }} npm and managed renderer
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x64
+            runner: ubuntu-24.04
+            machine: x86_64
+            no_sandbox: '1'
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+            no_sandbox: '1'
+          - target: macos-arm64
+            runner: macos-15
+            machine: arm64
+            no_sandbox: '0'
+          - target: macos-x64
+            runner: macos-15-intel
+            machine: x86_64
+            no_sandbox: '0'
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
+      - run: test "$(uname -m)" = "${{ matrix.machine }}"
+      - run: bun install --frozen-lockfile
+      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
+      - run: bun run fetch-engine
+      - name: Install local npm SDK and matching worker
+        run: |
+          mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
+          bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
+      - name: Render with the verified engine offline
+        env:
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
+        run: bun tools/scripts/package/managed-renderer-smoke.script.ts "$RUNNER_TEMP/yampdf-native-consumer/npm.json" > "$RUNNER_TEMP/yampdf-native-consumer/render.json"
+      - name: Verify native startup failure cleanup
+        shell: bash
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/startup.log"
+      - name: Verify Linux x64 cancellation on worker death
+        if: matrix.target == 'linux-x64'
+        shell: bash
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/cancel.log"
+      - name: Render and publish through native Preview
+        shell: bash
+        env:
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
+        run: bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF' 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/preview.log"
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: yampdf-${{ matrix.target }}-consumer-${{ github.sha }}
+          path: ${{ runner.temp }}/yampdf-native-consumer/
+          retention-days: 7
+
+  windows-renderer:
+    name: Windows x64 sandboxed managed browser
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
+      - name: Provision and verify the pinned browser
+        run: |
+          bun run fetch-engine
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          bun run fetch-engine verify
+      - name: Prove cancellation of an owned process tree
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1
+      - name: Print a real document with the verified browser offline
+        env:
+          YAMPDF_NO_SANDBOX: '0'
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored --nocapture
+      - name: Install local npm SDK and matching worker
+        run: |
+          $bin = (Get-Command node.exe).Source
+          $env:YAMPDF_NPM_RUNTIME = $bin
+          $env:YAMPDF_NPM_CLI = Join-Path (Split-Path $bin) 'node_modules/npm/bin/npm-cli.js'
+          $receipt = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer'
+          New-Item -ItemType Directory -Force $receipt | Out-Null
+          bun tools/scripts/package/npm-native-smoke.script.ts > (Join-Path $receipt 'npm.json')
+      - name: Render offline through the certified npm worker
+        env:
+          YAMPDF_NO_SANDBOX: '0'
+        run: |
+          $receipt = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer'
+          bun tools/scripts/package/managed-renderer-smoke.script.ts (Join-Path $receipt 'npm.json') > (Join-Path $receipt 'render.json')
+      - name: Verify native startup failure cleanup
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer/startup.log'
+          cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture *> $log
+          $result = $LASTEXITCODE
+          Get-Content $log
+          if ($result -ne 0) { exit $result }
+      - name: Render and publish through native Preview
+        env:
+          YAMPDF_NO_SANDBOX: '0'
+        run: |
+          $log = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer/preview.log'
+          bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF' *> $log
+          $result = $LASTEXITCODE
+          Get-Content $log
+          if ($result -ne 0) { exit $result }
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: yampdf-windows-x64-consumer-${{ github.sha }}
+          path: ${{ runner.temp }}/yampdf-native-consumer/
+          retention-days: 7
