@@ -1,0 +1,49 @@
+---
+id: x-3e9cc242
+title: "Observe owned managed renderer exits through a finite deadline"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T09:23:50.530Z
+---
+
+# x-3e9cc242 — Observe owned managed renderer exits through a finite deadline
+
+## goal
+
+Make the Unix managed-renderer smoke distinguish a lingering live process from a process that finishes exiting just after the render returns.
+
+## why
+
+At exact develop revision 565eb0a6, native-consumer run 48956884893 failed the macOS ARM64 renderer smoke on a single post-render ownership sample containing PID 2334. The earlier exact run 48955820789 passed the same step. No state timeline establishes how long the process stayed live. The Intel macOS job on 565eb0a6 passed the renderer, startup and Preview steps.
+
+## non-goals
+
+- Do not change production browser termination, worker lifecycle, sandboxing or the Windows process-query path.
+- Do not signal or otherwise clean up actual renderer processes from the evidence harness or infer macOS support from Linux controls.
+
+## slices
+
+- global_gate: none
+
+### S1 — Bound the scoped post-render observation and retain the result
+- **Status**: pending
+- **Files**: `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`
+- **Gate**: e2e
+- **Decisions**: Retain the initial idle assertion and live scoped detector calibration. After the render, use the existing Unix ownership marker and candidate filters through a two-second monotonic deadline. Bound each native scan by the remaining budget and fail on an unreadable or timed-out observation. Record first and last live PID samples, final sample, elapsed time and sample count. Accept an empty owned sample before the deadline. Fail with the observation if any scoped process remains live at the deadline. Leave real browser processes untouched and keep the Windows path unchanged.
+- acceptance:
+  - "`bun test tools/scripts/rust/engine-process.helper.test.ts --bail` proves that delayed exit of the owned synthetic fixture is observed and that a live scoped fixture exceeds the finite bound and is reported, with an unrelated fixture excluded. Only the test releases its synthetic children."
+  - "`bun run validate` and `bun run typecheck` pass. Archive the real Linux managed-renderer smoke receipt and the exact native-consumer macOS ARM64 result. A persistent owned process or observation failure stays a failure requiring separate diagnosis."
+
+## acceptance
+
+- `bun test tools/scripts/rust/engine-process.helper.test.ts --bail` proves that delayed exit of the owned synthetic fixture is observed and that a live scoped fixture exceeds the finite bound and is reported, with an unrelated fixture excluded. Only the test releases its synthetic children.
+- `bun run validate` and `bun run typecheck` pass. Archive the real Linux managed-renderer smoke receipt and the exact native-consumer macOS ARM64 result. A persistent owned process or observation failure stays a failure requiring separate diagnosis.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T09:23:55.263Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-3e9cc242-all/observe-managed-renderer-exit"}
