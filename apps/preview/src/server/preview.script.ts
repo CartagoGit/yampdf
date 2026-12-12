@@ -14,7 +14,7 @@ import { compileAsync } from 'sass';
 import { nativeExecute, nativeExecuteWithImageEvidence, nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
-import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
+import { createDocumentPublicationModel, type DocumentPublicationModel, type SessionGeneration } from '../domain/document-publication.model.ts';
 import type { ImageEvidenceDescriptor, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
 // Engine status comes from the native engine-manager bin.
@@ -182,24 +182,6 @@ export interface PreviewServer {
 	port: number;
 	url: string;
 	stop(): void;
-}
-
-interface SessionGeneration {
-	readonly byteLength: number;
-	readonly sourceByteLength: number;
-	readonly renderDurationMs: number;
-	readonly sourceRenderCount: number;
-	readonly mergeInputCount?: number;
-	readonly finalPageCount: number;
-	readonly publicationId: string;
-	readonly templateId: string | null;
-	readonly applicationIntentId: string | null;
-	readonly publicationIndependentToken: string;
-	readonly generationRevision: number;
-	readonly pdfSha256: string;
-	readonly sourceSha256: string;
-	readonly editorSourceSha256?: string;
-	readonly selectedStyleSource: SelectedStyleSource | null;
 }
 
 function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
@@ -418,9 +400,7 @@ export async function createPreviewServer(opts: {
 			...(source.kind === 'merge' ? { mergeInputCount: source.inputCount } : {}),
 			finalPageCount: info.pages,
 			publicationId: publication.publicationId,
-			templateId: publication.identity.templateId,
-			applicationIntentId: publication.identity.applicationIntentId,
-			publicationIndependentToken: publication.identity.publicationIndependentToken,
+			...publication.identity,
 			generationRevision: publication.revision,
 			pdfSha256: publication.pdfSha256,
 			sourceSha256: publication.sourceSha256,

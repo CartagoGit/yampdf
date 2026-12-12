@@ -23,6 +23,7 @@ import { editorSourceSha256, repeatModeForState, type DocumentStateStore, type D
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
+import type { SessionGeneration } from '../domain/document-publication.model.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
@@ -52,22 +53,6 @@ export interface PdfSessionInfo {
 	readonly pages: number;
 	readonly boxesMm: { readonly w: number; readonly h: number }[];
 	readonly encrypted: boolean;
-}
-
-interface SessionGeneration {
-	readonly byteLength: number;
-	readonly sourceByteLength: number;
-	readonly renderDurationMs: number;
-	readonly sourceRenderCount: number;
-	readonly finalPageCount: number;
-	readonly publicationId: string;
-	readonly templateId: string | null;
-	readonly applicationIntentId: string | null;
-	readonly publicationIndependentToken: string;
-	readonly generationRevision: number;
-	readonly pdfSha256: string;
-	readonly editorSourceSha256?: string;
-	readonly selectedStyleSource?: SelectedStyleSource | null;
 }
 
 interface CommittedStagedPdf {
