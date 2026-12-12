@@ -2,7 +2,7 @@
 id: x-d54e2544
 title: "Keep Preview final renders cancellable and projection modes equivalent"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
@@ -36,6 +36,8 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - **Decisions**: Reuse the existing bounded async native transport and its actual PDF and evidence decoder, with a separate final intent and deadline. Check abort state before staging or advancing the current final.
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --timeout 60000` checks a live health request during final rendering, abort without a late publication and validity of the previous PDF."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
+- ledger: {"activeMs":577623,"agent":"gpt-6.2-sol","at":"2026-12-12T04:15:17.623Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S1/bound-async-final-publication","wallMs":4222623}
 
 ### S2 — Isolate projection rows and normalize actual TypeScript syntax
 - **Status**: pending

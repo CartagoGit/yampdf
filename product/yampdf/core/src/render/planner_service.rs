@@ -11,7 +11,7 @@ use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order};
-use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, render_options, stage_html, staging_dir, RenderImageEvidence, RenderSession};
+use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_html, RenderImageEvidence, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
 const DEFAULT_RECYCLE: u64 = 250;
@@ -243,7 +243,8 @@ fn batch_page_index_map(page_counts: &[usize], interleaved: bool) -> Vec<Vec<usi
 }
 
 fn run_documents_with_evidence(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) -> Result<Vec<RenderedDocument>, YamPdfError> {
-    let staging = staging_dir()?;
+    let staging_guard = owned_staging_dir()?;
+    let staging = staging_guard.path().to_path_buf();
     let mut out = Vec::new();
     let mut session: Option<RenderSession> = None;
     let mut used: u64 = 0;
@@ -267,7 +268,6 @@ fn run_documents_with_evidence(docs: &[RenderJob], recycle_every: u64, opts: &Pl
         Ok(())
     })();
     if let Some(mut s) = session.take() { s.close(); }
-    let _ = std::fs::remove_dir_all(&staging);
     result?;
     Ok(out)
 }
@@ -278,7 +278,8 @@ fn concat(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, YamPdfError> {
 }
 
 fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) -> Result<Vec<Vec<u8>>, YamPdfError> {
-    let staging = staging_dir()?;
+    let staging_guard = owned_staging_dir()?;
+    let staging = staging_guard.path().to_path_buf();
     let mut out: Vec<Vec<u8>> = Vec::new();
     let mut session: Option<RenderSession> = None;
     let mut used: u64 = 0;
@@ -303,7 +304,6 @@ fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) 
         Ok(())
     })();
     if let Some(mut s) = session.take() { s.close(); }
-    let _ = std::fs::remove_dir_all(&staging);
     result?;
     Ok(out)
 }
