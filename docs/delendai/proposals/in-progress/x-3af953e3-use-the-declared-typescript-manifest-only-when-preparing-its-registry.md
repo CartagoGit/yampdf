@@ -2,7 +2,7 @@
 id: x-3af953e3
 title: "Use the declared TypeScript manifest only when preparing its registry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
