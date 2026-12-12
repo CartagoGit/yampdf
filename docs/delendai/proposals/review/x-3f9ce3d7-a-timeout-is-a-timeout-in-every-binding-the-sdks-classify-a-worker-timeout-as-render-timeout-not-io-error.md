@@ -51,9 +51,9 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: review
-- **Files**: `bindings/python/src/yampdf/client.py`, `new:bindings/python/tests/test_errors.py`
+- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `new:product/yampdf/bindings/python/tests/test_errors.py`
 - **Gate**: type
-- **Decisions**: The subprocess timeout is caught and raised as the stable code: YamPdfError('RENDER_TIMEOUT', 'worker', ...), chained from the original TimeoutExpired with `from e`, so the cause is never lost. A timeout is a timeout in every language, so the code is the one the core already uses (core/src/contract/errors_constant.rs) and not a new one invented here. A failure to START the worker is ENGINE_UNAVAILABLE: the core's own rule maps a spawn failure and 'No such file' to ENGINE_UNAVAILABLE, so FileNotFoundError and PermissionError both carry that code. The timeout and the start failure are caught SEPARATELY, because one handler for both would have to guess which happened. The criterion that said a missing binary raises IO_ERROR was AMENDED: that criterion was the inconsistency itself — TypeScript and PHP already answered ENGINE_UNAVAILABLE for the very same failure — so the criterion now names the code the core and the other two bindings already use.
+- **Decisions**: Files record reconciled to the paths as they stand: commit f08ddf35249b renamed the bindings tree from bindings/ to product/yampdf/bindings/. The resubmission delivery 349e39f1b7e3 needs no code change — client.py and test_errors.py travel intact under their new paths, verified during review (python3 test_errors.py: 7 tests OK at the current path; exact ENGINE_UNAVAILABLE proven for missing interpreter and permission failure; RENDER_TIMEOUT chained from TimeoutExpired).
 - acceptance:
   - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker timeout raises YamPdfError with the code RENDER_TIMEOUT, and NOT subprocess.TimeoutExpired"
   - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves the raised error keeps the original timeout as its cause, so the diagnostic is not lost"
