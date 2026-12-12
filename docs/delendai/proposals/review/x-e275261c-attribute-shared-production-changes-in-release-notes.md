@@ -41,7 +41,7 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
   - "`bun run validate` confirms version and changelog consistency without creating tags or releases."
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @5d988df
 - ledger: {"activeMs":362766,"agent":"gpt-6.2-sol","at":"2026-12-12T02:41:16.766Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e275261c-S1/generate-production-release-notes","wallMs":362766}
-- shipped-in: `8fe099aa5731`
+- shipped-in: `32bab849f89c`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @5d988df
