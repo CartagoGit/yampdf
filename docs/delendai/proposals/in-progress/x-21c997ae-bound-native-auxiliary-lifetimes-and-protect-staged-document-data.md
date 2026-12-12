@@ -2,7 +2,7 @@
 id: x-21c997ae
 title: "Bound native auxiliary lifetimes and protect staged document data"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,11 +31,13 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 
 ### S1 — Own Sass staging and compiler pipes through completion
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/process_guard_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
+- **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/process_guard_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
 - **Gate**: type
 - **Decisions**: Reuse a capped bounded pipe-drain lifecycle and keep group ownership through exit and cancellation. Stage valid caller-relative Sass modules inside the approved base, with one private directory constructor for local transient data.
 - acceptance:
   - "`cargo test --release --test process_guard_spec --test styles_service_spec --manifest-path product/yampdf/core/Cargo.toml` proves bounded compiler completion, ordinary inline and nested relative imports and owner-only staged data where the OS supports explicit modes."
+  - "`cargo test --release --lib verifier_ --manifest-path product/yampdf/core/Cargo.toml` confirms shared pipe capture retains buffered verifier output, rejects incomplete drains and enforces the verifier byte limit."
+- ledger: {"activeMs":63852,"agent":"gpt-6.2-sol","at":"2026-12-12T02:35:01.852Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S1/sass-owned-staging-and-drain","wallMs":791852}
 
 ### S2 — Use the same private staging owner for renderer documents
 - **Status**: pending

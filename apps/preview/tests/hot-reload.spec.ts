@@ -1,31 +1,55 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { readFileSync, statSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 
 let server: PreviewServer;
-const stylePath = join(import.meta.dir, '../src/client/styles/style.scss');
+let fixture: string;
+let stylePath: string;
+let palettePath: string;
+let applicationPath: string;
+let sharedPath: string;
+let alternatePath: string;
 
 beforeAll(async () => {
-	server = await createPreviewServer({ port: 0 });
+	const cache = join(import.meta.dir, '../../../.cache/yampdf');
+	mkdirSync(cache, { recursive: true });
+	fixture = mkdtempSync(join(cache, 'preview-hot-reload-'));
+	const client = join(fixture, 'client');
+	for (const directory of ['client/styles', 'application', 'libs']) {
+		mkdirSync(join(fixture, directory), { recursive: true });
+	}
+	stylePath = join(client, 'styles/style.scss');
+	palettePath = join(fixture, 'libs/_palette.scss');
+	applicationPath = join(fixture, 'application/controller.service.ts');
+	sharedPath = join(fixture, 'libs/shared.service.ts');
+	alternatePath = join(fixture, 'libs/alternate.service.ts');
+	writeFileSync(join(client, 'app.ui.tsx'), "import '../application/controller.service.ts';");
+	writeFileSync(applicationPath, "import { marker } from '../libs/shared.service.ts'; console.log(marker);");
+	writeFileSync(sharedPath, "export const marker = 'initial-shared-input';");
+	writeFileSync(alternatePath, "export const marker = 'alternate-shared-input';");
+	writeFileSync(palettePath, '$accent: red;');
+	writeFileSync(stylePath, "@use '../../libs/palette'; :root { color: palette.$accent; }");
+	server = await createPreviewServer({ port: 0, clientSourceRoot: client });
 }, 120_000);
-afterAll(() => server?.stop());
+afterAll(() => {
+	server?.stop();
+	if (fixture) rmSync(fixture, { recursive: true, force: true });
+});
 
 test('precompiled preview assets rebuild and notify live clients without changing the server port', async () => {
-	const before = statSync(stylePath);
-	const originalStyle = readFileSync(stylePath, 'utf8');
 	const [initialCssResponse, initialJsResponse] = await Promise.all([
 		fetch(`${server.url}/style.css`),
 		fetch(`${server.url}/app.js`),
 	]);
 	const initialCss = await initialCssResponse.text();
-	const initialJs = await initialJsResponse.arrayBuffer();
+	const initialJs = await initialJsResponse.text();
 	const cssEtag = initialCssResponse.headers.get('etag');
 	const jsEtag = initialJsResponse.headers.get('etag');
 	expect(initialCssResponse.status).toBe(200);
 	expect(initialJsResponse.status).toBe(200);
-	expect(initialCss.length).toBeGreaterThan(1000);
-	expect(initialJs.byteLength).toBeGreaterThan(100_000);
+	expect(initialCss).toContain('color: red');
+	expect(initialJs).toContain('initial-shared-input');
 	expect(cssEtag).toMatch(/^"[0-9a-f]{64}"$/u);
 	expect(jsEtag).toMatch(/^"[0-9a-f]{64}"$/u);
 	const [unchangedCss, unchangedJsHead] = await Promise.all([
@@ -50,8 +74,7 @@ test('precompiled preview assets rebuild and notify live clients without changin
 		expect(decoder.decode(connected.value, { stream: true })).toContain('connected');
 		await new Promise((resolve) => setTimeout(resolve, 10_500));
 		const reload = reader.read().then(({ value }) => decoder.decode(value, { stream: true }));
-		const marker = `yampdf-etag-${Date.now()}`;
-		writeFileSync(stylePath, `${originalStyle}\n/* ${marker} */\n`);
+		writeFileSync(palettePath, '$accent: blue;');
 		expect(await reload).toContain('data: reload');
 		const [css, appJsRevalidated] = await Promise.all([
 			fetch(`${server.url}/style.css`, { headers: { 'if-none-match': cssEtag! } }),
@@ -60,14 +83,61 @@ test('precompiled preview assets rebuild and notify live clients without changin
 		expect(css.status).toBe(200);
 		expect(css.headers.get('etag')).not.toBe(cssEtag);
 		expect(css.headers.get('cache-control')).toBe('no-cache');
-		expect(await css.text()).toContain(marker);
+		expect(await css.text()).toContain('color: blue');
 		expect(appJsRevalidated.status).toBe(304);
 		expect((await appJsRevalidated.arrayBuffer()).byteLength).toBe(0);
 		expect(server.port).toBe(initialPort);
 	} finally {
-		writeFileSync(stylePath, originalStyle);
-		utimesSync(stylePath, before.atime, before.mtime);
 		await reader.cancel();
 		controller.abort();
 	}
 }, 25_000);
+
+
+test('hot reload follows bundled workspace inputs and updates its subscriptions when imports change', async () => {
+	const controller = new AbortController();
+	const response = await fetch(`${server.url}/__preview/events`, { signal: controller.signal });
+	const reader = response.body!.getReader();
+	const readEvent = async () => new TextDecoder().decode((await reader.read()).value);
+	const readBundle = async () => {
+		const response = await fetch(`${server.url}/app.js`);
+		return { etag: response.headers.get('etag'), body: await response.text() };
+	};
+	const fileChange = async (path: string, text: string) => {
+		const reload = readEvent();
+		writeFileSync(path, text);
+		expect(await reload).toContain('data: reload');
+		return readBundle();
+	};
+	try {
+		expect(await readEvent()).toContain('connected');
+		const originalBundle = await readBundle();
+		const unrelatedEdit = readEvent();
+		writeFileSync(alternatePath, "export const marker = 'updated-alternate';");
+		expect(await Promise.race([unrelatedEdit, Bun.sleep(250).then(() => null)])).toBeNull();
+		expect(await readBundle()).toEqual(originalBundle);
+
+		writeFileSync(sharedPath, "export const marker = 'updated-shared';");
+		expect(await unrelatedEdit).toContain('data: reload');
+		const updatedBundle = await readBundle();
+		expect(updatedBundle.body).toContain('updated-shared');
+		expect(updatedBundle.etag).not.toBe(originalBundle.etag);
+
+		const changedImport = await fileChange(applicationPath, "import { marker } from '../libs/alternate.service.ts'; console.log(marker);");
+		expect(changedImport.body).toContain('updated-alternate');
+		expect(changedImport.etag).not.toBe(updatedBundle.etag);
+
+		const removedInputEdit = readEvent();
+		writeFileSync(sharedPath, "export const marker = 'removed-shared';");
+		expect(await Promise.race([removedInputEdit, Bun.sleep(250).then(() => null)])).toBeNull();
+		expect(await readBundle()).toEqual(changedImport);
+		const replacement = join(fixture, 'libs/alternate.tmp');
+		writeFileSync(replacement, "export const marker = 'latest-alternate';");
+		renameSync(replacement, alternatePath);
+		expect(await removedInputEdit).toContain('data: reload');
+		expect((await readBundle()).body).toContain('latest-alternate');
+	} finally {
+		await reader.cancel();
+		controller.abort();
+	}
+}, 10_000);
