@@ -91,6 +91,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`bun install --frozen-lockfile` and `bun run typecheck` pass. A synthetic package under libs/ appears in the workspace lockfile, and an intentional type error in that package is rejected under the existing TypeScript include."
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` proves runner source and test changes select bindings-tier1, where the runner contract suite executes, while its changelog-only edits select no suite. `bun tools/scripts/ci/workflows.script.ts` exits zero."
   - "`git diff --name-only` contains no Preview source or test changes."
+- criterion-evidence: 4 fail tools/scripts/ci/certification.spec.ts @509e4b5
 
 ### S5 — The structure is written down where a reader looks first
 - **Status**: pending
