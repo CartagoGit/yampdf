@@ -2,11 +2,13 @@
 id: f-3f838dc2
 title: "f-4f76e795 S9 follow-up: Verify the published measurements and PHP example in the complete Preview suite"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
 follows: f-4f76e795 S9
+shipped-in:
+  - "dc3450873e54"
 ---
 
 # f-3f838dc2 — f-4f76e795 S9 follow-up: Verify the published measurements and PHP example in the complete Preview suite
