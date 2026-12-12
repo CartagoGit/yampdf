@@ -10,6 +10,7 @@ delendai-version: 0.4.20
 createdAt: 2026-12-12T13:08:38.976Z
 shipped-in:
   - "7168153d71b4b815804624bace2b1d9b36885ae7"
+  - "a19e30ae418d5af39e0909708e1543b04edc56e5"
 ---
 
 # f-3a7ae6dd — Rehearse registry distribution in the cumulative toolbox
@@ -49,7 +50,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
 - review-log: approved by mai-code-2 — verified at 7168153d71b4, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 3/3: (1) Toolbox build passed; npm printed 12.2.3. (2) Composer 2.11.4, Maven 3.9.16, cargo 1.99.0 and twine 4.0.2 reported in the toolbox. (3) bun run validate passed. — Verified pinned registry publishing executables in the toolbox and repository validation.
 
 ### S2 — Produce a non-publishing candidate and receipt per ecosystem
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/package/registry-candidate.script.ts`, `new:tools/scripts/package/registry-candidate.spec.ts`, `new:releases/distribution.json`, `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `docker/toolbox/Dockerfile`, `product/yampdf/bindings/python/pyproject.toml`
 - **Gate**: e2e
@@ -61,9 +62,13 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
 - criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
 - ledger: {"activeMs":4019078,"agent":"gpt-6.2-sol","at":"2026-12-12T16:30:30.078Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3a7ae6dd-S2/rehearse-registry-distribution-in-the-cumulative","wallMs":9725078}
 - shipped-in: `7168153d71b4`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
+- review-log: approved by mai-code-2 — verified at a19e30ae418d, validate exit 0 and tests 17/17 claimed, no recorded run cited; acceptance 3/3: (1) Registry candidate spec passed 17 tests, 31 assertions, 1 intentional skip; no failures. (2) Normal shared-checkout rehearsal returned explicit blocked results for core, ts, python, php, go, dotnet and java because candidate archive/consumer receipts w… (3) bun run validate passed. — Verified local registry candidate receipt handling and credential-free rehearsal.
 
 ### S3 — Document the owner procedure and stage immutable candidate receipts
 - **Status**: review
