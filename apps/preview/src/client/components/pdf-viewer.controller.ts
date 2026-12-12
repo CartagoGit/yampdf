@@ -15,6 +15,7 @@ import {
 	type PdfPageCanvasRender,
 } from '../pdfview.ui.ts';
 import type { PdfRangeSource } from '../pdf-range-source.ui.ts';
+import type { RepeatedPageGeometry } from '../document-metrics.ui.ts';
 
 import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
 
@@ -43,6 +44,18 @@ function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
 				measured.set(index + 1, bounds);
 			}
 		}
+	} else {
+		const sourceRuns = info?.repeatGeometry?.sourceBoxesMm;
+		const firstRun = Array.isArray(sourceRuns) ? sourceRuns.find((box) =>
+			Number.isFinite(box.w) && box.w > 0 && Number.isFinite(box.h) && box.h > 0,
+		) : undefined;
+		if (firstRun) {
+			const width = firstRun.w * 72 / 25.4;
+			const height = firstRun.h * 72 / 25.4;
+			if (Number.isFinite(width) && width > 0 && Number.isFinite(height) && height > 0) {
+				fallback = { width, height };
+			}
+		}
 	}
 	return { fallback, measured };
 }
@@ -50,6 +63,7 @@ function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
 export interface ViewerPdfInfo {
 	readonly pages: number;
 	readonly boxesMm?: readonly { readonly w: number; readonly h: number }[];
+	readonly repeatGeometry?: RepeatedPageGeometry;
 }
 
 export interface ViewerCandidate {
