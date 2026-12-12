@@ -46,11 +46,25 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - **Decisions**: Use by-value per-row base snapshots with the same yielded-output contract as the server. Use the existing TypeScript compilation route where execution modes promise TypeScript; plain JavaScript syntax errors remain diagnostics.
 - acceptance:
   - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` compares outputs across rows and runtimes with a mutating callback, verifies previous results cannot change and evaluates a correctly annotated TypeScript projection."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @1296cf3
+- ledger: {"activeMs":273874,"agent":"gpt-6.2-sol","at":"2026-12-12T05:19:13.874Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S2/isolate-preview-projection-rows","wallMs":4622874}
+
+### S3 — Compile browser TypeScript on demand without enlarging Preview startup
+- **Status**: pending
+- **DependsOn**: [S1, S2]
+- **Files**: `apps/preview/package.json`, `bun.lock`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/projection.spec.ts`
+- **Gate**: type
+- **Decisions**: Reuse the guarded loopback projection validation action and the existing pure TypeScript projection compiler. When a browser TypeScript projection is explicitly used, return normalized JavaScript for execution only in the browser. Preserve original authored TypeScript for editing and export. Use existing async command/revision ownership so late results do not replace newer inputs. Keep the compiler lazy and out of the initial client bundle, preserve responsive JavaScript mode, and declare the exact compiler runtime dependency for Preview where needed.
+- acceptance:
+  - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits."
+  - "`bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility."
 
 ## acceptance
 
 - `bun test apps/preview/tests/performance.spec.ts --timeout 60000` checks a live health request during final rendering, abort without a late publication and validity of the previous PDF.
 - `bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` compares outputs across rows and runtimes with a mutating callback, verifies previous results cannot change and evaluates a correctly annotated TypeScript projection.
+- `bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits.
+- `bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility.
 
 ## Ledger
 
