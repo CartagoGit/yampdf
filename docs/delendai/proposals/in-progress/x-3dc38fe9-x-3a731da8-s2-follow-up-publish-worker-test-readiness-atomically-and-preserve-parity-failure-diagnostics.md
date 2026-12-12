@@ -2,7 +2,7 @@
 id: x-3dc38fe9
 title: "x-3a731da8 S2 follow-up: Publish worker-test readiness atomically and preserve parity failure diagnostics"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
