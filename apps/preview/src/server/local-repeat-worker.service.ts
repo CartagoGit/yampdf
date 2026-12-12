@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
+import { Readable } from 'node:stream';
 import { lstat, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
@@ -18,6 +19,7 @@ export interface LocalRepeatPublication {
 	readonly byteLength: number;
 	readonly pdfSha256: string;
 	readonly geometry: LargeRepeatGeometry;
+	readonly body: (start: number, end: number) => BodyInit;
 	readonly release: () => Promise<void>;
 }
 
@@ -66,10 +68,30 @@ export async function renderLocalRepeatToFile(
 			stream.once('end', resolvePromise);
 			signal.addEventListener('abort', () => stream.destroy(signal.reason as Error), { once: true });
 		});
+		let active = 0;
+		let retired = false;
+		let removed: Promise<void> | undefined;
+		const dispose = () => removed ??= rm(directory, { recursive: true, force: true });
+		const body = (start: number, end: number): BodyInit => {
+			if (retired) throw new Error('publication file has been retired');
+			active += 1;
+			const stream = createReadStream(path, { start, end: end - 1 });
+			const web = Readable.toWeb(stream) as ReadableStream<Uint8Array>;
+			const reader = web.getReader();
+			return new ReadableStream<Uint8Array>({
+				async pull(controller) {
+					const next = await reader.read();
+					if (next.done) { active -= 1; controller.close(); if (retired && active === 0) void dispose(); return; }
+					controller.enqueue(next.value);
+				},
+				cancel(reason) { reader.cancel(reason).catch(() => undefined); active -= 1; if (retired && active === 0) void dispose(); },
+			});
+		};
 		return {
 			directory, path, byteLength: file.size, pdfSha256: hash.digest('hex'),
 			geometry: { copyCount: copies, sourcePageCount: receipt.pages / copies, totalPageCount: receipt.pages, order: 'sequential' },
-			release: async () => { await rm(directory, { recursive: true, force: true }); },
+			body,
+			release: async () => { retired = true; if (active === 0) await dispose(); },
 		};
 	} catch (error) {
 		await rm(directory, { recursive: true, force: true });
