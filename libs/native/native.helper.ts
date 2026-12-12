@@ -13,6 +13,7 @@ import { join, dirname, win32 as win32Path } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from './product-path.helper.ts';
 import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
+import jobSchema from '../../product/yampdf/core/contract/job.schema.json';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
@@ -53,6 +54,11 @@ const NATIVE_AUX_PROCESS_SWEEP_MS = 5;
 const NATIVE_AUX_CLEANUP_SWEEP_COUNT = 3;
 const NATIVE_AUX_EXIT_SWEEP_COUNT = 10;
 const NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES = 64 * 1024 * 1024;
+// Each page box has two serialized f64 values and JSON punctuation. Keep
+// space for every box at the default page limit, plus the framing overhead.
+const NATIVE_INSPECTION_BOX_BYTES = 64;
+export const NATIVE_WORKER_INSPECTION_OUTPUT_BYTES = NATIVE_AUX_OUTPUT_BYTES
+	+ jobSchema.properties.repeat.properties.count.maximum * NATIVE_INSPECTION_BOX_BYTES;
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
 export class NativeError extends Error {
@@ -450,7 +456,7 @@ export function runNativeAuxiliary(
 		throw auxiliaryUnavailable(operation, `${label} stdout exceeded ${outputBytes} bytes`);
 	}
 	if (monitored.overflow === 'stderr') {
-		throw auxiliaryUnavailable(operation, `${label} stderr exceeded ${outputBytes} bytes`);
+		throw auxiliaryUnavailable(operation, `${label} stderr exceeded ${options.stderrBytes ?? outputBytes} bytes`);
 	}
 	if (monitored.timedOut) {
 		throw auxiliaryUnavailable(operation, `${label} exceeded ${timeoutMs} ms`);
@@ -899,6 +905,8 @@ function workerInspectionOptions(pdfPath: string): NativeAuxiliaryOptions {
 		cwd: ROOT,
 		input: JSON.stringify({ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }),
 		timeoutMs: nativeWorkerTimeoutMs(),
+		outputBytes: NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
+		stderrBytes: NATIVE_AUX_OUTPUT_BYTES,
 	};
 }
 

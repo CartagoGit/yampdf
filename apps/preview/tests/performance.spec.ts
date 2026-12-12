@@ -1449,7 +1449,15 @@ describe('2000-page preview performance truth', () => {
 			const published = await waitFor(async () => {
 				const current = await session();
 				return current.revision > before.revision && current.generation ? current : null;
-			}, 60000);
+			}, 60000).catch(async (cause: unknown) => {
+				const ui = await browser.client.evaluate(`({
+					status: document.getElementById('status')?.textContent,
+					renderDisabled: document.getElementById('render')?.disabled,
+					count: document.getElementById('repeatCount')?.value,
+					pages: document.querySelectorAll('#pages .pdf-sheet').length,
+				})`, 1000);
+				throw new Error(`Repeat publication timed out after revision ${before.revision}: ${JSON.stringify(ui)}`, { cause });
+			});
 			expect(published.job).toMatchObject({ operation: 'repeat', repeat: { count: 2001 } });
 			expect(published.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 4002 });
 			const publicationId = published.generation!.publicationId;
