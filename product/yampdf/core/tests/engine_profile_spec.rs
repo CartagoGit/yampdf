@@ -14,6 +14,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use yampdf::io::process_guard::TempDir;
+
 /// The tests change TMPDIR to watch the profile of the session they
 /// start: they must not run at the same time.
 static TMP_LOCK: Mutex<()> = Mutex::new(());
@@ -51,7 +53,10 @@ fn unrunnable_engine(dir: &Path) -> PathBuf {
 /// and it waits. The spawn succeeds and the handshake fails.
 fn silent_engine(dir: &Path) -> PathBuf {
     let path = dir.join("silent-engine");
-    std::fs::write(&path, "#!/bin/sh\necho $$ > \"$0.pid\"\nexec sleep 30\n")
+    std::fs::write(
+        &path,
+        "#!/bin/sh\nfor arg in \"$@\"; do\n  case \"$arg\" in\n    --user-data-dir=*) ls -ld \"${arg#*=}\" > \"$0.profile\";;\n  esac\ndone\necho $$ > \"$0.pid\"\nexec sleep 30\n",
+    )
         .expect("the script must be writable");
     #[cfg(unix)]
     {
@@ -65,11 +70,8 @@ fn silent_engine(dir: &Path) -> PathBuf {
 
 /// A private temporary root: the session's profile is created inside it
 /// and nothing else can be confused with it.
-fn private_tmp(tag: &str) -> PathBuf {
-    let base = std::env::temp_dir().join(format!("yampdf-profile-spec-{tag}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).expect("the directory must be creatable");
-    base
+fn private_tmp(tag: &str) -> TempDir {
+    TempDir::create(&std::env::temp_dir(), &format!("yampdf-profile-spec-{tag}-")).unwrap()
 }
 
 /// Point the temporary root at the private one, and give it back.
@@ -90,8 +92,8 @@ fn restore_tmpdir(previous: Option<std::ffi::OsString>) {
 fn a_spawn_that_fails_leaves_no_profile_directory_behind() {
     let _lock = TMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let base = private_tmp("spawn");
-    let previous = private_tmpdir(&base);
-    let fake = unrunnable_engine(&base);
+    let previous = private_tmpdir(base.path());
+    let fake = unrunnable_engine(base.path());
     let engine = yampdf::engine_service::ApprovedEngine::explicitly_approved(fake);
     let result = yampdf::render::render_service::RenderSession::start(Some(&engine), 1_000);
     restore_tmpdir(previous);
@@ -107,20 +109,19 @@ fn a_spawn_that_fails_leaves_no_profile_directory_behind() {
 
     // The profile the session created is gone with it: the guard owned the
     // directory BEFORE the spawn.
-    let leaked = session_profiles(&base);
+    let leaked = session_profiles(base.path());
     assert!(
         leaked.is_empty(),
         "a spawn that fails must leave no profile directory behind: {leaked:?}"
     );
-    let _ = std::fs::remove_dir_all(&base);
 }
 
 #[test]
 fn a_startup_that_fails_after_the_spawn_leaves_no_profile_and_no_engine() {
     let _lock = TMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let base = private_tmp("startup");
-    let previous = private_tmpdir(&base);
-    let fake = silent_engine(&base);
+    let previous = private_tmpdir(base.path());
+    let fake = silent_engine(base.path());
     let engine = yampdf::engine_service::ApprovedEngine::explicitly_approved(fake);
     let result = yampdf::render::render_service::RenderSession::start(Some(&engine), 1_000);
     restore_tmpdir(previous);
@@ -134,14 +135,20 @@ fn a_startup_that_fails_after_the_spawn_leaves_no_profile_and_no_engine() {
         "the handshake that never comes is a timeout: {err:?}"
     );
 
-    let leaked = session_profiles(&base);
+    let leaked = session_profiles(base.path());
     assert!(
         leaked.is_empty(),
         "a startup that fails must leave no profile directory behind: {leaked:?}"
     );
 
+    #[cfg(unix)]
+    {
+        let mode = std::fs::read_to_string(base.path().join("silent-engine.profile")).unwrap();
+        assert!(mode.starts_with("drwx------"), "profile at startup: {mode}");
+    }
+
     // The engine that was started is gone too: it is not an orphan.
-    let pid_file = base.join("silent-engine.pid");
+    let pid_file = base.path().join("silent-engine.pid");
     let pid = std::fs::read_to_string(&pid_file)
         .ok()
         .and_then(|text| text.trim().parse::<u32>().ok());
@@ -149,5 +156,40 @@ fn a_startup_that_fails_after_the_spawn_leaves_no_profile_and_no_engine() {
         let alive = Path::new("/proc").join(pid.to_string()).exists();
         assert!(!alive, "the engine must not be left running: pid {pid}");
     }
-    let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+#[cfg(unix)]
+fn a_failed_render_cleans_the_stage_without_touching_caller_assets() {
+    use yampdf::{execute, PlannerOptions};
+
+    let _lock = TMP_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let base = TempDir::create(&std::env::temp_dir(), "yampdf-planner-failure-spec-").unwrap();
+    let caller = TempDir::create(&std::env::temp_dir(), "yampdf-planner-caller-spec-").unwrap();
+    let asset = caller.path().join("entry.html");
+    std::fs::write(&asset, "<body>Caller content</body>").unwrap();
+    let fake = unrunnable_engine(base.path());
+    let options = PlannerOptions {
+        chrome: Some(yampdf::ApprovedEngine::explicitly_approved(fake.clone())),
+        ..PlannerOptions::default()
+    };
+    let input = serde_json::json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "htmlFile": "entry.html",
+        "baseDir": caller.path(),
+    });
+
+    let previous = private_tmpdir(base.path());
+    let result = execute(&input, &options);
+    let evidence = yampdf::planner_service::execute_with_image_evidence(&input, &options);
+    restore_tmpdir(previous);
+
+    assert_eq!(result.unwrap_err().code, "ENGINE_UNAVAILABLE");
+    assert_eq!(evidence.unwrap_err().code, "ENGINE_UNAVAILABLE");
+    let entries: Vec<_> = std::fs::read_dir(base.path()).unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(entries, [fake]);
+    assert_eq!(std::fs::read_to_string(asset).unwrap(), "<body>Caller content</body>");
 }

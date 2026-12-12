@@ -42,7 +42,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 ### S2 — Use the same private staging owner for renderer documents
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/engine_profile_spec.rs`
+- **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/engine_profile_spec.rs`
 - **Gate**: type
 - **Decisions**: Create separate private staging entries without changing ownership of caller files or input asset roots. Preserve the staged document and browser-profile cleanup paths.
 - acceptance:
