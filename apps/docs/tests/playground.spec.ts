@@ -31,6 +31,7 @@ test("generated SDK samples and deep links are limited to catalog identifiers", 
   expect(parsePreviewLinkQuery(`${query}&callback=javascript%3Aalert(1)`, catalog)).toBeNull();
   expect(createPreviewLinkQuery({ ...selection, operation: "unknown" }, catalog)).toBeNull();
   expect(createPreviewLinkQuery({ ...selection, example: "../../private" }, catalog)).toBeNull();
+  expect(createPreviewLinkQuery({ ...selection, language: "c" }, catalog)).toBeNull();
 
   const generated = buildSdkOperationExample(catalog, "ts", "merge");
   expect(generated?.source).toContain("merge(");

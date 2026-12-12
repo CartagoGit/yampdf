@@ -1,4 +1,5 @@
 import type { CompiledCapabilityCatalog } from "./capability.model.ts";
+import { buildSdkOperationExample } from "./sdk-operation-examples.service.ts";
 
 export const PREVIEW_LINK_LOCALES = ["en", "es"] as const;
 export const PREVIEW_LINK_THEMES = ["brand", "light", "dark"] as const;
@@ -37,7 +38,8 @@ function supportsSelection(
     && operation.available !== false
     && operation.examples.some((candidate) => candidate.id === selection.example)
     && language !== undefined
-    && language.operations[selection.operation] !== undefined;
+    && language.operations[selection.operation] !== undefined
+    && buildSdkOperationExample(catalog, selection.language, selection.operation) !== null;
 }
 
 /** Return an encoded query only when every value belongs to the compiled public catalog. */

@@ -41,6 +41,7 @@ export function PlaygroundPage({
         <p class="lede">{t.playgroundIntro}</p>
       </section>
       <section class="playground" data-playground data-preview-origin="http://127.0.0.1:4780/">
+        <p class="playground__hint">{t.playgroundRuntimeHint}</p>
         <div class="playground__controls">
           <label>
             <span>{t.playgroundOperation}</span>
