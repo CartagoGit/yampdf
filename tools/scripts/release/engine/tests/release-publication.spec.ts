@@ -12,11 +12,11 @@ const advertisement = `${tagObject}\trefs/tags/${project.tag}\n${revision}\trefs
 
 type FixtureRelease = { tag_name: string; name: string; body: string | null; html_url: string; draft: boolean; prerelease: boolean; assets: unknown[] };
 
-function fixture(existing: FixtureRelease[] = []) {
+function fixture(existing: FixtureRelease[] = [], advertised = advertisement) {
 	const changes: string[][] = [];
 	const runner: CommandRunner = (command, args) => {
 		const output = (stdout: string) => ({ status: 0, stdout, stderr: '' });
-		if (command === 'git') return output(advertisement);
+		if (command === 'git') return output(advertised);
 		if (args[0] === 'api') return output(JSON.stringify([existing]));
 		changes.push([...args]);
 		const tag = args[2]!;
@@ -72,6 +72,18 @@ test('refuses mismatched tags and existing drafts before any release changes', a
 	await expect(publishReleaseNotices(runner, '.', 'Test/YamPdf', [component, project], true)).rejects.toThrow('existing draft');
 	await expect(publishReleaseNotices(runner, '.', 'Test/YamPdf', [{ ...component, revision: tagObject }], true)).rejects.toThrow('does not resolve');
 	expect(changes).toEqual([]);
+});
+
+test('a nested Go module release uses the peeled exact ref and preserves metadata on retry', async () => {
+	const go = { ...component, tag: 'product/yampdf/bindings/go/v0.1.9', title: 'YamPdf Go module v0.1.9' };
+	const tagRef = `refs/tags/${go.tag}`;
+	const { runner, changes } = fixture([], `${advertisement}\n${tagObject}\t${tagRef}\n${revision}\t${tagRef}^{}`);
+	await expect(publishReleaseNotices(runner, '.', 'Test/YamPdf', [{ ...go, revision: tagObject }], true))
+		.rejects.toThrow(`Origin tag ${go.tag} does not resolve`);
+	expect(changes).toEqual([]);
+	expect((await publishReleaseNotices(runner, '.', 'Test/YamPdf', [go], true))[0]?.action).toBe('created');
+	expect((await publishReleaseNotices(runner, '.', 'Test/YamPdf', [go], true))[0]?.action).toBe('existing');
+	expect(changes.map((call) => call[2])).toEqual([go.tag]);
 });
 
 test('resolves repository identity from the project origin', () => {
