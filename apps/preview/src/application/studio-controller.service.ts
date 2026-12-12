@@ -715,6 +715,7 @@ const repeatEnabledInput = $<HTMLInputElement>('repeatEnabled');
 const repeatOrderSequential = $<HTMLInputElement>('repeatOrderSequential');
 const repeatOrderInterleaved = $<HTMLInputElement>('repeatOrderInterleaved');
 const repeatCountInput = $<HTMLInputElement>('repeatCount');
+const allowLargeOutputInput = $<HTMLInputElement>('allowLargeOutput');
 const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatDataHl = $<HTMLPreElement>('repeatDataHl');
 const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
@@ -777,6 +778,7 @@ function documentStatePatch(): DocumentStatePatch {
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatCount: Number(repeatCountInput.value),
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		allowLargeOutput: allowLargeOutputInput.checked,
 	});
 	return {
 		html: html.value,
@@ -1026,6 +1028,7 @@ repeatEnabledInput.addEventListener('change', () => {
 	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
 	else markPreviewDirty();
 });
+allowLargeOutputInput.addEventListener('change', markPreviewDirty);
 for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
 	control.addEventListener('change', markPreviewDirty);
 }
@@ -1077,6 +1080,7 @@ function hotReloadSnapshot(): void {
 		customSizeUnit: customSizeUnit.value,
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		allowLargeOutput: allowLargeOutputInput.checked,
 		repeatCount: repeatCountInput.value,
 		repeatPreset: dataFeature.selectedRepeatPresetId() ?? 'custom',
 		data: repeatDataTa.value,
@@ -1107,6 +1111,7 @@ function restoreHotReloadSnapshot(): boolean {
 			repeatOrderInterleaved.checked = snapshot.repeatOrder === 'interleaved';
 			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
 		}
+		allowLargeOutputInput.checked = snapshot.allowLargeOutput === true;
 		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
 		if (typeof snapshot.repeatPreset === 'string') dataFeature.restoreRepeatPresetSelection(snapshot.repeatPreset);
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;

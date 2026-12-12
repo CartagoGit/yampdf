@@ -161,7 +161,8 @@ export class PreviewCommandService {
 				finalJob = response.job;
 				finalInfo = response.info ?? null;
 			} else {
-				const response = await fetch('/api/render?staged=1&imageEvidence=1', {
+				const largeRepeat = job?.operation === 'repeat' && (job.repeat as Record<string, unknown> | undefined)?.allowLargeOutput === true;
+				const response = await fetch(largeRepeat ? '/api/render?largeRepeat=1&receipt=1' : '/api/render?staged=1&imageEvidence=1', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
@@ -184,6 +185,16 @@ export class PreviewCommandService {
 						this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
 					}
 					this.dependencies.setCodeState('previewBlocked', 'error');
+					return;
+				}
+				if (largeRepeat) {
+					const receipt = await response.json() as { generation?: SessionGeneration; pdfUrl?: string; info?: PdfSessionInfo };
+					if (!receipt.generation || !receipt.info) throw new Error(t('previewBlocked', this.dependencies.language()));
+					const generation = receipt.generation;
+					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
+					this.dependencies.pdfViewer.setRangeSource(source, receipt.info, generation.publicationId);
+					this.dependencies.pdfViewer.setEnabled(true, true);
+					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${formatRenderDuration(generation.renderDurationMs)})`);
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
@@ -569,7 +580,7 @@ export class PreviewCommandService {
 				...base,
 				contractVersion: 0,
 				operation: 'repeat',
-				repeat: { count: state.repeatCount },
+				repeat: { count: state.repeatCount, ...(state.allowLargeOutput && state.repeatOrder === 'sequential' ? { allowLargeOutput: true } : {}) },
 				repeatOrder: state.repeatOrder,
 			};
 		}
