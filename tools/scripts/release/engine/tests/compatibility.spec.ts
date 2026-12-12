@@ -94,7 +94,7 @@ test('the manifest records every component with its contract versions', () => {
 	}
 });
 
-test('the generated per-binding constants exist and match', () => {
+test('the generated component constants exist and match', () => {
 	const m = buildCompatibility(registry, ledger.versions, ROOT);
 	for (const entry of Object.values(m.components)) {
 		const path = versionFilePath(entry);
@@ -102,6 +102,14 @@ test('the generated per-binding constants exist and match', () => {
 		expect(existsSync(join(ROOT, path)), path).toBe(true);
 		expect(readFileSync(join(ROOT, path), 'utf8').trim(), path).toBe(versionFileSource(entry).trim());
 	}
+});
+
+test('the Preview constant follows its independent release line', () => {
+	const preview = buildCompatibility(registry, ledger.versions, ROOT).components.preview!;
+	expect(versionFilePath(preview)).toBe('apps/preview/src/server/version.constant.ts');
+	expect(versionFileSource(preview)).toContain(`PREVIEW_VERSION = "${ledger.versions.preview}"`);
+	const next = buildCompatibility(registry, { ...ledger.versions, preview: '9.9.9' }, ROOT).components.preview!;
+	expect(versionFileSource(next)).toContain('PREVIEW_VERSION = "9.9.9"');
 });
 
 test('the generated constants carry the facts a user needs', () => {
