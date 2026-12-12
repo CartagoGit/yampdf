@@ -10,7 +10,7 @@ export type DocumentProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php
 export type RepeatOrder = 'sequential' | 'interleaved';
 export type PageSizeValue = string | [string, string];
 
-export const MAX_PREVIEW_REPEAT_COUNT = jobSchema.properties.repeat.properties.count.maximum;
+export const MAX_PREVIEW_REPEAT_COUNT = jobSchema.definitions.defaultRepeatCount.maximum;
 
 export function isSupportedRepeatCount(count: number): boolean {
 	return Number.isSafeInteger(count) && count >= 1 && count <= MAX_PREVIEW_REPEAT_COUNT;
