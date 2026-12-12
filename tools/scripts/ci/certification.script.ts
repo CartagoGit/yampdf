@@ -3,6 +3,7 @@ import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { evaluateCumulativeCertification } from './certification.service';
+import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -14,6 +15,11 @@ import type {
 const TOOL_PATHS = ['tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**'];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
+const { components } = loadRegistry();
+const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
+	.filter(({ path }) => /^(?:product\/yampdf\/)?bindings\//.test(path))
+	.flatMap(productionInputPaths))];
+const preview = components.preview;
 export const SURFACES = [
 	{ name: 'core', pathPatterns: CORE_PATHS, requiredJobNames: ['core-suite'] },
 	{
@@ -27,11 +33,35 @@ export const SURFACES = [
 			'Offline PDF-only worker (windows-x64)',
 		],
 	},
-	{ name: 'bindings', pathPatterns: BINDING_PATHS, requiredJobNames: ['bindings-tier1'] },
+	{
+		name: 'bindings',
+		pathPatterns: BINDING_PATHS,
+		productionInputs: SDK_PRODUCTION_INPUTS,
+		requiredJobNames: ['bindings-tier1'],
+	},
 	{
 		name: 'preview',
-		pathPatterns: [...BINDING_PATHS, 'apps/preview/**', 'assets/preview/**', 'assets/branding/**', 'libs/**'],
+		pathPatterns: [...BINDING_PATHS, 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
+	},
+	{
+		name: 'mcp',
+		pathPatterns: [
+			'apps/yampdf-mcp/tests/**',
+			'product/yampdf/bindings/*/capability.json',
+			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*',
+			'.github/workflows/pr.yml', 'tools/scripts/ci/**',
+		],
+		productionInputs: [
+			'apps/yampdf-mcp',
+			'libs/capabilities',
+			'libs/native/product-path.helper.ts',
+			'product/yampdf/bindings/ts/src/version.constant.ts',
+			'product/yampdf/bindings/ts/src/worker-frame.service.ts',
+			'product/yampdf/core',
+		],
+		requiredJobNames: ['mcp-suite'],
 	},
 ] as const;
 
