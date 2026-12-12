@@ -2,7 +2,7 @@
 id: x-3cbb4005
 title: "Bound Windows native process evidence queries"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,7 +30,7 @@ Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c888
 - global_gate: none
 
 ### S1 — Filter Windows process evidence queries while preserving exact path proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use Get-CimInstance -Filter with a properly WQL-escaped process basename and -Property ProcessId,ExecutablePath. Preserve the ordinal case-insensitive exact absolute-path check. Use an explicit bounded 30-second cold-run deadline, fail closed for PowerShell startup/query errors or timeout, and retain the caller's known-live-PID positive control. Add focused coverage for WQL escaping and query shape without weakening the Windows smoke assertion.
@@ -38,6 +38,11 @@ Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c888
   - "`bun test tools/scripts/rust/native.helper.spec.ts` passes and covers WQL backslash/apostrophe escaping, server-side Name filtering, selected ProcessId/ExecutablePath properties, and unchanged exact-path matching."
   - "`bun run typecheck` passes. `bun run validate` passes."
   - "On Windows, `bun tools/scripts/package/npm-native-smoke.script.ts` exits zero with the helper finding the known live smoke PID for its exact executable path and no installed worker PID after each Node consumer exits. Hosted Windows native consumer CI is green at the exact delivery SHA and its artifact is retained."
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
+- ledger: {"activeMs":93246,"agent":"gpt-6.2-sol","at":"2026-12-12T09:28:58.246Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3cbb4005-S1/bound-windows-native-process-evidence-queries","wallMs":93246}
+- shipped-in: `20a91243ae9f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
 
 ## acceptance
