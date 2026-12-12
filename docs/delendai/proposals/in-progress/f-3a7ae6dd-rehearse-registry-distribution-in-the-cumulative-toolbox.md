@@ -51,6 +51,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --bail` proves version identity, missing receipts, wrong hashes, and bounded ecosystem handling."
   - "`bun run toolbox run bun tools/scripts/package/registry-candidate.script.ts --rehearse` produces exact candidate receipts or an explicit failed missing-target result without registry credentials."
   - "`bun run validate` passes."
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @bfef534
 
 ### S3 — Document the owner procedure and stage immutable candidate receipts
 - **Status**: pending
