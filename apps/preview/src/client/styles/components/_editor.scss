@@ -1,0 +1,119 @@
+.operation-workspace {
+	position: relative;
+	display: flex;
+	min-width: 148px;
+	max-width: 200px;
+	align-items: center;
+	gap: var(--space-1);
+
+	&__label {
+		flex: 0 0 auto;
+		font-size: .62rem;
+	}
+
+	&__select {
+		min-width: 0;
+		min-height: 32px;
+	}
+
+	&__summary {
+		display: none;
+	}
+
+	&__reference {
+		flex: 0 0 auto;
+		font-size: .68rem;
+		color: var(--ink);
+
+		summary {
+			padding: var(--space-1);
+			cursor: pointer;
+		}
+	}
+
+	&__fields {
+		position: absolute;
+		inset-block-start: 100%;
+		inset-inline-start: 0;
+		z-index: 5;
+		inline-size: min(17rem, 75vw);
+		max-inline-size: 100%;
+		max-block-size: 15rem;
+		overflow: auto;
+		margin: var(--space-1) 0 0;
+		padding: var(--space-2);
+		border: 1px solid var(--line-soft);
+		border-radius: var(--radius-md);
+		background: var(--panel);
+		animation: fade-in var(--speed) var(--motion-standard);
+
+		dt {
+			font-family: var(--font-code);
+			font-weight: 600;
+		}
+		dd {
+			margin: 0 0 var(--space-2);
+			overflow-wrap: anywhere;
+			color: var(--muted);
+		}
+	}
+}
+
+.editor-panel-head {
+	&__actions {
+		.operation-workspace {
+			grid-column: 1;
+			width: 100%;
+			min-width: 0;
+			max-width: none;
+
+			.dd { min-width: 0; flex: 1 1 auto; }
+		}
+		.template-selector-field {
+			width: 100%;
+			min-width: 0;
+
+			.template-selector-shell { width: 100%; min-width: 0; flex: 1 1 auto; }
+			.template-selector-shell .dd { width: 100%; min-width: 0; }
+		}
+		#render { grid-column: 3; justify-self: end; }
+	}
+}
+
+.template-operations {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	margin-bottom: var(--space-2);
+
+	&__chip {
+		min-height: 26px;
+		padding: 4px 8px;
+		border: 1px solid var(--line-soft);
+		background: var(--panel-soft);
+		color: var(--muted);
+		font-size: .66rem;
+
+		&--active {
+			border-color: var(--accent);
+			background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+			color: var(--ink);
+		}
+	}
+}
+
+@media (max-width: 640px) {
+	.editor-panel-head {
+		&__actions { grid-template-columns: minmax(0, 1fr) 36px; }
+		&__actions .operation-workspace { grid-column: 1 / -1; }
+		&__actions .template-selector-field { grid-column: 1; }
+		&__actions #render { grid-column: 2; justify-self: end; }
+		&__tabs {
+			flex-wrap: wrap;
+			overflow-x: hidden;
+
+			.editor-tabs-spacer { display: none; }
+			.editor-tabs-secondary { padding-left: 0; border-left: 0; }
+		}
+	}
+}
