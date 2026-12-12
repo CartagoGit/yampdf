@@ -45,6 +45,7 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - acceptance:
   - "`bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers."
 - criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
+- ledger: {"activeMs":369878,"agent":"gpt-6.2-sol","at":"2026-12-12T02:03:54.878Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-127b63b9-S2/accessible-animated-dropdown","wallMs":369878}
 
 ## acceptance
 
