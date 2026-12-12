@@ -331,6 +331,14 @@ test('alpha Git history uses reachable numeric counters and replay ignores untag
 		const ordinary = planRelease(registry, state, baseline, 'HEAD', policy, root);
 		expect(ordinary.project.nextVersion).toBe('0.0.2');
 		expect(ordinary.components.find((component) => component.component === 'core')?.nextVersion).toBe('0.1.1');
+
+		writeFileSync(cargo, readFileSync(cargo, 'utf8').replace('"0.1.1-alpha.999"', '"0.1.1"'));
+		writeFileSync(join(root, 'package.json'), '{"version":"0.1.0"}\n');
+		git(['add', 'package.json'], root);
+		git(['commit', '-am', 'test: carry the stable core version'], root);
+		const stableCarried = planRelease(registry, state, pending.revision, 'HEAD', policy, root, alpha);
+		expect(stableCarried.project.nextVersion).toBe('0.1.1-alpha.1');
+		expect(stableCarried.components.find((component) => component.component === 'core')?.nextVersion).toBe('0.1.2-alpha.1');
 	} finally {
 		fixture.cleanup();
 	}

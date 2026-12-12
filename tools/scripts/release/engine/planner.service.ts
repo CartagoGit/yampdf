@@ -344,8 +344,12 @@ export function planRelease(
 		: prerelease && !previousChannel ? 'patch' : 'none';
 	const projectBump = maxBump(highestBump, projectMinimum);
 	if (firstProduction && compareVersions(projectVersion, '1.0.0') >= 0) blockers.push('The first production release requires a pre-1.0 project baseline');
+	const targetManifest = prerelease ? readFile(target, 'package.json', root) : null;
+	const projectCarried = targetManifest
+		? parseVersion((JSON.parse(targetManifest) as { version?: string }).version ?? projectVersion)
+		: projectReference;
 	const planned = prerelease
-		? planPrereleaseVersion(projectReference, projectReference, projectBump, prerelease, policy.preReleaseBumpAsMinor)
+		? planPrereleaseVersion(projectReference, projectCarried, projectBump, prerelease, policy.preReleaseBumpAsMinor)
 		: applyBump(numericVersion(projectReference), projectBump, policy.preReleaseBumpAsMinor);
 	const nextVersion = firstProduction ? '1.0.0' : formatVersion(planned);
 	const project = { currentVersion: projectVersion, nextVersion, stage, ...(prerelease ? { prerelease } : {}) };

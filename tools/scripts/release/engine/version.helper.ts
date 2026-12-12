@@ -96,7 +96,7 @@ export function applyBump(current: SemVer, bump: Bump, preReleaseBumpAsMinor: bo
 	}
 }
 
-/** Continue a candidate train from its tag. Untagged manifests can only raise the numeric floor. */
+/** Continue from the tag. A carried prerelease can raise the numeric floor but cannot advance the counter. */
 export function planPrereleaseVersion(
 	reference: SemVer,
 	carried: SemVer,
@@ -109,7 +109,12 @@ export function planPrereleaseVersion(
 	const base = numericVersion(reference);
 	const bumped = continuing ? base : applyBump(base, bump, preReleaseBumpAsMinor);
 	const floor = numericVersion(carried);
-	if (compareParsedVersions(floor, bumped) > 0) return { ...floor, prerelease: { channel, number: 1 } };
+	const floorOrder = compareParsedVersions(floor, bumped);
+	if (!carried.prerelease && floorOrder >= 0) {
+		// Any candidate on this base sorts below its stable release.
+		return { ...applyBump(floor, 'patch', preReleaseBumpAsMinor), prerelease: { channel, number: 1 } };
+	}
+	if (floorOrder > 0) return { ...floor, prerelease: { channel, number: 1 } };
 	const number = continuing ? continuing.number + Number(bump !== 'none') : 1;
 	if (!Number.isSafeInteger(number)) throw new Error('prerelease number exceeds the safe integer range');
 	return { ...bumped, prerelease: { channel, number } };

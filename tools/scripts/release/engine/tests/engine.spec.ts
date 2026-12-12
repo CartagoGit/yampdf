@@ -5,7 +5,7 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { applyBump, compareVersions, formatPep440Version, formatVersion, maxBump, parsePep440Version, parseVersion } from '../version.helper.ts';
+import { applyBump, compareVersions, formatPep440Version, formatVersion, maxBump, parsePep440Version, parseVersion, planPrereleaseVersion } from '../version.helper.ts';
 import { classify } from '../classify.service.ts';
 import { diffApi } from '../analyzer.model.ts';
 import { hashJson } from '../hash.helper.ts';
@@ -54,6 +54,19 @@ test('ambiguous and unsupported build or prerelease spellings cannot enter relea
 		'1.2.3-beta.-1', '1.2.3-rc.1', '1.2.3+build', '1.2.3a1', '1.2.3-alpha.9007199254740992',
 	]) expect(() => parseVersion(invalid)).toThrow('invalid release version');
 	expect(() => parsePep440Version('1.2.3a01')).toThrow('invalid release version');
+});
+
+test('a candidate must sort above a stable carried version even when the previous tag shares its numeric base', () => {
+	const tagged = parseVersion('0.1.1-alpha.10');
+	for (const [carried, bump, expected] of [
+		['0.1.1', 'none', '0.1.2-alpha.1'],
+		['0.1.1', 'patch', '0.1.2-alpha.1'],
+		['0.1.2', 'patch', '0.1.3-alpha.1'],
+		['0.1.1-alpha.999', 'patch', '0.1.1-alpha.11'],
+	] as const) {
+		const planned = formatVersion(planPrereleaseVersion(tagged, parseVersion(carried), bump, 'alpha', true));
+		expect(planned, `carrying ${carried} with a ${bump} bump`).toBe(expected);
+	}
 });
 
 test('semver: bumps', () => {
