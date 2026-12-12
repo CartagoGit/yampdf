@@ -2,7 +2,7 @@
 id: x-7d1f9569
 title: "Keep Preview publication and template identities tied to their sources"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -22,24 +22,32 @@ The December 12 V01 and V03 were independently reproduced against actual current
 
 ## non-goals
 
-- Keep the last valid final PDF downloadable when a newer draft exists.
-- Preserve current editor contents unless the user explicitly loads a different template.
+- Add persistent document storage or extend the lifetime of the existing Preview session.
+- Change explicit template loading, PDF merging, or the renderer contract.
 
 ## slices
 
 - global_gate: none
 
 ### S1 — Verify source correspondence before marking a restored final current
-- **Status**: pending
-- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Status**: review
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Persist a stable, opaque editor-source correspondence fingerprint at the existing staged commit boundary alongside immutable source identity. A prior or legacy final remains downloadable and does not become current by borrowing the current draft token.
 - acceptance:
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` proves render A, edit B, restore A retains the previous-final identity and leaves B previewable without losing A's download."
-  - "`bun test apps/preview/tests/browser.spec.ts --timeout 60000` checks the same visible state after reload in both locales."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'hot reload restores current finals' --timeout 60000` checks matching source, the live draft, and the previous final export after reload in both locales."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @346473d
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @346473d
+- ledger: {"activeMs":403270,"agent":"gpt-6.2-sol","at":"2026-12-12T01:53:03.270Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7d1f9569-S1/restore-final-source-match","wallMs":403270}
+- shipped-in: `3cd4dd1bda0d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @346473d
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @346473d
 
 ### S2 — Separate active template editing from library-only renames
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/reader.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Update the named saved template's metadata without switching the document identity. Keep the existing dirty state if another template is active; an intentional load remains the single operation that installs the saved contents.
@@ -47,11 +55,15 @@ The December 12 V01 and V03 were independently reproduced against actual current
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template."
 - criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @2179b9a
 - ledger: {"activeMs":272000,"agent":"gpt-6.2-sol","at":"2026-12-12T01:37:08.179Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7d1f9569-S2/preserve-active-template-on-rename","wallMs":272000}
+- shipped-in: `ad4ae2489928`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @2179b9a
 
 ## acceptance
 
 - `bun test apps/preview/tests/document-state.spec.ts --bail` proves render A, edit B, restore A retains the previous-final identity and leaves B previewable without losing A's download.
-- `bun test apps/preview/tests/browser.spec.ts --timeout 60000` checks the same visible state after reload in both locales.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'hot reload restores current finals' --timeout 60000` checks matching source, the live draft, and the previous final export after reload in both locales.
 - `bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template.
 
 ## Ledger

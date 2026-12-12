@@ -304,7 +304,7 @@ async function openBrowser(
 }
 
 const SEMANTIC_PUBLICATION_HELPERS = `
-  const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+  const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true, requireFinalCanvas = true) => {
     const root = document.documentElement;
     const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
     const generation = session.generation;
@@ -328,7 +328,7 @@ const SEMANTIC_PUBLICATION_HELPERS = `
       || generation.applicationIntentId !== committedApplicationId
       || generation.publicationIndependentToken !== root.dataset.committedPublicationToken
       || generation.publicationId !== root.dataset.committedPublicationId
-      || generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+      || (requireFinalCanvas && generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId)
       || generation.byteLength !== Number(root.dataset.committedPdfByteLength)
       || generation.finalPageCount !== Number(root.dataset.committedPdfPageCount)
       || generation.finalPageCount !== session.info?.pages) return null;
@@ -964,6 +964,90 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
 	}
 }, 90_000);
+
+test('hot reload restores current finals and leaves newer drafts visible with the previous final export', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	const stylesheetTimes = statSync(STYLE_PATH);
+	let browser: BrowserHarness | null = null;
+	let reloadIndex = 0;
+	try {
+		browser = await openBrowser(server.url, 1280, 900);
+		const { client } = browser;
+		await evaluateEventually(client, "Boolean(document.getElementById('status')?.textContent.includes('Empty document loaded'))");
+		const reload = async () => {
+			const navigation = client.navigation.snapshot();
+			if (!navigation) throw new Error('Owned page navigation was not initialized before hot reload');
+			utimesSync(STYLE_PATH, stylesheetTimes.atime, new Date(stylesheetTimes.mtimeMs + ++reloadIndex * 1000));
+			return await waitForNextOwnedNavigation(client, navigation);
+		};
+		for (const fixture of [
+			{ lang: 'en', summary: 'Previous final revision', measurements: 'Previous final render' },
+			{ lang: 'es', summary: 'Revisión final anterior', measurements: 'Generación final anterior' },
+		]) {
+			await client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				byId('lang').value = ${JSON.stringify(fixture.lang)};
+				byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Published content ${fixture.lang}</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				return true;
+			})()`);
+			const published = await evaluateEventually(client, `(async () => {
+				const { generation, job } = await fetch('/api/session').then((r) => r.json());
+				if (!generation || !job?.html?.includes('Published content ${fixture.lang}')
+					|| document.getElementById('downloadPdf').classList.contains('disabled')
+					|| document.getElementById('pages').dataset.renderedPublicationId !== generation.publicationId) return null;
+				return { id: generation.publicationId, digest: generation.editorSourceSha256, pdf: generation.pdfSha256 };
+			})()`, 30_000) as { id: string; digest: string; pdf: string };
+			expect(published.digest).toMatch(/^[a-f0-9]{64}$/u);
+			if (fixture.lang === 'en') {
+				const sameEditor = await reload();
+				expect(await evaluateAtOwnedNavigation(client, sameEditor, `Boolean(
+					document.getElementById('summaryState')?.textContent === 'Exact final revision'
+					&& document.getElementById('measurementState')?.textContent === 'Current final render'
+					&& document.getElementById('pages')?.dataset.renderedPublicationId === ${JSON.stringify(published.id)}
+				)`, 30_000)).toBe(true);
+			}
+			await client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				byId('livePreview').checked = true;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Newer draft ${fixture.lang}</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				return true;
+			})()`);
+			const newerEditor = await reload();
+			const restored = await evaluateAtOwnedNavigation(client, newerEditor, `(async () => {
+				const byId = (id) => document.getElementById(id);
+				const download = byId('downloadPdf');
+				if (!byId('html')?.value.includes('Newer draft ${fixture.lang}') || !download?.href.startsWith('blob:')
+					|| !byId('pages')?.dataset.renderedPublicationId?.startsWith('draft:')) return null;
+				const bytes = await fetch(download.href).then((response) => response.arrayBuffer());
+				const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+					(byte) => byte.toString(16).padStart(2, '0')).join('');
+				return {
+					summary: byId('summaryState').textContent,
+					measurements: byId('measurementState').textContent,
+					publicationId: document.documentElement.dataset.committedPublicationId,
+					downloadSha256: digest,
+				};
+			})()`, 30_000);
+			expect(restored).toEqual({
+				summary: fixture.summary,
+				measurements: fixture.measurements,
+				publicationId: published.id,
+				downloadSha256: published.pdf,
+			});
+		}
+	} finally {
+		await browser?.close();
+		server.stop();
+		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
+	}
+}, 180_000);
 
 test('merge dialog orders PDF inputs and updates another tab without changing editor state', async () => {
 	const preview = await createPreviewServer({ port: 0 });
@@ -1602,7 +1686,7 @@ test('lost commit acknowledgement keeps visible final exports on the acknowledge
 		await browser.client.evaluate('location.reload(); true');
 		const bootstrap = await evaluateEventually(browser.client, `(async () => {
 			${SEMANTIC_PUBLICATION_HELPERS}
-			const session = await semanticPublication(undefined, false);
+			const session = await semanticPublication(undefined, false, false);
 			const open = document.getElementById('openPdf');
 			const download = document.getElementById('downloadPdf');
 			if (!session || open.classList.contains('disabled') || download.classList.contains('disabled')) return null;
@@ -1690,7 +1774,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			const reloadState = await evaluateAtOwnedNavigation(browser.client, reloaded, `(async () => {
 				if (window.__s11ReloadMarker !== undefined || document.readyState !== 'complete') return null;
 				${SEMANTIC_PUBLICATION_HELPERS}
-				const session = await semanticPublication('recipe', false);
+				const session = await semanticPublication('recipe', false, false);
 				const canvas = document.querySelector('#pages canvas');
 				if (!session || !canvas || document.getElementById('openPdf').classList.contains('disabled')) return null;
 				const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
@@ -1708,7 +1792,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				if (window.__s11HotReloadMarker !== undefined || document.readyState !== 'complete'
 					|| !document.getElementById('html').value.includes('hot reload draft retained')) return null;
 				${SEMANTIC_PUBLICATION_HELPERS}
-				return await semanticPublication('recipe', false) ? true : null;
+				return await semanticPublication('recipe', false, false) ? true : null;
 			})()`, 30_000);
 			const hotReloadState = await evaluateAtOwnedNavigation(browser.client, hotReloaded, `(async () => {
 				const session = await fetch('/api/session').then((response) => response.json());
