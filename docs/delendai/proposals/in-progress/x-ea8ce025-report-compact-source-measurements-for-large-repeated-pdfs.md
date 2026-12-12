@@ -39,6 +39,8 @@ The tracked 400000-page browser fixture accepts 200000 copies with explicit opt-
 - acceptance:
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves compact, accurate mixed source-box geometry and exact page totals, including legacy receipts."
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '400000-page file-backed preview'` proves the measurement UI shows actual CSS page dimensions without increasing transfer or rendering beyond the visible window."
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @341f9cc
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @341f9cc
 
 ## acceptance
 
