@@ -2,7 +2,7 @@
 id: x-635ef3ef
 title: "Certify shared release inputs and MCP on their actual consumer paths"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
