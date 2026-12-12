@@ -12,6 +12,7 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
+import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 
@@ -335,7 +336,8 @@ async function rehearsePython({ source, staged, scratch, license, core }: Source
 	const python = join(consumer, 'bin/python');
 	runCandidateCommand(python, ['-m', 'pip', '--disable-pip-version-check', '--no-cache-dir', 'install', '--no-index', '--no-deps', join(staged, wheel)], scratch);
 	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
-	runCandidateCommand(python, ['-IB', '-c', pythonConsumer, version, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
+	const installedVersion = formatManifestVersion(parseVersion(version), 'python');
+	runCandidateCommand(python, ['-IB', '-c', pythonConsumer, installedVersion, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
 		...process.env, YAMPDF_WORKER: buildCandidateWorker(core),
 	});
 	return files;
