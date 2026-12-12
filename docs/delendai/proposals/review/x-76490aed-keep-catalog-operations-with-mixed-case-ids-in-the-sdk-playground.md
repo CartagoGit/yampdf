@@ -38,12 +38,11 @@ The audited current code generates TypeScript examples for mergeFiles and arrang
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves generated mergeFiles and arrangePages entries can round-trip for supported SDKs and are present in both built Pages locales, and that unknown or malformed choices still fail."
   - "`bun run validate` and `bun run typecheck` exit 0."
-- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1c2650a
 - ledger: {"activeMs":189142,"agent":"gpt-6.2-sol","at":"2026-12-12T23:17:59.142Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-76490aed-S1/keep-catalog-operations-with-mixed-case-ids-in","wallMs":189142}
 - shipped-in: `eebd7258bac0`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1c2650a
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @3920e2b
 
 ## acceptance
 
