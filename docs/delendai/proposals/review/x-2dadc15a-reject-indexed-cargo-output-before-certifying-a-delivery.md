@@ -2,7 +2,7 @@
 id: x-2dadc15a
 title: "Reject indexed Cargo output before certifying a delivery"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,13 +29,16 @@ Collation delivery f-1b9464e8 S1 at 349eb15720a4 tracked an absolute self-refere
 - global_gate: none
 
 ### S1 — Validate Cargo outputs with the existing Git index scan
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: Read the Git index once using nul-separated paths. Use the existing resolved product core path to refuse both the target entry itself and any tracked child. Preserve the existing tracked Python bytecode check and allow ignored files outside the index.
 - acceptance:
   - "`bun run validate` exits zero with a clean index and ignored local build artifacts."
   - "`bun run validate` exits nonzero and names the tracked Cargo path when an isolated temporary Git index contains a target symlink and when it contains a target child."
+- shipped-in: `3ff11e23d8f1`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
