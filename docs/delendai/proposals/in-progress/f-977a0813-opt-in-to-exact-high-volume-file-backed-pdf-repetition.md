@@ -38,6 +38,7 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --test-threads=1` verifies ordering, geometry, invalid input, explicit limits, deadline/cancellation and untouched previous output."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --ignored --nocapture` writes 200,000 copies of a two-page original for exactly 400,000 pages. The toolbox qpdf independently checks count and syntax and verifies every alternating content reference. The run records elapsed time, scratch use, output bytes and peak writer RSS."
+- ledger: {"activeMs":1828542,"agent":"gpt-6.2-sol","at":"2026-12-12T14:16:14.542Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-977a0813-S1/opt-in-to-exact-high-volume-file-backed-pdf","wallMs":1828542}
 
 ### S2 — Expose a single explicit large-repeat option and diagnostic through the worker
 - **Status**: pending
