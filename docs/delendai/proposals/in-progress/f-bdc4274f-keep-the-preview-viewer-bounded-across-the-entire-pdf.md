@@ -50,6 +50,8 @@ The current controller bounds raster canvases but creates one figure per page, c
   - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves bounded attached figures and canvases at deep navigation, first and last pages, wheel and keyboard movement, mixed geometry, zoom anchor and superseded raster cancellation."
   - "`bun test apps/preview/tests/performance.spec.ts --bail` preserves nonblank rasters, raster budgets and exact full-size download/new-tab publication while bounding viewer DOM."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @4a1fbc9
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
 
 ## acceptance
 
