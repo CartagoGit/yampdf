@@ -40,6 +40,12 @@ Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.
 2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below.
 3. Review the exact archive SHA-256, license and clean-consumer receipt for each target platform. A ZIP regenerated from equivalent files can differ due to packaging timestamps. Preserve the verified archives for approval and upload.
 
+## Stage the verified artifacts in GitHub Actions
+
+Open **Actions → Registry candidate → Run workflow** on the default branch. Enter the component ID, the exact annotated component tag and the merged develop-to-main promotion PR number. The workflow checks the tag and ledger, the promoted tree and CI evidence before building. Use a tagged revision that already includes this candidate tooling. Historical revisions without it can still be inspected through their recorded release assets and evidence.
+
+Download the staged archive from the successful run before its 30-day expiration. It contains the promotion provenance, the platform receipt, the certified package files and `SHA256SUMS`. Run `sha256sum --check SHA256SUMS` from the extracted directory before reviewing or submitting the artifacts. Keep the provenance and receipt with the exact archives.
+
 ## Configure GitHub for owner-authorized publishing
 
 Package publication is a separate owner decision. The candidate workflow stages expiring GitHub Actions artifacts and requires read access to release provenance. It has no registry write credentials.
