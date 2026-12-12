@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { decodeNativeImageEvidenceResult, NativeError } from './native.helper.ts';
+import { decodeNativeImageEvidenceResult, NativeError, WINDOWS_PROCESS_EVIDENCE_SCRIPT, windowsProcessNameFilter } from './native.helper.ts';
 
 function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
 	const encoded = Buffer.from(JSON.stringify({ ...header, payloadLength: payload.byteLength }));
@@ -43,5 +43,17 @@ describe('native image evidence frames', () => {
 		const urlFrame = frame({ ok: true, kind: 'json' }, urlMetadata);
 		expect(() => decodeNativeImageEvidenceResult(Buffer.concat([pdf, urlFrame.subarray(0, urlFrame.length - 1)]))).toThrow(NativeError);
 		expect(() => decodeNativeImageEvidenceResult(Buffer.concat([pdf, urlFrame]))).toThrow('invalid metadata shape');
+	});
+});
+
+describe('Windows native process evidence query', () => {
+	test('escapes WQL string literals before constructing the process-name filter', () => {
+		expect(windowsProcessNameFilter(String.raw`worker\runner'name.exe`)).toBe(String.raw`Name = 'worker\\runner\'name.exe'`);
+		expect(() => windowsProcessNameFilter('')).toThrow('non-empty process name');
+	});
+
+	test('filters Win32_Process server-side and retains only exact-path evidence properties', () => {
+		expect(WINDOWS_PROCESS_EVIDENCE_SCRIPT).toContain('Get-CimInstance -ClassName Win32_Process -Filter $env:YAMPDF_SMOKE_PROCESS_FILTER -Property ProcessId,ExecutablePath');
+		expect(WINDOWS_PROCESS_EVIDENCE_SCRIPT).toContain('[System.StringComparer]::OrdinalIgnoreCase.Equals($_.ExecutablePath, $expected)');
 	});
 });
