@@ -37,6 +37,7 @@ External audit E04 and E05 were independently checked on b1793464. Inspect reads
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib` proves that valid direct and indirect media/crop geometry, rotation and scale report the same dimensions, and that page resource snapshots resolve ordinary bounded inherited resources and retain the established optimization fallback when a snapshot is unavailable."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test compose_import_spec --test compose_fidelity_spec` proves existing composed geometry, resource and output behavior remains compatible."
   - "`bun run validate` passes with the same public contracts."
+- shipped-in: `d182a3a5a9e3`
 
 ## acceptance
 
