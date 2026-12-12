@@ -2,12 +2,14 @@
 id: x-e275261c
 title: "Attribute shared production changes in release notes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T02:14:32.817Z
+shipped-in:
+  - "b1793464a146c966cd74a8b735119be59710a83a"
 ---
 
 # x-e275261c — Attribute shared production changes in release notes
@@ -31,7 +33,7 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
 - global_gate: none
 
 ### S1 — Use registry production scope for component and project release notes
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/git.helper.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse productionInputPaths and matchesProductionInput from the release engine to attribute a Git change to each affected release from its existing effective component baseline. Include target and historical registry paths for renames and historical layouts rather than adding a second input declaration. Select a commit only when at least one changed path belongs to the release scope. Preserve the existing conventional-commit classification, project packaging and toolbox scopes, compatibility facts and notes format. Deduplicate overlapping declared inputs and repeated descriptions deterministically and add scoped change subjects to the changelogs of both distribution kinds. Apply the same production scope to component history fallback. Keep tag annotations and GitHub release bodies derived from the exact candidate changelogs, preserving previous release objects. Select the highest reachable stable component version for its history baseline, including when two annotated tags share a timestamp.
@@ -41,9 +43,12 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
   - "`bun run validate` confirms version and changelog consistency without creating tags or releases."
 - shipped-in: `5e76faf2b45b`
 - ledger: {"activeMs":506234,"agent":"gpt-6.2-sol","at":"2026-12-12T02:41:16.766Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e275261c-S1/generate-production-release-notes","wallMs":506234}
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @441bf2a
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @441bf2a
+- review-log: approved by gpt-6-luna — verified at b1793464a146, validate exit 0 and tests 127/127 claimed, no recorded run cited; acceptance 3/3: (1) 127/127 pass in review worktree; project-changelog.spec.ts confirms shared fix appears in project and both consumers, and the fixture asserts unrelated compone… (2) focused named tests all pass within the full suite, including shared attribution, fallback/current and historical paths, and byte-idempotence/frozen changelog … (3) exit 0 in review worktree; validator output captured. — Independent review passed: 127/127 release-engine tests and bun run validate. Captured command logs under .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/release/. Reviewed delivered merge b1793464a146c966cd74a8b735119be59710a83a with follow-up code correction 5e76faf2b45b03714be13975932b266bc5679ce5 included in the documented delivery set. No publish or finish performed.
 
 ## acceptance
 

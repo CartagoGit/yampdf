@@ -11,6 +11,7 @@
 use std::path::PathBuf;
 
 use yampdf::contract::job_contract::{RenderJob, StyleSpec};
+use yampdf::io::process_guard::TempDir;
 use yampdf::render_service::stage_html;
 
 /// A render job with one inline stylesheet.
@@ -54,12 +55,9 @@ fn head_tags(html: &str) -> usize {
 
 /// Stage the document and read it back.
 fn staged(html: &str, css: &str) -> String {
-    let dir = std::env::temp_dir().join(format!("yampdf-stage-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("the staging directory must be creatable");
-    let path = stage_html(&job(html, css), &dir).expect("the document must be staged");
-    let text = std::fs::read_to_string(&path).expect("the staged document must be readable");
-    let _ = std::fs::remove_dir_all(&dir);
-    text
+    let dir = TempDir::create(&std::env::temp_dir(), "yampdf-stage-spec-").unwrap();
+    let path = stage_html(&job(html, css), &dir.path().to_path_buf()).expect("the document must be staged");
+    std::fs::read_to_string(path).expect("the staged document must be readable")
 }
 
 #[test]
@@ -201,4 +199,29 @@ fn the_staging_directory_is_the_one_it_is_given() {
     let path: PathBuf = stage_html(&job("<p>x</p>", ""), &dir).expect("the document must be staged");
     assert!(path.starts_with(&dir), "the document must be staged in the given directory: {path:?}");
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+#[cfg(unix)]
+fn the_staged_file_is_private_inside_a_caller_directory() {
+    use std::fs::{self, Permissions};
+    use std::os::unix::fs::PermissionsExt;
+
+    let caller = TempDir::create(&std::env::temp_dir(), "yampdf-stage-caller-spec-").unwrap();
+    let dir = caller.path().to_path_buf();
+    fs::set_permissions(&dir, Permissions::from_mode(0o755)).unwrap();
+    let asset = dir.join("caller.txt");
+    fs::write(&asset, "caller content").unwrap();
+    fs::set_permissions(&asset, Permissions::from_mode(0o644)).unwrap();
+
+    let document = "<!doctype html><html><head></head><body>Exact document</body></html>";
+    let mut render_job = job(document, "");
+    render_job.styles.clear();
+    let output = stage_html(&render_job, &dir).unwrap();
+    assert_eq!(fs::read_to_string(&output).unwrap(), document);
+    assert_eq!(output.parent(), Some(dir.as_path()));
+    assert_eq!(fs::metadata(&output).unwrap().permissions().mode() & 0o777, 0o600);
+    assert_eq!(fs::metadata(&dir).unwrap().permissions().mode() & 0o777, 0o755);
+    assert_eq!(fs::metadata(&asset).unwrap().permissions().mode() & 0o777, 0o644);
+    assert_eq!(fs::read_to_string(asset).unwrap(), "caller content");
 }
