@@ -56,9 +56,10 @@ type DistributionCatalog = {
 type RuntimeEvidence = {
   minimum: string;
   tested: readonly string[];
+  legacyMinimum?: boolean;
 };
 
-export type RuntimeProfile = RuntimeEvidence & { id: string };
+export type RuntimeProfile = RuntimeEvidence & { id: string; legacyMinimum: boolean };
 
 // Release component IDs differ from support matrix IDs for these components.
 const supportRuntimeIds: Readonly<Record<string, readonly string[]>> = {
@@ -108,7 +109,13 @@ export function loadDistribution(): DistributionModel {
     .map(([id, component]) => {
       const runtimes = (supportRuntimeIds[id] ?? [id]).flatMap((runtimeId) => {
         const profile = support.runtimeVersions[runtimeId];
-        return profile && typeof profile !== "string" ? [{ id: runtimeId, minimum: profile.minimum, tested: profile.tested }] : [];
+        if (!profile || typeof profile === "string") return [];
+        return [{
+          id: runtimeId,
+          minimum: profile.minimum,
+          tested: profile.tested,
+          legacyMinimum: profile.legacyMinimum === true,
+        }];
       });
       const version =
         compatibility.components[id]?.version ?? state.versions[id] ?? "0.0.0";

@@ -98,11 +98,11 @@ export function DistributionPage({
           {distribution.rows.filter(({ runtimes }) => runtimes.length > 0).map((row) => (
             <article key={row.id} class="runtime-matrix__component">
               <h3>{row.title}</h3>
-              {row.runtimes.map(({ id, minimum, tested }) => (
+              {row.runtimes.map(({ id, minimum, tested, legacyMinimum }) => (
                 <div key={id} class="runtime-matrix__profile">
                   {runtimeNames[id] && <h4>{runtimeNames[id]}</h4>}
                   <dl>
-                    <dt>{t.runtimeMinimum}</dt>
+                    <dt>{legacyMinimum ? t.runtimeLegacyMinimum : t.runtimeMinimum}</dt>
                     <dd>{minimum}</dd>
                     <dt>{t.runtimeTested}</dt>
                     <dd><ul>{tested.map((version) => <li key={version}>{version}</li>)}</ul></dd>
