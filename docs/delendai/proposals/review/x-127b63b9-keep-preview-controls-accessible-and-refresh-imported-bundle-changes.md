@@ -2,7 +2,7 @@
 id: x-127b63b9
 title: "Keep Preview controls accessible and refresh imported bundle changes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,16 +30,21 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - global_gate: none
 
 ### S1 — Invalidate the client bundle when its imported workspace source changes
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the dependency information already available to the Preview bundler, preserving the existing debounce and CSS-only path. Exercise dependency edits inside the isolated test workspace.
 - acceptance:
   - "`bun test apps/preview/tests/hot-reload.spec.ts --bail` proves that editing an actual client dependency outside the client folder updates the bundle and ETag, and unrelated changes leave it stable."
 - criterion-evidence: 1 fail apps/preview/tests/hot-reload.spec.ts @50af647
+- ledger: {"activeMs":870565,"agent":"gpt-6.2-sol","at":"2026-12-12T02:30:33.565Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-127b63b9-S1/watch-transitive-preview-inputs","wallMs":870565}
+- shipped-in: `1e9a3172e6f4`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/hot-reload.spec.ts @50af647
 
 ### S2 — Reflect native disabled and label state in the animated dropdown
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/tests/dropdown.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the original select state canonical. Propagate its accessible name, disabled state and focus behavior to the custom control without ignoring keyboard and reduced-motion behavior.
@@ -47,6 +52,10 @@ Audit V05 and V07 still match develop. Application modules feed the client build
   - "`bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers."
 - criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
 - ledger: {"activeMs":369878,"agent":"gpt-6.2-sol","at":"2026-12-12T02:03:54.878Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-127b63b9-S2/accessible-animated-dropdown","wallMs":369878}
+- shipped-in: `fc7bcaa80723`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
 
 ## acceptance
 
