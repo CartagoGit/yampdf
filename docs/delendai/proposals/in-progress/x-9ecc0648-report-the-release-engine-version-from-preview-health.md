@@ -37,6 +37,7 @@ Preview 0.4.0 is recorded in releases/state.json and its changelog, but /api/hea
   - "`bun test tools/scripts/release/engine/tests --bail` proves generation and release preparation agree with the ledger for the Preview constant."
   - "`bun test apps/preview/tests/preview.spec.ts -t "health reports" --bail` proves health reports the generated product version and preserves engine status."
   - "`bun tools/scripts/release/engine/compatibility.script.ts --check`, `bun run typecheck` and `bun run validate` pass."
+- shipped-in: `34b96ead5c24`
 
 ## acceptance
 
