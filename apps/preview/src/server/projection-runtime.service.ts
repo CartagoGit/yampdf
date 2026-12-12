@@ -91,6 +91,25 @@ function assertRequest(request: ServerProjectionRequest): void {
 	if (!validation.ok) throw projectionError(validation.code, validation.message);
 }
 
+/** Normalize callback syntax. Callback execution remains inside the projection runtime. */
+export async function compileTypeScriptProjectionSource(source: string): Promise<string> {
+	const validation = validateProjectionCode(source);
+	if (!validation.ok) throw projectionError(validation.code, validation.message);
+	const { default: ts } = await import('typescript');
+	const { outputText, diagnostics } = ts.transpileModule(source, {
+		fileName: 'projection.ts',
+		compilerOptions: { target: ts.ScriptTarget.ESNext, module: ts.ModuleKind.Preserve },
+		reportDiagnostics: true,
+	});
+	const error = diagnostics?.find(({ category }) => category === ts.DiagnosticCategory.Error);
+	if (!error) return outputText;
+	const message = ts.flattenDiagnosticMessageText(error.messageText, ' ');
+	const position = error.start === undefined ? undefined : error.file?.getLineAndCharacterOfPosition(error.start);
+	throw projectionError('INVALID_INPUT', position
+		? `${message} (line ${position.line + 1}, column ${position.character + 1})`
+		: message);
+}
+
 function assertInputBytes(serialized: string): void {
 	const validation = validateProjectionInputBytes(Buffer.byteLength(serialized, 'utf8'));
 	if (!validation.ok) throw projectionError(validation.code, validation.message);
@@ -381,6 +400,7 @@ export async function executeServerProjection(
 		const baseSize = pageSizeForItem('A4', { size: request.baseDocument.size });
 		const runtimeRequest = {
 			...request,
+			code: request.runtime === 'server-ts' ? await compileTypeScriptProjectionSource(request.code) : request.code,
 			itemSizes: request.data.map((item, index) => pageSizeForItem(baseSize, item, index)),
 		};
 		const serializedInput = JSON.stringify(runtimeRequest);
@@ -476,9 +496,11 @@ export async function validateServerProjectionSource(
 	const deadline = options.deadline ?? startProjectionDeadline(options.timeoutMs);
 	const codeValidation = validateProjectionCode(source);
 	if (!codeValidation.ok) throw projectionError(codeValidation.code, codeValidation.message);
-	const serializedInput = JSON.stringify({ code: source });
-	assertInputBytes(serializedInput);
 	try {
+		const code = runtime === 'server-ts' ? await compileTypeScriptProjectionSource(source) : source;
+		const serializedInput = JSON.stringify({ code });
+		assertInputBytes(serializedInput);
+		remainingProjectionTime(deadline, 'source preparation');
 		await withProjectionRunDirectory(ROOT, async (runDirectory) => {
 			const inputPath = join(runDirectory, 'input.json');
 			const scriptPath = projectionScriptPath(runtime, runDirectory);
