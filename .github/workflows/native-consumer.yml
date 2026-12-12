@@ -3,7 +3,7 @@ name: native-consumer
 on:
   workflow_dispatch:
     inputs:
-      windows-only:
+      windows_only:
         description: Run only the Windows native consumer
         type: boolean
         default: false
@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   managed-renderer:
-    if: github.event_name != 'workflow_dispatch' || !inputs.windows-only
+    if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
     name: ${{ matrix.target }} npm and managed renderer
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -117,7 +117,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           bun run fetch-engine verify
       - name: Prove cancellation of an owned process tree
-        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests:: -- --test-threads=1
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1
       - name: Print a real document with the verified browser offline
         env:
           YAMPDF_NO_SANDBOX: '0'
