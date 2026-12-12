@@ -57,7 +57,7 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
   - "`bun run validate` passes."
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @ba470cb
 - ledger: {"activeMs":201257,"agent":"gpt-6.2-sol","at":"2026-12-11T08:32:09.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-78dbb354-S2/check-rendered-preset-overlay-controls","wallMs":201257}
-- shipped-in: `c39298fc5fda`
+- shipped-in: `e759967a6b07`
 
 ### S3 — Verify explicit consent across saved template publications
 - **Status**: done
