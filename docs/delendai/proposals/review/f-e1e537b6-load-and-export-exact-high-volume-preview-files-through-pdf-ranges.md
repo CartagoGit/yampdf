@@ -2,7 +2,7 @@
 id: f-e1e537b6
 title: "Load and export exact high-volume Preview files through PDF ranges"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -31,7 +31,7 @@ The exact range response and file-backed worker publication are separate server 
 - global_gate: none
 
 ### S1 — Show and export the complete file through the bounded viewer
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/tests/file-publication.spec.ts`, `apps/preview/src/server/local-repeat-worker.service.ts`, `new:apps/preview/src/client/pdf-range-source.ui.ts`
 - **Gate**: e2e
 - **Decisions**: Use a persistent PDFDataRangeTransport over the same-origin immutable publication URL with streaming and automatic prefetch disabled; require 206, strong ETag, exact Content-Range and body length, abort ranges on replacement/parser failure, preserve byte-backed ordinary paths, and expose separate worker/viewer timing. Add explicit compact receipt mode committing the same publication under final-intent CAS; use the same immutable URL for viewer/open/download and retain compact exact geometry. Make file release awaitable after EOF/cancel and report cleanup errors without breaking active downloads.
@@ -40,6 +40,13 @@ The exact range response and file-backed worker publication are separate server 
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 400000-page file-backed preview` proves exact 400,000-page publication, first/middle/last navigation, viewport-only rasterization, bounded range requests, independent download count and separate creation/load metrics."
   - "`bun run typecheck` and `bun run validate` pass."
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves retired files remain readable until their last reader closes, completed or cancelled streams release exactly once, and awaited disposal removes the directory deterministically."
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @358cfaf
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @358cfaf
+- criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @358cfaf
+- ledger: {"activeMs":4577940,"agent":"gpt-5.6-luna","at":"2026-12-12T17:46:00.940Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-e1e537b6-S1/load-and-export-exact-high-volume-preview-files","wallMs":4577940}
+- shipped-in: `1d140106d66a`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @358cfaf
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @358cfaf
 - criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @358cfaf
