@@ -1,0 +1,40 @@
+# YamPdf Java SDK (source distribution candidate) — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan;
+nothing here is typed by hand.
+
+## 0.1.4 - 2026-12-12
+
+### Changed
+- Updated YamPdf Core to 0.9.1.
+
+## 0.1.3 - 2026-12-12
+
+### Changed
+- Updated YamPdf Core to 0.9.0.
+
+## 0.1.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.8.0.
+
+## 0.1.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.1.0 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/java/api.snapshot.json::constructor:io.yampdf.YamPdfClient(), bindings/java/api.snapshot.json::constructor:io.yampdf.YamPdfClient(java.nio.file.Path), bindings/java/api.snapshot.json::constructor:io.yampdf.YamPdfClient(java.nio.file.Path,java.time.Duration), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.inspect(java.nio.file.Path), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.merge(java.util.List), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.mergeBytes(java.util.List), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfException.code(), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfException.operation(), bindings/java/api.snapshot.json::type:io.yampdf.YamPdfClient, bindings/java/api.snapshot.json::type:io.yampdf.YamPdfException.
+
+### Added
+
+- Add an offline native worker client
+- Bundle the offline Java SDK and MCP guide
+
+### Fixed
+
+- Update Maven compiler and pin Jackson LTS together
