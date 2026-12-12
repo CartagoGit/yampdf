@@ -10,6 +10,7 @@ import {
 	DEFAULT_DOCUMENT_STATE,
 	DocumentStateStore,
 	MAX_PREVIEW_REPEAT_COUNT,
+	editorSourceSha256,
 	fingerprintDocument,
 	migrateRepeatState,
 	repeatModeForState,
@@ -340,6 +341,46 @@ describe('preview document state', () => {
 
 		expect(receivedBase).toBe(baseDocument);
 		expect(job.documents[0]?.html).toBe('<main>Projected</main>');
+	});
+
+	test('a restored final keeps its own export metadata until its source matches the editor', async () => {
+		const finalHtml = '<main>Previous final</main>';
+		const draftHtml = '<main>Current draft</main>';
+		const published = new DocumentStateStore({ html: finalHtml });
+		const digest = await editorSourceSha256(published.capture());
+		expect(digest).toMatch(/^[a-f0-9]{64}$/u);
+
+		const reloaded = new DocumentStateStore({ html: draftHtml });
+		const draftToken = reloaded.capture();
+		expect(await editorSourceSha256(draftToken)).not.toBe(digest);
+		const session = {
+			neutralJob: { operation: 'render', html: finalHtml },
+			selectedStyleSource: null,
+			generation: {
+				byteLength: 12_345,
+				humanByteLength: '12.1 KB',
+				renderDurationMs: 200,
+				publicationId: 'original-publication',
+				sessionRevision: 4,
+			},
+		};
+		const previous = reloaded.restoreFinal(null, session);
+		expect(previous.revision).toBeNull();
+		expect(previous.generation.revision).toBeNull();
+		expect(reloaded.read().html).toBe(draftHtml);
+		expect(reloaded.hasFinalFor(draftToken)).toBe(false);
+		expect(reloaded.readFinal()?.neutralJob).toEqual(session.neutralJob);
+		expect(reloaded.readFinal()?.generation.publicationId).toBe('original-publication');
+
+		reloaded.update({ html: finalHtml });
+		const matchingToken = reloaded.capture();
+		expect(await editorSourceSha256(matchingToken)).toBe(digest);
+		expect(reloaded.restoreFinal(matchingToken, session).revision).toBe(matchingToken.revision);
+		expect(reloaded.hasFinalFor(matchingToken)).toBe(true);
+
+		reloaded.update({ html: draftHtml });
+		expect(reloaded.restoreFinal(matchingToken, session).revision).toBeNull();
+		expect(reloaded.hasFinalFor(reloaded.capture())).toBe(false);
 	});
 
 	test('publishes final metadata once and rejects stale revisions without allowing draft mutation', () => {

@@ -24,9 +24,16 @@ export interface ComponentDef {
 	dependsOn: string[];
 	publishable: boolean;
 	publicApi: string[];
+	/** Additional repository files or directories read by the shipped production code. */
+	productionInputs?: string[];
 	/** One path or a list, files or directories; may lie outside `path`. */
 	contract?: string | string[];
 	validations: string[];
+}
+
+/** The component tree and any production inputs it consumes from elsewhere. */
+export function productionInputPaths(component: ComponentDef): string[] {
+	return [component.path, ...(component.productionInputs ?? [])];
 }
 
 /** A component can ship Git releases independently of registry publication. */
@@ -54,6 +61,7 @@ export function legacyComponentLayout(component: ComponentDef): ComponentDef {
 		path: canonicalRepositoryPath(component.path),
 		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
 		publicApi: component.publicApi.map(canonicalRepositoryPath),
+		productionInputs: component.productionInputs?.map(canonicalRepositoryPath),
 		contract: typeof component.contract === 'string'
 			? canonicalRepositoryPath(component.contract)
 			: component.contract?.map(canonicalRepositoryPath),
@@ -64,6 +72,11 @@ function parseRegistry(raw: string): Registry {
 	const parsed = JSON.parse(raw) as Registry;
 	for (const [id, c] of Object.entries(parsed.components)) {
 		if (!c.path || !c.kind) throw new Error(`component ${id}: missing path/kind`);
+		if (c.productionInputs !== undefined && (!Array.isArray(c.productionInputs) || c.productionInputs.some((path) =>
+			typeof path !== 'string' || path !== path.trim() || path.includes(':') || path.includes('\\')
+			|| path.includes('\0') || path.split('/').some((part) => !part || part === '.' || part === '..')))) {
+			throw new Error(`component ${id}: productionInputs must contain repository-relative files or directories`);
+		}
 		for (const dep of c.dependsOn) {
 			if (!parsed.components[dep]) throw new Error(`component ${id}: unknown dependency ${dep}`);
 		}

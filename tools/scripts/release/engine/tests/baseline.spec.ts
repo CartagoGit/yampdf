@@ -19,6 +19,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node
 import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
 import { planRelease, resolveBaseline, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
+import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
@@ -332,6 +333,106 @@ test('a tagged beta plans the shared first production major even if the ledger h
 		git(['tag', '-d', 'v0.2.0'], fx.root);
 	}
 });
+
+test('shared production inputs change only the fingerprints and releases of their consumers', () => {
+	const fixture = createFixture();
+	try {
+		git(['checkout', '--detach', fixture.baseline], fixture.root);
+		const resolver = 'libs/native/platform-package.service.ts';
+		const guide = 'libs/native/docs/resolver.md';
+		mkdirSync(join(fixture.root, 'libs/native/docs'), { recursive: true });
+		writeFileSync(join(fixture.root, resolver), "export const selection = 'linux-x64';\n");
+		const packagedAsset = 'libs/native/dispatch.table';
+		writeFileSync(join(fixture.root, packagedAsset), 'linux-x64\n');
+		writeFileSync(join(fixture.root, 'bindings/lib/src/index.ts'), [
+			"import { selection } from '../../../libs/native/platform-package.service.ts';",
+			"export function render(input: string): string { return `${selection}:${input}`; }",
+		].join('\n'));
+		writeFileSync(join(fixture.root, guide), '# How to select a native package\n');
+		const preview = { ...registry.components.preview!, productionInputs: undefined };
+		mkdirSync(join(fixture.root, preview.path), { recursive: true });
+		writeFileSync(join(fixture.root, preview.path, 'view.ts'), "export { render } from '../../bindings/lib/src/index.ts';\n");
+		const historic: Registry = {
+			...fixture.registry,
+			components: { ...fixture.registry.components, preview },
+		};
+		const writeRegistry = (value: Registry) =>
+			writeFileSync(join(fixture.root, 'releases/components.json'), JSON.stringify(value));
+		writeRegistry(historic);
+		writeFileSync(join(fixture.root, 'releases/state.json'), JSON.stringify({ versions: { preview: '0.1.0' } }));
+		git(['add', '.'], fixture.root);
+		git(['commit', '-m', 'fixture: publish a bundle with a shared resolver'], fixture.root);
+		const baseline = resolveRevision('HEAD', fixture.root);
+		git(['tag', '-f', FIXTURE_COMPONENT_TAGS.lib!], fixture.root);
+		git(['tag', 'preview/v0.1.0'], fixture.root);
+
+		const lib: ComponentDef = {
+			...fixture.registry.components.lib!,
+			productionInputs: ['libs/native', resolver],
+		};
+		const previewWithInputs = { ...preview, productionInputs: ['bindings/lib/src', resolver] };
+		const tracked: Registry = {
+			...fixture.registry,
+			components: { ...fixture.registry.components, lib, preview: previewWithInputs },
+		};
+		writeRegistry(tracked);
+		git(['add', 'releases/components.json'], fixture.root);
+		git(['commit', '-m', 'fixture: declare existing bundle inputs'], fixture.root);
+		const declared = resolveRevision('HEAD', fixture.root);
+		const state = { versions: {}, adopted: {}, revision: '' };
+		expect(loadRegistry(fixture.root).components.lib?.productionInputs).toEqual(['libs/native', resolver]);
+		expect(planRelease(tracked, state, baseline, declared, policy, fixture.root).publishOrder).toEqual([]);
+
+		writeFileSync(join(fixture.root, guide), '# Updated resolver documentation\n');
+		git(['add', guide], fixture.root);
+		git(['commit', '-m', 'docs: explain native selection'], fixture.root);
+		const docs = resolveRevision('HEAD', fixture.root);
+		const core = fixture.registry.components.core!;
+		expect(planRelease(tracked, state, baseline, docs, policy, fixture.root).publishOrder).toEqual([]);
+
+		const spec = 'libs/native/platform-package.service.spec.ts';
+		writeFileSync(join(fixture.root, spec), "import { selection } from './platform-package.service.ts';\n");
+		git(['add', spec], fixture.root);
+		git(['commit', '-m', 'test: cover native package selection'], fixture.root);
+		const tests = resolveRevision('HEAD', fixture.root);
+		expect(planRelease(tracked, state, baseline, tests, policy, fixture.root).publishOrder).toEqual([]);
+
+		writeFileSync(join(fixture.root, resolver), "export const selection = 'linux-arm64';\n");
+		git(['add', resolver], fixture.root);
+		git(['commit', '-m', 'fix: select the correct native package'], fixture.root);
+		const changed = resolveRevision('HEAD', fixture.root);
+		expect(git(['diff', '--name-only', tests, changed], fixture.root).trim()).toBe(resolver);
+		for (const fingerprint of [implementationHash, buildInputHash, packageHash]) {
+			for (const consumer of [lib, previewWithInputs]) {
+				const docsHash = fingerprint(docs, consumer, fixture.root);
+				expect(docsHash).toBe(fingerprint(declared, consumer, fixture.root));
+				expect(fingerprint(tests, consumer, fixture.root)).toBe(docsHash);
+				expect(fingerprint(changed, consumer, fixture.root)).not.toBe(docsHash);
+			}
+			expect(fingerprint(changed, core, fixture.root)).toBe(fingerprint(docs, core, fixture.root));
+		}
+		expect(packageHash(changed, lib, fixture.root)).toBe(
+			packageHash(changed, { ...lib, productionInputs: ['libs/native'] }, fixture.root),
+		);
+		expect(dependenciesHash(changed, lib, fixture.root)).toBe(dependenciesHash(docs, lib, fixture.root));
+		const plan = planRelease(tracked, state, baseline, changed, policy, fixture.root);
+		expect(plan.publishOrder).toEqual(['lib', 'preview']);
+		for (const id of plan.publishOrder) {
+			expect(plan.components.find(({ component }) => component === id)).toMatchObject({
+				bump: 'patch', nextVersion: '0.1.1',
+			});
+		}
+
+		writeFileSync(join(fixture.root, packagedAsset), 'linux-arm64\n');
+		git(['add', packagedAsset], fixture.root);
+		git(['commit', '-m', 'fixture: update shared dispatch asset'], fixture.root);
+		const assetChange = resolveRevision('HEAD', fixture.root);
+		expect(buildInputHash(assetChange, lib, fixture.root)).not.toBe(buildInputHash(changed, lib, fixture.root));
+		expect(buildInputHash(assetChange, previewWithInputs, fixture.root)).toBe(buildInputHash(changed, previewWithInputs, fixture.root));
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
 
 test('Preview receives an independent Git release and later a patch without a registry', () => {
 	const fixture = createFixture();

@@ -44,8 +44,8 @@ export interface FinalDocumentPublication {
 }
 
 export interface FinalDocumentSnapshot extends FinalDocumentPublication {
-	readonly revision: number;
-	readonly fingerprint: string;
+	readonly revision: number | null;
+	readonly fingerprint: string | null;
 }
 
 function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapshot {
@@ -119,6 +119,12 @@ export function fingerprintDocument(state: Readonly<DocumentState>): string {
 	]);
 }
 
+export async function editorSourceSha256(token: DocumentStateToken): Promise<string> {
+	const bytes = new TextEncoder().encode(token.fingerprint);
+	const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+	return Array.from(digest, (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function repeatModeForState(state: Readonly<DocumentState>): 'off' | 'count' | 'data' {
 	if (!state.repeatEnabled) return 'off';
 	return state.dataJson.trim().length > 0 && state.projection.trim().length > 0 ? 'data' : 'count';
@@ -176,12 +182,18 @@ export class DocumentStateStore {
 				return this.readFinal();
 			}
 		}
-		this.finalSnapshot = copyFinalSnapshot({
+		return this.storeFinal(token, publication);
+	}
+
+	restoreFinal(
+		matchingToken: DocumentStateToken | null,
+		publication: Omit<FinalDocumentPublication, 'generation'> & { generation: Omit<GenerationMetadata, 'revision'> },
+	): Readonly<FinalDocumentSnapshot> {
+		const token = matchingToken && this.isCurrent(matchingToken) ? matchingToken : null;
+		return this.storeFinal(token, {
 			...publication,
-			revision: token.revision,
-			fingerprint: token.fingerprint,
+			generation: { ...publication.generation, revision: token?.revision ?? null },
 		});
-		return this.readFinal();
 	}
 
 	capture(): DocumentStateToken {
@@ -237,6 +249,18 @@ export class DocumentStateStore {
 
 	get version(): number {
 		return this.revision;
+	}
+
+	private storeFinal(
+		token: DocumentStateToken | null,
+		publication: FinalDocumentPublication,
+	): Readonly<FinalDocumentSnapshot> {
+		this.finalSnapshot = copyFinalSnapshot({
+			...publication,
+			revision: token?.revision ?? null,
+			fingerprint: token?.fingerprint ?? null,
+		});
+		return copyFinalSnapshot(this.finalSnapshot);
 	}
 
 	private dataFingerprint(): string {
