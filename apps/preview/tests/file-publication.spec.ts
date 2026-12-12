@@ -29,9 +29,10 @@ describe('worker-owned file publication', () => {
 			expect(full.byteLength).toBe(publication.byteLength);
 			expect(range).toEqual(full.subarray(0, range.byteLength));
 			const held = publication.body(0, publication.byteLength);
-			await publication.release();
+			const release = publication.release();
 			expect(existsSync(publication.path)).toBe(true);
 			expect(Buffer.from(await new Response(held).arrayBuffer()).byteLength).toBe(publication.byteLength);
+			await release;
 			expect(existsSync(publication.directory)).toBe(false);
 		} finally {
 			await publication.release();

@@ -72,7 +72,13 @@ export async function renderLocalRepeatToFile(
 		let active = 0;
 		let retired = false;
 		let removed: Promise<void> | undefined;
+		let releaseResolve: (() => void) | undefined;
+		const releaseDone = new Promise<void>((resolve) => { releaseResolve = resolve; });
 		const dispose = () => removed ??= rm(directory, { recursive: true, force: true });
+		const disposeWhenIdle = () => {
+			if (active !== 0) return;
+			void dispose().finally(() => releaseResolve?.());
+		};
 		const body = (start: number, end: number): BodyInit => {
 			if (retired) throw new Error('publication file has been retired');
 			active += 1;
@@ -80,7 +86,7 @@ export async function renderLocalRepeatToFile(
 			const web = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
 			const reader = web.getReader();
 			let finished = false;
-			const finish = () => { if (finished) return; finished = true; active -= 1; if (retired && active === 0) void dispose(); };
+			const finish = () => { if (finished) return; finished = true; active -= 1; if (retired) disposeWhenIdle(); };
 			return new ReadableStream<Uint8Array>({
 				async pull(controller) {
 					try {
@@ -96,7 +102,7 @@ export async function renderLocalRepeatToFile(
 			directory, path, byteLength: file.size, pdfSha256: hash.digest('hex'),
 			geometry: { copyCount: copies, sourcePageCount: receipt.pages / copies, totalPageCount: receipt.pages, order: 'sequential' },
 			body,
-			release: async () => { retired = true; if (active === 0) await dispose(); },
+			release: async () => { retired = true; disposeWhenIdle(); await releaseDone; },
 		};
 	} catch (error) {
 		await rm(directory, { recursive: true, force: true });
