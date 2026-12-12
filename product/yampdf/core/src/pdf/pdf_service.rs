@@ -99,9 +99,9 @@ fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Doc
 /// page tree, exactly like the MediaBox is.
 fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     // The visible box: the CropBox when the page declares one.
-    let crop = inherited_box(doc, page_id, b"CropBox");
-    let media = inherited_box(doc, page_id, b"MediaBox");
-    let (w, h) = crop.unwrap_or(media.unwrap_or((0.0, 0.0)));
+    let (w, h) = inherited_box(doc, page_id, b"CropBox")
+        .or_else(|| inherited_box(doc, page_id, b"MediaBox"))
+        .unwrap_or((0.0, 0.0));
     // The rotation swaps the sides. A reader turns the page by the
     // rotation MODULO 360: a page turned -90 degrees is turned the same
     // way a page turned 270 degrees is, and a page turned 450 degrees is
@@ -120,23 +120,21 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     )
 }
 
-/// A PDF page box in points, including its origin.
-pub(super) fn box_coordinates(value: &Object) -> Option<[f64; 4]> {
-    let [x0, y0, x1, y1] = value.as_array().ok()?.as_slice() else {
+/// A resolved PDF page box in points, including its origin.
+pub(super) fn resolved_page_box(doc: &Document, dictionary: &Dictionary, key: &[u8]) -> Option<[f64; 4]> {
+    let [x0, y0, x1, y1] = dictionary.get_deref(key, doc).ok()?.as_array().ok()?.as_slice() else {
         return None;
     };
-    Some([
-        x0.as_float_f64().ok()?,
-        y0.as_float_f64().ok()?,
-        x1.as_float_f64().ok()?,
-        y1.as_float_f64().ok()?,
-    ])
+    let coordinate = |value: &Object| {
+        doc.dereference(value).ok()?.1.as_float_f64().ok().filter(|value| value.is_finite())
+    };
+    Some([coordinate(x0)?, coordinate(y0)?, coordinate(x1)?, coordinate(y1)?])
 }
 
 /// The size of an inherited box, in millimetres: (width, height).
 fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
     walk_page_ancestors(doc, page_id, |dict| {
-        let [x0, y0, x1, y1] = box_coordinates(dict.get(key).ok()?)?;
+        let [x0, y0, x1, y1] = resolved_page_box(doc, dict, key)?;
         Some((
             ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
             ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
@@ -147,7 +145,7 @@ fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, 
 /// An inherited number: the page's own value, or the closest ancestor's.
 fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64> {
     walk_page_ancestors(doc, page_id, |dict| {
-        dict.get(key).ok()?.as_float_f64().ok()
+        dict.get_deref(key, doc).ok()?.as_float_f64().ok()
     })
 }
 
@@ -492,7 +490,7 @@ fn optimized_render_candidate(
     let original = inspect_document(&doc);
     let original_version = doc.version.clone();
     let original_image_metadata = image_metadata(&doc);
-    let original_page_resources = page_resources(&doc);
+    let Some(original_page_resources) = page_resources(&doc) else { return Ok(None); };
     match policy {
         ImageOptimization::None | ImageOptimization::Lossless => unreachable!(),
         ImageOptimization::Lossy { quality_percent } => {
@@ -513,7 +511,7 @@ fn optimized_render_candidate(
     }
     if candidate_doc.version != original_version
         || image_metadata(&candidate_doc) != original_image_metadata
-        || page_resources(&candidate_doc) != original_page_resources
+        || page_resources(&candidate_doc).as_ref() != Some(&original_page_resources)
     {
         return Ok(None);
     }
@@ -569,18 +567,19 @@ fn image_metadata(doc: &Document) -> Vec<(ObjectId, Dictionary)> {
     }).collect()
 }
 
-fn page_resources(doc: &Document) -> Vec<(ObjectId, Object)> {
-    doc.get_pages().values().filter_map(|id| {
-        let mut current = Some(*id);
-        while let Some(current_id) = current {
-            let dict = doc.get_object(current_id).ok()?.as_dict().ok()?;
-            if let Ok(resources) = dict.get(b"Resources") {
-                return Some((*id, resources.clone()));
-            }
-            current = dict.get(b"Parent").ok().and_then(|parent| parent.as_reference().ok());
+fn page_resources(doc: &Document) -> Option<Vec<(ObjectId, Object)>> {
+    let mut snapshot = Vec::new();
+    for page_id in doc.get_pages().into_values() {
+        let mut resources = None;
+        walk_page_ancestors_checked(doc, page_id, |_, dictionary| {
+            resources = resources.or_else(|| dictionary.get(b"Resources").ok());
+            None::<()>
+        }).ok()?;
+        if let Some(resources) = resources {
+            snapshot.push((page_id, resources.clone()));
         }
-        None
-    }).collect()
+    }
+    Some(snapshot)
 }
 
 /// Concatenate PDFs in order; mixed sizes preserve source MediaBoxes.
@@ -1674,6 +1673,56 @@ mod tests {
         assert_eq!(inherited_box(&doc, page_id, b"MediaBox"), Some((70.556, 141.111)));
         assert_eq!(inherited_number(&doc, page_id, b"Rotate"), Some(90.0));
         assert_eq!(inherited_value(&doc, page_id, b"Marker"), Some(&Object::Name(b"ancestor".to_vec())));
+    }
+
+    #[test]
+    fn inspect_reports_the_same_inherited_box_rotation_and_scale_for_indirect_values() {
+        let mut doc = load(&duplicate_image_pdf(), "inspect-test").unwrap();
+        let page_id = doc.get_pages()[&1];
+        let parent = doc.get_dictionary(page_id).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+        doc.get_dictionary_mut(page_id).unwrap().remove(b"MediaBox");
+        let properties: [(&str, Object); 4] = [
+            ("MediaBox", vec![0.into(), 0.into(), 200.into(), 400.into()].into()),
+            ("CropBox", vec![0.into(), 0.into(), 100.into(), 200.into()].into()),
+            ("Rotate", 90.into()),
+            ("UserUnit", 2.into()),
+        ];
+        for (key, value) in &properties {
+            doc.get_dictionary_mut(parent).unwrap().set(*key, value.clone());
+        }
+        let mut indirect = doc.clone();
+        for (key, value) in properties {
+            let value_id = indirect.add_object(value);
+            indirect.get_dictionary_mut(parent).unwrap().set(key, Object::Reference(value_id));
+        }
+
+        for document in [&mut doc, &mut indirect] {
+            assert_eq!(inspect_document(document).boxes_mm, vec![(141.112, 70.556)]);
+            document.get_dictionary_mut(parent).unwrap().remove(b"CropBox");
+            assert_eq!(inspect_document(document).boxes_mm, vec![(282.222, 141.112)]);
+        }
+    }
+
+    #[test]
+    fn lossy_optimization_keeps_the_original_when_inherited_resources_cannot_be_checked() {
+        let mut doc = load(&duplicate_image_pdf(), "optimization-test").unwrap();
+        let page_id = doc.get_pages()[&1];
+        let parent = doc.get_dictionary(page_id).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+        let resources = doc.get_dictionary_mut(page_id).unwrap().remove(b"Resources").unwrap();
+        doc.get_dictionary_mut(parent).unwrap().set("Resources", resources.clone());
+        assert_eq!(page_resources(&doc), Some(vec![(page_id, resources)]));
+
+        doc.get_dictionary_mut(page_id).unwrap().set("Parent", Object::Integer(0));
+        assert_eq!(page_resources(&doc), None);
+        let mut source = Vec::new();
+        doc.save_to(&mut source).unwrap();
+        let original_ptr = source.as_ptr();
+        let recovered = optimize_owned_rendered_pdf(
+            source,
+            &ImageOptimization::Lossy { quality_percent: 98 },
+            "optimization-test",
+        ).unwrap();
+        assert_eq!(recovered.as_ptr(), original_ptr, "an unavailable snapshot keeps the original allocation");
     }
 
     #[test]

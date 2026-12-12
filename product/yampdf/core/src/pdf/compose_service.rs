@@ -10,7 +10,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
 use crate::contract::job_contract::{format_to_mm, length_to_mm};
 use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
-use crate::pdf::pdf_service::{box_coordinates, walk_page_ancestors_checked};
+use crate::pdf::pdf_service::{resolved_page_box, walk_page_ancestors_checked};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
@@ -197,10 +197,8 @@ fn compose_page<'a>(doc: &'a Document, page_id: ObjectId, op: &str) -> Result<Co
     let mut user_unit = None;
     let mut resources = None;
     walk_page_ancestors_checked(doc, page_id, |owner, dictionary| {
-        let read_box = |key: &[u8]| dictionary.get_deref(key, doc).ok().and_then(box_coordinates)
-            .filter(|coordinates| coordinates.iter().all(|coordinate| coordinate.is_finite()));
-        crop_box = crop_box.or_else(|| read_box(b"CropBox"));
-        media_box = media_box.or_else(|| read_box(b"MediaBox"));
+        crop_box = crop_box.or_else(|| resolved_page_box(doc, dictionary, b"CropBox"));
+        media_box = media_box.or_else(|| resolved_page_box(doc, dictionary, b"MediaBox"));
         rotation = rotation.or_else(|| {
             dictionary.get_deref(b"Rotate", doc).and_then(Object::as_i64).ok()
                 .map(|rotation| rotation.rem_euclid(360) as i32)
