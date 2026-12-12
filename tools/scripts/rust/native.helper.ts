@@ -374,7 +374,9 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 }
 
 async function runNativeAuxiliaryMonitor(): Promise<void> {
-	const request = JSON.parse(await Bun.stdin.text()) as NativeAuxiliaryMonitorRequest;
+	// The dedicated monitor has one request. Reading stdin before its first
+	// asynchronous operation keeps the Windows process alive to handle it.
+	const request = JSON.parse(readFileSync(0, 'utf8')) as NativeAuxiliaryMonitorRequest;
 	const result = await monitorNativeAuxiliary(request);
 	process.stdout.write(JSON.stringify(result));
 }
