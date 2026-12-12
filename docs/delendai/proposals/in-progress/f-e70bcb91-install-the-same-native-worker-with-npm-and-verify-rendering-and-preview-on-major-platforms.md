@@ -97,8 +97,8 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 
 ### S6 — Qualify native Windows browser ownership
 - **Status**: pending
-- **DependsOn**: [S5]
-- **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`
+- **DependsOn**: [S5, S1, S2, S3, S4]
+- **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/windows_browser_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`, `.github/workflows/native-consumer.yml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.helper.ts`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/tests/windows_engine_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Qualify official pins on Windows x64 only when the managed browser launches, renders and cleans up on native runners. Own the renderer and version verifier through their native process lifetime, using a private Windows Job Object when the runner supports it. Keep configured renderer overrides available on unsupported targets. Qualify Windows ARM64 and Linux musl only when suitable upstream artifacts and runtime evidence exist.
 - acceptance:
