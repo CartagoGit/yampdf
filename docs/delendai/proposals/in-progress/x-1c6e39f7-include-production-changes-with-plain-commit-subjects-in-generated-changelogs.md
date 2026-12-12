@@ -2,7 +2,7 @@
 id: x-1c6e39f7
 title: "Include production changes with plain commit subjects in generated changelogs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-12
