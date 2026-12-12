@@ -36,6 +36,7 @@ Native Preview job 150576858957 at 565eb0a6 fails with worker.resolve monitor re
 - acceptance:
   - "`bun test tools/scripts/rust/native.helper.spec.ts --bail` verifies both monitor clients return the exact synthetic child payload and preserve existing helper tests in Linux and the pinned Windows Bun 1.4.3 host."
   - "`bun run typecheck` and `bun run validate` pass. The normal native-consumer workflow on the exact joined revision records Windows Preview results."
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @83e0306
 
 ## acceptance
 
