@@ -2,7 +2,7 @@
 id: x-fe226c4d
 title: "x-635ef3ef S3 follow-up: Certify shared build helpers and their executable validations"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
