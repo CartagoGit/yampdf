@@ -8,6 +8,8 @@ track: distribution
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T19:26:25.281Z
+shipped-in:
+  - "8446f3944ab0fa5868cc96de2c2d51dce99ccb1e"
 ---
 
 # f-c731a815 — Certify the same SDK artifact across consumer runtime and compiler versions
@@ -43,7 +45,7 @@ The published compatibility manifests identify one version per adapter. Current 
 - shipped-in: `12cde3c2a8ac`
 
 ### S2 — Verify one Java, Python and PHP adapter on multiple versions
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/package/portable-language-runtime-smoke.script.ts`, `new:tools/scripts/package/language-runtime-provision.service.ts`, `tools/scripts/package/smoke-install.script.ts`, `.github/workflows/nightly.yml`, `docker/toolbox/Dockerfile`
 - **Gate**: e2e
@@ -54,6 +56,11 @@ The published compatibility manifests identify one version per adapter. Current 
   - "`bun run typecheck`, `bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass without registry publication or consumer-version-specific releases."
 - ledger: {"activeMs":33644,"agent":"gpt-6.2-sol","at":"2026-12-11T22:28:12.644Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S2/certify-polyglot-runtime-archives-in-nightly","wallMs":1714644}
 - shipped-in: `8446f3944ab0`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 8446f3944ab0, validate exit 0 and tests 37/37 claimed, no recorded run cited; acceptance 3/3: (1) The wrapper smoke produced archive SHA ee90b474..., worker SHA 913f2aa..., and six results: Java 17.0.21.1/25.0.5.1, PHP 8.0.30/8.5.13, Python 3.8.20/3.14.5. E… (2) The full package smoke reported ALL PASS, including the archived adapters, and package/MCP smokes completed on the one slim archive. (3) Typecheck passed, CI workflow audit passed, validate passed, and the workflow diff contains no registry publication. — Verified the portable Java/PHP/Python runtime matrix and the package smoke with the exact same archive and native worker. The matrix covered six profiles and preserved distinct ordered geometries.
+- review-attribution: gpt-6.2-sol from commit 8446f3944ab0 names refs/heads/wip/implement/gpt-6.2-sol/f-c731a815-S2/certify-polyglot-runtime-archives-in-nightly (8446f3944ab0fa5868cc96de2c2d51dce99ccb1e), opened by mai-code-2
 
 ### S3 — Record tested runtime evidence without duplicating package versions
 - **Status**: pending
