@@ -2,7 +2,7 @@
 id: x-e275261c
 title: "Attribute shared production changes in release notes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
