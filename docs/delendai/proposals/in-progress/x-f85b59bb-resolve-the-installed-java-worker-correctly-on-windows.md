@@ -2,7 +2,7 @@
 id: x-f85b59bb
 title: "Resolve the installed Java worker correctly on Windows"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
