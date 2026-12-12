@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.4.1 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.1.
+
+### Fixed
+
+- Isolate projection rows by value
+- Compile server TypeScript projection callbacks
+- Bind async final rendering to publication intent
+- Compile browser TypeScript projections on demand
+- Report the generated release version in health
+- Recover hot reload when local imports become available
+
 ## 0.4.0 - 2026-12-12
 
 ### Compatibility
