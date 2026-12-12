@@ -2,7 +2,7 @@
 id: f-900dd1f4
 title: "Show verified example output inside the documentation playground"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
@@ -33,12 +33,14 @@ The Pages playground currently contains generated code and opens a loopback URL 
 
 ### S1 — Produce a bounded example artifact with exact runtime provenance
 - **Status**: pending
-- **Files**: `new:tools/scripts/docs/playground-output.script.ts`, `new:tools/scripts/docs/playground-output.spec.ts`, `new:apps/docs/src/data/playground-output.service.ts`, `apps/docs/src/server/build.script.ts`, `.github/workflows/docs.yml`
+- **Files**: `new:tools/scripts/docs/playground-output.script.ts`, `new:tools/scripts/docs/playground-output.spec.ts`, `new:apps/docs/src/data/playground-output.service.ts`, `apps/docs/src/server/build.script.ts`, `.github/workflows/docs.yml`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Canonical capability example coordinates identify each artifact. Generate a small reviewed set of PDF and report results through the declared SDK entrypoint in the existing toolbox with synthetic fixtures; store source revision, exact SDK/runtime identity and output and thumbnail hashes. Reject missing or mismatched manifest records. Keep the existing fast static documentation build usable with an explicit missing-artifact state, and certify representative artifacts separately at the exact workflow head before packaging a Pages build. Report unsupported example coordinates honestly.
 - acceptance:
   - "`bun test tools/scripts/docs/playground-output.spec.ts --bail` proves catalog ID resolution, artifact path and size bounds, matching hashes, and refusal of stale or mismatched runtime provenance."
-  - "`bun run toolbox run bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources."
+  - "`bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources."
+- criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @67fb0af
+- ledger: {"activeMs":478460,"agent":"gpt-6.2-sol","at":"2026-12-12T21:48:02.460Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-900dd1f4-S1/show-verified-example-output-inside-the","wallMs":478460}
 
 ### S2 — Display the selected result and preserve the local Preview handoff
 - **Status**: pending
@@ -53,7 +55,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
 ## acceptance
 
 - `bun test tools/scripts/docs/playground-output.spec.ts --bail` proves catalog ID resolution, artifact path and size bounds, matching hashes, and refusal of stale or mismatched runtime provenance.
-- `bun run toolbox run bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources.
+- `bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources.
 - `bun test apps/docs/tests/playground.spec.ts --bail` proves both locales and a Pages base path update example output, code and local handoff for the same coordinates, including an explicit missing-result state.
 - `bun run validate` passes, and a recorded desktop and mobile browser check proves keyboard navigation, theme persistence, no page overflow and no PDF request before an open or download action.
 
