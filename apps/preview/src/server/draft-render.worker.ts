@@ -1,5 +1,5 @@
 import { parentPort } from 'node:worker_threads';
-import { nativeExecute, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeExecute, NativeError } from '../../../../libs/native/native.helper.ts';
 import { inspectPreviewPdf } from './preview-pdf.service.ts';
 import type { DraftRenderReply } from './draft-render.service.ts';
 

@@ -195,7 +195,9 @@
         "product/yampdf/bindings/ts/src/worker-frame.service.ts",
         "product/yampdf/core/contract/capability.registry.json",
         "product/yampdf/core/contract/job.schema.json",
-        "tools/scripts/rust/native.helper.ts"
+        "libs/native/chrome-toolchain.helper.ts",
+        "libs/native/native.helper.ts",
+        "tools/scripts/rust/native-auxiliary-monitor.script.ts"
       ],
       "validations": [
         "preview-suite"
