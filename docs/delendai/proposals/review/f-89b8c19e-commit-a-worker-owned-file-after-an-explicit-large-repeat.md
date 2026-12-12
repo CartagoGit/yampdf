@@ -37,11 +37,11 @@ The integrated worker writes 400,000 exact pages and returns a small JSON receip
 - acceptance:
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves receipt shape and private output ownership, compact exact counts, file identity, SHA-256 and exact bounded/full GET, old-publication 404 after replacement, uninterrupted previously opened downloads, active-read cleanup, abort, timeout, invalid receipt, stale commits and existing ordinary repeat behavior."
   - "`bun run typecheck` and `bun run validate` pass."
-- ledger: {"activeMs":2146056,"agent":"gpt-5.6-luna","at":"2026-12-12T16:14:43.056Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-89b8c19e-S1/commit-a-worker-owned-file-after-an-explicit","wallMs":2146056}
 - shipped-in: `1b792bcc0f6f`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @06e7f33
+- ledger: {"activeMs":2539000,"agent":"gpt-5.6-luna","at":"2026-12-12T16:14:43.056Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-89b8c19e-S1/commit-a-worker-owned-file-after-an-explicit","wallMs":2539000}
 
 ## acceptance
 
