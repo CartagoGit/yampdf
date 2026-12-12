@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
-import { nativeExecute, nativeExecuteWithImageEvidence, nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
 import { createDocumentPublicationModel, type DocumentPublicationModel, type SessionGeneration } from '../domain/document-publication.model.ts';
@@ -27,7 +27,7 @@ import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './
 import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
-import { inspectPreviewPdf } from './preview-pdf.service.ts';
+import { renderPreviewPdf } from './preview-pdf.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import {
 	executeServerProjection,
@@ -252,8 +252,8 @@ interface StagedSession {
 	readonly selectedStyleSource: SelectedStyleSource | null;
 	readonly renderDurationMs: number;
 	readonly jobBytes: number;
+	readonly requestSignal: AbortSignal;
 	readonly projectionDeadline?: ReturnType<typeof startProjectionDeadline>;
-	readonly projectionSignal?: AbortSignal;
 	readonly imageEvidence: PublishedImageEvidence | null;
 	readonly publicationId: string;
 }
@@ -287,6 +287,7 @@ export async function createPreviewServer(opts: {
 	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StageEntry>();
 	let latestStagedToken: string | null = null;
+	let pendingFinal: AbortController | null = null;
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
 	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
@@ -390,15 +391,16 @@ export async function createPreviewServer(opts: {
 	}
 	function errJson(e: unknown): Response {
 		if (e instanceof DraftRenderUnavailable) return json({ ok: false, code: 'RUNTIME_UNAVAILABLE', operation: 'preview', message: e.message }, 503);
-		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
+		if (e instanceof NativeError) return json({ ...e.diagnostic }, e.diagnostic.code === 'RUNTIME_TIMEOUT' ? 504 : 400);
 		if (e instanceof YamPdfBindingError) {
 			const status = e.diagnostic.code === 'ENGINE_UNAVAILABLE' ? 503
 				: e.diagnostic.code === 'RENDER_TIMEOUT' || e.diagnostic.code === 'RUNTIME_TIMEOUT' ? 504 : e.diagnostic.code === 'IO_ERROR' ? 500 : 400;
 			return json({ ok: false, ...e.diagnostic }, status);
 		}
 		if (e instanceof PreviewRequestError) {
-			// The preview refuses the request: the caller is not the preview.
-			return json({ ok: false, ...e.diagnostic }, e.diagnostic.code === 'INVALID_ORIGIN' ? 403 : 400);
+			const { code } = e.diagnostic;
+			const status = code === 'INVALID_ORIGIN' ? 403 : code === 'STALE_RENDER' || code === 'RUNTIME_CANCELLED' ? 409 : 400;
+			return json({ ok: false, ...e.diagnostic }, status);
 		}
 		if (e instanceof ProjectionRuntimeError) {
 			const status = e.diagnostic.code === 'RUNTIME_TIMEOUT'
@@ -601,20 +603,64 @@ export async function createPreviewServer(opts: {
 		);
 		const beforePublication = mergePublicationGuard(expectedRevision, signal);
 		if (beforePublication) return beforePublication;
+		supersedePendingFinal();
 		stagedSessions.clear();
 		latestStagedToken = null;
 		finalSession = snapshot;
 		notifyLiveClients('session-merge');
 		return finalPdfResponse(snapshot);
 	}
+
+	function supersedePendingFinal(): void {
+		const previous = pendingFinal;
+		pendingFinal = null;
+		previous?.abort();
+	}
+
+	async function withFinalIntent<T>(
+		requestSignal: AbortSignal,
+		operation: 'render' | 'projection',
+		work: (signal: AbortSignal) => Promise<T>,
+		publish: (result: T) => Response,
+	): Promise<Response> {
+		const ensureConnected = () => {
+			if (requestSignal.aborted) {
+				throw new PreviewRequestError({ code: 'RUNTIME_CANCELLED', operation, message: 'the final render was cancelled' });
+			}
+		};
+		ensureConnected();
+		supersedePendingFinal();
+		supersedeStagedSession();
+		const owner = new AbortController();
+		pendingFinal = owner;
+		const ensureCurrent = () => {
+			ensureConnected();
+			if (owner !== pendingFinal) {
+				throw new PreviewRequestError({ code: 'STALE_RENDER', operation, message: 'a newer final PDF superseded this render' });
+			}
+		};
+		const signal = AbortSignal.any([requestSignal, owner.signal]);
+		try {
+			const result = await work(signal);
+			ensureCurrent();
+			return publish(result);
+		} catch (error) {
+			ensureCurrent();
+			throw error;
+		} finally {
+			if (owner === pendingFinal) pendingFinal = null;
+		}
+	}
+
 	function stageSession(
 		pdf: Buffer,
 		job: Record<string, unknown>,
 		renderDurationMs: number,
-		info: SessionInfo = inspectPreviewPdf(pdf),
-		projectionBudget?: { readonly deadline: ReturnType<typeof startProjectionDeadline>; readonly signal: AbortSignal },
+		info: SessionInfo,
+		requestSignal: AbortSignal,
 		imageEvidence: NativeProjectionEvidence | null = null,
 		selectedStyleSource: SelectedStyleSource | null = null,
+		projectionDeadline?: ReturnType<typeof startProjectionDeadline>,
 	): { token: string; info: SessionInfo; byteLength: number; publicationId: string; imageEvidence: PublishedImageEvidence | null } {
 		const token = randomUUID();
 		const publicationId = nextPublicationId(token.slice(0, 8));
@@ -625,17 +671,26 @@ export async function createPreviewServer(opts: {
 			imageEvidence: deepFreeze(publishImageEvidence(imageEvidence, publicationId)),
 			publicationId,
 			selectedStyleSource,
-			...(projectionBudget ? { projectionDeadline: projectionBudget.deadline, projectionSignal: projectionBudget.signal } : {}),
+			requestSignal,
+			projectionDeadline,
 		};
-		// The previous PDF and projection ownership are released when the token is superseded.
-		const previous = latestStagedToken ? stagedSessions.get(latestStagedToken) : undefined;
-		if (latestStagedToken && previous?.kind === 'ready') stagedSessions.set(latestStagedToken, compactSupersededStage(previous));
 		stagedSessions.set(token, next);
 		latestStagedToken = token;
 		for (const oldest of stagedSessions.keys()) {
 			if (stagedSessions.size <= MAX_STAGED_RECORDS) break;
 			stagedSessions.delete(oldest);
 		}
+		return { token, info, byteLength: pdf.byteLength, publicationId, imageEvidence: next.imageEvidence };
+	}
+
+	function supersedeStagedSession(): void {
+		if (!latestStagedToken) return;
+		const token = latestStagedToken;
+		latestStagedToken = null;
+		const previous = stagedSessions.get(token);
+		if (previous?.kind !== 'ready') return;
+		// Release the PDF and request ownership while keeping bounded stage metadata.
+		stagedSessions.set(token, compactSupersededStage(previous));
 		let retainedBytes = 0;
 		for (const staged of stagedSessions.values()) {
 			if (staged.kind === 'superseded') retainedBytes += staged.metadata?.byteLength ?? 0;
@@ -646,7 +701,6 @@ export async function createPreviewServer(opts: {
 			retainedBytes -= staged.metadata.byteLength;
 			stagedSessions.set(stagedToken, { kind: 'superseded', metadata: null });
 		}
-		return { token, info, byteLength: pdf.byteLength, publicationId, imageEvidence: next.imageEvidence };
 	}
 	function commitSession(
 		token: unknown,
@@ -666,9 +720,7 @@ export async function createPreviewServer(opts: {
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
 		}
 		try {
-			if (staged.projectionDeadline && staged.projectionSignal) {
-				ensureProjectionRequestActive(staged.projectionSignal, staged.projectionDeadline, 'commit');
-			}
+			ensureStagedRequestActive(staged);
 			if (commitSignal && commitDeadline) ensureProjectionRequestActive(commitSignal, commitDeadline, 'commit');
 		} catch (error) {
 			stagedSessions.delete(token);
@@ -687,9 +739,7 @@ export async function createPreviewServer(opts: {
 			staged.selectedStyleSource,
 		);
 		try {
-			if (staged.projectionDeadline && staged.projectionSignal) {
-				ensureProjectionRequestActive(staged.projectionSignal, staged.projectionDeadline, 'commit');
-			}
+			ensureStagedRequestActive(staged);
 			if (commitSignal && commitDeadline) ensureProjectionRequestActive(commitSignal, commitDeadline, 'commit');
 		} catch (error) {
 			stagedSessions.delete(token);
@@ -701,6 +751,15 @@ export async function createPreviewServer(opts: {
 		finalSession = snapshot;
 		return json({ ok: true, revision: snapshot.revision, info: snapshot.info, job: snapshot.job, generation: snapshot.generation, imageEvidence: snapshot.imageEvidence });
 	}
+
+	function ensureStagedRequestActive(staged: StagedSession): void {
+		if (staged.projectionDeadline) {
+			ensureProjectionRequestActive(staged.requestSignal, staged.projectionDeadline, 'commit');
+		} else if (staged.requestSignal.aborted) {
+			throw new PreviewRequestError({ code: 'RUNTIME_CANCELLED', operation: 'session.commit', message: 'the staged render was cancelled' });
+		}
+	}
+
 	function ensureProjectionRequestActive(signal: AbortSignal, deadline: ReturnType<typeof startProjectionDeadline>, phase: string): void {
 		if (signal.aborted) {
 			throw new ProjectionRuntimeError({ code: 'RUNTIME_CANCELLED', operation: 'projection', message: `Projection was cancelled during ${phase}` });
@@ -829,58 +888,66 @@ export async function createPreviewServer(opts: {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
 					const selectedStyleSource = selectedStyleSourceMetadata(body.selectedStyleSource, 'projection');
-					const result = await executeServerProjection({
+					const projectionRequest = {
 						runtime,
 						code: body.code,
 						data: body.data,
 						assets: body.assets && typeof body.assets === 'object' ? body.assets as Record<string, string> : {},
 						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
 						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
-					}, { deadline, signal: req.signal, includeImageEvidence: final || stageFinal });
-					const renderDurationMs = Math.max(0, Math.round(performance.now() - deadline.startedAtMs));
-					const pdf = Buffer.from(result.pdfBase64, 'base64');
-					let revision: number | undefined;
-					let stagedToken: string | undefined;
-					let info: SessionInfo | null = null;
-					let publishedEvidence: PublishedImageEvidence | null = null;
-					if (stageFinal) {
-						ensureProjectionRequestActive(req.signal, deadline, 'staging');
-						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, { deadline, signal: req.signal }, result.imageEvidence, selectedStyleSource);
-						try {
+					};
+					const publish = (result: Awaited<ReturnType<typeof executeServerProjection>>) => {
+						const renderDurationMs = Math.max(0, Math.round(performance.now() - deadline.startedAtMs));
+						const pdf = Buffer.from(result.pdfBase64, 'base64');
+						let revision: number | undefined;
+						let stagedToken: string | undefined;
+						let info: SessionInfo | null = null;
+						let publishedEvidence: PublishedImageEvidence | null = null;
+						if (stageFinal) {
 							ensureProjectionRequestActive(req.signal, deadline, 'staging');
-						} catch (error) {
-							stagedSessions.delete(staged.token);
-							if (latestStagedToken === staged.token) latestStagedToken = null;
-							throw error;
+							const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, req.signal, result.imageEvidence, selectedStyleSource, deadline);
+							try {
+								ensureProjectionRequestActive(req.signal, deadline, 'staging');
+							} catch (error) {
+								stagedSessions.delete(staged.token);
+								if (latestStagedToken === staged.token) latestStagedToken = null;
+								throw error;
+							}
+							stagedToken = staged.token;
+							info = staged.info;
+							publishedEvidence = staged.imageEvidence;
+						} else if (final) {
+							ensureProjectionRequestActive(req.signal, deadline, 'commit');
+							publishedEvidence = deepFreeze(publishImageEvidence(result.imageEvidence, nextPublicationId('direct')));
+							const snapshot = createFinalSessionSnapshot(
+								pdf,
+								{ kind: 'render', job: result.job as unknown as Record<string, unknown> },
+								result.info,
+								renderDurationMs,
+								'direct',
+								publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
+								publishedEvidence,
+								selectedStyleSource,
+							);
+							ensureProjectionRequestActive(req.signal, deadline, 'commit');
+							stagedSessions.clear();
+							latestStagedToken = null;
+							finalSession = snapshot;
+							revision = snapshot.revision;
+							info = snapshot.info;
+							publishedEvidence = snapshot.imageEvidence;
+						} else {
+							ensureProjectionRequestActive(req.signal, deadline, 'response');
+							info = result.info;
 						}
-						stagedToken = staged.token;
-						info = staged.info;
-						publishedEvidence = staged.imageEvidence;
-					} else if (final) {
-						ensureProjectionRequestActive(req.signal, deadline, 'commit');
-						publishedEvidence = deepFreeze(publishImageEvidence(result.imageEvidence, nextPublicationId('direct')));
-						const snapshot = createFinalSessionSnapshot(
-							pdf,
-							{ kind: 'render', job: result.job as unknown as Record<string, unknown> },
-							result.info,
-							renderDurationMs,
-							'direct',
-							publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
-							publishedEvidence,
-							selectedStyleSource,
-						);
-						ensureProjectionRequestActive(req.signal, deadline, 'commit');
-						stagedSessions.clear();
-						latestStagedToken = null;
-						finalSession = snapshot;
-						revision = snapshot.revision;
-						info = snapshot.info;
-						publishedEvidence = snapshot.imageEvidence;
-					} else {
-						ensureProjectionRequestActive(req.signal, deadline, 'response');
-						info = result.info;
+						return json({ ok: true, ...result, imageEvidence: publishedEvidence, final, revision, stagedToken, info }, 200);
+					};
+					if (final || stageFinal) {
+						return await withFinalIntent(req.signal, 'projection', (signal) => executeServerProjection(
+							projectionRequest, { deadline, signal, includeImageEvidence: true },
+						), publish);
 					}
-					return json({ ok: true, ...result, imageEvidence: publishedEvidence, final, revision, stagedToken, info }, 200);
+					return publish(await executeServerProjection(projectionRequest, { deadline, signal: req.signal }));
 				}
 				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
 					const form = await req.formData();
@@ -929,42 +996,37 @@ export async function createPreviewServer(opts: {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
-					const generationStartedAt = performance.now();
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
-					const renderResult = imageEvidenceRequested
-						? nativeExecuteWithImageEvidence(canonicalJob)
-						: { pdf: nativeExecute(canonicalJob), imageEvidence: null };
-					const { pdf, imageEvidence } = renderResult;
-					const renderDurationMs = Math.max(0, Math.round(performance.now() - generationStartedAt));
-					if (stagedMode) {
-						const staged = stageSession(pdf, canonicalJob, renderDurationMs, inspectPreviewPdf(pdf), undefined, imageEvidence, selectedStyleSource);
+					return await withFinalIntent(req.signal, 'render', (signal) => renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested), ({ pdf, imageEvidence, info, renderDurationMs }) => {
+						if (stagedMode) {
+							const staged = stageSession(pdf, canonicalJob, renderDurationMs, info, req.signal, imageEvidence, selectedStyleSource);
+							return new Response(new Uint8Array(pdf), { headers: {
+								'content-type': 'application/pdf',
+								'x-yampdf-pages': String(staged.info.pages),
+								'x-yampdf-byte-length': String(staged.byteLength),
+								'x-yampdf-publication-id': staged.publicationId,
+								'x-yampdf-staged-token': staged.token,
+							} });
+						}
+						const snapshot = createFinalSessionSnapshot(
+							pdf,
+							{ kind: 'render', job: canonicalJob },
+							info,
+							renderDurationMs,
+							'direct',
+							createNeutralPublicationIdentity(`direct:${randomUUID()}`),
+							deepFreeze(publishImageEvidence(imageEvidence, nextPublicationId('direct'))),
+							selectedStyleSource,
+						);
+						stagedSessions.clear();
+						latestStagedToken = null;
+						finalSession = snapshot;
 						return new Response(new Uint8Array(pdf), { headers: {
 							'content-type': 'application/pdf',
-							'x-yampdf-pages': String(staged.info.pages),
-							'x-yampdf-byte-length': String(staged.byteLength),
-							'x-yampdf-publication-id': staged.publicationId,
-							'x-yampdf-staged-token': staged.token,
+							'x-yampdf-pages': String(snapshot.info.pages),
+							'x-yampdf-revision': String(snapshot.revision),
 						} });
-					}
-					const publishedInfo = inspectPreviewPdf(pdf);
-					const snapshot = createFinalSessionSnapshot(
-						pdf,
-						{ kind: 'render', job: canonicalJob },
-						publishedInfo,
-						renderDurationMs,
-						'direct',
-						createNeutralPublicationIdentity(`direct:${randomUUID()}`),
-						deepFreeze(publishImageEvidence(imageEvidence, nextPublicationId('direct'))),
-						selectedStyleSource,
-					);
-					stagedSessions.clear();
-					latestStagedToken = null;
-					finalSession = snapshot;
-					return new Response(new Uint8Array(pdf), { headers: {
-						'content-type': 'application/pdf',
-						'x-yampdf-pages': String(snapshot.info.pages),
-						'x-yampdf-revision': String(snapshot.revision),
-					} });
+					});
 				}
 				if (url.pathname === '/api/session/stage' && req.method === 'GET') {
 					const token = url.searchParams.get('token');
@@ -1038,6 +1100,7 @@ export async function createPreviewServer(opts: {
 		stop() {
 			if (stopped) return;
 			stopped = true;
+			supersedePendingFinal();
 			drafts.close();
 			if (reloadTimer) clearTimeout(reloadTimer);
 			publicWatcher?.close();
