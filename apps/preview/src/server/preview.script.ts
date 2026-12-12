@@ -6,7 +6,7 @@
 // memory only — never persisted automatically (product doc).
 // Tools convention §3.1 (TS + Bun). Launch: bun run preview
 // (builds the native core on demand — single deployable command).
-import { join, dirname } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, watch, type FSWatcher } from 'node:fs';
@@ -40,10 +40,25 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
 
 interface PreviewClientAssets {
+	readonly inputs: readonly string[];
 	readonly appJs: ArrayBuffer;
 	readonly styleCss: string;
 	readonly appJsEtag: string;
 	readonly styleCssEtag: string;
+}
+
+function clientInputDirectories(root: string, inputs: readonly string[]): Map<string, Set<string>> {
+	const directories = new Map<string, Set<string>>();
+	for (const input of inputs) {
+		const path = relative(root, input);
+		const parts = path.split(sep);
+		if (isAbsolute(path) || parts[0] === '..' || parts.includes('node_modules') || parts.includes('.git')) continue;
+		const directory = dirname(input);
+		const names = directories.get(directory) ?? new Set<string>();
+		names.add(basename(input));
+		directories.set(directory, names);
+	}
+	return directories;
 }
 
 function clientAssetEtag(bytes: Uint8Array): string {
@@ -264,6 +279,7 @@ export async function createPreviewServer(opts: {
 	onMergeMetrics?: (metrics: MergeWork) => void;
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
+	clientSourceRoot?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
@@ -273,10 +289,12 @@ export async function createPreviewServer(opts: {
 	let latestStagedToken: string | null = null;
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
+	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
 
 	async function buildClientAssets(): Promise<PreviewClientAssets> {
 		const bundle = await Bun.build({
-			entrypoints: [join(HERE, '../client/app.ui.tsx')],
+			entrypoints: [join(clientSource, 'app.ui.tsx')],
+			metafile: true,
 			target: 'browser',
 			format: 'esm',
 			jsx: {
@@ -288,9 +306,13 @@ export async function createPreviewServer(opts: {
 			minify: false,
 		});
 		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-		const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
+		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'expanded' });
 		const appJs = await bundle.outputs[0]!.arrayBuffer();
 		return {
+			inputs: [
+				...Object.keys(bundle.metafile!.inputs).map((path) => resolve(path)),
+				...style.loadedUrls.filter(({ protocol }) => protocol === 'file:').map((url) => fileURLToPath(url)),
+			],
 			appJs,
 			styleCss: style.css,
 			appJsEtag: clientAssetEtag(new Uint8Array(appJs)),
@@ -305,7 +327,9 @@ export async function createPreviewServer(opts: {
 	const liveEncoder = new TextEncoder();
 	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 	let rebuildQueue = Promise.resolve();
-	const watchers: FSWatcher[] = [];
+	let stopped = false;
+	let clientInputs = new Map<string, Set<string>>();
+	const clientWatchers = new Map<string, FSWatcher>();
 
 	function notifyLiveClients(message: 'reload' | 'rebuild-error' | 'session-merge'): void {
 		const frame = liveEncoder.encode(`data: ${message}\n\n`);
@@ -316,23 +340,49 @@ export async function createPreviewServer(opts: {
 	}
 
 	function scheduleClientRebuild(): void {
+		if (stopped) return;
 		if (reloadTimer) clearTimeout(reloadTimer);
 		reloadTimer = setTimeout(() => {
 			reloadTimer = null;
 			rebuildQueue = rebuildQueue
 				.then(async () => {
-					clientAssets = await buildClientAssets();
+					if (stopped) return;
+					const next = await buildClientAssets();
+					if (stopped) return;
+					watchClientInputs(next.inputs);
+					clientAssets = next;
 					notifyLiveClients('reload');
 				})
 				.catch((error) => {
+					if (stopped) return;
 					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
 					notifyLiveClients('rebuild-error');
 				});
 		}, 50);
 	}
 
-	for (const source of [join(HERE, '../client'), join(HERE, '../../public')]) {
-		watchers.push(watch(source, { recursive: true }, scheduleClientRebuild));
+	function watchClientInputs(inputs: readonly string[]): void {
+		const next = clientInputDirectories(ROOT, inputs);
+		const opened = new Map<string, FSWatcher>();
+		try {
+			// Watch each directory once so an editor can replace an input atomically.
+			for (const directory of next.keys()) {
+				if (clientWatchers.has(directory)) continue;
+				opened.set(directory, watch(directory, (_event, file) => {
+					if (file === null || clientInputs.get(directory)?.has(file)) scheduleClientRebuild();
+				}));
+			}
+		} catch (error) {
+			for (const watcher of opened.values()) watcher.close();
+			throw error;
+		}
+		for (const [directory, watcher] of clientWatchers) {
+			if (next.has(directory)) continue;
+			watcher.close();
+			clientWatchers.delete(directory);
+		}
+		for (const [directory, watcher] of opened) clientWatchers.set(directory, watcher);
+		clientInputs = next;
 	}
 
 	function json(body: unknown, status = 200): Response {
@@ -971,13 +1021,28 @@ export async function createPreviewServer(opts: {
 		},
 	});
 
+	let publicWatcher: FSWatcher | undefined;
+	try {
+		publicWatcher = watch(join(APP_ROOT, 'public'), { recursive: true }, scheduleClientRebuild);
+		watchClientInputs(clientAssets.inputs);
+	} catch (error) {
+		publicWatcher?.close();
+		server.stop(true);
+		drafts.close();
+		throw error;
+	}
+
 	return {
 		port: server.port ?? opts.port ?? 4780,
 		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
 		stop() {
+			if (stopped) return;
+			stopped = true;
 			drafts.close();
 			if (reloadTimer) clearTimeout(reloadTimer);
-			for (const watcher of watchers) watcher.close();
+			publicWatcher?.close();
+			for (const watcher of clientWatchers.values()) watcher.close();
+			clientWatchers.clear();
 			for (const client of liveClients) {
 				try { client.close(); } catch {}
 			}
