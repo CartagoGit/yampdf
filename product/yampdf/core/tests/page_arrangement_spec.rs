@@ -3,9 +3,10 @@ use std::sync::atomic::AtomicBool;
 
 use lopdf::xref::XrefType;
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
+use yampdf::compose_service::{compose, ComposeOptions};
 use yampdf::io::process_guard::TempDir;
 use yampdf::pdf::pdf_service::{
-    arrange_pages, arrange_pages_in_order, inspect, merge_bytes, merge_files_to_path, split,
+    arrange_pages, arrange_pages_in_order, inspect, merge_bytes, merge_files_to_path, repeat, split,
     BulkMergeLimits, PageParity, PageSelection,
 };
 
@@ -100,11 +101,34 @@ fn rebuilt_page_catalogs_preserve_the_effective_pdf_version() {
         let inputs = [first.as_slice(), input.as_slice()];
         let split_pages = split(&input, &["2".to_string()], "split").unwrap();
         let [split_page] = <[Vec<u8>; 1]>::try_from(split_pages).expect("one split output");
+        let composed = compose(
+            &[first.clone(), input.clone()],
+            &ComposeOptions { sheet_pt: [600.0, 850.0], margin_pt: 0.0, gap_pt: 0.0 },
+            "compose",
+        ).unwrap();
+        assert_eq!(composed.sheets, 1, "{case} compose sheet count");
+        let placements = composed.placements.iter().map(|placement| (
+            placement.input, placement.page, placement.sheet, placement.x_pt, placement.y_pt,
+        )).collect::<Vec<_>>();
+        assert_eq!(
+            placements,
+            [(0, 1, 1, 0.0, 58.0), (1, 1, 1, 80.0, 58.0), (1, 2, 1, 200.0, 58.0)],
+            "{case} compose placements"
+        );
+        let composed_document = Document::load_mem(&composed.pdf).unwrap();
+        assert_eq!(composed_document.version, expected, "{case} compose version");
+        assert!(composed_document.catalog().unwrap().get(b"Version").is_err(), "{case} compose catalog");
+        let sheet = inspect(&composed.pdf, "inspect").unwrap();
+        let mm_per_point = 25.4 / 72.0;
+        assert_eq!(sheet.pages, 1, "{case} compose output pages");
+        assert!((sheet.boxes_mm[0].0 - 600.0 * mm_per_point).abs() < 0.001, "{case} compose sheet width");
+        assert!((sheet.boxes_mm[0].1 - 850.0 * mm_per_point).abs() < 0.001, "{case} compose sheet height");
         let outputs = [
             ("binary merge", merge_bytes(&inputs, "merge").unwrap(), &[80, 120, 240][..]),
             ("streamed merge", fs::read(&streamed).unwrap(), &[80, 120, 240][..]),
             ("arrange", arrange_pages(&inputs, &selections, limits(), false, "arrangePages").unwrap(), &[240, 80][..]),
             ("split", split_page, &[240][..]),
+            ("repeat", repeat(&input, 2, "repeat").unwrap(), &[120, 240, 120, 240][..]),
         ];
         for (operation, output, expected_widths) in outputs {
             let document = Document::load_mem(&output).unwrap();

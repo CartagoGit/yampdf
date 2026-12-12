@@ -1217,7 +1217,7 @@ fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, Yam
     Ok(buffer)
 }
 
-fn preserve_pdf_version(out: &mut Document, source_version: &str) {
+pub(super) fn preserve_pdf_version(out: &mut Document, source_version: &str) {
     let current = pdf_version_key(&out.version).unwrap_or_default();
     let source = pdf_version_key(source_version).unwrap_or_default();
     if source > current {
@@ -1225,7 +1225,7 @@ fn preserve_pdf_version(out: &mut Document, source_version: &str) {
     }
 }
 
-fn effective_pdf_version(document: &Document) -> &str {
+pub(super) fn effective_pdf_version(document: &Document) -> &str {
     let header = document.version.as_str();
     let catalog_name = document.catalog()
         .and_then(|catalog| catalog.get_deref(b"Version", document))
@@ -1363,6 +1363,7 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
     }
     let mut out = Document::with_version("1.5");
+    preserve_pdf_version(&mut out, effective_pdf_version(&src));
 
     // 1. copy every object of the source ONCE, recording the mapping
     let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();

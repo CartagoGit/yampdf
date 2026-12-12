@@ -10,7 +10,9 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
 use crate::contract::job_contract::{format_to_mm, length_to_mm};
 use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
-use crate::pdf::pdf_service::{resolved_page_box, walk_page_ancestors_checked};
+use crate::pdf::pdf_service::{
+    effective_pdf_version, preserve_pdf_version, resolved_page_box, walk_page_ancestors_checked,
+};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
@@ -311,6 +313,7 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
         }
         let src = Document::load_mem(bytes)
             .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("input {input_idx} damaged: {e}").chars().take(200).collect::<String>()))?;
+        preserve_pdf_version(&mut out, effective_pdf_version(&src));
         // ONE map for this source document: every object it contributes is
         // copied into the output once, and the pages below reuse it.
         let mut importer = ComposeImporter::new(&src);
