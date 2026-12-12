@@ -2,7 +2,7 @@
 id: f-3918e099
 title: "Render Preview finals through the selected public SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
