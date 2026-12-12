@@ -108,8 +108,18 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		const resolver = readFileSync(join(ROOT, shared), 'utf8');
 		write(shared, resolver + "\nexport const selection = 'linux-x64';\n");
 		commit('fixture: establish published shared inputs', '.');
-		for (const tag of [FIXTURE_PROJECT_TAG, ...Object.values(FIXTURE_COMPONENT_TAGS)]) git(['tag', '-f', tag], fixture.root);
-		git(['tag', 'preview/v0.1.0'], fixture.root);
+		// A fast consecutive release can share the previous tag's creator timestamp.
+		const tagRelease = (tag: string, revision: string) => {
+			const run = Bun.spawnSync(['git', 'tag', '--force', '--annotate', '--message', tag, tag, revision], {
+				cwd: fixture.root,
+				env: { ...process.env, GIT_COMMITTER_DATE: '2026-01-01T00:00:00Z' },
+				stderr: 'pipe',
+			});
+			expect(run.exitCode, run.stderr.toString()).toBe(0);
+		};
+		for (const tag of [FIXTURE_PROJECT_TAG, ...Object.values(FIXTURE_COMPONENT_TAGS), 'preview/v0.1.0']) {
+			tagRelease(tag, 'HEAD');
+		}
 
 		const registry = {
 			...historical,
@@ -169,7 +179,9 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		}
 		expect(notes.byTag['core/v0.1.0']).not.toMatch(expectedFix);
 
-		for (const tag of ['v0.0.2', 'lib/v0.1.1', 'preview/v0.1.1']) git(['tag', tag, prepared], fixture.root);
+		for (const tag of ['v0.0.2', 'lib/v0.1.1', 'preview/v0.1.1', 'lib/v99.0.0-preview']) {
+			tagRelease(tag, prepared);
+		}
 		write(shared, resolver + "\nexport const selection = 'linux-x64-musl';\n");
 		commit('fix(runtime): cover a later shared change', shared);
 		prepare();
