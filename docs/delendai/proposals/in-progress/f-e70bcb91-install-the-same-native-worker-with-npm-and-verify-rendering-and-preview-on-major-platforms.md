@@ -105,6 +105,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes."
+- ledger: {"activeMs":1880046,"agent":"gpt-6.2-sol","at":"2026-12-12T01:18:50.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S6/own-native-windows-browser-tree","wallMs":1880046}
 
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
 - **Status**: pending
