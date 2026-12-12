@@ -2,7 +2,7 @@
 id: x-127b63b9
 title: "Keep Preview controls accessible and refresh imported bundle changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
