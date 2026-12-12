@@ -2,7 +2,7 @@
 id: x-b5b0782d
 title: "The preview server refuses every request that is not from the preview itself"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-08
@@ -10,6 +10,7 @@ delendai-version: 0.4.13
 createdAt: 2026-12-08T14:56:06.763Z
 shipped-in:
   - "141ec200b30410006049d2350ffb94925d26f2ed"
+  - "975e685d641e379040b78ce07a94f9c57636d901"
 ---
 
 # x-b5b0782d — The preview server refuses every request that is not from the preview itself
@@ -54,7 +55,7 @@ An independent audit found that the preview's local origin check was applied to 
 - shipped-in: `141ec200b304`
 
 ### S2 — The gate proves every state-changing route is guarded
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: A rule that is only written down is a rule that decays: the next route someone adds would be unguarded, and nothing would say so. The gate reads the preview server's source, collects the routes it handles with a state-changing method, collects the guarded set, and fails when a route is in the first and not in the second - naming the route. It reads the two declarations rather than guessing: the route table it looks for is the same text the server uses. The check is a structural comparison, not a behavioural one, because the behaviour is already proved by the spec in S1.
@@ -63,8 +64,10 @@ An independent audit found that the preview's local origin check was applied to 
   - "`bun run validate` exits 1 when a POST route is added to the preview server without being added to the guarded set, and the failure names the route"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at 975e685d641e, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 4/4: (1) full bun run validate in the review worktree: PASS exit 0, reports 'every state-changing route of the preview server is guarded (8 routes)' (2) added a temporary /api/fake-mutation POST route outside STATE_CHANGING_ROUTES: validate exited 1 and named the route; reverted and it exits 0 again (3) ran bun x tsc --noEmit in the review worktree: exit 0 (4) full run exit 0 with 40 checks ok — Verified all four acceptance items in the review worktree: scoped previewGuard check passes (8 routes), mutation test fails naming the unguarded route, tsc clean, full validate PASS (40 ok)
 
 ## acceptance
 
