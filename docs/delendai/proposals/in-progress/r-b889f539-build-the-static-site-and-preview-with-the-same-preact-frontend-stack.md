@@ -2,7 +2,7 @@
 id: r-b889f539
 title: "Build the static site and Preview with the same Preact frontend stack"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
