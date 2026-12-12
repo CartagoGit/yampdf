@@ -306,7 +306,10 @@ export async function createPreviewServer(opts: {
 			minify: false,
 		});
 		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'expanded' });
+		const styleOptions = { style: 'expanded' } as const;
+		const style = opts.clientSourceRoot === undefined
+			? await compileAsync(join(HERE, '../client/styles/style.scss'), styleOptions)
+			: await compileAsync(join(clientSource, 'styles/style.scss'), styleOptions);
 		const appJs = await bundle.outputs[0]!.arrayBuffer();
 		return {
 			inputs: [
