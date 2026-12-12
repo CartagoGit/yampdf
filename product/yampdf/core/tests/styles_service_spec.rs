@@ -11,6 +11,8 @@ use yampdf::contract::errors_constant::{COMPILE_FAILED, RESOURCE_MISSING};
 use yampdf::contract::job_contract::StyleSpec;
 use yampdf::styles::styles_service::compile_style;
 
+static COMPILER_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn sheet(file: &str) -> StyleSpec {
     StyleSpec { kind: "scss".into(), content: None, file: Some(file.into()) }
 }
@@ -25,6 +27,7 @@ fn outside_dir(name: &str) -> PathBuf {
 
 #[test]
 fn a_directory_in_place_of_a_file_is_refused_not_a_panic() {
+    let _env = COMPILER_ENV.lock().unwrap();
     let dir = outside_dir("directory");
     std::fs::create_dir(dir.join("style.scss")).expect("the directory must be creatable");
     let err = compile_style(&sheet("style.scss"), Some(dir.to_str().unwrap()))
@@ -33,7 +36,9 @@ fn a_directory_in_place_of_a_file_is_refused_not_a_panic() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_file_without_permissions_is_refused_not_a_panic() {
+    let _env = COMPILER_ENV.lock().unwrap();
     let dir = outside_dir("noperm");
     let file = dir.join("style.scss");
     std::fs::write(&file, "$c: red;\n").expect("the stylesheet must be writable");
@@ -59,6 +64,7 @@ fn a_file_without_permissions_is_refused_not_a_panic() {
 
 #[test]
 fn a_stylesheet_that_vanished_is_refused_not_a_panic() {
+    let _env = COMPILER_ENV.lock().unwrap();
     let dir = outside_dir("vanished");
     let file = dir.join("style.scss");
     std::fs::write(&file, "$c: red;\n").expect("the stylesheet must be writable");
@@ -69,7 +75,9 @@ fn a_stylesheet_that_vanished_is_refused_not_a_panic() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_compiler_that_never_answers_is_refused() {
+    let _env = COMPILER_ENV.lock().unwrap();
     let dir = outside_dir("never");
     std::fs::write(dir.join("style.scss"), "$c: red;\n").expect("the stylesheet must be writable");
     // A compiler that never answers: it starts and it never finishes.
@@ -104,6 +112,7 @@ fn a_compiler_that_never_answers_is_refused() {
 
 #[test]
 fn a_missing_stylesheet_is_still_refused() {
+    let _env = COMPILER_ENV.lock().unwrap();
     let dir = outside_dir("missing");
     let err = compile_style(&sheet("absent.scss"), Some(dir.to_str().unwrap()))
         .expect_err("a stylesheet that was never there cannot be read");
@@ -112,4 +121,59 @@ fn a_missing_stylesheet_is_still_refused() {
         "a missing stylesheet is refused with a stable code: {}",
         err.code
     );
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sass_resolves_inline_and_nested_modules_from_the_caller_base() {
+    use std::fs;
+    use yampdf::io::process_guard::TempDir;
+    let _env = COMPILER_ENV.lock().unwrap();
+    let source = TempDir::create(&std::env::temp_dir(), "yampdf-sass-imports").unwrap();
+    let base = source.path();
+    fs::create_dir(base.join("pages")).unwrap();
+    fs::create_dir(base.join("theme")).unwrap();
+    fs::create_dir(base.join("tokens")).unwrap();
+    fs::write(base.join("tokens/_palette.scss"), "$ink: red;").unwrap();
+    fs::write(base.join("theme/colors.scss"), "@forward '../tokens/palette';").unwrap();
+    std::os::unix::fs::symlink("colors.scss", base.join("theme/local-colors.scss")).unwrap();
+    fs::write(base.join("pages/main.scss"), "@use '../theme/colors'; p { color: colors.$ink; }").unwrap();
+    let inline = StyleSpec {
+        kind: "scss".into(),
+        content: Some("@use './theme/local-colors' as colors; p { color: colors.$ink; }".into()),
+        file: None,
+    };
+    let expected = "p {\n  color: red;\n}";
+    for input in [inline, sheet("pages/main.scss")] {
+        assert_eq!(compile_style(&input, base.to_str()).unwrap().trim(), expected);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_successful_sass_compiler_with_an_inherited_pipe_returns_promptly() {
+    use std::fs;
+    use std::os::unix::fs::PermissionsExt;
+    use std::time::{Duration, Instant};
+    use yampdf::io::process_guard::TempDir;
+    let _env = COMPILER_ENV.lock().unwrap();
+    let source = TempDir::create(&std::env::temp_dir(), "yampdf-sass-success").unwrap();
+    let fake = source.path().join("sass");
+    fs::write(&fake, "#!/bin/sh\nsleep 8 &\nprintf 'p { color: red; }'\n").unwrap();
+    fs::set_permissions(&fake, fs::Permissions::from_mode(0o700)).unwrap();
+    let previous = std::env::var_os("YAMPDF_SASS_COMPILER");
+    std::env::set_var("YAMPDF_SASS_COMPILER", fake);
+    let started = Instant::now();
+    let result = compile_style(&StyleSpec {
+        kind: "scss".into(),
+        content: Some("$ink: red;".into()),
+        file: None,
+    }, None);
+    if let Some(value) = previous {
+        std::env::set_var("YAMPDF_SASS_COMPILER", value);
+    } else {
+        std::env::remove_var("YAMPDF_SASS_COMPILER");
+    }
+    assert!(started.elapsed() < Duration::from_secs(3));
+    assert_eq!(result.unwrap(), "p { color: red; }");
 }
