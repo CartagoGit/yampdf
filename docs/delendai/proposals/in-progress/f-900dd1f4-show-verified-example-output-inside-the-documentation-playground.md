@@ -39,6 +39,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
 - acceptance:
   - "`bun test tools/scripts/docs/playground-output.spec.ts --bail` proves catalog ID resolution, artifact path and size bounds, matching hashes, and refusal of stale or mismatched runtime provenance."
   - "`bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify` produces and verifies representative PDF and report examples offline using the selected SDK entrypoints and synthetic sources."
+- criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @67fb0af
 
 ### S2 — Display the selected result and preserve the local Preview handoff
 - **Status**: pending
