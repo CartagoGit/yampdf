@@ -32,17 +32,19 @@ The high-volume 400,000-page browser test proves exact range PDF identity, reloa
 
 ### S1 — Reuse final source hydration for both publication transports
 - **Status**: pending
-- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/performance.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Share the final state restoration path using the persisted final job, selected stylesheet and revision. Keep range activation tied to its immutable publication; no full PDF bytes are required for Summary. Preserve previous-final provenance on reload and avoid stale editor draft data.
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern=400000 --bail` proves the same copyable code and ZIP assets before and after reload, open/download digest identity, and a bounded range viewer."
   - "`bun run validate` passes."
+  - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern=2000-page\ viewer --bail` proves that ordinary buffered repeats reload through the byte transport with their exact Summary and current provenance."
 
 ## acceptance
 
 - `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=400000 --bail` proves the same copyable code and ZIP assets before and after reload, open/download digest identity, and a bounded range viewer.
 - `bun run validate` passes.
+- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern=2000-page\ viewer --bail` proves that ordinary buffered repeats reload through the byte transport with their exact Summary and current provenance.
 
 ## Ledger
 
