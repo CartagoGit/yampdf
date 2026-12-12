@@ -30,9 +30,9 @@ Native Preview job 150576858957 at 565eb0a6 fails with worker.resolve monitor re
 
 ### S1 — Read the monitor request from the dedicated process stdin handle
 - **Status**: review
-- **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
+- **Files**: `libs/native/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Read the single request with the existing synchronous file API inside the dedicated monitor process. The parent still controls the protocol and its deadlines. Exercise real synchronous and asynchronous monitor calls through a synthetic owned Bun child, and retain the failing original Windows receipt.
+- **Decisions**: Files record reconciled to the paths as they stand: commit e5989dc190a4 relocated the shared native runtime helpers from tools/scripts/rust/ to libs/native/, so native.helper.ts now lives at libs/native/native.helper.ts while its spec remains at tools/scripts/rust/native.helper.spec.ts. The delivery 9d6625dcf50d needs no code change — the monitor stdin read and its regression row travel intact; verified green during review at the current paths (spec 7/7 including the both-clients monitor row; typecheck, validate exit 0).
 - acceptance:
   - "`bun test tools/scripts/rust/native.helper.spec.ts --bail` verifies both monitor clients return the exact synthetic child payload and preserve existing helper tests in Linux and the pinned Windows Bun 1.4.3 host."
   - "`bun run typecheck` and `bun run validate` pass. The normal native-consumer workflow on the exact joined revision records Windows Preview results."
