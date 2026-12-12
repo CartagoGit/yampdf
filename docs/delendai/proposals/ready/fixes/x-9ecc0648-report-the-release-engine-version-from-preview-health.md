@@ -30,7 +30,7 @@ Preview 0.4.0 is recorded in releases/state.json and its changelog, but /api/hea
 
 ### S1 — Generate and serve the canonical Preview version
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/version_files.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/version.constant.ts`, `apps/preview/tests/preview.spec.ts`
+- **Files**: `tools/scripts/release/engine/version_files.service.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/version.constant.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Add the Preview runtime constant to the existing compatibility generator over its ledger-derived entry and import the generated value only in the server. Use the existing generated-file validation to catch version drift without reading repository metadata per request.
 - acceptance:
