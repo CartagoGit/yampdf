@@ -2,7 +2,7 @@
 id: x-d54e2544
 title: "Keep Preview final renders cancellable and projection modes equivalent"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,7 +30,7 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - global_gate: none
 
 ### S1 — Bind asynchronous final rendering to the publication intent
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/preview.script.ts`, `tools/scripts/rust/native.helper.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the existing bounded async native transport and its actual PDF and evidence decoder, with a separate final intent and deadline. Check abort state before staging or advancing the current final.
@@ -39,9 +39,12 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
 - ledger: {"activeMs":577623,"agent":"gpt-6.2-sol","at":"2026-12-12T04:15:17.623Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S1/bound-async-final-publication","wallMs":4222623}
 - shipped-in: `f0f759613418`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @3628d0e
 
 ### S2 — Isolate projection rows and normalize actual TypeScript syntax
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/projection.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use by-value per-row base snapshots with the same yielded-output contract as the server. Use the existing TypeScript compilation route where execution modes promise TypeScript; plain JavaScript syntax errors remain diagnostics.
@@ -50,9 +53,12 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @1296cf3
 - ledger: {"activeMs":273874,"agent":"gpt-6.2-sol","at":"2026-12-12T05:19:13.874Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d54e2544-S2/isolate-preview-projection-rows","wallMs":4622874}
 - shipped-in: `f57a82dbc807`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @1296cf3
 
 ### S3 — Compile browser TypeScript on demand without enlarging Preview startup
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2]
 - **Files**: `package.json`, `apps/preview/package.json`, `bun.lock`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/projection.spec.ts`
 - **Gate**: type
@@ -61,6 +67,8 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
   - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits."
   - "`bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility."
 - shipped-in: `70b1a54e4310`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
