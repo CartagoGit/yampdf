@@ -426,11 +426,15 @@ const INITIAL_SCENARIO = `
   });
   const wait = async (predicate, timeout = 30000) => {
     const deadline = Date.now() + timeout;
+    let lastReadError = null;
     while (Date.now() < deadline) {
       const remaining = deadline - Date.now();
       let timer;
       const value = await Promise.race([
-        Promise.resolve().then(predicate),
+        Promise.resolve().then(predicate).catch((error) => {
+          lastReadError = String(error);
+          return null;
+        }),
         new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error(
             'S11 phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
@@ -440,7 +444,7 @@ const INITIAL_SCENARIO = `
       if (value) return value;
       await new Promise((done) => setTimeout(done, Math.min(25, Math.max(0, deadline - Date.now()))));
     }
-    throw new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()));
+    throw new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify({ ...diagnostics(), lastReadError }));
   };
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
@@ -2172,11 +2176,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				});
 			const wait = async (read, timeout = 10000) => {
 				const deadline = Date.now() + timeout;
+				let lastReadError = null;
 				while (Date.now() < deadline) {
 						const remaining = deadline - Date.now();
 						let timer;
 						const value = await Promise.race([
-							Promise.resolve().then(read),
+							Promise.resolve().then(read).catch((error) => {
+								lastReadError = String(error);
+								return null;
+							}),
 							new Promise((_, reject) => {
 								timer = setTimeout(() => reject(new Error(
 									'Focused viewer phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
@@ -2186,7 +2194,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 					if (value) return value;
 						await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(0, deadline - Date.now()))));
 				}
-					throw new Error('Focused viewer condition timed out at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()));
+					throw new Error('Focused viewer condition timed out at ' + window.__s11Step + ' ' + JSON.stringify({ ...diagnostics(), lastReadError }));
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
 			const beforePublication = document.documentElement.dataset.committedPublicationId;
@@ -2345,11 +2353,15 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 			});
 			const wait = async (read, timeout = 10000) => {
 				const deadline = Date.now() + timeout;
+				let lastReadError = null;
 				while (Date.now() < deadline) {
 					const remaining = deadline - Date.now();
 					let timer;
 					const value = await Promise.race([
-						Promise.resolve().then(read),
+						Promise.resolve().then(read).catch((error) => {
+							lastReadError = String(error);
+							return null;
+						}),
 						new Promise((_, reject) => {
 							timer = setTimeout(() => reject(new Error(
 								'S4 phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
@@ -2359,7 +2371,7 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 					if (value !== null && value !== false) return value;
 					await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(0, deadline - Date.now()))));
 				}
-				throw new Error('S4 viewer rail condition timed out at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()));
+				throw new Error('S4 viewer rail condition timed out at ' + window.__s11Step + ' ' + JSON.stringify({ ...diagnostics(), lastReadError }));
 			};
 			const animationFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
