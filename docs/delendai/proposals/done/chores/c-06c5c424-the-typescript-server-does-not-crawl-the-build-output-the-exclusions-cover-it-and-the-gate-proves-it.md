@@ -2,7 +2,7 @@
 id: c-06c5c424
 title: "The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-08
@@ -11,6 +11,7 @@ createdAt: 2026-12-08T05:40:23.643Z
 shipped-in:
   - "29d64825eb618ea43e7ff3a927246b663d2a303a"
   - "c5b5467c97a42771d2fd3b1d46c05df9153bf8cd"
+  - "0798175b9c1cb0a9639d65800aa72f5e91ce4282"
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it
@@ -53,7 +54,7 @@ The owner observed the TypeScript server becoming slow on every change and added
 - review-log: approved by gpt-6-luna — verified at c5b5467c97a4, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact commit c5b5467c97a4 typecheck log is clean; exact validator passes. (2) exact parent and c5b5467c delivery list-files outputs each contain 474 files using the same pinned TypeScript and matching app package versions. (3) exact-delivery grep receipt shows core/target exclusion. (4) exact c5b5467c validator receipt ends validate: PASS. — Independent review passed for S1 at exact delivery c5b5467c97a42771d2fd3b1d46c05df9153bf8cd. Exact parent/delivery list-file count, matching locked packages, typecheck, Rust target exclusion and validator receipts are documented in .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/release/c-06c5c424-s1-s2.json. No publish.
 
 ### S2 — The editor does not watch or search the build output
-- **Status**: review
+- **Status**: done
 - **Files**: `.vscode/settings.json`
 - **Gate**: type
 - **Decisions**: files.watcherExclude and search.exclude both name core/target/** and dist/**, alongside the .cache/** that was already there. The watcher is the lever that actually matters: it does not read .gitignore, so a gitignored build directory is still crawled on every change. The patterns are stated explicitly, including **/node_modules/**, so the file does not depend on how the editor merges its defaults with the user's.
@@ -62,9 +63,11 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`grep -n 'core/target' .vscode/settings.json` shows the Rust build output excluded from search"
   - "`grep -n 'dist' .vscode/settings.json` shows the packaged release excluded from the watcher and from search"
   - "`bun run validate` exits 0"
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `0798175b9c1c`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 0798175b9c1c, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) exact delivery grep output says files.watcherExclude core/target/** true. (2) exact delivery grep output says search.exclude core/target/** true. (3) exact delivery grep output says files.watcherExclude dist/** true and search.exclude dist/** true. (4) exact 0798175b9c1c validator receipt ends validate: PASS. — Independent review passed for S2 at exact delivery 0798175b9c1cb0a9639d65800aa72f5e91ce4282. Exact editor exclusion grep and validator receipts are documented in .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/release/c-06c5c424-s1-s2.json. No publish.
 
 ### S3 — The gate proves the exclusions are there
 - **Status**: done
