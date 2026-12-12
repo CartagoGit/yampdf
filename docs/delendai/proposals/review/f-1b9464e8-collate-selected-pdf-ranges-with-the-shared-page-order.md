@@ -8,6 +8,8 @@ track: core
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T23:22:16.766Z
+shipped-in:
+  - "349eb15720a4e6329447cb83217f01dfa05b2407"
 ---
 
 # f-1b9464e8 — Collate selected PDF ranges with the shared page order
@@ -40,8 +42,10 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
   - "`qpdf --check` validates the collated output against independent page geometry and rotation inspection."
 - ledger: {"activeMs":97866,"agent":"gpt-6.2-sol","at":"2026-12-11T23:27:29.866Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S1/shared-round-robin-pdf-page-order","wallMs":97866}
 - shipped-in: `349eb15720a4`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 349eb15720a4, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 3/3: (1) At exact delivered source 349eb15720a4e6329447cb83217f01dfa05b2407, reran the specified locked release command in an isolated worktree with private CARGO_TARGE… (2) At the same exact source, `bun run test:planner` passed (8 Rust planner tests plus four real-worker jobs; qpdf-derived geometry matched recorded dimensions wit… (3) Ran toolbox qpdf 11.3 `--check` on an independently produced six-page interleaved PDF; no syntax/stream errors. Independent page dictionaries confirmed width/o…
 
 ### S2 — Expose collation in the supported SDKs and copyable Preview examples
 - **Status**: review
