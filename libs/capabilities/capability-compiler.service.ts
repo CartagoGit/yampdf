@@ -1,6 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { CAPABILITY_TRANSPORTS } from './capability.model.ts';
+import { CAPABILITY_TRANSPORTS, SDK_EXECUTION_RUNTIMES } from './capability.model.ts';
 import type {
 	BindingCapabilityDescriptor,
 	BindingLanguageCapability,
@@ -120,7 +120,7 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 function parseLanguage(value: unknown, bindingId: string, index: number): BindingLanguageCapability {
 	const label = `${bindingId}.languages[${index}]`;
 	const language = record(value, label);
-	ownFields(language, ['id', 'title', 'entrypoint', 'fileExtension', 'transport', 'purpose', 'packageRef', 'setup'], label);
+	ownFields(language, ['id', 'title', 'entrypoint', 'fileExtension', 'transport', 'purpose', 'packageRef', 'sdkExecution', 'setup'], label);
 	const purpose = language.purpose === undefined
 		? 'projection'
 		: choice(language.purpose, `${label}.purpose`, ['projection', 'code-example'] as const);
@@ -128,6 +128,11 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 	if (purpose === 'projection' && transport === 'local-worker') {
 		throw new Error(`${label}.transport local-worker requires purpose code-example`);
 	}
+	const execution = language.sdkExecution === undefined ? undefined : record(language.sdkExecution, `${label}.sdkExecution`);
+	if (execution && (transport !== 'server' || purpose !== 'projection')) {
+		throw new Error(`${label}.sdkExecution requires a server projection language`);
+	}
+	if (execution) ownFields(execution, ['runtime', 'neutralEntrypoint'], `${label}.sdkExecution`);
 	return {
 		id: identifier(language.id, `${label}.id`),
 		title: text(language.title, `${label}.title`),
@@ -136,6 +141,10 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 		transport,
 		purpose,
 		...(language.packageRef === undefined ? {} : { packageRef: text(language.packageRef, `${label}.packageRef`) }),
+		...(execution === undefined ? {} : { sdkExecution: {
+			runtime: choice(execution.runtime, `${label}.sdkExecution.runtime`, SDK_EXECUTION_RUNTIMES),
+			neutralEntrypoint: identifier(execution.neutralEntrypoint, `${label}.sdkExecution.neutralEntrypoint`, /^[A-Za-z][A-Za-z0-9_]*$/u),
+		} }),
 		setup: parseStringArray(language.setup, `${label}.setup`),
 	};
 }
@@ -215,6 +224,10 @@ export async function compileCapabilityCatalog(
 		const sourcePath = resolve(loaded.directory, descriptor.exportSource);
 		assertRepositoryPath(rootPath, sourcePath, `${descriptor.bindingId}.exportSource`);
 		const exportSource = await readFile(sourcePath, 'utf8');
+		const verifyExport = (exportName: string): void => {
+			const pattern = new RegExp(descriptor.exportPattern.replaceAll('{{export}}', escapeRegex(exportName)), 'm');
+			if (!pattern.test(exportSource)) throw new Error(`${descriptor.bindingId} export ${exportName} is missing from ${descriptor.exportSource}`);
+		};
 		const operations = Object.fromEntries(
 			Object.entries(descriptor.operations)
 				.sort(([left], [right]) => left.localeCompare(right))
@@ -227,6 +240,7 @@ export async function compileCapabilityCatalog(
 		);
 		if (Object.keys(operations).length === 0) throw new Error(`${descriptor.bindingId} must expose at least one operation`);
 		for (const language of descriptor.languages) {
+			if (language.sdkExecution) verifyExport(language.sdkExecution.neutralEntrypoint);
 			if (languageIds.has(language.id)) throw new Error(`duplicate language id: ${language.id}`);
 			languageIds.add(language.id);
 			const languageOperations = Object.fromEntries(Object.entries(operations).filter(([id]) => {
