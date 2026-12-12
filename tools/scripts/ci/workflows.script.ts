@@ -144,7 +144,7 @@ if (requestedScenario) {
 const pr = read('pr.yml');
 if (pr) {
 	for (const required of [
-		'actions: read', 'fetch-depth: 0', 'if: always()', 'cancel-in-progress: true',
+		'actions: read', 'fetch-depth: 0', 'if: always()',
 		'node tools/scripts/bindings/node-smoke.script.mjs',
 		'bun tools/scripts/ci/certification.script.ts select', 'bun tools/scripts/ci/certification.script.ts finish',
 		'yampdf-certification-v1-', 'YAMPDF_BASES:', 'if-no-files-found: error',
@@ -157,6 +157,7 @@ if (pr) {
 		if (!certificationSource.includes(required)) fail(`certification.script.ts: missing partial-audit requirement ${required}`);
 	}
 	const workflow = Bun.YAML.parse(pr) as {
+		concurrency?: { group?: string; 'cancel-in-progress'?: boolean | string; queue?: string };
 		jobs: Record<string, {
 			if?: string;
 			name?: string;
@@ -169,6 +170,12 @@ if (pr) {
 			steps?: Array<{ name?: string; if?: string; run?: string }>;
 		}>;
 	};
+	const concurrency = workflow.concurrency;
+	if (concurrency?.group !== 'pr-${{ github.ref }}'
+		|| concurrency['cancel-in-progress'] !== "${{ github.event_name == 'pull_request' }}"
+		|| (concurrency.queue !== undefined && concurrency.queue !== 'single')) {
+		fail('pr.yml: keep the active develop certification, coalesce pending pushes and cancel obsolete pull-request runs');
+	}
 	const ciNeeds = workflow.jobs.ci?.needs;
 	for (const { name, requiredJobNames } of SURFACES) {
 		if (workflow.jobs.changes?.outputs?.[name] !== `\${{ steps.certification.outputs.${name} }}`) {
