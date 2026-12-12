@@ -363,6 +363,15 @@ export async function createPreviewServer(opts: {
 	clientSourceRoot?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
+	function retireFinalSession(): void {
+		const previous = finalSession;
+		finalSession = null;
+		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release();
+	}
+	function replaceFinalSession(snapshot: FinalSessionSnapshot): void {
+		retireFinalSession();
+		finalSession = snapshot;
+	}
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
@@ -741,7 +750,7 @@ export async function createPreviewServer(opts: {
 		supersedePendingFinal();
 		stagedSessions.clear();
 		latestStagedToken = null;
-		finalSession = snapshot;
+		replaceFinalSession(snapshot);
 		notifyLiveClients('session-merge');
 		return finalPdfResponse(snapshot);
 	}
@@ -883,7 +892,7 @@ export async function createPreviewServer(opts: {
 		}
 		stagedSessions.delete(token);
 		latestStagedToken = null;
-		finalSession = snapshot;
+		replaceFinalSession(snapshot);
 		return json({ ok: true, revision: snapshot.revision, info: snapshot.info, job: snapshot.job, generation: snapshot.generation, imageEvidence: snapshot.imageEvidence });
 	}
 
@@ -1077,7 +1086,7 @@ export async function createPreviewServer(opts: {
 							ensureProjectionRequestActive(req.signal, deadline, 'commit');
 							stagedSessions.clear();
 							latestStagedToken = null;
-							finalSession = snapshot;
+							replaceFinalSession(snapshot);
 							revision = snapshot.revision;
 							info = snapshot.info;
 							publishedEvidence = snapshot.imageEvidence;
@@ -1146,8 +1155,7 @@ export async function createPreviewServer(opts: {
 						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
 						const started = performance.now();
 						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
-							if (finalSession?.pdf && !Buffer.isBuffer(finalSession.pdf)) await finalSession.pdf.release();
-							finalSession = fileFinalSnapshot(file, canonicalJob, started);
+							replaceFinalSession(fileFinalSnapshot(file, canonicalJob, started));
 							stagedSessions.clear();
 							latestStagedToken = null;
 							return finalPdfResponse(finalSession, false, req);
@@ -1178,7 +1186,7 @@ export async function createPreviewServer(opts: {
 						);
 						stagedSessions.clear();
 						latestStagedToken = null;
-						finalSession = snapshot;
+						replaceFinalSession(snapshot);
 						return new Response(new Uint8Array(pdf), { headers: {
 							'content-type': 'application/pdf',
 							'x-yampdf-pages': String(snapshot.info.pages),
@@ -1266,6 +1274,7 @@ export async function createPreviewServer(opts: {
 			if (stopped) return;
 			stopped = true;
 			supersedePendingFinal();
+			retireFinalSession();
 			drafts.close();
 			if (reloadTimer) clearTimeout(reloadTimer);
 			publicWatcher?.close();
