@@ -216,3 +216,35 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       gpg=2.2.40-1.1+deb12u2 gpg-agent=2.2.40-1.1+deb12u2 \
       gpgconf=2.2.40-1.1+deb12u2 gpgv=2.2.40-1.1+deb12u2 \
     && rm -rf /var/lib/apt/lists/*
+
+# Additional SDKs exercise the same staged Go and NuGet artifacts in clean consumers.
+ARG GO_LEGACY_VERSION=1.21.13
+ARG GO_LEGACY_SHA256=502fc16d5910562461e6a6631fb6377de2322aad7304bf2bcd23500ba9dab4a7
+RUN set -eu; \
+    install_dir=/opt/yampdf/toolchains/go-legacy; \
+    mkdir -p "$install_dir"; \
+    curl -fsSL --retry 4 --connect-timeout 15 --max-time 180 \
+      "https://go.dev/dl/go${GO_LEGACY_VERSION}.linux-amd64.tar.gz" -o /tmp/go-legacy.tar.gz; \
+    printf '%s  /tmp/go-legacy.tar.gz\n' "$GO_LEGACY_SHA256" | sha256sum --check -; \
+    tar -xzf /tmp/go-legacy.tar.gz -C "$install_dir" --strip-components=1; \
+    rm /tmp/go-legacy.tar.gz
+
+ARG DOTNET_LEGACY_VERSION=8.0.428
+ARG DOTNET_LEGACY_SHA512=33212bb99a2bf003973d41106c7e8fe94208a12958ff601d4a476be379403c85a7dc9183a6ec64dfb44ded7102965be09f35add1758e68e9251bae7891d7b7bf
+ARG DOTNET_CURRENT_VERSION=11.0.101
+ARG DOTNET_CURRENT_SHA512=295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06
+RUN set -eu; \
+    install_dotnet_sdk() { \
+      install_dir="/opt/yampdf/toolchains/dotnet-$1"; \
+      mkdir -p "$install_dir"; \
+      curl -fsSL --retry 4 --connect-timeout 15 --max-time 240 \
+        "https://builds.dotnet.microsoft.com/dotnet/Sdk/$2/dotnet-sdk-$2-linux-x64.tar.gz" -o /tmp/dotnet-extra.tar.gz; \
+      printf '%s  /tmp/dotnet-extra.tar.gz\n' "$3" | sha512sum --check -; \
+      tar -xzf /tmp/dotnet-extra.tar.gz -C "$install_dir"; \
+      rm /tmp/dotnet-extra.tar.gz; \
+    }; \
+    install_dotnet_sdk legacy "$DOTNET_LEGACY_VERSION" "$DOTNET_LEGACY_SHA512"; \
+    install_dotnet_sdk current "$DOTNET_CURRENT_VERSION" "$DOTNET_CURRENT_SHA512"; \
+    for pack in Microsoft.NETCore.App.Ref Microsoft.AspNetCore.App.Ref Microsoft.NETCore.App.Host.linux-x64; do \
+      ln -s "/opt/yampdf/toolchains/dotnet-legacy/packs/$pack"/8.0.* "/opt/dotnet/packs/$pack/"; \
+    done

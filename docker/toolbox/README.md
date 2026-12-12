@@ -16,8 +16,8 @@ image, never install invasively on the host.
 | Python 3 | Python binding smoke tests | Debian bookworm |
 | Chromium runtime libs | Dependencies for pinned Chrome-for-Testing download | Debian bookworm |
 | Liberation/DejaVu fonts | Deterministic rendering fixtures | Debian bookworm |
-| Go | Offline worker SDK consumers | 1.27.5 |
-| .NET SDK | Offline worker SDK consumers | 10.0.405 |
+| Go | Offline worker SDK consumers | 1.27.5 (default), 1.21.13 (legacy) |
+| .NET SDK | Offline worker SDK consumers | 10.0.405 (default), 8.0.428 (legacy), 11.0.101 (current) |
 | Eclipse Temurin JDK | Java SDK compile and offline consumer tests | 21.0.13.1+2, archive SHA-256 pinned in Dockerfile |
 | Jackson Core | Bounded streaming JSON for Java worker transport | Version read from the Java POM, JAR SHA-256 pinned in Dockerfile |
 | npm | npm archives and local registry rehearsals | `NPM_VERSION` in Dockerfile |

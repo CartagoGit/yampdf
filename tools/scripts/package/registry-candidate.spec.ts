@@ -9,6 +9,7 @@ import { SURFACES } from '../ci/certification.script.ts';
 import type { CommandRunner } from '../release/release.script.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import registry from '../../../releases/components.json';
+import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { prepareMavenBundle, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
@@ -79,6 +80,21 @@ describe('local registry candidate evidence', () => {
 		const partial = { ...receipt(), consumers: [{ platform: 'linux-x64-gnu', archives: [sdkArchive.sha256] }] };
 		await expect(verifyRegistryReceipt(directory, identity, partial)).rejects.toThrow('Missing consumer proof');
 		await expect(verifyRegistryReceipt(directory, identity, receipt(), ['win32-x64'])).rejects.toThrow('win32-x64');
+	});
+
+	test.each([
+		['go', support.runtimeVersions.go.tested.map((version) => `go${version}`), 'go1.1.0'],
+		['dotnet', support.runtimeVersions.dotnet.tested.map((version) => `.NET ${version}`), '.NET 1.0.0'],
+	] as const)('requires the catalog runtime proofs on the same %s archives', async (component, runtimes, unrelatedRuntime) => {
+		const expected = { ...identity, component };
+		const candidate = { ...receipt(), ...expected };
+		const consumer = { ...candidate.consumers[0]!, runtimes };
+		const verify = (proof: typeof consumer) => verifyRegistryReceipt(directory, expected, { ...candidate, consumers: [proof] });
+
+		await expect(verify(consumer)).resolves.toMatchObject({ consumers: [consumer] });
+		await expect(verify({ ...consumer, runtimes: runtimes.slice(1) })).rejects.toThrow('Missing expected runtime proofs');
+		await expect(verify({ ...consumer, runtimes: [unrelatedRuntime, ...runtimes.slice(1)] })).rejects.toThrow('Missing expected runtime proofs');
+		await expect(verify({ ...consumer, archives: consumer.archives.slice(1) })).rejects.toThrow('Missing expected runtime proofs');
 	});
 
 	test('rejects consumer references to archives that are absent from the receipt', async () => {
