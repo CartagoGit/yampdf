@@ -69,7 +69,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 ### S4 — Rehydrate develop and reconcile the Git release receipt
 - **Status**: pending
 - **DependsOn**: [S1, S3]
-- **Files**: `tools/scripts/release/engine/record.script.ts`
+- **Files**: `docs/delendai/proposals/in-progress/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: type
 - **Decisions**: Use the existing record entrypoint without source edits. Rehydrate only after tags and release metadata verify. Use the configured certified Delendai follow route when available. Otherwise enter a fresh generation of the ledger-owning S1 unit containing the main merge using a permitted fast-forward inside that unit. Use the canonical record engine there to change only the Git release receipt. Keep registry publication state unchanged and land the verified receipt through the protected route. This slice verifies rehydration and the delivered receipt; it does not claim a second write scope on releases/state.json. Retire only merged temporary refs and worktrees.
 - acceptance:
