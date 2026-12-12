@@ -2,7 +2,7 @@
 id: x-2a32668b
 title: "Preserve effective source PDF versions when rebuilding catalogs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
