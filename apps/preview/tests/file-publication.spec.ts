@@ -23,6 +23,10 @@ describe('worker-owned file publication', () => {
 			expect(publication.pdfSha256).toMatch(/^[0-9a-f]{64}$/u);
 			expect(publication.path).toBe(join(publication.directory, 'publication.pdf'));
 			expect(existsSync(publication.path)).toBe(true);
+			const full = Buffer.from(await new Response(publication.body(0, publication.byteLength)).arrayBuffer());
+			const range = Buffer.from(await new Response(publication.body(0, Math.min(32, publication.byteLength))).arrayBuffer());
+			expect(full.byteLength).toBe(publication.byteLength);
+			expect(range).toEqual(full.subarray(0, range.byteLength));
 		} finally {
 			await publication.release();
 		}
