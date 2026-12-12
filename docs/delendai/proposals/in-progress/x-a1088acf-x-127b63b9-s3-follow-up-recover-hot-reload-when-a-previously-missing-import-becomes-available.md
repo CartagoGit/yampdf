@@ -39,6 +39,7 @@ A proposal in review never returns to work: x-127b63b9 S3 is delegated here (fol
 - acceptance:
   - "`bun test apps/preview/tests/hot-reload.spec.ts --timeout 60000` starts the real Preview bundler, observes a rebuild error after importing a missing local file, recovers when that file is created without a second edit of its importer, and verifies the recovered asset plus healthy-state filtering. — proven by apps/preview/tests/hot-reload.spec.ts"
   - "`bun run typecheck` and `bun run validate` pass. — proven by apps/preview/tests/hot-reload.spec.ts"
+- shipped-in: `71f4a473ee0e`
 
 ## acceptance
 
