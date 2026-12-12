@@ -2,7 +2,7 @@
 id: x-df403600
 title: "Let in-progress develop CI certification finish before the newest push"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
