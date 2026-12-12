@@ -51,6 +51,7 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec` proves opt-in flag and budgets, exact file result, diagnostic guidance, no buffer on stdout and unchanged default byte behavior."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec worker_repeat_large_file_exact_count -- --ignored --nocapture` runs the pinned-engine worker through a two-page original repeated 200,000 times and verifies the local file independently with qpdf."
   - "`bun test apps/preview/tests/preview.spec.ts --bail -t 'file-backed repeat'` proves raw HTTP final and draft requests refuse local file output before changing any destination."
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @bac9c20
 
 ## acceptance
 
