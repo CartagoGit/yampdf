@@ -53,6 +53,7 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail` verifies the same candidate in plan, manifests, compatibility, tags, reciprocal notes, GitHub metadata and recorded ledger; legacy numeric flow stays green."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- shipped-in: `4cd7f515c003`
 
 ## acceptance
 
