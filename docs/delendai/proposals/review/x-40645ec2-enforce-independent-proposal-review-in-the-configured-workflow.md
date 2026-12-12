@@ -2,7 +2,7 @@
 id: x-40645ec2
 title: "Enforce independent proposal review in the configured workflow"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,13 +30,16 @@ The YamPdf bootstrap and owner require an independent review. The shipped x-120e
 - global_gate: none
 
 ### S1 — Enable the existing Delendai peer-review requirement
-- **Status**: pending
+- **Status**: review
 - **Files**: `delendai.config.json`
 - **Gate**: type
 - **Decisions**: Enable the native proposals requirePeerReview flag. Keep the existing instance-independence rule and the owner-selected MAI review through Batuta. Verify delivered work can land while its review remains pending.
 - acceptance:
   - "`delendai config get plugins.proposals.options.requirePeerReview` reports true and `bun run validate` passes."
   - "`delendai proposals review-queue` shows delivered evidence waiting for review, with no fabricated approval and no paid request."
+- shipped-in: `24863ff0fcc6`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
