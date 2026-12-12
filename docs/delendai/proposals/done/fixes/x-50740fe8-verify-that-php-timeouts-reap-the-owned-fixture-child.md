@@ -2,12 +2,14 @@
 id: x-50740fe8
 title: "Verify that PHP timeouts reap the owned fixture child"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T08:00:21.113Z
+shipped-in:
+  - "1ce780f2f84f"
 ---
 
 # x-50740fe8 — Verify that PHP timeouts reap the owned fixture child

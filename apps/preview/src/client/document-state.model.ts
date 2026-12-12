@@ -32,6 +32,7 @@ export interface DocumentState {
 	repeatEnabled: boolean;
 	repeatCount: number;
 	repeatOrder: RepeatOrder;
+	allowLargeOutput: boolean;
 	livePreview: boolean;
 }
 
@@ -82,6 +83,7 @@ export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
 	repeatEnabled: false,
 	repeatCount: 1,
 	repeatOrder: 'sequential',
+	allowLargeOutput: false,
 	livePreview: true,
 });
 
@@ -96,6 +98,7 @@ function copyState(state: Readonly<DocumentState>): DocumentState {
 function normalizedState(state: Readonly<DocumentState>): DocumentState {
 	const copied = copyState(state);
 	copied.repeatOrder = copied.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
+	copied.allowLargeOutput = copied.allowLargeOutput === true;
 	return copied;
 }
 
@@ -134,7 +137,8 @@ export function migrateRepeatState(input: {
 	repeatEnabled?: unknown;
 	repeatCount?: unknown;
 	repeatOrder?: unknown;
-}): Pick<DocumentState, 'repeatEnabled' | 'repeatCount' | 'repeatOrder'> {
+	allowLargeOutput?: unknown;
+}): Pick<DocumentState, 'repeatEnabled' | 'repeatCount' | 'repeatOrder' | 'allowLargeOutput'> {
 	const legacyOperation = input.operation === 'count' || input.operation === 'data'
 		? true
 		: input.operation === 'off'
@@ -146,6 +150,7 @@ export function migrateRepeatState(input: {
 		repeatEnabled,
 		repeatCount,
 		repeatOrder: input.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
+		allowLargeOutput: input.allowLargeOutput === true,
 	};
 }
 

@@ -32,9 +32,9 @@ import {
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
 import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
-import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
-import { PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
+import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellComponent } from '../client/components/app-shell.component.tsx';
 import { DataPresetDialog } from '../client/components/data-workspace.component.tsx';
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
@@ -715,6 +715,7 @@ const repeatEnabledInput = $<HTMLInputElement>('repeatEnabled');
 const repeatOrderSequential = $<HTMLInputElement>('repeatOrderSequential');
 const repeatOrderInterleaved = $<HTMLInputElement>('repeatOrderInterleaved');
 const repeatCountInput = $<HTMLInputElement>('repeatCount');
+const allowLargeOutputInput = $<HTMLInputElement>('allowLargeOutput');
 const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatDataHl = $<HTMLPreElement>('repeatDataHl');
 const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
@@ -777,6 +778,7 @@ function documentStatePatch(): DocumentStatePatch {
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatCount: Number(repeatCountInput.value),
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		allowLargeOutput: allowLargeOutputInput.checked,
 	});
 	return {
 		html: html.value,
@@ -900,6 +902,11 @@ function renderTemplateIdentity(): void {
 
 function syncDocumentState(): void {
 	documentState.update(documentStatePatch());
+	const largeRepeatAvailable = canUseLargeRepeat(documentState.read());
+	allowLargeOutputInput.disabled = !largeRepeatAvailable;
+	repeatCountInput.max = largeRepeatAvailable && allowLargeOutputInput.checked
+		? String(Number.MAX_SAFE_INTEGER)
+		: String(MAX_PREVIEW_REPEAT_COUNT);
 	renderTemplateIdentity();
 }
 
@@ -1026,6 +1033,7 @@ repeatEnabledInput.addEventListener('change', () => {
 	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
 	else markPreviewDirty();
 });
+allowLargeOutputInput.addEventListener('change', markPreviewDirty);
 for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
 	control.addEventListener('change', markPreviewDirty);
 }
@@ -1077,6 +1085,7 @@ function hotReloadSnapshot(): void {
 		customSizeUnit: customSizeUnit.value,
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		allowLargeOutput: allowLargeOutputInput.checked,
 		repeatCount: repeatCountInput.value,
 		repeatPreset: dataFeature.selectedRepeatPresetId() ?? 'custom',
 		data: repeatDataTa.value,
@@ -1107,6 +1116,7 @@ function restoreHotReloadSnapshot(): boolean {
 			repeatOrderInterleaved.checked = snapshot.repeatOrder === 'interleaved';
 			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
 		}
+		allowLargeOutputInput.checked = snapshot.allowLargeOutput === true;
 		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
 		if (typeof snapshot.repeatPreset === 'string') dataFeature.restoreRepeatPresetSelection(snapshot.repeatPreset);
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;

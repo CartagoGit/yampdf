@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
@@ -27,6 +28,197 @@ afterEach(() => {
 	server?.stop();
 	server = null;
 });
+
+test('400000-page file-backed preview', async () => {
+	server = await createPreviewServer({ port: 0 });
+	const browser = await openPerformanceBrowser(server.url, 1440, 900);
+	try {
+		const controls = await browser.client.evaluate(`(async () => {
+			const count = document.getElementById('repeatCount');
+			const optIn = document.getElementById('allowLargeOutput');
+			const status = document.getElementById('status');
+			const render = document.getElementById('render');
+			const set = (id, value, event = 'input') => {
+				const element = document.getElementById(id);
+				if (typeof value === 'boolean') element.checked = value;
+				else element.value = value;
+				element.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			set('lang', 'en', 'change');
+			set('livePreview', false, 'change');
+			set('repeatData', '[]');
+			set('repeatTemplate', '');
+			set('repeatEnabled', true, 'change');
+			set('repeatCount', '200000');
+			const defaultOverflow = count.validity.rangeOverflow;
+			render.click();
+			const defaultRejected = status.classList.contains('error');
+			set('allowLargeOutput', true, 'change');
+			const optedInValid = count.checkValidity();
+			set('repeatTemplate', 'data => data', 'input');
+			const dataProjectionDefault = optIn.disabled && count.validity.rangeOverflow;
+			set('repeatTemplate', '', 'input');
+			set('repeatOrderInterleaved', true, 'change');
+			const interleavedDefault = optIn.disabled && count.validity.rangeOverflow;
+			set('repeatOrderSequential', true, 'change');
+			set('repeatCount', '0');
+			render.click();
+			const invalidLargeRejected = status.classList.contains('error')
+				&& status.textContent.includes('positive whole number');
+			const help = document.getElementById(optIn.getAttribute('aria-describedby'));
+			const englishHelp = help.textContent.includes('disk space');
+			set('lang', 'es', 'change');
+			const spanishHelp = help.textContent.includes('espacio en disco');
+			set('lang', 'en', 'change');
+			return {
+				defaultOverflow,
+				defaultRejected,
+				optedInValid,
+				dataProjectionDefault,
+				interleavedDefault,
+				invalidLargeRejected,
+				englishHelp,
+				spanishHelp,
+			};
+		})()`);
+		expect(controls).toEqual({
+			defaultOverflow: true,
+			defaultRejected: true,
+			optedInValid: true,
+			dataProjectionDefault: true,
+			interleavedDefault: true,
+			invalidLargeRejected: true,
+			englishHelp: true,
+			spanishHelp: true,
+		});
+		const result = await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const set = (id, value, event = 'input') => {
+				const field = byId(id);
+				if (typeof value === 'boolean') field.checked = value;
+				else field.value = value;
+				field.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			const seen = [];
+			const originalFetch = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await originalFetch(...args);
+				seen.push({ status: response.status, range: response.headers.get('content-range') });
+				return response;
+			};
+			set('livePreview', false, 'change');
+			set('size', 'css', 'change');
+			set('html', '<main>First source page</main><main>Second source page</main>');
+			set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}main+main{break-before:page}');
+			set('repeatData', '[]');
+			set('repeatTemplate', '');
+			set('repeatEnabled', true, 'change');
+			set('repeatCount', '200000');
+			set('allowLargeOutput', true, 'change');
+			byId('render').click();
+			const deadline = Date.now() + 180000;
+			while (Date.now() < deadline && byId('status').textContent.includes('positive whole number')) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
+			while (Date.now() < deadline
+				&& !document.querySelector('#pages canvas')
+				&& !byId('status').classList.contains('is-error')
+				&& !byId('status').classList.contains('error')) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
+			const session = await fetch('/api/session').then(response => response.json());
+			const generation = session.generation;
+			if (!generation) {
+				return {
+					pages: 0,
+					byteLength: 0,
+					canvases: 0,
+					ranges: [],
+					open: '',
+					download: '',
+					publicationId: '',
+					expected: '',
+					status: byId('status').textContent + ' [' + byId('status').className + ']',
+				};
+			}
+			return {
+				pages: generation.finalPageCount,
+				byteLength: generation.byteLength,
+				canvases: document.querySelectorAll('#pages canvas').length,
+				ranges: seen.filter(item => item.status === 206).map(item => item.range),
+				open: byId('openPdf').href,
+				download: byId('downloadPdf').href,
+				publicationId: generation.publicationId,
+				expected: generation.pdfSha256,
+				status: byId('status').textContent,
+			};
+		})()`) as {
+			pages: number;
+			byteLength: number;
+			canvases: number;
+			ranges: string[];
+			open: string;
+			download: string;
+			publicationId: string;
+			expected: string;
+			status: string;
+		};
+		const paintedPages = await browser.client.evaluate(`(async () => {
+			const pageJump = document.getElementById('pageJump');
+			const painted = [];
+			for (const page of [1, 200000, 400000]) {
+				pageJump.value = String(page);
+				pageJump.dispatchEvent(new Event('input', { bubbles: true }));
+				pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+				const deadline = Date.now() + 30000;
+				while (Date.now() < deadline && !document.querySelector('.pdf-sheet[data-page="' + page + '"] canvas')) {
+					await new Promise(resolve => setTimeout(resolve, 50));
+				}
+				painted.push({ page, canvas: Boolean(document.querySelector('.pdf-sheet[data-page="' + page + '"] canvas')) });
+			}
+			return painted;
+		})()`) as Array<{ page: number; canvas: boolean }>;
+		expect(result.pages, result.status).toBe(400000);
+		expect(result.canvases, result.status).toBeGreaterThan(0);
+		expect(result.canvases).toBeLessThanOrEqual(9);
+		expect(paintedPages).toEqual([
+			{ page: 1, canvas: true },
+			{ page: 200000, canvas: true },
+			{ page: 400000, canvas: true },
+		]);
+		expect(result.ranges.length).toBeGreaterThan(0);
+		expect(result.open).toContain('/api/pdf?publicationId=');
+		expect(result.download).toContain('download=1');
+		expect(result.open).toContain(encodeURIComponent(result.publicationId));
+		expect(result.download).toContain(encodeURIComponent(result.publicationId));
+		const rangeBytes = result.ranges.reduce((total, value) => {
+			const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(value ?? '');
+			if (!match) throw new Error(`Unexpected Content-Range: ${value}`);
+			return total + Number(match[2]) - Number(match[1]) + 1;
+		}, 0);
+		expect(result.ranges.length).toBeLessThanOrEqual(25);
+		expect(rangeBytes).toBeLessThan(result.byteLength * 0.25);
+		const digestResponse = async (url: string) => {
+			const response = await fetch(url);
+			expect(response.ok).toBe(true);
+			const hash = createHash('sha256');
+			let bytes = 0;
+			for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+				hash.update(chunk);
+				bytes += chunk.byteLength;
+			}
+			return { bytes, digest: hash.digest('hex') };
+		};
+		const open = await digestResponse(new URL(result.open, server.url).href);
+		const download = await digestResponse(new URL(result.download, server.url).href);
+		expect(open.bytes).toBe(result.byteLength);
+		expect(download.bytes).toBe(result.byteLength);
+		expect(open.digest).toBe(result.expected);
+		expect(download.digest).toBe(result.expected);
+	} finally {
+		await browser.close();
+	}
+}, 240_000);
 
 const root = join(import.meta.dir, '../../..');
 const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
