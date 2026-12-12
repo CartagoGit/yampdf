@@ -2,7 +2,7 @@
 id: c-9232aa72
 title: "Refresh yanked Serde packages in the Rust release lockfile"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-12
