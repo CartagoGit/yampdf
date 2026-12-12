@@ -2,7 +2,7 @@
 id: f-977a0813
 title: "Opt in to exact high-volume file-backed PDF repetition"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-12
