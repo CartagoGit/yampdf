@@ -24,7 +24,7 @@ const CATALOG: ObjectId = (1, 0);
 const FIRST_PAGE: u32 = 2;
 const TREE_FANOUT: u64 = 128;
 const WRITE_BUFFER_BYTES: usize = 64 * 1024;
-const MAX_SOURCE_BOX_RUNS: usize = 256;
+const MAX_SOURCE_BOX_RUNS: usize = crate::contract::job_contract::SOURCE_BOX_RUN_LIMIT;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SourceBoxRun {

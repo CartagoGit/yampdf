@@ -1,7 +1,8 @@
 import { t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { formatByteSize } from '../client/file-size.ui.ts';
-import { formatRenderDuration, type RepeatedPageGeometry } from '../client/document-metrics.ui.ts';
+import { formatRenderDuration } from '../client/document-metrics.ui.ts';
+import type { RepeatedPageGeometry } from '../domain/document-publication.model.ts';
 import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { destroyPdfRenderCache, pdfBytesSha256 } from '../client/pdfview.ui.ts';
 import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';

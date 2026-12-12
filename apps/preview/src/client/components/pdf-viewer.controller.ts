@@ -15,7 +15,7 @@ import {
 	type PdfPageCanvasRender,
 } from '../pdfview.ui.ts';
 import type { PdfRangeSource } from '../pdf-range-source.ui.ts';
-import type { RepeatedPageGeometry } from '../document-metrics.ui.ts';
+import type { RepeatedPageGeometry } from '../../domain/document-publication.model.ts';
 
 import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
 

@@ -5,7 +5,8 @@ import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, relative, resolve } from 'node:path';
 import { callWorkerAsync } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
-import type { RepeatedPageGeometry, SourcePageBoxRun } from '../client/document-metrics.ui.ts';
+import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
+import type { RepeatedPageGeometry, SourcePageBoxRun } from '../domain/document-publication.model.ts';
 
 export type LargeRepeatGeometry = RepeatedPageGeometry;
 
@@ -28,7 +29,7 @@ type Receipt = {
 	sourceBoxesComplete?: unknown;
 };
 
-const MAX_SOURCE_BOX_RUNS = 256;
+const MAX_SOURCE_BOX_RUNS = jobSchema['x-yampdf-file-repeat-limits'].sourceBoxRuns;
 
 function invalid(message: string): Error {
 	return new Error(`[INVALID_INPUT] repeat: ${message}`);
