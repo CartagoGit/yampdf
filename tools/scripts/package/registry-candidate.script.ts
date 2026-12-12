@@ -272,7 +272,7 @@ function buildCandidateWorker(core: string): string {
 async function prepareSourceReceipt(
 	base: string,
 	identity: CandidateIdentity,
-	component: 'core' | 'python' | 'php',
+	component: 'core' | 'python' | 'php' | 'dotnet',
 	files: readonly string[],
 	rehearse: (candidate: SourceCandidate, version: string) => Promise<readonly string[]>,
 ): Promise<CandidateReceipt> {
@@ -293,7 +293,9 @@ async function prepareSourceReceipt(
 		const license = join(ROOT, 'LICENSE');
 		await mkdir(source);
 		await mkdir(staged);
-		const sourceRoot = relative(ROOT, component === 'core' ? product.core : product.bindings[component]);
+		const binding = component === 'core' ? product.core : product.bindings[component];
+		if (!binding) throw new Error(`Missing package source for ${component}`);
+		const sourceRoot = relative(ROOT, binding);
 		const trackedFiles = files.length ? files.map((file) => `${sourceRoot}/${file}`) : [sourceRoot];
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
@@ -407,9 +409,57 @@ async function rehearseCrate({ source, staged, scratch, license }: SourceCandida
 	return [archive];
 }
 
+const dotnetConsumer = `
+using YamPdf;
+
+var client = new YamPdfClient(args[0]);
+var fixture = await File.ReadAllBytesAsync(args[1]);
+var result = await client.MergeBytesAsync([fixture, fixture]);
+var output = Path.GetFullPath("output.pdf");
+await File.WriteAllBytesAsync(output, result.ToArray());
+using var info = await client.InspectAsync(output);
+if (info.RootElement.GetProperty("pages").GetInt32() != 2)
+    throw new Exception("Expected exactly two pages from the installed NuGet SDK");
+`;
+
+async function rehearseNuGet({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<readonly string[]> {
+	const runtime = join(scratch, 'runtime');
+	const data = join(scratch, 'data');
+	const consumer = join(scratch, 'consumer');
+	const emptyFeed = join(scratch, 'empty-feed');
+	for (const directory of [runtime, data, consumer, emptyFeed]) await mkdir(directory, { mode: 0o700 });
+	const env = {
+		...process.env,
+		XDG_RUNTIME_DIR: runtime,
+		XDG_DATA_HOME: data,
+		DOTNET_CLI_HOME: join(scratch, 'dotnet-home'),
+		DOTNET_CLI_TELEMETRY_OPTOUT: '1',
+		DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false',
+		DOTNET_NOLOGO: '1',
+	};
+	await copyFile(license, join(source, 'src', 'LICENSE'));
+	await writeFile(join(source, 'Directory.Build.targets'),
+		'<Project><ItemGroup><None Update="LICENSE" Pack="true" PackagePath="/" /></ItemGroup></Project>\n');
+	const releaseVersion = `-p:YamPdfReleaseVersion=${version}`;
+	runCandidateCommand('dotnet', ['restore', 'src/YamPdf.csproj', '--source', emptyFeed, '-p:NuGetAudit=false'], source, env);
+	runCandidateCommand('dotnet', ['pack', 'src/YamPdf.csproj', '--no-restore', '-o', staged, releaseVersion], source, env);
+	const archive = `YamPdf.${version}.nupkg`;
+	const packedLicense = runCandidateCommand('unzip', ['-p', join(staged, archive), 'LICENSE'], scratch, env);
+	if (!packedLicense.equals(await readFile(license))) throw new Error('The NuGet package must include the canonical license');
+	await copyFile(join(source, 'smoke', 'Consumer.csproj'), join(consumer, 'Consumer.csproj'));
+	await writeFile(join(consumer, 'Program.cs'), dotnetConsumer);
+	const packages = join(scratch, 'installed-packages');
+	runCandidateCommand('dotnet', ['restore', 'Consumer.csproj', '--source', staged, '--packages', packages, releaseVersion, '-p:NuGetAudit=false'], consumer, env);
+	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
+	runCandidateCommand('dotnet', ['run', '--no-restore', '--project', 'Consumer.csproj', releaseVersion, '--', buildCandidateWorker(core), fixture], consumer, env);
+	return [archive];
+}
+
 type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;
 const preparers = new Map<string, { component: string; prepare: CandidatePreparer }>([
 	['--prepare-npm', { component: 'ts', prepare: prepareNpmReceipt }],
+	['--prepare-nuget', { component: 'dotnet', prepare: (base, identity) =>
+		prepareSourceReceipt(base, identity, 'dotnet', ['src', 'smoke/Consumer.csproj'], rehearseNuGet) }],
 	['--prepare-crate', { component: 'core', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'core', [], rehearseCrate) }],
 	['--prepare-python', { component: 'python', prepare: (base, identity) =>
@@ -422,7 +472,7 @@ async function run(): Promise<void> {
 	const mode = process.argv[2] ?? '';
 	const preparer = preparers.get(mode);
 	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer)) {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer|--prepare-crate');
+		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer|--prepare-crate|--prepare-nuget');
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
