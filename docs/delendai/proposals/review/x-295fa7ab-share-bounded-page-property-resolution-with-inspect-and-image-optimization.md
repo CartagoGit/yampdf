@@ -2,7 +2,7 @@
 id: x-295fa7ab
 title: "Share bounded page property resolution with inspect and image optimization"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,7 +29,7 @@ External audit E04 and E05 were independently checked on b1793464. Inspect reads
 - global_gate: none
 
 ### S1 — Reuse bounded page ancestry and dereference inspection geometry
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/compose_service.rs`
 - **Gate**: type
 - **Decisions**: Use the existing checked page ancestor traversal and lopdf value resolution. Share common box property resolution with compose where both operations use the same semantics, preserving their public defaults. Use the checked resolver for optimization resource snapshots and make unreliable snapshots ineligible for replacement so the caller can keep the original output. Preserve ordinary page ordering, inherited values and direct resource snapshots.
@@ -37,6 +37,9 @@ External audit E04 and E05 were independently checked on b1793464. Inspect reads
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib` proves that valid direct and indirect media/crop geometry, rotation and scale report the same dimensions, and that page resource snapshots resolve ordinary bounded inherited resources and retain the established optimization fallback when a snapshot is unavailable."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test compose_import_spec --test compose_fidelity_spec` proves existing composed geometry, resource and output behavior remains compatible."
   - "`bun run validate` passes with the same public contracts."
+- shipped-in: `d182a3a5a9e3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
