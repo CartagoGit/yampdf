@@ -23,6 +23,9 @@ pub(super) mod bounded_pdf_writer_service;
 #[path = "pdf_service/bulk_merge_service.rs"]
 mod bulk_merge_service;
 pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
+#[path = "pdf_service/large_repeat_service.rs"]
+mod large_repeat_service;
+pub use large_repeat_service::{LargeRepeatLimits, LargeRepeatResult, repeat_to_path};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
