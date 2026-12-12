@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:00:43.059Z
+shipped-in:
+  - "9f8c4a823b4c"
 ---
 
 # x-f683995c — Restore integrated preview publication and responsive measurement contracts
@@ -58,9 +60,11 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves recipe aliases, media references and selected template identity round-trip through import, selection, publication intent and final neutral state without mutating the source archive."
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves a legacy accepted archive alias maps through explicit versioned normalization while an unrelated unknown category fails closed with a safe diagnostic."
   - "`bunx tsc --noEmit` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `9f8c4a823b4c`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at 9f8c4a823b4c, validate exit 0 and tests 52/52 claimed, no recorded run cited; acceptance 4/4: (1) ran it: 14 pass 0 fail; 'resolves all built-ins and only explicit versioned aliases' asserts BUILTIN_TEMPLATE_IDS === TEMPLATE_IDS (18), frozen registry archiv… (2) ran it: 38 pass 0 fail; 'legacy archive aliases preserve semantic selection identity and neutral state' imports the recipe archive (snapshot-compared, source n… (3) same run: resolveBuiltinTemplateId('grid',3)→'catalog' (versioned alias), ('grid',2)→null, ('architecture',3)→null, and constructor/__proto__→null (fails close… (4) exit 0 in the review worktree — All four criteria verified in the review worktree: sdk-media 14/14, editor 38/38, versioned alias normalization and fail-closed diagnostics asserted, tsc clean
 
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
 - **Status**: review
