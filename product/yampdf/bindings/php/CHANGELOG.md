@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on packagist);
 nothing here is typed by hand.
 
+## 0.9.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+- Changed: bindings/php/src/functions.php::function:arrangePages.
+
+### Added
+
+- Expose PDF collation in adapters and copyable examples
+
+### Fixed
+
+- Resolve explicit worker paths from the caller
+
 ## 0.8.0 - 2026-12-11
 
 ### Changed
