@@ -1,0 +1,90 @@
+# YamPdf Python binding — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan (published on pypi);
+nothing here is typed by hand.
+
+## 0.10.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+- Changed: bindings/python/src/yampdf/client.py::def:arrange_pages.
+
+### Added
+
+- Expose PDF collation in adapters and copyable examples
+
+### Fixed
+
+- Honor caller worker and save paths
+
+## 0.9.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.8.0.
+- Added: bindings/python/src/yampdf/client.py::class:PageSelection, bindings/python/src/yampdf/client.py::def:arrange_pages.
+
+## 0.8.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.8.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.8.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/python/src/yampdf/client.py::class:VerifiedSignature, bindings/python/src/yampdf/client.py::class:VerifySignaturesResult, bindings/python/src/yampdf/client.py::def:render_job, bindings/python/src/yampdf/client.py::def:sign_pdf, bindings/python/src/yampdf/client.py::def:sign_pdf_bytes, bindings/python/src/yampdf/client.py::def:verify_signatures, bindings/python/src/yampdf/client.py::def:verify_signatures_bytes.
+
+## 0.7.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.1.
+
+## 0.7.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.0.
+
+## 0.6.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.5.0.
+- Added: bindings/python/src/yampdf/client.py::def:merge_files.
+
+## 0.5.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.4.0.
+
+## 0.4.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.3.0.
+- Added: bindings/python/src/yampdf/client.py::def:merge_bytes.
+
+## 0.3.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.2.2.
+
+## 0.3.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.2.1.
+
+## 0.3.0 - 2026-12-10
+
+### Changed
+- Updated YamPdf Core to 0.2.0.
+- Added: bindings/python/src/yampdf/client.py::class:ImageOptimization, bindings/python/src/yampdf/client.py::def:parse_frames, bindings/python/src/yampdf/client.py::def:version.
+
+## 0.2.1 - 2026-12-04
+
+### Changed
+- Updated YamPdf Core to 0.1.1.
+- Added: bindings/python/src/yampdf/client.py::def:version.
