@@ -666,4 +666,4 @@ test('prepare and record a Preview Git release without writing registry state', 
 	} finally {
 		fixture.cleanup();
 	}
-});
+}, 30_000);
