@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { git } from '../git.helper.ts';
 import { insertProjectRelease, projectChangeNotes } from '../project-changelog.service.ts';
@@ -132,8 +133,12 @@ test('preparation and exact release bodies attribute a shared production fix to 
 
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
 		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
+		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
+		const dependencies = join(fixture.root, 'node_modules');
+		mkdirSync(dependencies);
+		symlinkSync(typescript, join(dependencies, 'typescript'), process.platform === 'win32' ? 'junction' : 'dir');
 		const prepare = () => {
-			const run = Bun.spawnSync([process.execPath, join(engine, 'prepare.script.ts'), '--json'], {
+			const run = Bun.spawnSync([process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json'], {
 				cwd: fixture.root, stdout: 'pipe', stderr: 'pipe',
 			});
 			expect(run.exitCode, run.stderr.toString()).toBe(0);
