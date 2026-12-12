@@ -2,7 +2,7 @@
 id: x-6c1f56e7
 title: "Cover encrypted merge rejection and temporary PDF isolation in Preview"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,13 +29,16 @@ The existing merge-session tests only republish with an invalid TMPDIR and check
 - global_gate: none
 
 ### S1 — Verify encrypted HTTP refusal and no temporary PDF paths
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/merge-session.spec.ts`, `apps/preview/tests/synthetic-pdf.helper.ts`, `new:apps/preview/tests/fixtures/encrypted-one-page.pdf`
 - **Gate**: type
 - **Decisions**: Use one small synthetic encrypted PDF fixture generated locally from the existing deterministic page helper, with no runtime encryption dependency. Assert the stable indexed diagnostic and preserved session, digest and bytes. Use an owned writable temp directory and compare PDF paths in the worktree cache, retaining the existing nonexistent TMPDIR proof.
 - acceptance:
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` proves encrypted refusal, unchanged previously published data and no observed output PDF paths in the owned temp directory or worktree cache."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `007878c29d9d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
