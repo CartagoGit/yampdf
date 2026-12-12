@@ -9,7 +9,7 @@
 //   - the monolithic validate.yml is retired (no duplicate heavy PR suite)
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
-import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
@@ -35,7 +35,10 @@ function read(name: string): string | null {
 	return workflow;
 }
 
-const SCENARIOS = ['cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record', 'partial-surface-failure', 'gate-failure'] as const;
+const SCENARIOS = [
+	'cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record',
+	'partial-surface-failure', 'gate-failure', 'skipped-mcp',
+] as const;
 type Scenario = typeof SCENARIOS[number];
 
 function scenario(name: Scenario): {
@@ -59,8 +62,11 @@ function scenario(name: Scenario): {
 		git('init', '--quiet');
 		git('commit', '--allow-empty', '-m', 'Base');
 		const base = git('rev-parse', 'HEAD');
-		writeFileSync(join(directory, 'package.json'), '{}');
-		git('add', 'package.json');
+		const functionalPath = name === 'skipped-mcp' ? 'apps/yampdf-mcp/src/server.script.ts' : 'package.json';
+		const functionalFile = join(directory, functionalPath);
+		mkdirSync(dirname(functionalFile), { recursive: true });
+		writeFileSync(functionalFile, '{}');
+		git('add', functionalPath);
 		git('commit', '-m', 'Functional change');
 		const functional = git('rev-parse', 'HEAD');
 		writeFileSync(join(directory, 'README.md'), 'Documentation follow-up');
@@ -101,6 +107,13 @@ function scenario(name: Scenario): {
 	}
 }
 
+function rejectsSkippedMcp(result: ReturnType<typeof scenario>): boolean {
+	const audit = result.audit as { covered?: boolean; advancedRecords?: { surface?: string }[] } | null;
+	return result.code === 1 && result.auditUpload && audit?.covered === false
+		&& result.output.includes('candidate-job-not-success:mcp-suite:skipped')
+		&& audit.advancedRecords?.some(({ surface }) => surface === 'mcp') === false;
+}
+
 const requestedScenario = process.argv[2];
 if (requestedScenario) {
 	if (!SCENARIOS.includes(requestedScenario as Scenario)) {
@@ -110,6 +123,7 @@ if (requestedScenario) {
 	const result = scenario(requestedScenario as Scenario);
 	console.log(result.output.trim());
 	if (requestedScenario === 'missing-record') process.exit(result.code === 1 ? 1 : 2);
+	if (requestedScenario === 'skipped-mcp') process.exit(rejectsSkippedMcp(result) ? 0 : 1);
 	if (requestedScenario === 'partial-surface-failure') {
 		const audit = result.audit as { candidateSha?: string; sourceRun?: string; covered?: boolean; advancedRecords?: { surface?: string; sha?: string; sourceRun?: string }[] } | null;
 		process.exit(result.code === 1 && result.auditUpload && audit?.candidateSha !== undefined
@@ -147,6 +161,7 @@ if (pr) {
 			if?: string;
 			name?: string;
 			needs?: string | string[];
+			outputs?: Record<string, string>;
 			strategy?: {
 				'fail-fast'?: boolean;
 				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
@@ -154,8 +169,15 @@ if (pr) {
 			steps?: Array<{ name?: string; if?: string; run?: string }>;
 		}>;
 	};
+	const ciNeeds = workflow.jobs.ci?.needs;
 	for (const { name, requiredJobNames } of SURFACES) {
+		if (workflow.jobs.changes?.outputs?.[name] !== `\${{ steps.certification.outputs.${name} }}`) {
+			fail(`pr.yml: changes must expose the cumulative ${name} selection`);
+		}
 		for (const job of requiredJobNames) {
+			if (!Array.isArray(ciNeeds) || !ciNeeds.includes(job)) {
+				fail(`pr.yml: always-on ci aggregator must wait for ${job}`);
+			}
 			const selection = `needs.changes.outputs.${name} == 'true'`;
 			const expected = name === 'bindings'
 				? `always() && ${selection} && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')`
@@ -201,19 +223,30 @@ if (pr) {
 	if (['fetch-engine', 'toolbox build', 'upload-artifact'].some((token) => offlineText.toLowerCase().includes(token.toLowerCase()))) {
 		fail('pr.yml: offline-platform-suite must not provision renderers, Sass, Docker or artifacts');
 	}
-	const ciNeeds = workflow.jobs.ci?.needs;
-	if (!(Array.isArray(ciNeeds) && ciNeeds.includes('offline-platform-suite'))) {
-		fail('pr.yml: always-on ci aggregator must wait for offline-platform-suite');
+	const mcp = workflow.jobs['mcp-suite'];
+	const buildMcpWorker = 'cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker';
+	const mcpTests = 'bun test apps/yampdf-mcp/tests/ --timeout 60000';
+	const workerBuildIndex = mcp?.steps?.findIndex((step) => step.run?.trim() === buildMcpWorker) ?? -1;
+	const mcpTestIndex = mcp?.steps?.findIndex((step) => step.run?.trim() === mcpTests) ?? -1;
+	if (workerBuildIndex < 0 || mcpTestIndex <= workerBuildIndex) {
+		fail('pr.yml: mcp-suite must build the native worker before running its functional tests');
+	}
+	const mcpText = jobsOf(pr).find(([name]) => name === 'mcp-suite')?.[1] ?? '';
+	if (['fetch-engine', 'toolbox build', 'upload-artifact'].some((token) => mcpText.toLowerCase().includes(token))) {
+		fail('pr.yml: mcp-suite must avoid browser, toolbox and artifact provisioning');
 	}
 	for (const [path, expected] of [
 		['docker/toolbox/Dockerfile', ['bindings', 'core', 'preview']],
-		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'offlinePlatform', 'preview']],
+		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'mcp', 'offlinePlatform', 'preview']],
 		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'preview']],
 		['releases/components.json', ['bindings', 'core', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['preview']],
+		['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
 		['assets/preview/icons/typescript.svg', ['preview']],
 		['assets/branding/logo.png', ['preview']],
-		['libs/document-model/src/job.model.ts', ['preview']],
+		['libs/native/platform-package.service.ts', ['bindings', 'preview']],
+		['libs/capabilities/sdk-source.registry.ts', ['mcp', 'preview']],
+		['libs/capabilities/operation-field-metadata.service.spec.ts', []],
 		['docs/quality.md', []],
 	] as const) {
 		const candidate = evaluateCumulativeCertification({
@@ -249,6 +282,9 @@ if (pr) {
 	if (!partialIsValid) {
 		fail('partial-surface-failure: omitted exact partial audit evidence or overrode failed Preview');
 	} else ok('partial-surface-failure retains exact successful surface evidence while final CI stays failed');
+	if (!rejectsSkippedMcp(scenario('skipped-mcp'))) {
+		fail('skipped-mcp: selected MCP coverage advanced without a successful exact-candidate job');
+	} else ok('skipped-mcp cannot advance the MCP surface or certify the candidate');
 	const gateFailure = scenario('gate-failure');
 	if (gateFailure.code !== 1 || gateFailure.auditUpload
 		|| (gateFailure.audit as { diagnostics?: string[] } | null)?.diagnostics?.includes('gate:failure') !== true) {

@@ -2,7 +2,7 @@
 id: x-127b63b9
 title: "Keep Preview controls accessible and refresh imported bundle changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
@@ -44,6 +44,8 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - **Decisions**: Keep the original select state canonical. Propagate its accessible name, disabled state and focus behavior to the custom control without ignoring keyboard and reduced-motion behavior.
 - acceptance:
   - "`bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers."
+- criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
+- ledger: {"activeMs":369878,"agent":"gpt-6.2-sol","at":"2026-12-12T02:03:54.878Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-127b63b9-S2/accessible-animated-dropdown","wallMs":369878}
 
 ## acceptance
 

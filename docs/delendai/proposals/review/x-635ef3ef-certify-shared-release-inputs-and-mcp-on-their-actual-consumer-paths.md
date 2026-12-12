@@ -2,7 +2,7 @@
 id: x-635ef3ef
 title: "Certify shared release inputs and MCP on their actual consumer paths"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,7 +30,7 @@ The December 12 audit targets 21fd6cd0. On current develop the TypeScript SDK st
 - global_gate: none
 
 ### S1 — Declare shared production bundle inputs once
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a production-input declaration on the component in the existing registry for transitive bundled source outside its own path. Reuse it for source and build/package fingerprints while keeping unrelated documentation and paths outside the bundle. Historical registries can omit the field.
@@ -38,9 +38,12 @@ The December 12 audit targets 21fd6cd0. On current develop the TypeScript SDK st
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` includes a synthetic commit touching only the external resolver and verifies changes for its actual bundled consumers, plus a documentation-only control."
   - "`bun run validate` confirms the current and historical registries remain readable."
 - ledger: {"activeMs":230915,"agent":"gpt-6.2-sol","at":"2026-12-12T01:57:48.915Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-635ef3ef-S1/declare-shared-release-inputs","wallMs":230915}
+- shipped-in: `15ab33d783e1`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Select and require MCP and binding jobs for actual production changes
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
@@ -48,6 +51,10 @@ The December 12 audit targets 21fd6cd0. On current develop the TypeScript SDK st
 - acceptance:
   - "`bun test tools/scripts/ci/ --bail` proves that with a valid baseline, MCP-only changes select the MCP job, a shared native resolver selects all actual consumers, and docs-only changes reuse evidence."
   - "`bun tools/scripts/ci/workflows.script.ts` proves a skipped MCP job cannot advance required MCP coverage and a selected job is wired into the CI aggregate."
+- ledger: {"activeMs":159100,"agent":"gpt-6.2-sol","at":"2026-12-12T02:05:21.100Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-635ef3ef-S2/certify-mcp-and-shared-consumers","wallMs":159100}
+- shipped-in: `f982cc76e89d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
