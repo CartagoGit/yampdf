@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { unzipSync } from 'fflate';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
@@ -227,6 +228,20 @@ test('400000-page file-backed preview', async () => {
 		expect(download.bytes).toBe(result.byteLength);
 		expect(open.digest).toBe(result.expected);
 		expect(download.digest).toBe(result.expected);
+		const originalSummary = await captureProjectSummary(browser);
+		expect(await browser.client.evaluate("document.getElementById('summaryState').textContent")).toBe('Exact final revision');
+		expect(Object.keys(originalSummary.files).length).toBeGreaterThan(1);
+		await browser.client.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+			window.restoredPdfResponses = [];
+			const originalFetch = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await originalFetch(...args);
+				if (response.url && new URL(response.url).pathname === '/api/pdf') {
+					window.restoredPdfResponses.push(response.status);
+				}
+				return response;
+			};
+		}` });
 		await browser.client.send('Page.navigate', { url: server.url });
 		const restoredMeasurements = await waitFor(async () => await browser.client.evaluate(`(() => {
 			const rows = [...document.querySelectorAll('#measures tr')].map(row => row.textContent || '');
@@ -238,6 +253,13 @@ test('400000-page file-backed preview', async () => {
 		})()`) as { rows: string[]; canvases: number } | null, 60_000);
 		expect(restoredMeasurements.rows.some((row: string) => row.includes('Source pages 1-2 of 2, repeated 200,000 times'))).toBe(true);
 		expect(restoredMeasurements.canvases).toBeLessThanOrEqual(9);
+		expect(await captureProjectSummary(browser)).toEqual(originalSummary);
+		expect(await browser.client.evaluate("document.getElementById('summaryState').textContent")).toBe('Previous final revision');
+		expect(await browser.client.evaluate("[document.getElementById('openPdf').href, document.getElementById('downloadPdf').href]"))
+			.toEqual([result.open, result.download]);
+		const restoredPdfResponses = await browser.client.evaluate('window.restoredPdfResponses') as number[];
+		expect(restoredPdfResponses.length).toBeGreaterThan(0);
+		expect(restoredPdfResponses.every((status) => status === 206)).toBe(true);
 	} finally {
 		await browser.close();
 	}
@@ -301,6 +323,58 @@ async function openPerformanceBrowser(
 }
 
 type PerformanceBrowser = OwnedPreviewBrowser;
+
+async function captureProjectSummary(browser: PerformanceBrowser) {
+	await browser.client.evaluate(`(() => {
+		const tab = document.getElementById('editorTabSummary');
+		tab.click();
+		const mode = document.getElementById('summaryMode');
+		mode.value = 'files';
+		mode.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	await waitFor(async () => await browser.client.evaluate(`(() => {
+		const copy = document.getElementById('copySummary');
+		const project = document.getElementById('downloadSummaryProject');
+		return !copy.disabled && !project.hidden && !project.disabled && document.getElementById('summarySource').textContent.length > 0;
+	})()`) as boolean, 5_000);
+	const result = await browser.client.evaluate(`(async () => {
+		const byId = (id) => document.getElementById(id);
+		const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+		const originalCreateUrl = URL.createObjectURL;
+		const clipboard = Promise.withResolvers();
+		const zip = Promise.withResolvers();
+		const timeout = setTimeout(() => {
+			clipboard.reject(new Error('Summary clipboard was not called'));
+			zip.reject(new Error('Summary ZIP was not downloaded'));
+		}, 5_000);
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: { writeText: async (text) => clipboard.resolve(text) },
+		});
+		URL.createObjectURL = (blob) => {
+			if (blob.type === 'application/zip') zip.resolve(blob);
+			return originalCreateUrl.call(URL, blob);
+		};
+		try {
+			const shown = byId('summarySource').textContent;
+			const pending = Promise.all([clipboard.promise, zip.promise]);
+			byId('copySummary').click();
+			byId('downloadSummaryProject').click();
+			const [copied, archive] = await pending;
+			return { shown, copied, archive: [...new Uint8Array(await archive.arrayBuffer())] };
+		} finally {
+			clearTimeout(timeout);
+			URL.createObjectURL = originalCreateUrl;
+			if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+			else delete navigator.clipboard;
+		}
+	})()`) as { shown: string; copied: string; archive: number[] };
+	expect(result.shown.length).toBeGreaterThan(0);
+	expect(result.copied).toBe(result.shown);
+	const entries = unzipSync(Uint8Array.from(result.archive));
+	const decoder = new TextDecoder();
+	return { copied: result.copied, files: Object.fromEntries(Object.entries(entries).map(([name, data]) => [name, decoder.decode(data)])) };
+}
 
 async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
 	await browser.close();
@@ -1838,11 +1912,14 @@ describe('2000-page preview performance truth', () => {
 			expect(Number(resolved.zoom800Ratio)).toBeCloseTo(8, 12);
 			expect(Number(resolved.rasterPixels)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
 			expect(resolved.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
+			const originalSummary = await captureProjectSummary(browser);
 			await browser.client.evaluate('location.reload(); true');
 			const restored = await waitFor(async () => {
 				const state = await browser!.client.evaluate(`(async () => {
 					if (document.readyState !== 'complete' || document.getElementById('pageJumpTotal').textContent !== '2000'
-						|| document.querySelectorAll('#pages canvas').length === 0) return null;
+						|| document.querySelectorAll('#pages canvas').length === 0
+						|| document.getElementById('summaryFiles').children.length !== 4
+						|| !document.getElementById('status').textContent.includes(' · ')) return null;
 					const session = await fetch('/api/session').then((response) => response.json());
 					return {
 						pages: document.getElementById('pageJumpTotal').textContent,
@@ -1850,14 +1927,16 @@ describe('2000-page preview performance truth', () => {
 						files: document.getElementById('summaryFiles').children.length,
 						status: document.getElementById('status').textContent,
 						generation: session.generation,
+						transport: session.pdfTransport,
 					};
 				})()`);
 				return state && typeof state === 'object' ? state : null;
 			}, 30_000) as Record<string, unknown>;
-			expect(restored).toMatchObject({ pages: '2000', files: 4 });
+			expect(restored).toMatchObject({ pages: '2000', files: 4, transport: 'bytes' });
 			expect(Number(restored.canvases)).toBeLessThanOrEqual(9);
 			expect(String(restored.status)).toMatch(/\s·\s/);
-			expect(restored.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
+			expect(restored.generation).toEqual(resolved.generation);
+			expect(await captureProjectSummary(browser)).toEqual(originalSummary);
 		} finally {
 			await browser?.close();
 		}
