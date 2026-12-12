@@ -2,7 +2,7 @@
 id: f-900dd1f4
 title: "Show verified example output inside the documentation playground"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
