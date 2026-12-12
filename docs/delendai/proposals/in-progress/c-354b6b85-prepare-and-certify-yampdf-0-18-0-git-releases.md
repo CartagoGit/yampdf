@@ -2,7 +2,7 @@
 id: c-354b6b85
 title: "Prepare and certify YamPdf 0.18.0 Git releases"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-12
@@ -41,6 +41,8 @@ This release supersedes c-a62bc7a3, the unprepared 0.17.2 proposal. The existing
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` reproduces the real plan; two real preparations produce identical changes and retain registry history."
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail`, `bun run typecheck`, `bun run validate` and the compatibility check pass. `bun run package` and `bun run smoke` provide local archive validation."
   - "`delendai work publish` lands the scoped, certified version changes on develop."
+- criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @4a20506
+- ledger: {"activeMs":411305,"agent":"gpt-6.2-sol","at":"2026-12-12T11:01:53.305Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-354b6b85-S1/prepare-and-certify-yampdf-0-18-0-git-releases","wallMs":1180305}
 
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
