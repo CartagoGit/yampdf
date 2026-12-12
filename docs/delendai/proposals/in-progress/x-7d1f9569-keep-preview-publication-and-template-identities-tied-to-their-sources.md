@@ -22,8 +22,8 @@ The December 12 V01 and V03 were independently reproduced against actual current
 
 ## non-goals
 
-- Keep the last valid final PDF downloadable when a newer draft exists.
-- Preserve current editor contents unless the user explicitly loads a different template.
+- Add persistent document storage or extend the lifetime of the existing Preview session.
+- Change explicit template loading, PDF merging, or the renderer contract.
 
 ## slices
 
