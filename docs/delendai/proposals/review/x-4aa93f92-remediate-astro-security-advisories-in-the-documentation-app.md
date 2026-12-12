@@ -2,7 +2,7 @@
 id: x-4aa93f92
 title: "Remediate Astro security advisories in the documentation app"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2026-12-12
@@ -31,7 +31,7 @@ Dependabot reports GHSA-26w7-cxv4-gfx2, GHSA-2pvr-wf23-7pc7 and GHSA-8hv8-536x-4
 - global_gate: none
 
 ### S1 — Upgrade Astro to a fixed release and certify the static docs build
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/docs/package.json`, `bun.lock`
 - **Gate**: type
 - **Decisions**: Use the current official Astro release available from the lock resolver, provided it is compatible with the repository Node workflows. The advisory fixed floors are Astro 7.2.8, 6.4.6 and 6.3.3; record the resolved version in evidence rather than copying vulnerability metadata into application code.
@@ -39,6 +39,11 @@ Dependabot reports GHSA-26w7-cxv4-gfx2, GHSA-2pvr-wf23-7pc7 and GHSA-8hv8-536x-4
   - "`bun test apps/docs/tests/distribution.spec.ts --bail` passes."
   - "`DOCS_BASE=/yampdf bun run docs:build`, `bun run typecheck`, and `bun run validate` exit zero."
   - "`bun pm ls --all` shows the resolved Astro package at or above the applicable fixed version, and `.github/.node-lts-version` plus `docker/toolbox/Dockerfile` remain compatible with the official Node requirement."
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @67bd730
+- ledger: {"activeMs":361819,"agent":"gpt-5.6-luna","at":"2026-12-12T13:39:22.819Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-4aa93f92-S1/remediate-astro-security-advisories-in-the","wallMs":361819}
+- shipped-in: `50ee3961bcc6`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @67bd730
 
 ## acceptance
