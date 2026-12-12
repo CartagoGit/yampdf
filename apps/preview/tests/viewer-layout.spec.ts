@@ -14,16 +14,22 @@ const labelHeight = 18;
 const gap = 16;
 
 describe('PDF viewer logical page geometry', () => {
-	test.each([PDF_ZOOM_MIN, PDF_ZOOM_MAX])('keeps exact large-document navigation at zoom %p', (zoom) => {
+	test.each([
+		[pageCount, PDF_ZOOM_MIN],
+		[pageCount, PDF_ZOOM_MAX],
+		[400_000, PDF_ZOOM_MAX],
+	])('keeps exact navigation across %p pages at zoom %p', (total, zoom) => {
 		const pixelsPerPoint = calculatePdfScaleAtZoom(portrait, zoom);
-		const layout = new PdfViewerLayout({ pageCount, fallback: portrait, pixelsPerPoint, labelHeight, gap });
+		const layout = new PdfViewerLayout({ pageCount: total, fallback: portrait, pixelsPerPoint, labelHeight, gap });
 		const stride = Math.max(1, portrait.height * pixelsPerPoint) + labelHeight + gap;
-		expect(layout.height).toBeCloseTo(pageCount * stride - gap, 5);
-		for (const page of [1, 100_000, pageCount]) {
+		expect(layout.height).toBeCloseTo(total * stride - gap, 5);
+		for (const page of [1, total / 2, total]) {
 			expect(layout.pageAt(layout.pageStart(page))).toBe(page);
 		}
-		expect(layout.pageAt(layout.height)).toBe(pageCount);
-		expect(layout.visibleRange(layout.pageStart(199_000), stride * 0.9, 2)).toEqual({ first: 198_998, last: 199_002 });
+		expect(layout.pageAt(layout.height)).toBe(total);
+		const deepPage = total - 1_000;
+		expect(layout.visibleRange(layout.pageStart(deepPage), stride * 0.9, 2))
+			.toEqual({ first: deepPage - 2, last: deepPage + 2 });
 	});
 
 	test('indexes sparse size corrections without losing fixed page chrome', () => {
