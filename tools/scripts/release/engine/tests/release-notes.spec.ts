@@ -1,0 +1,288 @@
+#!/usr/bin/env bun
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { afterEach, describe, expect, test } from 'bun:test';
+import { buildReleaseNotes } from '../release-notes.service.ts';
+import { loadTargetRegistry, type ComponentDef } from '../registry.helper.ts';
+import { planTags, verifyPlannedTags, writeVerifiedTags } from '../tag.script.ts';
+import { publishExistingTags } from '../publish.script.ts';
+import type { CommandRunner } from '../../release.script.ts';
+
+const roots: string[] = [];
+
+function git(root: string, args: string[]): string {
+	const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+	if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+	return (result.stdout ?? '').trim();
+}
+
+function write(root: string, path: string, text: string): void {
+	const absolute = join(root, path);
+	mkdirSync(dirname(absolute), { recursive: true });
+	writeFileSync(absolute, text);
+}
+
+function fixture(omitComponentHeading = false, omitProjectHeading = false): { root: string; revision: string } {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-release-notes-'));
+	roots.push(root);
+	git(root, ['init', '-q', '-b', 'main']);
+	git(root, ['config', 'user.email', 'fixture@yampdf.invalid']);
+	git(root, ['config', 'user.name', 'YamPdf Fixture']);
+	git(root, ['config', 'commit.gpgsign', 'false']);
+	write(root, 'package.json', '{"version":"0.9.0"}\n');
+	write(root, 'releases/components.json', `${JSON.stringify({ schemaVersion: 1, components: {
+		core: {
+			title: 'YamPdf Core', path: 'core', kind: 'rust', registry: null,
+			manifest: 'core/Cargo.toml', versionField: 'package.version', tagPrefix: 'core/v',
+			dependsOn: [], publishable: true, publicApi: [], validations: [],
+		},
+	} }, null, 2)}\n`);
+	write(root, 'releases/state.json', '{"versions":{"core":"0.1.0"},"published":{}}\n');
+	write(root, 'core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.1.0"\n');
+	write(root, 'core/README.md', 'Fixture readme.\n');
+	write(root, 'core/CHANGELOG.md', '# Core\n\n## 0.1.0 - 2026-01-01\n\nInitial release.\n');
+	write(root, 'CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n## [0.9.0] - 2026-01-01\n\nOld project release.\n');
+	git(root, ['add', '-A']);
+	git(root, ['commit', '-q', '-m', 'chore(release): fixture baseline']);
+	const baseline = git(root, ['rev-parse', 'HEAD']);
+	git(root, ['tag', 'v0.9.0', baseline]);
+	git(root, ['tag', 'core/v0.1.0', baseline]);
+
+	write(root, 'package.json', '{"version":"1.0.0"}\n');
+	write(root, 'releases/state.json', '{"versions":{"core":"0.2.0"},"published":{}}\n');
+	write(root, 'core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.2.0"\n');
+	write(root, 'core/README.md', 'Safer fixture engine.\n');
+	write(root, 'CHANGELOG.md', omitProjectHeading
+		? '# Changelog\n\n## [Unreleased]\n\n## [0.9.0] - 2026-01-01\n\nOld project release.\n'
+		: '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-02-01\n\n### Added\n\n- Ship the core [changelog](core/CHANGELOG.md).\n- Visit [the upstream page](https://example.test/guide).\n\n```md\n[example](core/CHANGELOG.md)\n```\n\n## [0.9.0] - 2026-01-01\n\nOld project release.\n');
+	const componentChangelog = omitComponentHeading
+		? '# Core\n\n## 0.1.0 - 2026-01-01\n\nInitial release.\n'
+		: '# Core\n\n## 0.2.0 - 2026-02-01\n\n### Fixed\n\n- Keep the [engine guide](README.md) current.\n\n## 0.1.0 - 2026-01-01\n\nInitial release.\n';
+	write(root, 'core/CHANGELOG.md', componentChangelog);
+	git(root, ['add', '-A']);
+	git(root, ['commit', '-q', '-m', 'feat(core): add safer engine']);
+	return { root, revision: git(root, ['rev-parse', 'HEAD']) };
+}
+
+afterEach(() => {
+	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+describe('buildReleaseNotes', () => {
+	test('uses exact candidate sections, links the release matrix, and writes the same annotation body', () => {
+		const fx = fixture();
+		const notes = buildReleaseNotes({ root: fx.root, revision: fx.revision, repositoryUrl: 'https://github.com/example/yampdf' });
+		expect(notes.project.body).toContain('Ship the core [changelog](https://github.com/example/yampdf/blob/');
+		expect(notes.project.body).toContain(`/blob/${fx.revision}/core/CHANGELOG.md`);
+		expect(notes.project.body).toContain('https://example.test/guide');
+		expect(notes.project.body).toContain('[core/v0.2.0](https://github.com/example/yampdf/releases/tag/core/v0.2.0)');
+		expect(notes.project.body).not.toContain('Old project release.');
+		expect(notes.project.body).toContain('[example](core/CHANGELOG.md)'); // fenced example is unchanged
+		expect(notes.components).toHaveLength(1);
+		expect(notes.components[0]?.body).toContain('Keep the [engine guide](https://github.com/example/yampdf/blob/');
+		expect(notes.components[0]?.body).toContain(`/blob/${fx.revision}/core/README.md`);
+		expect(notes.components[0]?.body).toContain('[YamPdf 1.0.0 (v1.0.0)](https://github.com/example/yampdf/releases/tag/v1.0.0)');
+
+		const notePath = join(fx.root, 'note.md');
+		writeFileSync(notePath, `${notes.byTag['v1.0.0']}\n`);
+		git(fx.root, ['tag', '--cleanup=verbatim', '-a', 'v1.0.0', fx.revision, '-F', notePath]);
+		expect(git(fx.root, ['for-each-ref', '--format=%(contents)', 'refs/tags/v1.0.0'])).toBe(notes.byTag['v1.0.0']!);
+	});
+
+	test('uses the exact same-revision project heading when component notes are absent', () => {
+		const fx = fixture(true);
+		const notes = buildReleaseNotes({ root: fx.root, revision: fx.revision, repositoryUrl: 'https://github.com/example/yampdf' });
+		const component = notes.components[0]?.body ?? '';
+		expect(component).toContain('No exact component core changelog section for 0.2.0 exists');
+		expect(component).toContain('project changelog below comes from the same commit');
+		expect(component).toContain('Matching project changelog section (project-wide)');
+		expect(component).toContain('Ship the core [changelog](https://github.com/example/yampdf/blob/');
+	});
+
+	test('uses a scoped verified Git log and diff when both changelog sections are absent', () => {
+		const fx = fixture(true, true);
+		const notes = buildReleaseNotes({ root: fx.root, revision: fx.revision, repositoryUrl: 'https://github.com/example/yampdf' });
+		const component = notes.components[0]?.body ?? '';
+		expect(component).toContain('No exact component core changelog section for 0.2.0 exists');
+		expect(component).toContain('since `core/v0.1.0`');
+		expect(component).toContain('feat(core): add safer engine');
+		expect(component).toContain('Verified Git diff summary');
+	});
+
+	test('history fallback includes current and historical production paths while excluding docs and specs', () => {
+		const { root } = fixture(true, true);
+		const registry = (path: string, shared: string) => JSON.stringify({
+			schemaVersion: 1,
+			components: {
+				core: {
+					title: 'YamPdf Core', path, kind: 'rust', registry: null,
+					manifest: `${path}/Cargo.toml`, versionField: 'package.version', tagPrefix: 'core/v',
+					dependsOn: [], publishable: true, publicApi: [], productionInputs: [shared], validations: [],
+				},
+			},
+		});
+		const commit = (subject: string) => {
+			git(root, ['add', '-A']);
+			git(root, ['commit', '-qm', subject]);
+		};
+		git(root, ['checkout', '--detach', 'core/v0.1.0']);
+		write(root, 'releases/components.json', registry('core', 'libs/previous-native'));
+		write(root, 'libs/previous-native/resolver.ts', 'export const cpu = "x64";\n');
+		commit('fixture: declare the original production inputs');
+		git(root, ['tag', '-f', 'core/v0.1.0']);
+		write(root, 'core/src/render.rs', 'pub fn render() {}\n');
+		commit('fix(core): fix rendering under the historical root');
+		write(root, 'libs/previous-native/resolver.ts', 'export const cpu = "arm64";\n');
+		commit('fix(native): select the historical shared worker');
+		mkdirSync(join(root, 'product/yampdf'), { recursive: true });
+		git(root, ['mv', 'core', 'product/yampdf/core']);
+		write(root, 'releases/components.json', registry('product/yampdf/core', 'libs/native'));
+		commit('chore: move packaging and update declared input paths');
+		write(root, 'libs/native/platform-package.ts', 'export const cpu = "arm64";\n');
+		commit('fix(native): select the current shared worker');
+		write(root, 'libs/native/docs/worker.md', '# Worker example\n');
+		commit('fix(native): explain the example worker');
+		write(root, 'libs/native/platform-package.spec.ts', 'export const testCpu = "arm64";\n');
+		commit('fix(native): test the example worker');
+		write(root, 'tools/unrelated.ts', 'export {};\n');
+		commit('fix(unrelated): adjust an independent tool');
+		write(root, 'package.json', '{"version":"1.0.0"}\n');
+		write(root, 'releases/state.json', '{"versions":{"core":"0.2.0"},"published":{}}\n');
+		write(root, 'product/yampdf/core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.2.0"\n');
+		commit('chore(release): prepare fixture without generated changelogs');
+
+		const revision = git(root, ['rev-parse', 'HEAD']);
+		const notes = buildReleaseNotes({ root, revision, repositoryUrl: 'https://github.com/example/yampdf' });
+		const component = notes.byTag['core/v0.2.0']!;
+		expect(component).toContain('Verified non-merge commits');
+		expect(component).toContain('fix rendering under the historical root');
+		expect(component).toContain('select the historical shared worker');
+		expect(component).toContain('select the current shared worker');
+		expect(component).not.toContain('example worker');
+		expect(component).not.toContain('independent tool');
+		expect(component).not.toContain('worker.md');
+		expect(component).not.toContain('.spec.ts');
+	});
+
+	test('supports historical project-only tags before a release registry exists', () => {
+		const root = mkdtempSync(join(tmpdir(), 'yampdf-old-release-notes-'));
+		roots.push(root);
+		git(root, ['init', '-q', '-b', 'main']);
+		git(root, ['config', 'user.email', 'fixture@yampdf.invalid']);
+		git(root, ['config', 'user.name', 'YamPdf Fixture']);
+		write(root, 'CHANGELOG.md', '# Changelog\n\n## [0.1.0] - 2020-01-01\n\nHistorical project notes.\n');
+		git(root, ['add', '-A']);
+		git(root, ['commit', '-q', '-m', 'initial historical release']);
+		const revision = git(root, ['rev-parse', 'HEAD']);
+		git(root, ['tag', 'v0.1.0', revision]);
+		const notes = buildReleaseNotes({ root, revision, repositoryUrl: 'https://github.com/example/yampdf', projectTag: 'v0.1.0' });
+		expect(notes.project.body).toContain('Historical project notes.');
+		expect(notes.components).toEqual([]);
+		expect(Object.keys(notes.byTag)).toEqual(['v0.1.0']);
+	});
+});
+
+const goRoot = 'product/yampdf/bindings/go';
+const fixtureRepository = 'https://github.com/Test/YamPdf';
+
+function goFixture(projectVersion: string, version: string) {
+	const { root } = fixture();
+	const go: ComponentDef = {
+		title: 'YamPdf Go SDK', path: goRoot, kind: 'go', registry: null,
+		manifest: null, versionField: null, tagPrefix: 'go/v',
+		dependsOn: [], publishable: false, publicApi: [], validations: [],
+	};
+	const previousVersion = '0.1.1';
+	const commit = (subject: string) => {
+		git(root, ['add', '-A']);
+		git(root, ['commit', '-qm', subject]);
+		return git(root, ['rev-parse', 'HEAD']);
+	};
+	const writeRegistry = (definition: ComponentDef) =>
+		write(root, 'releases/components.json', JSON.stringify({ schemaVersion: 1, components: { go: definition } }));
+	writeRegistry(go);
+	write(root, 'releases/state.json', JSON.stringify({ versions: { go: previousVersion } }));
+	write(root, 'package.json', '{"version":"1.0.1"}');
+	write(root, `${goRoot}/go.mod`, `module github.com/Test/YamPdf/${goRoot}\n\ngo 1.26\n`);
+	const historical = commit('release historical Go binding');
+	git(root, ['tag', 'v1.0.1', historical]);
+	git(root, ['tag', `go/v${previousVersion}`, historical]);
+
+	writeRegistry({ ...go, goModuleRepository: 'github.com/Test/YamPdf' });
+	write(root, 'package.json', JSON.stringify({ version: projectVersion }));
+	write(root, 'releases/state.json', JSON.stringify({ versions: { go: version }, lastRelease: { versions: { go: previousVersion } } }));
+	write(root, `${goRoot}/CHANGELOG.md`, `# Go\n\n## ${version} - 2026-02-01\n\nGo changes for this release.\n`);
+	const revision = commit('prepare Go module release');
+	return { root, revision, historical, previousVersion, commit };
+}
+
+test.each([
+	['1.0.2', '0.1.2'],
+	['1.1.0-alpha.10', '0.2.0-alpha.10'],
+	['1.1.0-beta.2', '0.2.0-beta.2'],
+])('Go tag plan and metadata use the same release commit for project %s', async (projectVersion, version) => {
+	const { root, revision, historical, previousVersion, commit } = goFixture(projectVersion, version);
+	const nested = `${goRoot}/v${version}`;
+	const primary = `go/v${version}`;
+	const project = `v${projectVersion}`;
+	const registry = loadTargetRegistry(revision, root);
+	const tags = planTags(projectVersion, { go: version }, { go: previousVersion }, registry, { root, revision });
+	expect(tags.map(({ tag }) => tag)).toEqual([project, primary, nested]);
+	expect(planTags(projectVersion, { go: version }, { go: version }, registry, { root, revision }).map(({ tag }) => tag)).toEqual([project]);
+	const notes = buildReleaseNotes({ root, revision, repositoryUrl: fixtureRepository });
+	expect(notes.project.body).toContain(`[${nested}](${fixtureRepository}/releases/tag/${nested})`);
+	expect(notes.byTag[primary]).toContain(`[${nested}](${fixtureRepository}/releases/tag/${nested})`);
+	expect(notes.byTag[nested]).toContain(`[${primary}](${fixtureRepository}/releases/tag/${primary})`);
+	expect(notes.byTag[nested]).toContain(`(${fixtureRepository}/releases/tag/${project})`);
+	expect(notes.byTag[nested]).toContain(`(${fixtureRepository}/commit/${revision})`);
+	expect(notes.byTag[nested]).toContain('Go changes for this release.');
+	const old = buildReleaseNotes({ root, revision: historical, repositoryUrl: fixtureRepository });
+	expect(old.moduleTags).toEqual([]);
+	expect(old.project.body).toContain(`[go/v${previousVersion}]`);
+
+	// A mismatched working go.mod doesn't affect either reader. The same
+	// mismatch in the certified tree is refused even when the checkout is fixed.
+	write(root, `${goRoot}/go.mod`, 'module github.com/Test/YamPdf/another-module\n');
+	expect(buildReleaseNotes({ root, revision, repositoryUrl: fixtureRepository }).moduleTags[0]?.tag).toBe(nested);
+	const mismatched = commit('change the module declaration');
+	git(root, ['reset', '--hard', revision]);
+	expect(() => planTags(projectVersion, { go: version }, {}, registry, { root, revision: mismatched })).toThrow('must declare module');
+
+	const remote = mkdtempSync(join(tmpdir(), 'yampdf-release-origin-'));
+	roots.push(remote);
+	git(remote, ['init', '-q', '--bare']);
+	git(root, ['remote', 'add', 'origin', remote]);
+	git(root, ['push', '-q', 'origin', 'main']);
+	git(root, ['push', '-q', 'origin', 'refs/tags/v1.0.1', `refs/tags/go/v${previousVersion}`]);
+	const publicationCalls: string[][] = [];
+	const output = (stdout: string) => ({ status: 0, stdout, stderr: '' });
+	const run: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'remote') return output(fixtureRepository);
+		if (command === 'gh') {
+			publicationCalls.push([...args]);
+			return output('[[]]');
+		}
+		const result = spawnSync(command, [...args], { cwd: root, encoding: 'utf8' });
+		return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' };
+	};
+
+	git(root, ['tag', nested, historical]);
+	expect(() => verifyPlannedTags(tags, revision, run)).toThrow(`${nested}: Local tag points at ${historical}`);
+	git(root, ['push', '-q', 'origin', `refs/tags/${nested}`]);
+	git(root, ['tag', '-d', nested]);
+	expect(() => verifyPlannedTags(tags, revision, run)).toThrow(`${nested}: Remote tag points at ${historical}`);
+	git(root, ['push', '-q', 'origin', `:refs/tags/${nested}`]);
+	expect(git(root, ['tag', '--list', project, primary, nested])).toBe('');
+
+	writeVerifiedTags(verifyPlannedTags(tags, revision, run), revision, run);
+	for (const { tag } of tags) expect(git(remote, ['rev-parse', `refs/tags/${tag}^{commit}`])).toBe(revision);
+	expect(verifyPlannedTags(tags, revision, run).map(({ action }) => action)).toEqual(['skip', 'skip', 'skip']);
+	await publishExistingTags(['--all'], root, run);
+	expect(publicationCalls).toEqual([['api', '--paginate', '--slurp', 'repos/Test/YamPdf/releases?per_page=100']]);
+	git(root, ['push', '-q', 'origin', `:refs/tags/${nested}`]);
+	await expect(publishExistingTags([`--revision=${revision}`, `--version=${projectVersion}`], root, run)).rejects.toThrow(`Origin tag ${nested} does not resolve`);
+	expect(publicationCalls).toHaveLength(1);
+	expect(git(root, ['rev-parse', `refs/tags/go/v${previousVersion}^{commit}`])).toBe(historical);
+}, 10_000);
