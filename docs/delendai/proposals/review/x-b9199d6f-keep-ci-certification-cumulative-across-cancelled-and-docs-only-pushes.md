@@ -8,6 +8,8 @@ track: ci
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T20:56:26.889Z
+shipped-in:
+  - "789622c56a42c8b3c3a57a31d9c6074e3f443d2f"
 ---
 
 # x-b9199d6f — Keep CI certification cumulative across cancelled and docs-only pushes
@@ -48,7 +50,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - global_gate: e2e
 
 ### S1 — Define cumulative surface certification and synthetic history fixtures
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/ci/certification.service.ts`, `new:tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use one pure certification model with an append-only per-surface record keyed by source SHA and successful job result. Resolve the base as the nearest ancestor whose required surface entries are complete; classify the full selected diff from that SHA through the candidate HEAD. Missing, malformed, unrelated, cancelled or failed evidence is not inherited. A candidate may advance a surface only when every selected job for that surface succeeded for the exact candidate content; the aggregate record stores the candidate SHA, surface, source run, covered commits and required job names. Synthetic fixtures live beside the model and contain explicit Git DAGs plus workflow-result sequences; production code never infers success from prose or mere job presence.
@@ -57,9 +59,11 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` exits 0 and proves a successful selected core run advances only the core surface while a failed preview run leaves that preview surface at its older certified SHA."
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` exits 0 and proves missing, malformed, non-ancestor and cancelled records fail closed, while a synthetic docs-only descendant inherits only complete successful evidence."
   - "`bunx tsc --noEmit` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `09ffe2bb3fbc`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 789622c56a42, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 4/4: (1) At exact current same-file delivery 789622c5, `a docs-only descendant retains a cancelled functional selection` passes; it asserts the core surface remains sel… (2) At 789622c5, `advances only surfaces with exact-candidate successful jobs` passes: core advances at candidate SHA, Preview failure retains the older baseline, … (3) At 789622c5, certification-spec.log reports 23 pass, 0 fail, 114 expectations; it includes missing/cancelled/failed/skipped/malformed/non-ancestor/incomplete r… (4) At exact 789622c5 with its frozen lockfile packages installed offline, `bun x tsc --noEmit` exited 0 with no diagnostics. See command-status.txt and typecheck.… — Independent review at DelendAI-required current slice anchor 789622c56a42c8b3c3a57a31d9c6074e3f443d2f (the later same-file S2 redelivery). Exact locked dependencies installed offline. At this anchor: certification spec 23/23 and 114 expectations; bun x tsc --noEmit exit 0; workflow audit exit 0 including both cumulative ancestry scenarios and toolbox negative check; bun run validate exit 0. Evidence logs: .cache/yampdf/checkpoints/audit-2026-12-12/review-swarm/ci/x-b9199d6f-exact-789622/. Scheduler x-df403600 is a separate timing change and not conflated with cumulative selection; current audit after it still passes both ancestry scenarios. S2/S3 remain pending and are not approved here.
 
 ### S2 — Retain certification records and refuse incomplete cumulative green runs
 - **Status**: pending
