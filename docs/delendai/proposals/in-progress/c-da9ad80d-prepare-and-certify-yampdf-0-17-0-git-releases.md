@@ -66,6 +66,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - acceptance:
   - "`bun run release finish 0.17.0` rechecks the approved exact promotion and writes only Git tags and GitHub Release metadata. `git ls-remote --tags origin` and `git for-each-ref refs/tags` confirm the project and mechanically planned component tags are annotated and peel to the verified main merge SHA."
   - "`gh release view <tag> --json tagName,body,url,assets` proves one nonempty release for each tag. The project release links every component in the release matrix, component releases link back to v0.17.0, and no assets are uploaded. An exact retry is idempotent and existing nonempty notes and tag objects keep their contents."
+- shipped-in: `6afa3c80d475`
 
 ### S4 — Rehydrate develop and reconcile the Git release receipt
 - **Status**: pending
