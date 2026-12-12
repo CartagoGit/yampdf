@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { compileAsync } from 'sass';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
@@ -852,7 +853,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(js).not.toContain('https://cdn.');
 		expect(js).not.toContain('unpkg.com');
 	});
-	test('Preact owns the app surfaces and Sass is the only committed style source', () => {
+	test('Preact owns the app surfaces and Sass is the only committed style source', async () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const serverText = readFileSync(join(import.meta.dir, '../src/server/preview.script.ts'), 'utf8');
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
@@ -880,7 +881,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect(shellText).not.toContain('id="render"');
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
-		expect(serverText).toContain("compileAsync(join(HERE, '../client/styles/style.scss')");
+		const stylesheet = await compileAsync(join(import.meta.dir, '../src/client/styles/style.scss'), { style: 'expanded' });
+		expect(await (await fetch(`${server.url}/style.css`)).text()).toBe(stylesheet.css);
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')");
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist')");
 		expect(serverText).not.toContain("join(ROOT, 'node_modules/pdfjs-dist");
