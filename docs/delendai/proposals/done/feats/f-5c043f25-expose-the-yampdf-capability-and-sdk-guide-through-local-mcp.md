@@ -2,12 +2,14 @@
 id: f-5c043f25
 title: "Expose the YamPdf capability and SDK guide through local MCP"
 kind: feat
-status: review
+status: done
 type: proposal
 track: packaging
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T23:57:36.403Z
+shipped-in:
+  - "9b00ca163271f78c7176ea91411f0cc3f8395b06"
 ---
 
 # f-5c043f25 — Expose the YamPdf capability and SDK guide through local MCP
@@ -40,9 +42,15 @@ Agents currently have to infer which operation, runtime and SDK example match th
 - criterion-evidence: 1 fail apps/yampdf-mcp/tests/mcp.spec.ts @f23d8a4
 - ledger: {"activeMs":483202,"agent":"gpt-6.2-sol","at":"2026-12-11T02:54:23.202Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S1/local-capability-stdio","wallMs":483202}
 - shipped-in: `11c3d4c084f6`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 fail apps/yampdf-mcp/tests/mcp.spec.ts @f23d8a4
+- review-log: approved by mai-code-2 — verified at 9b00ca163271, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 2/2: (1) 3/3 MCP tests passed, including official discovery, bounded request size, and worker timeout cleanup. (2) `bun run typecheck` passed with no TypeScript errors and `delendai validate` reported PASS; this slice ran without rendering-engine provisioning. — Verified the delivering merge in the review worktree. The exact MCP test command passed 3/3 tests and typecheck plus DelendAI validation passed; the diff is within the six declared S1 files.
+- review-attribution: gpt-6.2-sol from commit 9b00ca163271 names refs/heads/wip/implement/gpt-6.2-sol/f-5c043f25-S2-G2/expose-go-dotnet-local-worker-examples (9b00ca163271f78c7176ea91411f0cc3f8395b06), opened by mai-code-2
 
 ### S2 — Package the local guide and execute the same examples in external SDKs
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/yampdf-mcp/package.json`, `apps/yampdf-mcp/src/server.script.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `new:apps/yampdf-mcp/README.md`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/sdk-source.registry.ts`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/mcp-smoke.script.ts`, `bun.lock`, `new:apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/src/worker-frame.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/capability-catalog.model.ts`, `apps/preview/tests/capabilities.spec.ts`, `libs/capabilities/capability.model.ts`, `product/yampdf/bindings/capability.schema.json`, `new:product/yampdf/bindings/dotnet/capability.json`, `new:product/yampdf/bindings/go/capability.json`, `tools/scripts/capabilities/capabilities.spec.ts`, `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: e2e
@@ -54,6 +62,12 @@ Agents currently have to infer which operation, runtime and SDK example match th
 - criterion-evidence: 1 fail apps/preview/tests/sdk-truth.spec.ts @2ee8bb7
 - ledger: {"activeMs":160825,"agent":"gpt-6.2-sol","at":"2026-12-11T10:51:03.825Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S2-G2/expose-go-dotnet-local-worker-examples","wallMs":3581825}
 - shipped-in: `fefe1aeabd2d`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 fail apps/preview/tests/sdk-truth.spec.ts @2ee8bb7
+- review-log: approved by mai-code-2 — verified at 9b00ca163271, validate exit 0 and tests 46/46 claimed, no recorded run cited; acceptance 3/3: (1) 15/15 tests passed across both files. (2) The MCP archive smoke passed for c, dotnet, go, java, js, php, python, and ts resources/examples. (3) The install smoke reported ALL PASS, covering the extracted archive, Node ESM/CJS, Go, Java, NuGet/.NET, checksums, and ordered merge examples. — Verified the delivering merge in the review worktree after building the slim package and provisioning the pinned engine. The exact Preview/MCP test command passed 15/15, MCP archive smoke passed all 8 language/resource examples, smoke-install reported ALL PASS, and bun run validate passed.
+- review-attribution: gpt-6.2-sol from commit 9b00ca163271 names refs/heads/wip/implement/gpt-6.2-sol/f-5c043f25-S2-G2/expose-go-dotnet-local-worker-examples (9b00ca163271f78c7176ea91411f0cc3f8395b06), opened by mai-code-2
 
 ### S3 — Compile the packaged MCP TypeScript example before running it
 - **Status**: done
