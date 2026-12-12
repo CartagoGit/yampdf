@@ -2,7 +2,7 @@
 id: x-8f70915a
 title: "Honor explicit worker and save paths consistently across SDKs"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,7 +30,7 @@ Audit S01–S03 are still present on current develop. Python save follows the fi
 - global_gate: none
 
 ### S1 — Preserve requested output entries and make worker selection authoritative
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract_codes.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: e2e
 - **Decisions**: Normalize caller paths lexically before any subprocess cwd change. Use platform worker naming and fail for an invalid explicit override. Preserve ENOENT, access and other launch diagnostics through the stable SDK error type while retaining separate post-launch semantics.
@@ -38,6 +38,10 @@ Audit S01–S03 are still present on current develop. Python save follows the fi
   - "`bun run test:worker` exercises real output destinations with live and dangling links without changing the existing core overwrite policy."
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests` exercises relative and invalid overrides, special path components and a mocked generic launch OSError beside the real worker fixtures."
   - "`php product/yampdf/bindings/php/tests/contract.php` validates override precedence and launch path normalization."
+- ledger: {"activeMs":95559,"agent":"gpt-6.2-sol","at":"2026-12-12T02:36:46.559Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-8f70915a-S1/preserve-sdk-worker-and-save-paths","wallMs":794559}
+- shipped-in: `4e976595316c`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
