@@ -55,6 +55,7 @@
 		// Options: docs/delendai/plugins/auto-generated/proposals.md
 		"proposals": {
 			"options": {
+				"requirePeerReview": true,
 				"orchestration": {
 					"delegateAfterToolCalls": 3
 				}

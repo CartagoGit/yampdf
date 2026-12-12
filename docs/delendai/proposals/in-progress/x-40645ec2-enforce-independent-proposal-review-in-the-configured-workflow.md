@@ -2,7 +2,7 @@
 id: x-40645ec2
 title: "Enforce independent proposal review in the configured workflow"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
