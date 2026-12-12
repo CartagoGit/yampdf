@@ -14,7 +14,7 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
-import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../tools/scripts/rust/native.helper.ts';
+import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');

@@ -5,17 +5,17 @@
 // single deployable command. Tools convention §3.1 (TS + Bun).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { spawn, spawnSync } from 'node:child_process';
-import { isNativeProjectionEvidence, type NativeProjectionEvidence } from '../../../libs/native/image-evidence.model.ts';
-export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from '../../../libs/native/image-evidence.model.ts';
+import { isNativeProjectionEvidence, type NativeProjectionEvidence } from './image-evidence.model.ts';
+export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from './image-evidence.model.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, dirname, win32 as win32Path } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { productPaths } from './product-path.helper.ts';
 import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '../../..');
+const ROOT = join(HERE, '../..');
 const CRATE = productPaths(ROOT).core;
 const RELEASE = join(CRATE, 'target', 'release');
 const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
@@ -41,7 +41,8 @@ export function verifyPinnedPreviewTestBrowser(enginePath: string): { version: s
 	}
 	return { version: installed.version, sha256: installed.sha256 };
 }
-const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
+export const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
+const NATIVE_AUX_MONITOR_SCRIPT = join(ROOT, 'tools/scripts/rust/native-auxiliary-monitor.script.ts');
 export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;
 const NATIVE_BUILD_OUTPUT_BYTES = 1024 * 1024;
 const NATIVE_BUILD_TIMEOUT_MS = 600_000;
@@ -373,12 +374,27 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 	});
 }
 
-async function runNativeAuxiliaryMonitor(): Promise<void> {
-	// The dedicated monitor has one request. Reading stdin before its first
-	// asynchronous operation keeps the Windows process alive to handle it.
-	const request = JSON.parse(readFileSync(0, 'utf8')) as NativeAuxiliaryMonitorRequest;
-	const result = await monitorNativeAuxiliary(request);
-	process.stdout.write(JSON.stringify(result));
+export async function runNativeAuxiliaryMonitor(): Promise<void> {
+	try {
+		// The dedicated monitor has one request. Reading stdin before its first
+		// asynchronous operation keeps the Windows process alive to handle it.
+		const request = JSON.parse(readFileSync(0, 'utf8')) as NativeAuxiliaryMonitorRequest;
+		const result = await monitorNativeAuxiliary(request);
+		process.stdout.write(JSON.stringify(result));
+	} catch (error) {
+		const result: NativeAuxiliaryMonitorResult = {
+			stdoutBase64: '',
+			stderrBase64: '',
+			exitCode: null,
+			signal: null,
+			timedOut: false,
+			overflow: null,
+			cleanupFailed: false,
+			startError: null,
+			monitorError: error instanceof Error ? error.message : String(error),
+		};
+		process.stdout.write(JSON.stringify(result));
+	}
 }
 
 export function runNativeAuxiliary(
@@ -401,7 +417,7 @@ export function runNativeAuxiliary(
 		stderrBytes: options.stderrBytes,
 		ownerMarker: randomUUID(),
 	};
-	const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
+	const result = spawnSync(process.execPath, [NATIVE_AUX_MONITOR_SCRIPT, NATIVE_AUX_MONITOR_FLAG], {
 		cwd: ROOT,
 		input: JSON.stringify(request),
 		env: process.env,
@@ -488,7 +504,7 @@ export async function runNativeAuxiliaryAsync(
 		let terminationError: NativeError | undefined;
 		let child: ReturnType<typeof spawn>;
 		try {
-			child = spawn(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
+			child = spawn(process.execPath, [NATIVE_AUX_MONITOR_SCRIPT, NATIVE_AUX_MONITOR_FLAG], {
 				cwd: ROOT,
 				env: process.env,
 				stdio: ['pipe', 'pipe', 'pipe'],
@@ -626,23 +642,6 @@ export async function runNativeAuxiliaryAsync(
 		});
 		monitorStdin.on('error', () => {});
 		monitorStdin.end(JSON.stringify(request));
-	});
-}
-
-if (import.meta.main && process.argv[2] === NATIVE_AUX_MONITOR_FLAG) {
-	void runNativeAuxiliaryMonitor().catch((error) => {
-		const result: NativeAuxiliaryMonitorResult = {
-			stdoutBase64: '',
-			stderrBase64: '',
-			exitCode: null,
-			signal: null,
-			timedOut: false,
-			overflow: null,
-			cleanupFailed: false,
-			startError: null,
-			monitorError: error instanceof Error ? error.message : String(error),
-		};
-		process.stdout.write(JSON.stringify(result));
 	});
 }
 

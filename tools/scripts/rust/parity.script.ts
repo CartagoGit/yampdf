@@ -17,7 +17,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
-import { qpdfInspect } from './qpdf.helper.ts';
+import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { orphanEnginePidsForScope } from './engine-process.helper.ts';
 

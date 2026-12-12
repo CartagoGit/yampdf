@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
-import { windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
+import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const product = productPaths(root);
