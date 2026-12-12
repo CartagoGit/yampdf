@@ -38,15 +38,18 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --test process_guard_spec --test styles_service_spec --manifest-path product/yampdf/core/Cargo.toml` proves bounded compiler completion, ordinary inline and nested relative imports and owner-only staged data where the OS supports explicit modes."
   - "`cargo test --release --lib verifier_ --manifest-path product/yampdf/core/Cargo.toml` confirms shared pipe capture retains buffered verifier output, rejects incomplete drains and enforces the verifier byte limit."
 - ledger: {"activeMs":63852,"agent":"gpt-6.2-sol","at":"2026-12-12T02:35:01.852Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S1/sass-owned-staging-and-drain","wallMs":791852}
+- shipped-in: `a61e781be377`
 
 ### S2 — Use the same private staging owner for renderer documents
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/engine_profile_spec.rs`
+- **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/engine_profile_spec.rs`
 - **Gate**: type
 - **Decisions**: Create separate private staging entries without changing ownership of caller files or input asset roots. Preserve the staged document and browser-profile cleanup paths.
 - acceptance:
   - "`cargo test --release --test render_stage_spec --test engine_profile_spec --manifest-path product/yampdf/core/Cargo.toml` checks restrictive creation under a normal caller mask, exact document contents and cleanup after render failure."
+- ledger: {"activeMs":526884,"agent":"gpt-6.2-sol","at":"2026-12-12T04:20:34.884Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S2/private-render-stage-owner","wallMs":4902884}
+- shipped-in: `f1dd5b210c8f`
 
 ### S3 — Use bounded cross-platform ownership for managed engine activation
 - **Status**: pending
@@ -57,12 +60,26 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --test engine_trust_spec --manifest-path product/yampdf/core/Cargo.toml` proves concurrency and preserves the previous verified engine across a failed activation."
   - "`cargo test --release --test managed_engine_lock_spec --manifest-path product/yampdf/core/Cargo.toml` checks the native Windows lock owner lifecycle and uses shared lock tests on macOS and Linux."
 
+### S4 — Keep Sass staging independent of unrelated project files
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
+- **Gate**: type
+- **Decisions**: Constrain staging to Sass inputs that the requested compilation can use while preserving private exclusive files, cancellation and existing resource ownership. Retain the legitimate staged dependency and byte limits, caller-relative local imports including nested modules, and containment checks. Use existing Sass resolution or staging facilities so the core does not grow its own stylesheet parser.
+- **Reproduction**: A local v0.17.0 native release build and its verified bundled Sass compiler compile an import-free inline stylesheet against an empty base. The same stylesheet fails with `COMPILE_FAILED` after adding 16,385 unrelated JavaScript entries in a caller-owned dependency directory.
+- acceptance:
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test styles_service_spec` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work."
+  - "`bun run validate` confirms the unchanged public style contract."
+- shipped-in: `b1b42cba4f43`
+
 ## acceptance
 
 - `cargo test --release --test process_guard_spec --test styles_service_spec --manifest-path product/yampdf/core/Cargo.toml` proves bounded compiler completion, ordinary inline and nested relative imports and owner-only staged data where the OS supports explicit modes.
 - `cargo test --release --test render_stage_spec --test engine_profile_spec --manifest-path product/yampdf/core/Cargo.toml` checks restrictive creation under a normal caller mask, exact document contents and cleanup after render failure.
 - `cargo test --release --test engine_trust_spec --manifest-path product/yampdf/core/Cargo.toml` proves concurrency and preserves the previous verified engine across a failed activation.
 - `cargo test --release --test managed_engine_lock_spec --manifest-path product/yampdf/core/Cargo.toml` checks the native Windows lock owner lifecycle and uses shared lock tests on macOS and Linux.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test styles_service_spec` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work.
+- `bun run validate` confirms the unchanged public style contract.
 
 ## Ledger
 

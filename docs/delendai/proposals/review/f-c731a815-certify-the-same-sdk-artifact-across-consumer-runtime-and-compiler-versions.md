@@ -66,6 +66,16 @@ The published compatibility manifests identify one version per adapter. Current 
 - ledger: {"activeMs":119831,"agent":"gpt-6.2-sol","at":"2026-12-11T23:02:53.831Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S3/record-exact-runtime-and-platform-evidence","wallMs":119831}
 - shipped-in: `9a8d9e0c88a4`
 
+### S4 — Use the support matrix as the authority for tested bindings
+- **Status**: done
+- **Files**: `docs/quality.md`
+- **Gate**: docs
+- **Decisions**: Explain the scope of the common TypeScript, Python and PHP fixture run in quality. Link the same canonical support matrix for additional supported or verified SDK/runtime combinations, with evidence links preserved. Do not copy the combinations or imply additional certification.
+- acceptance:
+  - "`bun run validate` confirms all documentation links and support facts preserve the existing declared scope. The quality page labels the three shared fixture runners precisely and points to the canonical matrix, which includes the separately verified Java worker and compiler target."
+- review-state: delegated
+- follow-up: f-cf282155
+
 ## acceptance
 
 - `bun test tools/scripts/package/consumer-runtime-smoke.spec.ts --bail` verifies deterministic artifacts and explicit supported-runtime selection.
@@ -74,3 +84,4 @@ The published compatibility manifests identify one version per adapter. Current 
 - `YAMPDF_PROVE_CONSUMER_RUNTIMES=1 bun run smoke` proves the nightly package smoke uses its one archive and the same managed toolbox across the pinned runtime lines.
 - `bun run typecheck`, `bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass without registry publication or consumer-version-specific releases.
 - `bun run validate` confirms synchronized language and platform evidence. The docs describe one YamPdf component version for every verified runtime and identify its artifact digest.
+- `bun run validate` confirms all documentation links and support facts preserve the existing declared scope. The quality page labels the three shared fixture runners precisely and points to the canonical matrix, which includes the separately verified Java worker and compiler target.

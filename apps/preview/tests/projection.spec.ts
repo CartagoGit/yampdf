@@ -254,7 +254,7 @@ describe('projection adapter', () => {
 		const badData = validateProjectionDraft('browser-ts', '{"name":"Ada"}', 'return { html: item.name };');
 		expect(badData).toMatchObject({ ok: false, reason: 'invalid-data' });
 
-		const badSource = validateProjectionDraft('browser-ts', '[{"name":"Ada"}]', 'return { html: ;');
+		const badSource = validateProjectionDraft('browser-js', '[{"name":"Ada"}]', 'return { html: ;');
 		expect(badSource).toMatchObject({ ok: false, reason: 'invalid-projection' });
 	});
 
@@ -311,7 +311,7 @@ describe('projection adapter', () => {
 		const serverResult = await executeServerProjection({
 			runtime: 'server-ts',
 			data,
-			code,
+			code: 'const { title }: { title: string } = item; return { html: base.html.replace("{{title}}", title), styles: base.styles };',
 			assets: {},
 			baseDocument: editedBase,
 		});
@@ -575,12 +575,14 @@ describe('projection adapter', () => {
 			{ value: '3', size: '100x50' },
 			{ value: '4' },
 		];
+		const js = 'base.html += item.value; base.styles[0].content = "changed"; item.size = "A3"; return { html: base.html, styles: base.styles };';
 		const browser = resolveBrowserProjection('browser-ts', {
 			data,
-			code: 'base.html += item.value; return { html: base.html, size: item.size };',
+			code: js,
 			baseDocument: sharedBase,
 		});
 		expect(browser.documents.map(({ html }) => html)).toEqual(data.map(() => sharedBase.html));
+		expect(browser.documents.map(({ styles }) => styles)).toEqual(data.map(() => sharedBase.styles));
 		expect(browser.documents.map(({ size }) => size)).toEqual([
 			'Letter',
 			'Letter',
@@ -588,16 +590,17 @@ describe('projection adapter', () => {
 			'Letter',
 		]);
 		const serverCases: Array<[ServerProjectionRequest['runtime'], string]> = [
-			['server-ts', 'base.html += item.value; return { html: base.html, size: item.size };'],
-			['server-js', 'base.html += item.value; return { html: base.html, size: item.size };'],
-			['server-python', "base['html'] += item['value']\nreturn {'html': base['html'], 'size': item.get('size')}"],
-			['server-php', "$base['html'] .= $item['value']; return ['html' => $base['html'], 'size' => $item['size'] ?? null];"],
+			['server-ts', js],
+			['server-js', js],
+			['server-python', "base['html'] += item['value']\nbase['styles'][0]['content'] = 'changed'\nitem['size'] = 'A3'\nreturn {'html': base['html'], 'styles': base['styles']}"],
+			['server-php', "$base['html'] .= $item['value']; $base['styles'][0]['content'] = 'changed'; $item['size'] = 'A3'; return ['html' => $base['html'], 'styles' => $base['styles']];"],
 		];
 		for (const [runtime, code] of serverCases) {
 			const result = await executeServerProjection({ runtime, code, data, assets: {}, baseDocument: sharedBase }, { timeoutMs: 30_000 });
 			expect(result.job).toEqual(browser);
 		}
 		expect(sharedBase.html).toBe('<main>base</main>');
+		expect(sharedBase.styles[0]?.content).toBe('main{font:12pt sans-serif}');
 	}, 90_000);
 
 	test('server projections preserve interleaved multi-page physical order in the real PDF', async () => {
@@ -628,12 +631,19 @@ describe('projection adapter', () => {
 		}
 	}, 45_000);
 
-	test('server syntax validation uses the same fourth base argument in Bun, Python and PHP', async () => {
-		await validateServerProjectionSource('server-ts', 'return { html: base.html, size: item.size };');
+	test('server syntax validation shares callback arguments and keeps TypeScript and JavaScript syntax distinct', async () => {
+		const typed = 'const html: string = base.html; return { html, size: item.size };';
+		await validateServerProjectionSource('server-ts', typed);
+		await validateServerProjectionSource('server-ts', 'const message: string = "must not run during validation"; throw new Error(message);');
 		await validateServerProjectionSource('server-js', 'return { html: base.html, size: item.size };');
 		await validateServerProjectionSource('server-python', "return {'html': base['html'], 'size': item['size']}");
 		await validateServerProjectionSource('server-php', "return ['html' => $base['html'], 'size' => $item['size']];");
-		await expect(validateServerProjectionSource('server-ts', 'return { html: ;')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-ts', 'const html = base.html;\nconst invalid: = html;')).rejects.toMatchObject({
+			diagnostic: { code: 'INVALID_INPUT', message: expect.stringMatching(/line 2, column \d+/u) },
+		});
+		await expect(validateServerProjectionSource('server-js', typed)).rejects.toMatchObject({
+			diagnostic: { code: 'INVALID_INPUT' },
+		});
 		await expect(validateServerProjectionSource('server-js', 'return { html: ;')).rejects.toThrow();
 		await expect(validateServerProjectionSource('server-python', 'if')).rejects.toThrow();
 		await expect(validateServerProjectionSource('server-php', "return ['html' => ;];")).rejects.toThrow();
@@ -744,6 +754,30 @@ describe('projection adapter', () => {
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	}, 30_000);
+
+	test('browser TypeScript validation compiles annotated callbacks without executing them on the host', async () => {
+		const compile = (code: string) => fetch(`${projectionServer.url}/api/projection/validate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify({ runtime: 'browser-ts', code }),
+		});
+		const annotated = 'const heading: string = item.name; return { html: "<h1>" + heading + "</h1>" };';
+		const result = await compile(annotated);
+		expect(result.status).toBe(200);
+		const body = await result.json() as { ok: boolean; runtime: string; javascript: string };
+		expect(body).toMatchObject({ ok: true, runtime: 'browser-ts' });
+		expect(body.javascript).not.toContain(': string');
+		const job = resolveBrowserProjection('browser-ts', {
+			data: [{ name: 'Ada' }, { name: 'Grace' }], code: body.javascript, baseDocument,
+		});
+		expect(job.documents.map(({ html }) => html)).toEqual(['<h1>Ada</h1>', '<h1>Grace</h1>']);
+
+		const onlyCompile = await compile('const message: string = "compile only"; throw new Error(message);');
+		expect(onlyCompile.status).toBe(200);
+		const invalid = await compile('const heading: = item.name; return { html: heading };');
+		expect(invalid.status).toBe(400);
+		expect(await invalid.json()).toMatchObject({ code: 'INVALID_INPUT' });
+	});
 
 	test('loopback projection endpoint validates origin and keeps draft execution separate from the final session', async () => {
 		const validation = await fetch(`${projectionServer.url}/api/projection/validate`, {

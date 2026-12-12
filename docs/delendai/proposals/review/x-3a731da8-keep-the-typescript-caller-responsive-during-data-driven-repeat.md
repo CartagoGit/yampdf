@@ -40,12 +40,28 @@ Host callbacks are awaited sequentially today, but the final synchronous renderB
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @81bed00
 - ledger: {"activeMs":82396,"agent":"gpt-6.2-sol","at":"2026-12-11T09:49:07.396Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3a731da8-S1/keep-data-repeat-nonblocking","wallMs":82396}
-- shipped-in: `e60af478b7a3`
+- shipped-in: `92e487ce7ec5`
+
+### S2 — Publish worker-test readiness atomically and preserve parity failure diagnostics
+- **Status**: done
+- **DependsOn**: [S1]
+- **Files**: `product/yampdf/bindings/ts/test/async-repeat.spec.ts`, `tools/scripts/rust/worker-parity.script.ts`
+- **Gate**: type
+- **Decisions**: The v0.17.0 promotion run 48926416074 attempt 1 failed the async cancellation readiness proof in the aggregate parity command after the separate TypeScript suite passed. The child currently creates its PID file before the PID content is ready, and the parent converts an empty read to 0. Verify the readiness race with a controlled benign fixture, publish a complete marker before it becomes observable, validate the child PID explicitly, and always abort and reap the fake worker if setup fails. Keep the actual cancellation check strict. Retain the failing assertion and error details in bounded parity diagnostics.
+- acceptance:
+  - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --timeout 10000` and repeated focused runs prove readiness waits for a complete PID and the actual owned worker is no longer live after cancellation. A controlled delayed-marker fixture confirms incomplete readiness cannot advance the assertion."
+  - "`bun run test:worker` uses the real parity path and provides the failing assertion and error context if an underlying suite reports a failure. Record the exact repeated test result and the deliberate bounded logging proof."
+  - "`bun run typecheck` and `bun run validate` pass."
+- review-state: delegated
+- follow-up: x-3dc38fe9
 
 ## acceptance
 
 - `bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --bail` proves timers continue during a benign delayed worker response, callbacks arrive in order, and timeout returns a stable diagnostic.
 - `bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves pinned Node 18 ESM and CommonJS package loading, callback order, and responsive data-driven repeat with existing synchronous entry points.
+- `bun run typecheck` and `bun run validate` pass.
+- `bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --timeout 10000` and repeated focused runs prove readiness waits for a complete PID and the actual owned worker is no longer live after cancellation. A controlled delayed-marker fixture confirms incomplete readiness cannot advance the assertion.
+- `bun run test:worker` uses the real parity path and provides the failing assertion and error context if an underlying suite reports a failure. Record the exact repeated test result and the deliberate bounded logging proof.
 - `bun run typecheck` and `bun run validate` pass.
 
 ## Ledger

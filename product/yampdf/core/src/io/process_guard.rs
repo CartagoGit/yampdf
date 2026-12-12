@@ -15,6 +15,7 @@
 //!   stylesheet that could not be read left the directory behind. The
 //!   directory is owned by a guard that removes it when the scope ends.
 
+use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 #[cfg(unix)]
@@ -79,6 +80,18 @@ impl Drop for TempDir {
             let _ = std::fs::remove_dir_all(p);
         }
     }
+}
+
+/// Create a new staged file without opening or changing an existing entry.
+pub(crate) fn create_private_file(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
 }
 
 /// A process started in its OWN process group, with a deadline.
@@ -335,6 +348,11 @@ impl<R: Read> PipeReader<R> {
 
     pub(crate) fn overflowed(&self) -> bool {
         self.captured.overflow
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn is_open(&self) -> bool {
+        self.pipe.is_some()
     }
 
     pub(crate) fn cancel(&mut self) {

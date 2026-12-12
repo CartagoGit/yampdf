@@ -608,8 +608,29 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
         stdout_reader.cancel();
         stderr_reader.cancel();
     }
-    let stdout = stdout_reader.finish(Duration::from_millis(50));
-    let stderr = stderr_reader.finish(Duration::from_millis(50));
+    const PIPE_DRAIN_GRACE: Duration = Duration::from_millis(50);
+    #[cfg(target_os = "linux")]
+    let remaining_drain = {
+        // Keep tracking reparented children while they can still hold either
+        // pipe. Use the existing combined budget for both pipes.
+        let drain_deadline = Instant::now() + PIPE_DRAIN_GRACE * 2;
+        loop {
+            stdout_reader.poll();
+            stderr_reader.poll();
+            if (!stdout_reader.is_open() && !stderr_reader.is_open())
+                || Instant::now() >= drain_deadline
+            {
+                break;
+            }
+            owned_tree.terminate();
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        Duration::ZERO
+    };
+    #[cfg(not(target_os = "linux"))]
+    let remaining_drain = PIPE_DRAIN_GRACE;
+    let stdout = stdout_reader.finish(remaining_drain);
+    let stderr = stderr_reader.finish(remaining_drain);
     owned_tree.terminate();
     if stdout.overflow {
         return Err(YamPdfError::new(

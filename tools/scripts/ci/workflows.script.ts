@@ -144,7 +144,7 @@ if (requestedScenario) {
 const pr = read('pr.yml');
 if (pr) {
 	for (const required of [
-		'actions: read', 'fetch-depth: 0', 'if: always()', 'cancel-in-progress: true',
+		'actions: read', 'fetch-depth: 0', 'if: always()',
 		'node tools/scripts/bindings/node-smoke.script.mjs',
 		'bun tools/scripts/ci/certification.script.ts select', 'bun tools/scripts/ci/certification.script.ts finish',
 		'yampdf-certification-v1-', 'YAMPDF_BASES:', 'if-no-files-found: error',
@@ -157,19 +157,34 @@ if (pr) {
 		if (!certificationSource.includes(required)) fail(`certification.script.ts: missing partial-audit requirement ${required}`);
 	}
 	const workflow = Bun.YAML.parse(pr) as {
+		concurrency?: { group?: string; 'cancel-in-progress'?: boolean | string; queue?: string };
 		jobs: Record<string, {
 			if?: string;
 			name?: string;
 			needs?: string | string[];
+			'continue-on-error'?: boolean | string;
 			outputs?: Record<string, string>;
 			strategy?: {
 				'fail-fast'?: boolean;
 				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
 			};
-			steps?: Array<{ name?: string; if?: string; run?: string }>;
+			steps?: Array<{ name?: string; if?: string; run?: string; 'continue-on-error'?: boolean | string }>;
 		}>;
 	};
+	const concurrency = workflow.concurrency;
+	if (concurrency?.group !== 'pr-${{ github.ref }}'
+		|| concurrency['cancel-in-progress'] !== "${{ github.event_name == 'pull_request' }}"
+		|| (concurrency.queue !== undefined && concurrency.queue !== 'single')) {
+		fail('pr.yml: keep the active develop certification, coalesce pending pushes and cancel obsolete pull-request runs');
+	}
 	const ciNeeds = workflow.jobs.ci?.needs;
+	const gate = workflow.jobs.gate;
+	const toolingTests = 'bun test tools/scripts/capabilities/ libs/capabilities/ libs/native/java-toolchain.helper.spec.ts --bail';
+	if (!gate || gate.if || gate.needs || gate['continue-on-error']
+		|| !Array.isArray(ciNeeds) || !ciNeeds.includes('gate')
+		|| !gate.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === toolingTests)) {
+		fail('pr.yml: ci must wait for an unconditional gate that runs the shared capability and Java toolchain tests');
+	}
 	for (const { name, requiredJobNames } of SURFACES) {
 		if (workflow.jobs.changes?.outputs?.[name] !== `\${{ steps.certification.outputs.${name} }}`) {
 			fail(`pr.yml: changes must expose the cumulative ${name} selection`);

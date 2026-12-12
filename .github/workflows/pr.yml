@@ -14,7 +14,7 @@ permissions:
 
 concurrency:
   group: pr-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   changes:
@@ -63,8 +63,8 @@ jobs:
         run: bun tools/scripts/ci/workflows.script.ts
       - name: CI certification unit tests
         run: bun test tools/scripts/ci/ --bail
-      - name: Capability compiler tests
-        run: bun test tools/scripts/capabilities/ --bail
+      - name: Shared capability and Java toolchain tests
+        run: bun test tools/scripts/capabilities/ libs/capabilities/ libs/native/java-toolchain.helper.spec.ts --bail
       - name: Release Engine tests (versioning rules are mechanical)
         run: bun test tools/scripts/release/engine/tests/ --timeout 60000
 

@@ -2,12 +2,14 @@
 id: x-12e2974a
 title: "Use portable process fixtures in the worker ownership proof"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T17:53:12.984Z
+shipped-in:
+  - "0eb3499da61be5dbbe7bbf4bc5bee20ff29ad206"
 ---
 
 # x-12e2974a — Use portable process fixtures in the worker ownership proof
@@ -29,7 +31,7 @@ In GitHub run 48836535098, the worker and all three binding contract suites pass
 - global_gate: none
 
 ### S1 — Use inert child fixtures independent of renamed system core utilities
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: e2e
 - **Decisions**: Construct each fixture in its own temporary directory and keep it alive via its standard input pipe. Reuse the native worker where aggregate parity has built it; keep the standalone proof free of Cargo build requirements. Verify both processes are candidates and only the owned process matches its run marker. Reap only the proof children and retain bounded diagnostics for startup failures.
@@ -39,6 +41,11 @@ In GitHub run 48836535098, the worker and all three binding contract suites pass
   - "`bun run typecheck` and `bun run validate` exit zero."
 - ledger: {"activeMs":42463,"agent":"gpt-6.2-sol","at":"2026-12-11T17:58:56.463Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-12e2974a-S1/prove-portable-orphan-fixtures","wallMs":42463}
 - shipped-in: `1d7af43f58a2`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 0eb3499da61b, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 3/3: (1) Local command passed: 1 test, 2 assertions, exit 0. The fixture process was live; executable identity ended in chrome-headless-shell; owner-marker scope includ… (2) Local bun run test:worker exited 0: TS 57 pass, Python 30 tests, PHP exit 0, zero owned leaks; final WORKER PARITY PASS. Exact hosted merge run 48845306583 on … (3) Both commands run locally in the Luna review worktree; bun run typecheck exit 0, bun run validate exit 0 with validate: PASS. — Independent review of delivering merge 0eb3499da61be5dbbe7bbf4bc5bee20ff29ad206. The fixture helper creates an inert live process with exact executable identity; tests prove marker filtering excludes an unrelated simultaneous process. Cleanup kills/reaps only children created for the proof, and the worker aggregate gate ends with zero suite-owned leaks. No delivery defect found.
+- review-attribution: gpt-6.2-sol from commit 0eb3499da61b names refs/heads/wip/implement/gpt-6.2-sol/x-12e2974a-S1/prove-portable-orphan-fixtures (0eb3499da61be5dbbe7bbf4bc5bee20ff29ad206), opened by gpt-6-luna
 
 ## acceptance
 

@@ -71,9 +71,12 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   imposition: the rotation and the `/UserUnit` are ONE affine transform,
   proven by transforming the page's four corners and checking that they
   span exactly the cell the caller reserved.
-- **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
-  docker socket shim) — same fixtures, host callbacks stay host-side, stable
-  error codes, inert import.
+- **Shared binding fixtures**: TypeScript (Bun), Python (host Python 3 and
+  its standard library), and PHP (the toolbox and its Docker socket shim)
+  run the same fixtures for caller-side callbacks, stable error codes, and
+  inert imports. The [support matrix](planning/support-matrix.json) records
+  the verified SDK, runtime, and platform combinations with their evidence,
+  including the separate Java worker and compiler-target checks.
 - **Preview projection policy**:
   `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the
   environment allowlist, finite limits, exact mount layout and monotonic
