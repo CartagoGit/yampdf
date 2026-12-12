@@ -38,10 +38,10 @@ A real cargo package rehearsal warns that serde, serde_core and serde_derive 1.0
   - "`cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde` shows the exact non-yanked family and the Cargo.lock diff is limited to the required dependency closure."
   - "`cargo test --release --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec` and `cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` preserve the existing core contract."
   - "`cargo package --locked --offline --no-verify` in an isolated candidate archive rehearsal reports none of the previously observed Serde yank warnings."
-- ledger: {"activeMs":97965,"agent":"gpt-6.2-sol","at":"2026-12-12T16:33:41.965Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-9232aa72-S1/refresh-yanked-serde-packages-in-the-rust","wallMs":1503965}
 - shipped-in: `dd136c872490`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"activeMs":326000,"agent":"gpt-6.2-sol","at":"2026-12-12T16:33:41.965Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-9232aa72-S1/refresh-yanked-serde-packages-in-the-rust","wallMs":1732000}
 
 ## acceptance
 
