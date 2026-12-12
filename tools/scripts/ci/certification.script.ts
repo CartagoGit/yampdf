@@ -12,7 +12,10 @@ import type {
 	ICertificationSurface,
 } from './certification.service';
 
-const TOOL_PATHS = ['tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**'];
+const TOOL_PATHS = [
+	'tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**',
+	'libs/native/java-toolchain.helper.ts', 'libs/native/java-toolchain.helper.spec.ts',
+];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
