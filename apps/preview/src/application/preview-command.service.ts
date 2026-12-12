@@ -386,6 +386,7 @@ export class PreviewCommandService {
 				hasPdf: boolean;
 				info: PdfSessionInfo | null;
 				sourceKind?: 'render' | 'merge' | null;
+				pdfTransport?: 'bytes' | 'range' | null;
 				job?: Record<string, unknown> | null;
 				generation?: SessionGeneration | null;
 				imageEvidence?: unknown;
@@ -399,7 +400,7 @@ export class PreviewCommandService {
 			if (mergeOnly && !mergeOnly.response && merged && this.displayedMerge && session.revision === this.displayedRevision) {
 				return true;
 			}
-			const rangeBacked = !merged && session.generation.repeat !== null;
+			const rangeBacked = !merged && session.pdfTransport === 'range';
 			const pdfResponse = rangeBacked ? null : (mergeOnly?.response ?? await fetch('/api/pdf', request));
 			if (rangeBacked) {
 				const generation = session.generation;
@@ -412,14 +413,16 @@ export class PreviewCommandService {
 				if (!confirmedResponse.ok) return false;
 				const confirmed = await confirmedResponse.json() as {
 					revision: number;
+					pdfTransport?: 'bytes' | 'range' | null;
 					info?: PdfSessionInfo | null;
 					generation?: SessionGeneration | null;
 				};
-				if (!confirmed.info || !confirmed.generation
+				if (!confirmed.info || !confirmed.generation || confirmed.pdfTransport !== session.pdfTransport
 					|| confirmed.revision !== session.revision
 					|| confirmed.generation.generationRevision !== generation.generationRevision
 					|| confirmed.generation.publicationId !== generation.publicationId
 					|| confirmed.generation.pdfSha256 !== generation.pdfSha256
+					|| confirmed.generation.sourceSha256 !== generation.sourceSha256
 					|| confirmed.generation.byteLength !== generation.byteLength
 					|| confirmed.generation.finalPageCount !== generation.finalPageCount
 					|| !this.samePublicationIdentity(confirmed.generation, generation)
@@ -433,12 +436,18 @@ export class PreviewCommandService {
 					? session.info
 					: { ...session.info, repeatGeometry: generation.repeat };
 				this.dependencies.pdfViewer.setRangeSource(source, measurementInfo, generation.publicationId);
-				if (!await this.dependencies.pdfViewer.render() || !isCurrent()) return false;
+				if (!await this.dependencies.pdfViewer.render() || !isCurrent() || session.revision < this.displayedRevision) return false;
 				this.finalReady = true;
 				this.displayedRevision = session.revision;
 				this.displayedMerge = false;
 				this.dependencies.pdfViewer.setEnabled(true, true);
-				this.dependencies.publishMeasurements(measurementInfo, imageEvidenceForPublication(session.imageEvidence, generation.publicationId));
+				const imageEvidence = imageEvidenceForPublication(session.imageEvidence, generation.publicationId);
+				this.dependencies.publishMeasurements(measurementInfo, imageEvidence);
+				if (session.job) {
+					this.restorePublishedSources({
+						revision: session.revision, info: measurementInfo, job: session.job, generation, imageEvidence,
+					}, null);
+				}
 				this.dependencies.markMeasurementsPrevious();
 				return true;
 			}
@@ -486,35 +495,9 @@ export class PreviewCommandService {
 			this.dependencies.publishMeasurements(session.info, imageEvidence);
 			this.dependencies.pdfViewer.setFinalPdf(pdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
-			let restoredCurrent = false;
-			if (!merged && session.job) {
-				const publicationIdentity = createPublicationIdentity(
-					session.generation.templateId,
-					session.generation.applicationIntentId,
-					session.generation.publicationIndependentToken,
-				);
-				this.publishCommittedSnapshot({
-					revision: session.revision,
-					info: session.info,
-					job: session.job,
-					generation: session.generation,
-					imageEvidence,
-				}, publicationIdentity);
-				const restored = state.restoreFinal(editorSourceMatches ? restoreToken : null, {
-					neutralJob: session.job,
-					selectedStyleSource: session.generation.selectedStyleSource ?? null,
-					imageEvidence,
-					generation: {
-						byteLength: session.generation.byteLength,
-						humanByteLength: formatByteSize(session.generation.byteLength),
-						renderDurationMs: session.generation.renderDurationMs,
-						sessionRevision: session.revision,
-						publicationId: session.generation.publicationId,
-					},
-				});
-				restoredCurrent = restored.revision !== null;
-				this.dependencies.renderSummary();
-			}
+			let restoredCurrent = !merged && session.job ? this.restorePublishedSources({
+				revision: session.revision, info: session.info, job: session.job, generation, imageEvidence,
+			}, editorSourceMatches ? restoreToken : null) : false;
 			if (!merged && !restoredCurrent) this.dependencies.markMeasurementsPrevious();
 			if (!merged) await this.dependencies.pdfViewer.render();
 			if (!isCurrent() || session.revision !== this.displayedRevision) return false;
@@ -826,6 +809,32 @@ export class PreviewCommandService {
 			if (leftBytes[index] !== rightBytes[index]) return false;
 		}
 		return true;
+	}
+
+	private restorePublishedSources(
+		committed: CommittedStagedPdf,
+		matchingToken: DocumentStateToken | null,
+	): boolean {
+		const { revision, job, generation, imageEvidence } = committed;
+		this.publishCommittedSnapshot(committed, createPublicationIdentity(
+			generation.templateId, generation.applicationIntentId, generation.publicationIndependentToken,
+		));
+		const restored = this.dependencies.documentState.restoreFinal(matchingToken, {
+			neutralJob: job,
+			selectedStyleSource: generation.selectedStyleSource ?? null,
+			imageEvidence,
+			generation: {
+				byteLength: generation.byteLength,
+				humanByteLength: formatByteSize(generation.byteLength),
+				renderDurationMs: generation.renderDurationMs,
+				sessionRevision: revision,
+				publicationId: generation.publicationId,
+				pdfSha256: generation.pdfSha256,
+				sourceSha256: generation.sourceSha256,
+			},
+		});
+		this.dependencies.renderSummary();
+		return restored.revision !== null;
 	}
 
 	private publishCommittedSnapshot(
