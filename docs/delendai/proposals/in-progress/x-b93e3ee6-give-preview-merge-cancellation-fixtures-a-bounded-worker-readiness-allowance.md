@@ -2,7 +2,7 @@
 id: x-b93e3ee6
 title: "Give Preview merge cancellation fixtures a bounded worker readiness allowance"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
