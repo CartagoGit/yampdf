@@ -37,6 +37,7 @@ interface CandidateFormat {
 }
 
 const sha256Pattern = /^[a-f0-9]{64}$/u;
+const commitPattern = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
 const receiptByteLimit = 64 * 1024;
 const entryLimit = 64;
 
@@ -67,6 +68,12 @@ function entries(value: unknown): readonly unknown[] {
 		throw new Error('Missing or excessive registry receipt entries');
 	}
 	return value;
+}
+
+async function readRegistryReceipt(path: string): Promise<unknown> {
+	const file = Bun.file(path);
+	if (file.size > receiptByteLimit) throw new Error('Registry receipt exceeds byte limit');
+	return file.json();
 }
 
 function parseReceipt(value: unknown): CandidateReceipt {
@@ -155,8 +162,10 @@ export async function verifyRegistryReceipt(
 
 async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
 	const destination = join(base, identity.component);
-	const receiptFile = Bun.file(join(destination, 'receipt.json'));
-	if (await receiptFile.exists()) return verifyRegistryReceipt(destination, identity, await receiptFile.json());
+	const receiptPath = join(destination, 'receipt.json');
+	if (await Bun.file(receiptPath).exists()) {
+		return verifyRegistryReceipt(destination, identity, await readRegistryReceipt(receiptPath));
+	}
 	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare npm archives from a clean source revision');
 	const proof = JSON.parse(execFileSync(process.execPath, [
 		join(ROOT, 'tools/scripts/package/npm-native-smoke.script.ts'), '--retain-archives',
@@ -205,7 +214,8 @@ async function run(): Promise<void> {
 	if (process.argv.length !== 3 || (mode !== '--rehearse' && mode !== '--prepare-npm')) {
 		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm');
 	}
-	const commit = git(['rev-parse', 'HEAD'], ROOT);
+	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
+	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
 	const ledger = await Bun.file(resolve(ROOT, 'releases/state.json')).json() as { versions: Record<string, string> };
 	const components: Readonly<Record<string, { registry: string | null }>> = catalog.components;
 	const candidateFormats: Readonly<Record<string, CandidateFormat>> = distribution.candidateFormats;
@@ -221,15 +231,14 @@ async function run(): Promise<void> {
 		const registry = components[component]?.registry ?? format.plannedRegistry;
 		const version = ledger.versions[component];
 		const directory = resolve(base, component);
-		const receiptFile = Bun.file(resolve(directory, 'receipt.json'));
+		const receiptPath = resolve(directory, 'receipt.json');
 		const identity = { component, version, commit, registry, format: format.format };
 		if (!registry || !version || version === '0.0.0') {
 			return { ...identity, status: 'blocked', reason: 'Missing registry or component version' };
 		}
-		if (!(await receiptFile.exists())) return { ...identity, status: 'blocked', reason: 'Missing locally prepared archive and consumer receipt' };
+		if (!(await Bun.file(receiptPath).exists())) return { ...identity, status: 'blocked', reason: 'Missing locally prepared archive and consumer receipt' };
 		try {
-			if (receiptFile.size > receiptByteLimit) throw new Error('Registry receipt exceeds byte limit');
-			const receipt = await verifyRegistryReceipt(directory, { component, version, commit }, await receiptFile.json());
+			const receipt = await verifyRegistryReceipt(directory, { component, version, commit }, await readRegistryReceipt(receiptPath));
 			return { ...identity, status: 'rehearsed', archives: receipt.artifacts, consumers: receipt.consumers };
 		} catch (error) {
 			return { ...identity, status: 'blocked', reason: error instanceof Error ? error.message : String(error) };
