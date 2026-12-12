@@ -38,6 +38,7 @@ Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c888
   - "`bun test tools/scripts/rust/native.helper.spec.ts` passes and covers WQL backslash/apostrophe escaping, server-side Name filtering, selected ProcessId/ExecutablePath properties, and unchanged exact-path matching."
   - "`bun run typecheck` passes. `bun run validate` passes."
   - "On Windows, `bun tools/scripts/package/npm-native-smoke.script.ts` exits zero with the helper finding the known live smoke PID for its exact executable path and no installed worker PID after each Node consumer exits. Hosted Windows native consumer CI is green at the exact delivery SHA and its artifact is retained."
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
 
 ## acceptance
 
