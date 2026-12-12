@@ -37,6 +37,7 @@ The review of r-9c34774f S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/performance.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/reader.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @2397cdd
 
 ## acceptance
 
