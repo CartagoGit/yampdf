@@ -224,14 +224,20 @@ fn what_every_page_draws(pdf: &[u8]) -> Vec<String> {
         .collect()
 }
 
-/// A one-page document whose PAGE TREE declares the CropBox, the Rotate
-/// and the UserUnit: the page itself declares none of them, so it inherits
-/// all three.
+const INHERITED_MEDIA_BOX: [Object; 4] = [
+    Object::Real(-12.125),
+    Object::Integer(8),
+    Object::Real(187.25),
+    Object::Real(109.375),
+];
+
+/// A one-page document whose page tree declares its geometry, including
+/// an indirect MediaBox with a nonzero origin.
 fn page_that_inherits_its_geometry() -> Vec<u8> {
     let mut doc = Document::with_version("1.7");
     let content_id = doc.new_object_id();
     let mut content_dict = Dictionary::new();
-    let content = b"BT /F1 24 Tf 20 40 Td (inherited) Tj ET\n";
+    let content = b"q 20 40 14 29 re f Q\n";
     content_dict.set("Length", Object::Integer(content.len() as i64));
     doc.objects.insert(content_id, Object::Stream(Stream::new(content_dict, content.to_vec())));
 
@@ -244,10 +250,14 @@ fn page_that_inherits_its_geometry() -> Vec<u8> {
     doc.objects.insert(page_id, Object::Dictionary(page));
 
     // the page tree carries the geometry the page inherits
+    // Leave an unused ID so the box reference changes when it is imported.
+    doc.new_object_id();
+    let media_id = doc.add_object(Object::Array(INHERITED_MEDIA_BOX.to_vec()));
     let mut pages = Dictionary::new();
     pages.set("Type", Object::Name(b"Pages".to_vec()));
     pages.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
     pages.set("Count", Object::Integer(1));
+    pages.set("MediaBox", Object::Reference(media_id));
     pages.set(
         "CropBox",
         Object::Array(vec![
@@ -308,10 +318,7 @@ fn the_repeated_document_keeps_the_document_order() {
 #[test]
 fn the_repeated_page_carries_what_the_page_inherits() {
     // The repeated document has a FLAT page tree: the page it writes has
-    // no ancestor left to inherit from. So the CropBox, the Rotate and the
-    // UserUnit the source's page tree gave the page must be written on
-    // the repeated page itself, or the repeated document shows something
-    // else than the source shows.
+    // no ancestor left to inherit from. Each copy must carry the geometry.
     let source = page_that_inherits_its_geometry();
     let pdf = repeat(&source, 3, "repeat").expect("repeat must succeed");
     let doc = Document::load_mem(&pdf).expect("the repeated PDF must load");
@@ -319,6 +326,9 @@ fn the_repeated_page_carries_what_the_page_inherits() {
     assert_eq!(pages.len(), 3, "the repeated document must have three pages");
     for (_num, id) in pages {
         let page = doc.get_object(id).unwrap().as_dict().unwrap();
+        let media_id = page.get(b"MediaBox").unwrap().as_reference().unwrap();
+        let media = doc.get_object(media_id).unwrap().as_array().unwrap();
+        assert_eq!(media.as_slice(), &INHERITED_MEDIA_BOX);
         let crop = page.get(b"CropBox").expect("the repeated page must carry the CropBox");
         let Object::Array(crop) = crop else { panic!("the CropBox must be an array") };
         assert_eq!(crop.len(), 4, "the CropBox must have four corners");
@@ -335,6 +345,19 @@ fn the_repeated_page_carries_what_the_page_inherits() {
             "the UserUnit must be the inherited one"
         );
     }
+}
+
+#[test]
+fn a_page_without_a_media_box_is_refused() {
+    let mut source = Document::load_mem(&page_with_a_body_of(16)).unwrap();
+    let page_id = source.get_pages()[&1];
+    source.get_dictionary_mut(page_id).unwrap().remove(b"MediaBox");
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+
+    let error = repeat(&bytes, 2, "repeat").unwrap_err();
+    assert_eq!(error.code, "PDF_INVALID");
+    assert!(error.message.contains("MediaBox"));
 }
 
 #[test]
