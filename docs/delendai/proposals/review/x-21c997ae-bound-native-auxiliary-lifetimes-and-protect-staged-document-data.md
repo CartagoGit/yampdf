@@ -47,7 +47,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - review-log: approved by glm-5.3-flash — verified at bf44e77a53b9, validate exit 0 and tests 18/18 claimed, no recorded run cited; acceptance 2/2: (1) Ran exactly as declared in this review unit at its current HEAD, which contains the re-delivery bf44e77a53b9 (the integration merge carrying this proposal's sl… (2) Ran exactly as declared: 3 passed (62 filtered), exit 0 — the shared pipe-capture, incomplete-drain rejection and verifier byte-limit rows green — Independent reviewer (implementer gpt-6.2-sol; implementing unit primary gpt-6-luna). The re-delivery bf44e77a53b9 is the integration merge carrying this proposal's slices (this hash also joined the earlier engine-trust contamination report, where these same tests failed 4/7 BEFORE this work); my HEAD contains it and every gate run above executed against that tree. The delivery owns Sass staging and compiler pipes through completion with the capped bounded pipe-drain lifecycle, group ownership held through exit and cancellation, and valid caller-relative Sass modules staged inside the approved base via one private directory constructor. All declared gates green in this unit.
 
 ### S2 — Use the same private staging owner for renderer documents
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/engine_profile_spec.rs`
 - **Gate**: type
@@ -56,8 +56,10 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --test render_stage_spec --test engine_profile_spec --manifest-path product/yampdf/core/Cargo.toml` checks restrictive creation under a normal caller mask, exact document contents and cleanup after render failure."
 - ledger: {"activeMs":526884,"agent":"gpt-6.2-sol","at":"2026-12-12T04:20:34.884Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S2/private-render-stage-owner","wallMs":4902884}
 - shipped-in: `f1dd5b210c8f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at bf44e77a53b9, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 1/1: (1) Ran exactly as declared in this review unit at its current HEAD (contains the re-delivery bf44e77a53b9): render_stage_spec 3 passed + engine_profile_spec 10 pa… — Independent reviewer (implementer gpt-6.2-sol). The delivery gives renderer documents the same private staging owner as S1 without changing caller-file or input-asset-root ownership, preserving staged-document and browser-profile cleanup paths — proven by the green render_stage/engine_profile suites. Non-goal compliance observed in the tests (caller files untouched).
 
 ### S3 — Use bounded cross-platform ownership for managed engine activation
 - **Status**: review
