@@ -32,9 +32,9 @@ import {
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
 import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
-import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
-import { PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
+import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellComponent } from '../client/components/app-shell.component.tsx';
 import { DataPresetDialog } from '../client/components/data-workspace.component.tsx';
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
@@ -902,6 +902,11 @@ function renderTemplateIdentity(): void {
 
 function syncDocumentState(): void {
 	documentState.update(documentStatePatch());
+	const largeRepeatAvailable = canUseLargeRepeat(documentState.read());
+	allowLargeOutputInput.disabled = !largeRepeatAvailable;
+	repeatCountInput.max = largeRepeatAvailable && allowLargeOutputInput.checked
+		? String(Number.MAX_SAFE_INTEGER)
+		: String(MAX_PREVIEW_REPEAT_COUNT);
 	renderTemplateIdentity();
 }
 
