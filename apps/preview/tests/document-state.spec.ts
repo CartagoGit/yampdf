@@ -12,6 +12,7 @@ import {
 	MAX_PREVIEW_REPEAT_COUNT,
 	editorSourceSha256,
 	fingerprintDocument,
+	isSupportedRepeatCount,
 	migrateRepeatState,
 	repeatModeForState,
 } from '../src/client/document-state.model.ts';
@@ -119,7 +120,7 @@ describe('preview document state', () => {
 		});
 		expect(migrateRepeatState({ operation: 'count', repeatCount: 0 })).toEqual({
 			repeatEnabled: true,
-			repeatCount: 1,
+			repeatCount: 0,
 			repeatOrder: 'sequential',
 		});
 		expect(migrateRepeatState({ repeatEnabled: true, repeatCount: 12, repeatOrder: 'interleaved' })).toEqual({
@@ -178,10 +179,10 @@ describe('preview document state', () => {
 		expect(store.templateDirty).toBe(true);
 	});
 
-	test('fingerprints normalize repeat count while preserving relevant document fields', () => {
+	test('fingerprints distinguish the requested repeat count and relevant document fields', () => {
 		const first = { ...DEFAULT_DOCUMENT_STATE, repeatCount: 1.2 };
 		const second = { ...DEFAULT_DOCUMENT_STATE, repeatCount: 1.8 };
-		expect(fingerprintDocument(first)).toBe(fingerprintDocument(second));
+		expect(fingerprintDocument(first)).not.toBe(fingerprintDocument(second));
 		expect(fingerprintDocument({ ...first, size: ['74mm', '52mm'] }))
 			.not.toBe(fingerprintDocument(first));
 	});
@@ -270,17 +271,22 @@ describe('preview document state', () => {
 		expect(formatRenderDuration(60_000)).toBe('1 min');
 	});
 
-	test('normalizes finite preview repeat counts through the 2000-copy boundary', () => {
-		expect(MAX_PREVIEW_REPEAT_COUNT).toBe(2000);
-		expect(migrateRepeatState({ repeatCount: 0 }).repeatCount).toBe(1);
-		expect(migrateRepeatState({ repeatCount: 1 }).repeatCount).toBe(1);
-		expect(migrateRepeatState({ repeatCount: 2000 }).repeatCount).toBe(2000);
-		expect(migrateRepeatState({ repeatCount: 2001 }).repeatCount).toBe(2000);
-		expect(migrateRepeatState({ repeatCount: 12.9 }).repeatCount).toBe(12);
-		expect(migrateRepeatState({ repeatCount: Number.NaN }).repeatCount).toBe(1);
-		expect(migrateRepeatState({ repeatCount: Number.POSITIVE_INFINITY }).repeatCount).toBe(1);
-		expect(fingerprintDocument({ ...DEFAULT_DOCUMENT_STATE, repeatCount: 2000 }))
-			.toBe(fingerprintDocument({ ...DEFAULT_DOCUMENT_STATE, repeatCount: 2001 }));
+	test('preserves imported and edited repeat counts and diagnoses invalid requests', () => {
+		expect(MAX_PREVIEW_REPEAT_COUNT).toBe(100_000);
+		expect(migrateRepeatState({}).repeatCount).toBe(1);
+		expect(migrateRepeatState({ repeatCount: '2001' }).repeatCount).toBe(2001);
+		const state = new DocumentStateStore();
+		const fingerprints = new Set<string>();
+		const counts = [0, 1, 2000, 2001, 12.9, MAX_PREVIEW_REPEAT_COUNT, 200_000, NaN, Infinity, -Infinity];
+		for (const count of counts) {
+			expect(migrateRepeatState({ repeatCount: count }).repeatCount).toBe(count);
+			const previous = state.capture();
+			expect(state.update({ repeatCount: count }).repeatCount).toBe(count);
+			expect(state.isCurrent(previous)).toBe(false);
+			fingerprints.add(state.capture().fingerprint);
+		}
+		expect(fingerprints.size).toBe(counts.length);
+		expect(counts.filter(isSupportedRepeatCount)).toEqual([1, 2000, 2001, MAX_PREVIEW_REPEAT_COUNT]);
 	});
 
 	test('resolves only valid item page sizes and otherwise inherits the default', () => {

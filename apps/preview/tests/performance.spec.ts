@@ -1253,7 +1253,7 @@ describe('2000-page preview performance truth', () => {
 		}
 	}, 200_000);
 
-	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
+	test('template archives preserve requested copies above the former cap and invalid counts', () => {
 		const archive = (repeatCount: number) => JSON.stringify({ templates: [{
 			name: { en: 'Large repeat', es: 'Repetición grande' },
 			html: '<main>large</main>',
@@ -1262,7 +1262,9 @@ describe('2000-page preview performance truth', () => {
 			repeatCount,
 		}] });
 		expect(parseTemplateArchive(archive(2000))[0]!.repeatCount).toBe(2000);
-		expect(parseTemplateArchive(archive(2001))[0]!.repeatCount).toBe(2000);
+		for (const count of [2001, 100_000, 200_000, 12.9, 0]) {
+			expect(parseTemplateArchive(archive(count))[0]!.repeatCount).toBe(count);
+		}
 	});
 
 	test('800 percent zoom keeps CSS scale truthful inside the intrinsic pixel budget', () => {
@@ -1404,6 +1406,108 @@ describe('2000-page preview performance truth', () => {
 		const downloaded = Buffer.from(new Uint8Array(downloadedBytes));
 		expect(downloaded.equals(rendered)).toBe(true);
 	}, 200_000);
+
+	test('browser publishes exact copies of a two-page source and preserves that PDF when a count is refused', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const browser = await openPerformanceBrowser(server.url);
+		const session = async () => {
+			const response = await fetch(`${server!.url}/api/session`, { cache: 'no-store' });
+			expect(response.ok).toBe(true);
+			return await response.json() as { revision: number; job: unknown; generation: {
+				finalPageCount: number;
+				sourceRenderCount: number;
+				publicationId: string;
+			} | null };
+		};
+		const readPdf = async (suffix = '') => {
+			const response = await fetch(`${server!.url}/api/pdf${suffix}`, { cache: 'no-store' });
+			expect(response.ok).toBe(true);
+			return { headers: response.headers, bytes: Buffer.from(await response.arrayBuffer()) };
+		};
+		try {
+			const before = await session();
+			const displayedCountLimit = await browser.client.evaluate(`(() => {
+				const set = (id, value, event = 'input') => {
+					const field = document.getElementById(id);
+					if (typeof value === 'boolean') field.checked = value;
+					else field.value = value;
+					field.dispatchEvent(new Event(event, { bubbles: true }));
+				};
+				set('livePreview', false, 'change');
+				set('lang', 'en', 'change');
+				set('html', '<main>First source page</main><main>Second source page</main>');
+				set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}main+main{break-before:page}');
+				set('size', 'css', 'change');
+				set('repeatData', '[]');
+				set('repeatTemplate', '');
+				set('repeatEnabled', true, 'change');
+				set('repeatCount', '2001');
+				document.getElementById('render').click();
+				return document.getElementById('repeatCount').max;
+			})()`);
+			expect(displayedCountLimit).toBe('100000');
+			const published = await waitFor(async () => {
+				const current = await session();
+				return current.revision > before.revision && current.generation ? current : null;
+			}, 60000).catch(async (cause: unknown) => {
+				const ui = await browser.client.evaluate(`({
+					status: document.getElementById('status')?.textContent,
+					renderDisabled: document.getElementById('render')?.disabled,
+					count: document.getElementById('repeatCount')?.value,
+					pages: document.querySelectorAll('#pages .pdf-sheet').length,
+				})`, 1000);
+				throw new Error(`Repeat publication timed out after revision ${before.revision}: ${JSON.stringify(ui)}`, { cause });
+			});
+			expect(published.job).toMatchObject({ operation: 'repeat', repeat: { count: 2001 } });
+			expect(published.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 4002 });
+			const publicationId = published.generation!.publicationId;
+			const [inline, download] = await Promise.all([readPdf(), readPdf('?download=1')]);
+			expect(inline.headers.get('x-yampdf-publication-id')).toBe(publicationId);
+			expect(download.headers.get('x-yampdf-publication-id')).toBe(publicationId);
+			expect(download.headers.get('content-disposition')).toContain('attachment');
+			expect(download.bytes.equals(inline.bytes)).toBe(true);
+			expect(inspectPreviewPdf(download.bytes).pages).toBe(4002);
+
+			// A count outside the neutral bound must never reach the worker.
+			// A count inside it can still exceed the bound when expanded by the source.
+			await browser.client.evaluate(`(() => {
+				const originalFetch = window.fetch;
+				window.__repeatRenderRequests = [];
+				window.fetch = (...args) => {
+					if (typeof args[0] === 'string' && args[0].startsWith('/api/render?')) {
+						window.__repeatRenderRequests.push(JSON.parse(args[1].body).job.repeat.count);
+					}
+					return originalFetch(...args);
+				};
+			})()`);
+			for (const rejection of [
+				{ count: '200000', lang: 'en', status: 'Enter a whole number of copies from 1 to 100,000', requests: [] },
+				{ count: '200000', lang: 'es', status: 'Introduce un número entero de copias del 1 al 100.000', requests: [] },
+				{ count: '50001', lang: 'es', status: 'El PDF repetido supera el límite de páginas de 100.000', requests: [50001] },
+			]) {
+				await browser.client.evaluate(`(() => {
+					const language = document.getElementById('lang');
+					language.value = ${JSON.stringify(rejection.lang)};
+					language.dispatchEvent(new Event('change', { bubbles: true }));
+					const count = document.getElementById('repeatCount');
+					count.value = ${JSON.stringify(rejection.count)};
+					count.dispatchEvent(new Event('input', { bubbles: true }));
+					document.getElementById('render').click();
+				})()`);
+				await waitFor(async () => await browser.client.evaluate(`(() => {
+					const status = document.getElementById('status');
+					return status.classList.contains('error') && status.textContent === ${JSON.stringify(rejection.status)};
+				})()`) === true ? true : null);
+				expect(await browser.client.evaluate('window.__repeatRenderRequests')).toEqual(rejection.requests);
+				expect(await session()).toEqual(published);
+				const preserved = await readPdf('?download=1');
+				expect(preserved.headers.get('x-yampdf-publication-id')).toBe(publicationId);
+				expect(preserved.bytes.equals(download.bytes)).toBe(true);
+			}
+		} finally {
+			await closePerformanceBrowser(browser);
+		}
+	}, 120_000);
 
 	test('2000-page viewer mounts the full scroll model but rasterizes at most nine canvases', async () => {
 		server = await createPreviewServer({ port: 0 });

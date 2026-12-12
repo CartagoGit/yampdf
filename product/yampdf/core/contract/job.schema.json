@@ -127,7 +127,7 @@
 			"type": "object",
 			"description": "count+identical source OR data+host callback; mutually exclusive (callback runs in the host SDK, never shipped to the engine).",
 			"properties": {
-				"count": { "type": "integer", "minimum": 1 },
+				"count": { "type": "integer", "minimum": 1, "maximum": 100000, "description": "Copy count for an identical source. The same maximum applies to total output pages (source pages multiplied by copies)." },
 				"data": { "type": "array" }
 			}
 		},
