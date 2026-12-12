@@ -19,6 +19,7 @@ const PDFJS_RESOURCES = {
 };
 
 import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
+import { createPdfRangeSource, PDF_RANGE_CHUNK_SIZE } from './pdf-range-source.ui.ts';
 
 export const NATIVE_PDF_CSS_SCALE = 96 / 72;
 export const PDF_ZOOM_MIN = 0.0001;
@@ -484,6 +485,21 @@ export async function destroyPdfRenderCache(): Promise<void> {
 		previous?.pageProxies.clear();
 		if (previous) await previous.loadingTask.destroy();
 	});
+}
+
+/** Load an immutable publication through bounded PDF.js range requests. */
+export async function loadRangedPdfDocument(
+	url: string,
+	byteLength: number,
+	etag: string,
+	signal?: AbortSignal,
+): Promise<PDFDocumentProxy> {
+	const source = createPdfRangeSource(url, byteLength, etag);
+	const transport = new pdfjs.PDFDataRangeTransport(byteLength, new Uint8Array(), false);
+	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => transport.abort()); };
+	const task = pdfjs.getDocument({ range: transport, disableStream: true, disableAutoFetch: true, rangeChunkSize: PDF_RANGE_CHUNK_SIZE, ...PDFJS_RESOURCES });
+	if (signal) signal.addEventListener('abort', () => void task.destroy(), { once: true });
+	return task.promise;
 }
 
 /** Render only the requested page window with an optional truthful zoom ratio. */

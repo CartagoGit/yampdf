@@ -5,6 +5,8 @@ export interface PdfRangeSource {
 	readonly fetchRange: (begin: number, end: number, signal?: AbortSignal) => Promise<Uint8Array>;
 }
 
+export const PDF_RANGE_CHUNK_SIZE = 512 * 1024;
+
 export function createPdfRangeSource(url: string, byteLength: number, etag: string): PdfRangeSource {
 	if (!Number.isSafeInteger(byteLength) || byteLength < 1 || !/^"[0-9a-f]{64}"$/u.test(etag)) throw new Error('invalid PDF range source identity');
 	return {
