@@ -1,0 +1,164 @@
+---
+id: x-f683995c
+title: "Restore integrated preview publication and responsive measurement contracts"
+kind: fix
+status: review
+type: proposal
+track: preview
+date: 2026-12-09
+delendai-version: 0.4.14
+createdAt: 2026-12-09T21:00:43.059Z
+---
+
+# x-f683995c — Restore integrated preview publication and responsive measurement contracts
+
+## goal
+
+Restore the integrated preview on current develop by synchronizing all 18 template archives and the recipe publication through stable identities, removing measurement overlap at 1280 by 640 and 390 by 844, recovering the exact viewer width on collapse, and replacing brittle HTML/text waits with publication/template IDs while preserving exact PDF bytes and session metadata.
+
+## why
+
+Current browser evidence reproduces a recipe-render publication wait and a 390px studio timeout. The test observes localized status text, generated HTML fragments and session revision changes rather than a stable publication/template identity; that can wait for the wrong state or accept an obsolete alias. The measurement rail is always present and the current geometry has no executable exact-width recovery contract. These regressions leave the preview suite red even though the PDF core and session pipeline can already publish exact bytes.
+
+## why this design
+
+- Template and publication identity is the synchronization boundary. Localized copy, generated HTML and current revision numbers are presentation details and cannot prove that a particular archive reached the viewer.
+- The P0 geometry contract is the minimum needed to stop overlap and width drift. It does not wait for the richer image-fidelity panel owned by f-4f76e795, so the existing regressions can close independently.
+- One five-case corpus keeps the current failures legible. Applying it to all 18 archives and all three requested viewports prevents recipe-specific repair from hiding unrelated template drift.
+
+## architecture
+
+| Layer | Authority |
+|---|---|
+| Canonical template registry | Stable template ID, archive version and explicit compatibility alias normalization for all 18 built-ins. |
+| Publication identity | One model correlates template application, server publication, committed PDF bytes and generation metadata. |
+| Result workspace | CSS grid/stack layout owns the viewer and measurement rail; the rail is never overlaid on a page. |
+| Browser harness | Waits on exposed stable IDs and committed session identity, while measuring rectangles and nonblank canvas pixels. |
+| Integrated corpus | Runs the five regressions across every archive and the 1440, 1280 and 390 viewports, then retains the complete suite as the release gate. |
+
+## non-goals
+
+- Do not change PDF rendering, repeat, merge, inspect or save semantics to make a browser scenario pass.
+- Do not create a browser-native YamPdf SDK, remote upload, daemon or resident preview service.
+- Do not finish the final evidence-panel design owned by f-4f76e795 S6; this P0 closes current publication, collapse, overlay and wait regressions first.
+- Do not duplicate f-4f76e795 fidelity evidence or f-458c2f99 binary merge behavior.
+- Do not accept hardcoded obsolete archive category aliases or locale-specific HTML literals as synchronization contracts.
+
+## slices
+
+- global_gate: e2e
+
+### S1 — Synchronize canonical archive aliases and template publication identities
+- **Status**: done
+- **Files**: `new:apps/preview/src/client/publication-identity.model.ts`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/editor.spec.ts`
+- **Gate**: e2e
+- **Decisions**: One canonical template registry indexes the exact 18 built-in IDs and their portable archives. Archive category or compatibility aliases are derived from archive metadata through a single resolver; no test or production wait may hardcode an obsolete category alias. Every applied template supplies a stable templateId and publication intent ID independent of localized names, DOM HTML fragments or source contents. The recipe's asset aliases and neutral state resolve through the same import/publication path as the other 17 templates, while personal archives remain backward-compatible through explicit versioned normalization.
+- acceptance:
+  - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves all 18 canonical archives, including recipe, resolve through one registry with stable template IDs and no obsolete hardcoded category expectation."
+  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves recipe aliases, media references and selected template identity round-trip through import, selection, publication intent and final neutral state without mutating the source archive."
+  - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves a legacy accepted archive alias maps through explicit versioned normalization while an unrelated unknown category fails closed with a safe diagnostic."
+  - "`bunx tsc --noEmit` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `9f8c4a823b4c`
+
+### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
+- **Status**: review
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`
+- **Gate**: e2e
+- **Decisions**: The evidence/measurement region participates in result layout: lateral grid space at desktop and a non-overlapping second row at mobile. A stable collapse command owns the panel and releases its complete grid track. Viewer width, page position and scroll ownership are measured before expansion and recovered exactly after collapse, allowing only one CSS-pixel tolerance for fractional rendering. At 1280 by 640 and 390 by 844 every page canvas, control and scroll region remains disjoint. Transition state is bounded and reduced motion changes state immediately; f-4f76e795 S6 may later refine icon/label copy and evidence richness without reopening this geometry contract.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1280 by 640 and proves expansion/collapse never intersects a PDF canvas, the panel remains reachable, and collapse restores the exact pre-expand viewer width."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390 by 844 and proves the measurement region is a non-overlapping independently scrollable second row with no clipped controls or horizontal overflow."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves normal transition, reduced-motion transition and repeated expand/collapse cycles preserve viewer/page geometry without accumulating width drift."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes with keyboard focus retained on the collapse command."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `437b70d01d47`
+
+### S3 — Replace brittle browser waits with semantic publication and template identities
+- **Status**: review
+- **DependsOn**: [S1, S2]
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
+- **Gate**: e2e
+- **Decisions**: The server and client expose the committed publication ID, template ID, template application ID and generation revision as one immutable final-session snapshot. Browser waits subscribe to those stable values and the committed PDF bytes, not localized status strings, generated recipe class names, arbitrary sleeps or a revision-only condition. A stale template or render completion may not publish over a newer ID. GET /api/session, /api/pdf and download preserve the exact committed byte identity, byte length, duration and page metadata; failed or stale work leaves the previous snapshot byte-identical.
+- acceptance:
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 by 900 and 390 by 844 and recipe publication waits on publication/template IDs plus committed PDF identity, with no literal 'class="recipe"' or localized rendered-status wait."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `ece78999e2bd`
+
+### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: The full-suite harness owns process-lifecycle isolation: every browser file checks only the Chrome profiles it created, never the worktree-wide engine path. Cross-file parallel suites may own their own Chrome processes and must not create false leak failures in another afterAll. S4's semantic checks and diagnostics remain authoritative, and any surviving process tied to a profile created by the current file is still a hard failure.
+- acceptance:
+  - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 with the five named regressions, all 18 built-ins at three viewports and the 2000-page raster-window test."
+  - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates."
+  - "`bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication."
+  - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- shipped-in: `18eb48fd36cd`
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @3a2354f
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @3a2354f
+- criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @3a2354f
+- criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @3a2354f
+- ledger: {"activeMs":75257,"agent":"gpt-6.2-sol","at":"2026-12-10T23:50:14.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4-G2/performance-browser-startup","wallMs":75257}
+- ledger: {"activeMs":1511607,"agent":"gpt-6.2-sol","at":"2026-12-10T22:40:28.607Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4/restore-integrated-preview-publication-and","wallMs":1511607}
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 canonical template + publication identity"] --> S2["S2 collapse + exact viewer width"]
+  S1 --> S3["S3 semantic browser waits"]
+  S2 --> S3
+  S3 --> S4["S4 five failures + 18-archive integrated suite"]
+  F4S6["f-4f76e795 S6 final panel UX"] -. later refinement .-> S2
+```
+
+## risks
+
+- **Identity drift:** a template may appear correct while the committed publication belongs to an older application. The browser contract couples template application ID, publication ID and byte identity.
+- **Responsive false positives:** a panel can avoid overlap at only one viewport. The same corpus measures 1440 by 900, 1280 by 640 and 390 by 844 plus repeated expand/collapse cycles.
+- **Wait substitution:** replacing one brittle literal with another merely moves the flake. Acceptance forbids localized copy, generated recipe HTML and arbitrary sleeps as completion signals.
+- **Ownership collision with f-4f76e795:** P0 edits the minimum shared layout and publication paths before f-4f76e795 S6. The later slice refines accessibility/evidence content against P0's geometry instead of re-owning the regression.
+
+## notes
+
+- P0 is independently landable. f-4f76e795 S6 may consume its collapse contract for the final fidelity panel, but it is not a prerequisite for restoring current browser coverage.
+- The exact PDF/session preservation requirements deliberately reuse the current `/api/session`, `/api/pdf` and final download paths; this proposal adds synchronization evidence rather than a second session store.
+- Atomic save and binary merge are not part of this proposal because the audit-corrected ownership already exists in worker save coverage and f-458c2f99.
+
+## acceptance
+
+- `bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves all 18 canonical archives, including recipe, resolve through one registry with stable template IDs and no obsolete hardcoded category expectation.
+- `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves recipe aliases, media references and selected template identity round-trip through import, selection, publication intent and final neutral state without mutating the source archive.
+- `bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves a legacy accepted archive alias maps through explicit versioned normalization while an unrelated unknown category fails closed with a safe diagnostic.
+- `bunx tsc --noEmit` exits 0.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1280 by 640 and proves expansion/collapse never intersects a PDF canvas, the panel remains reachable, and collapse restores the exact pre-expand viewer width.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390 by 844 and proves the measurement region is a non-overlapping independently scrollable second row with no clipped controls or horizontal overflow.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves normal transition, reduced-motion transition and repeated expand/collapse cycles preserve viewer/page geometry without accumulating width drift.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes with keyboard focus retained on the collapse command.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 by 900 and 390 by 844 and recipe publication waits on publication/template IDs plus committed PDF identity, with no literal 'class="recipe"' or localized rendered-status wait.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF.
+- `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 with the five named regressions, all 18 built-ins at three viewports and the 2000-page raster-window test.
+- `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates.
+- `bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication.
+- `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"mai-code-2","at":"2026-12-09T21:00:47.434Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"phase":"create","unit":"wip/create/mai-code-2/x-f683995c-all/integrated-preview-restoration"}
