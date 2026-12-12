@@ -198,6 +198,44 @@ fn compose_once(input: Vec<u8>, sheet: [f64; 2]) -> Vec<u8> {
 }
 
 #[test]
+fn indirect_contents_array_preserves_the_direct_array_operator_order() {
+    fn source(indirect: bool) -> Vec<u8> {
+        let mut document = Document::load_mem(&source_with_explicit_ids(1)).unwrap();
+        let page_id = document.get_pages()[&1];
+        let first = document.get_page_contents(page_id)[0];
+        let second = document.add_object(Stream::new(
+            Dictionary::new(),
+            b"BT /F1 12 Tf 20 50 Td (Second content) Tj ET".to_vec(),
+        ));
+        let array = Object::Array(vec![Object::Reference(first), Object::Reference(second)]);
+        let contents = if indirect {
+            Object::Reference(document.add_object(array))
+        } else {
+            array
+        };
+        document.get_dictionary_mut(page_id).unwrap().set("Contents", contents);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn form_content(input: Vec<u8>) -> Vec<u8> {
+        let output = Document::load_mem(&compose_once(input, [2000.0, 1000.0])).unwrap();
+        output.objects.values().find_map(|object| {
+            let stream = object.as_stream().ok()?;
+            (stream.dict.get(b"Subtype").ok()?.as_name().ok()? == b"Form")
+                .then(|| stream.content.clone())
+        }).unwrap()
+    }
+
+    let direct = form_content(source(false));
+    let indirect = form_content(source(true));
+    assert_eq!(indirect, direct);
+    let operators = String::from_utf8(indirect).unwrap();
+    assert!(operators.find("(Page 0)").unwrap() < operators.find("(Second content)").unwrap());
+}
+
+#[test]
 fn every_reference_of_the_composed_document_resolves() {
     // The source's ids (40 and up) are not the output's ids (1 and up): a
     // reference the composition forgot to remap would dangle, and the
