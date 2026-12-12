@@ -556,6 +556,16 @@ export async function createPreviewServer(opts: {
 		publication: DocumentPublicationModel,
 		selectedStyleSource: SelectedStyleSource | null,
 	): SessionGeneration {
+		const repeat = source.kind === 'render' && source.job.operation === 'repeat'
+			&& source.job.repeat && typeof source.job.repeat === 'object'
+			&& Number.isSafeInteger((source.job.repeat as Record<string, unknown>).count)
+			? (() => {
+				const copyCount = (source.job.repeat as Record<string, unknown>).count as number;
+				return copyCount > 0 && info.pages % copyCount === 0
+					? { copyCount, sourcePageCount: info.pages / copyCount, totalPageCount: info.pages, order: 'sequential' as const }
+					: null;
+			})()
+			: null;
 		return Object.freeze({
 			byteLength: pdf.byteLength,
 			sourceByteLength: source.kind === 'render' ? sourceJobByteLength(source.job) : source.inputBytes,
@@ -572,6 +582,7 @@ export async function createPreviewServer(opts: {
 				? { editorSourceSha256: source.editorSourceSha256 }
 				: {}),
 			selectedStyleSource,
+			repeat,
 		});
 	}
 	function deepFreeze<T>(value: T): T {
