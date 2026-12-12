@@ -8,6 +8,8 @@ track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T01:09:23.708Z
+shipped-in:
+  - "70b1a54e43102b6050645149188dd4f175dd5954"
 ---
 
 # x-d54e2544 — Keep Preview final renders cancellable and projection modes equivalent
@@ -58,7 +60,7 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @1296cf3
 
 ### S3 — Compile browser TypeScript on demand without enlarging Preview startup
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `package.json`, `apps/preview/package.json`, `bun.lock`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/projection.spec.ts`
 - **Gate**: type
@@ -67,8 +69,10 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
   - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits."
   - "`bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility."
 - shipped-in: `70b1a54e4310`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 70b1a54e4310, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 2/2: (1) At tested source 9981fb43ffc5275e8d7e4c9639d77e0ba75b39b4, archived browser-typescript-test.log records document-state.spec.ts + projection.spec.ts: 56 passed,… (2) Archived receipt for 9981fb43ffc5275e8d7e4c9639d77e0ba75b39b4 marks typecheck, localValidation and frozenLockfile passed. The full publish record for delivered… — Independent S3 review: delivered merge 70b1a54e43102b6050645149188dd4f175dd5954 has the same tree as tested source 9981fb43ffc5275e8d7e4c9639d77e0ba75b39b4 (tree 0cb305c70ac168ad6815b700614a50ad0878c7d6; no diff). The changed file scope matches S3. Compilation stays in the Preview server validation endpoint and dynamically imports TypeScript on demand; the browser receives JavaScript and executes it there. The authored projection remains in DocumentState; buildRepeatJob checks its captured token after asynchronous compilation before constructing the job. Cancellation propagates, and the stale-response regression test confirms old JavaScript cannot replace current source/cache. Exact-source receipt records document-state + projection specs 56/56, 402 expectations, typecheck/validate/frozen lock pass, and initial client bundle 99 inputs with compilerInputs empty. Supplemental warm-engine Chromium run passed 3/3 tests. The earlier no-engine-cache run had two failures because scratch lacked the engine bundle; the warm-cache recorded run passed. No S3 blocker found.
 
 ## acceptance
 
