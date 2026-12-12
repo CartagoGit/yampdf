@@ -2,7 +2,7 @@
 id: x-120ef7ee
 title: "Keep the synthetic Preview release proof compatible with native dependencies"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -37,6 +37,8 @@ The develop PR gate for b6072b97 failed deterministically in run 48903263128. Th
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` passes with the same real compatibility generator and retains Preview Git-only release coverage."
   - "`bun run validate` succeeds without changing any registry, real manifest, tag or published ledger."
+- ledger: {"activeMs":38565,"agent":"gpt-6.2-sol","at":"2026-12-12T00:15:14.565Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-120ef7ee-S1/restore-native-preview-release-fixture","wallMs":38565}
+- shipped-in: `5daf8db0c428`
 
 ## acceptance
 
