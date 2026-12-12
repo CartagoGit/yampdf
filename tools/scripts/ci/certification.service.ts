@@ -1,3 +1,5 @@
+import { matchesProductionInput } from '../release/engine/fingerprint.service.ts';
+
 export type CertificationJobResult = 'success' | 'failure' | 'cancelled' | 'skipped';
 
 export interface ICertificationCommit {
@@ -9,6 +11,8 @@ export interface ICertificationCommit {
 export interface ICertificationSurface {
 	readonly name: string;
 	readonly pathPatterns: readonly string[];
+	/** Component source paths that share the release engine's production filter. */
+	readonly productionInputs?: readonly string[];
 	readonly requiredJobNames: readonly string[];
 	/** Use another surface's last certified SHA as a migration baseline. */
 	readonly inheritFromSurface?: string;
@@ -217,7 +221,11 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 			diagnostics.push(`surface:${index}:malformed`);
 			continue;
 		}
-		if (raw.pathPatterns.length === 0 || raw.requiredJobNames.length === 0) {
+		if (raw.productionInputs !== undefined && !isStringArray(raw.productionInputs)) {
+			diagnostics.push(`surface:${raw.name}:invalid-production-inputs`);
+			continue;
+		}
+		if (raw.pathPatterns.length + (raw.productionInputs?.length ?? 0) === 0 || raw.requiredJobNames.length === 0) {
 			diagnostics.push(`surface:${raw.name}:empty-contract`);
 			continue;
 		}
@@ -242,6 +250,7 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 		surfaces.push({
 			name: raw.name,
 			pathPatterns: [...raw.pathPatterns],
+			...(raw.productionInputs === undefined ? {} : { productionInputs: [...raw.productionInputs] }),
 			requiredJobNames: [...raw.requiredJobNames],
 			...(raw.inheritFromSurface === undefined ? {} : { inheritFromSurface: raw.inheritFromSurface }),
 			...(raw.workflowJobNames === undefined ? {} : { workflowJobNames: [...raw.workflowJobNames] }),
@@ -290,7 +299,8 @@ function globPattern(pattern: string): RegExp {
 }
 
 function pathMatchesSurface(path: string, surface: ICertificationSurface): boolean {
-	return surface.pathPatterns.some((pattern) => globPattern(pattern).test(path));
+	return (surface.productionInputs?.some((input) => matchesProductionInput(input, path)) ?? false)
+		|| surface.pathPatterns.some((pattern) => globPattern(pattern).test(path));
 }
 
 function ancestorSet(commits: ReadonlyMap<string, ICommitNode>, sha: string): Set<string> {
