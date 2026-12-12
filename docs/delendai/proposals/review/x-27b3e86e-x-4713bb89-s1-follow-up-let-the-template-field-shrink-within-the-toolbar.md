@@ -2,7 +2,7 @@
 id: x-27b3e86e
 title: "x-4713bb89 S1 follow-up: Let the template field shrink within the toolbar"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -31,13 +31,15 @@ The review of x-4713bb89 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Let the template field shrink within the toolbar
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px. — proven by apps/preview/tests/design.spec.ts"
 - shipped-in: `89bd22de6c67`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
