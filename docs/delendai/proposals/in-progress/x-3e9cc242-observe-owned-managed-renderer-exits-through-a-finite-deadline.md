@@ -2,7 +2,7 @@
 id: x-3e9cc242
 title: "Observe owned managed renderer exits through a finite deadline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
