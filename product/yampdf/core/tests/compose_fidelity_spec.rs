@@ -527,6 +527,48 @@ fn a_cropped_page_is_imposed_by_its_crop_box() {
 }
 
 #[test]
+fn indirect_inherited_geometry_matches_direct_geometry() {
+    fn source(indirect: bool) -> Vec<u8> {
+        let bytes = page_with_geometry(Some(90), Some([10, 20, 120, 80]), Some(1.5));
+        let mut document = Document::load_mem(&bytes).unwrap();
+        let page = document.get_pages()[&1];
+        let parent = document.get_dictionary(page).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+        for key in ["MediaBox", "CropBox", "Rotate", "UserUnit"] {
+            let value = document.get_dictionary_mut(page).unwrap().remove(key.as_bytes()).unwrap();
+            let value = if indirect { Object::Reference(document.add_object(value)) } else { value };
+            document.get_dictionary_mut(parent).unwrap().set(key, value);
+        }
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    let direct = compose_once(source(false));
+    let indirect = compose_once(source(true));
+    assert_eq!(composed_matrix(&direct), composed_matrix(&indirect));
+    assert!(composed_matrix(&indirect).contains("0 -1.5 1.5 0"));
+}
+
+#[test]
+fn a_malformed_parent_is_not_treated_as_an_absent_optional_property() {
+    let source = page_with_geometry(None, None, None);
+    assert!(!compose_once(source.clone()).is_empty());
+    let mut document = Document::load_mem(&source).unwrap();
+    let page = document.get_pages()[&1];
+    let parent = document.get_dictionary(page).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+    document.get_dictionary_mut(parent).unwrap().set("Parent", Object::Integer(1));
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+
+    let opts = ComposeOptions { sheet_pt: [500.0, 500.0], margin_pt: 0.0, gap_pt: 0.0 };
+    let Err(error) = compose(&[bytes], &opts, "compose") else {
+        panic!("malformed page ancestry must be refused");
+    };
+    assert_eq!(error.code, "PDF_INVALID");
+    assert!(error.message.contains("/Parent"));
+}
+
+#[test]
 fn a_user_unit_scales_the_page() {
     // A page with /UserUnit 2 is physically twice as big as its box says.
     //
