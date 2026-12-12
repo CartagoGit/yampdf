@@ -59,7 +59,7 @@ async function waitFor<T>(
 	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
 }
 
-async function openPerformanceBrowser(
+export async function openPerformanceBrowser(
 	url: string,
 	width = 1440,
 	height = 900,
@@ -85,7 +85,7 @@ async function openPerformanceBrowser(
 	});
 }
 
-type PerformanceBrowser = OwnedPreviewBrowser;
+export type PerformanceBrowser = OwnedPreviewBrowser;
 
 async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
 	await browser.close();
