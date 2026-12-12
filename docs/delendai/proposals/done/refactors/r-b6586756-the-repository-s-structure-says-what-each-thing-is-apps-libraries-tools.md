@@ -2,7 +2,7 @@
 id: r-b6586756
 title: "The repository's structure says what each thing is: apps, libraries, tools"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-06
@@ -73,7 +73,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - review-log: approved by mai-code-2-independent-reviewer — verified at d89af2cd6991, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 5/5: (1) libs/synthetic-negative/demo.script.ts was rejected by name; validate exited 1, fixture removed, then validate passed. (2) apps/synthetic-negative missing manifest was rejected by name; validate exited 1, fixture removed, then validate passed. (3) apps/synthetic-new/package.json declared @yampdf/synthetic-new and tests/ok.spec.ts existed; validate did not flag the app, fixture removed, G4 tree was clean. (4) bun run validate passed and reported repository layout, manifest, core/bindings and tools conventions clean. (5) The temporary native-helper exception text was absent; apps/preview/src/synthetic-tools-import.ts importing tools/scripts/rust/native.helper.ts was rejected by… — Independent review verified the ownership gate positive and negative paths: validate passed cleanly, a synthetic libs command, malformed app and app-to-tools import were each rejected by name, and a synthetic valid app was accepted and removed.
 
 ### S3 — libs/ holds the shared libraries
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/src/server/draft-render.service.ts`, `apps/preview/src/server/draft-render.worker.ts`, `apps/preview/src/server/preview-pdf.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/image-evidence-shape.spec.ts`, `apps/preview/tests/image-evidence.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/projection.spec.ts`, `new:libs/native/chrome-toolchain.helper.ts`, `new:libs/native/native.helper.ts`, `new:libs/native/qpdf.helper.ts`, `new:libs/native/worker.helper.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `releases/components.json`, `tools/scripts/bindings/test-bindings.script.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `del:tools/scripts/rust/chrome-toolchain.helper.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `new:tools/scripts/rust/native-auxiliary-monitor.script.ts`, `tools/scripts/rust/native.helper.spec.ts`, `del:tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/rust/pdf-parity.script.ts`, `tools/scripts/rust/planner-parity.script.ts`, `del:tools/scripts/rust/qpdf.helper.ts`, `tools/scripts/rust/worker-parity.script.ts`, `del:tools/scripts/rust/worker.helper.ts`
 - **Gate**: type
 - **Decisions**: Move the native, qpdf, worker, and Chrome toolchain helpers into libs/native with every current importer. Keep the native monitor as a tools entrypoint invoked by the library; preserve repository-root resolution and child protocol. Correct the existing Windows x64 selector expectation to match the already-pinned manifest. Update Preview production inputs only for runtime dependencies, PR selection for all four helpers, and dedicated native-consumer paths for its own runtime dependencies. Leave the layout validator exception to S2 after this slice lands.
@@ -88,10 +88,16 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
 - ledger: {"activeMs":273307,"agent":"gpt-6.2-sol","at":"2026-12-12T12:15:49.307Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S3/relocate-shared-native-helpers","wallMs":273307}
 - shipped-in: `0f63ee7bc99b`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail tools/scripts/rust/native.helper.spec.ts @788806b
 - criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- criterion-evidence: 2 fail tools/scripts/rust/native.helper.spec.ts @788806b
+- criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
+- criterion-evidence: 2 fail tools/scripts/rust/native.helper.spec.ts @788806b
+- criterion-evidence: 3 fail tools/scripts/ci/certification.spec.ts @788806b
+- review-log: approved by mai-code-2-independent-reviewer — verified at 2f700e618ae5, validate exit 0 and tests 327/327 claimed, no recorded run cited; acceptance 6/6: (1) Git grep returned no matches. (2) 11/11 tests passed across the three native/evidence files. (3) 52/52 certification tests passed and CI WORKFLOWS AUDIT PASS. (4) Full cargo release rerun passed after stale headless-Chrome cleanup; bun typecheck passed and validate reported PASS. (5) Broad sweep reached 114 tests, then hit one 5-second spawn timeout in sdk-language-files. The exact file reran and passed 3/3 with a 60-second timeout; no code… (6) Fixtures 7/7 passed. test:parity passed 327 Rust tests and reported no orphan engines. — Verified S3 independently. No app/shared-native import from tools/scripts remains. 11 native/evidence specs and 52 certification specs pass; the CI workflow audit passes. bun run typecheck and validate pass. Cargo release test reran cleanly after stale Chrome cleanup; the parity spec passed 6/6. bun run test:fixtures passed 7/7 and bun run test:parity passed 327 Rust tests. The broad Preview sweep reached 114 tests before a fixed 5-second TypeScript-spawn timeout; rerunning that exact sdk-language-files spec passed 3/3 with a 60-second timeout.
 
 ### S4 — apps/yampdf/ is the app of the repo
 - **Status**: done
