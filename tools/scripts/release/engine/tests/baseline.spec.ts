@@ -482,8 +482,11 @@ test('prepare and record a Preview Git release without writing registry state', 
 		write('releases/state.json', { versions: {}, published: {} });
 		write('package.json', { version: fixture.projectTag.slice(1) });
 		writeFileSync(join(fixture.root, 'CHANGELOG.md'), '# Releases\n\n## [Unreleased]\n');
-		mkdirSync(join(fixture.root, preview.path), { recursive: true });
-		writeFileSync(join(fixture.root, preview.path, 'view.ts'), 'export const pageCount = 1;\n');
+		const previewRoot = join(fixture.root, preview.path);
+		mkdirSync(previewRoot, { recursive: true });
+		const previewView = join(previewRoot, 'view.ts');
+		const previewVersion = join(previewRoot, 'src/server/version.constant.ts');
+		writeFileSync(previewView, 'export const pageCount = 1;\n');
 		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
 		git(['commit', '-m', 'feat(preview): add workspace view'], fixture.root);
 
@@ -499,16 +502,19 @@ test('prepare and record a Preview Git release without writing registry state', 
 		const rootChangelogPath = join(fixture.root, 'CHANGELOG.md');
 		const rootChangelog = readFileSync(rootChangelogPath, 'utf8');
 		const notes = readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8');
+		const versionSource = readFileSync(previewVersion, 'utf8');
+		expect(versionSource).toContain('PREVIEW_VERSION = "0.1.0"');
 		expect(notes).toContain('## 0.1.0');
 		expect(notes).toContain('Add workspace view');
 		expect(JSON.parse(prepared)).toMatchObject({ versions: { preview: '0.1.0' }, published: {} });
 		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
 		git(['commit', '-m', 'chore(release): prepare fixture'], fixture.root);
-		writeFileSync(join(fixture.root, preview.path, 'view.ts'), 'export const pageCount = 2;\n');
+		writeFileSync(previewView, 'export const pageCount = 2;\n');
 		git(['add', preview.path], fixture.root);
 		git(['commit', '-m', 'fix(preview): preserve another workspace behavior'], fixture.root);
 		run('prepare.script.ts');
 		expect(readFileSync(ledgerPath, 'utf8')).toBe(prepared);
+		expect(readFileSync(previewVersion, 'utf8')).toBe(versionSource);
 		const refreshedRootChangelog = readFileSync(rootChangelogPath, 'utf8');
 		const refreshedComponentNotes = readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8');
 		expect(refreshedRootChangelog).toContain('- Preserve another workspace behavior');
@@ -529,7 +535,7 @@ test('prepare and record a Preview Git release without writing registry state', 
 		};
 		const frozenProjectSection = section(frozenRootChangelog, '## [0.1.0] - ');
 		const frozenComponentSection = section(frozenComponentNotes, '## 0.1.0 - ');
-		writeFileSync(join(fixture.root, preview.path, 'view.ts'), 'export const pageCount = 3;\n');
+		writeFileSync(previewView, 'export const pageCount = 3;\n');
 		git(['add', preview.path], fixture.root);
 		git(['commit', '-m', 'fix(preview): add post-tag candidate fix'], fixture.root);
 		run('prepare.script.ts');
