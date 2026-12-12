@@ -1,7 +1,16 @@
 /** @jsx h */
-import { h } from "preact";
+/** @jsxFrag Fragment */
+import { Fragment, h } from "preact";
 import { SiteLayout } from "./site-layout.component";
-import { copy, type Locale } from "../i18n/site.constant";
+import { copy, playgroundTitlesEs, type Locale } from "../i18n/site.constant";
+
+export type PlaygroundResult = {
+  sdkVersion: string;
+  runtime: string;
+} & (
+  { kind: "pdf"; pdf: string; thumbnail: string }
+  | { kind: "json"; report: string }
+);
 
 export interface PlaygroundExample {
   operation: string;
@@ -9,10 +18,35 @@ export interface PlaygroundExample {
   language: string;
   languageTitle: string;
   example: string;
+  exampleTitle?: string;
   entrypoint: string;
   setup: readonly string[];
   source: string;
   previewQuery: string;
+  result?: PlaygroundResult;
+}
+
+function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
+  const t = copy[locale];
+  const result = example.result;
+  if (!result) return <p class="playground__empty">{t.playgroundNoResult}</p>;
+
+  return (
+    <div class="playground__verified" data-playground-verified>
+      <p class="playground__provenance">{example.languageTitle} SDK {result.sdkVersion} · {result.runtime}</p>
+      {result.kind === "pdf" ? (
+        <>
+          <figure class="playground__thumbnail">
+            <img src={result.thumbnail} alt={t.playgroundThumbnail} loading="lazy" decoding="async" data-playground-thumbnail />
+          </figure>
+          <div class="playground__result-actions">
+            <a class="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</a>
+            <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
+          </div>
+        </>
+      ) : <pre><code data-playground-report>{result.report}</code></pre>}
+    </div>
+  );
 }
 
 export function PlaygroundPage({
@@ -29,7 +63,10 @@ export function PlaygroundPage({
   const t = copy[locale];
   const initial = examples[0];
   if (!initial) throw new Error("The SDK catalog has no generated playground examples");
-  const operations = [...new Map(examples.map((example) => [example.operation, example.operationTitle])).entries()];
+  const title = (id: string, fallback: string) => locale === "es" ? playgroundTitlesEs[id] ?? fallback : fallback;
+  const initialQuery = new URLSearchParams(initial.previewQuery);
+  initialQuery.set("locale", locale);
+  const operations = [...new Map(examples.map((example) => [example.operation, title(example.operation, example.operationTitle)])).entries()];
   const languages = [...new Map(examples.map((example) => [example.language, example.languageTitle])).entries()];
   const selectedExamples = examples.filter((example) => example.operation === initial.operation && example.language === initial.language);
 
@@ -41,7 +78,6 @@ export function PlaygroundPage({
         <p class="lede">{t.playgroundIntro}</p>
       </section>
       <section class="playground" data-playground data-preview-origin="http://127.0.0.1:4780/">
-        <p class="playground__hint">{t.playgroundRuntimeHint}</p>
         <div class="playground__controls">
           <label>
             <span>{t.playgroundOperation}</span>
@@ -58,29 +94,45 @@ export function PlaygroundPage({
           <label>
             <span>{t.playgroundExample}</span>
             <select data-playground-example>
-              {selectedExamples.map((example) => <option value={example.example}>{example.example}</option>)}
+              {selectedExamples.map((example) => <option value={example.example}>{title(example.example, example.exampleTitle ?? example.example)}</option>)}
             </select>
           </label>
         </div>
-        <div class="playground__source">
-          <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
-          <p><strong>{t.playgroundSetup}:</strong> <code data-playground-setup>{initial.setup.join(" · ") || "—"}</code></p>
-          <h2>{t.playgroundSource}</h2>
-          <pre><code data-playground-code>{initial.source}</code></pre>
-          {examples.map((example) => (
-            <template
-              data-playground-record
-              data-operation={example.operation}
-              data-language={example.language}
-              data-example={example.example}
-              data-entrypoint={example.entrypoint}
-              data-setup={example.setup.join(" · ")}
-              data-preview-query={example.previewQuery}
-            >{example.source}</template>
-          ))}
+        <div class="playground__panels">
+          <section class="playground__source" aria-labelledby="playground-source-title">
+            <div class="playground__panel-heading">
+              <h2 id="playground-source-title">{t.playgroundSource}</h2>
+              <button type="button" class="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</button>
+            </div>
+            <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
+            <p><strong>{t.playgroundSetup}:</strong> <code data-playground-setup>{initial.setup.join(" · ") || "—"}</code></p>
+            <pre><code data-playground-code>{initial.source}</code></pre>
+            <p class="sr-only" role="status" data-playground-copy-status />
+          </section>
+          <section class="playground__result" aria-labelledby="playground-result-title">
+            <h2 id="playground-result-title">{t.playgroundResult}</h2>
+            <div data-playground-output aria-live="polite">
+              <PlaygroundExampleOutput example={initial} locale={locale} />
+            </div>
+          </section>
         </div>
+        {examples.map((example) => (
+          <template
+            data-playground-record
+            data-operation={example.operation}
+            data-language={example.language}
+            data-example={example.example}
+            data-example-title={title(example.example, example.exampleTitle ?? example.example)}
+            data-entrypoint={example.entrypoint}
+            data-setup={example.setup.join(" · ")}
+            data-preview-query={example.previewQuery}
+          >
+            <code data-playground-record-source>{example.source}</code>
+            <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
+          </template>
+        ))}
         <p class="playground__truth">{t.playgroundNotExecuted}</p>
-        <p><a class="button" data-playground-preview href={`http://127.0.0.1:4780/${initial.previewQuery}`} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a></p>
+        <p><a class="button" data-playground-preview href={`http://127.0.0.1:4780/?${initialQuery.toString()}`} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a></p>
         <p class="playground__hint">{t.playgroundPreviewHint}</p>
       </section>
     </SiteLayout>

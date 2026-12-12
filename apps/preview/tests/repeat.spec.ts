@@ -75,7 +75,8 @@ describe('repeat panel wiring', () => {
 	});
 	test('count and data modes dispatch to their repeat adapters', () => {
 		expect(previewCommand).toContain("operation: 'repeat'");
-		expect(previewCommand).toContain('repeat: { count: state.repeatCount }');
+		expect(previewCommand).toMatch(/repeat:\s*\{\s*count:\s*state\.repeatCount/);
+		expect(previewCommand).toMatch(/largeRepeat\s*\?\s*\{\s*allowLargeOutput:\s*true\s*\}\s*:\s*\{\s*\}/);
 		expect(previewCommand).toContain('resolveBrowserProjection(runtime');
 		expect(previewCommand).toContain('resolveJobOnlyProjection({');
 		expect(previewCommand).not.toContain('new Function(');
