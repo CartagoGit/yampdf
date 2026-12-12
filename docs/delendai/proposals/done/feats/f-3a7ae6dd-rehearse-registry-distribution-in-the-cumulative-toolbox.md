@@ -2,7 +2,7 @@
 id: f-3a7ae6dd
 title: "Rehearse registry distribution in the cumulative toolbox"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-12
@@ -71,7 +71,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
 - review-log: approved by mai-code-2 — verified at a19e30ae418d, validate exit 0 and tests 17/17 claimed, no recorded run cited; acceptance 3/3: (1) Registry candidate spec passed 17 tests, 31 assertions, 1 intentional skip; no failures. (2) Normal shared-checkout rehearsal returned explicit blocked results for core, ts, python, php, go, dotnet and java because candidate archive/consumer receipts w… (3) bun run validate passed. — Verified local registry candidate receipt handling and credential-free rehearsal.
 
 ### S3 — Document the owner procedure and stage immutable candidate receipts
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `new:docs/distribution.md`, `docs/packaging.md`, `new:.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/registry-candidate-provenance.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`
 - **Gate**: e2e
@@ -81,8 +81,10 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
   - "`bun run toolbox run bun tools/scripts/package/registry-candidate.script.ts --rehearse` follows the documented dry-run path and records receipts that the owner can inspect."
 - ledger: {"activeMs":974188,"agent":"gpt-6.2-sol","at":"2026-12-12T16:57:10.188Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3a7ae6dd-S3/rehearse-registry-distribution-in-the-cumulative","wallMs":974188}
 - shipped-in: `7ebad8129b84`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at a19e30ae418d, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) bun run validate passed; registry-candidate.yml uses contents/actions/checks/pull-requests read permissions and no registry/Git write permission. (2) Normal shared rehearsal followed the dry-run path and returned inspectable blocked receipts for all seven components with missing archive/consumer receipt reas… — Verified owner-gated registry candidate workflow and credential-free rehearsal receipts.
 
 ## acceptance
 
