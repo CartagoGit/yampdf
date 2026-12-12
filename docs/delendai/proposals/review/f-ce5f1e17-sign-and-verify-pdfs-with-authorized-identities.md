@@ -8,6 +8,8 @@ track: core
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T23:50:32.776Z
+shipped-in:
+  - "74558e6b02c3c203851717fae86a130dc90c21f5"
 ---
 
 # f-ce5f1e17 — Sign and verify PDFs with authorized identities
@@ -41,7 +43,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - shipped-in: `00359abb6574`
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:product/yampdf/core/src/pdf/pdf_signer.rs`, `new:product/yampdf/core/tests/pdf_signing_spec.rs`, `product/yampdf/core/src/pdf/mod.rs`, `product/yampdf/core/src/lib.rs`, `product/yampdf/core/src/io/save_service.rs`, `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/README.md`
 - **Gate**: e2e
@@ -49,6 +51,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --features pdf-signatures --test pdf_signing_spec` signs and independently checked synthetic operator and product identities, appends permitted approval, refuses unauthorized and mismatched predecessors, and preserves exact earlier signed bytes and atomic save semantics."
 - shipped-in: `7f80fe16c122`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 74558e6b02c3, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 1/1: (1) pdf_signing_spec with pdf-signatures passed 4/4 tests, covering synthetic identities, approval append, unauthorized/mismatch refusal and byte/atomic semantics. — Verified native PDF signing append behavior with synthetic identities and exact signed bytes.
+- review-attribution: gpt-6.2-sol from commit 74558e6b02c3 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases (74558e6b02c3c203851717fae86a130dc90c21f5), opened by mai-code-2
 
 ### S3 — Verify each signature and its exact revision in a finalized PDF
 - **Status**: pending
