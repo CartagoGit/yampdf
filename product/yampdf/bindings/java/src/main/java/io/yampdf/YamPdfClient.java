@@ -12,6 +12,9 @@ import java.util.Objects;
 /** Local Java client for YamPdf's installed native worker. */
 public final class YamPdfClient {
     private static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(2);
+    private static final String WORKER_FILENAME = System.getProperty("os.name", "").startsWith("Windows")
+        ? "yampdf-worker.exe"
+        : "yampdf-worker";
     private final WorkerTransportService transport;
     private final Duration timeout;
 
@@ -114,7 +117,7 @@ public final class YamPdfClient {
         }
         if (candidate == null) {
             String home = System.getenv("YAMPDF_HOME");
-            if (home != null && !home.isBlank()) candidate = Path.of(home).resolve("yampdf-worker");
+            if (home != null && !home.isBlank()) candidate = Path.of(home).resolve(WORKER_FILENAME);
         }
         if (candidate == null) candidate = adjacentWorker();
         Path resolved = candidate.toAbsolutePath().normalize();
@@ -128,7 +131,7 @@ public final class YamPdfClient {
         try {
             Path artifact = Path.of(YamPdfClient.class.getProtectionDomain().getCodeSource().getLocation().toURI());
             Path directory = Files.isRegularFile(artifact) ? artifact.getParent() : artifact;
-            return directory.resolve("yampdf-worker");
+            return directory.resolve(WORKER_FILENAME);
         } catch (URISyntaxException | NullPointerException error) {
             throw new YamPdfException("ENGINE_UNAVAILABLE", "worker", "could not locate the Java SDK installation; set YAMPDF_WORKER", error);
         }

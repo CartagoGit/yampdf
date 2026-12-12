@@ -66,6 +66,13 @@ The optional Rust feature for [PDF certification and approval signatures](produc
 
 ## Documentation
 
+The bilingual static documentation site can be built locally with
+`bun run docs:build`; its output is in `apps/docs/dist/`. The [documentation
+guide](apps/docs/README.md) explains the repository Pages base path and the
+inspectable GitHub Actions build artifact. Public Pages activation is a
+separate owner decision; no public documentation URL is advertised until an
+approved deployment is verified.
+
 Recommended reading order:
 
 | Doc | Contents |
