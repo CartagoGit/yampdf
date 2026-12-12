@@ -37,6 +37,7 @@ The current controller bounds raster canvases but creates one figure per page, c
 - acceptance:
   - "`bun test apps/preview/tests/viewer-layout.spec.ts --bail` proves first/middle/last navigation on 200,000 pages at supported zoom extremes, mixed orientations, sparse corrected geometry, a bounded physical track and stable round-trip anchors."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
 
 ### S2 — Mount a bounded viewport window and retain exact PDF navigation
 - **Status**: pending
