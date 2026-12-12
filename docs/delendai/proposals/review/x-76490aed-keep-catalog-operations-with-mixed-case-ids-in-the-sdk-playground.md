@@ -2,7 +2,7 @@
 id: x-76490aed
 title: "Keep catalog operations with mixed-case IDs in the SDK Playground"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -31,13 +31,18 @@ The audited current code generates TypeScript examples for mergeFiles and arrang
 - global_gate: none
 
 ### S1 — Use the catalog operation allowlist for Playground deep links
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/capabilities/preview-link.model.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the same exact catalog-backed operation lookup already used for support and availability. Keep canonical URL encoding, locale/theme choices, duplicate-field checks and link behavior for existing operations.
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves generated mergeFiles and arrangePages entries can round-trip for supported SDKs and are present in both built Pages locales, and that unknown or malformed choices still fail."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1c2650a
+- ledger: {"activeMs":189142,"agent":"gpt-6.2-sol","at":"2026-12-12T23:17:59.142Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-76490aed-S1/keep-catalog-operations-with-mixed-case-ids-in","wallMs":189142}
+- shipped-in: `eebd7258bac0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1c2650a
 
 ## acceptance
