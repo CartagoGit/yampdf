@@ -38,6 +38,7 @@ The canonical support matrix records the Go 1.21 and .NET 8 minimums as legacy c
 - acceptance:
   - "`bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts --bail` proves that Go and .NET show legacy floors in both locales while other runtimes retain the standard minimum label."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @e3315bf
 
 ## acceptance
 
