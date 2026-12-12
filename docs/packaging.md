@@ -1,0 +1,123 @@
+# Packaging (pre-alpha, contract v0)
+
+## What ships today
+
+Run `bun run toolbox build` to prepare the pinned Sass runtime, then
+`bun run package` to build `dist/yampdf-linux-x64-<version>-slim.tar.gz`.
+The one project toolbox is a build dependency.
+
+- `yampdf-worker` — the native Rust contract worker (framed protocol v0;
+  no Bun/Node needed at install time). cargo `--release` builds the shipped
+  binaries from `product/yampdf/core/`.
+- `yampdf-engine` — native engine manager (`status|ensure|pin`).
+- `libyampdf.so` + `include/yampdf.h` — the Rust core C ABI for native
+  consumers (TS binding: `YAMPDF_NATIVE` or repo build path).
+- `core/contract/job.schema.json` — the neutral contract of record.
+- `bindings/ts/dist` — Node >=18 ESM/CommonJS entrypoints and declarations,
+  with a package-local worker link to the TAR's native `yampdf-worker`.
+- `bindings/{python,php}` — thin adapters over the native worker.
+- `bindings/{go,dotnet,java}` — worker SDK source distributions. Their
+  release versions come from `releases/state.json` and appear in the generated
+  compatibility manifest. Release Engine creates internal Git tags `go/v…`,
+  `dotnet/v…` and `java/v…`. Go module consumers need a separate nested tag
+  `product/yampdf/bindings/go/v<version>`, which is deliberately not created;
+  NuGet and Maven registry publication are also not performed. Java's source
+  POM remains `0.1.0-SNAPSHOT`, while the archive-local JAR manifest uses its
+  ledger version. The archive builds that JAR with the pinned toolbox and
+  includes Jackson Core's license and notice.
+- `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
+  runtime and its MIT license; the toolbox pin is copied to
+  `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
+- `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
+  The archive also carries the JPEG encoder's MIT, Apache and IJG notices and
+  the JPEG decoder's MIT and Apache notices. Their inventory uses locked
+  Cargo metadata.
+
+`bun run smoke` extracts the TAR outside the repository. It verifies checksums,
+`ENGINE_UNAVAILABLE` without an approved engine, and render and inspect with
+an explicitly approved engine. It also checks the built declarations and runs
+both Node 18 entrypoints against the extracted worker and Sass runtime, with
+an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
+set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
+
+## Slim vs full
+
+- **slim (ships now)**: no HTML runtime bundled. The engine is provisioned
+  explicitly (`YAMPDF_ENGINE`, or the pinned fetch script in a repo checkout).
+  Pure PDF operations use the native core, including compose imposition.
+  SCSS/Sass uses the checksum-verified package-local Dart Sass runtime.
+  Docker is needed to build the archive and is absent from the consumer path.
+- **full (deferred)**: bundling chrome-headless-shell requires reviewing the
+  Chrome for Testing redistribution terms (product doc: "Do not claim Chrome
+  for Testing can be redistributed without reviewing the applicable license
+  and terms"). Until that review is done and recorded, no full TAR is built
+  and no redistribution is claimed. The honest failure without an engine is
+  `ENGINE_UNAVAILABLE`.
+
+## Platforms
+
+- **Linux x64 glibc**: built and smoke-tested on this machine (WSL2 Debian
+  bookworm family). The native binaries target the build host's platform.
+- **Linux ARM64 glibc**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48893049441) installed the
+  same npm SDK as Linux x64 and selected its ARM64 worker. Chromium
+  158.0.8127.107 rendered a local HTML document in offline mode and released
+  its processes. The [support matrix](planning/support-matrix.json) records
+  both worker digests and the exact hosted revision.
+- **macOS ARM64**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48896968243/job/150377889043)
+  installed the same npm SDK and selected its Apple Silicon worker. The
+  managed browser rendered an offline document with its sandbox enabled.
+- **macOS Intel**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48900666357/job/150390572670)
+  selected its x64 worker from the same development SDK used on Apple Silicon
+  and Linux ARM64. The managed browser rendered offline with its sandbox enabled.
+- **Windows x64**: the native runner exercises offline merge, save, inspect,
+  split and compose from source. The support matrix links the exact job results.
+
+## Layout resolution
+
+1. `YAMPDF_HOME` (explicit install dir containing the `core/` marker).
+2. `CARGO_MANIFEST_DIR` / cwd walk-up to the repo root (native binaries).
+Engine: `YAMPDF_ENGINE` → `<home>/.cache/yampdf/engine/…` →
+`<home>/engine/chrome-headless-shell` (packaged) → worktree walk-up.
+Missing engine = `null` = honest `ENGINE_UNAVAILABLE`, never a guess.
+
+The worker resolves the packaged Sass runtime beside its executable when
+called from an external project. Direct native clients can point
+`YAMPDF_HOME` at the extracted SDK.
+
+## Release notes
+
+A promotion to `main` creates annotated project and component tags and their
+linked GitHub Releases. Notes use the changelog sections from the tagged Git
+revision. For historical tags without a component entry, the generator can
+use the exact component history and link the associated project changelog.
+
+`bun run release reconcile --json` previews the work for tags already on
+origin. `bun run release reconcile --apply` creates missing GitHub Releases
+and fills empty notes while preserving existing tag objects and written notes.
+The GitHub Release entries publish metadata only.
+
+## Registry publication
+
+None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
+the owner's explicit approval; Go module publication likewise requires the
+separate nested module tag and an explicit owner-authorized publication step.
+All package builds and consumer smokes remain local/TAR-only. Java's archive JAR is not a Maven publication.
+
+### Optional signing archive
+
+`bun run package:signing` builds the standard Linux x64 slim archive and a
+separate `yampdf-linux-x64-<version>-slim-signing.tar.gz` archive. The
+second archive replaces the worker with a feature-enabled build and
+contains its additional Rust dependency notices. Its platform requires
+OpenSSL 3 shared libraries.
+
+Signature verification uses the feature-enabled worker's installed
+capabilities. Signing becomes available when the operator sets
+`YAMPDF_SIGNER_CONFIG` to an owner-only local configuration before worker
+startup. The archive supplies neither signer identities nor a starter
+configuration. The native worker uses authorized local aliases when
+receiving a signing job.
+
+`bun run smoke:signing` extracts both packages outside the checkout, checks
+their digests and availability, and runs certification and approval
+checks with temporary, synthetic signer identities.

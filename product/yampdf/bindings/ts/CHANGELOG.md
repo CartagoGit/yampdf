@@ -1,0 +1,95 @@
+# YamPdf TypeScript/JavaScript binding — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
+nothing here is typed by hand.
+
+## 0.10.1 - 2026-12-12
+
+### Changed
+- Updated YamPdf Core to 0.9.1.
+
+## 0.10.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+- Changed: bindings/ts/src/index.ts::interface:PageArrangementOptions.
+
+### Added
+
+- Install the matching native worker with npm
+- Collate page selections using the shared page order
+- Expose PDF collation in adapters and copyable examples
+
+## 0.9.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.8.0.
+- Added: bindings/ts/src/index.ts::function:arrangePages, bindings/ts/src/index.ts::interface:PageArrangementOptions, bindings/ts/src/index.ts::interface:PageSelection.
+
+## 0.8.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.8.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.8.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/ts/src/index.ts::function:renderJob, bindings/ts/src/index.ts::function:signPdf, bindings/ts/src/index.ts::function:signPdfBytes, bindings/ts/src/index.ts::function:verifySignatures, bindings/ts/src/index.ts::function:verifySignaturesBytes, bindings/ts/src/index.ts::interface:SignatureSigningOptions, bindings/ts/src/index.ts::interface:VerifiedSignature, bindings/ts/src/index.ts::interface:VerifySignaturesResult, bindings/ts/src/index.ts::type:NeutralRenderJob, bindings/ts/src/index.ts::type:SignatureKind, bindings/ts/src/index.ts::type:SignatureVerificationOptions.
+- Changed: bindings/ts/src/index.ts::type:PdfBytes.
+
+## 0.7.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.1.
+
+## 0.7.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.0.
+
+## 0.6.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.5.0.
+- Added: bindings/ts/src/index.ts::function:mergeFiles, bindings/ts/src/index.ts::interface:FileMergeOptions.
+
+## 0.5.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.4.0.
+
+## 0.4.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.3.0.
+- Added: bindings/ts/src/index.ts::function:mergeBytes, bindings/ts/src/index.ts::type:PdfBytes.
+
+## 0.3.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.2.2.
+
+## 0.3.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.2.1.
+
+## 0.3.0 - 2026-12-10
+
+### Changed
+- Updated YamPdf Core to 0.2.0.
+- Added: bindings/ts/src/index.ts::type:ImageOptimization, bindings/ts/src/version.service.ts::function:version, bindings/ts/src/version.service.ts::interface:YamPdfVersion.
+- Changed: bindings/ts/src/index.ts::function:save.
+
+## 0.2.1 - 2026-12-04
+
+### Changed
+- Updated YamPdf Core to 0.1.1.
+- Added: bindings/ts/src/version.service.ts::function:version, bindings/ts/src/version.service.ts::interface:YamPdfVersion.
