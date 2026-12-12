@@ -22,8 +22,9 @@ path-based merge. `inspect(Path)` returns the worker's neutral inspection JSON
 as UTF-8 text so applications may choose their own result mapping.
 
 Select the executable with a constructor path, `YAMPDF_WORKER`, or
-`YAMPDF_HOME/yampdf-worker`. With no explicit setting the SDK looks only beside
-its loaded Java artifact. It never searches `PATH` or downloads a binary. Use
+`YAMPDF_HOME`. The client looks for `yampdf-worker.exe` on Windows and
+`yampdf-worker` on other platforms. Without a configured path or home, it looks
+beside its loaded Java artifact. The client uses an existing local binary. Use
 the worker from the same YamPdf archive version as this source SDK. Merge and
 inspection do not need a rendering engine.
 
