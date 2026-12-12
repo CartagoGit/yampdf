@@ -15,10 +15,13 @@ import type {
 const TOOL_PATHS = [
 	'tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**',
 	'libs/native/java-toolchain.helper.ts', 'libs/native/java-toolchain.helper.spec.ts',
+	'libs/native/chrome-toolchain.helper.ts', 'libs/native/native.helper.ts',
+	'libs/native/qpdf.helper.ts', 'libs/native/worker.helper.ts',
 ];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
+const runner = components.runner;
 const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
 	.filter(({ path }) => /^(?:product\/yampdf\/)?bindings\//.test(path))
 	.flatMap(productionInputPaths))];
@@ -38,8 +41,8 @@ export const SURFACES = [
 	},
 	{
 		name: 'bindings',
-		pathPatterns: BINDING_PATHS,
-		productionInputs: SDK_PRODUCTION_INPUTS,
+		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
+		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},
 	{

@@ -9,7 +9,7 @@ import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, rmSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { ensureTestChrome } from './chrome-toolchain.helper.ts';
+import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 import {
 	collectProcessStderr,
 	createSyntheticEngineFixture,

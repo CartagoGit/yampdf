@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
-import manifest from '../../../product/yampdf/core/toolchain/chrome-headless-shell.json';
+import { nativeTargetForCurrentRuntime } from './platform-package.service.ts';
+import manifest from '../../product/yampdf/core/toolchain/chrome-headless-shell.json';
 
 type ChromeTarget = { readonly url: string; readonly sha256: string; readonly archiveRoot: string; readonly executable: string };
 export const chromeToolchain: {

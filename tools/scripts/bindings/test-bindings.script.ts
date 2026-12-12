@@ -8,7 +8,7 @@ import { existsSync, mkdirSync, writeFileSync, chmodSync, statSync } from 'node:
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { ensureTestChrome } from '../rust/chrome-toolchain.helper.ts';
+import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);

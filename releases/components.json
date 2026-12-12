@@ -1,5 +1,5 @@
 {
-  "$comment": "Component registry \u2014 the single source of truth for what YamPdf releases, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
+  "$comment": "Component registry — the single source of truth for what YamPdf releases, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
   "schemaVersion": 1,
   "components": {
     "core": {
@@ -195,13 +195,32 @@
         "product/yampdf/bindings/ts/src/worker-frame.service.ts",
         "product/yampdf/core/contract/capability.registry.json",
         "product/yampdf/core/contract/job.schema.json",
-        "tools/scripts/rust/native.helper.ts"
+        "libs/native/chrome-toolchain.helper.ts",
+        "libs/native/native.helper.ts",
+        "tools/scripts/rust/native-auxiliary-monitor.script.ts"
       ],
       "validations": [
         "preview-suite"
       ],
       "contract": [
         "product/yampdf/core/src/transport"
+      ]
+    },
+    "runner": {
+      "title": "YamPdf local script runner",
+      "path": "apps/yampdf",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "runner/v",
+      "dependsOn": [
+        "ts"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "validations": [
+        "bindings-tier1"
       ]
     }
   }
