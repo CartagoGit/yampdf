@@ -34,10 +34,10 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
 - **Status**: pending
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bounded_pdf_writer_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/large_repeat_service.rs`, `new:product/yampdf/core/tests/large_repeat_spec.rs`
 - **Gate**: e2e
-- **Decisions**: Render or import the identical source once and reuse shared resources across written pages. Reuse bounded writer and atomic staging mechanisms. Use checked count and page multiplication, bounded page-tree fanout, preserved geometry and cancellation with clean scratch removal. Establish measured resource costs and independent page-count, ordering and PDF validity evidence at 200,000 pages before advertising the target.
+- **Decisions**: Render or import the identical source once and reuse shared resources across written pages. Reuse bounded writer and atomic staging mechanisms. Use checked count and page multiplication, bounded page-tree fanout, preserved geometry and cancellation with clean scratch removal. Establish measured resource costs and independent page-count, ordering and PDF validity evidence for 200,000 copies of a two-page original, totaling exactly 400,000 pages. Preserve simple URI annotations and direct intra-document destinations within each copy. Unsupported annotation kinds and page-bound references return an explicit unsupported-capability diagnostic.
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --test-threads=1` verifies ordering, geometry, invalid input, explicit limits, deadline/cancellation and untouched previous output."
-  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --ignored --nocapture` runs the seeded 200,000-page case with qpdf count/validity checks and records elapsed time, scratch use, output bytes and peak RSS."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --ignored --nocapture` writes 200,000 copies of a two-page original for exactly 400,000 pages. The toolbox qpdf independently checks count and syntax and verifies every alternating content reference. The run records elapsed time, scratch use, output bytes and peak writer RSS."
 
 ### S2 — Expose a single explicit large-repeat option and diagnostic through the worker
 - **Status**: pending
@@ -51,5 +51,5 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
 ## acceptance
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --test-threads=1` verifies ordering, geometry, invalid input, explicit limits, deadline/cancellation and untouched previous output.
-- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --ignored --nocapture` runs the seeded 200,000-page case with qpdf count/validity checks and records elapsed time, scratch use, output bytes and peak RSS.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --ignored --nocapture` writes 200,000 copies of a two-page original for exactly 400,000 pages. The toolbox qpdf independently checks count and syntax and verifies every alternating content reference. The run records elapsed time, scratch use, output bytes and peak writer RSS.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec` proves opt-in flag and budgets, exact file result, diagnostic guidance, no buffer on stdout and unchanged default byte behavior.
