@@ -1509,7 +1509,7 @@ describe('2000-page preview performance truth', () => {
 		}
 	}, 120_000);
 
-	test('2000-page viewer mounts the full scroll model but rasterizes at most nine canvases', async () => {
+	test('2000-page viewer mounts a bounded scroll window and rasterizes at most nine canvases', async () => {
 		server = await createPreviewServer({ port: 0 });
 		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
 		try {
@@ -1556,10 +1556,11 @@ describe('2000-page preview performance truth', () => {
 				await wait(async () => {
 					const session = await fetch('/api/session').then((response) => response.json());
 					return session.revision > before && !byId('render').disabled
-						&& document.querySelectorAll('#pages .pdf-sheet').length === 2000
+						&& byId('pageJumpTotal').textContent === '2000'
 						&& document.querySelectorAll('#pages canvas').length > 0;
 				}, 'final PDF and viewer ready', 60000);
 				const initialCanvasCount = document.querySelectorAll('#pages canvas').length;
+				const deepPageInitiallyMounted = Boolean(document.querySelector('.pdf-sheet[data-page="1500"]'));
 				byId('pageJump').value = '1500';
 				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
 				await wait(() => {
@@ -1589,7 +1590,8 @@ describe('2000-page preview performance truth', () => {
 				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 				const session = await fetch('/api/session').then((response) => response.json());
 				const output = {
-					placeholders: document.querySelectorAll('#pages .pdf-sheet').length,
+					mountedSheets: document.querySelectorAll('#pages .pdf-sheet').length,
+					deepPageInitiallyMounted,
 					initialCanvasCount,
 					finalCanvasCount: document.querySelectorAll('#pages canvas').length,
 					renderedPages,
@@ -1612,7 +1614,8 @@ describe('2000-page preview performance truth', () => {
 				if (scenario?.state === 'error') throw new Error(scenario.message ?? '2000-page browser scenario failed');
 				return scenario?.state === 'done' ? scenario.result ?? null : null;
 			}, 90_000);
-			expect(resolved).toMatchObject({ placeholders: 2000, jumpedPage: '1500', percent: '100%' });
+			expect(resolved).toMatchObject({ deepPageInitiallyMounted: false, jumpedPage: '1500', percent: '100%' });
+			expect(Number(resolved.mountedSheets)).toBeLessThan(128);
 			expect(Number(resolved.initialCanvasCount)).toBeLessThanOrEqual(9);
 			expect(Number(resolved.finalCanvasCount)).toBeLessThanOrEqual(9);
 			expect((resolved.renderedPages as number[])).toContain(1500);
@@ -1623,7 +1626,8 @@ describe('2000-page preview performance truth', () => {
 			await browser.client.evaluate('location.reload(); true');
 			const restored = await waitFor(async () => {
 				const state = await browser!.client.evaluate(`(async () => {
-					if (document.readyState !== 'complete' || document.querySelectorAll('#pages .pdf-sheet').length !== 2000) return null;
+					if (document.readyState !== 'complete' || document.getElementById('pageJumpTotal').textContent !== '2000'
+						|| document.querySelectorAll('#pages canvas').length === 0) return null;
 					const session = await fetch('/api/session').then((response) => response.json());
 					return {
 						pages: document.getElementById('pageJumpTotal').textContent,

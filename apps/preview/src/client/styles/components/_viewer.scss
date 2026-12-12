@@ -286,21 +286,25 @@
 	transition: background-color var(--speed-theme) var(--motion-standard);
 }
 .pages {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-4);
-	min-width: min-content;
+	position: relative;
+	row-gap: var(--space-4);
+	min-width: 100%;
+	overflow: clip;
+	overflow-anchor: none;
 }
 .pdf-sheet {
+	position: absolute;
+	inset-inline-start: 50%;
+	transform: translateX(-50%);
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
 	width: max-content;
 	margin: 0;
 }
 .pdf-page-label {
 	align-self: flex-start;
+	block-size: 18px;
+	line-height: 18px;
 	font: .68rem var(--font-code);
 	color: var(--proof-ink);
 	text-transform: uppercase;

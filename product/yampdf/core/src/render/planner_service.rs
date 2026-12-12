@@ -3,14 +3,14 @@
 //! through the PDF backend (no browser per item), styles through the real
 //! Sass compiler, cleanup guaranteed on success/error/timeout.
 
-use std::path::PathBuf;
+use std::{path::PathBuf, sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
-use crate::contract::job_contract::{validate_job, Job, RenderJob, REPEAT_PAGE_LIMIT};
+use crate::contract::job_contract::{validate_job, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order};
+use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
 use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_html, RenderImageEvidence, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
@@ -112,7 +112,7 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
                     INVALID_INPUT,
                     "repeat",
                     format!(
-                        "the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {REPEAT_PAGE_LIMIT})"
+                        "the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {REPEAT_PAGE_LIMIT}); {REPEAT_FILE_HINT}"
                     ),
                 ));
             }
@@ -157,7 +157,7 @@ pub fn execute_with_image_evidence(input: &Value, opts: &PlannerOptions) -> Resu
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
             let total = pages.saturating_mul(count);
             if total > REPEAT_PAGE_LIMIT as u64 {
-                return Err(YamPdfError::new(INVALID_INPUT, "repeat", format!("the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {REPEAT_PAGE_LIMIT})")));
+                return Err(YamPdfError::new(INVALID_INPUT, "repeat", format!("the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {REPEAT_PAGE_LIMIT}); {REPEAT_FILE_HINT}")));
             }
             let pdf = crate::pdf::pdf_service::repeat(&single, count as usize, "repeat")?;
             (pdf, vec![EvidenceDocument { source_ordinal: 0, evidence: item.evidence }], count != 1, false)
@@ -266,6 +266,12 @@ fn concat(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, YamPdfError> {
 }
 
 fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    run_documents_with_timeout(docs, recycle_every, opts, 30_000)
+}
+
+fn run_documents_with_timeout(
+    docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions, timeout_ms: u64,
+) -> Result<Vec<Vec<u8>>, YamPdfError> {
     let staging_guard = owned_staging_dir()?;
     let staging = staging_guard.path().to_path_buf();
     let mut out: Vec<Vec<u8>> = Vec::new();
@@ -276,7 +282,7 @@ fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) 
             let html_path = stage_doc(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
-                session = Some(RenderSession::start(opts.chrome.as_ref(), 30000)?);
+                session = Some(RenderSession::start(opts.chrome.as_ref(), timeout_ms)?);
                 used = 0;
             }
             let ropts = render_options(doc)?;
@@ -296,6 +302,33 @@ fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) 
     Ok(out)
 }
 
+
+pub(crate) fn file_repeat_remaining(deadline: Instant, cancel: &AtomicBool) -> Result<Duration, YamPdfError> {
+    if cancel.load(Ordering::Relaxed) {
+        return Err(YamPdfError::new(CANCELLED, "repeat", "file repeat cancelled"));
+    }
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err(YamPdfError::new(CANCELLED, "repeat", "file repeat deadline elapsed"));
+    }
+    Ok(remaining)
+}
+
+pub(crate) fn execute_file_repeat(
+    request: FileRepeatRequest, deadline: Instant, cancel: &AtomicBool, opts: &PlannerOptions,
+) -> Result<LargeRepeatResult, YamPdfError> {
+    let remaining = file_repeat_remaining(deadline, cancel)?;
+    let timeout_ms = remaining.as_millis().clamp(1, 30_000) as u64;
+    let policy = request.source.image_optimization.clone();
+    let rendered = run_documents_with_timeout(&[request.source], DEFAULT_RECYCLE, opts, timeout_ms);
+    file_repeat_remaining(deadline, cancel)?;
+    let source = optimize_owned_rendered_pdf(rendered?.remove(0), &policy, "repeat")?;
+    let limits = LargeRepeatLimits {
+        max_duration: file_repeat_remaining(deadline, cancel)?,
+        ..LargeRepeatLimits::default()
+    };
+    repeat_to_path(&source, request.count, &request.output, request.overwrite, limits, cancel)
+}
 
 /// Helper for host adapters: a host callback failure maps to CANCELLED.
 pub fn cancelled(item: usize, msg: &str) -> YamPdfError {
