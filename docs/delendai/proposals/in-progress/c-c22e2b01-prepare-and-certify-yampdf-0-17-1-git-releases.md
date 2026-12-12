@@ -70,6 +70,7 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 - **Decisions**: Record the exact promoted Git tag through the existing Release Engine; check that a retry preserves the bytes and leaves all registry-published state unchanged.
 - acceptance:
   - "`bun tools/scripts/release/engine/record.script.ts` records the release receipt through an owned, certified DelendAI unit. `bun run validate` passes and develop includes the promoted revision."
+- ledger: {"activeMs":73640,"agent":"gpt-6.2-sol","at":"2026-12-12T08:10:14.640Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-c22e2b01-S4/prepare-and-certify-yampdf-0-17-1-git-releases","wallMs":73640}
 
 ## acceptance
 
