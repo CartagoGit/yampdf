@@ -1,0 +1,56 @@
+---
+id: x-127b63b9
+title: "Keep Preview controls accessible and refresh imported bundle changes"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T01:14:34.214Z
+---
+
+# x-127b63b9 — Keep Preview controls accessible and refresh imported bundle changes
+
+## goal
+
+Make the development Preview reflect its actual dependency changes and keep the custom dropdown behavior in sync with its native control.
+
+## why
+
+Audit V05 and V07 still match develop. Application modules feed the client build but the watcher only follows narrower roots. The original select can become disabled dynamically without the custom trigger reflecting it. The prior editor componentization remains the implementation baseline.
+
+## non-goals
+
+- Keep reduced-motion preferences and animated interaction on enabled controls.
+- Keep file watching scoped to actual Preview inputs.
+
+## slices
+
+- global_gate: none
+
+### S1 — Invalidate the client bundle when its imported workspace source changes
+- **Status**: pending
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/hot-reload.spec.ts`
+- **Gate**: type
+- **Decisions**: Use the dependency information already available to the Preview bundler, preserving the existing debounce and CSS-only path. Exercise dependency edits inside the isolated test workspace.
+- acceptance:
+  - "`bun test apps/preview/tests/hot-reload.spec.ts --bail` proves that editing an actual client dependency outside the client folder updates the bundle and ETag, and unrelated changes leave it stable."
+
+### S2 — Reflect native disabled and label state in the animated dropdown
+- **Status**: pending
+- **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/tests/dropdown.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Keep the original select state canonical. Propagate its accessible name, disabled state and focus behavior to the custom control without ignoring keyboard and reduced-motion behavior.
+- acceptance:
+  - "`bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers."
+
+## acceptance
+
+- `bun test apps/preview/tests/hot-reload.spec.ts --bail` proves that editing an actual client dependency outside the client folder updates the bundle and ETag, and unrelated changes leave it stable.
+- `bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T01:14:40.094Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-127b63b9-all/work"}
