@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::engine::engine_service::package_home;
 use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, RESOURCE_MISSING, UNSUPPORTED_CAPABILITY};
 use crate::contract::job_contract::StyleSpec;
-use crate::io::process_guard::{run_captured, TempDir};
+use crate::io::process_guard::{create_private_file, run_captured, TempDir};
 
 /// The compiler's own deadline. A compiler that never answers is refused
 /// instead of holding the caller forever.
@@ -133,17 +133,6 @@ fn resolve_style(file: &str, base_dir: Option<&str>) -> PathBuf {
         Some(b) => Path::new(b).join(p),
         None => std::env::current_dir().unwrap_or_default().join(p),
     }
-}
-
-fn create_private_file(path: &Path) -> io::Result<File> {
-    let mut options = OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    options.open(path)
 }
 
 fn ensure_staged_directory(directory: &Path) -> io::Result<()> {
