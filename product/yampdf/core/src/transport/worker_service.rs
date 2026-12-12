@@ -778,6 +778,12 @@ fn handle_with_context(
                     "copies": copies,
                     "pages": result.pages,
                     "byteLength": result.output_bytes,
+                    "sourceBoxesMm": result.source_boxes_mm.iter().map(|run| json!({
+                        "width": run.width_mm,
+                        "height": run.height_mm,
+                        "pages": run.pages,
+                    })).collect::<Vec<_>>(),
+                    "sourceBoxesComplete": result.source_boxes_complete,
                 })));
             }
             if include_image_evidence {
