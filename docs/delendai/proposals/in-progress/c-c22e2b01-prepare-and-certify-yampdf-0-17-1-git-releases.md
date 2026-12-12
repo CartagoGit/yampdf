@@ -64,10 +64,10 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 
 ### S4 — Rehydrate develop and reconcile the Git release receipt
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `tools/scripts/release/engine/record.script.ts`
+- **DependsOn**: [S3, S1]
+- **Files**: `releases/state.json`
 - **Gate**: type
-- **Decisions**: Use the existing release follow route and record the receipt from exact Git metadata. Preserve registry state.
+- **Decisions**: Record the exact promoted Git tag through the existing Release Engine; check that a retry preserves the bytes and leaves all registry-published state unchanged.
 - acceptance:
   - "`bun tools/scripts/release/engine/record.script.ts` records the release receipt through an owned, certified DelendAI unit. `bun run validate` passes and develop includes the promoted revision."
 
