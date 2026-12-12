@@ -12,6 +12,7 @@ shipped-in:
   - "e21ecd613f74a6a31d4ebf8de40a8db2e4b275c4"
   - "d89af2cd699171417ac4d28bf9193eaa3d7c003c"
   - "2f700e618ae5a1cd122674832fe0ad51df2a2e31"
+  - "cb8dbafa6c5e55a4343919f34b82411f14d73586"
 ---
 
 # r-b6586756 — The repository's structure says what each thing is: apps, libraries, tools
@@ -116,7 +117,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - review-log: approved by mai-code-2-independent-reviewer — verified at 2f700e618ae5, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) 3/3 host tests passed, including trusted render, rejected invalid PDF, and existing destination preservation. (2) validate passed; compatibility check passed with 9 components; docs/versioning.md lines describe bun run yampdf -- render. (3) Frozen install passed with no changes and typecheck passed. The 52-test certification suite passed, but the synthetic-package positive/negative proof was not a… (4) 52/52 certification tests and the workflow audit passed. (5) Name-only candidate diff contained apps/yampdf and CI/docs/registry files; no apps/preview/ files. — Verified the candidate locally: 3/3 apps/yampdf host tests pass, the 52-test certification suite passes, the CI workflow audit passes, bun frozen install and typecheck pass, bun validate passes, and compatibility check reports 9 components contract v0/protocol v0/ABI v0. The candidate diff contains apps/yampdf plus registry/docs/CI files and no apps/preview source or test changes.
 
 ### S5 — The structure is written down where a reader looks first
-- **Status**: pending
+- **Status**: done
 - **Files**: `README.md`, `docs/planning/02-architecture.md`
 - **Gate**: type
 - **Decisions**: The README states the layout in one short block: what an application is, what a library is, what a utility is, where the core and the adapters live, and what a new app has to bring, so the next app - an extension, a local host - is a copy of the pattern and not a decision. The architecture document shows the same map, so the two cannot drift: the README says what it is, the architecture says where it lives. No new document is created: the layout is stated where the reader already goes.
@@ -125,6 +126,11 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`grep -n 'apps/' docs/planning/02-architecture.md` shows the architecture document with the same map, so the README and the architecture agree on where each thing lives"
   - "`bun run validate` exits 0 and the three statements name the same folders: the README, the architecture document and the policy agree (the gate compares them)"
 - ledger: {"activeMs":83811,"agent":"gpt-6.2-sol","at":"2026-12-12T12:37:06.811Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S5/document-the-app-library-and-tool-boundaries","wallMs":83811}
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- review-log: approved by mai-code-2-independent-reviewer — verified at cb8dbafa6c5e, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) README grep found line 38 with apps/libs/tools, @yampdf/<name> manifest and tests. (2) Architecture grep found apps/preview, apps/yampdf, apps/yampdf-mcp and libs/tools maps consistent with README. (3) bun run validate passed and policy grep confirmed the same apps/libs/tools categories. — Verified the documentation delivery in cb8dbafa: README and docs/planning/02-architecture.md both state apps/libs/tools and list the app families; README/architecture agree on apps/yampdf and apps/yampdf-mcp; the repository policy names the same boundaries. bun run validate passed.
+- review-attribution: gpt-6.2-sol from commit cb8dbafa6c5e names refs/heads/wip/implement/gpt-6.2-sol/r-b6586756-S5/document-the-app-library-and-tool-boundaries (cb8dbafa6c5e55a4343919f34b82411f14d73586), opened by mai-code-2-independent-reviewer
 
 ## acceptance
 
