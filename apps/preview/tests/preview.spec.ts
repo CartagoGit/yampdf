@@ -1103,7 +1103,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(async () => {
 				const publication = await semanticPublication(null);
 				return !byId('render').disabled
-					&& publication?.generation.publicationId !== publicationBeforeManual;
+					&& publication && publication.generation.publicationId !== publicationBeforeManual;
 			});
 			const css = byId('css');
 			const browserFetch = window.fetch.bind(window);
@@ -1151,14 +1151,32 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => secondPreviewReturned
 				&& byId('pages').dataset.pdfPublicationId?.startsWith('draft:')
 				&& byId('pages').dataset.renderedPublicationId === byId('pages').dataset.pdfPublicationId, 30000);
+			const pages = byId('pages');
+			let previousCanvas;
+			let stableSince = performance.now();
+			await waitFor(() => {
+				const canvas = pages.querySelector('canvas');
+				const ready = canvas && pages.dataset.renderedPublicationId === pages.dataset.pdfPublicationId;
+				if (!ready || canvas !== previousCanvas) stableSince = performance.now();
+				previousCanvas = canvas;
+				return ready && performance.now() - stableSince >= 250;
+			}, 10000);
 			const beforeStaleRelease = await committedUiSignature();
+			const replacedViewer = [];
+			const observer = new MutationObserver((records) => {
+				for (const record of records) {
+					if (record.oldValue !== beforeStaleRelease.viewerPublicationId) replacedViewer.push(record.oldValue);
+				}
+			});
+			observer.observe(pages, { attributes: true, attributeOldValue: true, attributeFilter: ['data-pdf-publication-id'] });
 			releaseStale();
 			await waitFor(() => staleResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterStaleRelease = await committedUiSignature();
+			observer.disconnect();
 			const staleDifferences = Object.keys(beforeStaleRelease).filter((key) => beforeStaleRelease[key] !== afterStaleRelease[key]);
-			if (staleDifferences.length > 0) {
-				throw new Error('Stale draft changed visible or committed state: ' + JSON.stringify({ staleDifferences, beforeStaleRelease, afterStaleRelease }));
+			if (staleDifferences.length > 0 || replacedViewer.length > 0) {
+				throw new Error('Stale draft changed visible or committed state: ' + JSON.stringify({ staleDifferences, replacedViewer, beforeStaleRelease, afterStaleRelease }));
 			}
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
