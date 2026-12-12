@@ -2,11 +2,13 @@
 id: x-27b3e86e
 title: "x-4713bb89 S1 follow-up: Let the template field shrink within the toolbar"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-12
 follows: x-4713bb89 S1
+shipped-in:
+  - "89bd22de6c67493aab6879729ce87a0b508e073e"
 ---
 
 # x-27b3e86e — x-4713bb89 S1 follow-up: Let the template field shrink within the toolbar
@@ -31,15 +33,17 @@ The review of x-4713bb89 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Let the template field shrink within the toolbar
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px. — proven by apps/preview/tests/design.spec.ts"
 - shipped-in: `89bd22de6c67`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 89bd22de6c67, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) template-toolbar-shipped-evidence.md records the integrated 1440/1280/390 positive passes (392 pass, 1 skip, 0 fail), while template-toolbar-real-negative-veri… — Independent approval at exact integrated delivery 89bd22de6c67493aab6879729ce87a0b508e073e. Positive three-viewport evidence, controlled original-CSS negative, source identity, clean restoration, and validate PASS are recorded. The separate negative --bail process-group cleanup issue is harness evidence, not a layout failure; no rerun or integration performed.
 
 ## acceptance
 
