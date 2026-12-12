@@ -2,7 +2,7 @@
 id: f-977a0813
 title: "Opt in to exact high-volume file-backed PDF repetition"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-12
@@ -31,7 +31,7 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
 - global_gate: none
 
 ### S1 — Write exact large repeats through the bounded PDF output machinery
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bounded_pdf_writer_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/large_repeat_service.rs`, `new:product/yampdf/core/tests/large_repeat_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Render or import the identical source once and reuse shared resources across written pages. Reuse bounded writer and atomic staging mechanisms. Use checked count and page multiplication, bounded page-tree fanout, preserved geometry and cancellation with clean scratch removal. Establish measured resource costs and independent page-count, ordering and PDF validity evidence for 200,000 copies of a two-page original, totaling exactly 400,000 pages. Preserve simple URI annotations and direct intra-document destinations within each copy. Unsupported annotation kinds and page-bound references return an explicit unsupported-capability diagnostic.
@@ -40,9 +40,11 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test large_repeat_spec -- --ignored --nocapture` writes 200,000 copies of a two-page original for exactly 400,000 pages. The toolbox qpdf independently checks count and syntax and verifies every alternating content reference. The run records elapsed time, scratch use, output bytes and peak writer RSS."
 - ledger: {"activeMs":1828542,"agent":"gpt-6.2-sol","at":"2026-12-12T14:16:14.542Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-977a0813-S1/opt-in-to-exact-high-volume-file-backed-pdf","wallMs":1828542}
 - shipped-in: `a99d5b54d985`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Expose a single explicit large-repeat option and diagnostic through the worker
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/build.rs`, `libs/native/native.helper.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
@@ -51,6 +53,11 @@ The owner needs jobs such as 200,000 identical copies. The current native byte-r
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec` proves opt-in flag and budgets, exact file result, diagnostic guidance, no buffer on stdout and unchanged default byte behavior."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec worker_repeat_large_file_exact_count -- --ignored --nocapture` runs the pinned-engine worker through a two-page original repeated 200,000 times and verifies the local file independently with qpdf."
   - "`bun test apps/preview/tests/preview.spec.ts --bail -t 'file-backed repeat'` proves raw HTTP final and draft requests refuse local file output before changing any destination."
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @bac9c20
+- ledger: {"activeMs":494472,"agent":"gpt-6.2-sol","at":"2026-12-12T14:59:52.472Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-977a0813-S2/opt-in-to-exact-high-volume-file-backed-pdf","wallMs":1277472}
+- shipped-in: `771498610dcc`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @bac9c20
 
 ## acceptance
