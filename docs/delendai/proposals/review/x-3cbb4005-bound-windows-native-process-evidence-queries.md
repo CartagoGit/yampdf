@@ -31,9 +31,9 @@ Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c888
 
 ### S1 — Filter Windows process evidence queries while preserving exact path proof
 - **Status**: review
-- **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
+- **Files**: `libs/native/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Use Get-CimInstance -Filter with a properly WQL-escaped process basename and -Property ProcessId,ExecutablePath. Preserve the ordinal case-insensitive exact absolute-path check. Use an explicit bounded 30-second cold-run deadline, fail closed for PowerShell startup/query errors or timeout, and retain the caller's known-live-PID positive control. Add focused coverage for WQL escaping and query shape without weakening the Windows smoke assertion.
+- **Decisions**: Files record reconciled to the paths as they stand: commit e5989dc190a4 relocated the shared native runtime helpers from tools/scripts/rust/ to libs/native/, so native.helper.ts now lives at libs/native/native.helper.ts while its spec remains at tools/scripts/rust/native.helper.spec.ts. The delivery b5d40674e93c needs no code change — the helper and its spec travel intact; both verified green during review at the current paths (spec 7/7; typecheck, validate exit 0).
 - acceptance:
   - "`bun test tools/scripts/rust/native.helper.spec.ts` passes and covers WQL backslash/apostrophe escaping, server-side Name filtering, selected ProcessId/ExecutablePath properties, and unchanged exact-path matching."
   - "`bun run typecheck` passes. `bun run validate` passes."
