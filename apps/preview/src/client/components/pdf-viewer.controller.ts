@@ -53,7 +53,7 @@ export interface ViewerPdfInfo {
 }
 
 export interface ViewerCandidate {
-	readonly pdf: ArrayBuffer;
+	readonly pdf: ArrayBuffer | PdfRangeSource;
 	readonly info: ViewerPdfInfo;
 	readonly publicationId: string;
 	readonly verifiedPdfSha256?: string;
@@ -84,6 +84,7 @@ interface ViewerScrollAnchor extends PdfViewerReadingAnchor {
 
 const VIEWER_CRISP_DELAY_MS = 140;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
+function pdfIsBytes(value: ArrayBuffer | PdfRangeSource): value is ArrayBuffer { return value instanceof ArrayBuffer; }
 
 export class PdfViewerController {
 	private readonly root: HTMLElement;
@@ -265,7 +266,7 @@ export class PdfViewerController {
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
 		if (!candidate && !ArrayBuffer.isView(sourcePdf) && !(sourcePdf instanceof ArrayBuffer) && !('fetchRange' in sourcePdf)) return null;
-		const pdf = candidate ? candidate.pdf.slice(0) : sourcePdf;
+		const pdf = candidate && pdfIsBytes(candidate.pdf) ? candidate.pdf.slice(0) : sourcePdf;
 		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
 		const renderRevision = ++this.renderRevision;
 		const publicationId = candidate?.publicationId ?? this.publicationId;
