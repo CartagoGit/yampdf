@@ -2,7 +2,7 @@
 id: f-3631400a
 title: "Rehearse a complete Maven Central upload bundle without registry credentials"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,7 +31,7 @@ The current offline rehearsal installs the exact Java JAR/POM and proves a real 
 - global_gate: none
 
 ### S1 — Build and validate the Central upload structure with an ephemeral rehearsal signer
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/pom.xml`, `product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfException.java`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `docs/distribution.md`
 - **Gate**: e2e
 - **Decisions**: Derive exact project and SCM metadata from current public project identity. Reuse the pinned JDK and Java dependency hash already verified by the Maven candidate worker. Keep the clean-consumer test and exact Git provenance. Make local bundle verification require sources, Javadoc, POM, JAR, appropriate Central checksum sidecars and detached signatures. Test with a disposable signing identity and label that evidence as rehearsal; a test key cannot mark an artifact publicly published.
@@ -41,6 +41,12 @@ The current offline rehearsal installs the exact Java JAR/POM and proves a real 
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --bail` proves missing or corrupted required bundle entries and wrong signatures are rejected."
   - "`bun run validate` passes and the real offline consumer still generates the expected PDF."
   - "`bun tools/scripts/package/registry-candidate.script.ts --verify-component=java` certifies the exact archives and rehearsal signature provenance without a registry account."
+- criterion-evidence: 3 fail tools/scripts/package/registry-candidate.spec.ts @7e97c55
+- ledger: {"activeMs":550209,"agent":"gpt-6.2-sol","at":"2026-12-12T20:09:55.209Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3631400a-S1/rehearse-a-complete-maven-central-upload-bundle","wallMs":550209}
+- shipped-in: `bd7734b07b97`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 3 fail tools/scripts/package/registry-candidate.spec.ts @7e97c55
 
 ## acceptance
 

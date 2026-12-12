@@ -23,18 +23,29 @@ public final class YamPdfClient {
         this(null, DEFAULT_TIMEOUT);
     }
 
-    /** Uses an explicit worker path and the default operation timeout. */
+    /**
+     * Uses the default operation timeout.
+     * @param workerPath executable path, or null to use automatic discovery
+     */
     public YamPdfClient(Path workerPath) {
         this(workerPath, DEFAULT_TIMEOUT);
     }
 
-    /** Uses an explicit worker path and one total deadline per call. */
+    /**
+     * Uses one total deadline per call.
+     * @param workerPath executable path, or null to use automatic discovery
+     * @param timeout positive deadline for a worker call
+     */
     public YamPdfClient(Path workerPath, Duration timeout) {
         this.timeout = requireTimeout(timeout);
         this.transport = new WorkerTransportService(resolveWorker(workerPath).toString());
     }
 
-    /** Merge in-memory PDFs in the supplied order. Inputs are read synchronously before return. */
+    /**
+     * Merges in-memory PDFs in the supplied order.
+     * @param inputs PDF bytes read synchronously before return
+     * @return merged PDF bytes
+     */
     public byte[] mergeBytes(List<byte[]> inputs) {
         if (inputs == null || inputs.isEmpty() || inputs.size() > InlinePdfLimitsConstant.MAX_INPUTS) {
             throw invalid("merge", "inputsBase64 must hold 1 to " + InlinePdfLimitsConstant.MAX_INPUTS + " PDFs");
@@ -63,7 +74,11 @@ public final class YamPdfClient {
         }, timeout);
     }
 
-    /** Merge PDF paths in the supplied order. The worker reads these local paths. */
+    /**
+     * Merges local PDF files in the supplied order.
+     * @param inputs local paths read by the worker
+     * @return merged PDF bytes
+     */
     public byte[] merge(List<Path> inputs) {
         if (inputs == null || inputs.isEmpty()) throw invalid("merge", "inputs must be a non-empty list of PDF paths");
         List<String> paths = new ArrayList<>(inputs.size());
@@ -83,7 +98,11 @@ public final class YamPdfClient {
         }, timeout);
     }
 
-    /** Return the worker's neutral inspection JSON for one local PDF path. */
+    /**
+     * Inspects one local PDF.
+     * @param input local PDF path read by the worker
+     * @return the worker's neutral inspection JSON
+     */
     public String inspect(Path input) {
         if (input == null || input.toString().isEmpty()) throw invalid("inspect", "inputs[0] must be a non-empty path");
         return new String(transport.execute("inspect", "json", generator -> {
