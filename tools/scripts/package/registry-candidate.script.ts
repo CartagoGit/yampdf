@@ -2,8 +2,10 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
@@ -76,6 +78,12 @@ async function readRegistryReceipt(path: string): Promise<unknown> {
 	return file.json();
 }
 
+async function hashFile(path: string): Promise<string> {
+	const digest = createHash('sha256');
+	for await (const chunk of createReadStream(path)) digest.update(chunk);
+	return digest.digest('hex');
+}
+
 function parseReceipt(value: unknown): CandidateReceipt {
 	const receipt = record(value);
 	if (receipt.schemaVersion !== 1) throw new Error('Unsupported registry receipt version');
@@ -136,9 +144,7 @@ export async function verifyRegistryReceipt(
 		if (knownPaths.has(path) || knownDigests.has(archive.sha256)) throw new Error('Duplicate registry archive');
 		const info = await stat(path);
 		if (!info.isFile() || info.size !== archive.bytes) throw new Error(`Registry archive size mismatch for ${archive.file}`);
-		const digest = createHash('sha256');
-		for await (const chunk of createReadStream(path)) digest.update(chunk);
-		if (digest.digest('hex') !== archive.sha256) throw new Error(`Registry archive hash mismatch for ${archive.file}`);
+		if (await hashFile(path) !== archive.sha256) throw new Error(`Registry archive hash mismatch for ${archive.file}`);
 		knownPaths.add(path);
 		knownDigests.add(archive.sha256);
 	}
@@ -209,10 +215,91 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 	}
 }
 
+const pythonConsumer = `
+from importlib.metadata import distribution
+from pathlib import Path
+import sys
+import tarfile
+import zipfile
+from yampdf import inspect, merge_bytes
+
+version, fixture, root_license, wheel, sdist = sys.argv[1:]
+package = distribution('yampdf')
+assert package.version == version
+license_bytes = Path(root_license).read_bytes()
+with zipfile.ZipFile(wheel) as archive:
+    (license_name,) = [name for name in archive.namelist() if name.endswith('/LICENSE')]
+    assert archive.read(license_name) == license_bytes
+with tarfile.open(sdist) as archive:
+    (license_file,) = [entry for entry in archive.getmembers() if entry.name.endswith('/LICENSE')]
+    assert archive.extractfile(license_file).read() == license_bytes
+source = Path(fixture).read_bytes()
+result = Path('consumer.pdf')
+result.write_bytes(merge_bytes([source, source]))
+assert inspect(str(result))['pages'] == 2 * inspect(fixture)['pages']
+`;
+
+async function preparePythonReceipt(base: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
+	const destination = join(base, identity.component);
+	const receiptPath = join(destination, 'receipt.json');
+	if (await Bun.file(receiptPath).exists()) {
+		return verifyRegistryReceipt(destination, identity, await readRegistryReceipt(receiptPath));
+	}
+	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare Python archives from a clean source revision');
+	const platform = nativeTargetForCurrentRuntime();
+	if (platform?.id !== 'linux-x64-glibc') throw new Error('Python registry rehearsal requires the Linux x64 toolbox');
+	const product = productPaths(ROOT);
+	const run = (command: string, args: string[], cwd: string, env = process.env) => execFileSync(command, args, {
+		cwd, env, timeout: 600_000, maxBuffer: 8 * 1024 * 1024,
+	});
+	await mkdir(base, { recursive: true });
+	const scratch = await mkdtemp(join(base, '.python-'));
+	try {
+		const source = join(scratch, 'source');
+		const staged = join(scratch, 'dist');
+		const license = join(ROOT, 'LICENSE');
+		await mkdir(source);
+		await cp(join(product.bindings.python, 'src'), join(source, 'src'), { recursive: true });
+		for (const file of ['pyproject.toml', 'README.md']) await copyFile(join(product.bindings.python, file), join(source, file));
+		await copyFile(license, join(source, 'LICENSE'));
+		run('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
+		const files = (await readdir(staged)).sort();
+		const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
+		const sdist = files.find((file) => file.endsWith('.tar.gz'));
+		if (files.length !== 2 || !wheel || !sdist) throw new Error('Expected exactly a portable wheel and a source distribution');
+		run('python3', ['-m', 'twine', 'check', '--strict', wheel, sdist], staged);
+		const target = resolve(ROOT, process.env.CARGO_TARGET_DIR ?? join(product.core, 'target'));
+		run('cargo', ['build', '--offline', '--locked', '--release', '--bin', 'yampdf-worker', '--target-dir', target], product.core);
+		const consumer = join(scratch, 'consumer');
+		run('python3', ['-m', 'venv', consumer], scratch);
+		const python = join(consumer, 'bin/python');
+		run(python, ['-m', 'pip', '--disable-pip-version-check', '--no-cache-dir', 'install', '--no-index', '--no-deps', join(staged, wheel)], scratch);
+		const fixture = join(product.core, 'tests/fixtures/signatures/certification.pdf');
+		run(python, ['-IB', '-c', pythonConsumer, identity.version, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
+			...process.env, YAMPDF_WORKER: join(target, 'release/yampdf-worker'),
+		});
+		const artifacts = await Promise.all(files.map(async (file) => {
+			const path = join(staged, file);
+			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
+		}));
+		const receipt = await verifyRegistryReceipt(staged, identity, {
+			schemaVersion: 1,
+			...identity,
+			artifacts,
+			consumers: [{ platform: platform.id, archives: artifacts.map(({ sha256 }) => sha256) }],
+		});
+		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
+		await rename(staged, destination);
+		return receipt;
+	} finally {
+		await rm(scratch, { recursive: true, force: true });
+	}
+}
+
 async function run(): Promise<void> {
 	const mode = process.argv[2];
-	if (process.argv.length !== 3 || (mode !== '--rehearse' && mode !== '--prepare-npm')) {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm');
+	if (process.argv.length !== 3 || (mode !== '--rehearse' && mode !== '--prepare-npm' && mode !== '--prepare-python')) {
+		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python');
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
@@ -220,10 +307,12 @@ async function run(): Promise<void> {
 	const components: Readonly<Record<string, { registry: string | null }>> = catalog.components;
 	const candidateFormats: Readonly<Record<string, CandidateFormat>> = distribution.candidateFormats;
 	const base = resolve(ROOT, '.cache/yampdf/registry-candidates', commit);
-	if (mode === '--prepare-npm') {
-		const version = ledger.versions.ts;
-		if (!version || version === '0.0.0') throw new Error('Missing npm component version');
-		const receipt = await prepareNpmReceipt(base, { component: 'ts', version, commit });
+	if (mode !== '--rehearse') {
+		const component = mode === '--prepare-npm' ? 'ts' : 'python';
+		const version = ledger.versions[component];
+		if (!version || version === '0.0.0') throw new Error(`Missing ${component} component version`);
+		const prepare = mode === '--prepare-npm' ? prepareNpmReceipt : preparePythonReceipt;
+		const receipt = await prepare(base, { component, version, commit });
 		process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
 		return;
 	}
