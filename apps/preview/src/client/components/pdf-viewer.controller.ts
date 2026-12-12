@@ -314,7 +314,7 @@ export class PdfViewerController {
 		} finally {
 			if (this.rasterController === controller) this.rasterController = null;
 		}
-		if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
+		if (documentRevision !== this.documentRevision || (renderRevision !== this.renderRevision && !('fetchRange' in pdf))) return null;
 		return {
 			pages: rendered,
 			geometry: candidateGeometry,
@@ -329,7 +329,7 @@ export class PdfViewerController {
 	}
 
 	publish(prepared: PreparedViewer): boolean {
-		if (prepared.documentRevision !== this.documentRevision || prepared.renderRevision !== this.renderRevision) return false;
+		if (prepared.documentRevision !== this.documentRevision || (prepared.renderRevision !== this.renderRevision && !('fetchRange' in prepared.pdf))) return false;
 		const anchor = prepared.replacePdf ? null : this.captureAnchor();
 		if (prepared.replacePdf) {
 			this.pdf = prepared.pdf;
