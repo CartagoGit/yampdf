@@ -55,21 +55,21 @@ class CdpClient {
 	}
 
 
-	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
+	async send(method: string, params: Record<string, unknown> = {}, timeout = 180_000): Promise<CdpReply['result']> {
 		const id = this.nextId++;
 		const promise = new Promise<CdpReply['result']>((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new Error(`CDP ${method} timed out`));
-			}, 180_000);
+				reject(new Error(`CDP ${method} timed out after ${timeout} ms`));
+			}, timeout);
 			this.pending.set(id, { resolve, reject, timer });
 		});
 		this.socket.send(JSON.stringify({ id, method, params }));
 		return promise;
 	}
 
-	async evaluate(expression: string): Promise<unknown> {
-		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+	async evaluate(expression: string, timeout = 180_000): Promise<unknown> {
+		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout);
 		const exception = reply?.exceptionDetails;
 		if (exception) throw new Error(exception.exception?.description ?? exception.text ?? 'Browser evaluation failed');
 		return reply?.result?.value;
@@ -227,6 +227,59 @@ async function evaluateEventually(client: CdpClient, expression: string, timeout
 	}
 }
 
+/** Starts one stateful browser scenario once, while polling only read-only diagnostics. */
+async function evaluateScenarioOnce(client: CdpClient, expression: string, timeout = 150_000): Promise<unknown> {
+	const navigation = client.navigation.snapshot();
+	if (!navigation || !client.navigation.isReady(navigation)) throw new Error('Owned page navigation was not initialized');
+	let settled = false;
+	let value: unknown;
+	let failure: unknown;
+	const execution = client.evaluate(expression, timeout).then((result) => {
+		value = result;
+		settled = true;
+	}, (error: unknown) => {
+		failure = error;
+		settled = true;
+	});
+	const deadline = Date.now() + timeout;
+	let progress: unknown = null;
+	let readError: string | null = null;
+	while (Date.now() < deadline) {
+		if (client.socket.readyState !== WebSocket.OPEN || !client.navigation.isReady(navigation)) {
+			throw new Error(`Owned CDP target ${client.targetId} detached or navigated during the continuity scenario; last progress: ${JSON.stringify(progress)}`);
+		}
+		if (settled) {
+			await execution;
+			if (failure !== undefined) throw new Error(`Continuity scenario failed at ${JSON.stringify(progress)}: ${String(failure)}`);
+			return value;
+		}
+		try {
+			progress = await client.evaluate(`({
+				step: window.__s11Step ?? 'not-started',
+				status: document.getElementById('status')?.textContent?.slice(0, 160) ?? null,
+				health: document.getElementById('healthText')?.textContent?.slice(0, 160) ?? null,
+				renderDisabled: document.getElementById('render')?.disabled ?? null,
+				openDisabled: document.getElementById('openPdf')?.classList.contains('disabled') ?? null,
+				canvases: document.querySelectorAll('#pages canvas').length,
+				template: document.getElementById('examples')?.value ?? null,
+				publicationId: document.documentElement.dataset.committedPublicationId ?? null,
+				zoomRatio: document.getElementById('pages')?.dataset.zoomRatio ?? null,
+				fit: window.__s11FitExpectation ?? null,
+				tabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
+					id: tab.id,
+					selected: tab.getAttribute('aria-selected'),
+					panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
+				})),
+			})`, Math.min(5_000, deadline - Date.now()));
+			readError = null;
+		} catch (error) {
+			readError = String(error);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+	throw new Error(`Continuity scenario exceeded its ${timeout} ms deadline; last progress: ${JSON.stringify({ progress, readError })}`);
+}
+
 async function openBrowser(
 	url: string,
 	width: number,
@@ -353,30 +406,42 @@ const SEMANTIC_PUBLICATION_HELPERS = `
 const INITIAL_SCENARIO = `
 (async () => {
   window.__s11Step = 'ready';
-  const wait = (predicate, timeout = 30000) => new Promise(async (resolve, reject) => {
+  const diagnostics = () => ({
+    status: byId('status')?.textContent?.slice(0, 160),
+    health: byId('healthText')?.textContent?.slice(0, 160),
+    renderDisabled: byId('render')?.disabled,
+    openDisabled: byId('openPdf')?.classList.contains('disabled'),
+    canvases: document.querySelectorAll('#pages canvas').length,
+    templates: byId('examples')?.value,
+    sessionBefore: window.__sessionRevisionBefore,
+    sessionCurrent: window.__sessionRevisionCurrent,
+    publicationId: document.documentElement.dataset.committedPublicationId,
+    zoomRatio: byId('pages')?.dataset.zoomRatio,
+    fit: window.__s11FitExpectation,
+    editorTabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
+      id: tab.id,
+      selected: tab.getAttribute('aria-selected'),
+      panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
+    })),
+  });
+  const wait = async (predicate, timeout = 30000) => {
     const deadline = Date.now() + timeout;
     while (Date.now() < deadline) {
-      const value = await predicate();
-      if (value) return resolve(value);
-      await new Promise((done) => setTimeout(done, 25));
+      const remaining = deadline - Date.now();
+      let timer;
+      const value = await Promise.race([
+        Promise.resolve().then(predicate),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(
+            'S11 phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
+          )), remaining);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (value) return value;
+      await new Promise((done) => setTimeout(done, Math.min(25, Math.max(0, deadline - Date.now()))));
     }
-    reject(new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify({
-      status: byId('status')?.textContent,
-      health: byId('healthText')?.textContent,
-      renderDisabled: byId('render')?.disabled,
-      openDisabled: byId('openPdf')?.classList.contains('disabled'),
-      canvases: document.querySelectorAll('#pages canvas').length,
-      templates: byId('examples')?.value,
-      sessionBefore: window.__sessionRevisionBefore,
-      sessionCurrent: window.__sessionRevisionCurrent,
-      publication: window.__publicationWaitState,
-      editorTabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
-        id: tab.id,
-        selected: tab.getAttribute('aria-selected'),
-        panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
-      })),
-    })));
-  });
+    throw new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()));
+  };
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
   window.__copyFailure = false;
@@ -634,11 +699,15 @@ const INITIAL_SCENARIO = `
   const beforeBaselineRestore = document.documentElement.dataset.committedPublicationId;
   byId('examples').value = 'report';
   byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
-  await wait(async () => {
+  const baselineSession = await wait(async () => {
     const session = await semanticPublication('report');
     return session?.generation.publicationId !== beforeBaselineRestore
-      && !byId('render').disabled && document.querySelector('#pages canvas');
+      && !byId('render').disabled && document.querySelector('#pages canvas') ? session : null;
   }, 30000);
+  if (!Array.isArray(baselineSession.info?.boxesMm) || baselineSession.info.boxesMm.length !== baselineSession.info.pages) {
+    throw new Error('Final report publication did not provide complete page geometry for the fit oracle');
+  }
+  window.__s11PageBoxesMm = baselineSession.info.boxesMm;
   initialCanvas = document.querySelector('#pages canvas');
   window.__s11Step = 'tabs-styles';
   await selectTab('editorTabStyles');
@@ -656,12 +725,7 @@ const INITIAL_SCENARIO = `
   const fitResults = {};
   const fitExpectedRatios = {};
   const fitExpectedRatio = (id) => {
-    const pages = [...document.querySelectorAll('#pages canvas')];
-    const currentRatio = Number(byId('pages').dataset.zoomRatio);
-    const sizes = pages.map((canvas) => ({
-      width: Number.parseFloat(canvas.style.width) / currentRatio,
-      height: Number.parseFloat(canvas.style.height) / currentRatio,
-    }));
+    const sizes = window.__s11PageBoxesMm.map((box) => ({ width: box.w * 96 / 25.4, height: box.h * 96 / 25.4 }));
     const activeIndex = Math.max(0, Math.min(sizes.length - 1, Number(byId('pageJump').value) - 1));
     const active = sizes[activeIndex];
     const viewer = byId('viewer');
@@ -675,12 +739,22 @@ const INITIAL_SCENARIO = `
     return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / heightBase)));
   };
   for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
+    window.__s11Step = 'fit-' + id;
     const expectedRatio = fitExpectedRatio(id);
+    window.__s11FitExpectation = {
+      id,
+      expectedRatio,
+      beforeRatio: Number(byId('pages').dataset.zoomRatio),
+      pageCount: window.__s11PageBoxesMm.length,
+      mountedCanvasCount: document.querySelectorAll('#pages canvas').length,
+      viewer: { width: byId('viewer').clientWidth, height: byId('viewer').clientHeight },
+    };
     click(id);
     await wait(() => Math.abs(Number(byId('pages').dataset.zoomRatio) - expectedRatio) < 0.02);
     fitExpectedRatios[id] = { expected: expectedRatio, actual: Number(byId('pages').dataset.zoomRatio) };
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
+  window.__s11Step = 'zoom-bounds';
   let zoomIn = 0;
   while (!byId('zoomIn').disabled && zoomIn < 30) {
     click('zoomIn');
@@ -1712,7 +1786,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 		const originalStyle = statSync(STYLE_PATH);
 		try {
 			browser = await openBrowser(server.url, width, height);
-			const result = await evaluateEventually(browser.client, INITIAL_SCENARIO, 60_000) as Record<string, unknown>;
+			// 150s covers the existing cumulative phase guards; the surrounding 180s case timeout leaves room for reload checks.
+			const result = await evaluateScenarioOnce(browser.client, INITIAL_SCENARIO, 150_000) as Record<string, unknown>;
 			expect(result).toMatchObject({
 				studioTabOrder: true,
 				studioTabsSeparated: true,
