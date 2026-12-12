@@ -52,6 +52,8 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts` proves generated code, links below the configured GitHub Pages base, locale/theme navigation and rejection of values outside the allowlist."
   - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` proves a supported link restores the operation, example, SDK language, locale and theme into local Preview after catalogue initialization."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
 
 ### S3 — Certify the Pages build and document its activation
 - **Status**: pending
