@@ -109,7 +109,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite."
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
-- shipped-in: `18eb48fd36cd`
+- shipped-in: `a5842c5c45ee`
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @3a2354f
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @3a2354f
 - criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @3a2354f
