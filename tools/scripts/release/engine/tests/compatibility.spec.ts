@@ -17,7 +17,7 @@ import {
 	satisfiesRange,
 } from '../compatibility.service.ts';
 import { versionFilePath, versionFileSource } from '../version_files.service.ts';
-import { nativeDependencyDrift, TS_PACKAGE_FILE, writeNativeDependencies } from '../native_dependencies.service.ts';
+import { nativeDependencyDrift, writeNativeDependencies } from '../native_dependencies.service.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
@@ -56,16 +56,17 @@ test('the compatibility manifest on disk matches what the engine generates', () 
 test('the TS native worker optional versions are generated from each core version', () => {
 	const scratch = mkdtempSync(join(tmpdir(), 'yampdf-native-dependencies-'));
 	try {
-		const packagePath = join(scratch, TS_PACKAGE_FILE);
-		mkdirSync(join(scratch, 'product/yampdf/bindings/ts'), { recursive: true });
+		const manifestPath = 'renamed-sdk/package.json';
+		const packagePath = join(scratch, manifestPath);
+		mkdirSync(join(scratch, 'renamed-sdk'), { recursive: true });
 		writeFileSync(packagePath, `${JSON.stringify({ name: 'yampdf', optionalDependencies: {} }, null, '\t')}\n`);
-		expect(nativeDependencyDrift(scratch, '9.8.7')).not.toBeNull();
-		writeNativeDependencies(scratch, '9.8.7');
-		expect(nativeDependencyDrift(scratch, '9.8.7')).toBeNull();
+		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.7')).not.toBeNull();
+		writeNativeDependencies(scratch, manifestPath, '9.8.7');
+		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.7')).toBeNull();
 		const generated = JSON.parse(readFileSync(packagePath, 'utf8')) as { optionalDependencies: Record<string, string> };
 		expect(Object.keys(generated.optionalDependencies)).toHaveLength(8);
 		expect(new Set(Object.values(generated.optionalDependencies))).toEqual(new Set(['9.8.7']));
-		expect(nativeDependencyDrift(scratch, '9.8.8')).not.toBeNull();
+		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.8')).not.toBeNull();
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
 	}
