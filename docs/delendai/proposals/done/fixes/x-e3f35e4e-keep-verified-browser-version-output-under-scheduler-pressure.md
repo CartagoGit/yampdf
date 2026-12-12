@@ -2,7 +2,7 @@
 id: x-e3f35e4e
 title: "Keep verified browser version output under scheduler pressure"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-11
@@ -30,7 +30,7 @@ The full PHP contract run under concurrent cold compilation sometimes rejected t
 - global_gate: none
 
 ### S1 — Drain bounded verifier output with the child lifetime on Unix
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`
 - **Gate**: e2e
 - **Decisions**: Use nonblocking reads on Unix in the existing child lifetime loop, with a bounded read per pipe and the same output caps. Drain any buffered bytes after the child exits and reject an incomplete read with an availability diagnostic. Keep scoped tree cleanup and preserve the existing non-Unix path until its native qualification.
