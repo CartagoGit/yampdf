@@ -39,6 +39,7 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - acceptance:
   - "`bun test apps/docs/tests/distribution.spec.ts --bail` verifies unpublished, verified marketplace and local-only states without hardcoded version data, including Spanish and per-platform qualifiers."
   - "`bun run docs:build` builds a static site below a project base path with accessible links to operations, distribution and installation. `bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @fa5280d
 
 ### S2 — Carry language, operation, example and theme between the guide and Preview
 - **Status**: pending
