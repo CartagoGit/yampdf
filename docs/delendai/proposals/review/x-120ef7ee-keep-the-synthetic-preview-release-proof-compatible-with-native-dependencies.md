@@ -30,7 +30,7 @@ The develop PR gate for b6072b97 failed deterministically in run 48903263128. Th
 - global_gate: none
 
 ### S1 — Run the real compatibility generator in the Preview fixture
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/tests/baseline.spec.ts`
 - **Gate**: type
 - **Decisions**: Copy the canonical runtime catalog by its real repository path, and provide a synthetic TypeScript manifest and core ledger value. Keep Preview the only released fixture component. Assert the canonical native dependency map is generated and the repeat runs stay idempotent.
@@ -39,6 +39,8 @@ The develop PR gate for b6072b97 failed deterministically in run 48903263128. Th
   - "`bun run validate` succeeds without changing any registry, real manifest, tag or published ledger."
 - ledger: {"activeMs":38565,"agent":"gpt-6.2-sol","at":"2026-12-12T00:15:14.565Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-120ef7ee-S1/restore-native-preview-release-fixture","wallMs":38565}
 - shipped-in: `ce19cd36f9ef`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
