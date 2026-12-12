@@ -8,6 +8,8 @@ track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T01:12:39.491Z
+shipped-in:
+  - "bf44e77a53b9"
 ---
 
 # x-21c997ae — Bound native auxiliary lifetimes and protect staged document data
@@ -30,7 +32,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - global_gate: none
 
 ### S1 — Own Sass staging and compiler pipes through completion
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/process_guard_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
 - **Gate**: type
 - **Decisions**: Reuse a capped bounded pipe-drain lifecycle and keep group ownership through exit and cancellation. Stage valid caller-relative Sass modules inside the approved base, with one private directory constructor for local transient data.
@@ -39,8 +41,10 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --lib verifier_ --manifest-path product/yampdf/core/Cargo.toml` confirms shared pipe capture retains buffered verifier output, rejects incomplete drains and enforces the verifier byte limit."
 - ledger: {"activeMs":63852,"agent":"gpt-6.2-sol","at":"2026-12-12T02:35:01.852Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S1/sass-owned-staging-and-drain","wallMs":791852}
 - shipped-in: `a61e781be377`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at bf44e77a53b9, validate exit 0 and tests 18/18 claimed, no recorded run cited; acceptance 2/2: (1) Ran exactly as declared in this review unit at its current HEAD, which contains the re-delivery bf44e77a53b9 (the integration merge carrying this proposal's sl… (2) Ran exactly as declared: 3 passed (62 filtered), exit 0 — the shared pipe-capture, incomplete-drain rejection and verifier byte-limit rows green — Independent reviewer (implementer gpt-6.2-sol; implementing unit primary gpt-6-luna). The re-delivery bf44e77a53b9 is the integration merge carrying this proposal's slices (this hash also joined the earlier engine-trust contamination report, where these same tests failed 4/7 BEFORE this work); my HEAD contains it and every gate run above executed against that tree. The delivery owns Sass staging and compiler pipes through completion with the capped bounded pipe-drain lifecycle, group ownership held through exit and cancellation, and valid caller-relative Sass modules staged inside the approved base via one private directory constructor. All declared gates green in this unit.
 
 ### S2 — Use the same private staging owner for renderer documents
 - **Status**: review
