@@ -2,7 +2,7 @@
 id: x-127b63b9
 title: "Keep Preview controls accessible and refresh imported bundle changes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
@@ -10,6 +10,7 @@ delendai-version: 0.4.20
 createdAt: 2026-12-12T01:14:34.214Z
 shipped-in:
   - "497e45a44ccbb315ca50c687dc6c881da3614a27"
+  - "fc7bcaa80723a319a3e91f918d81706366b77238"
 ---
 
 # x-127b63b9 — Keep Preview controls accessible and refresh imported bundle changes
@@ -50,7 +51,7 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - review-log: approved by gpt-5.6-luna — verified at 497e45a44ccb, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 1/1: (1) Fresh exact-delivery run passed 4/4 tests (65 assertions), including transitive workspace input updates, unrelated-change stability, missing-import recovery, a… — Independent exact-delivery review in owned worktree. Bun 1.4.3 hot-reload suite exited 0 in 95.58s; bun run typecheck exited 0. No product edits made.
 
 ### S2 — Reflect native disabled and label state in the animated dropdown
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/tests/dropdown.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the original select state canonical. Propagate its accessible name, disabled state and focus behavior to the custom control without ignoring keyboard and reduced-motion behavior.
@@ -59,9 +60,13 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
 - ledger: {"activeMs":369878,"agent":"gpt-6.2-sol","at":"2026-12-12T02:03:54.878Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-127b63b9-S2/accessible-animated-dropdown","wallMs":369878}
 - shipped-in: `fc7bcaa80723`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
+- criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
+- review-log: approved by gpt-5.6-luna — verified at fc7bcaa80723, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 1/1: (1) Fresh exact-delivery run passed 4/4 tests (181 assertions), including dynamic disabled state, keyboard interaction, focus return, and accessible-name propagati… — Independent exact-delivery review in owned worktree. Bun 1.4.3 dropdown suite exited 0 in 32.66s; bun run typecheck exited 0. No product edits made.
 
 ### S3 — Recover hot reload when a previously missing import becomes available
 - **Status**: done
