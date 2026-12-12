@@ -72,7 +72,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 - review-log: approved by gpt-6-luna — verified at 6afa3c80d475, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 3/3: (1) Exact candidate push 48924798031 at 7005015 succeeded; push artifact 48924798031.1 matches candidateSha 7005015 and covers bindings, core, MCP, offlinePlatform… (2) PR #41 was the single develop-to-main promotion with frozen head 7005015. Exact PR run 48926416074 attempt 2 passed and covered all five surfaces. Main rules r… (3) Protected PR #41 merged to 2e12de5; live main ref matches merge and its tree equals candidate tree 2c2275c. Exact source records are in review-swarm/release-hi…
 
 ### S3 — Publish exact annotated Git tags and reciprocal release metadata
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `docs/delendai/proposals/review/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: e2e
@@ -81,8 +81,10 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
   - "`bun run release finish 0.17.0` rechecks the approved exact promotion and writes only Git tags and GitHub Release metadata. `git ls-remote --tags origin` and `git for-each-ref refs/tags` confirm the project and mechanically planned component tags are annotated and peel to the verified main merge SHA."
   - "`gh release view <tag> --json tagName,body,url,assets` proves one nonempty release for each tag. The project release links every component in the release matrix, component releases link back to v0.17.0, and no assets are uploaded. An exact retry is idempotent and existing nonempty notes and tag objects keep their contents."
 - shipped-in: `6afa3c80d475`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 6afa3c80d475, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 2/2: (1) Independently checked all nine local annotated tag refs and live origin tag objects; each peels to protected main merge 2e12de5. Recorded tag objects match rel… (2) Independently queried all nine live GitHub releases: all have nonempty notes, correct tag URLs, zero assets; project release links all eight components and eve…
 
 ### S4 — Rehydrate develop and reconcile the Git release receipt
 - **Status**: review
