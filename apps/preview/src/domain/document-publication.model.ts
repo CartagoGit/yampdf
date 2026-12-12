@@ -2,6 +2,23 @@ import type { PublicationIdentity } from '../client/publication-identity.model.t
 import type { PublicationFingerprints } from './document-fingerprint.service.ts';
 import type { SelectedStyleSource } from './selected-style.model.ts';
 
+export interface SourcePageBoxRun {
+	readonly w: number;
+	readonly h: number;
+	readonly rotation?: number;
+	readonly pages: number;
+}
+
+/** Compact geometry for a sequential file-backed repeat. */
+export interface RepeatedPageGeometry {
+	readonly copyCount: number;
+	readonly sourcePageCount: number;
+	readonly totalPageCount: number;
+	readonly order: 'sequential';
+	readonly sourceBoxesMm?: readonly SourcePageBoxRun[];
+	readonly sourceBoxesComplete?: boolean;
+}
+
 export interface DocumentPublicationModel extends PublicationFingerprints {
 	readonly publicationId: string;
 	readonly revision: number;

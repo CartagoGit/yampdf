@@ -302,6 +302,7 @@ interface SessionInfo {
 	readonly pages: number;
 	readonly boxesMm: readonly { readonly w: number; readonly h: number }[];
 	readonly encrypted: boolean;
+	readonly repeatGeometry?: LocalRepeatPublication['geometry'];
 }
 
 /** One committed PDF and every identity/measurement field derived from it. */
@@ -620,7 +621,12 @@ export async function createPreviewServer(opts: {
 		const source = selectedStyleSource ? { neutralJob: job, selectedStyleSource } : job;
 		const sourceSha256 = createHash('sha256').update(JSON.stringify(source)).digest('hex');
 		const publication = createDocumentPublicationModel(publicationId, revision, identity, { pdfSha256: file.pdfSha256, sourceSha256 });
-		const info = { pages: file.geometry.totalPageCount, boxesMm: [], encrypted: false } satisfies SessionInfo;
+		const info = {
+			pages: file.geometry.totalPageCount,
+			boxesMm: [],
+			encrypted: false,
+			repeatGeometry: file.geometry,
+		} satisfies SessionInfo;
 		const generation: SessionGeneration = {
 			...publication.identity, ...publication,
 			byteLength: file.byteLength, sourceByteLength: Buffer.byteLength(JSON.stringify(job)), renderDurationMs: Math.max(0, Math.round(performance.now() - started)), sourceRenderCount: 1,
