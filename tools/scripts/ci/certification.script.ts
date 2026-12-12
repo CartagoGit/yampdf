@@ -15,6 +15,8 @@ import type {
 const TOOL_PATHS = [
 	'tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**',
 	'libs/native/java-toolchain.helper.ts', 'libs/native/java-toolchain.helper.spec.ts',
+	'libs/native/chrome-toolchain.helper.ts', 'libs/native/native.helper.ts',
+	'libs/native/qpdf.helper.ts', 'libs/native/worker.helper.ts',
 ];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];

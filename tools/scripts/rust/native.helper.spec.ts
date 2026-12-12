@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import {
 	decodeNativeImageEvidenceResult, NativeError, runNativeAuxiliary, runNativeAuxiliaryAsync,
 	WINDOWS_PROCESS_EVIDENCE_SCRIPT, windowsProcessNameFilter,
-} from './native.helper.ts';
+} from '../../../libs/native/native.helper.ts';
 
 function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
 	const encoded = Buffer.from(JSON.stringify({ ...header, payloadLength: payload.byteLength }));
