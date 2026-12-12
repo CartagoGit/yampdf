@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { renderLocalRepeatToFile } from '../src/server/local-repeat-worker.service.ts';
+import { renderLocalRepeatToFile, sourceBoxMetadata } from '../src/server/local-repeat-worker.service.ts';
+import { groupRepeatedPageMeasurements } from '../src/client/document-metrics.ui.ts';
 import { createPreviewServer } from '../src/server/preview.script.ts';
 
 const job = (count: number, outputPath?: string) => ({
@@ -19,7 +20,16 @@ describe('worker-owned file publication', () => {
 	test('returns compact exact geometry, digest and private output ownership', async () => {
 		const publication = await renderLocalRepeatToFile(job(2), new AbortController().signal);
 		try {
-			expect(publication.geometry).toEqual({ copyCount: 2, sourcePageCount: 1, totalPageCount: 2, order: 'sequential' });
+			expect(publication.geometry).toMatchObject({
+				copyCount: 2,
+				sourcePageCount: 1,
+				totalPageCount: 2,
+				order: 'sequential',
+				sourceBoxesComplete: true,
+				sourceBoxesMm: [{ pages: 1 }],
+			});
+			expect(publication.geometry.sourceBoxesMm?.[0]?.w).toBeGreaterThan(0);
+			expect(publication.geometry.sourceBoxesMm?.[0]?.h).toBeGreaterThan(0);
 			expect(publication.byteLength).toBeGreaterThan(0);
 			expect(publication.pdfSha256).toMatch(/^[0-9a-f]{64}$/u);
 			expect(publication.path).toBe(join(publication.directory, 'publication.pdf'));
@@ -39,6 +49,60 @@ describe('worker-owned file publication', () => {
 		}
 		expect(existsSync(publication.directory)).toBe(false);
 	}, 30_000);
+
+	test('groups mixed repeated source runs without expanding output pages', () => {
+		const grouped = groupRepeatedPageMeasurements({
+			copyCount: 200_000,
+			sourcePageCount: 2,
+			totalPageCount: 400_000,
+			order: 'sequential',
+			sourceBoxesMm: [
+				{ w: 210, h: 297, pages: 1 },
+				{ w: 297, h: 210, pages: 1 },
+			],
+			sourceBoxesComplete: true,
+		});
+		expect(grouped.totalPages).toBe(400_000);
+		expect(grouped.ranges).toHaveLength(2);
+		expect(grouped.ranges.map(({ firstPage, lastPage, totalOccurrences }) => ({ firstPage, lastPage, totalOccurrences }))).toEqual([
+			{ firstPage: 1, lastPage: 1, totalOccurrences: 200_000 },
+			{ firstPage: 2, lastPage: 2, totalOccurrences: 200_000 },
+		]);
+		expect(grouped.repeat).toMatchObject({ measuredSourcePageCount: 2, complete: true });
+
+		const legacy = groupRepeatedPageMeasurements({
+			copyCount: 2, sourcePageCount: 3, totalPageCount: 6, order: 'sequential',
+		});
+		expect(legacy.totalPages).toBe(6);
+		expect(legacy.ranges).toEqual([]);
+		expect(legacy.repeat?.complete).toBe(false);
+
+		const truncated = groupRepeatedPageMeasurements({
+			copyCount: 2,
+			sourcePageCount: 3,
+			totalPageCount: 6,
+			order: 'sequential',
+			sourceBoxesMm: [{ w: 210, h: 297, pages: 1 }],
+			sourceBoxesComplete: false,
+		});
+		expect(truncated.totalPages).toBe(6);
+		expect(truncated.ranges).toHaveLength(1);
+		expect(truncated.ranges[0]?.totalOccurrences).toBe(2);
+		expect(truncated.repeat?.complete).toBe(false);
+	});
+
+	test('ignores malformed optional worker geometry while retaining legacy receipt support', () => {
+		expect(sourceBoxMetadata(undefined, undefined, 2)).toEqual({ sourceBoxesComplete: false });
+		expect(sourceBoxMetadata([{ width: 210, height: 297, pages: 2 }], true, 2)).toEqual({
+			sourceBoxesMm: [{ w: 210, h: 297, pages: 2 }],
+			sourceBoxesComplete: true,
+		});
+		expect(sourceBoxMetadata([{ width: 210, height: 297, pages: 1 }], false, 2)).toEqual({
+			sourceBoxesMm: [{ w: 210, h: 297, pages: 1 }],
+			sourceBoxesComplete: false,
+		});
+		expect(sourceBoxMetadata([{ width: 0, height: 297, pages: 2 }], true, 2)).toEqual({ sourceBoxesComplete: false });
+	});
 
 	test('rejects caller-owned output paths before worker execution', async () => {
 		await expect(renderLocalRepeatToFile(job(2, join(tmpdir(), 'caller-owned.pdf')), new AbortController().signal)).rejects.toThrow('caller-supplied outputPath');
@@ -61,7 +125,14 @@ describe('worker-owned file publication', () => {
 			const firstBuffer = await firstResponse.arrayBuffer() as unknown as ArrayBuffer;
 			const firstBytes = Buffer.from(new Uint8Array(firstBuffer));
 			const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
-			expect(session.generation.repeat).toEqual({ copyCount: 2, sourcePageCount: 1, totalPageCount: 2, order: 'sequential' });
+			expect(session.generation.repeat).toMatchObject({
+				copyCount: 2,
+				sourcePageCount: 1,
+				totalPageCount: 2,
+				order: 'sequential',
+				sourceBoxesComplete: true,
+			});
+			expect(session.info.repeatGeometry).toMatchObject({ sourceBoxesComplete: true, sourceBoxesMm: [{ pages: 1 }] });
 			const id = receipt.generation.publicationId as string;
 			const full = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`);
 			expect(full.status).toBe(200);
