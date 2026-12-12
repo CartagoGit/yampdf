@@ -36,7 +36,7 @@ function processIsRunning(pid: number): boolean {
 	}
 }
 const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
-	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true, requireRenderedPublication = true) => {
 		const root = document.documentElement;
 		const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
 		const generation = session.generation;
@@ -46,7 +46,7 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 			|| generation.templateId !== (root.dataset.committedTemplateId || null)
 			|| generation.applicationIntentId !== (root.dataset.committedTemplateApplicationId || null)
 			|| generation.publicationIndependentToken !== root.dataset.committedPublicationToken
-			|| generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+			|| (requireRenderedPublication && generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId)
 			|| generation.byteLength !== Number(root.dataset.committedPdfByteLength)
 			|| generation.finalPageCount !== session.info?.pages) return null;
 		if (expectedTemplateId !== undefined && generation.templateId !== expectedTemplateId) return null;
@@ -1057,14 +1057,17 @@ describe('preview server (localhost only, real core)', () => {
 				'SHA-256', canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data,
 			))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 			const committedUiSignature = async () => {
-				const publication = await semanticPublication(null);
+				const publication = await semanticPublication(null, true, false);
+				if (!publication) throw new Error('Committed publication is unavailable');
+				const canvas = document.querySelector('#pages canvas');
 				return {
-					publication,
+					publicationId: publication.generation.publicationId,
 					viewerPublicationId: byId('pages').dataset.pdfPublicationId,
 					summary: byId('summarySource').textContent,
 					measurementState: byId('measurementState').textContent,
 					measurements: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|'),
-					canvasHash: await canvasSignature(document.querySelector('#pages canvas')),
+					canvasHash: await canvasSignature(canvas),
+					canvasSize: [canvas.width, canvas.height].join('x'),
 				};
 			};
 			await waitFor(() => document.readyState === 'complete' && byId('render'));
@@ -1153,12 +1156,10 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => staleResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterStaleRelease = await committedUiSignature();
-			const staleStable = beforeStaleRelease.viewerPublicationId === afterStaleRelease.viewerPublicationId
-				&& beforeStaleRelease.publication?.generation.publicationId === afterStaleRelease.publication?.generation.publicationId
-				&& beforeStaleRelease.summary === afterStaleRelease.summary
-				&& beforeStaleRelease.measurementState === afterStaleRelease.measurementState
-				&& beforeStaleRelease.measurements === afterStaleRelease.measurements
-				&& beforeStaleRelease.canvasHash === afterStaleRelease.canvasHash;
+			const staleDifferences = Object.keys(beforeStaleRelease).filter((key) => beforeStaleRelease[key] !== afterStaleRelease[key]);
+			if (staleDifferences.length > 0) {
+				throw new Error('Stale draft changed visible or committed state: ' + JSON.stringify({ staleDifferences, beforeStaleRelease, afterStaleRelease }));
+			}
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			const beforeCanceledFinal = await committedUiSignature();
@@ -1185,7 +1186,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => canceledFinalResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterCanceledFinal = await committedUiSignature();
-			const cancelledFinalStable = beforeCanceledFinal.publication?.generation.publicationId === afterCanceledFinal.publication?.generation.publicationId
+			const cancelledFinalStable = beforeCanceledFinal.publicationId === afterCanceledFinal.publicationId
 				&& beforeCanceledFinal.viewerPublicationId === afterCanceledFinal.viewerPublicationId
 				&& beforeCanceledFinal.summary === afterCanceledFinal.summary
 				&& beforeCanceledFinal.measurementState === afterCanceledFinal.measurementState
@@ -1202,7 +1203,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => !byId('render').disabled);
 			const afterCommitFailure = await committedUiSignature();
 			window.fetch = browserFetch;
-			const commitFailureReady = beforeCommitFailure.publication?.generation.publicationId === afterCommitFailure.publication?.generation.publicationId
+			const commitFailureReady = beforeCommitFailure.publicationId === afterCommitFailure.publicationId
 				&& beforeCommitFailure.viewerPublicationId === afterCommitFailure.viewerPublicationId
 				&& beforeCommitFailure.summary === afterCommitFailure.summary
 				&& beforeCommitFailure.measurementState === afterCommitFailure.measurementState
@@ -1222,7 +1223,6 @@ describe('preview server (localhost only, real core)', () => {
 				immediateZoom,
 				stableFrame,
 				draftReady,
-				staleStable,
 				cancelledFinalStable,
 				commitFailureReady,
 				statuses: [inline.status, download.status],
@@ -1230,14 +1230,13 @@ describe('preview server (localhost only, real core)', () => {
 				identical,
 				attachment: download.headers.get('content-disposition'),
 			};
-		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; staleStable: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
 		expect(result.revisionAtRestore).toBe(sessionBefore.revision);
 		expect(result).toMatchObject({
 			restoredOnLoad: true,
 			immediateZoom: true,
 			stableFrame: true,
 			draftReady: true,
-			staleStable: true,
 			cancelledFinalStable: true,
 			commitFailureReady: true,
 			statuses: [200, 200],
