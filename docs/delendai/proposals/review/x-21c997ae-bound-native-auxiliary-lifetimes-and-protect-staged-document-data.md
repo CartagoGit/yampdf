@@ -62,7 +62,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - review-log: approved by glm-5.3-flash — verified at bf44e77a53b9, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 1/1: (1) Ran exactly as declared in this review unit at its current HEAD (contains the re-delivery bf44e77a53b9): render_stage_spec 3 passed + engine_profile_spec 10 pa… — Independent reviewer (implementer gpt-6.2-sol). The delivery gives renderer documents the same private staging owner as S1 without changing caller-file or input-asset-root ownership, preserving staged-document and browser-profile cleanup paths — proven by the green render_stage/engine_profile suites. Non-goal compliance observed in the tests (caller files untouched).
 
 ### S3 — Use bounded cross-platform ownership for managed engine activation
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `new:product/yampdf/core/src/engine/provision_lock_service.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `new:product/yampdf/core/tests/managed_engine_lock_spec.rs`, `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `docs/engine-management.md`
 - **Gate**: e2e
@@ -73,8 +73,10 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`bun tools/scripts/ci/workflows.script.ts` and the existing offline native platform matrix cover the lock suite on Linux ARM64, macOS ARM64, and Windows x64."
 - ledger: {"activeMs":1103055,"agent":"gpt-6.2-sol","at":"2026-12-12T08:20:13.055Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S3/portable-engine-provision-lock","wallMs":4419055}
 - shipped-in: `040ac9e7f1c2`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- review-log: approved by glm-5.3-flash — verified at bf44e77a53b9, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared (serially, the suite's own CI profile) at its current HEAD, which contains the re-delivery bf44e77a53b9: 7 passed, 0 failed, exit 0 (2.… (2) Ran exactly as declared: 3 passed, 0 failed, exit 0 — owner contention, crash recovery, stable lock-file identity and legacy-marker preservation rows green (3) bun tools/scripts/ci/workflows.script.ts exit 0 (CI WORKFLOWS AUDIT PASS) — the pr.yml workflow includes the lock suite in the offline native platform matrix; … — Independent reviewer (implementer gpt-6.2-sol). The re-delivery bf44e77a53b9 is the integration merge carrying this proposal's slices; my HEAD contains it and every gate run above executed against that tree. The delivery replaces the legacy PID-marker ownership with a stable kernel-locked file plus a short-lived empty directory at the legacy marker path: the kernel releases ownership on process failure, the next owner adopts the empty marker, legacy PID files are preserved without ownership guessing, and contention is reported bounded — proven by the green lock suite (contention, crash recovery, stable identity, legacy marker) and engine_trust rows (one concurrent repair, installed-engine verification preserved), with the workflows audit wiring the suite into the native platform matrix (hosted legs green in run 48998054188).
 
 ### S4 — Keep Sass staging independent of unrelated project files
 - **Status**: review
