@@ -14,6 +14,7 @@ import {
 	type PdfPageBounds,
 	type PdfPageCanvasRender,
 } from '../pdfview.ui.ts';
+import type { PdfRangeSource } from '../pdf-range-source.ui.ts';
 
 import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
 
@@ -103,7 +104,7 @@ export class PdfViewerController {
 	private readonly pageCountLabel: HTMLSpanElement;
 	private readonly openPdf: HTMLAnchorElement;
 	private readonly downloadPdf: HTMLAnchorElement;
-	private pdf: ArrayBuffer | null = null;
+	private pdf: ArrayBuffer | PdfRangeSource | null = null;
 	private finalPdfBlob: Blob | null = null;
 	private finalPdfUrl: string | null = null;
 	private publicationId = '';
@@ -197,6 +198,25 @@ export class PdfViewerController {
 		}
 	}
 
+	/** Install an immutable range-backed publication while preserving byte callers. */
+	setRangeSource(source: PdfRangeSource, info: ViewerPdfInfo, publicationId = source.url): void {
+		this.invalidateResizeAnchor();
+		this.cancelCrispRender();
+		this.rasterController?.abort();
+		this.rasterController = null;
+		this.pdf = source;
+		this.publicationId = publicationId;
+		this.contentSha256 = source.etag.slice(1, -1);
+		this.pages.dataset.pdfPublicationId = publicationId;
+		this.documentRevision++;
+		this.renderRevision++;
+		this.pageCount = Math.max(0, info.pages);
+		this.geometry = boundsFromInfo(info);
+		this.clearSheets();
+		this.rebuildGeometry(null);
+		this.syncExportLinks();
+	}
+
 	invalidate(): void {
 		this.renderRevision++;
 		this.cancelCrispRender();
@@ -244,7 +264,8 @@ export class PdfViewerController {
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
-		const pdf = candidate ? sourcePdf.slice(0) : sourcePdf;
+		if (!candidate && !ArrayBuffer.isView(sourcePdf) && !(sourcePdf instanceof ArrayBuffer)) return null;
+		const pdf = candidate ? candidate.pdf.slice(0) : sourcePdf as ArrayBuffer;
 		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
 		const renderRevision = ++this.renderRevision;
 		const publicationId = candidate?.publicationId ?? this.publicationId;
