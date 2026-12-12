@@ -36,6 +36,7 @@ Collation delivery f-1b9464e8 S1 at 349eb15720a4 tracked an absolute self-refere
 - acceptance:
   - "`bun run validate` exits zero with a clean index and ignored local build artifacts."
   - "`bun run validate` exits nonzero and names the tracked Cargo path when an isolated temporary Git index contains a target symlink and when it contains a target child."
+- shipped-in: `3ff11e23d8f1`
 
 ## acceptance
 
