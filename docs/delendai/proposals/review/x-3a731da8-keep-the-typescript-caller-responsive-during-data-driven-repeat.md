@@ -40,7 +40,7 @@ Host callbacks are awaited sequentially today, but the final synchronous renderB
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @81bed00
 - ledger: {"activeMs":82396,"agent":"gpt-6.2-sol","at":"2026-12-11T09:49:07.396Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3a731da8-S1/keep-data-repeat-nonblocking","wallMs":82396}
-- shipped-in: `e60af478b7a3`
+- shipped-in: `92e487ce7ec5`
 
 ### S2 — Publish worker-test readiness atomically and preserve parity failure diagnostics
 - **Status**: done
