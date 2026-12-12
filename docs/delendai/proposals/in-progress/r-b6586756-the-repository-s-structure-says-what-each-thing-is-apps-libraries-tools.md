@@ -61,6 +61,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`bun run validate` exits 0 and a NEW app needs no change to the rules: a folder under apps/ with a manifest named @yampdf/<name> and its own tests is accepted (the proof: the folder is created, the gate passes, the folder is removed and the tree is clean again)"
   - "`bun run validate` exits 0 and the gate still accepts the repository as it is today (no false positive: the preview's manifest, the core and the bindings are all read correctly)"
   - "`bun run validate` exits 0 after S3 moves the native helper, the temporary native-helper exception text is absent from tools/scripts/validate/validate.script.ts, and a synthetic app-to-tools import fails absolutely (the negative proof names the app and imported tool, the synthetic file is removed, and the gate passes again)"
+- ledger: {"activeMs":145127,"agent":"gpt-6.2-sol","at":"2026-12-12T12:21:53.127Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b6586756-S2/enforce-shared-library-ownership","wallMs":145127}
 
 ### S3 — libs/ holds the shared libraries
 - **Status**: pending
