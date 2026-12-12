@@ -32,7 +32,7 @@ The current Go manifest requires Go 1.26 and the .NET package targets net10.0. T
 
 ### S1 — Measure and document the clean-consumer compatibility floors
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/go/go.mod`, `product/yampdf/bindings/dotnet/src/YamPdf.csproj`, `product/yampdf/bindings/dotnet/smoke/Consumer.csproj`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/language-runtime-provision.service.ts`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `docs/planning/support-matrix.json`
+- **Files**: `product/yampdf/bindings/go/go.mod`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/dotnet/src/YamPdf.csproj`, `product/yampdf/bindings/dotnet/smoke/Consumer.csproj`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `tools/scripts/package/language-runtime-provision.service.ts`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
 - **Decisions**: Derive the consumer floors from the actual compiler input and application target, verify them with installed artifact smokes, and only widen the manifests where API checks and the exact offline consumer prove the lower floor. Keep the Go module version and NuGet version independent of the consuming SDK version.
 - acceptance:
