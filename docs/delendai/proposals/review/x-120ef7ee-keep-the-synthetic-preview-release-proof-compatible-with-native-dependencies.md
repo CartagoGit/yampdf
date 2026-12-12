@@ -2,7 +2,7 @@
 id: x-120ef7ee
 title: "Keep the synthetic Preview release proof compatible with native dependencies"
 kind: fix
-status: done
+status: review
 type: proposal
 track: general
 date: 2026-12-12
