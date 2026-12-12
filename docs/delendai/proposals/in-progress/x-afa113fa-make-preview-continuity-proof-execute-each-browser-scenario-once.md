@@ -39,6 +39,8 @@ The documentation deep link passes in Chromium, but its full acceptance run in f
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts -t 'final PDF remains nonblank through tabs, templates, reload and hot reload' --bail` proves both desktop and mobile scenario paths without errors."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` covers the broader suite with the same checks; typecheck and validate also pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @97dfbde
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @97dfbde
 
 ## acceptance
 
