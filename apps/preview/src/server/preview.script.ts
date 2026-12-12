@@ -784,11 +784,15 @@ export async function createPreviewServer(opts: {
 			}
 		};
 		const signal = AbortSignal.any([requestSignal, owner.signal]);
+		let result: T | undefined;
 		try {
-			const result = await work(signal);
+			result = await work(signal);
 			ensureCurrent();
 			return await publish(result);
 		} catch (error) {
+			if (result && typeof result === 'object' && 'release' in result && typeof (result as { release?: unknown }).release === 'function') {
+				await (result as { release: () => Promise<void> }).release();
+			}
 			ensureCurrent();
 			throw error;
 		} finally {

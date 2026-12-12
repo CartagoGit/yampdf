@@ -78,13 +78,17 @@ export async function renderLocalRepeatToFile(
 			const stream = createReadStream(path, { start, end: end - 1 });
 			const web = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
 			const reader = web.getReader();
+			let finished = false;
+			const finish = () => { if (finished) return; finished = true; active -= 1; if (retired && active === 0) void dispose(); };
 			return new ReadableStream<Uint8Array>({
 				async pull(controller) {
-					const next = await reader.read();
-					if (next.done) { active -= 1; controller.close(); if (retired && active === 0) void dispose(); return; }
-					controller.enqueue(next.value);
+					try {
+						const next = await reader.read();
+						if (next.done) { finish(); controller.close(); return; }
+						controller.enqueue(next.value);
+					} catch (error) { finish(); controller.error(error); }
 				},
-				cancel(reason) { reader.cancel(reason).catch(() => undefined); active -= 1; if (retired && active === 0) void dispose(); },
+				async cancel(reason) { try { await reader.cancel(reason); } finally { finish(); } },
 			});
 		};
 		return {
