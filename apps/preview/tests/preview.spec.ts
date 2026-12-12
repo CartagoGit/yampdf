@@ -69,7 +69,7 @@ let dir: string;
 interface AssetResponse {
 	status: number | undefined;
 	headers: IncomingHttpHeaders;
-	body: Buffer;
+	body: Buffer<ArrayBuffer>;
 }
 
 // Bun fetch decodes content codings automatically. Use the HTTP body as sent on the wire.
@@ -995,7 +995,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
 		const stylesheet = await compileAsync(join(import.meta.dir, '../src/client/styles/style.scss'), { style: 'compressed' });
-		expect(await (await fetch(`${server.url}/style.css`)).text()).toBe(stylesheet.css);
+		expect((await requestAsset('/style.css')).body.equals(Buffer.from(stylesheet.css))).toBe(true);
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')");
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist')");
 		expect(serverText).not.toContain("join(ROOT, 'node_modules/pdfjs-dist");
