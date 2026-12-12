@@ -2,7 +2,7 @@
 id: f-e1e537b6
 title: "Load and export exact high-volume Preview files through PDF ranges"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
