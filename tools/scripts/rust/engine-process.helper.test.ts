@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { readFileSync, rmSync } from 'node:fs';
 import {
 	createSyntheticEngineFixture,
+	observeScopedEngineExit,
 	orphanEnginePids,
 	orphanEnginePidsForScope,
 	processExecutable,
@@ -76,4 +77,30 @@ test('engine scan detects owned leftovers and ignores a concurrent unrelated eng
 		};
 		throw new Error(`engine ownership proof failed: owned(${facts(ownedPid)}) unrelated(${facts(unrelatedPid)}) exe=${executable || 'unreadable'} global=${JSON.stringify(globalPids)} scoped=${JSON.stringify(scopedPids)} stderr=${JSON.stringify([ownedStderr, unrelatedStderr])}`);
 	}
-});
+
+	const started = performance.now();
+	const refusal = await observeScopedEngineExit(ownedScope).then(
+		() => '',
+		(error: unknown) => String(error),
+	);
+	expect(refusal).toMatch(/Owned engine exit was not confirmed by the deadline|Owned engine observation failed: .*ETIMEDOUT/);
+	expect(performance.now() - started).toBeGreaterThanOrEqual(1_900);
+	expect(refusal).toContain(`"initialPids":[${ownedPid}]`);
+	expect(refusal).toContain(`"lastLivePids":[${ownedPid}]`);
+	expect(refusal).toContain(`"finalPids":[${ownedPid}]`);
+	expect(orphanEnginePidsForScope(ownedScope)).toEqual([ownedPid]);
+	expect(owned.exitCode).toBeNull();
+	expect(owned.signalCode).toBeNull();
+
+	const release = setTimeout(() => owned.stdin?.end(), 150);
+	try {
+		const observation = await observeScopedEngineExit(ownedScope);
+		expect(observation).toMatchObject({ initialPids: [ownedPid], lastLivePids: [ownedPid], finalPids: [] });
+		expect(observation.sampleCount).toBeGreaterThan(1);
+		expect(observation.elapsedMs).toBeGreaterThanOrEqual(100);
+		expect(unrelated.exitCode).toBeNull();
+		expect(unrelated.signalCode).toBeNull();
+	} finally {
+		clearTimeout(release);
+	}
+}, 10_000);
