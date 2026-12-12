@@ -15,6 +15,37 @@ import {
 	type PdfPageCanvasRender,
 } from '../pdfview.ui.ts';
 
+import { PdfViewerLayout, PdfViewerScrollTrack, type PdfViewerReadingAnchor } from './pdf-viewer-layout.helper.ts';
+
+interface ViewerGeometry {
+	readonly fallback: PdfPageBounds;
+	readonly measured: Map<number, PdfPageBounds>;
+}
+
+const DEFAULT_PAGE_BOUNDS = { width: 612, height: 792 };
+const MOUNT_OVERSCAN = 2;
+const MAX_MOUNTED_SHEETS = 128;
+const SCROLL_RECENTER_DELTA = 2_000;
+
+function boundsFromInfo(info?: ViewerPdfInfo | null): ViewerGeometry {
+	const measured = new Map<number, PdfPageBounds>();
+	let fallback = DEFAULT_PAGE_BOUNDS;
+	if (info?.boxesMm && info.boxesMm.length === info.pages) {
+		let first = true;
+		for (const [index, box] of info.boxesMm.entries()) {
+			const bounds = { width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 };
+			if (![bounds.width, bounds.height].every((value) => Number.isFinite(value) && value > 0)) continue;
+			if (first) {
+				fallback = bounds;
+				first = false;
+			} else if (bounds.width !== fallback.width || bounds.height !== fallback.height) {
+				measured.set(index + 1, bounds);
+			}
+		}
+	}
+	return { fallback, measured };
+}
+
 export interface ViewerPdfInfo {
 	readonly pages: number;
 	readonly boxesMm?: readonly { readonly w: number; readonly h: number }[];
@@ -29,7 +60,7 @@ export interface ViewerCandidate {
 
 export interface PreparedViewer {
 	readonly pages: PdfPageCanvasRender[];
-	readonly bounds: PdfPageBounds[];
+	readonly geometry?: ViewerGeometry;
 	readonly documentRevision: number;
 	readonly renderRevision: number;
 	readonly pdf: ArrayBuffer;
@@ -45,15 +76,12 @@ export interface PdfViewerControllerDependencies {
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
 }
 
-interface ViewerScrollAnchor {
-	readonly page: number;
-	readonly offset: number;
+interface ViewerScrollAnchor extends PdfViewerReadingAnchor {
 	readonly documentRevision: number;
 	readonly publicationId: string;
 }
 
 const VIEWER_CRISP_DELAY_MS = 140;
-const VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX = 1;
 const SHA256_HEX = /^[0-9a-f]{64}$/u;
 
 export class PdfViewerController {
@@ -82,7 +110,11 @@ export class PdfViewerController {
 	private contentSha256 = '';
 	private documentRevision = 0;
 	private renderRevision = 0;
-	private displayedBounds: PdfPageBounds[] = [];
+	private geometry = boundsFromInfo();
+	private layout: PdfViewerLayout | null = null;
+	private track: PdfViewerScrollTrack | null = null;
+	private trackAnchor = 0;
+	private readonly sheets = new Map<number, HTMLElement>();
 	private crispTimer: ReturnType<typeof setTimeout> | null = null;
 	private idleRasterTimer: ReturnType<typeof setTimeout> | null = null;
 	private windowTimer: ReturnType<typeof setTimeout> | null = null;
@@ -142,11 +174,20 @@ export class PdfViewerController {
 		this.renderRevision++;
 		this.pageCount = Math.max(0, info?.pages ?? this.pageCount);
 		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
-		if (info?.boxesMm && info.boxesMm.length === this.pageCount) {
-			this.displayedBounds = info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }));
-		} else if (this.pageCount !== this.displayedBounds.length) {
-			this.displayedBounds = [];
+		this.geometry = boundsFromInfo(info);
+		this.clearSheets();
+		if (!this.pageCount) {
+			this.pdf = null;
+			this.layout = null;
+			this.track = null;
+			this.pages.style.removeProperty('height');
+			this.pages.style.removeProperty('width');
+			this.viewer.scrollTop = 0;
+			this.frameEmpty.classList.remove('hidden');
+			this.renderPageSummary();
+			return;
 		}
+		this.rebuildGeometry(null);
 		// Replacing a document cancels the previous idle-upgrade timer. If the
 		// user is still in the active interaction window, schedule the crisp
 		// idle raster pass for this newly selected PDF as well.
@@ -203,7 +244,7 @@ export class PdfViewerController {
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
-		const pdf = sourcePdf.slice(0);
+		const pdf = candidate ? sourcePdf.slice(0) : sourcePdf;
 		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
 		const renderRevision = ++this.renderRevision;
 		const publicationId = candidate?.publicationId ?? this.publicationId;
@@ -215,6 +256,7 @@ export class PdfViewerController {
 		this.rasterController?.abort();
 		const controller = new AbortController();
 		this.rasterController = controller;
+		const candidateGeometry = candidate ? boundsFromInfo(candidate.info) : undefined;
 		let contentSha256 = '';
 		let rendered: PdfPageCanvasRender[];
 		try {
@@ -222,7 +264,14 @@ export class PdfViewerController {
 			contentSha256 = verifiedPdfSha256 || await pdfBytesSha256(pdf, controller.signal);
 			controller.signal.throwIfAborted();
 			const rasterBudget = this.currentRasterBudget();
-			rendered = await renderPdfPageWindow(pdf, visiblePageNumbers(pageCount, this.activePage), {
+			const geometry = candidateGeometry ?? this.geometry;
+			const layout = candidate || !this.layout ? this.createLayout(geometry, pageCount) : this.layout;
+			const active = Math.min(this.activePage, pageCount);
+			const offset = candidate ? this.pageFocusOffset(layout, active) : this.logicalScrollTop();
+			const range = layout.visibleRange(offset, this.viewerSizing().height);
+			const pages = visiblePageNumbers(pageCount, active)
+				.filter((page) => range && page >= range.first && page <= range.last);
+			rendered = await renderPdfPageWindow(pdf, pages.length ? pages : [active], {
 				zoomRatio: this.zoom,
 				revision: documentRevision,
 				publicationId,
@@ -238,20 +287,9 @@ export class PdfViewerController {
 			if (this.rasterController === controller) this.rasterController = null;
 		}
 		if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
-		const fallback = rendered[0]?.bounds ?? this.displayedBounds[0] ?? { width: 612, height: 792 };
-		const candidateBounds = candidate?.info.boxesMm?.length === pageCount
-			? candidate.info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }))
-			: [];
-		const bounds = candidate
-			? candidateBounds
-			: this.displayedBounds.length === pageCount
-				? [...this.displayedBounds]
-				: [];
-		if (bounds.length !== pageCount) bounds.push(...Array.from({ length: pageCount - bounds.length }, () => ({ ...fallback })));
-		for (const page of rendered) bounds[page.pageNumber - 1] = page.bounds;
 		return {
 			pages: rendered,
-			bounds,
+			geometry: candidateGeometry,
 			documentRevision,
 			renderRevision,
 			pdf,
@@ -264,57 +302,28 @@ export class PdfViewerController {
 
 	publish(prepared: PreparedViewer): boolean {
 		if (prepared.documentRevision !== this.documentRevision || prepared.renderRevision !== this.renderRevision) return false;
+		const anchor = prepared.replacePdf ? null : this.captureAnchor();
 		if (prepared.replacePdf) {
-			this.pdf = prepared.pdf.slice(0);
+			this.pdf = prepared.pdf;
 			this.publicationId = prepared.publicationId;
 			this.pages.dataset.pdfPublicationId = prepared.publicationId;
 			this.pageCount = prepared.pageCount;
+			this.geometry = prepared.geometry ?? boundsFromInfo();
+			this.clearSheets();
 		}
 		this.contentSha256 = prepared.contentSha256;
-		let existingSheets = Array.from(this.pages.querySelectorAll<HTMLElement>('.pdf-sheet'));
 		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
-		if (existingSheets.length !== this.pageCount) {
-			const sheets = Array.from({ length: this.pageCount }, (_, index) => {
-				const sheet = document.createElement('figure');
-				sheet.className = 'pdf-sheet';
-				sheet.dataset.page = String(index + 1);
-				const caption = document.createElement('figcaption');
-				caption.className = 'pdf-page-label';
-				caption.textContent = `${t('pageSingular', this.dependencies.language())} ${index + 1} / ${this.pageCount}`;
-				sheet.setAttribute('aria-label', caption.textContent);
-				sheet.append(caption, this.placeholderSurface());
-				return sheet;
-			});
-			this.pages.replaceChildren(...sheets);
-			existingSheets = sheets;
+		const measured = this.geometry.measured;
+		let geometryChanged = prepared.replacePdf || !this.layout;
+		for (const page of prepared.pages) {
+			const previous = measured.get(page.pageNumber) ?? this.geometry.fallback;
+			if (Math.abs(previous.width - page.bounds.width) < 0.02 && Math.abs(previous.height - page.bounds.height) < 0.02) continue;
+			measured.set(page.pageNumber, page.bounds);
+			geometryChanged = true;
 		}
-		const renderedPages = new Map(prepared.pages.map((page) => [page.pageNumber, page.canvas]));
-		for (let index = 0; index < existingSheets.length; index++) {
-			const sheet = existingSheets[index]!;
-			const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
-			const rendered = renderedPages.get(index + 1);
-			const current = sheet.querySelector<HTMLElement>('.pdf-page');
-			if (rendered && current instanceof HTMLCanvasElement) {
-				current.width = rendered.width;
-				current.height = rendered.height;
-				const context = current.getContext('2d');
-				if (!context) throw new Error('Canvas 2D rendering is unavailable');
-				context.drawImage(rendered, 0, 0);
-				current.setAttribute('role', 'img');
-				current.setAttribute('aria-label', caption);
-			} else if (rendered) {
-				rendered.setAttribute('role', 'img');
-				rendered.setAttribute('aria-label', caption);
-				current?.replaceWith(rendered);
-				if (!current) sheet.append(rendered);
-			} else if (!current?.classList.contains('pdf-placeholder')) {
-				current?.replaceWith(this.placeholderSurface());
-				if (!current) sheet.append(this.placeholderSurface());
-			}
-		}
-		this.displayedBounds = prepared.bounds;
+		if (geometryChanged) this.rebuildGeometry(anchor);
+		this.mountSheets(new Map(prepared.pages.map(({ pageNumber, canvas }) => [pageNumber, canvas])));
 		this.frameEmpty.classList.add('hidden');
-		this.applyGeometry();
 		this.renderPageSummary();
 		this.pages.dataset.renderedPublicationId = prepared.publicationId;
 		return true;
@@ -322,11 +331,8 @@ export class PdfViewerController {
 
 	async render(anchor: ViewerScrollAnchor | null = null): Promise<void> {
 		const prepared = await this.prepare();
-		if (!prepared) return;
-		if (anchor && !this.anchorIsCurrent(anchor)) return;
-		const completionAnchor = anchor ? this.captureAnchor() : null;
-		if (!this.publish(prepared)) return;
-		if (completionAnchor) this.restoreAnchor(completionAnchor);
+		if (!prepared || (anchor && !this.anchorIsCurrent(anchor))) return;
+		this.publish(prepared);
 	}
 
 	private element<T extends HTMLElement>(id: string): T {
@@ -382,53 +388,115 @@ export class PdfViewerController {
 		});
 	}
 
-	private applyGeometry(): boolean {
-		if (this.displayedBounds.length === 0) return false;
-		const surfaces = Array.from(this.pages.querySelectorAll<HTMLElement>('.pdf-page'));
-		if (surfaces.length !== this.displayedBounds.length) return false;
-		for (let index = 0; index < surfaces.length; index++) {
-			const bounds = this.displayedBounds[index]!;
-			const scale = calculatePdfScaleAtZoom(bounds, this.zoom);
-			surfaces[index]!.style.width = `${Math.max(1, Math.round(bounds.width * scale))}px`;
-			surfaces[index]!.style.height = `${Math.max(1, Math.round(bounds.height * scale))}px`;
-		}
+	private createLayout(geometry: ViewerGeometry, pageCount: number): PdfViewerLayout {
+		const { gap, labelHeight } = this.viewerSizing();
+		const measurements = [...geometry.measured].map(([page, bounds]) => ({ page, ...bounds }));
+		return new PdfViewerLayout({
+			pageCount, fallback: geometry.fallback, measurements, gap, labelHeight,
+			pixelsPerPoint: calculatePdfScaleAtZoom(geometry.fallback, this.zoom),
+		});
+	}
+
+	private logicalScrollTop(): number {
+		return this.track?.toLogical(this.viewer.scrollTop) ?? 0;
+	}
+
+	private pageFocusOffset(layout: PdfViewerLayout, page: number): number {
+		const { height, labelHeight } = this.viewerSizing();
+		return Math.min(Math.max(0, layout.pageStart(page) + (layout.surfaceSize(page).height + labelHeight - height) / 2),
+			Math.max(0, layout.height - height));
+	}
+
+	private placeOnTrack(logicalOffset: number): void {
+		const layout = this.layout;
+		if (!layout) return;
+		this.track = new PdfViewerScrollTrack(layout.height, this.viewerSizing().height, logicalOffset);
+		this.trackAnchor = logicalOffset;
+		this.pages.style.height = `${this.track.height}px`;
+		this.viewer.scrollTop = this.track.toPhysical(logicalOffset);
+	}
+
+	private rebuildGeometry(anchor: ViewerScrollAnchor | null): void {
+		this.layout = this.createLayout(this.geometry, this.pageCount);
+		const offset = anchor && this.anchorIsCurrent(anchor)
+			? this.layout.restoreAnchor(anchor)
+			: this.pageFocusOffset(this.layout, this.activePage);
+		this.placeOnTrack(offset);
+		this.mountSheets();
 		this.renderFitMode();
-		return true;
 	}
 
 	private captureAnchor(): ViewerScrollAnchor | null {
-		const sheet = this.pages.querySelector<HTMLElement>(`.pdf-sheet[data-page="${this.activePage}"]`);
-		if (!sheet) return null;
-		return {
-			page: this.activePage,
-			offset: sheet.getBoundingClientRect().top - this.viewer.getBoundingClientRect().top,
-			documentRevision: this.documentRevision,
-			publicationId: this.publicationId,
-		};
+		const anchor = this.layout?.captureAnchor(this.logicalScrollTop(), this.viewerSizing().height / 2);
+		return anchor ? { ...anchor, documentRevision: this.documentRevision, publicationId: this.publicationId } : null;
 	}
 
 	private anchorIsCurrent(anchor: ViewerScrollAnchor): boolean {
-		return this.pdf !== null
-			&& anchor.documentRevision === this.documentRevision
-			&& anchor.publicationId === this.publicationId;
+		return this.pdf !== null && anchor.documentRevision === this.documentRevision && anchor.publicationId === this.publicationId;
 	}
 
-	private restoreAnchor(anchor: ViewerScrollAnchor): boolean {
-		if (!this.anchorIsCurrent(anchor) || anchor.page !== this.activePage) return false;
-		const sheet = this.pages.querySelector<HTMLElement>(`.pdf-sheet[data-page="${anchor.page}"]`);
-		if (!sheet) return false;
-		const shiftedOffset = sheet.getBoundingClientRect().top - this.viewer.getBoundingClientRect().top;
-		const restoredScrollTop = this.viewer.scrollTop + shiftedOffset - anchor.offset;
-		if (!Number.isFinite(restoredScrollTop)) return false;
-		this.viewer.scrollTo({ top: restoredScrollTop, behavior: 'auto' });
-		const restoredOffset = sheet.getBoundingClientRect().top - this.viewer.getBoundingClientRect().top;
-		return Math.abs(restoredOffset - anchor.offset) <= VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX;
+	private clearSheets(): void {
+		this.pages.replaceChildren();
+		this.sheets.clear();
+		delete this.pages.dataset.renderedPublicationId;
 	}
 
-	private applyGeometryWithAnchor(anchor: ViewerScrollAnchor | null = this.captureAnchor()): ViewerScrollAnchor | null {
-		if (!this.applyGeometry() || !anchor || !this.anchorIsCurrent(anchor)) return null;
-		this.restoreAnchor(anchor);
-		return anchor;
+	private mountSheets(rendered?: ReadonlyMap<number, HTMLCanvasElement>): void {
+		const layout = this.layout;
+		if (!layout || !this.track) return;
+		const physical = this.viewer.scrollTop;
+		const logical = this.track.toLogical(physical);
+		const viewport = this.viewerSizing();
+		const range = layout.visibleRange(logical, viewport.height, MOUNT_OVERSCAN);
+		if (!range) return;
+		const first = Math.max(range.first, this.activePage - Math.floor(MAX_MOUNTED_SHEETS / 2));
+		const last = Math.min(range.last, first + MAX_MOUNTED_SHEETS - 1);
+		for (const [page, sheet] of this.sheets) {
+			if (page < first || page > last) {
+				sheet.remove();
+				this.sheets.delete(page);
+			}
+		}
+
+		let width = viewport.width;
+		let cursor = this.pages.firstChild;
+		for (let page = first; page <= last; page++) {
+			const sheet = this.sheets.get(page) ?? this.createSheet(page);
+			if (sheet !== cursor) this.pages.insertBefore(sheet, cursor);
+			cursor = sheet.nextSibling;
+			const label = sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent ?? '';
+			const current = sheet.querySelector<HTMLElement>('.pdf-page')!;
+			const next = rendered?.get(page);
+			let surface = current;
+			if (next) {
+				next.setAttribute('role', 'img');
+				next.setAttribute('aria-label', label);
+				current.replaceWith(next);
+				surface = next;
+			} else if (rendered && current instanceof HTMLCanvasElement) {
+				surface = this.placeholderSurface();
+				current.replaceWith(surface);
+			}
+			const bounds = layout.surfaceSize(page);
+			surface.style.width = `${bounds.width}px`;
+			surface.style.height = `${bounds.height}px`;
+			sheet.style.top = `${physical + layout.pageStart(page) - logical}px`;
+			width = Math.max(width, bounds.width);
+		}
+		this.pages.style.width = `${width}px`;
+	}
+
+	private createSheet(page: number): HTMLElement {
+		const sheet = document.createElement('figure');
+		sheet.className = 'pdf-sheet';
+		sheet.dataset.page = String(page);
+		const caption = document.createElement('figcaption');
+		caption.className = 'pdf-page-label';
+		caption.textContent = `${t('pageSingular', this.dependencies.language())} ${page} / ${this.pageCount}`;
+		sheet.setAttribute('aria-label', caption.textContent);
+		sheet.append(caption, this.placeholderSurface());
+		this.sheets.set(page, sheet);
+		return sheet;
 	}
 
 	private invalidateResizeAnchor(): void {
@@ -476,7 +544,14 @@ export class PdfViewerController {
 		if (this.idleRasterTimer) clearTimeout(this.idleRasterTimer);
 		this.idleRasterTimer = setTimeout(() => {
 			this.idleRasterTimer = null;
-			if (this.pdf) void this.render().catch(this.dependencies.reportFailure);
+			if (!this.pdf) return;
+			const offset = this.logicalScrollTop();
+			if (this.track && this.track.logicalMaximum > this.track.physicalMaximum
+				&& Math.abs(offset - this.trackAnchor) > SCROLL_RECENTER_DELTA) {
+				this.placeOnTrack(offset);
+				this.mountSheets();
+			}
+			void this.render().catch(this.dependencies.reportFailure);
 		}, VIEWER_CRISP_DELAY_MS);
 	}
 
@@ -488,7 +563,8 @@ export class PdfViewerController {
 		if (!anchor) this.invalidateResizeAnchor();
 		this.cancelCrispRender();
 		if (invalidateCurrentRender) this.renderRevision++;
-		const geometryAnchor = this.applyGeometryWithAnchor(anchor ?? this.captureAnchor());
+		const geometryAnchor = anchor ?? this.captureAnchor();
+		if (this.layout) this.rebuildGeometry(geometryAnchor);
 		if (!geometryAnchor) {
 			onComplete?.();
 			return;
@@ -530,27 +606,36 @@ export class PdfViewerController {
 	}
 
 	private applyFitMode(mode: PdfFitMode): void {
-		if (this.displayedBounds.length === 0) return;
-		const sizing = this.viewerSizing();
-		this.zoom = calculateFitZoom(this.displayedBounds, mode, { width: sizing.width, height: sizing.height }, this.activePage);
-		this.markInteraction();
-		this.scheduleCrispRender();
-		this.scheduleWindowRender();
+		if (!this.pageCount) return;
+		let bounds = this.geometry.measured.get(this.activePage) ?? this.geometry.fallback;
+		if (mode === 'document-height') {
+			const { fallback, measured } = this.geometry;
+			let width = measured.size < this.pageCount ? fallback.width : 0;
+			let height = fallback.height * (this.pageCount - measured.size);
+			for (const page of measured.values()) {
+				width = Math.max(width, page.width);
+				height += page.height;
+			}
+			bounds = { width, height };
+		}
+		this.applyZoom(calculateFitZoom([bounds], mode, this.viewerSizing()));
 	}
 
 	private focusPage(pageNumber: number): void {
+		if (!this.layout || !Number.isFinite(pageNumber)) return;
 		this.markInteraction();
-		const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, this.pageCount));
-		this.activePage = page;
+		this.selectPage(Math.min(Math.max(1, Math.floor(pageNumber)), this.pageCount));
+		this.placeOnTrack(this.pageFocusOffset(this.layout, this.activePage));
+		this.mountSheets();
 		this.renderPageSummary();
-		const sheet = this.pages.querySelector<HTMLElement>(`.pdf-sheet[data-page="${page}"]`);
-		if (!sheet) return;
-		const sheetRect = sheet.getBoundingClientRect();
-		const viewerRect = this.viewer.getBoundingClientRect();
-		const target = this.viewer.scrollTop + sheetRect.top - viewerRect.top
-			+ (sheetRect.height - viewerRect.height) / 2;
-		this.viewer.scrollTo({ top: target, behavior: 'instant' });
 		this.scheduleWindowRender();
+	}
+
+	private selectPage(page: number): void {
+		if (page === this.activePage) return;
+		this.activePage = page;
+		this.renderRevision++;
+		this.rasterController?.abort();
 	}
 
 	private wireEvents(): void {
@@ -633,26 +718,17 @@ export class PdfViewerController {
 	}
 
 	private handleScroll(): void {
+		if (!this.layout || !this.track) return;
 		this.markInteraction();
-		if (this.scrollFrame) cancelAnimationFrame(this.scrollFrame);
+		if (this.scrollFrame) return;
 		this.scrollFrame = requestAnimationFrame(() => {
 			this.scrollFrame = 0;
-			const viewerCenter = this.viewer.getBoundingClientRect().top + this.viewer.clientHeight / 2;
-			let closestPage = this.activePage;
-			let closestDistance = Number.POSITIVE_INFINITY;
-			for (const sheet of this.pages.querySelectorAll<HTMLElement>('.pdf-sheet')) {
-				const rect = sheet.getBoundingClientRect();
-				const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
-				if (distance < closestDistance) {
-					closestDistance = distance;
-					closestPage = Number(sheet.dataset.page ?? 1);
-				}
-			}
-			if (closestPage !== this.activePage) {
-				this.activePage = closestPage;
-				this.renderPageSummary();
-				this.scheduleWindowRender();
-			}
+			if (!this.layout) return;
+			const page = this.layout.pageAt(this.logicalScrollTop() + this.viewerSizing().height / 2);
+			if (page !== null) this.selectPage(page);
+			this.mountSheets();
+			this.renderPageSummary();
+			this.scheduleWindowRender();
 		});
 	}
 
