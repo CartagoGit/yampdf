@@ -8,8 +8,8 @@
 // Tools convention §3.1 (TS+Bun).
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Registry } from './registry.helper.ts';
-import { projectChangeNotes } from './project-changelog.service.ts';
+import { loadRegistryAt, type Registry } from './registry.helper.ts';
+import { componentReleasePaths, projectChangeNotes } from './project-changelog.service.ts';
 import { tagRevision } from './git.helper.ts';
 import { formatReleaseSection, replaceReleaseSection } from './changelog-section.service.ts';
 
@@ -95,6 +95,7 @@ export function writeComponentChangelogs(
 	root: string,
 ): string[] {
 	const written: string[] = [];
+	const historicalRegistries = new Map<string, Registry | null>();
 	for (const entry of plan.components) {
 		const def = registry.components[entry.component];
 		if (!def?.tagPrefix) continue;
@@ -107,7 +108,13 @@ export function writeComponentChangelogs(
 		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
 		const componentBaseline = plan.componentBaselines?.[entry.component];
 		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
-		const notes = !def.publishable ? projectChangeNotes(baseline, plan.target, [def.path], root) : undefined;
+		let notes: string | undefined;
+		if (baseline !== plan.target) {
+			if (!historicalRegistries.has(baseline)) historicalRegistries.set(baseline, loadRegistryAt(baseline, root));
+			const historical = historicalRegistries.get(baseline)?.components[entry.component];
+			const scope = { productionPaths: componentReleasePaths(def, historical) };
+			notes = projectChangeNotes(baseline, plan.target, scope, root) || undefined;
+		}
 		const facts = { ...entry, nextVersion: version, notes };
 		// The core does not adopt a core: it IS the core. Only a component
 		// that depends on it mentions the core version.

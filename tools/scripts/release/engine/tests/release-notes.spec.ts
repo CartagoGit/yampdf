@@ -107,6 +107,61 @@ describe('buildReleaseNotes', () => {
 		expect(component).toContain('Verified Git diff summary');
 	});
 
+	test('history fallback includes current and historical production paths while excluding docs and specs', () => {
+		const { root } = fixture(true, true);
+		const registry = (path: string, shared: string) => JSON.stringify({
+			schemaVersion: 1,
+			components: {
+				core: {
+					title: 'YamPdf Core', path, kind: 'rust', registry: null,
+					manifest: `${path}/Cargo.toml`, versionField: 'package.version', tagPrefix: 'core/v',
+					dependsOn: [], publishable: true, publicApi: [], productionInputs: [shared], validations: [],
+				},
+			},
+		});
+		const commit = (subject: string) => {
+			git(root, ['add', '-A']);
+			git(root, ['commit', '-qm', subject]);
+		};
+		git(root, ['checkout', '--detach', 'core/v0.1.0']);
+		write(root, 'releases/components.json', registry('core', 'libs/previous-native'));
+		write(root, 'libs/previous-native/resolver.ts', 'export const cpu = "x64";\n');
+		commit('fixture: declare the original production inputs');
+		git(root, ['tag', '-f', 'core/v0.1.0']);
+		write(root, 'core/src/render.rs', 'pub fn render() {}\n');
+		commit('fix(core): fix rendering under the historical root');
+		write(root, 'libs/previous-native/resolver.ts', 'export const cpu = "arm64";\n');
+		commit('fix(native): select the historical shared worker');
+		mkdirSync(join(root, 'product/yampdf'), { recursive: true });
+		git(root, ['mv', 'core', 'product/yampdf/core']);
+		write(root, 'releases/components.json', registry('product/yampdf/core', 'libs/native'));
+		commit('chore: move packaging and update declared input paths');
+		write(root, 'libs/native/platform-package.ts', 'export const cpu = "arm64";\n');
+		commit('fix(native): select the current shared worker');
+		write(root, 'libs/native/docs/worker.md', '# Worker example\n');
+		commit('fix(native): explain the example worker');
+		write(root, 'libs/native/platform-package.spec.ts', 'export const testCpu = "arm64";\n');
+		commit('fix(native): test the example worker');
+		write(root, 'tools/unrelated.ts', 'export {};\n');
+		commit('fix(unrelated): adjust an independent tool');
+		write(root, 'package.json', '{"version":"1.0.0"}\n');
+		write(root, 'releases/state.json', '{"versions":{"core":"0.2.0"},"published":{}}\n');
+		write(root, 'product/yampdf/core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.2.0"\n');
+		commit('chore(release): prepare fixture without generated changelogs');
+
+		const revision = git(root, ['rev-parse', 'HEAD']);
+		const notes = buildReleaseNotes({ root, revision, repositoryUrl: 'https://github.com/example/yampdf' });
+		const component = notes.byTag['core/v0.2.0']!;
+		expect(component).toContain('Verified non-merge commits');
+		expect(component).toContain('fix rendering under the historical root');
+		expect(component).toContain('select the historical shared worker');
+		expect(component).toContain('select the current shared worker');
+		expect(component).not.toContain('example worker');
+		expect(component).not.toContain('independent tool');
+		expect(component).not.toContain('worker.md');
+		expect(component).not.toContain('.spec.ts');
+	});
+
 	test('supports historical project-only tags before a release registry exists', () => {
 		const root = mkdtempSync(join(tmpdir(), 'yampdf-old-release-notes-'));
 		roots.push(root);

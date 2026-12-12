@@ -20,7 +20,7 @@ import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
 import { applyBump, formatVersion, parseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
-import { insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
+import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -98,15 +98,16 @@ function prepareProject(): void {
 		const changelogPath = join(ROOT, 'CHANGELOG.md');
 		const changelog = readFileSync(changelogPath, 'utf8');
 		const historical = loadRegistryAt(plan.baseline)?.components ?? {};
-		const paths = [
-			...Object.values(registry.components).map((component) => component.path),
-			...Object.values(historical).map((component) => component.path),
-			'tools/scripts/package', 'docker/toolbox', '.github/dependabot.yml',
+		const productionPaths = [
+			'tools/scripts/package', 'docker/toolbox',
+			...Object.entries(registry.components).flatMap(([id, definition]) => componentReleasePaths(definition, historical[id])),
+			...Object.entries(historical).filter(([id]) => !registry.components[id]).flatMap(([, definition]) => componentReleasePaths(definition, definition)),
 		];
+		const scope = { productionPaths, additionalPaths: ['.github/dependabot.yml'] };
 		const components = plan.components.filter((component) => component.publish)
 			.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
 		const updated = insertProjectRelease(changelog, nextVersion, new Date().toISOString().slice(0, 10), [
-			`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, paths, ROOT),
+			`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, scope, ROOT),
 		]);
 		if (updated !== changelog) writeFileSync(changelogPath, updated);
 	}
