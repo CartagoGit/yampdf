@@ -1,0 +1,89 @@
+---
+id: f-78dbb354
+title: "Improve Preview editing, merge feedback and template discovery"
+kind: feat
+status: review
+type: proposal
+track: product
+date: 2026-12-11
+delendai-version: 0.4.19
+createdAt: 2026-12-11T07:52:14.634Z
+---
+
+# f-78dbb354 — Improve Preview editing, merge feedback and template discovery
+
+## goal
+
+Find templates quickly, review highlighted presets, edit data and projections in a larger workspace and understand what is ready to merge.
+
+## why
+
+Owner feedback identifies difficult template navigation, plain preset previews, cramped editors and an unclear merge affordance on small screens.
+
+## non-goals
+
+- Keep the existing native merge, publication identity, keyboard flow, copied bytes and local-only data handling.
+
+## slices
+
+- global_gate: none
+
+### S1 — Highlight and enlarge preset editors, clarify merge readiness and search templates
+- **Status**: done
+- **Files**: `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_dialogs.scss`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/styles/components/_templates.scss`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/editor.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Reuse existing safe highlighters and copy controls for exact visible text. Enlarge the active preset editor with Escape and focus return. Use localized merge counts and guidance, the shared motion tokens and reduced-motion behavior. Filter the existing catalog by names and identifiers with accent-insensitive matching, stable focus and reused thumbnails.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern "template/data studio"` proves usable highlighted and enlarged editors across the 1440, 1280 and 390 viewports."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "merge dialog orders PDF inputs"` proves merge readiness, order and publication parity."
+  - "`bun run typecheck` and `bun test apps/preview/tests/editor.spec.ts` pass."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "template gallery"` proves search, clearing and template selection across desktop and mobile."
+  - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @fe52515
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @fe52515
+- criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @fe52515
+- criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @fe52515
+- ledger: {"activeMs":166048,"agent":"gpt-6.2-sol","at":"2026-12-11T08:16:48.048Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-78dbb354-S1/improve-preview-preset-merge-and-gallery","wallMs":166048}
+- shipped-in: `e4ea799d0970`
+
+### S2 — Verify composed editor overlays in the rendered Preview
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Check generated overlay IDs in the live browser design suite. Keep source checks for source-level styling and component contracts.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts --bail` verifies the static app checks and rendered syntax overlays across supported workspace viewport sizes."
+  - "`bun run validate` passes."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @ba470cb
+- ledger: {"activeMs":201257,"agent":"gpt-6.2-sol","at":"2026-12-11T08:32:09.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-78dbb354-S2/check-rendered-preset-overlay-controls","wallMs":201257}
+- shipped-in: `c39298fc5fda`
+
+### S3 — Verify explicit consent across saved template publications
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Exercise restored server preset, a fresh approved final render, and failure preservation through the real consent controls. Preserve the final publication identity and export assertions.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts --bail` proves saved server templates stay pending without a fresh approval, then renders and validates exact publication and exports after explicit consent in each viewport."
+  - "`bun run validate` passes."
+- review-state: delegated
+- follow-up: f-d8513a27
+
+## acceptance
+
+- `bun test apps/preview/tests/design.spec.ts --test-name-pattern "template/data studio"` proves usable highlighted and enlarged editors across the 1440, 1280 and 390 viewports.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "merge dialog orders PDF inputs"` proves merge readiness, order and publication parity.
+- `bun run typecheck` and `bun test apps/preview/tests/editor.spec.ts` pass.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "template gallery"` proves search, clearing and template selection across desktop and mobile.
+- `bun run typecheck` and `bun run validate` pass.
+- `bun test apps/preview/tests/design.spec.ts --bail` verifies the static app checks and rendered syntax overlays across supported workspace viewport sizes.
+- `bun run validate` passes.
+- `bun test apps/preview/tests/design.spec.ts --bail` proves saved server templates stay pending without a fresh approval, then renders and validates exact publication and exports after explicit consent in each viewport.
+- `bun run validate` passes.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-11T07:52:18.889Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-78dbb354-all/improve-preview-preset-merge-and-gallery"}

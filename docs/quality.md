@@ -1,0 +1,290 @@
+# Quality — what is tested, what is deferred (honest)
+
+Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
+`docs/planning/06-quality-ci.md`. Evidence: `docs/planning/S8-RESULTS.md`.
+
+## Tested today (real execution, no claims without evidence)
+
+- **Shared contract fixtures**: `fixtures/contract/cases.json` (versioned,
+  executable by every SDK) — 7 minimum-list cases rendered to real PDFs and
+  verified by an independent qpdf oracle (page count + mm geometry). Never
+  PDF-hash-only comparison (timestamps/IDs vary).
+- **Core suites** (`cargo test --release`, real PDFs): contract validation,
+  planner (render/batch/repeat/compose), PDF backend (merge/split/inspect via
+  lopdf), imposition geometry, save (atomic, no overwrite), worker (framed
+  transport), engine manager (pinned/offline, verified provisioning, locks,
+  negative tests), paths (repo + packaged layout).
+- **Shared fixtures gate**: `bun tools/scripts/rust/fixtures.script.ts` —
+  every case rendered by the native core, qpdf-judged, zero orphans.
+- **Preview final browser gate**: `apps/preview/tests/browser.spec.ts` runs
+  the real Preact/PDF.js surface at 1440x900 and 390x844. It samples rendered
+  canvas pixels through tab changes, template application, normal reload and
+  hot reload; proves fit/zoom geometry, measurements, byte-identical Open and
+  Download responses, and no layout shift in the header, render control or
+  viewer. A separate server-down scenario proves that the optional loopback
+  host can stop and restart on the same origin without a hard page reload,
+  while the active draft and final export state remain honest. Every scenario
+  terminates its own browser and asserts that no S11 engine process remains.
+- **Preview integrated publication and performance gate**:
+  `bun test apps/preview/tests/performance.spec.ts --bail` reports five named
+  regressions independently, then publishes all 18 canonical templates at
+  1440x900, 1280x640 and 390x844. Each publication must correlate the expected
+  template, application intent, committed PDF bytes, generation metadata,
+  viewer state and nonblank canvas pixels without horizontal overflow or
+  viewer/measurement overlap. Collapse recovery requires literal zero width,
+  page, viewer-scroll and document-scroll drift while the publication and PDF
+  digest stay identical. The same file retains the 2000-page byte, canvas,
+  raster-budget, stale-render and reload assertions.
+- **Adaptive PDF.js raster policy**: the viewer scales its raster allowance
+  from the measured CSS viewport, device-pixel ratio, the browser's optional
+  `deviceMemory` hint and active-versus-idle interaction state. The allowance
+  always stays within 16 million pixels per page and 48 million total; it caps
+  raster quality without changing the truthful CSS zoom or page geometry.
+  Reader unit tests exercise low/high memory and active/idle profiles, and the
+  real 2000-page viewer test still verifies the nine-canvas window. A real
+  100-publication browser stress run forced GC every ten publications and kept
+  the final PDF readable: JS heap was 9.43–9.82 MB, DOM nodes stayed at 5,480,
+  the viewer retained one canvas (444,080 backing pixels), and exactly one
+  final-PDF object URL remained live at each checkpoint. The run verifies
+  publication replacement and bounded visible resources, but does not directly
+  count PDF.js's module-private loading-task/page-proxy objects or retained
+  ArrayBuffer backing stores; proving those exact counts would require adding
+  test instrumentation inside the PDF cache. This 338-second stress case is
+  opt-in. Run it with:
+
+  ```sh
+  YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail
+  ```
+- **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
+  engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
+  + independent qpdf oracle; never another yampdf path as judge.
+- **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
+  failure cleanup (zero orphan processes asserted), two simultaneous jobs,
+  blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
+- **Render geometry measured on the real PDF**: the margin the contract
+  declares is measured on the produced document (the content's shift in the
+  page's content stream), not on the options that reached Rust. The
+  contract's margin is the LAST WORD: it wins over a document's own page
+  margin, it applies when the page size comes from the document's CSS, and
+  it applies to every page. A job that declares no margin keeps the
+  document's own margin unchanged. The same rule applies to the
+  imposition: the rotation and the `/UserUnit` are ONE affine transform,
+  proven by transforming the page's four corners and checking that they
+  span exactly the cell the caller reserved.
+- **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
+  docker socket shim) — same fixtures, host callbacks stay host-side, stable
+  error codes, inert import.
+- **Preview projection policy**:
+  `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the
+  environment allowlist, finite limits, exact mount layout and monotonic
+  deadline rules. The policy requires the toolbox for every server runtime.
+- **Preview projection container enforcement**:
+  `bun test apps/preview/tests/projection.spec.ts` exercises the four server
+  runtimes, the exact source/data/worker/engine mounts and a bounded tmpfs
+  scratch workspace. The suite also checks request cancellation, runtime deadlines and
+  owned cleanup. The process shares the host Linux kernel. Read the
+  [runtime security model](planning/05-runtime-security.md#preview-server-projection-boundary)
+  for the declared isolation and deadline coverage.
+- **Packaging**: slim TAR built + install smoke OUTSIDE the repo (checksums,
+  honest ENGINE_UNAVAILABLE, real render with explicit engine).
+- **Benchmark**: 1/100/1000 labels on the described reference machine; both
+  roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
+  zero orphans; direct-CLI cold baseline compared.
+- **Bulk merge benchmark**: `cargo test --locked --test
+  bulk_merge_benchmark_spec` runs a deterministic 32-document correctness
+  profile. The opt-in 160,000-document in-memory profile runs with `cargo test
+  --release --locked --test bulk_merge_benchmark_spec
+  bulk_merge_160000_documents -- --ignored --nocapture`; the regular-file
+  profile uses the same canonical fixture generator and runs with
+  `cargo test --release --locked --test bulk_merge_benchmark_spec
+  bulk_merge_160000_regular_files -- --ignored --nocapture`. The corpus seed is
+  fixed; every document has a unique page width/height, a deterministic 2×2 RGB
+  image, and content that paints that image. Both profiles report their input
+  and output bytes, generation/merge/wall time, peak RSS where `/proc` provides
+  it, OS, architecture and `rustc`; the in-memory mode also reports inspection
+  time. The ordinary test checks that image samples survive merge exactly.
+  The in-memory mode can retain its output by setting
+  `YAMPDF_BULK_MERGE_OUTPUT` to a new path, then independently running qpdf
+  `--check` and `--show-npages` through the toolbox. The regular-file mode
+  independently checks ordered native page geometry and runs both qpdf checks
+  in the toolbox before deleting its temporary output.
+  Measurements depend on the machine and input profile. On WSL2 Linux x86_64
+  with rustc 1.99.0, the in-memory seed `0x59414d5044460001` produced 160,000
+  inputs (96,960,000 bytes) and 65,150,662 output bytes. Generation took
+  3.78 s, merge 9.31 s, inspection 3.17 s, and the complete profile took
+  16.91 s with 2,907,376 KiB peak RSS; qpdf checked the output and counted
+  160,000 pages. The regular-file run used the same
+  160,000 inputs (96,960,000 bytes), emitted 69,058,059 bytes, took 8.99 s to
+  generate and 28.72 s to merge, and completed in 62.47 s including structural
+  checks with 67,504 KiB merge-process peak RSS. Native geometry/order checks and qpdf
+  `--check`/`--show-npages` passed. An earlier image-free vector profile
+  recorded 4.94 s for merge and 1,442,412 KiB peak RSS for the same count.
+  The file-backed path bounds packed input, individual decoded streams, output,
+  page references, object indexes and cross-reference metadata. The retained
+  source graph is estimated after each parse. Peak parser allocations can exceed
+  that estimate. The deadline is checked between synchronous operations and
+  before publication. In a separate comparison on the same host and seeded
+  16,000-file subset, YamPdf took 4.74 s and 10,672 KiB peak merge RSS. Toolbox
+  qpdf 11.3.0 with `--empty --pages` took 14.24 s and 415,420 KiB peak child
+  RSS. Both outputs passed qpdf syntax and page count checks. These are
+  measurements for this corpus and comparator version.
+- **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
+  PR (`pr.yml`): the documents gate, typecheck and workflow audit always
+  run. Each functional suite examines accumulated changes since its own
+  last fully certified ancestor SHA. Core/tools changes add the
+  Rust suite + fixtures + pdf-parity (qpdf oracle from the toolbox image);
+  core/bindings changes add every Tier-1
+  consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
+  worker-parity with PHP in the toolbox) + the preview suite. The preview
+  suite builds the toolbox before its projection tests. A docs-only follow-up
+  inherits coverage only when the surface has stayed unchanged since the
+  retained ancestor. Failed or cancelled runs never advance that base. A
+  missing or expired record selects the functional suite. The always-on
+  aggregator records exact-candidate and inherited evidence in an immutable
+  artifact after the required jobs succeed. Delendai proposal reviews and
+  release validation track their own evidence. The workflow audit runs a
+  cancelled-functional-then-docs fixture to verify that untested changes
+  still require the relevant suites. Nightly
+  (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
+  on linux-x64 only), full parity battery, slim-TAR package + clean-install
+  smoke, comparable bench record retained as artifacts. Release
+  (`release.yml`): workflow_dispatch ONLY (human decision), version
+  consistency check, full gate + parity battery + TAR + SHA256SUMS + license
+  inventory + install smoke; NO registry publication step exists in any
+  workflow (owner-gated). The monolithic validate.yml is retired. Structural
+  audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
+
+The image-led report template declares its own lossy policy at quality 98.
+The library default remains lossless. On WSL with the pinned Chrome 158
+engine, the report measured 1,055,782 bytes without optimization and 371,990
+bytes with its declared policy, below the 625,000-byte budget. Poppler's
+independent image extraction measured 49.41 dB and 49.10 dB against the
+unoptimized PDF for the two embedded images, both still 720 by 480 pixels.
+The Preview test checks whole-file shrinkage and the same three A4 pages.
+
+### Image-policy and source-fidelity evidence
+
+The focused canonical Report case in
+`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'report template policy preserves fidelity' --bail`
+emits a `preview-image-report` JSON line so the whole-file budget and the
+separate viewer samples can be checked from one run. On the same WSL2 Linux
+x64 host and pinned Chrome 158 engine, it measured 1,055,782 bytes with
+optimization disabled and 371,990 bytes with the Report template's explicit
+`lossy` quality 98 policy, under the 625,000-byte limit. The final document
+had three 209.889 x 297.011 mm pages. The Report PDF embeds its two referenced
+720 x 480 pixel WebP images. Its media archive also contains a third 720 x
+480 image; the performance case renders all three as a separate sequential
+batch at 720 x 480 pt and compares the source image to the final PDF.js page
+canvas at 960 x 640 pixels. That distinct source-to-canvas sample measured
+40.08, 34.38 and 40.29 dB respectively. The browser comparison gate remains
+32 dB. The embedded-XObject comparison above uses independent image extraction.
+
+The native optimizer's independent 2400 x 1600 synthetic RGB test measured a
+Flate-PDF reduction from 9,917,949 to 2,210,096 bytes, retained exactly 2400 x
+1600 embedded pixels, and decoded the output JPEG independently at 46.89 dB.
+This is a native optimizer fixture, separate from the Report template. The
+S2 worker fixture independently rendered a deterministic 720 x 480 opaque PNG
+(2,060 encoded bytes) onto a 720 x 480 pt page. Its 1,036,800 decoded RGB
+bytes matched the unique final PDF image exactly; the source density is 72
+pixels per inch, with no upscaling or inferred resampling. The source and
+embedded pixel digest, placement, and ordered batch ordinal were recorded by
+the opt-in worker metadata; ordinary worker output remained byte-identical.
+
+Policy is explicit at both boundaries. An omitted library policy resolves to
+`lossless`; focused native tests prove it matches the lossless path, does not
+lossily re-encode a unique image, and deduplicates identical image streams
+only when the whole PDF becomes smaller. Preview's document default is also
+`lossless`; the Report template intentionally overrides it to `lossy` quality
+98.
+
+The verified shared corpus contains three PDFs (62,967; 61,801; and 62,434
+bytes), a 526-byte QR/EAN PNG and a 101-byte transparent RGBA PNG. Its five
+native tests passed: the PDFs cover PDF 1.4/1.7, Flate/DCT/ASCII85 filters,
+DeviceRGB/Gray/CMYK, hard and soft masks, and a real ICC v4 RGB profile. The
+suite preserved an unsafe high-contrast QR/EAN image byte-for-byte; its
+accepted synthetic ICC-image rewrite measured RGB RMSE 1.479 and reduced its
+whole PDF from 204,830 to 132,623 bytes while retaining the profile, masks and
+dimensions. `bun tools/scripts/fixtures/image-corpus.script.ts --verify`
+regenerates and verifies these canonical fixtures before the native test.
+
+The full performance and design suites also cover publication, responsive
+layout and error preservation.
+
+### Optional certification and approval memory
+
+The local Linux x64 signing profile uses 160,000 regular fixture PDFs
+(96,960,000 input bytes) and two distinct synthetic authorities. The worker
+merges the 160,000 pages, certifies the exact merged bytes, appends the approval
+revision, then checks trusted signer identities and byte-range coverage.
+Independent qpdf validation checks the final page count and structure.
+
+Holding only the provisional signature object's cross-reference offset
+releases that parsed document before the final structural and cryptographic
+checks. For these fixtures, cumulative worker `VmHWM` after certification
+fell from 2,401,972 to 1,610,856 KiB. After approval it fell from 2,496,556 to
+1,628,772 KiB. The certified output was 69,091,577 bytes and the approved
+output was 69,124,708 bytes. The exact predecessor bytes remained prefixes of
+each signed revision.
+
+The opt-in test is
+`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --exact --ignored --nocapture`.
+Set `YAMPDF_SIGNING_TEST_WORKER` to the optional signing worker. The recorded
+memory values are high-water marks for this process and fixture, with exact
+input and output sizing independent of the host's available memory.
+
+## Deferred honestly (not claimed)
+
+- **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
+  human review; no auto-updated snapshots. Until then geometry + structure
+  oracles only.
+- **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
+  does not prove them. No support claimed until native installation tests.
+- **PHP in GitHub CI**: the toolbox image is not published to any registry;
+  every job that consumes it — PHP legs, worker-parity AND the qpdf-oracle
+  gates (fixtures, pdf-parity, planner-parity, parity bench) — builds it
+  first (`bun run toolbox build`, one small reusable image — no
+  docker-in-docker). The workflow audit checks this PER JOB, so a job can
+  never silently rely on another job's image. Local pre-publish gate also runs
+  `bun tools/scripts/bindings/test-bindings.script.ts`.
+- **Security scanning** (scheduled dependency/container advisories beyond
+  Dependabot version updates).
+- **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
+  phase 1 is a verified fixed pin; see docs/engine-management.md.
+- **Registry publication** (npm/PyPI/Packagist): owner-permission gated.
+- **Full TAR with bundled engine**: Chrome for Testing redistribution
+  license review pending (docs/packaging.md).
+
+## Rules
+
+- Do not declare a test passed without running it (Definition of Done).
+- A target without evidence remains experimental.
+- Dimension target ≤0.2 mm provisional: engine quantization measured
+  (Chrome A4 = 210.23 mm, label = 100.161×50.123 mm); compose fit tolerance
+  0.3 mm absorbs rounding, NEVER scales content.
+- No benchmark validated as a guarantee; numbers are evidence on the
+  described machine (S8-RESULTS).
+
+### In-memory merge and Preview publication
+
+The shared image corpus drives both native graph measurements and real
+browser publication checks. The browser first loaded one verified 62,967-byte
+corpus PDF, then exercised two (the same file twice), eight and thirty-two
+ordered inputs, three samples each. Every export matched the session PDF and
+SHA-256, with the expected page count and a visible first canvas.
+
+| Inputs | Peak client payload | Estimated peak retained graph | Median submit to first published canvas |
+|---:|---:|---:|---:|
+| 2 | 167,936 bytes | 146,980 bytes | 215 ms |
+| 8 | 671,690 bytes | 586,384 bytes | 297 ms |
+| 32 | 2,686,706 bytes | 2,344,000 bytes | 481 ms |
+
+Measured on WSL2 Linux x64 with pinned Chromium 158.0.8127.107, Bun 1.4.3
+and the native release worker. The maximum measured UI heartbeat gap was
+189 ms. The timing starts at submit and excludes previous intake and manually
+repeated selection. Graph values use fixed core accounting weights. Operating
+system RSS and other corpora require separate measurements.
+
+Run `bun tools/scripts/fixtures/image-corpus.script.ts --verify` to regenerate
+the reference files and `bun test apps/preview/tests/merge-performance.spec.ts --bail`
+to repeat the browser measurement. Native boundary accounting uses the exact
+schema limits in `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --lib pdf::pdf_service`.
