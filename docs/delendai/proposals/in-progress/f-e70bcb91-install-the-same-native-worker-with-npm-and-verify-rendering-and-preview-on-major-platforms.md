@@ -1,0 +1,134 @@
+---
+id: f-e70bcb91
+title: "Install the same native worker with npm and verify rendering and Preview on major platforms"
+kind: feat
+status: in-progress
+type: proposal
+track: distribution
+date: 2026-12-11
+delendai-version: 0.4.19
+createdAt: 2026-12-11T19:01:24.207Z
+---
+
+# f-e70bcb91 — Install the same native worker with npm and verify rendering and Preview on major platforms
+
+## goal
+
+Prove a clean, ordinary TypeScript package install, offline PDF operations, and rendered Preview on Linux, macOS, and Windows with platform evidence and one shared native worker contract.
+
+## why
+
+Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS package still looks for an extensionless Linux worker in its package, the slim builder hardcodes Linux x64 and a shared-object filename, and core engine pins only a Linux x64 browser. These are independent product gaps. See the npm platform filters at https://docs.npmjs.com/cli/v11/configuring-npm/package-json/, available native hosted runner labels at https://docs.github.com/en/actions/reference/runners/github-hosted-runners, and Chrome for Testing platform coverage at https://github.com/GoogleChromeLabs/chrome-for-testing#supported-platforms.
+
+## non-goals
+
+- Create npm scopes or publish registries, release assets, packages, test binaries, or deployments.
+- Claim portability for optional signing, Sass toolchains or server-side Docker projections based on offline or basic rendering tests.
+- Start downloads, invoke compilers, use Docker, or search PATH on import or installation. Browser provisioning remains explicit and verified.
+
+## slices
+
+- global_gate: none
+
+### S1 — Install a locally packed npm SDK with its matching native worker
+- **Status**: pending
+- **Files**: `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:libs/native/platform-package.service.ts`, `tools/scripts/package/build-ts-binding.script.ts`, `new:tools/scripts/package/npm-native-pack.script.ts`, `new:tools/scripts/package/npm-native-smoke.script.ts`, `new:tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `new:tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/validate/validate.script.ts`
+- **Gate**: e2e
+- **Decisions**: Use one native target catalog for assembly, module resolution and platform package metadata. Generate root SDK optional dependencies from the core release ledger version. Keep pre-install imports side-effect-free, retain explicit and bundled fallback behavior, and test one packed SDK alone through a local-only synthetic registry. Verify actual runtime operations where locally available and require native evidence before announcing other targets.
+- acceptance:
+  - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts tools/scripts/release/engine/tests/compatibility.spec.ts --bail` verifies deterministic cross-target metadata and compatibility-ledger dependency regeneration."
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` installs local npm packs in an empty consumer directory with scripts and external network disabled, exercises ESM/CJS, then verifies merge, inspect and cleanup."
+  - "`bun tools/scripts/package/npm-native-registry-smoke.script.ts` proves that installing the SDK name by itself auto-selects the matching optional native provider, skips a mismatching provider and never publishes to a registry."
+  - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors."
+  - "`bun run typecheck` and `bun run validate` pass without changing the existing public platform identifier."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
+- ledger: {"activeMs":81621,"agent":"gpt-6.2-sol","at":"2026-12-11T22:26:42.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S1/install-the-matching-native-npm-worker","wallMs":2116621}
+- shipped-in: `d84b397cfbf0`
+
+### S2 — Share managed Linux GNU browser pins across the engine and tooling
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `.github/workflows/nightly.yml`, `.github/workflows/pr.yml`, `.github/workflows/release.yml`, `docs/engine-management.md`, `new:product/yampdf/core/build.rs`, `new:product/yampdf/core/src/engine/engine_toolchain.rs`, `new:product/yampdf/core/toolchain/chrome-headless-shell.json`, `new:tools/scripts/rust/chrome-toolchain.helper.ts`, `new:tools/scripts/rust/chrome-toolchain.spec.ts`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/engine/mod.rs`, `product/yampdf/core/tests/engine_spec.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `tools/scripts/bindings/test-bindings.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/worker-parity.script.ts`
+- **Gate**: e2e
+- **Decisions**: Use one Chrome for Testing manifest keyed by the native package target for Linux GNU x64 and ARM64. Preserve the existing x64 archive, digest and cache path, and keep both explicit engine overrides. The Rust manager owns verification and activation; tool scripts consume the same target data across native fixtures, parity and binding tests. Key hosted caches by manifest hash and architecture. Record ARM64 archive integrity separately from real native ARM64 execution in S3.
+- acceptance:
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_spec --test engine_status_spec --test engine_trust_spec --test worker_engine_trust_spec -- --test-threads=1` verifies local integrity, corrupt-pin refusal, status shape and owned process cleanup."
+  - "`bun test tools/scripts/rust/chrome-toolchain.spec.ts` and `bun run test:engine:status` verify the manifest mapping, override precedence and x64 pin compatibility."
+  - "`bun run test:fixtures`, `bun run test:worker` and `bun run validate` pass with a provisioned managed x64 engine; record the exact upstream ARM64 archive URL, SHA-256 and executable architecture."
+- criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
+- ledger: {"activeMs":111507,"agent":"gpt-6.2-sol","at":"2026-12-11T22:47:30.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S2/resolve-pinned-chromium-by-linux-target","wallMs":111507}
+- shipped-in: `824864a405ec`
+
+### S3 — Certify local npm installation and managed rendering on native Linux ARM64
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `new:.github/workflows/native-consumer.yml`, `new:tools/scripts/package/managed-renderer-smoke.script.ts`
+- **Gate**: e2e
+- **Decisions**: Exercise an empty npm consumer on a standard native Linux ARM64 runner using local tarballs and disabled install scripts. Verify the packaged worker matches the binary exercised by the renderer smoke. Provision the checksum-pinned ARM64 Chrome through the native manager, render one trusted local document in offline mode, inspect its exact geometry and verify owned browser cleanup. Retain the package and render receipts for the exact runner revision. Continue the offline PDF worker coverage on macOS and Windows and add native managed render through the platform-specific proof in following slices.
+- acceptance:
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` passes on native ARM64 and exercises real ESM and CJS consumers of the matching local worker package."
+  - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, verified managed Chrome, exact native page geometry and owned process cleanup."
+  - "`bun run typecheck` and `bun run validate` pass and the hosted ARM64 run records its exact tested revision."
+- shipped-in: `391cfd179195`
+
+### S4 — Certify local npm installation and managed rendering on native macOS ARM64
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/native.helper.ts`, `docs/engine-management.md`
+- **Gate**: e2e
+- **Decisions**: Qualify the official macOS ARM64 pin with sandboxed execution on an Apple Silicon runner. Canonicalize the temporary npm consumer path before comparing resolved modules. Reuse the Linux workflow and receipt structure. Query native engine status directly through the manager command. Validate the scoped native process detector against a live harmless probe before trusting the cleanup result. Claim the ordinary installed npm and direct offline render paths only on the exact certified revision.
+- acceptance:
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves that Node ESM and CJS find the matching optional macOS ARM64 package in a real local npm install, including a symlinked system temporary path."
+  - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux and macOS ARM64."
+  - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
+- shipped-in: `55dd42963c45`
+
+### S5 — Certify local npm installation and managed rendering on native macOS Intel
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `docs/engine-management.md`, `docs/packaging.md`, `docs/planning/support-matrix.json`
+- **Gate**: e2e
+- **Decisions**: Qualify the official Intel pin on a native Intel runner. Reuse the same npm pack and scoped renderer smoke as Apple Silicon. Keep the default browser sandbox and preserve existing ARM64 evidence.
+- acceptance:
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves that Node ESM and CJS find the matching optional macOS Intel package in a real local npm install."
+  - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux ARM64, macOS ARM64 and macOS Intel."
+  - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
+- shipped-in: `21fd6cd07ef8`
+
+### S6 — Qualify native Windows browser ownership
+- **Status**: pending
+- **DependsOn**: [S5, S1, S2, S3, S4]
+- **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/windows_browser_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`, `.github/workflows/native-consumer.yml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.helper.ts`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/tests/windows_engine_spec.rs`
+- **Gate**: e2e
+- **Decisions**: Qualify official pins on Windows x64 only when the managed browser launches, renders and cleans up on native runners. Own the renderer and version verifier through their native process lifetime, using a private Windows Job Object when the runner supports it. Keep configured renderer overrides available on unsupported targets. Qualify Windows ARM64 and Linux musl only when suitable upstream artifacts and runtime evidence exist.
+- acceptance:
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant."
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes."
+- ledger: {"activeMs":1880046,"agent":"gpt-6.2-sol","at":"2026-12-12T01:18:50.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S6/own-native-windows-browser-tree","wallMs":1880046}
+- shipped-in: `744a69d0c62f`
+
+### S7 — Verify the installed engine through Preview and cancellation on native platforms
+- **Status**: pending
+- **DependsOn**: [S4, S5, S6]
+- **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
+- **Gate**: e2e
+- **Decisions**: Verify installed browser use through the actual Preview surface, covering both locales and native viewports. Prove successful close, startup failure and abrupt cancellation against suite-owned children before claiming process cleanup across those paths. Record each platform and capability independently.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts --bail` verifies installed browser use, published output, both locales and native viewports on supported Preview targets."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup and cancellation on exact qualified host targets."
+
+## acceptance
+
+- `bun test product/yampdf/bindings/ts/test/distribution.test.ts tools/scripts/release/engine/tests/compatibility.spec.ts --bail` verifies deterministic cross-target metadata and compatibility-ledger dependency regeneration.
+- `bun tools/scripts/package/npm-native-smoke.script.ts` installs local npm packs in an empty consumer directory with scripts and external network disabled, exercises ESM/CJS, then verifies merge, inspect and cleanup.
+- `bun tools/scripts/package/npm-native-registry-smoke.script.ts` proves that installing the SDK name by itself auto-selects the matching optional native provider, skips a mismatching provider and never publishes to a registry.
+- `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors.
+- `bun run typecheck` and `bun run validate` pass without changing the existing public platform identifier.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_startup_spec -- --test-threads=1` verifies local integrity, corrupt-pin refusal, successful native launch and cleanup.
+- `bun test apps/preview/tests/design.spec.ts --bail` exercises the installed browser, published output, preset and both locales at real viewport sizes.
+- `bun tools/scripts/package/npm-native-smoke.script.ts` and `bun test apps/preview/tests/design.spec.ts --bail` pass on native platforms for every claimed stage, with exact hosted evidence linked.
+- `bun run validate` verifies synchronized support matrix statements and release gates.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant.
+- `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes.
