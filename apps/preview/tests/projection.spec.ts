@@ -311,7 +311,7 @@ describe('projection adapter', () => {
 		const serverResult = await executeServerProjection({
 			runtime: 'server-ts',
 			data,
-			code,
+			code: 'const { title }: { title: string } = item; return { html: base.html.replace("{{title}}", title), styles: base.styles };',
 			assets: {},
 			baseDocument: editedBase,
 		});
@@ -631,12 +631,19 @@ describe('projection adapter', () => {
 		}
 	}, 45_000);
 
-	test('server syntax validation uses the same fourth base argument in Bun, Python and PHP', async () => {
-		await validateServerProjectionSource('server-ts', 'return { html: base.html, size: item.size };');
+	test('server syntax validation shares callback arguments and keeps TypeScript and JavaScript syntax distinct', async () => {
+		const typed = 'const html: string = base.html; return { html, size: item.size };';
+		await validateServerProjectionSource('server-ts', typed);
+		await validateServerProjectionSource('server-ts', 'const message: string = "must not run during validation"; throw new Error(message);');
 		await validateServerProjectionSource('server-js', 'return { html: base.html, size: item.size };');
 		await validateServerProjectionSource('server-python', "return {'html': base['html'], 'size': item['size']}");
 		await validateServerProjectionSource('server-php', "return ['html' => $base['html'], 'size' => $item['size']];");
-		await expect(validateServerProjectionSource('server-ts', 'return { html: ;')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-ts', 'const html = base.html;\nconst invalid: = html;')).rejects.toMatchObject({
+			diagnostic: { code: 'INVALID_INPUT', message: expect.stringMatching(/line 2, column \d+/u) },
+		});
+		await expect(validateServerProjectionSource('server-js', typed)).rejects.toMatchObject({
+			diagnostic: { code: 'INVALID_INPUT' },
+		});
 		await expect(validateServerProjectionSource('server-js', 'return { html: ;')).rejects.toThrow();
 		await expect(validateServerProjectionSource('server-python', 'if')).rejects.toThrow();
 		await expect(validateServerProjectionSource('server-php', "return ['html' => ;];")).rejects.toThrow();

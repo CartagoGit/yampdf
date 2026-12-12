@@ -356,6 +356,12 @@ test('keeps projected rows and their nested input values independent', () => {
 	expect(baseDocument.styles[0]?.content).toBe('main{color:navy}');
 	});
 
+test('leaves TypeScript syntax checks to the authoritative server compiler', () => {
+	const source = 'const html: string = base.html; return { html };';
+	expect(validateProjectionDraft('server-ts', '[{}]', source)).toEqual({ ok: true, data: [{}] });
+	expect(validateProjectionDraft('server-js', '[{}]', source)).toMatchObject({ ok: false, reason: 'invalid-projection' });
+});
+
 	test('a restored final keeps its own export metadata until its source matches the editor', async () => {
 		const finalHtml = '<main>Previous final</main>';
 		const draftHtml = '<main>Current draft</main>';

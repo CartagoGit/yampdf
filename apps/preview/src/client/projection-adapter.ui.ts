@@ -70,7 +70,7 @@ export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: st
 	if (!Array.isArray(parsed)) return { ok: false, reason: 'invalid-data', message: 'Projection data must be a JSON array' };
 	if (runtime === 'c-job') return { ok: true, data: parsed };
 	if (!source.trim()) return { ok: false, reason: 'invalid-projection', message: 'Projection source is required' };
-	if (isBrowserProjection(runtime) || runtime === 'server-ts' || runtime === 'server-js') {
+	if (isBrowserProjection(runtime) || runtime === 'server-js') {
 		try {
 			const callback = projectionCallbackContract(runtime);
 			if (!callback) return { ok: false, reason: 'invalid-projection', message: 'This runtime has no projection callback' };
