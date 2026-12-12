@@ -2,7 +2,7 @@
 id: x-f85b59bb
 title: "Resolve the installed Java worker correctly on Windows"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,13 +31,17 @@ At develop df84a0ed, both default Java lookup paths require a regular, executabl
 - global_gate: none
 
 ### S1 — Use the platform worker filename for both installed Java locations
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `product/yampdf/bindings/java/README.md`, `.github/workflows/native-consumer.yml`, `tools/scripts/package/java-sdk-smoke.script.ts`
 - **Gate**: e2e
 - **Decisions**: Resolve the default worker basename once in the client and reuse it for both implicit locations. Keep the existing precedence and explicit error behavior. Exercise Java 17 and a real isolated Windows worker in the native-consumer workflow using the same extracted package.
 - acceptance:
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --source` passes the existing Java consumer contract and verifies default names and override precedence in the offline toolbox."
   - "`bun run validate` passes and the native Windows consumer runs the installed Java archive through default worker lookup and a real PDF operation."
+- ledger: {"activeMs":186413,"agent":"gpt-6.2-sol","at":"2026-12-12T19:35:21.413Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f85b59bb-S1/resolve-the-installed-java-worker-correctly-on","wallMs":1102413}
+- shipped-in: `014f1b50f9d0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
