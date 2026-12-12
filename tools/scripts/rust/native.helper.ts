@@ -664,19 +664,23 @@ function operationOf(job: unknown): string | null {
 	return typeof operation === 'string' ? operation : null;
 }
 
-function assertRenderPrerequisites(job: unknown): void {
-	const operation = operationOf(job);
-	if (operation !== 'render' && operation !== 'renderBatch' && operation !== 'repeat') return;
-	ensureWorker();
+function isRenderOperation(operation: string | null): boolean {
+	return operation === 'render' || operation === 'renderBatch' || operation === 'repeat';
+}
+
+function usesManagedRenderEngine(): boolean {
 	for (const variable of ['YAMPDF_ENGINE', 'YAMPDF_CHROME']) {
 		const override = process.env[variable];
 		if (override === undefined) continue;
 		if (!existsSync(override)) {
 			throw auxiliaryUnavailable('engine.status', `${variable} points at a path that does not exist`);
 		}
-		return;
+		return false;
 	}
-	const status = nativeEngineStatus();
+	return true;
+}
+
+function assertVerifiedRenderEngine(status: NativeEngineStatus): void {
 	if (!status.available || status.state !== 'verified') {
 		const code = status.state === 'corrupted' || status.state === 'revoked'
 			? 'SECURITY_POLICY'
@@ -693,7 +697,10 @@ function assertRenderPrerequisites(job: unknown): void {
 /** Execute ANY neutral contract job through the Rust core → PDF bytes. */
 export function nativeExecute(job: unknown): Buffer {
 	const lib = ensureNative();
-	assertRenderPrerequisites(job);
+	if (isRenderOperation(operationOf(job))) {
+		ensureWorker();
+		if (usesManagedRenderEngine()) assertVerifiedRenderEngine(nativeEngineStatus());
+	}
 	const jb = Buffer.from(JSON.stringify(job) + '\0');
 	const op = new BigUint64Array(1), ol = new BigUint64Array(1), oj = new BigUint64Array(1);
 	const rc = lib.symbols.yampdf_render_json(ptr(jb), null, ptr(op), ptr(ol), ptr(oj));
@@ -779,15 +786,7 @@ export function decodeNativeImageEvidenceResult(stdout: Buffer): NativeProjectio
 	if (stdout.byteLength > NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence output exceeded its limit');
 	const metadataLimit = nativeImageEvidenceMetadataLimit();
 	const frames = workerFrames(stdout, 'worker.renderEvidence');
-	if (frames.length === 1 && frames[0]?.header.ok === false) {
-		const { code, operation, message } = frames[0].header;
-		throw new NativeError({
-			ok: false,
-			code: code ?? 'IO_ERROR',
-			operation: operation ?? 'render',
-			message: message ?? '',
-		});
-	}
+	if (frames.length === 1 && frames[0]?.header.ok === false) assertWorkerSuccess(frames[0].header, 'render');
 	if (frames.length !== 2) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an invalid frame count');
 	const pdfFrame = frames.at(0);
 	const metadataFrame = frames.at(1);
@@ -805,21 +804,36 @@ export function decodeNativeImageEvidenceResult(stdout: Buffer): NativeProjectio
 	return { pdf: Buffer.from(pdfFrame.payload), imageEvidence };
 }
 
-/** Execute an opted-in render through the framed worker and decode its trailing metadata frame. */
-export function nativeExecuteWithImageEvidence(job: unknown): NativeProjectionResult {
+/** Render through the owned framed worker, with image evidence when requested. */
+export async function nativeExecutePdfAsync(
+	job: Record<string, unknown>,
+	options: { readonly signal: AbortSignal; readonly includeImageEvidence: boolean; readonly scratchDirectory: string },
+): Promise<{ pdf: Buffer; imageEvidence: NativeProjectionEvidence | null }> {
 	const operation = operationOf(job);
-	if (operation !== 'render' && operation !== 'renderBatch' && operation !== 'repeat') {
-		throw new NativeError({ ok: false, code: 'INVALID_INPUT', operation: operation ?? 'unknown', message: 'image evidence requires render, renderBatch, or repeat' });
+	if (!isRenderOperation(operation)) {
+		if (options.includeImageEvidence) {
+			throw new NativeError({ ok: false, code: 'INVALID_INPUT', operation: operation ?? 'unknown', message: 'image evidence requires render, renderBatch, or repeat' });
+		}
+		return { pdf: nativeExecute(job), imageEvidence: null };
 	}
-	const request = { ...(job as Record<string, unknown>), includeImageEvidence: true };
-	assertRenderPrerequisites(request);
-	const result = runNativeAuxiliary('worker.renderEvidence', WORKER, [], {
+	ensureWorker();
+	if (usesManagedRenderEngine()) assertVerifiedRenderEngine(await nativeEngineStatusAsync(options.signal));
+	const workerOperation = options.includeImageEvidence ? 'worker.renderEvidence' : 'worker.render';
+	const result = await runNativeAuxiliaryAsync(workerOperation, WORKER, [], {
 		cwd: ROOT,
-		input: JSON.stringify(request),
-		timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS),
+		input: JSON.stringify({ ...job, includeImageEvidence: options.includeImageEvidence }),
+		timeoutMs: nativeWorkerTimeoutMs(),
 		outputBytes: NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES,
+		environment: { ...process.env, TMPDIR: options.scratchDirectory, TMP: options.scratchDirectory, TEMP: options.scratchDirectory },
+		signal: options.signal,
 	});
-	return decodeNativeImageEvidenceResult(result.stdout);
+	if (options.includeImageEvidence) return decodeNativeImageEvidenceResult(result.stdout);
+	const { header, payload } = workerFrame(result.stdout, workerOperation);
+	assertWorkerSuccess(header, operation ?? 'render');
+	if (header.kind !== 'pdf' || payload.byteLength === 0) {
+		throw auxiliaryUnavailable(workerOperation, 'worker render returned no PDF payload');
+	}
+	return { pdf: payload, imageEvidence: null };
 }
 
 function ensureWorker(): void {
@@ -849,24 +863,47 @@ export function prepareNativeWorker(): void {
 	ensureWorker();
 }
 
-export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } {
+type NativeInspection = { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean };
+
+export function nativeWorkerTimeoutMs(): number {
+	return configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS);
+}
+
+function workerInspectionOptions(pdfPath: string): NativeAuxiliaryOptions {
+	return {
+		cwd: ROOT,
+		input: JSON.stringify({ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }),
+		timeoutMs: nativeWorkerTimeoutMs(),
+	};
+}
+
+export function nativeInspect(pdfPath: string): NativeInspection {
 	ensureNative();
 	ensureWorker();
-	const job = { contractVersion: 0, operation: 'inspect', inputs: [pdfPath] };
-	const result = runNativeAuxiliary('worker.inspect', WORKER, [], {
-		cwd: ROOT,
-		input: JSON.stringify(job),
-		timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS),
-	});
-	const { header, payload } = workerFrame(result.stdout, 'worker.inspect');
-	if (!header.ok) {
+	const result = runNativeAuxiliary('worker.inspect', WORKER, [], workerInspectionOptions(pdfPath));
+	return decodeWorkerInspection(result.stdout);
+}
+
+export async function nativeInspectAsync(pdfPath: string, signal: AbortSignal): Promise<NativeInspection> {
+	ensureWorker();
+	const result = await runNativeAuxiliaryAsync('worker.inspect', WORKER, [], { ...workerInspectionOptions(pdfPath), signal });
+	return decodeWorkerInspection(result.stdout);
+}
+
+function assertWorkerSuccess(header: WorkerFrameHeader, operation: string): void {
+	if (header.ok !== true) {
 		throw new NativeError({
 			ok: false,
 			code: header.code ?? 'IO_ERROR',
-			operation: header.operation ?? 'inspect',
+			operation: header.operation ?? operation,
 			message: header.message ?? '',
 		});
 	}
+}
+
+function decodeWorkerInspection(stdout: Buffer): NativeInspection {
+	const { header, payload } = workerFrame(stdout, 'worker.inspect');
+	assertWorkerSuccess(header, 'inspect');
 	try {
 		return JSON.parse(payload.toString('utf8'));
 	} catch {
@@ -911,8 +948,30 @@ export function nativeEngineStatus(): NativeEngineStatus {
 		cwd: ROOT,
 		timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_ENGINE_STATUS_TIMEOUT_MS),
 	});
+	return decodeEngineStatus(result.stdout);
+}
+
+async function nativeEngineStatusAsync(signal: AbortSignal): Promise<NativeEngineStatus> {
+	if (!existsSync(ENGINE_BIN)) {
+		await runNativeAuxiliaryAsync('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
+			cwd: CRATE,
+			timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
+			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
+			signal,
+		});
+		if (!existsSync(ENGINE_BIN)) throw auxiliaryUnavailable('engine.build', 'engine build did not produce the engine manager binary');
+	}
+	const result = await runNativeAuxiliaryAsync('engine.status', ENGINE_BIN, ['status', 'pinned'], {
+		cwd: ROOT,
+		timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_ENGINE_STATUS_TIMEOUT_MS),
+		signal,
+	});
+	return decodeEngineStatus(result.stdout);
+}
+
+function decodeEngineStatus(stdout: Buffer): NativeEngineStatus {
 	try {
-		const status = JSON.parse(result.stdout.toString('utf8')) as NativeEngineStatus;
+		const status = JSON.parse(stdout.toString('utf8')) as NativeEngineStatus;
 		if (!['missing', 'unverified', 'verified', 'revoked', 'corrupted'].includes(status.state)) {
 			throw new Error('unknown engine state');
 		}
