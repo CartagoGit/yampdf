@@ -8,15 +8,39 @@ import { spawn, spawnSync } from 'node:child_process';
 import { isNativeProjectionEvidence, type NativeProjectionEvidence } from '../../../libs/native/image-evidence.model.ts';
 export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from '../../../libs/native/image-evidence.model.ts';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const CRATE = productPaths(ROOT).core;
-const LIB = join(CRATE, 'target/release/libyampdf.so');
+const RELEASE = join(CRATE, 'target', 'release');
+const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
+const LIB = join(RELEASE, ({
+	darwin: 'libyampdf.dylib',
+	win32: 'yampdf.dll',
+} as Partial<Record<NodeJS.Platform, string>>)[process.platform] ?? 'libyampdf.so');
+
+export function preparePreviewTestBrowser(): string {
+	return ensureTestChrome(ROOT);
+}
+
+export function verifyPinnedPreviewTestBrowser(enginePath: string): { version: string; sha256: string } {
+	const pin = managedChromeTarget();
+	if (!pin || !usesManagedRenderEngine()) throw new Error('Native Preview qualification requires the managed browser pin');
+	const verification = spawnSync(process.execPath, ['run', 'fetch-engine', 'verify'], {
+		cwd: ROOT, encoding: 'utf8', timeout: 45_000,
+	});
+	if (verification.status !== 0) throw new Error(verification.stderr || String(verification.error));
+	const installed = JSON.parse(verification.stdout) as { ok: boolean; path: string; sha256: string; version: string };
+	if (!installed.ok || installed.sha256 !== pin.sha256 || realpathSync(installed.path) !== realpathSync(enginePath)) {
+		throw new Error('Preview browser does not match the verified engine pin');
+	}
+	return { version: installed.version, sha256: installed.sha256 };
+}
 const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
 export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;
 const NATIVE_BUILD_OUTPUT_BYTES = 1024 * 1024;
@@ -719,7 +743,7 @@ export function nativeExecute(job: unknown): Buffer {
 
 /** Inspect is a PDF op: the native worker binary (framed protocol) runs it
  * in-process via lopdf — no qpdf/Docker in the preview. */
-const WORKER = join(CRATE, 'target/release/yampdf-worker');
+const WORKER = join(RELEASE, `yampdf-worker${EXE_SUFFIX}`);
 let workerReady = false;
 
 interface WorkerFrameHeader {
@@ -911,7 +935,7 @@ function decodeWorkerInspection(stdout: Buffer): NativeInspection {
 	}
 }
 /** Engine status from the native Rust manager (yampdf-engine status). */
-const ENGINE_BIN = join(CRATE, 'target', 'release', process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine');
+const ENGINE_BIN = join(RELEASE, `yampdf-engine${EXE_SUFFIX}`);
 
 /** Inspect only the exact executable owned by a Windows smoke run. */
 export function windowsProcessIdsForExecutable(executable: string): number[] {
