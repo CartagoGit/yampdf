@@ -2,7 +2,7 @@
 id: f-9781e4af
 title: "Prepare exact opt-in alpha and beta candidates through the Release Engine"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-12
@@ -32,7 +32,7 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
 - global_gate: none
 
 ### S1 — Use one version identity and precedence rule for planning and Git history
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/version.helper.ts`, `tools/scripts/release/engine/git.helper.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/policy.spec.ts`
 - **Gate**: type
 - **Decisions**: Represent numeric history and the explicit alpha/beta series through one authoritative version model. Previews never imply a lifecycle change. Reuse the lifecycle order and minor-bump requirements already applied by the planner. Define repeat planning over the same baseline, subsequent candidate numbering, same-train numeric ordering, and behavior for later lifecycle transitions. Reject ambiguous malformed versions and avoid choosing a tag solely from Git's spelling sort. Expose canonical parsing and the required registry-format projections, including PEP 440, for S2 consumers without letting projected spelling drive release order.
@@ -43,9 +43,12 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/engine.spec.ts @a8b4acb
 - ledger: {"activeMs":1939094,"agent":"gpt-6.2-sol","at":"2026-12-12T15:26:11.094Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-9781e4af-S1/prepare-exact-opt-in-alpha-and-beta-candidates","wallMs":10658094}
 - shipped-in: `697b62576a0a`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/engine.spec.ts @a8b4acb
 
 ### S2 — Prepare and reconcile prerelease candidates without weakening Git promotion gates
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/publish.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/version.helper.ts`, `libs/native/platform-package.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/version_files.service.ts`, `docs/versioning.md`
 - **Gate**: e2e
@@ -53,6 +56,9 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail` verifies the same candidate in plan, manifests, compatibility, tags, reciprocal notes, GitHub metadata and recorded ledger; legacy numeric flow stays green."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- shipped-in: `4cd7f515c003`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
