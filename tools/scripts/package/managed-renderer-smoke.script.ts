@@ -9,7 +9,7 @@ import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-pac
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { inspect, renderJob } from '../../../product/yampdf/bindings/ts/src/index.ts';
 import { managedChromeTarget, chromeTestPath, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
-import { createSyntheticEngineFixture, orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
+import { createSyntheticEngineFixture, observeScopedEngineExit, orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
 import { windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
 
 const [receiptPath, ...extraArgs] = process.argv.slice(2);
@@ -80,6 +80,7 @@ try {
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
-assert.deepEqual(ownedBrowserPids(), []);
+const ownedExit = process.platform === 'win32' ? null : await observeScopedEngineExit(scope);
+if (process.platform === 'win32') assert.deepEqual(ownedBrowserPids(), []);
 console.log(JSON.stringify({ revision: process.env.GITHUB_SHA ?? null, target: target.id, engineVersion: engine.version,
-	workerSha256, pageMm: dimensions, ownedOrphans: 0 }, null, 2));
+	workerSha256, pageMm: dimensions, ownedOrphans: 0, ...(ownedExit === null ? {} : { ownedExit }) }, null, 2));
