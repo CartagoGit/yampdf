@@ -2,7 +2,7 @@
 id: x-3f9ce3d7
 title: "A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-08
@@ -11,6 +11,7 @@ createdAt: 2026-12-08T05:02:34.915Z
 shipped-in:
   - "fc46182a7c96"
   - "349e39f1b7e3"
+  - "baaca80e8c2e"
 ---
 
 # x-3f9ce3d7 — A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR
@@ -74,7 +75,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - review-log: approved by glm-5.3-flash — verified at 349e39f1b7e3, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 5/5: (1) Ran at its current path product/yampdf/bindings/python/tests/test_errors.py: 7 tests, OK, exit 0 (unittest). The timeout case asserts the YamPdfError code REND… (2) The suite proves the raise is chained `from e`; green in the same run (3) Green in the same run: exact-code assertion for the cannot-be-started row (this round-1 objection is answered by resubmission 349e39f1b7e3, which added the exa… (4) Green in the same run: the PermissionError row is caught and classified ENGINE_UNAVAILABLE, no raw escape (5) `bun run validate` PASS, exit 0, 23 checks ok, in this review unit at develop head 10ff336e — Independent reviewer (implementer mai-code-2; round-1 reviewer gpt-6-luna). The round-1 objection (the missing-binary criterion asserting only `!= RENDER_TIMEOUT`, with two different observable classifications) is resolved by the amended criterion: cannot-be-started is exactly ENGINE_UNAVAILABLE, proven independently for a missing interpreter AND a permission failure; RENDER_TIMEOUT is chained from the original TimeoutExpired. The Files were redeclared at the paths as they stand after the f08ddf35249b restructure (clerical amendment, mine); the delivery 349e39f1b7e3 travels intact and the suite passes 7/7 at its current path.
 
 ### S3 — The three bindings agree on the code of every failure
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/planning/03-api-contract.md`, `new:product/yampdf/bindings/ts/test/contract-codes.spec.ts`, `new:product/yampdf/bindings/python/tests/test_contract_codes.py`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: Files record reconciled to the paths as they stand: commit f08ddf35249b renamed the bindings tree from bindings/ to product/yampdf/bindings/. The resubmission delivery baaca80e8c2e needs no code change — the contract document and the three binding suites travel intact under their new paths, verified during review (TS contract-codes 5/5, Python 7/7 OK, PHP suite ALL PASS in the toolbox with the real engine, contract doc names the canonical table).
@@ -85,11 +86,13 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
   - "`docker run --rm -v /work -w /work yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the PHP suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
   - "`bun run validate` exits 0 and the contract document and the three suites name the same codes for the same failures, so the document cannot drift from the code"
-- review-state: in_review
+- shipped-in: `baaca80e8c2e`
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: glm-5.3-flash
 - review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S3 product merge c7f00a8497202dd055632cfbc6fec2ee4747550d directly; no approval is inferred from an absent queue row. Declared commands pass: contract grep finds RENDER_TIMEOUT, exit 0; `bun test bindings/ts/test/contract-codes.spec.ts` = 4 pass, 0 fail, 33 expectations, exit 0; `python3 bindings/python/tests/test_contract_codes.py` = 5 tests, OK, exit 0; `bun run validate` = PASS, exit 0; `git diff --check` = exit 0. BLOCKING: the central parity criterion is not met. The contract table calls a missing worker binary ENGINE_UNAVAILABLE; TypeScript maps spawn ENOENT to ENGINE_UNAVAILABLE; Python explicitly maps FileNotFoundError to IO_ERROR; PHP only asserts the invalid-interpreter case is not IO_ERROR and does not assert the shared code. The suites therefore test three different/incomplete policies. Also, the declared vocabulary has 13 codes, but the TS semantic table proves only RENDER_TIMEOUT/ENGINE_UNAVAILABLE/ENGINE_VERSION_MISMATCH/IO_ERROR, Python proves only RENDER_TIMEOUT/IO_ERROR, and PHP proves only RENDER_TIMEOUT plus membership/not-IO_ERROR for one case; they do not prove the same whole table. To approve: choose one canonical failure-to-code table consistent with the core and S1/S2, encode equivalent exact assertions in TS/Python/PHP, make the contract and every test agree for the same cases, rerun all declared commands (including the PHP contract suite if supported), and resubmit. Correct the nonexistent `core/src/contract/errors_constant.rs` references to `core/src/transport/errors_constant.rs`.
 - review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: S3 delivered in baaca80e8c2eb7c2f1e33995728d55a4a0d954ad. Python now proves the shared rows through real sleeping, unexecutable and non-zero-exit workers. Evidence: TypeScript 5/5, Python 4/4, PHP ALL PASS with real engine and no orphan engines, bun run validate PASS.
-- shipped-in: `baaca80e8c2e`
+- review-log: approved by glm-5.3-flash — verified at baaca80e8c2e, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 6/6: (1) grep succeeds: line 64 lists the vocabulary including RENDER_TIMEOUT; line 83: '| RENDER_TIMEOUT | The worker ran out of time. A timeout is a timeout in every … (2) grep succeeds: line 84: '| ENGINE_UNAVAILABLE | The worker could not be STARTED: the binary is missing, it cannot be executed, or its interpreter is not there.… (3) Ran at its current path product/yampdf/bindings/ts/test/contract-codes.spec.ts: 5 pass, 0 fail, 37 expectations, exit 0 — timeout->RENDER_TIMEOUT, cannot-be-st… (4) Ran at its current path product/yampdf/bindings/python/tests/test_contract_codes.py: 7 tests, OK, exit 0 — the shared rows proven through real sleeping, unexec… (5) Ran the equivalent at the post-restructure path with the built worker and pinned engine mounted in yampdf-toolbox:latest: 'ok timeout -> RENDER_TIMEOUT (got RE… (6) `bun run validate` PASS, exit 0, 23 checks ok; the contract table (lines 83-96) names exactly the rows the three suites assert with the exact codes — Independent reviewer (implementer mai-code-2; round-1 reviewer gpt-6-luna). The central round-1 objection (three suites testing three different policies; PHP asserting only not-IO_ERROR) is resolved by the resubmission baaca80e8c2e: ONE canonical table in the contract (timeout->RENDER_TIMEOUT, cannot-be-started->ENGINE_UNAVAILABLE, after-start->IO_ERROR), proven with exact-code assertions in TypeScript (5/5), Python (7/7, through real sleeping/unexecutable/non-zero-exit workers) and PHP (ALL PASS in the toolbox with the real engine and zero orphan engines). testsPassing/testsTotal cite the two countable suites (TS 5 + Python 7); the PHP suite prints ok-lines rather than counters and its full pass is recorded in the evidence. The round-1 path instruction was factually wrong (errors_constant.rs lives in contract/, never transport/) and was correctly not applied. The Files were redeclared at the paths as they stand after the f08ddf35249b restructure (clerical amendment, mine).
 
 ## acceptance
 
