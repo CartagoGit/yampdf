@@ -2,7 +2,7 @@
 id: x-c88fb9e6
 title: "Preserve exact Preview repeat requests and show the viewer progress border"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
