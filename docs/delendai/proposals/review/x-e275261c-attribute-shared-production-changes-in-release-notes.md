@@ -2,7 +2,7 @@
 id: x-e275261c
 title: "Attribute shared production changes in release notes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,7 +31,7 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
 - global_gate: none
 
 ### S1 — Use registry production scope for component and project release notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse productionInputPaths and matchesProductionInput from the release engine to attribute a Git change to each affected release from its existing effective component baseline. Include target and historical registry paths for renames and historical layouts rather than adding a second input declaration. Select a commit only when at least one changed path belongs to the release scope. Preserve the existing conventional-commit classification, project packaging and toolbox scopes, compatibility facts and notes format. Deduplicate overlapping declared inputs and repeated descriptions deterministically and add scoped change subjects to the changelogs of both distribution kinds. Apply the same production scope to component history fallback. Keep tag annotations and GitHub release bodies derived from the exact candidate changelogs, preserving previous release objects.
@@ -39,6 +39,11 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` runs the real preparation and exact-revision note builder on synthetic history. A shared resolver fix bumps its npm SDK consumer (publishable=true) and Preview consumer (publishable=false), and appears exactly once in the new project and both consumer changelog and tag bodies. An unrelated component has no bump or borrowed note."
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts` proves that documentation and specs under declared shared directories create no release note, existing production paths declared after a release remain comparable, and historical layouts and the exact missing-component-section fallback retain correct shared attribution. A preparation retry on an untagged candidate is byte-identical and a tagged section is frozen."
   - "`bun run validate` confirms version and changelog consistency without creating tags or releases."
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @5d988df
+- ledger: {"activeMs":362766,"agent":"gpt-6.2-sol","at":"2026-12-12T02:41:16.766Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e275261c-S1/generate-production-release-notes","wallMs":362766}
+- shipped-in: `8fe099aa5731`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @5d988df
 
 ## acceptance
