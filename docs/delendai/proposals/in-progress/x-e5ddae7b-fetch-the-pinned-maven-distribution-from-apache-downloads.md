@@ -2,7 +2,7 @@
 id: x-e5ddae7b
 title: "Fetch the pinned Maven distribution from Apache downloads"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
