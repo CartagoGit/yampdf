@@ -2,7 +2,7 @@
 id: x-2dadc15a
 title: "Reject indexed Cargo output before certifying a delivery"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
