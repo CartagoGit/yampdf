@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on pypi);
 nothing here is typed by hand.
 
+## 0.10.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+- Changed: bindings/python/src/yampdf/client.py::def:arrange_pages.
+
+### Added
+
+- Expose PDF collation in adapters and copyable examples
+
+### Fixed
+
+- Honor caller worker and save paths
+
 ## 0.9.0 - 2026-12-11
 
 ### Changed
