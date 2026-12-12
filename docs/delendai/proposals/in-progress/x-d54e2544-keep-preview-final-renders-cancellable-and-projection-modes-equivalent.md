@@ -60,6 +60,7 @@ The December 12 audit V04 is visible on develop: the final render uses a synchro
 - acceptance:
   - "`bun test apps/preview/tests/document-state.spec.ts apps/preview/tests/projection.spec.ts --timeout 60000` checks valid annotated browser TS, matching row behavior and diagnostics, no host execution for the compile-only action, original source retained for editing/export, and stale compilation unable to overwrite newer edits."
   - "`bun run typecheck` and `bun run validate` pass. Inspect the built initial Preview client inputs to prove they exclude the TypeScript compiler and retain existing asset and package compatibility."
+- shipped-in: `70b1a54e4310`
 
 ## acceptance
 
