@@ -57,12 +57,24 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --test engine_trust_spec --manifest-path product/yampdf/core/Cargo.toml` proves concurrency and preserves the previous verified engine across a failed activation."
   - "`cargo test --release --test managed_engine_lock_spec --manifest-path product/yampdf/core/Cargo.toml` checks the native Windows lock owner lifecycle and uses shared lock tests on macOS and Linux."
 
+### S4 — Keep Sass staging independent of unrelated project files
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/render_assets_spec.rs`
+- **Gate**: type
+- **Decisions**: Constrain staging to Sass inputs that the requested compilation can use while preserving private exclusive files, cancellation and existing resource ownership. Retain the legitimate staged dependency and byte limits, caller-relative local imports including nested modules, and containment checks. Use existing Sass resolution or staging facilities so the core does not grow its own stylesheet parser.
+- acceptance:
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib styles_service` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work."
+  - "`bun run validate` confirms the unchanged public style contract."
+
 ## acceptance
 
 - `cargo test --release --test process_guard_spec --test styles_service_spec --manifest-path product/yampdf/core/Cargo.toml` proves bounded compiler completion, ordinary inline and nested relative imports and owner-only staged data where the OS supports explicit modes.
 - `cargo test --release --test render_stage_spec --test engine_profile_spec --manifest-path product/yampdf/core/Cargo.toml` checks restrictive creation under a normal caller mask, exact document contents and cleanup after render failure.
 - `cargo test --release --test engine_trust_spec --manifest-path product/yampdf/core/Cargo.toml` proves concurrency and preserves the previous verified engine across a failed activation.
 - `cargo test --release --test managed_engine_lock_spec --manifest-path product/yampdf/core/Cargo.toml` checks the native Windows lock owner lifecycle and uses shared lock tests on macOS and Linux.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib styles_service` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work.
+- `bun run validate` confirms the unchanged public style contract.
 
 ## Ledger
 
