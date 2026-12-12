@@ -41,6 +41,7 @@ There is no Pages documentation app or public registry publication dashboard. Pa
   - "`bun run docs:build`, `bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @c4ffec5
 - ledger: {"activeMs":158000,"agent":"gpt-5.6-luna","at":"2026-12-12T13:12:04.568Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S1/build-the-public-documentation-and-connected","wallMs":764432}
+- shipped-in: `0df7cf61e699`
 
 ### S2 — Carry language, operation, example and theme between the guide and Preview
 - **Status**: pending
