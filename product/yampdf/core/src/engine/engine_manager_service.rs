@@ -8,10 +8,10 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
-use std::thread::JoinHandle;
+use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(not(unix))]
+use std::{sync::{atomic::AtomicBool, Arc}, thread::JoinHandle};
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
@@ -367,13 +367,94 @@ struct CapturedPipe {
     failed: bool,
 }
 
+impl CapturedPipe {
+    fn read_chunk(&mut self, stream: &mut dyn Read, chunk: &mut [u8]) -> std::io::Result<usize> {
+        let length = stream.read(chunk)?;
+        let remaining = ENGINE_AUX_OUTPUT_BYTES.saturating_sub(self.bytes.len());
+        let kept = remaining.min(length);
+        self.bytes.extend_from_slice(&chunk[..kept]);
+        self.overflow = kept < length;
+        Ok(length)
+    }
+}
+
+#[cfg(unix)]
+struct PipeReader<R> {
+    pipe: Option<R>,
+    captured: CapturedPipe,
+}
+
+#[cfg(unix)]
+impl<R: Read> PipeReader<R> {
+    fn poll(&mut self) {
+        let mut chunk = [0; 8192];
+        while let Some(pipe) = &mut self.pipe {
+            match self.captured.read_chunk(pipe, &mut chunk) {
+                Ok(length) if length == 0 || self.captured.overflow => self.pipe = None,
+                Ok(_) => {}
+                Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => return,
+                Err(_) => self.cancel(),
+            }
+        }
+    }
+
+    fn overflowed(&self) -> bool {
+        self.captured.overflow
+    }
+
+    fn cancel(&mut self) {
+        self.captured.failed |= self.pipe.take().is_some();
+    }
+
+    fn finish(mut self, drain_for: Duration) -> CapturedPipe {
+        let deadline = Instant::now() + drain_for;
+        loop {
+            self.poll();
+            if self.pipe.is_none() {
+                return self.captured;
+            }
+            if Instant::now() >= deadline {
+                self.cancel();
+                return self.captured;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+}
+
+#[cfg(unix)]
+fn capture_pipe<R: Read + AsRawFd>(pipe: Option<R>) -> PipeReader<R> {
+    let mut captured = CapturedPipe::default();
+    let pipe = pipe.and_then(|pipe| {
+        let fd = pipe.as_raw_fd();
+        // Keep the existing file status flags. The verifier takes these
+        // read ends before polling the child and never shares them.
+        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+        if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
+            captured.failed = true;
+            return None;
+        }
+        Some(pipe)
+    });
+    PipeReader { pipe, captured }
+}
+
+#[cfg(not(unix))]
 struct PipeReader {
     cancelled: Arc<AtomicBool>,
+    overflow: Arc<AtomicBool>,
     handle: Option<JoinHandle<CapturedPipe>>,
 }
 
+#[cfg(not(unix))]
 impl PipeReader {
-    fn cancel(&self) {
+    fn poll(&mut self) {}
+
+    fn overflowed(&self) -> bool {
+        self.overflow.load(Ordering::Acquire)
+    }
+
+    fn cancel(&mut self) {
         self.cancelled.store(true, Ordering::Release);
     }
 
@@ -410,70 +491,30 @@ impl PipeReader {
     }
 }
 
-fn capture_stdout(pipe: Option<ChildStdout>, overflow: Arc<AtomicBool>) -> PipeReader {
-    capture_pipe(pipe, overflow)
-}
-
-fn capture_stderr(pipe: Option<ChildStderr>, overflow: Arc<AtomicBool>) -> PipeReader {
-    capture_pipe(pipe, overflow)
-}
-
-#[cfg(unix)]
-fn capture_pipe<R: Read + AsRawFd + Send + 'static>(
-    pipe: Option<R>,
-    overflow: Arc<AtomicBool>,
-) -> PipeReader {
-    #[cfg(target_os = "linux")]
-    let setup_failed = pipe.as_ref().and_then(|pipe| make_nonblocking(pipe).err()).is_some();
-    #[cfg(not(target_os = "linux"))]
-    let setup_failed = false;
-    capture_pipe_impl(pipe, overflow, setup_failed)
-}
-
 #[cfg(not(unix))]
-fn capture_pipe<R: Read + Send + 'static>(
-    pipe: Option<R>,
-    overflow: Arc<AtomicBool>,
-) -> PipeReader {
-    capture_pipe_impl(pipe, overflow, false)
-}
-
-fn capture_pipe_impl<R: Read + Send + 'static>(
-    pipe: Option<R>,
-    overflow: Arc<AtomicBool>,
-    setup_failed: bool,
-) -> PipeReader {
+fn capture_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> PipeReader {
     let cancelled = Arc::new(AtomicBool::new(false));
     let cancelled_in_reader = Arc::clone(&cancelled);
+    let overflow = Arc::new(AtomicBool::new(false));
+    let overflow_in_reader = Arc::clone(&overflow);
     let handle = std::thread::spawn(move || {
         let Some(mut pipe) = pipe else {
             return CapturedPipe::default();
         };
-        if setup_failed {
-            return CapturedPipe {
-                failed: true,
-                ..CapturedPipe::default()
-            };
-        }
         let mut captured = CapturedPipe::default();
         let mut chunk = [0_u8; 8192];
         loop {
             if cancelled_in_reader.load(Ordering::Acquire) {
+                captured.failed = true;
                 break;
             }
-            match pipe.read(&mut chunk) {
+            match captured.read_chunk(&mut pipe, &mut chunk) {
                 Ok(0) => break,
-                Ok(length) => {
-                    let remaining = ENGINE_AUX_OUTPUT_BYTES.saturating_sub(captured.bytes.len());
-                    let kept = remaining.min(length);
-                    if kept > 0 {
-                        captured.bytes.extend_from_slice(&chunk[..kept]);
-                    }
-                    if kept < length {
-                        captured.overflow = true;
-                        overflow.store(true, Ordering::Release);
-                    }
+                Ok(_) if captured.overflow => {
+                    overflow_in_reader.store(true, Ordering::Release);
+                    break;
                 }
+                Ok(_) => {}
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
                     std::thread::sleep(Duration::from_millis(2));
                 }
@@ -486,29 +527,9 @@ fn capture_pipe_impl<R: Read + Send + 'static>(
         }
         captured
     });
-    PipeReader { cancelled, handle: Some(handle) }
+    PipeReader { cancelled, overflow, handle: Some(handle) }
 }
 
-#[cfg(target_os = "linux")]
-fn make_nonblocking<T: AsRawFd>(file: &T) -> std::io::Result<()> {
-    const F_GETFL: i32 = 3;
-    const F_SETFL: i32 = 4;
-    const O_NONBLOCK: i32 = 0x800;
-    let fd = file.as_raw_fd();
-    let flags = unsafe { fcntl(fd, F_GETFL) };
-    if flags < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    if unsafe { fcntl(fd, F_SETFL, flags | O_NONBLOCK) } < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
-}
-
-#[cfg(target_os = "linux")]
-extern "C" {
-    fn fcntl(fd: i32, command: i32, ...) -> i32;
-}
 
 #[cfg(unix)]
 extern "C" {
@@ -706,13 +727,14 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
     })?;
     let root_pid = child.id();
     let mut owned_tree = OwnedProcessTree::new(root_pid, owner_marker);
-    let output_overflow = Arc::new(AtomicBool::new(false));
-    let stdout_reader = capture_stdout(child.stdout.take(), Arc::clone(&output_overflow));
-    let stderr_reader = capture_stderr(child.stderr.take(), Arc::clone(&output_overflow));
+    let mut stdout_reader = capture_pipe(child.stdout.take());
+    let mut stderr_reader = capture_pipe(child.stderr.take());
     let mut wait_error = None;
     let status = loop {
         owned_tree.refresh();
-        if output_overflow.load(Ordering::Acquire) {
+        stdout_reader.poll();
+        stderr_reader.poll();
+        if stdout_reader.overflowed() || stderr_reader.overflowed() {
             owned_tree.terminate();
             let _ = child.kill();
             reap_verifier_bounded(&mut child, Duration::from_millis(25));
@@ -1175,6 +1197,40 @@ pub fn home() -> PathBuf { package_home() }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn verifier_reads_already_buffered_output_after_child_exit() {
+        let mut child = Command::new("/bin/sh")
+            .args(["-c", "printf 'Chrome Headless Shell synthetic\\n'"])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        assert!(child.wait().unwrap().success());
+        let pipe = capture_pipe(child.stdout.take()).finish(Duration::ZERO);
+        assert_eq!(pipe.bytes, b"Chrome Headless Shell synthetic\n");
+        assert!(!pipe.failed && !pipe.overflow);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn verifier_rejects_an_incomplete_nonblocking_read() {
+        let (_writer, reader) = std::os::unix::net::UnixStream::pair().unwrap();
+        let pipe = capture_pipe(Some(reader)).finish(Duration::ZERO);
+        assert!(pipe.failed);
+    }
+
+    #[test]
+    fn verifier_capture_keeps_the_output_cap() {
+        let mut pipe = CapturedPipe::default();
+        let mut input = std::io::Cursor::new(vec![b'x'; ENGINE_AUX_OUTPUT_BYTES + 1]);
+        let mut chunk = [0; 8192];
+        while !pipe.overflow {
+            assert_ne!(pipe.read_chunk(&mut input, &mut chunk).unwrap(), 0);
+        }
+        assert_eq!(pipe.bytes.len(), ENGINE_AUX_OUTPUT_BYTES);
+    }
+
     use std::path::PathBuf;
 
     #[cfg(target_os = "linux")]
