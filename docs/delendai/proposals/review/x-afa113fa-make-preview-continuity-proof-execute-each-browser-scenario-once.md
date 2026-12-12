@@ -2,7 +2,7 @@
 id: x-afa113fa
 title: "Make Preview continuity proof execute each browser scenario once"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -32,13 +32,19 @@ The documentation deep link passes in Chromium, but its full acceptance run in f
 - global_gate: none
 
 ### S1 — Run the continuity scenario once and report bounded phase state
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse owned CDP navigation and existing browser helpers. Execute mutable setup once per intended page context, observe milestones and collect a result with bounded phase timeouts and the last useful diagnostic. Keep sequential browser ownership and existing assertions. Capture prior/current test evidence on the same host.
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts -t 'final PDF remains nonblank through tabs, templates, reload and hot reload' --bail` proves both desktop and mobile scenario paths without errors."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` covers the broader suite with the same checks; typecheck and validate also pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @97dfbde
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @97dfbde
+- ledger: {"activeMs":1552506,"agent":"gpt-5.6-luna","at":"2026-12-12T19:30:52.506Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-afa113fa-S1/make-preview-continuity-proof-execute-each","wallMs":3221506}
+- shipped-in: `5ca68fad8b74`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @97dfbde
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @97dfbde
 
