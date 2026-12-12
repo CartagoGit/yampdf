@@ -1,7 +1,22 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const root = join(import.meta.dirname, '../../../..');
+function findRepositoryRoot(): string {
+	const starts = [process.cwd(), dirname(fileURLToPath(import.meta.url))];
+	for (const start of starts) {
+		let directory = start;
+		for (;;) {
+			if (existsSync(join(directory, 'releases/components.json'))) return directory;
+			const parent = dirname(directory);
+			if (parent === directory) break;
+			directory = parent;
+		}
+	}
+	throw new Error('Could not locate the repository release registry');
+}
+
+const root = findRepositoryRoot();
 const read = <T>(file: string): T => JSON.parse(readFileSync(join(root, file), 'utf8')) as T;
 
 type Registry = { components: Record<string, { title: string; registry: string | null; publishable: boolean }> };
