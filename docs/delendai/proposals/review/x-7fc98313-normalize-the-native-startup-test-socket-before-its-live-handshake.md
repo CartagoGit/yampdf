@@ -2,7 +2,7 @@
 id: x-7fc98313
 title: "Normalize the native startup test socket before its live handshake"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,13 +30,17 @@ The f-e70bcb91 S7 exact hosted native-consumer run 48955820789 at f7ee615a faile
 - global_gate: none
 
 ### S1 — Use deadline-bound blocking reads on the accepted fixture socket
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/tests/engine_startup_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Keep the listener nonblocking so acceptance and host liveness remain bounded. Set blocking mode explicitly on the accepted fixture socket before using read deadlines. Preserve the PID/profile handshake, RENDER_TIMEOUT, owned connection exit, and owned profile cleanup checks. Exercise the normalization against a forcibly nonblocking accepted socket on Linux.
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture` passes the existing owned startup proof and the forced-nonblocking Linux regression control."
   - "`bun run validate` passes. Record local Linux evidence separately from hosted platform coverage."
+- ledger: {"activeMs":141581,"agent":"gpt-6.2-sol","at":"2026-12-12T09:14:36.581Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7fc98313-S1/normalize-the-native-startup-test-socket-before","wallMs":141581}
+- shipped-in: `49e453919fe3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
