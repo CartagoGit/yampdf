@@ -2,7 +2,7 @@
 id: c-ebbfdfa1
 title: "c-75525099 S1 follow-up: Upgrade lopdf and preserve precision through PDF operations"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-12
