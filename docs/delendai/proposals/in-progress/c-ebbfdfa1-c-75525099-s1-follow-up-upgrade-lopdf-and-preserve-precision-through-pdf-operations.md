@@ -39,6 +39,7 @@ The review of c-75525099 S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0 on the relocated core without changing Cargo.lock."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test inspect_geometry_spec --test merge_geometry_spec --test merge_binary_spec --test compose_affine_spec --test compose_fidelity_spec --test compose_import_spec --test pdf_parity_spec -- --test-threads=1` exits 0 and checks fractional UserUnit precision, inherited geometry, content and merge order."
+- shipped-in: `2d40f7a426a53a6df314d6cbfdf5525bb4cbe85b`
 
 ## acceptance
 
