@@ -46,9 +46,12 @@ fn main() {
     let limit = schema["definitions"]["defaultRepeatCount"]["maximum"]
         .as_u64()
         .expect("job schema specifies the repeat count maximum");
+    let source_box_runs = schema["x-yampdf-file-repeat-limits"]["sourceBoxRuns"]
+        .as_u64()
+        .expect("job schema specifies the source box run maximum");
     fs::write(
         out_dir.join("repeat_limit.rs"),
-        format!("pub(crate) const REPEAT_PAGE_LIMIT: usize = {limit};\n"),
+        format!("pub(crate) const REPEAT_PAGE_LIMIT: usize = {limit};\npub(crate) const SOURCE_BOX_RUN_LIMIT: usize = {source_box_runs};\n"),
     )
     .expect("write generated repeat page limit");
 }

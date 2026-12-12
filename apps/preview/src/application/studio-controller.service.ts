@@ -10,7 +10,7 @@ import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrow
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
 import { createNeutralPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
-import { documentProtectionMetadata, groupPageMeasurements } from '../client/document-metrics.ui.ts';
+import { documentProtectionMetadata, groupPageMeasurements, groupRepeatedPageMeasurements } from '../client/document-metrics.ui.ts';
 import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
@@ -21,6 +21,7 @@ import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
+import { parsePreviewLinkQuery, PREVIEW_LINK_THEMES } from '../../../../libs/capabilities/preview-link.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
 	compileBrowserTypeScriptProjection,
@@ -113,7 +114,7 @@ setExpectedPublicationIdentity(expectedPublicationIdentity);
 let lang: Lang = (localStorage.getItem('yampdf-lang') as Lang) || (navigator.language.startsWith('es') ? 'es' : 'en');
 if (!LANGS.includes(lang)) lang = 'en';
 let theme = localStorage.getItem('yampdf-theme') || 'brand';
-if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
+if (!PREVIEW_LINK_THEMES.includes(theme as typeof PREVIEW_LINK_THEMES[number])) theme = 'brand';
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
@@ -310,10 +311,27 @@ async function installPreviewCapabilities(): Promise<void> {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		const deepLink = parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
+		if (deepLink) {
+			lang = deepLink.locale;
+			theme = deepLink.theme;
+			localStorage.setItem('yampdf-lang', lang);
+			localStorage.setItem('yampdf-theme', theme);
+			localStorage.setItem('yampdf-operation', deepLink.operation);
+		}
 		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
 		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
 		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
 		populateCapabilityOperations(installedCapabilityCatalog);
+		if (deepLink) {
+			const exampleLanguage = document.getElementById('operationSdkExampleLanguage') as HTMLSelectElement | null;
+			if (exampleLanguage && [...exampleLanguage.options].some((option) => option.value === deepLink.language)) {
+				exampleLanguage.value = deepLink.language;
+				exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+				const examplePanel = document.getElementById('operationSdkExample');
+				if (examplePanel) examplePanel.dataset.selectedExample = deepLink.example;
+			}
+		}
 	} catch (error) {
 		console.error('[preview capabilities]', error);
 		operationType.disabled = true;
@@ -620,13 +638,27 @@ function renderMeasures(): void {
 	const j = lastMeasures;
 	measurementState.hidden = false;
 	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
-	const grouped = groupPageMeasurements(j.boxesMm);
+	const grouped = j.repeatGeometry
+		? groupRepeatedPageMeasurements(j.repeatGeometry)
+		: groupPageMeasurements(j.boxesMm);
 	const rows: [string, string][] = [['pages', String(j.pages)]];
 	for (const range of grouped.ranges) {
-		const pageLabel = range.firstPage === range.lastPage
-			? `${t('pageSingular', lang)} ${range.firstPage}`
-			: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
-		rows.push([pageLabel, `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`]);
+		const pageLabel = grouped.repeat
+			? t('repeatSourcePages', lang)
+				.replace('{range}', `${range.firstPage}-${range.lastPage}`)
+				.replace('{source}', new Intl.NumberFormat(lang).format(grouped.repeat.sourcePageCount))
+				.replace('{copies}', new Intl.NumberFormat(lang).format(grouped.repeat.copyCount))
+			: range.firstPage === range.lastPage
+				? `${t('pageSingular', lang)} ${range.firstPage}`
+				: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
+		const dimensions = `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`;
+		const occurrences = range.totalOccurrences === undefined
+			? ''
+			: ` · ${t('repeatOutputPages', lang).replace('{count}', new Intl.NumberFormat(lang).format(range.totalOccurrences))}`;
+		rows.push([pageLabel, `${dimensions}${occurrences}`]);
+	}
+	if (grouped.repeat && !grouped.repeat.complete) {
+		rows.push([t('pageGeometry', lang), t('repeatGeometryIncomplete', lang)]);
 	}
 	const protection = documentProtectionMetadata(j.encrypted);
 	rows.push([t(protection.labelKey, lang), `${t(protection.explanationKey, lang)}`]);
