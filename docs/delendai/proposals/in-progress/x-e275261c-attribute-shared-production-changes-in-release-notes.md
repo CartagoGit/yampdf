@@ -39,6 +39,7 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` runs the real preparation and exact-revision note builder on synthetic history. A shared resolver fix bumps its npm SDK consumer (publishable=true) and Preview consumer (publishable=false), and appears exactly once in the new project and both consumer changelog and tag bodies. An unrelated component has no bump or borrowed note."
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts` proves that documentation and specs under declared shared directories create no release note, existing production paths declared after a release remain comparable, and historical layouts and the exact missing-component-section fallback retain correct shared attribution. A preparation retry on an untagged candidate is byte-identical and a tagged section is frozen."
   - "`bun run validate` confirms version and changelog consistency without creating tags or releases."
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @5d988df
 
 ## acceptance
 
