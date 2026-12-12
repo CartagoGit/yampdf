@@ -202,6 +202,10 @@ describe('syntax highlighter (pure, escaped)', () => {
 });
 
 describe('formatter (real Prettier, bundled)', () => {
+	test('the authored empty workspace already matches the formatter output', async () => {
+		expect(await formatHtml('<main></main>\n')).toBe('<main></main>\n');
+		expect(await formatCss('')).toBe('');
+	});
 	test('formatHtml indents nested markup', async () => {
 		const out = await formatHtml('<div><ul><li>a</li><li>b</li></ul></div>');
 		expect(out).toContain('\n');

@@ -23,11 +23,17 @@ test('project notes use the requested Git revision range and product paths', () 
 		commit('fix(ci): adjust the test runtime', 'apps/preview/src/ci.ts');
 		commit('fix(security): reject unsafe dependency', 'product/yampdf/core/Cargo.lock');
 		commit('fix(preview): mention a documentation-only change', 'docs/preview.txt');
+		commit('Preserve [effective] PDF versions', 'product/yampdf/core/src/merge.rs');
+		commit('Preserve [effective] PDF versions', 'product/yampdf/core/src/repeat.rs');
+		commit('fixup! Preserve [effective] PDF versions', 'product/yampdf/core/src/catalog.rs');
+		commit('chore(core): scaffold candidate', 'product/yampdf/core/src/version.rs');
+		commit('Extend diagnostic test coverage', 'product/yampdf/core/tests/merge.rs');
+		commit('Update the PDF version guide', 'product/yampdf/core/docs/versions.md');
 		const target = git(['rev-parse', 'HEAD'], fixture.root).trim();
 		commit('feat(preview): exclude changes after target', 'apps/preview/src/future.ts');
 
 		const notes = projectChangeNotes(fixture.baseline, target, { productionPaths: ['apps/preview', 'product/yampdf/core'] }, fixture.root);
-		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Security\n\n- Reject unsafe dependency');
+		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Changed\n\n- Preserve \\[effective\\] PDF versions\n\n### Security\n\n- Reject unsafe dependency');
 	} finally {
 		fixture.cleanup();
 	}
@@ -139,6 +145,8 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		commit('fix(runtime): select the correct native package', shared);
 		write(shared, resolver + "\nexport const selection = 'linux-arm64';\n");
 		commit('fix(runtime): select the correct native package', shared);
+		write(shared, resolver + "\nexport const selection = 'linux-arm64-gnu';\n");
+		commit('Preserve the resolved native target', shared);
 		expect(git(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], fixture.root).trim()).toBe(shared);
 
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
@@ -162,6 +170,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		const expectedFix = /Select the correct native package/gu;
 		for (const notes of initial.slice(0, 3)) {
 			expect(notes.match(expectedFix)).toHaveLength(1);
+			expect(notes.match(/Preserve the resolved native target/gu)).toHaveLength(1);
 			expect(notes).not.toContain('Explain what the resolver does');
 			expect(notes).not.toContain('Cover more resolver examples');
 		}
@@ -176,6 +185,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		const notes = buildReleaseNotes({ root: fixture.root, revision: prepared, repositoryUrl: 'https://github.com/example/yampdf' });
 		for (const tag of ['v0.0.2', 'lib/v0.1.1', 'preview/v0.1.1']) {
 			expect(notes.byTag[tag]?.match(expectedFix)).toHaveLength(1);
+			expect(notes.byTag[tag]?.match(/Preserve the resolved native target/gu)).toHaveLength(1);
 		}
 		expect(notes.byTag['core/v0.1.0']).not.toMatch(expectedFix);
 

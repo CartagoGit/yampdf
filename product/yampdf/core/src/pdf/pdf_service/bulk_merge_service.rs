@@ -4,7 +4,8 @@ use super::bounded_pdf_writer_service::{
     BoundedPdfObjectWriter, WriterLimits, CLASSIC_XREF_OFFSET_MAX, XREF_RECORD_BYTES,
 };
 use super::{
-    emit_merge_source, load_merge_source, prepare_merge_source_import, preserve_pdf_version,
+    effective_pdf_version, emit_merge_source, load_merge_source, prepare_merge_source_import,
+    preserve_pdf_version,
 };
 use crate::contract::errors_constant::{
     YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR, RESOURCE_MISSING,
@@ -302,7 +303,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             ));
         }
 
-        preserve_pdf_version(&mut version, &src.version);
+        preserve_pdf_version(&mut version, effective_pdf_version(&src));
         writer
             .include_version(&version.version)
             .map_err(|error| writer_error("include PDF version", error))?;

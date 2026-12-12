@@ -241,6 +241,8 @@ jobs:
           key: cargo-offline-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/Cargo.lock') }}-stable
       - name: Native PDF-only worker contract (no renderer)
         run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1
+      - name: Managed engine lock lifecycle (no renderer)
+        run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test managed_engine_lock_spec
 
   # Always run so missing or cancelled prerequisites cannot produce green.
   ci:

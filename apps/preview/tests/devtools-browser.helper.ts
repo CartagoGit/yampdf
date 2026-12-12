@@ -1,6 +1,6 @@
 import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { findDevToolsPages } from './devtools-target.helper.ts';
+import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership } from './navigation-ownership.helper.ts';
 
 export interface CdpReply {
@@ -162,6 +162,8 @@ export interface OpenOwnedBrowserOptions extends CdpClientOptions {
 	readonly profilePrefix: string;
 	readonly width: number;
 	readonly height: number;
+	readonly noSandbox?: boolean;
+	readonly gracefulClose?: boolean;
 	readonly readyExpression?: string;
 	readonly readyEvaluationTimeoutMs?: number;
 	readonly readyTimeoutMs?: number;
@@ -207,7 +209,7 @@ async function stopOwnedBrowser(process: ReturnType<typeof Bun.spawn> | undefine
 	process.kill('SIGTERM');
 	if (await exitedWithin(process, 3_000)) return;
 	process.kill('SIGKILL');
-	await exitedWithin(process, 3_000);
+	if (!await exitedWithin(process, 3_000)) throw new Error(`Owned browser PID ${process.pid} did not exit`);
 }
 
 /** Owns one headless profile/process and cleans both on setup failure or close. */
@@ -225,8 +227,9 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 			browserProcess = Bun.spawn([
 				options.enginePath,
 				'--headless',
-				'--no-sandbox',
-				'--disable-dev-shm-usage',
+				...(options.noSandbox === false ? [] : ['--no-sandbox', '--disable-dev-shm-usage']),
+				'--password-store=basic',
+				'--use-mock-keychain',
 				'--remote-debugging-port=0',
 				`--window-size=${options.width},${options.height}`,
 				`--user-data-dir=${profile}`,
@@ -270,8 +273,28 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 				if (closed) return;
 				closed = true;
 				client?.close();
-				await stopOwnedBrowser(browserProcess);
-				rmSync(profile, { recursive: true, force: true });
+				try {
+					if (options.gracefulClose) {
+						const url = await findDevToolsBrowser(profile);
+						if (!url) throw new Error('Owned profile has no browser-level CDP socket');
+						const control = new PreviewCdpClient(new WebSocket(url), 'browser', options);
+						try {
+							await control.ready(3_000);
+							// A browser can disconnect before replying to Browser.close.
+							await control.send('Browser.close', {}, 3_000).catch(() => undefined);
+						} finally {
+							control.close();
+						}
+						if (!await exitedWithin(browserProcess!, 3_000)) {
+							throw new Error(`Owned browser PID ${browserProcess!.pid} did not close through CDP`);
+						}
+						const status = await browserProcess!.exited;
+						if (status !== 0) throw new Error(`Owned browser PID ${browserProcess!.pid} exited with code ${status} during CDP close`);
+					}
+				} finally {
+					await stopOwnedBrowser(browserProcess);
+					rmSync(profile, { recursive: true, force: true });
+				}
 			},
 		};
 	} catch (error) {

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { request, type IncomingHttpHeaders } from 'node:http';
 import { compileAsync } from 'sass';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -64,6 +65,30 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 `;
 let server: PreviewServer;
 let dir: string;
+
+interface AssetResponse {
+	status: number | undefined;
+	headers: IncomingHttpHeaders;
+	body: Buffer<ArrayBuffer>;
+}
+
+// Bun fetch decodes content codings automatically. Use the HTTP body as sent on the wire.
+function requestAsset(path: string, method = 'GET', headers: Record<string, string> = {}): Promise<AssetResponse> {
+	return new Promise((resolve, reject) => {
+		const requestStream = request(server.url + path, { method, headers }, (response) => {
+			const chunks: Buffer[] = [];
+			response.on('data', (chunk: Buffer) => chunks.push(chunk));
+			response.on('error', reject);
+			response.on('end', () => resolve({
+				status: response.statusCode,
+				headers: response.headers,
+				body: Buffer.concat(chunks),
+			}));
+		});
+		requestStream.on('error', reject);
+		requestStream.end();
+	});
+}
 
 describe('byte size formatting', () => {
 	test('scales B through TB with trimmed precision', () => {
@@ -847,14 +872,99 @@ describe('preview server (localhost only, real core)', () => {
 		expect(f.status).toBe(200);
 		expect(f.headers.get('content-type')).toContain('svg');
 	});
-	test('bundle includes pdf.js renderer and Prettier (no CDN references)', async () => {
+	test('negotiates asset content coding and validators for the selected representation', async () => {
+		const [identity, gzip] = await Promise.all([
+			requestAsset('/app.js'),
+			requestAsset('/app.js', 'GET', { 'accept-encoding': 'gzip' }),
+		]);
+		expect(identity.status).toBe(200);
+		expect(identity.headers['content-encoding']).toBeUndefined();
+		expect(gzip.status).toBe(200);
+		expect(gzip.headers['content-encoding']).toBe('gzip');
+		expect(identity.body.byteLength).toBeLessThan(3_200_000);
+		expect(gzip.body.byteLength).toBeLessThan(1_600_000);
+		expect(Buffer.from(Bun.gunzipSync(gzip.body)).equals(identity.body)).toBe(true);
+		for (const { body, headers } of [identity, gzip]) {
+			expect(headers.vary).toBe('Accept-Encoding');
+			expect(headers.etag).toBe(`"${createHash('sha256').update(body).digest('hex')}"`);
+			expect(Number(headers['content-length'])).toBe(body.byteLength);
+		}
+		expect(gzip.headers.etag).not.toBe(identity.headers.etag);
+		const codingCases = [
+			['', 200, undefined],
+			['identity', 200, undefined],
+			['br, deflate', 200, undefined],
+			['gzip;q=0', 200, undefined],
+			['GZIP; Q=1', 200, 'gzip'],
+			['*', 200, 'gzip'],
+			['gzip;q=0, *', 200, undefined],
+			['identity;q=0, *;q=0.1', 200, 'gzip'],
+			['*;q=0, identity;q=0.1', 200, undefined],
+			['*;q=0, gzip;q=0.1', 200, 'gzip'],
+			['gzip;q=0.3, identity;q=0.9', 200, undefined],
+			['gzip;q=0.9, identity;q=0.3', 200, 'gzip'],
+			['*;q=0', 406, undefined],
+			['gzip;q=0, identity;q=0', 406, undefined],
+			['br, identity;q=0', 406, undefined],
+		] as const;
+		for (const [encoding, status, contentEncoding] of codingCases) {
+			const response = await requestAsset('/style.css', 'GET', { 'accept-encoding': encoding });
+			expect(response.status).toBe(status);
+			expect(response.headers['content-encoding']).toBe(contentEncoding);
+			expect(response.headers.vary).toBe('Accept-Encoding');
+		}
+
+		for (const method of ['GET', 'HEAD']) {
+			const encoding = { 'accept-encoding': 'gzip' };
+			const [sameVariant, anyVariant, otherVariant] = await Promise.all([
+				requestAsset('/app.js', method, { ...encoding, 'if-none-match': `"unrelated", W/${gzip.headers.etag}` }),
+				requestAsset('/app.js', method, { ...encoding, 'if-none-match': '*' }),
+				requestAsset('/app.js', method, { ...encoding, 'if-none-match': identity.headers.etag! }),
+			]);
+			for (const response of [sameVariant, anyVariant]) {
+				expect(response.status).toBe(304);
+				expect(response.body.byteLength).toBe(0);
+				expect(response.headers.etag).toBe(gzip.headers.etag);
+				expect(response.headers.vary).toBe('Accept-Encoding');
+			}
+			expect(otherVariant.status).toBe(200);
+			expect(otherVariant.headers.etag).toBe(gzip.headers.etag);
+			expect(otherVariant.headers.vary).toBe('Accept-Encoding');
+			expect(otherVariant.headers['content-length']).toBe(gzip.headers['content-length']);
+			expect(otherVariant.body.byteLength).toBe(method === 'HEAD' ? 0 : gzip.body.byteLength);
+		}
+
+		const workers = await Promise.all([
+			requestAsset('/pdf.worker.js', 'GET', { 'accept-encoding': 'identity' }),
+			requestAsset('/pdf.worker.js', 'GET', { 'accept-encoding': 'gzip' }),
+		]);
+		expect(workers[1]!.headers['content-encoding']).toBe('gzip');
+		expect(Buffer.from(Bun.gunzipSync(workers[1]!.body)).equals(workers[0]!.body)).toBe(true);
+	});
+
+	test('serves bundled modules from canonical manifest paths', async () => {
 		const js = await (await fetch(`${server.url}/app.js`)).text();
 		expect(js).toContain('pdfjs');
-		expect(js).toContain('preact');
-		expect(js).toContain('EditorComponent');
-		expect(js.toLowerCase()).toContain('prettier');
 		expect(js).not.toContain('https://cdn.');
 		expect(js).not.toContain('unpkg.com');
+		const optionalChunks = [...new Set(js.match(/\/preview-chunks\/(?:standalone|html|estree|postcss|less)-[a-z0-9]+\.js/gu))];
+		expect(optionalChunks).toHaveLength(5);
+		for (const path of optionalChunks) {
+			const chunk = await requestAsset(path, 'GET', { 'accept-encoding': 'gzip' });
+			expect(chunk.status).toBe(200);
+			expect(chunk.headers['content-type']).toContain('javascript');
+			expect(chunk.headers['content-encoding']).toBe('gzip');
+			expect(Bun.gunzipSync(chunk.body).byteLength).toBeGreaterThan(0);
+		}
+		const chunkPath = optionalChunks[0]!;
+		for (const path of [
+			'/preview-chunks/standalone-unlisted.js',
+			chunkPath.replace('/preview-chunks/', '/preview-chunks//'),
+			chunkPath.replace('.js', '%2ejs'),
+			`/preview-chunks/${encodeURIComponent(chunkPath.slice(1))}`,
+		]) {
+			expect((await requestAsset(path)).status).toBe(404);
+		}
 	});
 	test('Preact owns the app surfaces and Sass is the only committed style source', async () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
@@ -884,8 +994,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect(shellText).not.toContain('id="render"');
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
-		const stylesheet = await compileAsync(join(import.meta.dir, '../src/client/styles/style.scss'), { style: 'expanded' });
-		expect(await (await fetch(`${server.url}/style.css`)).text()).toBe(stylesheet.css);
+		const stylesheet = await compileAsync(join(import.meta.dir, '../src/client/styles/style.scss'), { style: 'compressed' });
+		expect((await requestAsset('/style.css')).body.equals(Buffer.from(stylesheet.css))).toBe(true);
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')");
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist')");
 		expect(serverText).not.toContain("join(ROOT, 'node_modules/pdfjs-dist");
@@ -1137,8 +1247,8 @@ describe('preview server (localhost only, real core)', () => {
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const publication = await semanticPublication('invoice');
-				return !byId('render').disabled && selector.value === 'invoice'
-					&& publication?.generation.publicationId !== firstPublication;
+				return publication && !byId('render').disabled && selector.value === 'invoice'
+					&& publication.generation.publicationId !== firstPublication;
 			});
 			await waitFor(() => {
 				const open = byId('openPdf');
@@ -1163,8 +1273,8 @@ describe('preview server (localhost only, real core)', () => {
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const publication = await semanticPublication('badge');
-				return selector.value === 'badge' && !byId('render').disabled
-					&& publication?.generation.publicationId !== rapidPublication;
+				return publication && selector.value === 'badge' && !byId('render').disabled
+					&& publication.generation.publicationId !== rapidPublication;
 			}, 30000);
 			const latestWon = selector.value === 'badge'
 				&& (await semanticPublication('badge'))?.generation.templateId === 'badge';

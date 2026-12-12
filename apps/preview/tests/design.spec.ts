@@ -3,8 +3,8 @@
 // owner footer with copyright + profile links. Static audits + pure-module
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -14,6 +14,7 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
+import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../tools/scripts/rust/native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -24,7 +25,7 @@ const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let enginePath: string;
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }; error?: { message?: string } }
 class CdpClient {
@@ -150,12 +151,9 @@ async function evaluateAtOwnedNavigation(
 }
 
 beforeAll(async () => {
-	if (!existsSync(ENGINE)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
+	enginePath = preparePreviewTestBrowser();
 	browserServer = await createPreviewServer({ port: 0 });
-}, 200000);
+}, 320_000);
 
 afterAll(async () => {
 	browser?.close();
@@ -167,6 +165,153 @@ afterAll(async () => {
 		expect(() => process.kill(browserProcess!.pid!, 0)).toThrow();
 	}
 });
+
+test('native HTML/CSS Preview publishes the visible PDF', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	try {
+		await exerciseNativePreview(server.url);
+	} finally {
+		server.stop();
+	}
+}, 300_000);
+
+async function exerciseNativePreview(url: string): Promise<void> {
+	const installed = verifyPinnedPreviewTestBrowser(enginePath);
+	const noSandbox = process.platform === 'linux'
+		&& (process.env.YAMPDF_NO_SANDBOX === '1' || process.getuid?.() === 0 || existsSync('/.dockerenv'));
+	if (process.platform !== 'linux') expect(process.env.YAMPDF_NO_SANDBOX).not.toBe('1');
+
+	const results: Array<{ width: number; height: number; language: string; pdfSha256: string }> = [];
+	for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+		const owned = await openOwnedPreviewBrowser({
+			root: ROOT, enginePath, url, profilePrefix: 'design-native-browser-', width, height,
+			noSandbox, gracefulClose: true, startupStderr: 'capture',
+			startupError: (error, w, h, diagnostic) => `Native Preview browser ${w}×${h}: ${error}\n${diagnostic}`,
+			defaultEvaluateTimeoutMs: 5_000,
+			evaluateTimeoutMessage: (_expression, ms) => `Native Preview evaluation exceeded ${ms} ms`,
+			readyExpression: "document.querySelector('#examples option[value=label]') !== null",
+		});
+		const { client } = owned;
+		let phase = 'viewport setup';
+		try {
+			await client.send('Emulation.setDeviceMetricsOverride', {
+				width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 1, mobile: width <= 640,
+			});
+			phase = 'load the label preset';
+			await client.evaluate(`(() => {
+				const select = document.getElementById('examples');
+				select.value = 'label';
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+			})()`);
+			let publicationId = await waitFor(async () => {
+				const state = await client.evaluate(`(() => {
+					const root = document.documentElement;
+					return root.dataset.committedTemplateId === 'label'
+						&& document.getElementById('html').value.includes('asset:label-view-01')
+						&& root.dataset.committedPublicationId;
+				})()`);
+				return typeof state === 'string' && state ? state : null;
+			}, 45_000);
+
+			for (const [language, buttonLabel, presetName] of [
+				['en', 'Render final PDF', 'Product passport label'],
+				['es', 'Generar PDF final', 'Etiqueta de pasaporte de producto'],
+			] as const) {
+				phase = `set ${language} and edit the preset`;
+				const html = `<main>YamPdf native ${language} ${width}</main>`;
+				const css = '@page{size:100mm 50mm;margin:0}body{margin:0}main{box-sizing:border-box;width:60mm;height:24mm;margin:13mm auto;background:#174cb0;color:white;padding:2mm}';
+				await client.evaluate(`(() => {
+					const set = (id, value) => {
+						const input = document.getElementById(id);
+						input.value = value;
+						input.dispatchEvent(new Event('input', { bubbles: true }));
+						input.dispatchEvent(new Event('change', { bubbles: true }));
+					};
+					set('lang', ${JSON.stringify(language)});
+					set('html', ${JSON.stringify(html)});
+					set('css', ${JSON.stringify(css)});
+				})()`);
+				await waitFor(async () => await client.evaluate(`(() => {
+					const render = document.getElementById('render');
+					const label = document.querySelector('#examples option[value=label]');
+					return innerWidth === ${width} && innerHeight === ${height} && !render.disabled
+						&& document.documentElement.lang === ${JSON.stringify(language)}
+						&& label.textContent === ${JSON.stringify(presetName)}
+						&& render.getAttribute('aria-label') === ${JSON.stringify(buttonLabel)};
+				})()`) === true ? true : null, 15_000);
+				phase = `render the edited ${language} document and display its canvas`;
+				await client.evaluate("document.getElementById('render').click()");
+				const renderedId = await waitFor(async () => {
+					const state = await client.evaluate(`(() => {
+						const pages = document.getElementById('pages');
+						const id = document.documentElement.dataset.committedPublicationId;
+						if (!id || id === ${JSON.stringify(publicationId)} || pages.dataset.pdfPublicationId !== id
+							|| pages.dataset.renderedPublicationId !== id || pages.querySelectorAll('canvas').length !== 1) return null;
+						const canvas = pages.querySelector('canvas');
+						canvas.scrollIntoView({ block: 'center' });
+						const rect = canvas.getBoundingClientRect();
+						if (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth) return null;
+						const sample = document.createElement('canvas');
+						sample.width = 24;
+						sample.height = 16;
+						const context = sample.getContext('2d');
+						context.drawImage(canvas, 0, 0, sample.width, sample.height);
+						const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+						let blue = 0;
+						for (let i = 0; i < pixels.length; i += 4) {
+							if (pixels[i + 3] > 200 && pixels[i] < 90 && pixels[i + 2] > pixels[i + 1] + 45) blue++;
+						}
+						return blue >= 20 ? id : null;
+					})()`);
+					return typeof state === 'string' ? state : null;
+				}, 45_000);
+
+				phase = `verify the ${language} publication bytes`;
+				const [sessionResponse, inline, download] = await Promise.all([
+					fetch(`${url}/api/session`), fetch(`${url}/api/pdf`), fetch(`${url}/api/pdf?download=1`),
+				]);
+				expect(sessionResponse.ok && inline.ok && download.ok).toBe(true);
+				const { info, generation, job } = await sessionResponse.json();
+				expect(job.html).toContain(`YamPdf native ${language} ${width}`);
+				expect(generation).toMatchObject({ publicationId: renderedId, finalPageCount: 1 });
+				expect(info.pages).toBe(1);
+				expect(info.boxesMm[0].w).toBeCloseTo(100, 0);
+				expect(info.boxesMm[0].h).toBeCloseTo(50, 0);
+				const bytes = Buffer.from(await inline.arrayBuffer());
+				expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+				expect(bytes.equals(Buffer.from(await download.arrayBuffer()))).toBe(true);
+				const pdfSha256 = createHash('sha256').update(bytes).digest('hex');
+				expect(generation.byteLength).toBe(bytes.length);
+				expect(generation.pdfSha256).toBe(pdfSha256);
+				expect(download.headers.get('content-disposition')).toContain('attachment');
+				for (const response of [inline, download]) {
+					expect(response.headers.get('x-yampdf-publication-id')).toBe(renderedId);
+					expect(response.headers.get('x-yampdf-pdf-sha256')).toBe(pdfSha256);
+				}
+				results.push({ width, height, language, pdfSha256 });
+				publicationId = renderedId;
+			}
+		} catch (error) {
+			const state = await client.evaluate(`(() => {
+				const pages = document.getElementById('pages');
+				return {
+					status: document.getElementById('status').textContent,
+					template: document.getElementById('examples').value,
+					publication: document.documentElement.dataset.committedPublicationId,
+					viewerPublication: pages.dataset.pdfPublicationId,
+					renderedPublication: pages.dataset.renderedPublicationId,
+					canvases: pages.querySelectorAll('canvas').length,
+					viewport: [innerWidth, innerHeight, document.documentElement.lang],
+				};
+			})()`).catch(() => null);
+			throw new Error(`Native Preview ${width}×${height} could not ${phase}. ${JSON.stringify(state)}`, { cause: error });
+		} finally {
+			await owned.close();
+			expect(existsSync(owned.profile)).toBe(false);
+		}
+	}
+	console.log(JSON.stringify({ kind: 'native-preview', platform: process.platform, arch: process.arch, browser: installed.version, browserSha256: installed.sha256, sandbox: !noSandbox, results }));
+}
 
 describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 	test('brand is the PRIMARY theme with canonical roots and softened active derivatives', () => {
@@ -369,7 +514,7 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
 	browserProcess = Bun.spawn([
 		SETSID,
-		ENGINE,
+		enginePath,
 		'--headless',
 		'--no-sandbox',
 		'--disable-dev-shm-usage',
@@ -814,28 +959,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const projectionEditorsVisible = dataEditorRect.width > 0 && dataEditorRect.height >= 150
 			&& projectionEditorRect.width > 0 && projectionEditorRect.height >= 150
 			&& projectionEditorRect.top >= dataEditorRect.bottom - 1;
-		setChecked('repeatEnabled', true);
 		const validDataJson = '[{"name":"Viewport"}]';
 		const validProjectionSource = "return { html: '<main>Viewport projected</main>' };";
+		const draftCallsBeforeInvalidProjection = draftProjectionCalls;
 		setValue('repeatData', '{');
-		await waitFor(() => byId('projectionValidation').classList.contains('error'), 5000, 'invalid-projection-blocked');
-		const invalidProjectionBlocksDraft = draftProjectionCalls === 0
-			&& byId('projectionValidation').classList.contains('error');
-		const browserDraftBefore = byId('pages').dataset.pdfPublicationId || '';
-		setValue('repeatData', validDataJson);
 		setValue('repeatTemplate', validProjectionSource);
 		setSelect('sdkLang', 'web-ts');
+		setChecked('repeatEnabled', true);
+		await waitFor(() => byId('projectionValidation').classList.contains('error'), 5000, 'invalid-projection-blocked');
+		const invalidProjectionBlocksDraft = draftProjectionCalls === draftCallsBeforeInvalidProjection
+			&& byId('projectionValidation').classList.contains('error');
+		const browserDraftBefore = byId('pages').dataset.pdfPublicationId || '';
+		const draftCallsBeforeValidProjection = draftProjectionCalls;
+		setValue('repeatData', validDataJson);
 		await waitFor(() => {
 			const pages = byId('pages');
 			const publicationId = pages.dataset.pdfPublicationId || '';
-			return draftProjectionCalls > 0
+			return draftProjectionCalls > draftCallsBeforeValidProjection
 				&& byId('projectionValidation').classList.contains('valid')
 				&& publicationId.startsWith('draft:')
 				&& publicationId !== browserDraftBefore
 				&& pages.dataset.renderedPublicationId === publicationId
 				&& Boolean(pages.querySelector('canvas'));
 		}, 15000, 'browser-draft-publication');
-		const browserProjectionAutoRuns = draftProjectionCalls > 0;
+		const browserProjectionAutoRuns = draftProjectionCalls > draftCallsBeforeValidProjection;
 		setSelect('sdkLang', 'ts');
 		setValue('repeatTemplate', validProjectionSource);
 		click('projectionConsent');
@@ -1086,17 +1233,26 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const modalProjectionEditorsStacked = modalDataRect.height >= 150
 			&& modalProjectionRect.height >= 150
 			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
-		const enlargeData = byId('expandManagedData');
-		enlargeData.click();
-		await waitFor(() => byId('dataEditorJson').getBoundingClientRect().height > modalDataRect.height * 1.5, 2000).catch(() => undefined);
-		const expandedDataRect = byId('dataEditorJson').getBoundingClientRect();
-		const expandedDataEditor = enlargeData.getAttribute('aria-expanded') === 'true'
-			&& expandedDataRect.height > modalDataRect.height * 1.5
-			&& byId('dataEditorJson').closest('.editor-block').classList.contains('editor-block--expanded');
-		byId('dataEditorJson').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-		const expandedEditorRestored = enlargeData.getAttribute('aria-expanded') === 'false'
-			&& !byId('dataEditorJson').closest('.editor-block').classList.contains('editor-block--expanded')
-			&& document.activeElement === enlargeData;
+		const checkManagedEditorExpansion = async (editorId, buttonId) => {
+			const editor = byId(editorId);
+			const button = byId(buttonId);
+			const block = editor.closest('.editor-block');
+			const initialHeight = editor.getBoundingClientRect().height;
+			button.click();
+			await waitFor(() => editor.getBoundingClientRect().height > initialHeight * 1.5
+				&& document.activeElement === editor, 2000).catch(() => undefined);
+			const expanded = button.getAttribute('aria-expanded') === 'true'
+				&& editor.getBoundingClientRect().height > initialHeight * 1.5
+				&& document.activeElement === editor
+				&& block.classList.contains('editor-block--expanded');
+			editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			const restored = byId('dataDialog').open
+				&& button.getAttribute('aria-expanded') === 'false'
+				&& !block.classList.contains('editor-block--expanded')
+				&& document.activeElement === button;
+			return { expanded, restored };
+		};
+		const dataExpansion = await checkManagedEditorExpansion('dataEditorJson', 'expandManagedData');
 		const modalRows = [
 			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
 			{ dialog: 'dataDialog', cancel: 'dataCancel', confirm: 'dataConfirm', transfers: ['exportDataPresets', 'importDataPresets'] },
@@ -1120,6 +1276,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& !['auto', 'scroll'].includes(getComputedStyle(list).overflowY)
 				&& (!itemControls || !['auto', 'scroll'].includes(getComputedStyle(itemControls).overflowY));
 		});
+		setValue('dataEditorCallback', ${JSON.stringify(importedCallback)});
+		const projectionOverlay = byId('dataEditorCallbackHl');
+		const modalProjectionHasSyntax = Boolean(projectionOverlay.querySelector('.tk-kw')
+			&& projectionOverlay.querySelector('.tk-st')
+			&& projectionOverlay.textContent.trim() === byId('dataEditorCallback').value.trim());
+		const projectionExpansion = await checkManagedEditorExpansion('dataEditorCallback', 'expandManagedProjection');
 		click('dataCancel');
 		click('editorTabData');
 		setValue('repeatData', JSON.stringify([{ name: 'Viewport row' }], null, 2));
@@ -1601,8 +1763,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dataFits,
 			modalProjectionEditorsStacked,
 			modalSyntaxOverlays,
-			expandedDataEditor,
-			expandedEditorRestored,
+			modalProjectionHasSyntax,
+			dataExpansion,
+			projectionExpansion,
 			dataActionsReachable,
 			modalActionsConsistent,
 			modalScrollsIsolated,
@@ -1659,13 +1822,148 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 	throw new Error('Browser scenario timed out while polling result');
 }
 
+interface StartupRequest {
+	path: string;
+	status?: number;
+	encodedBytes?: number;
+}
+
+const FORMATTER_CHUNK = /^\/preview-chunks\/(?:standalone|html|estree|postcss)-[a-z0-9]+\.js$/u;
+const LESS_CHUNK = /^\/preview-chunks\/less-[a-z0-9]+\.js$/u;
+
+function observePreviewRequests(client: OwnedPreviewBrowser['client'], origin: string): Map<string, StartupRequest> {
+	const requests = new Map<string, StartupRequest>();
+	client.socket.addEventListener('message', (event) => {
+		const { method, params } = JSON.parse(String(event.data)) as {
+			method?: string;
+			params?: { requestId: string; request?: { url: string }; response?: { status: number }; encodedDataLength?: number };
+		};
+		if (!params) return;
+		if (method === 'Network.requestWillBeSent' && params.request) {
+			const url = new URL(params.request.url);
+			if (url.origin === origin) requests.set(params.requestId, { path: url.pathname });
+		}
+		const request = requests.get(params.requestId);
+		if (!request) return;
+		if (method === 'Network.responseReceived') request.status = params.response?.status;
+		if (method === 'Network.loadingFinished') request.encodedBytes = params.encodedDataLength;
+	});
+	return requests;
+}
+
+test('fresh workspaces reach the canvas before downloading editor tools and load them on first use', async () => {
+	const startupServer = await createPreviewServer({ port: 0 });
+	try {
+		for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+			const owned = await openOwnedPreviewBrowser({
+				root: ROOT,
+				enginePath,
+				url: 'about:blank',
+				profilePrefix: 'design-startup-browser-',
+				width,
+				height,
+				defaultEvaluateTimeoutMs: 15_000,
+				evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
+				startupStderr: 'capture',
+				startupError: (error, browserWidth, browserHeight, diagnostic) => `Preview startup failed at ${browserWidth}×${browserHeight}: ${error}\n${diagnostic}`,
+			});
+			try {
+				const { client } = owned;
+				const requests = observePreviewRequests(client, new URL(startupServer.url).origin);
+				const requested = (pattern: RegExp) => [...requests.values()].some(({ path }) => pattern.test(path));
+				await client.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 640 });
+				await client.send('Network.enable');
+				await client.send('Page.navigate', { url: startupServer.url });
+				const startup = await waitFor(async () => await client.evaluate(`(() => {
+					const canvas = document.querySelector('#pages canvas');
+					return canvas?.width && canvas.height ? {
+						html: document.getElementById('html').value,
+						width: innerWidth,
+						canvasObservedMs: Math.round(performance.now()),
+					} : null;
+				})()`) as { html: string; width: number; canvasObservedMs: number } | null);
+				expect(startup.html).toBe('<main></main>\n');
+				expect(startup.width).toBe(width);
+				expect(requested(FORMATTER_CHUNK)).toBe(false);
+				expect(requested(LESS_CHUNK)).toBe(false);
+				const transferred = [...requests.values()].filter(({ encodedBytes }) => encodedBytes !== undefined);
+				console.info('Preview startup', {
+					width,
+					canvasObservedMs: startup.canvasObservedMs,
+					completedRequests: transferred.length,
+					encodedBytes: transferred.reduce((total, request) => total + request.encodedBytes!, 0),
+				});
+
+				if (width === 1440) {
+					await client.evaluate("document.getElementById('formatHtml').click()");
+					await waitFor(async () => await client.evaluate("document.getElementById('formatState').classList.contains('ok')") || null);
+					expect(requested(FORMATTER_CHUNK)).toBe(true);
+					expect(requested(LESS_CHUNK)).toBe(false);
+					continue;
+				}
+
+				const previous = client.navigation.snapshot()!;
+				await client.evaluate(`sessionStorage.setItem('yampdf-hot-reload-snapshot', JSON.stringify({
+					html: '<div></span>', css: '', styleType: 'css'
+				}))`);
+				await client.send('Page.reload');
+				const restored = await waitForOwnedNavigation(client, previous);
+				const diagnostic = await evaluateAtOwnedNavigation(client, restored, `(() => {
+					const message = document.getElementById('htmlDiagnostic');
+					return message && !message.hidden ? message.textContent : null;
+				})()`);
+				expect(diagnostic).toMatch(/closing tag/i);
+				expect(requested(FORMATTER_CHUNK)).toBe(true);
+				expect(requested(LESS_CHUNK)).toBe(false);
+
+				const draftCount = () => [...requests.values()].filter((request) =>
+					request.path === '/api/preview' && request.status === 200 && request.encodedBytes !== undefined,
+				).length;
+				const draftBefore = draftCount();
+				await client.evaluate(`(() => {
+					const html = document.getElementById('html');
+					const css = document.getElementById('css');
+					const type = document.getElementById('styleType');
+					html.value = '<main>Lazy Less export</main>';
+					css.value = '@ink: #0a1e5e; main { color: @ink; }';
+					type.value = 'less';
+					type.dispatchEvent(new Event('change', { bubbles: true }));
+					html.dispatchEvent(new Event('input', { bubbles: true }));
+					css.dispatchEvent(new Event('input', { bubbles: true }));
+				})()`);
+				await waitFor(async () => draftCount() > draftBefore ? client.evaluate(`(() => {
+					const canvas = document.querySelector('#pages canvas');
+					return Boolean(canvas?.width && canvas.height) || null;
+				})()`) : null);
+				expect(requested(LESS_CHUNK)).toBe(true);
+				await client.evaluate("document.getElementById('render').click()");
+				const renderDurationMs = await waitFor(async () => await client.evaluate(`(async () => {
+					if (document.getElementById('downloadPdf').classList.contains('disabled')) return null;
+					const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+					if (!session.generation || session.job.styles[0].type !== 'css' || !session.job.styles[0].content.includes('#0a1e5e')) return null;
+					return session.generation.renderDurationMs;
+				})()`) as number | null);
+				console.info('Preview native final render', { width, renderDurationMs });
+				const pdf = await fetch(`${startupServer.url}/api/pdf?download=1`);
+				expect(pdf.status).toBe(200);
+				expect(pdf.headers.get('content-disposition')).toContain('attachment');
+				expect((await pdf.text()).startsWith('%PDF-')).toBe(true);
+			} finally {
+				await owned.close();
+			}
+		}
+	} finally {
+		startupServer.stop();
+	}
+}, 60_000);
+
 test('projection trust and one-run consent stay reachable across themes and viewports', async () => {
 	for (const [width, height] of [[1280, 640], [390, 844]] as const) {
 		let ownedBrowser: OwnedPreviewBrowser | null = null;
 		try {
 			ownedBrowser = await openOwnedPreviewBrowser({
 				root: ROOT,
-				enginePath: ENGINE,
+				enginePath,
 				url: browserServer!.url,
 				profilePrefix: 'design-consent-browser-',
 				width,
@@ -1752,7 +2050,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 			try {
 				ownedBrowser = await openOwnedPreviewBrowser({
 					root: ROOT,
-					enginePath: ENGINE,
+					enginePath,
 					url: browserServer!.url,
 					profilePrefix: 'design-owned-navigation-',
 					width,
@@ -2012,8 +2310,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				dataFits: true,
 				modalProjectionEditorsStacked: true,
 				modalSyntaxOverlays: true,
-				expandedDataEditor: true,
-				expandedEditorRestored: true,
+				modalProjectionHasSyntax: true,
+				dataExpansion: { expanded: true, restored: true },
+				projectionExpansion: { expanded: true, restored: true },
 				dataActionsReachable: true,
 				modalActionsConsistent: true,
 				modalScrollsIsolated: true,

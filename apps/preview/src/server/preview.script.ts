@@ -41,12 +41,25 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
 
+const CLIENT_JAVASCRIPT = 'text/javascript; charset=utf-8';
+const PREVIEW_CHUNK_PATH = /^\/preview-chunks\/[\w.-]+-[a-z0-9]+\.js$/u;
+
+interface PreviewAssetRepresentation {
+	readonly bytes: Uint8Array<ArrayBuffer>;
+	readonly etag: string;
+}
+
+interface PreviewAsset {
+	readonly contentType: string;
+	readonly identity: PreviewAssetRepresentation;
+	readonly gzip: PreviewAssetRepresentation;
+}
+
 interface PreviewClientAssets {
 	readonly inputs: readonly string[];
-	readonly appJs: ArrayBuffer;
-	readonly styleCss: string;
-	readonly appJsEtag: string;
-	readonly styleCssEtag: string;
+	readonly app: PreviewAsset;
+	readonly style: PreviewAsset;
+	readonly chunks: ReadonlyMap<string, PreviewAsset>;
 }
 
 type ClientInputWatches = Map<string, Set<string> | null>;
@@ -96,29 +109,55 @@ function clientInputDirectories(root: string, inputs: readonly string[], buildEr
 	return directories;
 }
 
-function clientAssetEtag(bytes: Uint8Array): string {
-	return `"${createHash('sha256').update(bytes).digest('hex')}"`;
+function previewAsset(bytes: Uint8Array<ArrayBuffer>, contentType: string): PreviewAsset {
+	const representation = (body: Uint8Array<ArrayBuffer>): PreviewAssetRepresentation => ({
+		bytes: body,
+		etag: `"${createHash('sha256').update(body).digest('hex')}"`,
+	});
+	return {
+		contentType,
+		identity: representation(bytes),
+		gzip: representation(Bun.gzipSync(bytes)),
+	};
+}
+
+function previewAssetEncoding(header: string | null): 'gzip' | 'identity' | null {
+	// When the client sends no preference, use identity. An empty field explicitly asks for identity.
+	if (!header) return 'identity';
+	const weights = new Map<string, number>();
+	for (const token of header.split(',')) {
+		const match = /^\s*(gzip|x-gzip|identity|\*)\s*(?:;\s*q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?))?\s*$/iu.exec(token);
+		if (!match) continue;
+		const coding = match[1]!.toLowerCase().replace(/^x-/u, '');
+		const weight = match[2] === undefined ? 1 : Number(match[2]);
+		weights.set(coding, Math.max(weights.get(coding) ?? 0, weight));
+	}
+	const wildcard = weights.get('*');
+	const gzip = weights.get('gzip') ?? wildcard ?? 0;
+	const identity = weights.get('identity') ?? (wildcard === 0 ? 0 : 1);
+	if (gzip > 0 && gzip >= identity) return 'gzip';
+	return identity > 0 ? 'identity' : null;
 }
 
 function ifNoneMatchMatches(header: string | null, etag: string): boolean {
 	if (header === null) return false;
-	const current = etag.replace(/^W\//u, '');
-	const candidates = header.match(/(?:W\/)?"[^"]*"|\*/gu) ?? [];
-	return candidates.some((candidate) => candidate === '*' || candidate.replace(/^W\//u, '') === current);
+	if (header.trim() === '*') return true;
+	const candidates = header.match(/(?:W\/)?"[^"]*"/gu) ?? [];
+	return candidates.some((candidate) => candidate.replace(/^W\//u, '') === etag);
 }
 
-function previewAssetResponse(
-	req: Request,
-	body: ArrayBuffer | string,
-	contentType: string,
-	etag: string,
-): Response {
-	const headers = { 'content-type': contentType, 'cache-control': 'no-cache', etag };
-	if ((req.method === 'GET' || req.method === 'HEAD') && ifNoneMatchMatches(req.headers.get('if-none-match'), etag)) {
-		return new Response(null, { status: 304, headers });
-	}
-	if (req.method === 'HEAD') return new Response(null, { headers });
-	return new Response(body, { headers });
+function previewAssetResponse(req: Request, asset: PreviewAsset): Response {
+	if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+	const headers = new Headers({ 'cache-control': 'no-cache', vary: 'Accept-Encoding' });
+	const encoding = previewAssetEncoding(req.headers.get('accept-encoding'));
+	if (!encoding) return new Response(null, { status: 406, headers });
+	const { bytes, etag } = asset[encoding];
+	headers.set('content-type', asset.contentType);
+	headers.set('etag', etag);
+	if (encoding === 'gzip') headers.set('content-encoding', encoding);
+	if (ifNoneMatchMatches(req.headers.get('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+	headers.set('content-length', String(bytes.byteLength));
+	return new Response(req.method === 'HEAD' ? null : bytes, { headers });
 }
 
 function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runtime'] | null {
@@ -333,30 +372,47 @@ export async function createPreviewServer(opts: {
 			metafile: true,
 			target: 'browser',
 			format: 'esm',
+			splitting: true,
+			naming: { entry: 'app.js', chunk: 'preview-chunks/[name]-[hash].[ext]' },
 			jsx: {
 				factory: 'h',
 				fragment: 'Fragment',
 				runtime: 'automatic',
 				importSource: 'preact',
 			},
-			minify: false,
+			minify: true,
 		});
 		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'expanded' });
-		const appJs = await bundle.outputs[0]!.arrayBuffer();
+		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'compressed' });
+		const entry = bundle.outputs.find((output) => output.kind === 'entry-point' && output.path === './app.js');
+		if (!entry) throw new Error('UI build did not produce app.js');
+		const chunks = new Map<string, PreviewAsset>();
+		for (const output of bundle.outputs) {
+			if (output === entry) continue;
+			const path = output.path.slice(1);
+			if (output.kind !== 'chunk' || !output.path.startsWith('./') || !PREVIEW_CHUNK_PATH.test(path) || chunks.has(path)) {
+				throw new Error(`Unexpected UI build output: ${output.path}`);
+			}
+			chunks.set(path, previewAsset(new Uint8Array(await output.arrayBuffer()), CLIENT_JAVASCRIPT));
+		}
 		return {
 			inputs: [
 				...Object.keys(bundle.metafile!.inputs).map((path) => resolve(path)),
 				...style.loadedUrls.filter(({ protocol }) => protocol === 'file:').map((url) => fileURLToPath(url)),
 			],
-			appJs,
-			styleCss: style.css,
-			appJsEtag: clientAssetEtag(new Uint8Array(appJs)),
-			styleCssEtag: clientAssetEtag(Buffer.from(style.css, 'utf8')),
+			app: previewAsset(new Uint8Array(await entry.arrayBuffer()), CLIENT_JAVASCRIPT),
+			style: previewAsset(new TextEncoder().encode(style.css), 'text/css; charset=utf-8'),
+			chunks,
 		};
 	}
 
 	let clientAssets = await buildClientAssets();
+	let previousClientChunks: ReadonlyMap<string, PreviewAsset> = new Map();
+	// The installed worker is fixed for this server process and shared with every generation.
+	const pdfWorker = previewAsset(
+		new Uint8Array(await Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')).arrayBuffer()),
+		CLIENT_JAVASCRIPT,
+	);
 	// Prepare before serving so a projection request never builds the worker inline.
 	prepareNativeWorker();
 	const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
@@ -386,6 +442,10 @@ export async function createPreviewServer(opts: {
 					const next = await buildClientAssets();
 					if (stopped) return;
 					watchClientInputs(next.inputs);
+					if (next.chunks.size !== clientAssets.chunks.size
+						|| [...next.chunks.keys()].some((path) => !clientAssets.chunks.has(path))) {
+						previousClientChunks = clientAssets.chunks;
+					}
 					clientAssets = next;
 					notifyLiveClients('reload');
 				})
@@ -832,10 +892,14 @@ export async function createPreviewServer(opts: {
 					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
-					return previewAssetResponse(req, clientAssets.appJs, 'text/javascript; charset=utf-8', clientAssets.appJsEtag);
+					return previewAssetResponse(req, clientAssets.app);
 				}
 				if (url.pathname === '/style.css') {
-					return previewAssetResponse(req, clientAssets.styleCss, 'text/css; charset=utf-8', clientAssets.styleCssEtag);
+					return previewAssetResponse(req, clientAssets.style);
+				}
+				if (url.pathname.startsWith('/preview-chunks/')) {
+					const chunk = clientAssets.chunks.get(url.pathname) ?? previousClientChunks.get(url.pathname);
+					return chunk ? previewAssetResponse(req, chunk) : new Response('not found', { status: 404 });
 				}
 				if (url.pathname === '/__preview/events') {
 					let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
@@ -879,7 +943,7 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/pdf.worker.js') {
 					// pdf.js worker (Apache-2.0), served same-origin from the app workspace.
-					return new Response(Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+					return previewAssetResponse(req, pdfWorker);
 				}
 				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
 				// decoders) — same-origin, no CDN, no runtime downloads.

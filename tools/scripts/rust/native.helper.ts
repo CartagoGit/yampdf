@@ -8,15 +8,39 @@ import { spawn, spawnSync } from 'node:child_process';
 import { isNativeProjectionEvidence, type NativeProjectionEvidence } from '../../../libs/native/image-evidence.model.ts';
 export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from '../../../libs/native/image-evidence.model.ts';
 import { randomUUID } from 'node:crypto';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
+import { join, dirname, win32 as win32Path } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const CRATE = productPaths(ROOT).core;
-const LIB = join(CRATE, 'target/release/libyampdf.so');
+const RELEASE = join(CRATE, 'target', 'release');
+const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
+const LIB = join(RELEASE, ({
+	darwin: 'libyampdf.dylib',
+	win32: 'yampdf.dll',
+} as Partial<Record<NodeJS.Platform, string>>)[process.platform] ?? 'libyampdf.so');
+
+export function preparePreviewTestBrowser(): string {
+	return ensureTestChrome(ROOT);
+}
+
+export function verifyPinnedPreviewTestBrowser(enginePath: string): { version: string; sha256: string } {
+	const pin = managedChromeTarget();
+	if (!pin || !usesManagedRenderEngine()) throw new Error('Native Preview qualification requires the managed browser pin');
+	const verification = spawnSync(process.execPath, ['run', 'fetch-engine', 'verify'], {
+		cwd: ROOT, encoding: 'utf8', timeout: 45_000,
+	});
+	if (verification.status !== 0) throw new Error(verification.stderr || String(verification.error));
+	const installed = JSON.parse(verification.stdout) as { ok: boolean; path: string; sha256: string; version: string };
+	if (!installed.ok || installed.sha256 !== pin.sha256 || realpathSync(installed.path) !== realpathSync(enginePath)) {
+		throw new Error('Preview browser does not match the verified engine pin');
+	}
+	return { version: installed.version, sha256: installed.sha256 };
+}
 const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
 export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;
 const NATIVE_BUILD_OUTPUT_BYTES = 1024 * 1024;
@@ -350,7 +374,9 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 }
 
 async function runNativeAuxiliaryMonitor(): Promise<void> {
-	const request = JSON.parse(await Bun.stdin.text()) as NativeAuxiliaryMonitorRequest;
+	// The dedicated monitor has one request. Reading stdin before its first
+	// asynchronous operation keeps the Windows process alive to handle it.
+	const request = JSON.parse(readFileSync(0, 'utf8')) as NativeAuxiliaryMonitorRequest;
 	const result = await monitorNativeAuxiliary(request);
 	process.stdout.write(JSON.stringify(result));
 }
@@ -719,7 +745,7 @@ export function nativeExecute(job: unknown): Buffer {
 
 /** Inspect is a PDF op: the native worker binary (framed protocol) runs it
  * in-process via lopdf — no qpdf/Docker in the preview. */
-const WORKER = join(CRATE, 'target/release/yampdf-worker');
+const WORKER = join(RELEASE, `yampdf-worker${EXE_SUFFIX}`);
 let workerReady = false;
 
 interface WorkerFrameHeader {
@@ -911,17 +937,38 @@ function decodeWorkerInspection(stdout: Buffer): NativeInspection {
 	}
 }
 /** Engine status from the native Rust manager (yampdf-engine status). */
-const ENGINE_BIN = join(CRATE, 'target', 'release', process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine');
+const ENGINE_BIN = join(RELEASE, `yampdf-engine${EXE_SUFFIX}`);
+
+const WINDOWS_PROCESS_QUERY_TIMEOUT_MS = 30_000;
+
+/** Quote a process name as a WQL string literal for a server-side Win32_Process filter. */
+export function windowsProcessNameFilter(name: string): string {
+	if (!name) throw new Error('Windows process evidence requires a non-empty process name');
+	const escaped = name.replace(/\\/gu, '\\\\').replace(/'/gu, "\\'");
+	return `Name = '${escaped}'`;
+}
+
+/** Keep the evidence query small while still checking the exact executable path. */
+export const WINDOWS_PROCESS_EVIDENCE_SCRIPT = `
+		$ErrorActionPreference = 'Stop'
+		$expected = [IO.Path]::GetFullPath($env:YAMPDF_SMOKE_EXECUTABLE)
+		Get-CimInstance -ClassName Win32_Process -Filter $env:YAMPDF_SMOKE_PROCESS_FILTER -Property ProcessId,ExecutablePath | Where-Object {
+			[System.StringComparer]::OrdinalIgnoreCase.Equals($_.ExecutablePath, $expected)
+		} | ForEach-Object { $_.ProcessId }
+`;
 
 /** Inspect only the exact executable owned by a Windows smoke run. */
 export function windowsProcessIdsForExecutable(executable: string): number[] {
-	const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
-		$ErrorActionPreference = 'Stop'
-		$expected = [IO.Path]::GetFullPath($env:YAMPDF_SMOKE_EXECUTABLE)
-		Get-CimInstance Win32_Process | Where-Object {
-			[System.StringComparer]::OrdinalIgnoreCase.Equals($_.ExecutablePath, $expected)
-		} | ForEach-Object { $_.ProcessId }
-	`], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, YAMPDF_SMOKE_EXECUTABLE: executable } });
+	const processName = win32Path.basename(executable);
+	const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESS_EVIDENCE_SCRIPT], {
+		encoding: 'utf8',
+		timeout: WINDOWS_PROCESS_QUERY_TIMEOUT_MS,
+		env: {
+			...process.env,
+			YAMPDF_SMOKE_EXECUTABLE: executable,
+			YAMPDF_SMOKE_PROCESS_FILTER: windowsProcessNameFilter(processName),
+		},
+	});
 	if (result.status !== 0) throw new Error(`Windows process evidence failed: ${result.stderr || result.error}`);
 	return result.stdout.trim().split(/\s+/u).map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0);
 }

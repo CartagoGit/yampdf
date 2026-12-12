@@ -2,7 +2,7 @@
 id: f-e70bcb91
 title: "Install the same native worker with npm and verify rendering and Preview on major platforms"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-11
@@ -31,7 +31,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - global_gate: none
 
 ### S1 — Install a locally packed npm SDK with its matching native worker
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:libs/native/platform-package.service.ts`, `tools/scripts/package/build-ts-binding.script.ts`, `new:tools/scripts/package/npm-native-pack.script.ts`, `new:tools/scripts/package/npm-native-smoke.script.ts`, `new:tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `new:tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use one native target catalog for assembly, module resolution and platform package metadata. Generate root SDK optional dependencies from the core release ledger version. Keep pre-install imports side-effect-free, retain explicit and bundled fallback behavior, and test one packed SDK alone through a local-only synthetic registry. Verify actual runtime operations where locally available and require native evidence before announcing other targets.
@@ -44,9 +44,12 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
 - ledger: {"activeMs":81621,"agent":"gpt-6.2-sol","at":"2026-12-11T22:26:42.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S1/install-the-matching-native-npm-worker","wallMs":2116621}
 - shipped-in: `d84b397cfbf0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
 
 ### S2 — Share managed Linux GNU browser pins across the engine and tooling
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/nightly.yml`, `.github/workflows/pr.yml`, `.github/workflows/release.yml`, `docs/engine-management.md`, `new:product/yampdf/core/build.rs`, `new:product/yampdf/core/src/engine/engine_toolchain.rs`, `new:product/yampdf/core/toolchain/chrome-headless-shell.json`, `new:tools/scripts/rust/chrome-toolchain.helper.ts`, `new:tools/scripts/rust/chrome-toolchain.spec.ts`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/engine/mod.rs`, `product/yampdf/core/tests/engine_spec.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `tools/scripts/bindings/test-bindings.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: e2e
@@ -58,9 +61,12 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
 - ledger: {"activeMs":111507,"agent":"gpt-6.2-sol","at":"2026-12-11T22:47:30.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S2/resolve-pinned-chromium-by-linux-target","wallMs":111507}
 - shipped-in: `824864a405ec`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
 
 ### S3 — Certify local npm installation and managed rendering on native Linux ARM64
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `new:.github/workflows/native-consumer.yml`, `new:tools/scripts/package/managed-renderer-smoke.script.ts`
 - **Gate**: e2e
@@ -70,9 +76,11 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, verified managed Chrome, exact native page geometry and owned process cleanup."
   - "`bun run typecheck` and `bun run validate` pass and the hosted ARM64 run records its exact tested revision."
 - shipped-in: `391cfd179195`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S4 — Certify local npm installation and managed rendering on native macOS ARM64
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S3]
 - **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/native.helper.ts`, `docs/engine-management.md`
 - **Gate**: e2e
@@ -82,9 +90,11 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux and macOS ARM64."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
 - shipped-in: `55dd42963c45`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S5 — Certify local npm installation and managed rendering on native macOS Intel
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S4]
 - **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `docs/engine-management.md`, `docs/packaging.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -94,9 +104,11 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux ARM64, macOS ARM64 and macOS Intel."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
 - shipped-in: `21fd6cd07ef8`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S6 — Qualify native Windows browser ownership
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S5, S1, S2, S3, S4]
 - **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/windows_browser_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`, `.github/workflows/native-consumer.yml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.helper.ts`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/tests/windows_engine_spec.rs`
 - **Gate**: e2e
@@ -107,16 +119,28 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes."
 - ledger: {"activeMs":1880046,"agent":"gpt-6.2-sol","at":"2026-12-12T01:18:50.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S6/own-native-windows-browser-tree","wallMs":1880046}
 - shipped-in: `744a69d0c62f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S4, S5, S6]
-- **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
+- **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `tools/scripts/rust/native.helper.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
-- **Decisions**: Verify installed browser use through the actual Preview surface, covering both locales and native viewports. Prove successful close, startup failure and abrupt cancellation against suite-owned children before claiming process cleanup across those paths. Record each platform and capability independently.
+- **Decisions**: Verify installed browser use through the actual Preview surface, covering both locales and native viewports. Preserve the full Linux Design suite and the toolbox boundary for server projections. Prove successful close, startup failure and abrupt cancellation against suite-owned children before claiming process cleanup across those paths. Record each platform and capability independently. Record real npm installation separately from Preview using the native renderer.
 - acceptance:
-  - "`bun test apps/preview/tests/design.spec.ts --bail` verifies installed browser use, published output, both locales and native viewports on supported Preview targets."
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup and cancellation on exact qualified host targets."
+  - "`bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1` and `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` qualify abrupt cancellation only for the mechanism and exact native targets each command exercises. Keep unsupported combinations unclaimed. Record SDK installation independently through the managed-renderer and npm-native-smoke receipts."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- ledger: {"activeMs":1105306,"agent":"gpt-6.2-sol","at":"2026-12-12T09:02:46.306Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S7/install-the-same-native-worker-with-npm-and","wallMs":1105306}
+- shipped-in: `5dd215c7f1af`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
 
 ## acceptance
 
@@ -132,3 +156,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored` renders the exact document on Windows x64 with the default browser sandbox, a verified pin and correct PDF text and geometry.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` proves that dropping the job stops a live child and a descendant.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes.
+- `bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile.
+- `bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1` and `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::windows_browser_service::tests -- --test-threads=1` qualify abrupt cancellation only for the mechanism and exact native targets each command exercises. Keep unsupported combinations unclaimed. Record SDK installation independently through the managed-renderer and npm-native-smoke receipts.

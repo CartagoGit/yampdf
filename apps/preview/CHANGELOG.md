@@ -4,6 +4,21 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.4.2 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.2.
+
+### Changed
+
+- Defer Preview formatters and Less until editor use
+- Serve compact Preview assets with negotiated validators
+- Prove native Preview publishes the visible final PDF
+
+### Fixed
+
+- Read the monitor request before yielding on Windows
+
 ## 0.4.1 - 2026-12-12
 
 ### Compatibility

@@ -784,7 +784,7 @@ fn merge_document<T: AsRef<[u8]>>(
             validate_merge_source(&src, op, input_index)?;
             src.page_iter().collect()
         };
-        preserve_pdf_version(&mut out, &src.version);
+        preserve_pdf_version(&mut out, effective_pdf_version(&src));
 
         let plan = prepare_merge_source_import(
             &src,
@@ -1060,7 +1060,7 @@ pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
             )));
         }
 
-        let mut staged = Document::with_version(&document.version);
+        let mut staged = Document::with_version(effective_pdf_version(&document));
         for source_id in &selected_ids {
             let object = document.objects.get(source_id).ok_or_else(|| YamPdfError::new(
                 PDF_INVALID, op, format!("input {source_index} selected missing object {source_id:?}"),
@@ -1197,7 +1197,7 @@ fn validate_arrangement_catalog(
     // Forms, outlines, named destinations, signatures, and other catalog data
     // remain unsupported because this page-only operation does not preserve them.
     if let Some((key, _)) = catalog.iter().find(|(key, _)| {
-        !matches!(key.as_slice(), b"Type" | b"Pages")
+        !matches!(key.as_slice(), b"Type" | b"Pages" | b"Version")
             && !(discard_tagged_structure && matches!(key.as_slice(), b"Lang" | b"MarkInfo" | b"StructTreeRoot"))
     }) {
         return Err(YamPdfError::new(
@@ -1217,12 +1217,27 @@ fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, Yam
     Ok(buffer)
 }
 
-fn preserve_pdf_version(out: &mut Document, source_version: &str) {
+pub(super) fn preserve_pdf_version(out: &mut Document, source_version: &str) {
     let current = pdf_version_key(&out.version).unwrap_or_default();
     let source = pdf_version_key(source_version).unwrap_or_default();
     if source > current {
         out.version = source_version.to_string();
     }
+}
+
+pub(super) fn effective_pdf_version(document: &Document) -> &str {
+    let header = document.version.as_str();
+    let catalog_name = document.catalog()
+        .and_then(|catalog| catalog.get_deref(b"Version", document))
+        .and_then(Object::as_name)
+        .ok();
+    // ISO 32000 Catalog /Version is a Name and can only raise the header.
+    // Accept the defined version names without repairing arbitrary objects.
+    catalog_name
+        .filter(|name| matches!(*name, [b'1', b'.', b'0'..=b'7'] | b"2.0"))
+        .and_then(|name| std::str::from_utf8(name).ok())
+        .filter(|version| pdf_version_key(version) > pdf_version_key(header))
+        .unwrap_or(header)
 }
 
 fn pdf_version_key(version: &str) -> Option<(u32, u32)> {
@@ -1348,6 +1363,7 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
     }
     let mut out = Document::with_version("1.5");
+    preserve_pdf_version(&mut out, effective_pdf_version(&src));
 
     // 1. copy every object of the source ONCE, recording the mapping
     let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
@@ -1490,12 +1506,13 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
         return Err(YamPdfError::new(PDF_INVALID, op, "no object IDs available for split page tree"));
     }
 
+    let source_version = effective_pdf_version(&source);
     parsed.into_iter().map(|(from, to)| {
         let pages = &page_ids[from - 1..to];
         let selected_pages: HashSet<_> = pages.iter().copied().collect();
         let include = |id| selected_pages.contains(&id) || !source_structure.contains(&id);
         let reachable = bulk_merge_service::reachable_page_ids(&source, pages, include, 0, op)?;
-        let mut output = Document::with_version(&source.version);
+        let mut output = Document::with_version(source_version);
         output.max_id = source.max_id;
         output.objects.extend(reachable.into_iter().map(|id| (id, source.objects[&id].clone())));
         for id in pages {
