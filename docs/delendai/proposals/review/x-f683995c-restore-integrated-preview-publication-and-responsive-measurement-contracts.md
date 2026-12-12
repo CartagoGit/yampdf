@@ -99,7 +99,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: The full-suite harness owns process-lifecycle isolation: every browser file checks only the Chrome profiles it created, never the worktree-wide engine path. Cross-file parallel suites may own their own Chrome processes and must not create false leak failures in another afterAll. S4's semantic checks and diagnostics remain authoritative, and any surviving process tied to a profile created by the current file is still a hard failure.
 - acceptance:
@@ -109,12 +109,13 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite."
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
-- shipped-in: `18eb48fd36cd`
-- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @3a2354f
-- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @3a2354f
-- criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @3a2354f
-- criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @3a2354f
+- shipped-in: `a5842c5c45ee`
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @493f242
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @493f242
+- criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @493f242
+- criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @493f242
 - ledger: {"activeMs":75257,"agent":"gpt-6.2-sol","at":"2026-12-10T23:50:14.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4-G2/performance-browser-startup","wallMs":75257}
+- ledger: {"activeMs":1076627,"agent":"gpt-6.2-sol","at":"2026-12-12T22:09:29.627Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4-G3/restore-integrated-preview-publication-and","wallMs":4737627}
 - ledger: {"activeMs":1511607,"agent":"gpt-6.2-sol","at":"2026-12-10T22:40:28.607Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4/restore-integrated-preview-publication-and","wallMs":1511607}
 
 ## dependency graph

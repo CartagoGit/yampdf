@@ -917,21 +917,23 @@ async function measurePdfImageFidelity(
 		await waitFor(async () => await browser.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null, 30_000);
 		await browser.client.evaluate(`window.__pdfImageFidelity = { state: 'running' };
 		(async () => {
+			${SEMANTIC_BROWSER_HELPERS}
 			const sources = ${JSON.stringify(sources)};
-			const deadline = Date.now() + 30000;
-			let canvases = [];
-			while (Date.now() < deadline) {
-				canvases = [...document.querySelectorAll('#pages .pdf-sheet canvas')];
-				if (canvases.length === sources.length) break;
-				await new Promise((resolve) => setTimeout(resolve, 25));
-			}
-			if (canvases.length !== sources.length) {
-				throw new Error('Preview viewer did not render every image page');
-			}
+			const { generation } = await fetch('/api/session').then((response) => response.json());
+			const pages = byId('pages');
+			const pageJump = byId('pageJump');
 			const output = [];
-			canvases.sort((left, right) => Number(left.closest('.pdf-sheet')?.dataset.page) - Number(right.closest('.pdf-sheet')?.dataset.page));
-			for (let index = 0; index < canvases.length; index++) {
-				const rendered = canvases[index];
+			await browserWait(() => pages.dataset.renderedPublicationId === generation.publicationId, 'report image publication', 10_000);
+			for (let index = 0; index < sources.length; index++) {
+				const page = index + 1;
+				pageJump.value = String(page);
+				pageJump.dispatchEvent(new Event('input', { bubbles: true }));
+				pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+				const rendered = await browserWait(() => {
+					if (pages.dataset.renderedPublicationId !== generation.publicationId || pageJump.value !== String(page)) return null;
+					if (!canvasEvidence().some((canvas) => canvas.page === page && canvas.nonBlank)) return null;
+					return pages.querySelector('.pdf-sheet[data-page="' + page + '"] canvas');
+				}, 'report image raster for page ' + page, 8_000);
 				const source = new Image();
 				source.src = sources[index];
 				await source.decode();

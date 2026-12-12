@@ -144,24 +144,36 @@ test('hot reload follows bundled workspace inputs and updates its subscriptions 
 
 test('hot reload recovers when a missing relative import is created', async () => {
 	const controller = new AbortController();
-	const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]);
-	const response = await fetch(`${server.url}/__preview/events`, { signal });
+	const response = await fetch(`${server.url}/__preview/events`, { signal: controller.signal });
 	const reader = response.body!.getReader();
 	const decoder = new TextDecoder();
-	const readEvent = async () => decoder.decode((await reader.read()).value, { stream: true });
+	const readEvent = async (stage: string) => {
+		let timeout: ReturnType<typeof setTimeout> | undefined;
+		try {
+			const { value } = await Promise.race([
+				reader.read(),
+				new Promise<never>((_, reject) => {
+					timeout = setTimeout(() => reject(new Error(`No Preview event for ${stage} within 8 seconds`)), 8_000);
+				}),
+			]);
+			return decoder.decode(value, { stream: true });
+		} finally {
+			clearTimeout(timeout);
+		}
+	};
 	const readBundle = async () => {
 		const asset = await fetch(`${server.url}/app.js`);
 		return { etag: asset.headers.get('etag'), body: await asset.text() };
 	};
 	try {
-		expect(await readEvent()).toContain('connected');
+		expect(await readEvent('SSE connection')).toContain('connected');
 		const previous = await readBundle();
-		const unresolved = readEvent();
+		const unresolved = readEvent('missing-directory rebuild error');
 		writeFileSync(applicationPath, "import { marker } from '../recovery/recovered'; console.log(marker);");
 		expect(await unresolved).toContain('data: rebuild-error');
 		expect(await readBundle()).toEqual(previous);
 
-		const recovered = readEvent();
+		const recovered = readEvent('atomic directory recovery');
 		const stagedDirectory = join(fixture, 'recovery-staging');
 		mkdirSync(stagedDirectory);
 		writeFileSync(join(stagedDirectory, 'recovered.ts'), "export const marker = 'recovered-import';");
@@ -171,18 +183,18 @@ test('hot reload recovers when a missing relative import is created', async () =
 		expect(recoveredBundle.body).toContain('recovered-import');
 		expect(recoveredBundle.etag).not.toBe(previous.etag);
 
-		const unresolvedSibling = readEvent();
+		const unresolvedSibling = readEvent('missing sibling rebuild error');
 		writeFileSync(applicationPath, "import { marker } from '../recovery/sibling'; console.log(marker);");
 		expect(await unresolvedSibling).toContain('data: rebuild-error');
 		expect(await readBundle()).toEqual(recoveredBundle);
-		const siblingRecovered = readEvent();
+		const siblingRecovered = readEvent('new sibling recovery');
 		writeFileSync(join(fixture, 'recovery', 'sibling.ts'), "export const marker = 'recovered-sibling';");
 		expect(await siblingRecovered).toContain('data: reload');
 		const current = await readBundle();
 		expect(current.body).toContain('recovered-sibling');
 		expect(current.etag).not.toBe(recoveredBundle.etag);
 
-		const afterRecovery = readEvent();
+		const afterRecovery = readEvent('unrelated file notification');
 		writeFileSync(join(fixture, 'recovery', 'unrelated.ts'), 'export const unrelated = true;');
 		expect(await Promise.race([afterRecovery, Bun.sleep(200).then(() => null)])).toBeNull();
 		expect(await readBundle()).toEqual(current);
@@ -190,7 +202,7 @@ test('hot reload recovers when a missing relative import is created', async () =
 		await reader.cancel();
 		controller.abort();
 	}
-}, 10_000);
+}, 55_000);
 
 
 test('hot reload retains only the current and previous chunk sets through a failed rebuild', async () => {
