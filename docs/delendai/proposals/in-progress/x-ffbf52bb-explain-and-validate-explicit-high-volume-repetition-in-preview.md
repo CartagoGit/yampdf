@@ -38,6 +38,7 @@ The tracked 400000-page browser fixture accepts 200000 copies with explicit opt-
 - **Decisions**: Use the existing neutral repeat validation for the default and safe whole positive integer input when explicitly enabling the eligible sequential local operation. Source any numeric worker limits from runtime data when available, never hardcode a misleading clone of the core page bound. Keep bilingual warning, count and eligibility descriptions actionable.
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '400000-page file-backed preview'` proves default rejection, an enabled valid 200000-copy field, a truthful explanation, exact viewer navigation and export."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @2d2d4ff
 
 ## acceptance
 
