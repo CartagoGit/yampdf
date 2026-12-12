@@ -39,6 +39,7 @@ Dependabot reports GHSA-26w7-cxv4-gfx2, GHSA-2pvr-wf23-7pc7 and GHSA-8hv8-536x-4
   - "`bun test apps/docs/tests/distribution.spec.ts --bail` passes."
   - "`DOCS_BASE=/yampdf bun run docs:build`, `bun run typecheck`, and `bun run validate` exit zero."
   - "`bun pm ls --all` shows the resolved Astro package at or above the applicable fixed version, and `.github/.node-lts-version` plus `docker/toolbox/Dockerfile` remain compatible with the official Node requirement."
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @67bd730
 
 ## acceptance
 
