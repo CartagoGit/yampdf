@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { MAX_PREVIEW_REPEAT_COUNT } from '../src/client/document-state.model.ts';
 import { STRINGS } from '../src/client/i18n.ui.ts';
 import { REPEAT_PRESETS, buildRepeatRenderIntent, findRepeatPreset, suggestRepeatPreset } from '../src/client/repeat-presets.ui.ts';
 import { allExamples, loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
@@ -64,10 +65,10 @@ describe('repeat panel wiring', () => {
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="sequential"');
 		expect(html).toContain('value="interleaved"');
-		expect(html).toContain('min="1" max="2000"');
+		expect(html).toContain(`min="1" max="${MAX_PREVIEW_REPEAT_COUNT}"`);
 	});
 	test('i18n en/es parity for every new repeat key', () => {
-		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'dataPresetPreview', 'dataPresetUndefined', 'dataPresetAllAvailable', 'dataPresetCompatibleOnly', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
+		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'dataPresetPreview', 'dataPresetUndefined', 'dataPresetAllAvailable', 'dataPresetCompatibleOnly', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatInvalidCount', 'repeatTooManyPages', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
 			expect(key in STRINGS, `missing ${key}`).toBe(true);
 			expect(STRINGS[key].en.length).toBeGreaterThan(2);
 			expect(STRINGS[key].es.length).toBeGreaterThan(2);
@@ -315,25 +316,32 @@ describe('portable data preset store', () => {
 });
 
 describe('repeat and template intent models', () => {
-	test('repeat 2000 keeps one source render intent and 2000 copied PDF pages', () => {
+	test('keeps one source render and preserves an exact repeat intent above the old cap', () => {
 		const intent = buildRepeatRenderIntent({
 			html: '<main>one base document</main>',
 			styles: [{ type: 'css', content: '@page{size:A4;margin:0}' }],
 			size: 'A4',
-		}, 2000);
+		}, 2001);
 		expect(intent).toEqual({
 			sourceDocuments: 1,
 			coreRenders: 1,
-			copiedPdfPages: 2000,
+			copiedPdfPages: 2001,
 			job: {
 				contractVersion: 0,
 				operation: 'repeat',
 				html: '<main>one base document</main>',
 				styles: [{ type: 'css', content: '@page{size:A4;margin:0}' }],
 				size: 'A4',
-				repeat: { count: 2000 },
+				repeat: { count: 2001 },
 			},
 		});
+	});
+
+	test('rejects invalid counts without building a substitute job', () => {
+		const source = { html: '<main>one base document</main>', size: 'A4' };
+		for (const count of [0, 12.9, Infinity, NaN, 200_000]) {
+			expect(() => buildRepeatRenderIntent(source, count)).toThrow(RangeError);
+		}
 	});
 
 	test('template manager excludes built-ins while the independent gallery retains all 18', () => {
