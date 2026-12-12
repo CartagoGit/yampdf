@@ -38,6 +38,7 @@ The published component tag go/v0.1.8 points to a commit containing product/yamp
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/release-publication.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts --bail` verifies stable and prerelease nested names, exact matching commit, conflicting existing ref refusals and reciprocal release metadata without altering historical release tags."
   - "`go mod download -json` from a fresh cache of a network-isolated toolbox resolves both an exact stable and prerelease binding version in a disposable Git fixture and demonstrates the legacy-prefix failure for a Go client."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/release_gates.spec.ts @0293dd8
 
 ## acceptance
 
