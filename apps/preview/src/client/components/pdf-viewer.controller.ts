@@ -129,7 +129,7 @@ export class PdfViewerController {
 	private resizeScheduleRevision = 0;
 	private exportable = false;
 	private lastInteractionAt: number | null = null;
-	private suppressResizeOnce = false;
+	private suppressBackgroundUntilPublish = false;
 
 	constructor(private readonly dependencies: PdfViewerControllerDependencies) {
 		this.viewer = this.element('viewer');
@@ -202,7 +202,7 @@ export class PdfViewerController {
 
 	/** Install an immutable range-backed publication while preserving byte callers. */
 	setRangeSource(source: PdfRangeSource, info: ViewerPdfInfo, publicationId = source.url): void {
-		this.suppressResizeOnce = true;
+		this.suppressBackgroundUntilPublish = true;
 		this.invalidateResizeAnchor();
 		this.cancelCrispRender();
 		this.rasterController?.abort();
@@ -314,7 +314,7 @@ export class PdfViewerController {
 		} finally {
 			if (this.rasterController === controller) this.rasterController = null;
 		}
-		if (documentRevision !== this.documentRevision || (renderRevision !== this.renderRevision && !('fetchRange' in pdf))) return null;
+		if (documentRevision !== this.documentRevision || renderRevision !== this.renderRevision) return null;
 		return {
 			pages: rendered,
 			geometry: candidateGeometry,
@@ -329,7 +329,7 @@ export class PdfViewerController {
 	}
 
 	publish(prepared: PreparedViewer): boolean {
-		if (prepared.documentRevision !== this.documentRevision || (prepared.renderRevision !== this.renderRevision && !('fetchRange' in prepared.pdf))) return false;
+		if (prepared.documentRevision !== this.documentRevision || prepared.renderRevision !== this.renderRevision) return false;
 		const anchor = prepared.replacePdf ? null : this.captureAnchor();
 		if (prepared.replacePdf) {
 			this.pdf = prepared.pdf;
@@ -354,6 +354,7 @@ export class PdfViewerController {
 		this.frameEmpty.classList.add('hidden');
 		this.renderPageSummary();
 		this.pages.dataset.renderedPublicationId = prepared.publicationId;
+		this.suppressBackgroundUntilPublish = false;
 		return true;
 	}
 
@@ -748,6 +749,7 @@ export class PdfViewerController {
 	}
 
 	private handleScroll(): void {
+		if (this.suppressBackgroundUntilPublish) return;
 		if (!this.layout || !this.track) return;
 		this.markInteraction();
 		if (this.scrollFrame) return;
@@ -763,7 +765,7 @@ export class PdfViewerController {
 	}
 
 	private handleResize(): void {
-		if (this.suppressResizeOnce) { this.suppressResizeOnce = false; return; }
+		if (this.suppressBackgroundUntilPublish) return;
 		if (!this.pdf) return;
 		const anchor = this.resizeAnchor && this.anchorIsCurrent(this.resizeAnchor)
 			? this.resizeAnchor
