@@ -162,6 +162,7 @@
     },
     "go": {
       "minimum": "Go 1.21",
+      "legacyMinimum": true,
       "tested": [
         "1.21.13",
         "1.27.5"
@@ -170,6 +171,7 @@
     },
     "dotnet": {
       "minimum": ".NET 8",
+      "legacyMinimum": true,
       "tested": [
         "8.0.34",
         "10.0.16",
