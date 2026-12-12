@@ -57,7 +57,7 @@ The Git release flow intentionally stops at Git metadata and the cumulative tool
 ### S3 — Document the owner procedure and stage immutable candidate receipts
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `new:docs/distribution.md`, `new:.github/workflows/registry-candidate.yml`
+- **Files**: `new:docs/distribution.md`, `docs/packaging.md`, `new:.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/registry-candidate-provenance.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Add a read-only candidate workflow that accepts a component tag, verifies its certified main commit, publishes candidate evidence as expiring workflow artifacts, and avoids registry credentials. Document first and subsequent registry releases, OIDC eligibility, environment-specific secrets, explicit authorization, consumer receipts and adding a language. Any future upload workflow remains an independent owner-approved change.
 - acceptance:
