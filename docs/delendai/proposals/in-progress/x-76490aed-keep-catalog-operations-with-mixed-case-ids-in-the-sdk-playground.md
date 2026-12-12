@@ -38,6 +38,7 @@ The audited current code generates TypeScript examples for mergeFiles and arrang
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves generated mergeFiles and arrangePages entries can round-trip for supported SDKs and are present in both built Pages locales, and that unknown or malformed choices still fail."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1c2650a
 
 ## acceptance
 
