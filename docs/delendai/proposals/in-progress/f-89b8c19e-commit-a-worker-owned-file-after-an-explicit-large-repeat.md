@@ -2,7 +2,7 @@
 id: f-89b8c19e
 title: "Commit a worker-owned file after an explicit large repeat"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
