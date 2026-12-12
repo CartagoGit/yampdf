@@ -357,14 +357,16 @@ async function waitForCurrentPdfWork<T>(promise: Promise<T>, cached: CachedPdfDo
 }
 
 async function loadCachedDocument(
-	bytes: ArrayBuffer,
+	bytes: ArrayBuffer | ReturnType<typeof createPdfRangeSource>,
 	revision: number,
 	publicationId = '',
 	knownPdfSha256?: string,
 	signal?: AbortSignal,
 ): Promise<CachedPdfDocument> {
 	assertNotAborted(signal);
-	const cacheKey = await pdfDocumentCacheKey(bytes, revision, publicationId, knownPdfSha256, signal);
+	const cacheKey = 'fetchRange' in bytes
+		? `${publicationId}:${revision}:${bytes.url}:${bytes.etag}`
+		: await pdfDocumentCacheKey(bytes, revision, publicationId, knownPdfSha256, signal);
 	assertNotAborted(signal);
 	const contentSha256 = cacheKey.slice(cacheKey.lastIndexOf(':') + 1);
 	return withCacheTransition(async () => {
@@ -379,7 +381,9 @@ async function loadCachedDocument(
 		// Destruction may yield while a newer render cancels this request.
 		// Never install a document whose caller is no longer current.
 		assertNotAborted(signal);
-		const loadingTask = pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
+		const loadingTask = 'fetchRange' in bytes
+			? createRangedTask(bytes, signal)
+			: pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
 		const cached: CachedPdfDocument = {
 			cacheKey,
 			contentSha256,
@@ -495,16 +499,20 @@ export async function loadRangedPdfDocument(
 	signal?: AbortSignal,
 ): Promise<PDFDocumentProxy> {
 	const source = createPdfRangeSource(url, byteLength, etag);
-	const transport = new pdfjs.PDFDataRangeTransport(byteLength, new Uint8Array(), false);
-	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => transport.abort()); };
-	const task = pdfjs.getDocument({ range: transport, disableStream: true, disableAutoFetch: true, rangeChunkSize: PDF_RANGE_CHUNK_SIZE, ...PDFJS_RESOURCES });
+	const task = createRangedTask(source, signal);
 	if (signal) signal.addEventListener('abort', () => void task.destroy(), { once: true });
 	return task.promise;
 }
 
+function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): PDFDocumentLoadingTask {
+	const transport = new pdfjs.PDFDataRangeTransport(source.byteLength, new Uint8Array(), false);
+	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => transport.abort()); };
+	return pdfjs.getDocument({ range: transport, disableStream: true, disableAutoFetch: true, rangeChunkSize: PDF_RANGE_CHUNK_SIZE, ...PDFJS_RESOURCES });
+}
+
 /** Render only the requested page window with an optional truthful zoom ratio. */
 export async function renderPdfPageWindow(
-	bytes: ArrayBuffer,
+	bytes: ArrayBuffer | ReturnType<typeof createPdfRangeSource>,
 	pageNumbers: readonly number[],
 	options: PdfWindowRenderOptions | number = {},
 	legacyZoom = 1,

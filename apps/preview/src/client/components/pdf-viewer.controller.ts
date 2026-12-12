@@ -64,7 +64,7 @@ export interface PreparedViewer {
 	readonly geometry?: ViewerGeometry;
 	readonly documentRevision: number;
 	readonly renderRevision: number;
-	readonly pdf: ArrayBuffer;
+	readonly pdf: ArrayBuffer | PdfRangeSource;
 	readonly pageCount: number;
 	readonly publicationId: string;
 	readonly contentSha256: string;
@@ -264,8 +264,8 @@ export class PdfViewerController {
 		const sourcePdf = candidate?.pdf ?? this.pdf;
 		const pageCount = candidate?.info.pages ?? this.pageCount;
 		if (!sourcePdf || pageCount === 0) return null;
-		if (!candidate && !ArrayBuffer.isView(sourcePdf) && !(sourcePdf instanceof ArrayBuffer)) return null;
-		const pdf = candidate ? candidate.pdf.slice(0) : sourcePdf as ArrayBuffer;
+		if (!candidate && !ArrayBuffer.isView(sourcePdf) && !(sourcePdf instanceof ArrayBuffer) && !('fetchRange' in sourcePdf)) return null;
+		const pdf = candidate ? candidate.pdf.slice(0) : sourcePdf;
 		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
 		const renderRevision = ++this.renderRevision;
 		const publicationId = candidate?.publicationId ?? this.publicationId;
@@ -282,7 +282,7 @@ export class PdfViewerController {
 		let rendered: PdfPageCanvasRender[];
 		try {
 			controller.signal.throwIfAborted();
-			contentSha256 = verifiedPdfSha256 || await pdfBytesSha256(pdf, controller.signal);
+			contentSha256 = verifiedPdfSha256 || ('fetchRange' in pdf ? pdf.etag.slice(1, -1) : await pdfBytesSha256(pdf, controller.signal));
 			controller.signal.throwIfAborted();
 			const rasterBudget = this.currentRasterBudget();
 			const geometry = candidateGeometry ?? this.geometry;
