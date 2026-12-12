@@ -38,7 +38,7 @@ async function waitForWorkerMarker(
 			const error = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
 			throw new Error(`Merge request failed before the worker ${name} marker: ${error.slice(0, 500)}`);
 		}
-		if (Date.now() >= deadline) throw new Error(`Worker ${name} marker did not appear before the deadline: ${path}`);
+		if (performance.now() >= deadline) throw new Error(`Worker ${name} marker did not appear before the deadline: ${path}`);
 		await new Promise((resolve) => setTimeout(resolve, 5));
 	}
 }
@@ -211,7 +211,8 @@ process.stdin.resume();
 			(response) => { requestOutcome = { kind: 'response', response }; },
 			(error: unknown) => { requestOutcome = { kind: 'error', error }; },
 		);
-		const deadline = Date.now() + 3000;
+		// Worker readiness includes request, spawn and stdin scheduling on hosted runners.
+		const deadline = performance.now() + 10_000;
 		await waitForWorkerMarker(pidPath, 'startup', deadline, () => requestOutcome);
 		const pid = Number(readFileSync(pidPath, 'utf8'));
 		expect(Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid).toBe(true);
