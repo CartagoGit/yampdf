@@ -2,7 +2,7 @@
 id: x-21c997ae
 title: "Bound native auxiliary lifetimes and protect staged document data"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
