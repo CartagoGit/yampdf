@@ -9,7 +9,7 @@
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, renameSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
 import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
@@ -49,16 +49,49 @@ interface PreviewClientAssets {
 	readonly styleCssEtag: string;
 }
 
-function clientInputDirectories(root: string, inputs: readonly string[]): Map<string, Set<string>> {
-	const directories = new Map<string, Set<string>>();
-	for (const input of inputs) {
-		const path = relative(root, input);
-		const parts = path.split(sep);
-		if (isAbsolute(path) || parts[0] === '..' || parts.includes('node_modules') || parts.includes('.git')) continue;
-		const directory = dirname(input);
-		const names = directories.get(directory) ?? new Set<string>();
-		names.add(basename(input));
+type ClientInputWatches = Map<string, Set<string> | null>;
+
+function isWorkspaceClientInput(root: string, input: string): boolean {
+	const path = relative(root, input);
+	const parts = path.split(sep);
+	return path !== '' && !isAbsolute(path) && parts[0] !== '..' && !parts.includes('node_modules') && !parts.includes('.git');
+}
+
+function clientInputDirectories(root: string, inputs: readonly string[], buildError?: unknown): ClientInputWatches {
+	const directories: ClientInputWatches = new Map();
+	function watchName(directory: string, name: string | null): void {
+		if (name === null) {
+			directories.set(directory, null);
+			return;
+		}
+		const existing = directories.get(directory);
+		if (existing === null) return;
+		const names = existing ?? new Set<string>();
+		names.add(name);
 		directories.set(directory, names);
+	}
+
+	for (const input of inputs) {
+		if (isWorkspaceClientInput(root, input)) watchName(dirname(input), basename(input));
+	}
+	if (buildError instanceof AggregateError) {
+		for (const diagnostic of buildError.errors) {
+			if (!(diagnostic instanceof ResolveMessage) || !diagnostic.position?.file) continue;
+			const { specifier } = diagnostic;
+			if (!specifier.startsWith('./') && !specifier.startsWith('../')) continue;
+			const input = resolve(dirname(diagnostic.position.file), specifier);
+			if (!isWorkspaceClientInput(root, input)) continue;
+
+			// A directory can be created with the dependency already inside it.
+			// When it exists, watch it while Bun resolves the extension.
+			let directory = dirname(input);
+			let missingDirectory: string | null = null;
+			while (directory !== root && !statSync(directory, { throwIfNoEntry: false })?.isDirectory()) {
+				missingDirectory = basename(directory);
+				directory = dirname(directory);
+			}
+			watchName(directory, missingDirectory);
+		}
 	}
 	return directories;
 }
@@ -331,7 +364,7 @@ export async function createPreviewServer(opts: {
 	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 	let rebuildQueue = Promise.resolve();
 	let stopped = false;
-	let clientInputs = new Map<string, Set<string>>();
+	let clientInputs: ClientInputWatches = new Map();
 	const clientWatchers = new Map<string, FSWatcher>();
 
 	function notifyLiveClients(message: 'reload' | 'rebuild-error' | 'session-merge'): void {
@@ -359,20 +392,26 @@ export async function createPreviewServer(opts: {
 				.catch((error) => {
 					if (stopped) return;
 					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
+					try {
+						watchClientInputs(clientAssets.inputs, error);
+					} catch (watchError) {
+						console.error('[preview hot reload] Unable to update recovery watches', watchError);
+					}
 					notifyLiveClients('rebuild-error');
 				});
 		}, 50);
 	}
 
-	function watchClientInputs(inputs: readonly string[]): void {
-		const next = clientInputDirectories(ROOT, inputs);
+	function watchClientInputs(inputs: readonly string[], buildError?: unknown): void {
+		const next = clientInputDirectories(ROOT, inputs, buildError);
 		const opened = new Map<string, FSWatcher>();
 		try {
 			// Watch each directory once so an editor can replace an input atomically.
 			for (const directory of next.keys()) {
 				if (clientWatchers.has(directory)) continue;
 				opened.set(directory, watch(directory, (_event, file) => {
-					if (file === null || clientInputs.get(directory)?.has(file)) scheduleClientRebuild();
+					const names = clientInputs.get(directory);
+					if (names !== undefined && (file === null || names === null || names.has(file))) scheduleClientRebuild();
 				}));
 			}
 		} catch (error) {
