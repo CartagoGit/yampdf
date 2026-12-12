@@ -38,6 +38,7 @@ The prepared alpha ebeb80d34bc7bd26b82e16faae35468b14bfe5bc passed full validati
 - acceptance:
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --bail` proves stable and alpha/beta expected identities and existing receipt guarantees."
   - "`bun tools/scripts/package/registry-candidate.script.ts --prepare-component=python` and `bun tools/scripts/package/registry-candidate.script.ts --verify-component=python` pass in the existing toolbox without network on a locally prepared alpha."
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @e9924f4
 
 ## acceptance
 
