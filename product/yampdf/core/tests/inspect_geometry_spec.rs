@@ -202,11 +202,12 @@ fn the_inherited_crop_box_is_clipped_before_rotation_and_scaling() {
 fn unusable_crop_geometry_preserves_the_inspection_result_shape() {
     let source = page_with(None, None, None);
     let media = box_of(&source);
+    let rectangle = |coordinates: [i64; 4]| Object::Array(coordinates.map(Object::Integer).into());
     for (crop, expected) in [
         (Object::Integer(0), media),
-        (Object::Array(vec![-500.into(), -500.into(), 500.into(), 500.into()]), media),
-        (Object::Array(vec![283.into(), 20.into(), 500.into(), 30.into()]), (0.0, 0.0)),
-        (Object::Array(vec![400.into(), 400.into(), 500.into(), 500.into()]), (0.0, 0.0)),
+        (rectangle([-500, -500, 500, 500]), media),
+        (rectangle([283, 20, 500, 30]), (0.0, 0.0)),
+        (rectangle([400, 400, 500, 500]), (0.0, 0.0)),
     ] {
         let mut document = Document::load_mem(&source).unwrap();
         let page = document.get_pages()[&1];
