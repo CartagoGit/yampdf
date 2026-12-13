@@ -97,7 +97,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - review-log: requested_changes by mai-code-2-flash — S4 changes in G12: macOS ARM64 npm and offline managed-render steps passed, but exact hosted run 48955820789 failed startup cleanup and skipped Preview; default-sandbox Preview evidence is incomplete.; unmet: `bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy. => hosted run 48955820789: macOS ARM64 local npm and managed-render smoke passed, but `Verify native startup failure cleanup` failed at engine_startup_spec.rs:155 with `Os { code: 35, kind: WouldBlock, message: "Resource temporarily unavailable" }`; the macOS Preview step was skipped.
 
 ### S5 — Certify local npm installation and managed rendering on native macOS Intel
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4]
 - **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `docs/engine-management.md`, `docs/packaging.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -107,8 +107,11 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux ARM64, macOS ARM64 and macOS Intel."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
 - shipped-in: `21fd6cd07ef8`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-d144132e
+- review-log: requested_changes by mai-code-2-flash — S5 changes in G12: macOS Intel npm and offline managed-render steps passed, but exact hosted run 48955820789 failed startup cleanup and skipped Preview; default-sandbox Preview evidence is incomplete.; unmet: `bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy. => hosted run 48955820789: macOS Intel local npm and managed-render smoke passed, but `Verify native startup failure cleanup` failed at engine_startup_spec.rs:155 with `Os { code: 35, kind: WouldBlock, message: "Resource temporarily unavailable" }`; the macOS Preview step was skipped.
 
 ### S6 — Qualify native Windows browser ownership
 - **Status**: review
