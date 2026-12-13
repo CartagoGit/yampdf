@@ -343,7 +343,7 @@ export class TemplateFeatureService {
 			this.operationInputs.textContent = '';
 		}
 		this.openMergeButton.hidden = !state.showMergeAction;
-		this.operationExample(this.dependencies.compiledCatalog(), usesTemplates ? null : operation?.id ?? null);
+		this.operationExample(this.dependencies.compiledCatalog(), operation?.id ?? null);
 		this.filterQuickItems();
 	}
 

@@ -40,6 +40,7 @@ test('validated documentation links restore the operation SDK example, locale, a
 			example: document.getElementById('operationSdkExample').dataset.selectedExample,
 			source: document.getElementById('operationSdkExampleSource').textContent,
 			projectionRuntime: document.getElementById('sdkLang').value,
+			execution: document.getElementById('sdkExecution').value,
 		}))()`);
 		expect(state).toMatchObject({
 			locale: 'es',
@@ -47,6 +48,7 @@ test('validated documentation links restore the operation SDK example, locale, a
 			operation: 'merge',
 			sdkExampleLanguage: 'go',
 			example: 'merge-documents',
+			execution: '',
 		});
 		expect((state as { source: string }).source).toContain('MergeBytes');
 		expect((state as { projectionRuntime: string }).projectionRuntime).not.toBe('go');
@@ -55,6 +57,123 @@ test('validated documentation links restore the operation SDK example, locale, a
 		server.stop();
 	}
 }, 60_000);
+
+test('documentation links distinguish an unavailable selected SDK without submitting a job', async () => {
+	const catalog = await compileCapabilityCatalog(ROOT);
+	const query = createPreviewLinkQuery({
+		locale: 'es', operation: 'render', language: 'js', theme: 'dark', example: 'render-label', execution: 'python',
+	}, catalog);
+	expect(query).toBeTruthy();
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(new URL(query!, server.url).href, 390, 844);
+		await evaluateEventually(browser.client, `document.getElementById('sdkExecutionStatus').textContent.includes('Instalación local no disponible')`);
+		await browser.client.evaluate(`document.getElementById('editorTabSummary').click()`);
+		await evaluateEventually(browser.client, `!document.getElementById('editorSummaryPanel').hidden`);
+		expect(await browser.client.evaluate(`(() => {
+			const byId = (id) => document.getElementById(id);
+			const execution = byId('sdkExecution');
+			execution.focus();
+			return {
+				target: execution.value,
+				focused: document.activeElement === execution,
+				label: execution.labels[0].querySelector('.field-label').textContent,
+				unavailable: execution.selectedOptions[0].disabled,
+				example: byId('operationSdkExampleLanguage').value,
+				consent: byId('projectionConsent').checked,
+				draftRequests: performance.getEntriesByType('resource').filter(({ name }) => new URL(name).pathname === '/api/render').length,
+			};
+		})()`)).toEqual({
+			target: 'python', focused: true, label: 'Generar el PDF final con',
+			unavailable: true, example: 'js', consent: false, draftRequests: 0,
+		});
+		await browser.client.evaluate(`(() => {
+			const byId = (id) => document.getElementById(id);
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatTemplate').value = '';
+			byId('repeatEnabled').click();
+			byId('allowLargeOutput').click();
+		})()`);
+		await evaluateEventually(browser.client, `document.getElementById('sdkExecutionStatus').textContent.includes('requieren el motor nativo')`);
+		expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
+	} finally {
+		await browser?.close();
+		await server.stop();
+	}
+}, 60_000);
+
+const selectedSdkManifest = process.env.YAMPDF_PREVIEW_SDK_TEST_MANIFEST;
+for (const width of [1440, 390]) {
+	test.skipIf(selectedSdkManifest === undefined)(`${width}px selected SDK preserves the previous receipt until an explicit rendered replacement`, async () => {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const locale = width === 390 ? 'es' : 'en';
+		const query = createPreviewLinkQuery({
+			locale, operation: 'render', language: 'ts', theme: 'dark', example: 'render-label', execution: 'python',
+		}, catalog)!;
+		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(new URL(query, server.url).href, width, 900);
+			await browser.client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+			await evaluateEventually(browser.client, `document.querySelector('#sdkExecution option[value="python"]')?.disabled === false`);
+			await browser.client.evaluate(`document.getElementById('editorTabSummary').click()`);
+			await evaluateEventually(browser.client, `!document.getElementById('editorSummaryPanel').hidden`);
+			const before = await browser.client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				const execution = byId('sdkExecution');
+				execution.focus();
+				return {
+					focused: document.activeElement === execution,
+					selected: execution.value,
+					example: byId('operationSdkExampleLanguage').value,
+					theme: document.documentElement.dataset.theme,
+					reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+					consent: byId('projectionConsent').checked,
+				};
+			})()`);
+			expect(before).toEqual({ focused: true, selected: 'python', example: 'ts', theme: 'dark', reducedMotion: true, consent: false });
+			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
+			await evaluateEventually(browser.client, `/Empty document loaded|Documento vacío cargado/u.test(document.getElementById('status').textContent)`);
+			await browser.client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Selected SDK browser receipt</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+			})()`);
+			await evaluateEventually(browser.client, `document.getElementById('finalExecutionStatus').textContent.includes('Python')`, 55_000);
+			const first = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
+			expect(first.generation.execution.language).toBe('python');
+			const currentLabel = locale === 'es' ? 'Revisión final exacta' : 'Exact final revision';
+			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toContain(currentLabel);
+			const details = await browser.client.evaluate(`document.getElementById('finalExecutionDetails').textContent`);
+			for (const value of [
+				first.generation.execution.sdkVersion, first.generation.execution.runtimeVersion,
+				first.generation.execution.system, first.generation.execution.architecture,
+				first.generation.execution.worker.version, first.generation.execution.engine.version,
+			]) expect(details).toContain(value);
+			await browser.client.evaluate(`(() => {
+				const execution = document.getElementById('sdkExecution');
+				execution.value = 'js';
+				execution.dispatchEvent(new Event('change', { bubbles: true }));
+			})()`);
+			const previousLabel = locale === 'es' ? 'Revisión final anterior' : 'Previous final revision';
+			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toBe(`${previousLabel} · Python`);
+			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
+			await browser.client.evaluate(`document.getElementById('render').click()`);
+			await evaluateEventually(browser.client, `document.getElementById('finalExecutionStatus').textContent.includes('JavaScript')`, 55_000);
+			const second = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
+			expect(second.generation.execution.language).toBe('js');
+			expect(second.generation.publicationId).not.toBe(first.generation.publicationId);
+		} finally {
+			await browser?.close();
+			await server.stop();
+		}
+	}, 120_000);
+}
 
 interface CdpReply {
 	id?: number;
