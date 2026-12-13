@@ -2,7 +2,7 @@
 id: x-3bbeeb3c
 title: "Preserve consuming stylesheet URLs in rendered CSS custom properties"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: render
 date: 2026-12-13
