@@ -2,7 +2,7 @@
 id: c-42f43d79
 title: "Export governance evidence and reconcile landed proposal status"
 kind: chore
-status: review
+status: done
 type: proposal
 track: governance
 date: 2026-12-09
@@ -11,6 +11,7 @@ createdAt: 2026-12-09T21:18:34.120Z
 shipped-in:
   - "4956bec5dab3"
   - "fffe71326883"
+  - "c8d5ff5aaf68"
 ---
 
 # c-42f43d79 — Export governance evidence and reconcile landed proposal status
@@ -113,7 +114,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - review-implementer: gpt-6.2-sol
 
 ### S4 — Document the read-only governance reports
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `docs/quality.md`
 - **Gate**: e2e
@@ -123,8 +124,10 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun run validate` and `bun run typecheck` exit zero. The guide distinguishes unavailable evidence from an empty queue and points to canonical DelendAI lifecycle operations."
 - ledger: {"activeMs":342714,"agent":"gpt-6.2-sol","at":"2026-12-13T11:27:52.714Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S4/export-governance-evidence-and-reconcile-landed","wallMs":342714}
 - shipped-in: `8e9139af8edd`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at c8d5ff5aaf68, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) Both ran in the review worktree at its current HEAD, which contains the re-delivery c8d5ff5aaf68 (integration merge of the same implementing unit): evidence-ex… (2) bun run validate PASS exit 0; bun run typecheck exit 0. The guide states at line 295 "A missing, invalid or stale input appears in `issues`. An unavailable uni… — S4 is documentation of the S1/S2 read-only reports; all four commands executed green in this unit and the guide lines verified against the current HEAD containing the re-delivery. Only docs/quality.md changed by this slice.
 
 ## dependency graph
 
