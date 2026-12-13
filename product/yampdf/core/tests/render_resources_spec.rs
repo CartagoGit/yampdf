@@ -374,16 +374,31 @@ fn custom_property_resources_resolve_against_the_consuming_stylesheet() {
         ":root{--logo:url(logo.png)}.same{background-image:var(--logo)}",
     ).unwrap();
     fs::write(root.path().join("consumer/style.css"), ".external{background-image:var(--logo)}").unwrap();
+    fs::write(
+        root.path().join("declaration/image-set.css"),
+        r#":root{--logo:image-set("logo.png" 1x)}"#,
+    ).unwrap();
+    fs::write(
+        root.path().join("declaration/registered.css"),
+        r#"@property --logo{syntax:"<url>";inherits:true;initial-value:url("logo.png")}:root{--logo:url("logo.png")}"#,
+    ).unwrap();
     // Give each consumer its own document so Chromium evaluates the variable
     // in isolation. A shared document can reuse the first computed URL.
-    let documents = ["same", "inline", "external"].map(|consumer| {
-        let document = root.path().join("document").join(format!("{consumer}.html"));
+    let cases = [
+        ("same", "same", "style", [255, 0, 0]),
+        ("inline", "inline", "style", [0, 0, 255]),
+        ("external", "external", "style", [0, 255, 0]),
+        ("image-set", "inline", "image-set", [0, 0, 255]),
+        ("registered", "inline", "registered", [255, 0, 0]),
+    ];
+    let documents = cases.map(|(name, consumer, sheet, _)| {
+        let document = root.path().join("document").join(format!("{name}.html"));
         fs::write(&document, format!("<div class='{consumer}'></div>")).unwrap();
         serde_json::json!({
             "htmlFile": document, "baseDir": root.path(), "size": ["40mm", "32mm"], "network": false,
             "imageOptimization": {"mode": "none"},
             "styles": [
-                {"type": "css", "file": "declaration/style.css"},
+                {"type": "css", "file": format!("declaration/{sheet}.css")},
                 {"type": "css", "file": "consumer/style.css"},
                 {"type": "css", "content": "body{margin:0}div{width:24px;height:24px;background-size:cover}.inline{background-image:var(--logo)}"}
             ],
@@ -393,9 +408,17 @@ fn custom_property_resources_resolve_against_the_consuming_stylesheet() {
     eprintln!("CSS custom property origins with {}", engine.display());
     let pdf = execute(&input, &PlannerOptions::default()).expect("render CSS variable resources");
     let output = lopdf::Document::load_mem(&pdf).unwrap();
-    let pixels = embedded_image_pixels(&output);
-    // CSS Variables §2 resolves the unregistered value against the stylesheet
-    // consuming it. Red is same-sheet, blue is inline, and green is external.
-    let expected = [vec![255, 0, 0], vec![0, 0, 255], vec![0, 255, 0]];
-    assert!(expected.iter().all(|color| pixels.contains(color)), "expected all consuming origins, got {pixels:?}");
+    let pages = output.get_pages();
+    assert_eq!(pages.len(), cases.len());
+    for (page_id, (name, _, _, expected)) in pages.into_values().zip(cases) {
+        let (direct, ids) = output.get_page_resources(page_id).unwrap();
+        let resources = direct.or_else(|| ids.first().and_then(|id| output.get_dictionary(*id).ok())).unwrap();
+        let objects = resources.get_deref(b"XObject", &output).unwrap().as_dict().unwrap();
+        let pixels = objects.iter()
+            .filter_map(|(_, object)| output.dereference(object).ok()?.1.as_stream().ok())
+            .filter(|stream| stream.dict.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Image"))
+            .map(|stream| stream.decompressed_content().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(pixels, [expected.to_vec()], "wrong stylesheet origin for {name}");
+    }
 }
