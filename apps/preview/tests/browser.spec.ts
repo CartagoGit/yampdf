@@ -113,6 +113,7 @@ for (const width of [1440, 390]) {
 			locale, operation: 'render', language: 'ts', theme: 'dark', example: 'render-label', execution: 'python',
 		}, catalog)!;
 		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
+		const stylesheet = width === 1440 ? capturePreviewStylesheet() : null;
 		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(new URL(query, server.url).href, width, 900);
@@ -148,6 +149,7 @@ for (const width of [1440, 390]) {
 			const first = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
 			expect(first.generation.execution.language).toBe('python');
 			const currentLabel = locale === 'es' ? 'Revisión final exacta' : 'Exact final revision';
+			const previousLabel = locale === 'es' ? 'Revisión final anterior' : 'Previous final revision';
 			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toContain(currentLabel);
 			const details = await browser.client.evaluate(`document.getElementById('finalExecutionDetails').textContent`);
 			for (const value of [
@@ -155,12 +157,54 @@ for (const width of [1440, 390]) {
 				first.generation.execution.system, first.generation.execution.architecture,
 				first.generation.execution.worker.version, first.generation.execution.engine.version,
 			]) expect(details).toContain(value);
+
+			const { client } = browser;
+			const readRestored = async (trigger: () => unknown) => {
+				const beforeReload = client.navigation.snapshot();
+				if (!beforeReload) throw new Error('Owned page navigation was not initialized');
+				await trigger();
+				const reloaded = await waitForNextOwnedNavigation(client, beforeReload);
+				return await evaluateAtOwnedNavigation(client, reloaded, `(async () => {
+					const byId = (id) => document.getElementById(id);
+					const publication = document.documentElement.dataset.committedPublicationId;
+					const status = byId('finalExecutionStatus')?.textContent;
+					const exports = [byId('openPdf'), byId('downloadPdf')];
+					if (!publication || !status?.includes('Python') || byId('pages')?.dataset.renderedPublicationId !== publication
+						|| exports.some((link) => !link?.href.startsWith('blob:') || link.classList.contains('disabled'))) return null;
+					const digests = await Promise.all(exports.map(async (link) => {
+						const bytes = await fetch(link.href).then((response) => response.arrayBuffer());
+						return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+							.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+					}));
+					return {
+						publication, status, details: byId('finalExecutionDetails').textContent, digests,
+						sourceChanged: !byId('html').value.includes('Selected SDK browser receipt'),
+					};
+				})()`, 30_000);
+			};
+			const expected = {
+				publication: first.generation.publicationId, details,
+				digests: [first.generation.pdfSha256, first.generation.pdfSha256],
+			};
+			if (stylesheet) {
+				expect(await readRestored(() => stylesheet.change())).toEqual({
+					...expected, status: `${currentLabel} · Python`, sourceChanged: false,
+				});
+			}
+			expect(await readRestored(() => client.send('Page.reload'))).toEqual({
+				...expected, status: `${previousLabel} · Python`, sourceChanged: true,
+			});
+			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
 			await browser.client.evaluate(`(() => {
-				const execution = document.getElementById('sdkExecution');
+				const byId = (id) => document.getElementById(id);
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Selected SDK browser receipt</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				const execution = byId('sdkExecution');
 				execution.value = 'js';
 				execution.dispatchEvent(new Event('change', { bubbles: true }));
 			})()`);
-			const previousLabel = locale === 'es' ? 'Revisión final anterior' : 'Previous final revision';
 			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toBe(`${previousLabel} · Python`);
 			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
 			await browser.client.evaluate(`document.getElementById('render').click()`);
@@ -171,6 +215,7 @@ for (const width of [1440, 390]) {
 		} finally {
 			await browser?.close();
 			await server.stop();
+			stylesheet?.restore();
 		}
 	}, 120_000);
 }
