@@ -9,6 +9,7 @@ import {
 	nativeTargetForCurrentRuntime,
 	nativeWorkerOptionalDependencies,
 	nativeWorkerPackageManifest,
+	NATIVE_NOTICE_PATHS,
 } from '../../../../../libs/native/platform-package.service.ts';
 
 const packageRoot = resolve(import.meta.dir, '..');
@@ -87,7 +88,7 @@ test('native worker target table produces exact versioned optional package metad
 			version: coreVersion,
 			os: [target.npmOs],
 			cpu: [target.cpu],
-			files: [target.binaryFilename],
+			files: [target.binaryFilename, ...Object.values(NATIVE_NOTICE_PATHS)],
 		});
 		if (target.libc) expect(packageManifest.libc).toEqual([target.libc]);
 		else expect(packageManifest.libc).toBeUndefined();
