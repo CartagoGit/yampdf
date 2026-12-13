@@ -2,7 +2,7 @@
 id: f-9cedc316
 title: "Build the public documentation and connected Preview guide from repository evidence"
 kind: feat
-status: review
+status: done
 type: proposal
 track: docs
 date: 2026-12-12
@@ -54,7 +54,7 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - review-log: approved by mai-code-2-flash — verified at 55a3306fd17a, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) Ran once; 10 passed, 0 failed, 92 assertions, including both locales, every route and base-path build. (2) docs:build built 6 routes; typecheck exited 0; validate: PASS. — Approved f-9cedc316 S1 at candidate 55a3306f; docs tests 10/10 and all three gates passed.
 
 ### S2 — Carry language, operation, example and theme between the guide and Preview
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `new:apps/docs/tests/playground.spec.ts`, `new:libs/capabilities/preview-link.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -66,10 +66,16 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
 - ledger: {"activeMs":1905342,"agent":"gpt-5.6-luna","at":"2026-12-12T19:41:44.342Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S2/build-the-public-documentation-and-connected","wallMs":7639342}
 - shipped-in: `55a3306fd17a`
-- review-state: in_review
-- review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
+- review-state: done
+- review-implementer: gpt-5.6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @1ca3daf
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
+- review-log: approved by mai-code-2-flash — verified at 55a3306fd17a, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 2/2: (1) Ran once; 5 passed, 0 failed, 235 assertions, including base /yampdf/ builds and catalog-only deep links. (2) Ran once with the validated documentation links pattern; 1 passed, 0 failed. — Approved f-9cedc316 S2 at candidate 55a3306f; playground 5/5 and documentation-link browser scenario passed.
 
 ### S3 — Certify the Pages build and document its activation
 - **Status**: done
