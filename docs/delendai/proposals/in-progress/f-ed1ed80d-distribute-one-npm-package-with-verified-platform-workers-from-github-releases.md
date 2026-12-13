@@ -2,7 +2,7 @@
 id: f-ed1ed80d
 title: "Distribute one npm package with verified platform workers from GitHub Releases"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
