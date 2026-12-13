@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.1 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.1.
+
+### Fixed
+
+- Distinguish PDF generation from viewer load timing
+- Preserve published byte size in timing status
+- Bundle and verify locked native source notices
+- Reap ordinary worker descendants after synchronous Linux timeouts
+
 ## 0.5.0 - 2026-12-13
 
 ### Compatibility
