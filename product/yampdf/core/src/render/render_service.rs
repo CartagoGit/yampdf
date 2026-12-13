@@ -5,6 +5,7 @@
 //! Target reuse across sequential renders; drop target on failure; SIGKILL +
 //! profile cleanup on close (no orphan processes — tested).
 
+use std::collections::{BTreeMap, HashSet};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
@@ -24,7 +25,7 @@ use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
 use crate::io::process_guard::{create_private_file, TempDir};
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
-use crate::styles::styles_service::{prepare_render_stylesheet, RenderStylesheet};
+use crate::styles::styles_service::{prepare_render_stylesheet, rebase_stylesheet, RenderStylesheet};
 
 type Ws = WebSocket<std::net::TcpStream>;
 
@@ -318,6 +319,25 @@ impl<'a> DocumentNavigation<'a> {
     }
 }
 
+type StylesheetSnapshots = BTreeMap<String, PathBuf>;
+
+struct StylesheetFetch {
+    session_id: String,
+    frame_id: String,
+    snapshots: StylesheetSnapshots,
+    pending: HashSet<u64>,
+}
+
+fn stylesheet_url_pattern(url: &str) -> String {
+    url.replace('\\', "\\\\").replace('*', "\\*").replace('?', "\\?")
+}
+
+pub(crate) struct StagedRender {
+    html_path: PathBuf,
+    stylesheets: StylesheetSnapshots,
+    _stylesheet_directory: Option<TempDir>,
+}
+
 pub struct RenderSession {
     engine: EngineGuard,
     ws: Ws,
@@ -325,6 +345,7 @@ pub struct RenderSession {
     reusable_target: Option<(String, String)>,
     timeout: Duration,
     pending_events: Vec<Value>,
+    stylesheet_fetch: Option<StylesheetFetch>,
     pub engine_version: String,
 }
 
@@ -490,6 +511,7 @@ impl RenderSession {
             reusable_target: None,
             timeout,
             pending_events: Vec::new(),
+            stylesheet_fetch: None,
             engine_version: String::new(),
         };
         // Browser version via /json/version is optional; Target.getVersion works over CDP.
@@ -527,14 +549,60 @@ impl RenderSession {
         }
     }
 
-    /// Send a CDP command and wait for its id-matched result (events skipped).
-    fn send(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<Value, YamPdfError> {
+    fn write_command(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<u64, YamPdfError> {
         self.next_id += 1;
         let id = self.next_id;
         let mut msg = json!({"id": id, "method": method, "params": params});
         if let Some(sid) = session_id { msg["sessionId"] = json!(sid); }
         self.ws.send(Message::Text(msg.to_string().into()))
             .map_err(|e| classify_engine_failure(&format!("cdp send: {e}"), "render"))?;
+        Ok(id)
+    }
+
+    fn handle_stylesheet_fetch(&mut self, message: &Value) -> Result<(), YamPdfError> {
+        let Some(fetch) = self.stylesheet_fetch.as_mut() else { return Ok(()) };
+        if let Some(id) = message["id"].as_u64() {
+            if fetch.pending.remove(&id) {
+                if let Some(error) = message.get("error") {
+                    return Err(classify_engine_failure(&format!("stylesheet response: {error}"), "render"));
+                }
+            }
+            return Ok(());
+        }
+        if message["method"].as_str() != Some("Fetch.requestPaused")
+            || message["sessionId"].as_str() != Some(fetch.session_id.as_str())
+        {
+            return Ok(());
+        }
+        let event = &message["params"];
+        let request_id = event["requestId"].as_str()
+            .ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "paused stylesheet request has no ID"))?;
+        let request = &event["request"];
+        let snapshot = request["url"].as_str().and_then(|url| fetch.snapshots.get(url));
+        let (method, params) = match snapshot {
+            Some(path) if event["resourceType"].as_str() == Some("Stylesheet")
+                && event["frameId"].as_str() == Some(fetch.frame_id.as_str())
+                && request["method"].as_str() == Some("GET") => {
+                let bytes = std::fs::read(path).map_err(|error| {
+                    YamPdfError::new(IO_ERROR, "render", format!("read private stylesheet snapshot: {error}"))
+                })?;
+                ("Fetch.fulfillRequest", json!({
+                    "requestId": request_id, "responseCode": 200,
+                    "responseHeaders": [{"name": "Content-Type", "value": "text/css; charset=utf-8"}],
+                    "body": base64::engine::general_purpose::STANDARD.encode(bytes),
+                }))
+            }
+            _ => ("Fetch.continueRequest", json!({"requestId": request_id})),
+        };
+        let session_id = fetch.session_id.clone();
+        let id = self.write_command(method, params, Some(&session_id))?;
+        if let Some(fetch) = self.stylesheet_fetch.as_mut() { fetch.pending.insert(id); }
+        Ok(())
+    }
+
+    /// Send a CDP command and wait for its id-matched result.
+    fn send(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<Value, YamPdfError> {
+        let id = self.write_command(method, params, session_id)?;
         let deadline = Instant::now() + self.timeout;
         loop {
             if Instant::now() > deadline {
@@ -544,6 +612,7 @@ impl RenderSession {
             let Message::Text(txt) = m else { continue };
             let v: Value = serde_json::from_str(&txt)
                 .map_err(|e| classify_engine_failure(&format!("cdp json: {e}"), "render"))?;
+            self.handle_stylesheet_fetch(&v)?;
             if v.get("id").and_then(|i| i.as_u64()) == Some(id) {
                 if let Some(err) = v.get("error") {
                     return Err(classify_engine_failure(&err.to_string(), "render"));
@@ -572,6 +641,7 @@ impl RenderSession {
             let m = self.read_message(deadline, label)?;
             let Message::Text(txt) = m else { continue };
             let Ok(event) = serde_json::from_str::<Value>(&txt) else { continue };
+            self.handle_stylesheet_fetch(&event)?;
             if let Some(name) = navigation.lifecycle_name(&event, session_id) {
                 if names.contains(&name) {
                     return Ok(());
@@ -584,16 +654,59 @@ impl RenderSession {
     /// Render one staged HTML file to PDF bytes. The ordinary path does not
     /// request or construct image evidence.
     pub fn render(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<Vec<u8>, YamPdfError> {
-        self.render_internal(html_path, opts, false).map(|result| result.pdf)
+        self.render_internal(html_path, opts, false, StylesheetSnapshots::new()).map(|result| result.pdf)
     }
 
     /// Opt-in render that returns a bounded placement snapshot beside the
     /// exact PDF bytes produced by the single printToPDF call.
     pub fn render_with_evidence(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<RenderWithEvidence, YamPdfError> {
-        self.render_internal(html_path, opts, true)
+        self.render_internal(html_path, opts, true, StylesheetSnapshots::new())
     }
 
-    fn render_internal(&mut self, html_path: &PathBuf, opts: &RenderOptions, include_evidence: bool) -> Result<RenderWithEvidence, YamPdfError> {
+    pub(crate) fn render_staged(&mut self, staged: StagedRender, opts: &RenderOptions, include_evidence: bool) -> Result<RenderWithEvidence, YamPdfError> {
+        self.render_internal(&staged.html_path, opts, include_evidence, staged.stylesheets)
+    }
+
+    fn create_target(&mut self) -> Result<(String, String), YamPdfError> {
+        let target = self.send("Target.createTarget", json!({"url": "about:blank"}), None)?;
+        let target_id = target["targetId"].as_str()
+            .ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "Chromium did not return a target ID"))?;
+        let result = (|| {
+            let attached = self.send("Target.attachToTarget", json!({"targetId": target_id, "flatten": true}), None)?;
+            let session_id = attached["sessionId"].as_str()
+                .ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "Chromium did not return a session ID"))?;
+            self.send("Page.enable", json!({}), Some(session_id))?;
+            self.send("Page.setLifecycleEventsEnabled", json!({"enabled": true}), Some(session_id))?;
+            Ok((target_id.to_owned(), session_id.to_owned()))
+        })();
+        if result.is_err() { let _ = self.send("Target.closeTarget", json!({"targetId": target_id}), None); }
+        result
+    }
+
+    fn close_target(&mut self, target_id: &str) -> Result<(), YamPdfError> {
+        let closed = self.send("Target.closeTarget", json!({"targetId": target_id}), None)?;
+        if closed["success"].as_bool() != Some(true) {
+            return Err(YamPdfError::new(IO_ERROR, "render", "Chromium did not close the target"));
+        }
+        Ok(())
+    }
+
+    fn enable_stylesheet_fetch(&mut self, session_id: &str, snapshots: StylesheetSnapshots) -> Result<(), YamPdfError> {
+        let frame = self.send("Page.getFrameTree", json!({}), Some(session_id))?;
+        let frame_id = frame.pointer("/frameTree/frame/id").and_then(Value::as_str)
+            .ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "Chromium did not return a main frame ID"))?;
+        let patterns = snapshots.keys().map(|url| json!({
+            "urlPattern": stylesheet_url_pattern(url), "resourceType": "Stylesheet", "requestStage": "Request",
+        })).collect::<Vec<_>>();
+        self.send("Network.setCacheDisabled", json!({"cacheDisabled": true}), Some(session_id))?;
+        self.stylesheet_fetch = Some(StylesheetFetch {
+            session_id: session_id.to_owned(), frame_id: frame_id.to_owned(), snapshots, pending: HashSet::new(),
+        });
+        self.send("Fetch.enable", json!({"patterns": patterns}), Some(session_id))?;
+        Ok(())
+    }
+
+    fn render_internal(&mut self, html_path: &PathBuf, opts: &RenderOptions, include_evidence: bool, stylesheets: StylesheetSnapshots) -> Result<RenderWithEvidence, YamPdfError> {
         if !html_path.exists() {
             return Err(YamPdfError::new(RESOURCE_MISSING, "render", format!("html not found: {}", html_path.display())));
         }
@@ -601,16 +714,16 @@ impl RenderSession {
             .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("document path: {error}")))?;
         let document_url = url::Url::from_file_path(&absolute_html)
             .map_err(|()| YamPdfError::new(IO_ERROR, "render", "document path cannot be represented as a file URL"))?;
-        if self.reusable_target.is_none() {
-            let t = self.send("Target.createTarget", json!({"url": "about:blank"}), None)?;
-            let target_id = t["targetId"].as_str().unwrap_or("").to_string();
-            let a = self.send("Target.attachToTarget", json!({"targetId": target_id, "flatten": true}), None)?;
-            let session_id = a["sessionId"].as_str().unwrap_or("").to_string();
-            self.send("Page.enable", json!({}), Some(&session_id))?;
-            self.send("Page.setLifecycleEventsEnabled", json!({"enabled": true}), Some(&session_id))?;
-            self.reusable_target = Some((target_id, session_id));
-        }
-        let (target_id, session_id) = self.reusable_target.clone().unwrap();
+        let isolated = !stylesheets.is_empty();
+        let (target_id, session_id) = if isolated {
+            // A fresh target prevents intercepting requests from the previous
+            // document. The owned Chromium process is still reused.
+            if let Some((previous, _)) = self.reusable_target.take() { self.close_target(&previous)?; }
+            self.create_target()?
+        } else {
+            if self.reusable_target.is_none() { self.reusable_target = Some(self.create_target()?); }
+            self.reusable_target.clone().expect("the ordinary target exists")
+        };
         let result = (|| -> Result<RenderWithEvidence, YamPdfError> {
             self.send("Emulation.setScriptExecutionDisabled", json!({"value": !opts.js}), Some(&session_id))?;
             // The network is disabled unless the job authorizes it, and the
@@ -642,6 +755,7 @@ impl RenderSession {
             }
             // Discover print-only styles and resources as the document loads.
             self.send("Emulation.setEmulatedMedia", json!({"media": "print"}), Some(&session_id))?;
+            if isolated { self.enable_stylesheet_fetch(&session_id, stylesheets)?; }
             self.pending_events.clear();
             let response = self.send("Page.navigate", json!({"url": document_url.as_str()}), Some(&session_id))?;
             let navigation = DocumentNavigation::from_response(&response)?;
@@ -688,10 +802,11 @@ impl RenderSession {
             }
             Ok(RenderWithEvidence { pdf, image_evidence })
         })();
-        if result.is_err() {
-            // Drop the reused target on failure: next render starts clean.
-            let _ = self.send("Target.closeTarget", json!({"targetId": target_id}), None);
-            self.reusable_target = None;
+        self.stylesheet_fetch = None;
+        if isolated || result.is_err() {
+            if !isolated { self.reusable_target = None; }
+            let closed = self.close_target(&target_id);
+            if result.is_ok() { closed?; }
         }
         result
     }
@@ -1046,49 +1161,77 @@ fn flush_inline_styles(markup: &mut String, inline: &mut String) {
     inline.clear();
 }
 
-fn stage_styles(job: &RenderJob, staging: &Path) -> Result<(String, Option<TempDir>), YamPdfError> {
+fn push_stylesheet_link(markup: &mut String, url: &url::Url) {
+    markup.push_str("<link rel=\"stylesheet\" href=\"");
+    markup.push_str(&url.as_str().replace('&', "&amp;").replace('"', "&quot;"));
+    markup.push_str("\">");
+}
+
+#[derive(Default)]
+struct StagedStyles {
+    markup: String,
+    directory: Option<TempDir>,
+    snapshots: StylesheetSnapshots,
+}
+
+fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Result<StagedStyles, YamPdfError> {
     let staging_error = |error| YamPdfError::new(IO_ERROR, "render", format!("stage stylesheet: {error}"));
-    let mut markup = String::new();
+    let mut staged = StagedStyles::default();
     let mut inline = String::new();
-    let mut snapshots = None;
     for (index, style) in job.styles.iter().enumerate() {
         match prepare_render_stylesheet(style, job.base_dir.as_deref())? {
             RenderStylesheet::Inline(css) => {
                 inline.push_str(&css);
                 inline.push('\n');
             }
-            RenderStylesheet::Snapshot(css) => {
-                flush_inline_styles(&mut markup, &mut inline);
-                let directory = if let Some(directory) = &snapshots {
+            RenderStylesheet::External { url, css } => {
+                flush_inline_styles(&mut staged.markup, &mut inline);
+                if preserve_origins && staged.snapshots.contains_key(url.as_str()) {
+                    push_stylesheet_link(&mut staged.markup, &url);
+                    continue;
+                }
+                let css = if preserve_origins { css } else { rebase_stylesheet(css, &url)? };
+                let directory = if let Some(directory) = &staged.directory {
                     directory
                 } else {
-                    snapshots.insert(TempDir::create(staging, "yampdf-css-").map_err(staging_error)?)
+                    staged.directory.insert(TempDir::create(staging, "yampdf-css-").map_err(staging_error)?)
                 };
                 let path = directory.path().join(format!("sheet-{index}.css"));
                 let mut file = create_private_file(&path).map_err(staging_error)?;
                 // The input was already decoded as UTF-8. Keep that encoding
                 // when Chromium opens the independent snapshot.
-                if !css.starts_with('\u{feff}') {
+                if !preserve_origins && !css.starts_with('\u{feff}') {
                     file.write_all("\u{feff}".as_bytes()).map_err(staging_error)?;
                 }
                 file.write_all(css.as_bytes()).map_err(staging_error)?;
-                let absolute = std::path::absolute(path).map_err(staging_error)?;
-                let url = url::Url::from_file_path(absolute)
-                    .map_err(|_| YamPdfError::new(IO_ERROR, "render", "staged stylesheet path has no file URL"))?;
-                markup.push_str("<link rel=\"stylesheet\" href=\"");
-                markup.push_str(&url.as_str().replace('&', "&amp;").replace('"', "&quot;"));
-                markup.push_str("\">");
+                if preserve_origins {
+                    push_stylesheet_link(&mut staged.markup, &url);
+                    staged.snapshots.insert(url.into(), path);
+                } else {
+                    let absolute = std::path::absolute(path).map_err(staging_error)?;
+                    let url = url::Url::from_file_path(absolute)
+                        .map_err(|_| YamPdfError::new(IO_ERROR, "render", "staged stylesheet path has no file URL"))?;
+                    push_stylesheet_link(&mut staged.markup, &url);
+                }
             }
         }
     }
-    flush_inline_styles(&mut markup, &mut inline);
-    Ok((markup, snapshots))
+    flush_inline_styles(&mut staged.markup, &mut inline);
+    Ok(staged)
 }
 
 /// Stage a validated render job's HTML and styles before starting the browser.
 /// The caller controls the lifetime of the returned file and staging directory.
 pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError> {
-    let (styles, snapshots) = stage_styles(job, staging)?;
+    stage_document(job, staging, false).map(|staged| staged.html_path)
+}
+
+pub(crate) fn stage_render(job: &RenderJob, staging: &Path) -> Result<StagedRender, YamPdfError> {
+    stage_document(job, staging, true)
+}
+
+fn stage_document(job: &RenderJob, staging: &Path, preserve_stylesheet_origins: bool) -> Result<StagedRender, YamPdfError> {
+    let styles = stage_styles(job, staging, preserve_stylesheet_origins)?;
     let (src, source_path) = if let Some(f) = &job.html_file {
         let p = resolve_relative(job.base_dir.as_deref(), f);
         let text = std::fs::read_to_string(&p)
@@ -1100,14 +1243,14 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
     // The document's own directory, so its relative resources resolve
     // against it and not against the temporary directory it is staged in.
     let base = document_base_url(job, source_path.as_ref());
-    let html = if styles.is_empty() {
+    let html = if styles.markup.is_empty() {
         src
     } else {
         // The styles reach the document wherever its head is: a head in
         // capitals, a head with attributes and a head with a space before
         // the bracket are all heads. A document that declares its own
         // structure keeps it: it is never wrapped in another one.
-        inject_styles(&src, &styles)
+        inject_styles(&src, &styles.markup)
     };
     let html = match &base {
         Some(base) => inject_base(&html, base),
@@ -1128,8 +1271,11 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
     };
     let path = write_staged_document(staging, html.as_bytes())
         .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("stage write: {error}")))?;
-    if let Some(snapshots) = snapshots { snapshots.release(); }
-    Ok(path)
+    let stylesheet_directory = if preserve_stylesheet_origins { styles.directory } else {
+        if let Some(directory) = styles.directory { directory.release(); }
+        None
+    };
+    Ok(StagedRender { html_path: path, stylesheets: styles.snapshots, _stylesheet_directory: stylesheet_directory })
 }
 
 fn write_staged_document(staging: &Path, html: &[u8]) -> io::Result<PathBuf> {
@@ -1201,6 +1347,45 @@ pub fn drain(mut r: impl Read) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stylesheet_snapshots_are_private_to_each_rendered_document() {
+        let Some(engine) = crate::engine::engine_service::resolve_engine() else {
+            eprintln!("SKIP: no approved engine provisioned");
+            return;
+        };
+        eprintln!("Frozen stylesheet snapshots with {}", engine.display());
+        let root = TempDir::create(&std::env::temp_dir(), "yampdf-frozen-stylesheet-spec-").unwrap();
+        let source = root.path().join("snapshot #.css");
+        let input = json!({
+            "contractVersion": 0, "operation": "render", "html": "<main></main>",
+            "baseDir": root.path(), "network": false,
+            "styles": [{"type": "css", "file": "snapshot #.css"}],
+        });
+        let crate::contract::job_contract::Job::Render(job) = crate::contract::job_contract::validate_job(&input).unwrap() else {
+            panic!("expected a render job");
+        };
+        let prepare = |content| {
+            std::fs::write(&source, format!("main::before{{content:'{content}'}}")).unwrap();
+            stage_render(&job, root.path()).unwrap()
+        };
+        let first = prepare("FrozenFirst");
+        let second = prepare("FrozenSecond");
+        std::fs::remove_file(&source).unwrap();
+
+        let mut session = RenderSession::start(None, 30_000).unwrap();
+        let options = render_options(&job).unwrap();
+        for (staged, expected) in [(first, "FrozenFirst"), (second, "FrozenSecond")] {
+            let snapshot_path = staged.stylesheets.values().next().unwrap().clone();
+            assert!(snapshot_path.exists());
+            let pdf = session.render_staged(staged, &options, false).unwrap().pdf;
+            let document = lopdf::Document::load_mem(&pdf).unwrap();
+            assert!(document.extract_text(&[1]).unwrap().contains(expected));
+            assert!(!snapshot_path.exists());
+            assert!(session.stylesheet_fetch.is_none());
+        }
+        session.close();
+    }
 
     #[test]
     fn navigation_readiness_ignores_stale_and_subframe_events_and_preserves_early_phases() {

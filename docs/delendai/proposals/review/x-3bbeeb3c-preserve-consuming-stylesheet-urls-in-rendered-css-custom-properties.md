@@ -2,7 +2,7 @@
 id: x-3bbeeb3c
 title: "Preserve consuming stylesheet URLs in rendered CSS custom properties"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: render
 date: 2026-12-13
@@ -31,12 +31,14 @@ A native reproduction with identical synthetic CSS and source assets prints blue
 
 ### S1 — Preserve relative resource semantics through private CSS staging
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_resources_spec.rs`
+- **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/render_resources_spec.rs`
 - **Gate**: e2e
-- **Decisions**: Use the pinned Chromium as the oracle. Preserve the original base of each external consuming stylesheet and the document base of inline consumers while keeping private staged bytes and ownership. Cover registered custom properties according to browser behavior, nested imports and ordinary declarations, and quoted alternatives inside image-set. Do not select one base for all custom property values or rewrite CSS with regular expressions.
+- **Decisions**: Serve the exact prepared local stylesheet bytes at their original URLs in the owned Chromium target, restricted to configured stylesheet requests and the current page. Preserve renderer network policy, ordering, private ownership and standalone staging compatibility. Let Chromium resolve custom properties, imports and image resources. Discard interception and pending state before target reuse.
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test render_resources_spec -- --nocapture` runs without skips with the pinned managed browser and proves distinct rendered image bytes for same-sheet, cross-sheet and inline consumption, including the red-before/blue-oracle fixture and existing ordinary external resources."
   - "`bun run validate` and `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test render_network_spec -- --nocapture` pass; `render_resources_spec` retains snapshot ordering, ordinary local fonts and failure cleanup coverage."
+- ledger: {"activeMs":741379,"agent":"gpt-6-luna","at":"2026-12-13T18:16:18.379Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-3bbeeb3c-S1/preserve-css-custom-property-resource-origins","wallMs":741379}
+- shipped-in: `374762f9b446`
 
 ## acceptance
 

@@ -11,7 +11,7 @@ use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO
 use crate::contract::job_contract::{validate_job, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
-use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_html, RenderImageEvidence, RenderSession};
+use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_render, RenderImageEvidence, RenderSession};
 
 const DEFAULT_RECYCLE: u64 = 250;
 
@@ -224,14 +224,14 @@ fn run_documents_with_evidence(docs: &[RenderJob], recycle_every: u64, opts: &Pl
     let mut used: u64 = 0;
     let result = (|| -> Result<(), YamPdfError> {
         for doc in docs {
-            let html_path = stage_html(doc, &staging)?;
+            let staged = stage_render(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
                 session = Some(RenderSession::start(opts.chrome.as_ref(), 30000)?);
                 used = 0;
             }
             let ropts = render_options(doc)?;
-            match session.as_mut().unwrap().render_with_evidence(&html_path, &ropts) {
+            match session.as_mut().unwrap().render_staged(staged, &ropts, true) {
                 Ok(rendered) => { out.push(RenderedDocument { pdf: rendered.pdf, evidence: rendered.image_evidence }); used += 1; }
                 Err(e) => {
                     if let Some(mut s) = session.take() { s.close(); }
@@ -265,15 +265,15 @@ fn run_documents_with_timeout(
     let mut used: u64 = 0;
     let result = (|| -> Result<(), YamPdfError> {
         for doc in docs {
-            let html_path = stage_html(doc, &staging)?;
+            let staged = stage_render(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
                 session = Some(RenderSession::start(opts.chrome.as_ref(), timeout_ms)?);
                 used = 0;
             }
             let ropts = render_options(doc)?;
-            match session.as_mut().unwrap().render(&html_path, &ropts) {
-                Ok(pdf) => { out.push(pdf); used += 1; }
+            match session.as_mut().unwrap().render_staged(staged, &ropts, false) {
+                Ok(rendered) => { out.push(rendered.pdf); used += 1; }
                 Err(e) => {
                     // drop the session on failure; next doc starts clean
                     if let Some(mut s) = session.take() { s.close(); }
