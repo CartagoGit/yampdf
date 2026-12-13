@@ -144,7 +144,7 @@ A versioned capability catalog built from the core contract plus binding package
 - review-attribution: gpt-6.2-sol from commit 369d7e1be932 names refs/heads/wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options (369d7e1be9329c9d3cc0cfea5fd49b9c8e5525bc), opened by mai-code-2-flash
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S4, S5, S3]
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/capability-options.ui.ts`, `apps/preview/src/client/components/image-optimization.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/image-optimization.model.ts`, `apps/preview/src/client/image-optimization.ui.ts`, `new:apps/preview/src/client/operation-sdk-example.ui.ts`, `apps/preview/src/client/styles/components/_templates.scss`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/capability-options.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`, `new:libs/capabilities/sdk-operation-examples.service.spec.ts`, `new:libs/capabilities/sdk-operation-examples.service.ts`
 - **Gate**: e2e
@@ -158,6 +158,15 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 3 fail apps/preview/tests/sdk-language-files.spec.ts @5248390
 - ledger: {"activeMs":31685,"agent":"gpt-6.2-sol","at":"2026-12-11T16:26:42.685Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options","wallMs":31685}
 - shipped-in: `5248390454b0`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-41d4e6de
+- criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @5248390
+- criterion-evidence: 2 fail apps/preview/tests/capability-options.spec.ts @5248390
+- criterion-evidence: 3 fail apps/preview/tests/sdk-language-files.spec.ts @5248390
+- review-log: requested_changes by mai-code-2-flash — S6 changes in G15: capabilities/sdk examples 10/10 and capability options/document state 28/28 pass; split-file TypeScript typecheck timeout blocks the final package gate.; unmet: `bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass. => sdk-language/media pair passed 16 runnable tests before the TypeScript file-entry typecheck timed out at 5 seconds; standalone bun x tsc --noEmit and bun run validate passed
+- review-attribution: gpt-6.2-sol from merge: land refs/heads/wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options on develop (refs/heads/wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options) (5248390454b0211b505b6150f500940034faeaea), opened by mai-code-2-flash
 
 ## acceptance
 
