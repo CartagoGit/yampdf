@@ -36,6 +36,7 @@ The certified browser scenario failed at 390px while the header and Render contr
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` verifies stable viewer geometry through one-line and two-line mobile render statuses, complete longer diagnostics, and unchanged desktop/mobile final PDF continuity through reload and hot reload."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @5a327b7
 
 ## acceptance
 
