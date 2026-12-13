@@ -189,8 +189,7 @@ export class PdfViewerController {
 		this.pages.dataset.pdfPublicationId = publicationId;
 		this.documentRevision++;
 		this.renderRevision++;
-		this.pageCount = Math.max(0, info?.pages ?? this.pageCount);
-		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
+		this.updatePageCount(info?.pages ?? this.pageCount);
 		this.geometry = boundsFromInfo(info);
 		this.clearSheets();
 		if (!this.pageCount) {
@@ -205,6 +204,7 @@ export class PdfViewerController {
 			return;
 		}
 		this.rebuildGeometry(null);
+		this.renderPageSummary();
 		// Replacing a document cancels the previous idle-upgrade timer. If the
 		// user is still in the active interaction window, schedule the crisp
 		// idle raster pass for this newly selected PDF as well.
@@ -227,10 +227,11 @@ export class PdfViewerController {
 		this.pages.dataset.pdfPublicationId = publicationId;
 		this.documentRevision++;
 		this.renderRevision++;
-		this.pageCount = Math.max(0, info.pages);
+		this.updatePageCount(info.pages);
 		this.geometry = boundsFromInfo(info);
 		this.clearSheets();
 		this.rebuildGeometry(null);
+		this.renderPageSummary();
 		this.exportable = true;
 		this.revokeFinalPdfUrl();
 		this.finalPdfUrl = source.url;
@@ -349,12 +350,11 @@ export class PdfViewerController {
 			this.pdf = prepared.pdf;
 			this.publicationId = prepared.publicationId;
 			this.pages.dataset.pdfPublicationId = prepared.publicationId;
-			this.pageCount = prepared.pageCount;
+			this.updatePageCount(prepared.pageCount);
 			this.geometry = prepared.geometry ?? boundsFromInfo();
 			this.clearSheets();
 		}
 		this.contentSha256 = prepared.contentSha256;
-		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
 		const measured = this.geometry.measured;
 		let geometryChanged = prepared.replacePdf || !this.layout;
 		for (const page of prepared.pages) {
@@ -412,6 +412,11 @@ export class PdfViewerController {
 		this.zoomLevel.setAttribute('aria-label', `${this.displayedZoom()} ${t('zoomLevelLabel', this.dependencies.language())}`);
 		this.zoomIn.disabled = !this.pdf || this.zoom >= PDF_ZOOM_MAX;
 		this.zoomOut.disabled = !this.pdf || this.zoom <= PDF_ZOOM_MIN;
+	}
+
+	private updatePageCount(count: number): void {
+		this.pageCount = Math.max(0, count);
+		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
 	}
 
 	private renderPageSummary(): void {
