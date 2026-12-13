@@ -1,0 +1,76 @@
+---
+id: f-ed1ed80d
+title: "Distribute one npm package with verified platform workers from GitHub Releases"
+kind: feat
+status: in-progress
+type: proposal
+track: release
+date: 2026-12-13
+delendai-version: 0.4.22
+createdAt: 2026-12-13T20:00:18.670Z
+---
+
+# f-ed1ed80d — Distribute one npm package with verified platform workers from GitHub Releases
+
+## goal
+
+Install only the yampdf npm package and provision the exact worker for the consumer's OS, CPU and libc on first use, with a reproducible offline path.
+
+## why
+
+The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. A versioned platform worker artifact can be shared across language consumers while keeping npm account setup and publication limited to yampdf.
+
+## non-goals
+
+- Publish any package or upload actual assets without owner authorization
+- Add installation scripts, network activity on import, a mandatory globally installed CLI or an always-running service
+- Change public synchronous APIs or silently claim untested platform support
+
+## slices
+
+- global_gate: none
+
+### S1 — Define the pinned worker asset manifest and deterministic offline preparation
+- **Status**: pending
+- **Files**: `new:libs/native/worker-assets.service.ts`, `new:libs/native/worker-assets.spec.ts`, `new:tools/scripts/package/worker-assets.script.ts`
+- **Gate**: type
+- **Decisions**: Use one manifest schema keyed by existing nativePlatformTargets, carrying exact annotated project tag, certified commit, core version, and per-target byte length and SHA-256. Derive canonical asset filenames and GitHub URLs from those identities instead of taking free-form URLs from a manifest. Use raw executables with platform-specific safe names and produce a deterministic offline staging folder from an explicit map of target archives already verified by release tooling. Reject unknown, duplicate, incomplete, nonmatching and malformed target descriptors and case-insensitive collisions. Runtime tests may parse a partial fixture only when the production generator remains strict about coverage. Asset and package publishing are separate operator actions.
+- acceptance:
+  - "`bun test libs/native/worker-assets.spec.ts --bail` proves deterministic output, exact target coverage, platform names, digest and size validation, candidate identity and one canonical URL per target."
+  - "`bun tools/scripts/package/worker-assets.script.ts --help`, `bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass libs/native/worker-assets.spec.ts @26ecb86
+- ledger: {"activeMs":64285,"agent":"gpt-6-luna","at":"2026-12-13T20:05:57.285Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S1/pin-native-worker-assets","wallMs":64285}
+
+### S2 — Provision the matching worker on first operation with offline and explicit paths
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/src/worker-download.service.ts`, `new:product/yampdf/bindings/ts/src/worker-provision.script.ts`, `new:product/yampdf/bindings/ts/test/worker-provision.spec.ts`, `product/yampdf/bindings/ts/package.json`, `tools/scripts/package/build-ts-binding.script.ts`
+- **Gate**: type
+- **Decisions**: Retain explicit YAMPDF_WORKER, supported workspace/slim and legacy installed-worker paths. Read an embedded version-locked manifest only when resolving a worker. For a cold packaged path use a bounded installer, with a single implementation invoked asynchronously or in a bounded child for synchronous APIs. Verify SHA-256 and length before atomic cache publication, verify cached bytes before use, admit only GitHub's documented release download destinations, ignore network when offline and keep local cache paths independent of credentials and npm installation directories. Export the same installer via a package bin for explicit provisioning. No worker discovery fetches on import.
+- acceptance:
+  - "`bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves correct platform and current version, digest/length failure, redirects, offline and explicit overrides, cache reuse, timeout, concurrent installs, and preservation of synchronous calls."
+  - "`bun run typecheck` and `bun run validate` exit 0."
+
+### S3 — Stage only the npm SDK and verify clean installs across supported targets
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `.github/workflows/native-consumer.yml`, `docs/distribution.md`, `bun.lock`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/package/consumer-runtime-profiles.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`
+- **Gate**: type
+- **Decisions**: Replace the old registry-facing package inventory with one SDK archive containing the certified asset manifest. Preserve historical release plan and changelog comparisons for the old layout while ensuring future version preparation does not restore worker optional dependencies. Stage and verify per-host workers independently of npm, validate actual Node npm and Bun installs with scripts disabled, renderer provisioned separately and at least one real PDF operation. Authenticate public GitHub assets before allowing the first npm live version, through a separately owner-authorized workflow. Document operator staging and distinguish native generation from installation-only evidence.
+- acceptance:
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker."
+  - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
+
+## acceptance
+
+- `bun test libs/native/worker-assets.spec.ts --bail` proves deterministic output, exact target coverage, platform names, digest and size validation, candidate identity and one canonical URL per target.
+- `bun tools/scripts/package/worker-assets.script.ts --help`, `bun run typecheck` and `bun run validate` exit 0.
+- `bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves correct platform and current version, digest/length failure, redirects, offline and explicit overrides, cache reuse, timeout, concurrent installs, and preservation of synchronous calls.
+- `bun run typecheck` and `bun run validate` exit 0.
+- `bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker.
+- `bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6-luna","at":"2026-12-13T20:00:23.209Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/f-ed1ed80d-all/work"}
