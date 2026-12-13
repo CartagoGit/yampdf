@@ -71,7 +71,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - global_gate: e2e
 
 ### S1 — Harden the in-memory PDF object graph merge
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `new:product/yampdf/core/tests/merge_binary_spec.rs`, `product/yampdf/core/tests/merge_geometry_spec.rs`, `product/yampdf/core/tests/pdf_parity_spec.rs`, `core/src/pdf/pdf_service.rs`
 - **Gate**: e2e
 - **Decisions**: One Rust byte primitive owns merge semantics for path and binary callers. Each PDF is decoded once, every source object is imported once, every indirect reference is remapped once, inherited page geometry/resources are materialized once and source/page order remains exact. Supported input versions and encodings, including mixed Flate and DCT streams, remain valid objects; the output version is never lower than the highest input version it needs. Malformed inputs and encrypted inputs fail as PDF_INVALID with a stable input index, and the function returns no partial PDF. No path, filesystem, rendering engine or temporary directory is consulted by the byte primitive. The original MAI delivery landed at first-parent merge 161fe817b5d818ac3061def95151ab0b4977d360, with its graph implementation at core/src/pdf/pdf_service.rs before the product relocation. The historical path is declared solely to give that original delivery a verifiable source anchor.
@@ -82,6 +82,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0."
 - ledger: {"activeMs":524055,"agent":"mai-code-2","at":"2026-12-09T20:15:17.055Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-458c2f99-S1/merge-multiple-pdf-byte-buffers-in-memory-across","wallMs":524055}
 - shipped-in: `161fe817b5d8`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 26/26 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g23, provisioned worker+engine): 6 passed, 0 failed, exit 0 — the suite is merge_bin… (2) Green in the same declared run (the command executes once and covers both criteria): the truncated/non-PDF/encrypted rows assert PDF_INVALID with the exact zer… (3) Ran exactly as declared: merge_geometry_spec 5 passed + pdf_parity_spec 5 passed, both exit 0 (0.00s + 14.5s) — page boxes, rotations, UserUnit, CropBox, resou… (4) Ran the full native suite serially once: 19 test binaries passed; the only failing binary was image_corpus_spec (1 passed, 4 failed) whose panics say verbatim … — All four S1 gates executed in the review worktree at the current tree (re-delivery ea45a362d1 is the first listed commit and my HEAD contains the full delivery lineage). The single full-suite loss was the documented corpus prerequisite (own proposal's S8 gate), now satisfied and green 5/5. Non-goals hold: in-memory merge only, no path-merge behavior change.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S2 — Add bounded base64 byte inputs to the worker contract
 - **Status**: pending
