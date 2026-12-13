@@ -38,6 +38,7 @@ Protected PR #45 includes the exact develop push checks. Run 49119650170 carries
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` verifies legitimate conditional skips shown under MCP and native platform matrix labels, and rejects unexpected skips, failures, pending checks, absent gates and stale runs."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/release_gates.spec.ts @784aee0
 
 ## acceptance
 
