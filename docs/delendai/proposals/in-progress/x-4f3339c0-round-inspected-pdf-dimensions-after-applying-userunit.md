@@ -2,7 +2,7 @@
 id: x-4f3339c0
 title: "Round inspected PDF dimensions after applying UserUnit"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-13
