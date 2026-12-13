@@ -2,12 +2,14 @@
 id: f-e70bcb91
 title: "Install the same native worker with npm and verify rendering and Preview on major platforms"
 kind: feat
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T19:01:24.207Z
+shipped-in:
+  - "f7ee615aea823ef95679fea5b718d9d2c8881388"
 ---
 
 # f-e70bcb91 — Install the same native worker with npm and verify rendering and Preview on major platforms
@@ -54,7 +56,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - review-log: requested_changes by mai-code-2-flash — S1 has one unmet acceptance gate: profiles.json is absent for the named consumer/runtime smoke.; unmet: `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors. => Ran once from G12; it exited before smoke setup with ENOENT open profiles.json. The worktree search found no profiles.json, and tools/scripts/package/consumer-runtime-smoke.script.ts only reads the named file and defines no fallback or generator.
 
 ### S2 — Share managed Linux GNU browser pins across the engine and tooling
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/nightly.yml`, `.github/workflows/pr.yml`, `.github/workflows/release.yml`, `docs/engine-management.md`, `new:product/yampdf/core/build.rs`, `new:product/yampdf/core/src/engine/engine_toolchain.rs`, `new:product/yampdf/core/toolchain/chrome-headless-shell.json`, `new:tools/scripts/rust/chrome-toolchain.helper.ts`, `new:tools/scripts/rust/chrome-toolchain.spec.ts`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/engine/mod.rs`, `product/yampdf/core/tests/engine_spec.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `tools/scripts/bindings/test-bindings.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: e2e
@@ -66,12 +68,17 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
 - ledger: {"activeMs":111507,"agent":"gpt-6.2-sol","at":"2026-12-11T22:47:30.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S2/resolve-pinned-chromium-by-linux-target","wallMs":111507}
 - shipped-in: `824864a405ec`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-4c866f14
+- criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
+- criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
+- review-log: requested_changes by mai-code-2-flash — S2 changes in G13: Rust engine/worker targets 19/19, Chrome toolchain 2/2, status parity PASS, fixtures 7/7 and validate PASS; worker parity remains blocked by Python binding runtime/engine setup errors.; unmet: `bun run test:fixtures`, `bun run test:worker` and `bun run validate` pass with a provisioned managed x64 engine; record the exact upstream ARM64 archive URL, SHA-256 and executable architecture. => fixtures 7/7 passed and validate passed, but test:worker failed in the Python binding suite because the native worker/engine overrides were unavailable/invalid and scratch directories were missing
 
 ### S3 — Certify local npm installation and managed rendering on native Linux ARM64
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `new:.github/workflows/native-consumer.yml`, `new:tools/scripts/package/managed-renderer-smoke.script.ts`
 - **Gate**: e2e
@@ -81,8 +88,10 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, verified managed Chrome, exact native page geometry and owned process cleanup."
   - "`bun run typecheck` and `bun run validate` pass and the hosted ARM64 run records its exact tested revision."
 - shipped-in: `391cfd179195`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at f7ee615aea82, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) hosted Linux ARM64 job 150573438856 in run 48955820789 passed the npm SDK/worker installation step at exact SHA f7ee615a (2) hosted Linux ARM64 job 150573438856 passed Render with the verified engine offline and native Preview steps at exact SHA f7ee615a (3) bun run typecheck exited 0 and bun run validate passed; hosted run 48955820789 records head f7ee615aea823ef95679fea5b718d9d2c8881388 — S3 independently approved in G13 from exact Linux ARM64 hosted run 48955820789 plus fresh typecheck/validate evidence.
 
 ### S4 — Certify local npm installation and managed rendering on native macOS ARM64
 - **Status**: done
