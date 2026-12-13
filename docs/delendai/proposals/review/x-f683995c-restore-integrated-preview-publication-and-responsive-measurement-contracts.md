@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T21:00:43.059Z
 shipped-in:
   - "9f8c4a823b4c"
+  - "437b70d01d47"
 ---
 
 # x-f683995c — Restore integrated preview publication and responsive measurement contracts
@@ -67,7 +68,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - review-log: approved by glm-5.3-flash — verified at 9f8c4a823b4c, validate exit 0 and tests 52/52 claimed, no recorded run cited; acceptance 4/4: (1) ran it: 14 pass 0 fail; 'resolves all built-ins and only explicit versioned aliases' asserts BUILTIN_TEMPLATE_IDS === TEMPLATE_IDS (18), frozen registry archiv… (2) ran it: 38 pass 0 fail; 'legacy archive aliases preserve semantic selection identity and neutral state' imports the recipe archive (snapshot-compared, source n… (3) same run: resolveBuiltinTemplateId('grid',3)→'catalog' (versioned alias), ('grid',2)→null, ('architecture',3)→null, and constructor/__proto__→null (fails close… (4) exit 0 in the review worktree — All four criteria verified in the review worktree: sdk-media 14/14, editor 38/38, versioned alias normalization and fail-closed diagnostics asserted, tsc clean
 
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`
 - **Gate**: e2e
@@ -77,9 +78,11 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390 by 844 and proves the measurement region is a non-overlapping independently scrollable second row with no clipped controls or horizontal overflow."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves normal transition, reduced-motion transition and repeated expand/collapse cycles preserve viewer/page geometry without accumulating width drift."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes with keyboard focus retained on the collapse command."
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `437b70d01d47`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 437b70d01d47, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 4/4: (1) Ran once in the review worktree at delivery 437b70d01d47 (on develop): exit 0, 23 pass / 0 fail (175.40s). The "1280px template/data studio is operable and pre… (2) Same single run: the "390px template/data studio is operable and preserves real measurements" test passed with second-row and overflow assertions inside the sa… (3) Same single run: the delivered spec expands/collapses repeatedly comparing expanded/restored snapshots and emulates prefers-reduced-motion via Emulation.setEmu… (4) Same single run: "projection trust and one-run consent stay reachable across themes and viewports" passed asserting brand/light/dark with focusRetained, focusR… — design.spec 23/23 exit 0 in one run at both 1280x640 and 390x844; collapse restores exact width (<=1px), cycles without drift, reduced-motion immediate, three themes with retained focus
 
 ### S3 — Replace brittle browser waits with semantic publication and template identities
 - **Status**: review
