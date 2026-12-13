@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Child as BrowserChild, Stdio};
@@ -44,6 +44,8 @@ fn require_host_target() -> Result<&'static Target, YamPdfError> {
 }
 const ENGINE_VERIFY_TIMEOUT_MS: u64 = 30_000;
 const ENGINE_DIGEST_TIMEOUT_MS: u64 = 30_000;
+const ENGINE_DOWNLOAD_TIMEOUT_MS: u64 = 120_000;
+const ENGINE_CONNECT_TIMEOUT_MS: u64 = 30_000;
 const ENGINE_AUX_OUTPUT_BYTES: usize = 64 * 1024;
 
 /// Test-only refusal selector. It may mark the current pin as revoked, and
@@ -826,26 +828,64 @@ pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
     verify_installed_at(bin, &lock)
 }
 
-/// Download with size cap + streaming SHA-256 (verified BEFORE extraction).
+/// Download within a request budget and compute the archive hash before extraction.
 fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
-    let resp = ureq::get(url).call().map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut file = fs::File::create(dest).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp create: {e}")))?;
+    let timeout_ms = operation_timeout_ms("YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS", ENGINE_DOWNLOAD_TIMEOUT_MS);
+    let connect_ms = ENGINE_CONNECT_TIMEOUT_MS.min(timeout_ms);
+    let timeout = Duration::from_millis(timeout_ms);
+    let agent = ureq::builder()
+        .timeout(timeout)
+        // ureq 2.12 gives the TCP connection its own timeout ahead of the request budget.
+        .timeout_connect(Duration::from_millis(connect_ms))
+        .build();
+    let deadline = Instant::now() + timeout;
+    let timed_out = || YamPdfError::new(
+        ENGINE_UNAVAILABLE, "engine",
+        format!("engine download timed out (request budget {timeout_ms} ms, TCP connect budget {connect_ms} ms)"),
+    );
+    let download_error = |context: &str, error: &(dyn std::error::Error + 'static)| {
+        let socket_timed_out = std::iter::successors(Some(error), |cause| cause.source())
+            .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+            .any(|cause| cause.kind() == ErrorKind::TimedOut);
+        if socket_timed_out || Instant::now() >= deadline {
+            timed_out()
+        } else {
+            YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("{context}: {error}"))
+        }
+    };
+    let check_deadline = || {
+        if Instant::now() >= deadline { Err(timed_out()) } else { Ok(()) }
+    };
+    let size_limit = || YamPdfError::new(
+        SECURITY_POLICY, "engine", format!("download exceeds size cap ({ENGINE_MAX_BYTES} bytes)"),
+    );
+
+    let response = agent.get(url).call().map_err(|error| download_error("download failed", &error))?;
+    check_deadline()?;
+    if response.header("Transfer-Encoding").is_none()
+        && response.header("Content-Length").and_then(|length| length.parse::<u64>().ok())
+            .is_some_and(|length| length > ENGINE_MAX_BYTES)
+    {
+        return Err(size_limit());
+    }
+    let mut reader = response.into_reader();
+    let mut file = fs::File::create(dest)
+        .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("tmp create: {error}")))?;
     let mut hasher = Sha256::new();
     let mut received: u64 = 0;
     let mut chunk = [0u8; 65536];
     loop {
-        let n = reader.read(&mut chunk).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("download read: {e}")))?;
+        let n = reader.read(&mut chunk).map_err(|error| download_error("download read", &error))?;
+        check_deadline()?;
         if n == 0 { break; }
         received += n as u64;
         if received > ENGINE_MAX_BYTES {
-            return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("download exceeds size cap ({} bytes)", manifest().max_archive_bytes)));
+            return Err(size_limit());
         }
         hasher.update(&chunk[..n]);
-        file.write_all(&chunk[..n]).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp write: {e}")))?;
+        file.write_all(&chunk[..n])
+            .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("tmp write: {error}")))?;
     }
-    // sha2 0.11 returns a fixed-size byte array that does not implement
-    // LowerHex; format the digest byte by byte (works with 0.10 and 0.11).
     Ok(hex(&hasher.finalize()))
 }
 
