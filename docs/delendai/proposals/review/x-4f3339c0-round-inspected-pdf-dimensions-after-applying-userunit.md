@@ -39,6 +39,9 @@ An exact native worker replay of a rotated 1 by 2 point PDF with UserUnit 1000 r
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib` and `bun run validate` preserve inherited and indirect geometry support."
 - ledger: {"activeMs":108327,"agent":"gpt-6-luna","at":"2026-12-13T17:55:15.327Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-4f3339c0-S1/round-physical-pdf-dimensions-once","wallMs":108327}
 - shipped-in: `30f80308fc78`
+- review-state: done
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at landed merge b857eb2dffac0ade618847113661d1d21d6edf49; implementation hash 30f80308fc783d1d9357f4a55f21a2bad866b0bd matches the retained journal. The old native replay reported 706x353 mm versus the precise 705.556x352.778 oracle; corrected inspect tests pass 11/11, serial core lib passes 68/68, and validate passes. A separate non-serial lib run had one unrelated verifier pipe assertion (67/68), disclosed in the evidence; no geometry regression or scope defect found.
 
 ## acceptance
 
