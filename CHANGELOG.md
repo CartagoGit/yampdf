@@ -64,6 +64,7 @@ Lifecycle stage: pre-alpha.
 - Execute selected installed SDKs inside the owned offline toolbox
 - Verify execution version and installed artifact provenance
 - Allow cataloged SDK Playground operations with mixed-case IDs
+- Publish Preview page labels with initial geometry
 
 ### Fixed
 

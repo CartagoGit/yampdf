@@ -6,6 +6,7 @@ import { git } from '../git.helper.ts';
 import { insertProjectRelease, projectChangeNotes } from '../project-changelog.service.ts';
 import { ROOT, loadRegistry } from '../registry.helper.ts';
 import { buildReleaseNotes } from '../release-notes.service.ts';
+import { buildCompatibility } from '../compatibility.service.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 
 test('project notes use the requested Git revision range and product paths', () => {
@@ -51,6 +52,48 @@ test('Git history can distinguish a hexadecimal filename from its commit ID', ()
 		commit('fix: keep the next commit distinct', 'cafe');
 		const details = projectChangeNotes(fixture.target, 'HEAD', { productionPaths: [], additionalPaths: ['.'] }, fixture.root);
 		expect(details).toBe('### Fixed\n\n- Include multiple root paths\n- Keep the next commit distinct');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+test('only generated release preparation is excluded from plain product history', () => {
+	const fixture = createFixture();
+	try {
+		const manifest = 'bindings/lib/package.json';
+		const writeJson = (path: string, value: unknown) => writeFileSync(join(fixture.root, path), JSON.stringify(value));
+		const commit = (subject: string) => {
+			git(['add', '-A'], fixture.root);
+			git(['commit', '-qm', subject], fixture.root);
+			return git(['rev-parse', 'HEAD'], fixture.root).trim();
+		};
+		const prepare = (version: string, manifestChanges: Record<string, unknown> = {}) => {
+			const versions = { core: '0.1.0', lib: version };
+			writeJson('package.json', { name: 'fixture', version });
+			writeJson(manifest, { name: 'fixture-lib', version, ...manifestChanges });
+			writeJson('releases/state.json', { versions, published: { lib: '0.1.0' } });
+			writeJson('releases/compatibility.json', buildCompatibility(fixture.registry, versions, fixture.root));
+			writeFileSync(join(fixture.root, 'CHANGELOG.md'), `# Changelog\n\n## [${version}] - 2026-01-01\n`);
+		};
+		const title = (version: string) => `Prepare YamPdf ${version} pre-alpha Git release`;
+		const scope = { productionPaths: ['bindings/lib'] };
+		prepare('0.1.0');
+		const baseline = commit('fixture candidate metadata');
+		prepare('0.2.0');
+		const generated = commit(title('0.2.0'));
+		expect(projectChangeNotes(baseline, generated, scope, fixture.root)).toBe('');
+
+		writeFileSync(join(fixture.root, 'bindings/lib/src/editor.ts'), 'export const value = 2;\n');
+		commit(title('0.2.0'));
+		prepare('0.3.0');
+		writeFileSync(join(fixture.root, 'unscoped-product.ts'), 'export const value = 3;\n');
+		commit(title('0.3.0'));
+		prepare('0.4.0', { dependencies: { 'fixture-dependency': '1.0.0' } });
+		commit(title('0.4.0'));
+		const notes = projectChangeNotes(baseline, 'HEAD', scope, fixture.root);
+		expect(notes).toBe([
+			'### Changed', '', `- ${title('0.2.0')}`, `- ${title('0.3.0')}`, `- ${title('0.4.0')}`,
+		].join('\n'));
 	} finally {
 		fixture.cleanup();
 	}
