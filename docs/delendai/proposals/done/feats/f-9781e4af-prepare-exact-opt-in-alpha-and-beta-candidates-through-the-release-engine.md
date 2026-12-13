@@ -2,7 +2,7 @@
 id: f-9781e4af
 title: "Prepare exact opt-in alpha and beta candidates through the Release Engine"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-12
@@ -54,7 +54,7 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
 - review-log: approved by mai-code-2 — verified at 4cd7f515c003, validate exit 0 and tests 63/63 claimed, no recorded run cited; acceptance 3/3: (1) 63/63 tests passed with 360+ assertions across engine/baseline/policy. (2) release:plan reported project 0.18.0 -> 0.19.0 pre-alpha and baseline/policy specs proved explicit alpha/beta projections. (3) bun run typecheck passed; bun run validate reported PASS. — Verified candidate 4cd7f515. engine.spec/baseline.spec/policy.spec passed 63/63. release:plan --json retained project 0.18.0 -> 0.19.0 pre-alpha; baseline/policy specs proved explicit alpha/beta projection and numeric precedence. typecheck and validate passed.
 
 ### S2 — Prepare and reconcile prerelease candidates without weakening Git promotion gates
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/publish.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/version.helper.ts`, `libs/native/platform-package.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/version_files.service.ts`, `docs/versioning.md`
 - **Gate**: e2e
@@ -63,8 +63,10 @@ YamPdf 0.18.0 verified the complete Git release path, but numeric-only parsing i
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail` verifies the same candidate in plan, manifests, compatibility, tags, reciprocal notes, GitHub metadata and recorded ledger; legacy numeric flow stays green."
   - "`bun run typecheck` and `bun run validate` exit zero."
 - shipped-in: `4cd7f515c003`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 4cd7f515c003, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 2/2: (1) Full release engine suite and release-metadata.spec passed, including baseline, release publication, release notes, policy, project changelog, fingerprint, pat… (2) bun run typecheck passed; bun run validate reported PASS. — Verified candidate 4cd7f515. The full release-engine tests and release-metadata spec passed, covering plan/manifests/compatibility/tags/notes/metadata/ledger and legacy numeric flow. bun run typecheck and validate passed.
 
 ## acceptance
 
