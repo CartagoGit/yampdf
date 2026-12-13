@@ -10,6 +10,7 @@ delendai-version: 0.4.19
 createdAt: 2026-12-11T03:07:33.284Z
 shipped-in:
   - "324d9e0ab2c6"
+  - "0fc63985a4fa"
 ---
 
 # f-2892adac — Expose the native YamPdf worker through Go and .NET SDKs
@@ -62,7 +63,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - review-attribution: gpt-6.2-sol from commit 324d9e0ab2c6 names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S3/offline-worker-sdk-distribution (324d9e0ab2c67c33073c2b75e2bb2462538e2950), opened by mai-code-2-flash
 
 ### S3 — Verify Go and .NET SDKs from a clean offline distribution
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `releases/components.json`, `releases/compatibility.json`, `docs/planning/support-matrix.json`, `libs/native/product-path.helper.ts`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `docker/toolbox/Dockerfile`, `product/yampdf/bindings/go/inline_limits.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`
 - **Gate**: e2e
@@ -71,6 +72,11 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters."
   - "`bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox."
 - shipped-in: `324d9e0ab2c6`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 0fc63985a4fa, validate exit 0 and tests 26/26 claimed, no recorded run cited; acceptance 2/2: (1) Ran bun run validate once in the review worktree on delivery 0fc63985a4fa: exit 0, validate PASS, including "compatibility manifest matches the repository (no … (2) Ran bun run smoke once in the review worktree after bun run package: exit 0 with "ok TAR extracts cleanly", "ok extracted Go SDK renders, merges and inspects w… — validate exit 0; smoke exit 0 with clean extraction, Go and external-NuGet offline paths exercised against the packaged worker
+- review-attribution: gpt-6.2-sol from commit 0fc63985a4fa names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S5/version-go-and-dotnet-source-sdk-releases (0fc63985a4fa4132ed1c7b94ade9496f8355d563), opened by mai-code-2-flash
 
 ### S4 — Capture deterministic public Go and .NET API snapshots
 - **Status**: pending
