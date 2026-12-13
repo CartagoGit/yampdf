@@ -2,7 +2,7 @@
 id: f-bdc4274f
 title: "Keep the Preview viewer bounded across the entire PDF"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-12
@@ -10,6 +10,7 @@ delendai-version: 0.4.20
 createdAt: 2026-12-12T13:12:31.325Z
 shipped-in:
   - "0440bcac24ed8a776fad8c6618af23b11c563dc6"
+  - "7cb8d9b09797674d16cd4012cbd725bf2c48785b"
 ---
 
 # f-bdc4274f — Keep the Preview viewer bounded across the entire PDF
@@ -51,7 +52,7 @@ The current controller bounds raster canvases but creates one figure per page, c
 - review-log: approved by mai-code-2 — verified at 0440bcac24ed, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) 10/10 viewer-layout tests passed with 661 assertions across 200k/400k navigation, sparse geometry, physical track and round-trip anchors. (2) bun run typecheck passed; bun run validate reported PASS. — Verified candidate 0440bcac24ed in shared develop. viewer-layout passed 10/10 with 661 assertions across 200k/400k navigation, mixed orientations, sparse geometry, bounded scroll and zoom anchors. bun run typecheck and bun run validate passed.
 
 ### S2 — Mount a bounded viewport window and retain exact PDF navigation
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`, `new:apps/preview/tests/viewer-window.spec.ts`
 - **Gate**: e2e
@@ -64,10 +65,16 @@ The current controller bounds raster canvases but creates one figure per page, c
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
 - ledger: {"activeMs":599440,"agent":"gpt-6.2-sol","at":"2026-12-12T14:42:22.440Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bdc4274f-S2/keep-the-preview-viewer-bounded-across-the","wallMs":1891440}
 - shipped-in: `baeecebc1348`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @4a1fbc9
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @4a1fbc9
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
+- criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @4a1fbc9
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @4a1fbc9
+- review-log: approved by mai-code-2 — verified at 7cb8d9b09797, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 3/3: (1) 1/1 viewer-window test passed with 19 assertions, including a 400k geometry fixture mounting only the current scroll window. (2) 27 tests passed and 1 real-publication test skipped; 1552 assertions covered 400k preview, built-ins, raster budgets, 2000-page bounded window and exact public… (3) bun run typecheck passed; bun run validate reported PASS. — Verified candidate 7cb8d9b0. viewer-window passed 1/1 with 19 assertions. performance passed 27 tests with 1552 assertions and 1 opt-in skip, including 400k preview, 18 built-ins at 1440/1280/390, 2000-page bounding, raster budgets and exact publication. bun run typecheck and validate passed.
 
 ## acceptance
 
