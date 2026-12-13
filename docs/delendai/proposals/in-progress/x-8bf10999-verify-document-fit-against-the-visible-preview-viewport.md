@@ -2,7 +2,7 @@
 id: x-8bf10999
 title: "Verify document fit against the visible Preview viewport"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
