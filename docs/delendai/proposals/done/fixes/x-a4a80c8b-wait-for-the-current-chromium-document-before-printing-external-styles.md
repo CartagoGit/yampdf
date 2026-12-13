@@ -2,12 +2,14 @@
 id: x-a4a80c8b
 title: "Wait for the current Chromium document before printing external styles"
 kind: fix
-status: review
+status: done
 type: proposal
 track: render
 date: 2026-12-13
 delendai-version: 0.4.21
 createdAt: 2026-12-13T16:04:58.696Z
+shipped-in:
+  - "86e00292c312c2d8d23035e568bda9ac367a3076"
 ---
 
 # x-a4a80c8b — Wait for the current Chromium document before printing external styles
@@ -29,7 +31,7 @@ Protected promotion #45, exact develop 1b982a3f and hosted run 49130042621, prin
 - global_gate: none
 
 ### S1 — Bind render readiness to the current document
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_resources_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use the frame and loader from the current navigation for lifecycle matching and retain needed phases that arrive before the navigate response. Print only after the actual print-media document is ready. Handle navigation failures explicitly and avoid waiting for network quiet by default. Keep existing deadline and process ownership rules.
@@ -39,8 +41,10 @@ Protected promotion #45, exact develop 1b982a3f and hosted run 49130042621, prin
   - "Run `bun run validate` and use the exact hosted push and protected PR checks for the next prepared release candidate."
 - ledger: {"activeMs":39925,"agent":"gpt-6-luna","at":"2026-12-13T16:21:11.925Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-a4a80c8b-S1/wait-for-the-current-chromium-document-before","wallMs":786925}
 - shipped-in: `95ef97f54eec`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- review-log: approved by deepseek-v4.1-flash — verified at 86e00292c312, validate exit 0 and tests 18/18 claimed, no recorded run cited; acceptance 3/3: (1) Ran once; 2 passed, 0 failed (67 filtered). (2) Ran once; render_network 6/6, render_resources 8/8, render_wait 2/2, 0 failures. (3) bun run validate exited 0 with validate: PASS. — Approved x-a4a80c8b S1 at current delivery 86e00292c312 (no src/test delta over 95ef97f54eec): navigation readiness 2/2, render suites 16/16, validate PASS.
 
 ## acceptance
 
