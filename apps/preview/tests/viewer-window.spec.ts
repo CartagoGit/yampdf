@@ -8,6 +8,18 @@ import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const CONTROLS = ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen'];
 
+const snapshot = `(() => {
+	const viewer = document.getElementById('viewer');
+	return {
+		total: document.getElementById('pageJumpTotal').textContent,
+		active: document.getElementById('pageJump').value,
+		mounted: [...document.querySelectorAll('#pages .pdf-sheet')].map((page) => Number(page.dataset.page)),
+		track: viewer.scrollHeight,
+		scroll: viewer.scrollTop,
+		empty: !document.getElementById('frameEmpty').classList.contains('hidden'),
+	};
+})()`;
+
 test('a 400000-page geometry fixture mounts only the current scroll window', async () => {
 	const scratch = await mkdtemp(join(tmpdir(), 'yampdf-viewer-window-'));
 	let server: ReturnType<typeof Bun.serve> | undefined;
@@ -28,6 +40,15 @@ test('a 400000-page geometry fixture mounts only the current scroll window', asy
 			});
 			viewer.setPdf(new ArrayBuffer(0), { pages: 400000 }, 'geometry-fixture');
 			viewer.setEnabled(true);
+			document.documentElement.dataset.viewerInitialState = JSON.stringify(${snapshot});
+			document.getElementById('rangeFixture').addEventListener('click', () => {
+				viewer.setRangeSource({
+					url: '/geometry-range.pdf',
+					byteLength: 1024,
+					etag: '"' + '0'.repeat(64) + '"',
+					fetchRange: () => { throw new Error('Geometry installation must not fetch ranges'); },
+				}, { pages: 3 }, 'range-fixture');
+			});
 			document.getElementById('emptyFixture').addEventListener('click', () => {
 				viewer.setPdf(new ArrayBuffer(0), { pages: 0 }, 'empty-fixture');
 			});
@@ -46,6 +67,7 @@ test('a 400000-page geometry fixture mounts only the current scroll window', asy
 				return new Response(`<!doctype html><html data-theme="brand"><style>${css}</style><body>
 					<main class="result-panel"><div class="result-viewer">
 					${buttons}
+					<button id="rangeFixture" type="button">Small range fixture</button>
 					<button id="emptyFixture" type="button">Empty fixture</button>
 					<input id="zoomLevel"><input id="pageJump" type="number"><output id="pageJumpTotal"></output>
 					<span id="pageCount"></span><a id="openPdf"></a><a id="downloadPdf"></a>
@@ -63,19 +85,8 @@ test('a 400000-page geometry fixture mounts only the current scroll window', asy
 			defaultEvaluateTimeoutMs: 2000, evaluateTimeoutMessage: () => 'Viewer window evaluation timed out',
 			readyExpression: "document.documentElement.dataset.viewerLoaded === 'true'",
 		});
-		const snapshot = `(() => {
-			const viewer = document.getElementById('viewer');
-			return {
-				total: document.getElementById('pageJumpTotal').textContent,
-				active: document.getElementById('pageJump').value,
-				mounted: [...document.querySelectorAll('#pages .pdf-sheet')].map((page) => Number(page.dataset.page)),
-				track: viewer.scrollHeight,
-				scroll: viewer.scrollTop,
-				empty: !document.getElementById('frameEmpty').classList.contains('hidden'),
-			};
-		})()`;
-		const initial = await browser.client.evaluate(snapshot) as { total: string; mounted: number[]; track: number };
-		expect(initial.total).toBe('400000');
+		const initial = await browser.client.evaluate('JSON.parse(document.documentElement.dataset.viewerInitialState)') as { total: string; active: string; mounted: number[]; track: number };
+		expect(initial).toMatchObject({ total: '400000', active: '1' });
 		expect(initial.mounted).toContain(1);
 		expect(initial.mounted).not.toContain(400000);
 		expect(initial.track).toBeLessThan(8_001_000);
@@ -103,8 +114,22 @@ test('a 400000-page geometry fixture mounts only the current scroll window', asy
 		const afterKeyboard = await browser.client.evaluate(snapshot) as { scroll: number; mounted: number[] };
 		expect(afterKeyboard.scroll).toBeGreaterThan(beforeKeyboard.scroll);
 		expect(afterKeyboard.mounted.length).toBeLessThan(32);
-		await browser.client.evaluate("document.getElementById('emptyFixture').click();");
-		const empty = await browser.client.evaluate(snapshot) as { track: number };
+		const narrowed = await browser.client.evaluate(`(() => {
+			const jump = document.getElementById('pageJump');
+			jump.value = '400000';
+			jump.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+			const previous = ${snapshot};
+			document.getElementById('rangeFixture').click();
+			return { previous, current: ${snapshot} };
+		})()`) as { previous: { active: string }; current: { mounted: number[] } };
+		expect(narrowed.previous.active).toBe('400000');
+		expect(narrowed.current).toMatchObject({ total: '3', active: '3' });
+		expect(narrowed.current.mounted).toContain(3);
+		expect(narrowed.current.mounted.length).toBeLessThan(32);
+		const empty = await browser.client.evaluate(`(() => {
+			document.getElementById('emptyFixture').click();
+			return ${snapshot};
+		})()`) as { track: number };
 		expect(empty).toMatchObject({ total: '0', mounted: [], scroll: 0, empty: true });
 		expect(empty.track).toBeLessThan(800);
 	} finally {
