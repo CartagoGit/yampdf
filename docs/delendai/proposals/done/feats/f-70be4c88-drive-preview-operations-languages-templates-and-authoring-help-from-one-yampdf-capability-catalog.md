@@ -2,7 +2,7 @@
 id: f-70be4c88
 title: "Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-10
@@ -48,6 +48,12 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree."
 - ledger: {"activeMs":79669,"agent":"mai-code-2","at":"2026-12-10T14:02:12.669Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S1/core-capability-catalog","wallMs":79669}
 - shipped-in: `3f584702fe6f`
+- review-state: delegated
+- review-implementer: mai-code-2
+- review-reviewer: mai-code-2-flash
+- follow-up: f-c79758d8
+- review-log: requested_changes by mai-code-2-flash — S1 changes in G22: catalog 4/4, worker 3/3 and validate PASS; declared core/ File paths are stale and block approval of commit 3f584702fe6f.; unmet: `bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree. => validate PASS and all specs green, but the slice snapshot does not agree with the tree: its declared Files still list core/contract/capabilities.schema.json, core/contract/capability.registry.json, core/src/contract/capability_registry.rs, core/src/contract/mod.rs, core/src/transport/worker_service.rs, core/tests/capability_catalog_spec.rs and core/tests/worker_capabilities_spec.rs, which were renamed under product/yampdf/core by f08ddf35249b; amend Files to the paths as they stand
+- review-attribution: mai-code-2 from commit 3f584702fe6f names refs/heads/wip/implement/mai-code-2/f-70be4c88-S1/core-capability-catalog (3f584702fe6f5f0d9b6a2a13ec0f3ad65a44e0c8), opened by mai-code-2-flash
 
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: done
