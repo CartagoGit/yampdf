@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
@@ -77,6 +77,19 @@ try {
 		const source = await readFile(output, 'utf8');
 		await writeFile(output, source.replace(/^\/\/ .*\.ts$/gm, ''));
 	}
+
+	const installer = await Bun.build({
+		entrypoints: [join(packageRoot, 'src/worker-provision.script.ts')],
+		target: 'node',
+		format: 'esm',
+		packages: 'external',
+		outdir,
+		naming: 'worker-provision.js',
+	});
+	if (!installer.success) throw new Error('TypeScript worker installer build failed');
+	const installerPath = join(outdir, 'worker-provision.js');
+	await writeFile(installerPath, `#!/usr/bin/env node\n${await readFile(installerPath, 'utf8')}`);
+	await chmod(installerPath, 0o755);
 
 	const declarations = join(outdir, 'types');
 	const tsc = spawnSync('bun', ['node_modules/typescript/bin/tsc', '--project',

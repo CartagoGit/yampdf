@@ -29,10 +29,6 @@ const versions = ledger.versions;
 const sdk = registry.components.ts;
 const sdkManifest = sdk?.manifest;
 const coreVersion = versions.core;
-if (sdk && (!sdkManifest || !coreVersion)) {
-	throw new Error('TypeScript native worker dependencies require a registered SDK manifest and a core version');
-}
-
 
 const manifest = buildCompatibility(registry, versions, ROOT);
 const target = join(ROOT, COMPAT_FILE);
@@ -79,6 +75,6 @@ for (const entry of Object.values(manifest.components)) {
 }
 if (sdkManifest && coreVersion) {
 	writeNativeDependencies(ROOT, sdkManifest, coreVersion);
-	console.log(`wrote ${sdkManifest} optionalDependencies`);
+	console.log(`removed native worker optionalDependencies from ${sdkManifest}`);
 }
 if (!write) console.log('(re-run with --write-versions to refresh the component constants)');
