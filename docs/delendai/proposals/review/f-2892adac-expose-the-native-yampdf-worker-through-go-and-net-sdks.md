@@ -8,6 +8,8 @@ track: product
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T03:07:33.284Z
+shipped-in:
+  - "324d9e0ab2c6"
 ---
 
 # f-2892adac — Expose the native YamPdf worker through Go and .NET SDKs
@@ -38,6 +40,11 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned."
 - ledger: {"activeMs":323507,"agent":"gpt-6.2-sol","at":"2026-12-11T04:16:55.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S1/go-native-worker-sdk","wallMs":323507}
 - shipped-in: `1a310a76c6aa`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 324d9e0ab2c6, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 1/1: (1) Judged delivery 324d9e0ab2c6 (files identical to my inspected tree). Ran go test ./... once in yampdf-toolbox:latest with --network=none and YAMPDF_WORKER=/wor… — go test ./... exit 0 in offline toolbox against the release worker; 0 failures
+- review-attribution: gpt-6.2-sol from commit 324d9e0ab2c6 names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S3/offline-worker-sdk-distribution (324d9e0ab2c67c33073c2b75e2bb2462538e2950), opened by mai-code-2-flash
 
 ### S2 — Implement the .NET adapter over the native framed worker
 - **Status**: pending
