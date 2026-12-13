@@ -117,7 +117,7 @@ const sample: BenchmarkSample = {
 	oracles: [{ oracle: 'independent PDF inspector', kind: 'semantic', outcome: 'pass', evidenceSha256: sha }],
 };
 const run: BenchmarkRun & { readonly status: 'full' } = {
-	schemaVersion: BENCHMARK_SCHEMA_VERSION, status: 'full', generatedAt: '2026-12-13T00:00:00Z', workload: scene, corpus, samples: [sample],
+	schemaVersion: BENCHMARK_SCHEMA_VERSION, status: 'full', generatedAt: '2026-12-13T00:00:00Z', pairingSha256: sha, workload: scene, corpus, samples: [sample],
 	adapter: {
 		id: 'candidate-ts', implementation: 'YamPdf', version: '0.20.0', language: 'ts', runtime: 'Node.js 22', engine: null, license: 'BSD-3-Clause', installedBytes: 512,
 		source: { kind: 'candidate', commit: 'a'.repeat(40), archiveSha256: sha }, install: ['test install'], invocation: ['test run'], sourceExample: 'mergeBytes(inputs)',
@@ -137,6 +137,7 @@ const peer = {
 
 test('compares valid paired observations despite implementation and PDF byte differences', () => {
 	expect(compareEligibility(run, peer)).toEqual({ status: 'comparable' });
+	expect(compareEligibility(run, { ...peer, pairingSha256: peerSha }).status).toBe('unpaired');
 	expect(compareEligibility(run, { ...peer, settings: { ...peer.settings, preserveLinks: false } }).status).toBe('workload-mismatch');
 	expect(compareEligibility(run, { ...peer, corpus: { ...peer.corpus, sha256: peerSha } }).status).toBe('workload-mismatch');
 	expect(compareEligibility(run, { ...peer, adapter: { ...peer.adapter, language: 'python' } }).status).toBe('language-mismatch');

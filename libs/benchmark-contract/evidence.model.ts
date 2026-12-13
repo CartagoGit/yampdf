@@ -74,6 +74,7 @@ export type BenchmarkSample = SampleIdentity & (
 interface BenchmarkRunIdentity {
 	readonly schemaVersion: typeof BENCHMARK_SCHEMA_VERSION;
 	readonly generatedAt: string;
+	readonly pairingSha256: string;
 	readonly adapter: BenchmarkAdapter;
 	readonly workload: BenchmarkWorkload;
 	readonly corpus: CorpusReceipt;

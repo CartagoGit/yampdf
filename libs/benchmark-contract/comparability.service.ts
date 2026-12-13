@@ -4,7 +4,7 @@ import { BENCHMARK_SCHEMA_VERSION } from './workload.model.ts';
 
 export type ComparisonEligibility =
 	| { readonly status: 'comparable' }
-	| { readonly status: 'missing' | 'workload-mismatch' | 'environment-mismatch' | 'language-mismatch' | 'incomplete-evidence' }
+	| { readonly status: 'missing' | 'workload-mismatch' | 'environment-mismatch' | 'language-mismatch' | 'unpaired' | 'incomplete-evidence' }
 	| { readonly status: 'unavailable'; readonly left: BenchmarkRun['status']; readonly right: BenchmarkRun['status'] };
 
 const digest = /^[a-f0-9]{64}$/u;
@@ -17,7 +17,7 @@ function hasCompleteEvidence(run: BenchmarkRun & { readonly status: 'full' }): b
 		|| corpus.workloadId !== workload.id || corpus.workloadRevision !== workload.revision
 		|| !isDeepStrictEqual(corpus.fixture, fixture) || corpus.members !== expectedMembers
 		|| !Number.isSafeInteger(corpus.bytes) || corpus.bytes < 1
-		|| !digest.test(corpus.sha256) || !digest.test(run.adapter.source.archiveSha256)
+		|| !digest.test(run.pairingSha256) || !digest.test(corpus.sha256) || !digest.test(run.adapter.source.archiveSha256)
 		|| !digest.test(environment.toolchainSha256) || !digest.test(environment.fontInventorySha256)
 		|| (workload.target.kind === 'viewer') !== (environment.profile.measure === 'first-visible-page')
 		|| !Number.isSafeInteger(environment.profile.trials) || environment.profile.trials < 1
@@ -54,6 +54,7 @@ export function compareEligibility(left: BenchmarkRun | undefined, right: Benchm
 		|| !isDeepStrictEqual(left.corpus, right.corpus)) return { status: 'workload-mismatch' };
 	if (!isDeepStrictEqual(left.environment, right.environment)) return { status: 'environment-mismatch' };
 	if (!hasCompleteEvidence(left) || !hasCompleteEvidence(right)) return { status: 'incomplete-evidence' };
+	if (left.pairingSha256 !== right.pairingSha256) return { status: 'unpaired' };
 	const rightTrials = new Map(right.samples.map((item) => [item.trial, item]));
 	if (left.samples.some((item) => !compatibleTrial(item, rightTrials.get(item.trial)!))) {
 		return { status: 'incomplete-evidence' };
