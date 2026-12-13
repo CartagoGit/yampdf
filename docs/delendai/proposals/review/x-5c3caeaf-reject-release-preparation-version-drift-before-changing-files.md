@@ -2,7 +2,7 @@
 id: x-5c3caeaf
 title: "Reject release preparation version drift before changing files"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -38,6 +38,8 @@ On an isolated checkout of a0bed601, prepare --prerelease=alpha rejected the roo
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves both modes reject drift with no working-tree delta and successful preparation remains idempotent."
   - "`bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @d4991f1
+- ledger: {"activeMs":3256730,"agent":"gpt-6-luna","at":"2026-12-13T18:28:10.730Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-5c3caeaf-all/prepare-version-preflight","wallMs":12427730}
+- shipped-in: `3324730fbec0`
 
 ## acceptance
 
