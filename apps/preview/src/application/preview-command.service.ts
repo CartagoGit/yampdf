@@ -175,6 +175,7 @@ export class PreviewCommandService {
 						job,
 						selectedStyleSource,
 						publicationIdentity,
+						sdkExecution: state.sdkExecution,
 					}),
 					signal: controller.signal,
 				});
@@ -251,8 +252,10 @@ export class PreviewCommandService {
 				ok?: boolean;
 				info?: PdfSessionInfo;
 				selectedStyleSource?: SelectedStyleSource | null;
+				execution?: { language: string };
 			};
 			if (!staged.ok || !stagedBody.ok || !stagedBody.info
+				|| (stagedBody.execution?.language ?? null) !== state.sdkExecution
 				|| !this.sameSelectedStyleSource(stagedBody.selectedStyleSource, selectedStyleSource)) {
 				throw new Error(t('previewBlocked', this.dependencies.language()));
 			}
@@ -272,6 +275,9 @@ export class PreviewCommandService {
 			const sourceSha256 = await editorSourceSha256(token);
 			if (!isCurrent()) return;
 			const committed = await this.commitStagedPdf(stagedToken, publicationIdentity, sourceSha256, controller.signal);
+			if ((committed.generation.execution?.language ?? null) !== state.sdkExecution) {
+				throw new Error(t('previewBlocked', this.dependencies.language()));
+			}
 			const committedPdf = await this.verifyCommittedPdf(committed, publicationIdentity, sourceSha256, renderedPdf, controller.signal);
 			if (!isCurrent()) return;
 			if (!committedPdf) throw new Error(t('previewBlocked', this.dependencies.language()));
@@ -299,6 +305,7 @@ export class PreviewCommandService {
 				neutralJob: committed.job,
 				selectedStyleSource: committed.generation.selectedStyleSource ?? null,
 				imageEvidence,
+				execution: committed.generation.execution,
 				generation: {
 					byteLength: committed.generation.byteLength,
 					humanByteLength: formatByteSize(committed.generation.byteLength),
@@ -306,6 +313,8 @@ export class PreviewCommandService {
 					revision: token.revision,
 					sessionRevision: committed.revision,
 					publicationId: committed.generation.publicationId,
+					pdfSha256: committed.generation.pdfSha256,
+					sourceSha256: committed.generation.sourceSha256,
 				},
 			});
 			if (!publication) return;
@@ -566,6 +575,7 @@ export class PreviewCommandService {
 			repeatOrder: state.repeatOrder,
 			final,
 			stageFinal: final,
+			sdkExecution: final ? state.sdkExecution : null,
 		};
 	}
 
@@ -778,6 +788,8 @@ export class PreviewCommandService {
 			|| generation.editorSourceSha256 !== editorSourceSha256
 			|| generation.byteLength !== pdf.byteLength
 			|| generation.finalPageCount !== committed.info.pages) return null;
+		if (generation.execution && (generation.execution.publicationId !== generation.publicationId
+			|| generation.execution.revision !== committed.revision || generation.execution.pdfSha256 !== generation.pdfSha256)) return null;
 		const [sessionResponse, pdfResponse] = await Promise.all([
 			fetch('/api/session', { cache: 'no-store', signal }),
 			fetch('/api/pdf', { cache: 'no-store', signal }),
@@ -795,6 +807,7 @@ export class PreviewCommandService {
 			|| session.generation?.editorSourceSha256 !== editorSourceSha256
 			|| session.generation?.generationRevision !== committed.revision
 			|| JSON.stringify(session.generation?.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
+			|| JSON.stringify(session.generation?.execution ?? null) !== JSON.stringify(generation.execution ?? null)
 			|| JSON.stringify(imageEvidenceForPublication(session.imageEvidence, generation.publicationId)) !== JSON.stringify(committed.imageEvidence)
 			|| session.info?.pages !== committed.info.pages
 			|| !this.samePdfBytes(committedPdf, pdf)) return null;
@@ -823,6 +836,7 @@ export class PreviewCommandService {
 			neutralJob: job,
 			selectedStyleSource: generation.selectedStyleSource ?? null,
 			imageEvidence,
+			execution: generation.execution,
 			generation: {
 				byteLength: generation.byteLength,
 				humanByteLength: formatByteSize(generation.byteLength),

@@ -5,7 +5,9 @@ import type { CompiledCapabilityCatalog, SdkExecutionRuntime } from '../../../..
 import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { selectSdkExecution } from '../domain/sdk-execution.model.ts';
+import type { SdkExecutionObservation } from '../domain/document-publication.model.ts';
 import { PROJECTION_BOUNDARY_POLICY, type ProjectionServerRuntime } from './projection-boundary.model.ts';
+import type { ProjectionDeadline } from './projection-boundary.model.ts';
 import { prepareProjectionEngine } from './projection-engine.service.ts';
 import { authorizeProjectionRenderBatch } from './projection-render-policy.model.ts';
 import {
@@ -26,6 +28,7 @@ interface BoundSdkInstallation {
 	version: string;
 	revision: string;
 	origin: 'package' | 'workspace';
+	sha256?: string;
 }
 
 export interface SdkRenderEnvironment {
@@ -34,6 +37,7 @@ export interface SdkRenderEnvironment {
 	worker: { path: string; sha256: string; version: string; origin: 'package' | 'workspace' };
 	engine: { path: string; sha256: string; version: string };
 	signal?: AbortSignal;
+	deadline?: ProjectionDeadline;
 }
 
 function object(input: unknown, label: string): Record<string, unknown> {
@@ -153,12 +157,17 @@ const drivers: Record<SdkExecutionRuntime, { runtime: ProjectionServerRuntime; s
 	php: { runtime: 'server-php', script: phpScript },
 };
 
-export async function executeSdkRender(catalog: CompiledCapabilityCatalog, language: string, value: unknown, environment: SdkRenderEnvironment) {
+export async function executeSdkRender(
+	catalog: CompiledCapabilityCatalog,
+	language: string,
+	value: unknown,
+	environment: SdkRenderEnvironment,
+): Promise<{ pdf: Buffer; execution: SdkExecutionObservation }> {
 	const job = authorizeSdkRenderJob(value);
 	const selection = selectSdkExecution(catalog, language, String(job.operation));
 	if (!selection.ok) throw projectionError(selection.code, 'The selected SDK cannot execute this job');
 	const { target } = selection;
-	const deadline = startProjectionDeadline();
+	const deadline = environment.deadline ?? startProjectionDeadline();
 	if (environment.signal?.aborted) throw projectionError('RUNTIME_CANCELLED', 'SDK execution cancelled');
 	const { worker, engine, installation } = environment;
 	if (!revisionPattern.test(installation.revision) || !versionPattern.test(installation.version)) {
@@ -183,6 +192,9 @@ export async function executeSdkRender(catalog: CompiledCapabilityCatalog, langu
 	if (Buffer.byteLength(request) > PROJECTION_BOUNDARY_POLICY.limits.inputBytes) throw projectionError('INVALID_INPUT', 'SDK job exceeds its byte limit');
 	return await withProjectionRunDirectory(environment.repositoryPath, async (runDirectory) => {
 		const packageSha256 = await stagePackage(installation, target.runtime, join(runDirectory, 'sdk'));
+		if (installation.sha256 !== undefined && installation.sha256 !== packageSha256) {
+			throw projectionError('RUNTIME_UNAVAILABLE', 'The selected SDK install did not match its provenance');
+		}
 		const selectedEngine = prepareProjectionEngine(undefined, engine.path, runDirectory);
 		const scriptPath = join(runDirectory, 'sdk-execution');
 		const driver = drivers[target.runtime];
@@ -210,6 +222,8 @@ export async function executeSdkRender(catalog: CompiledCapabilityCatalog, langu
 			runtime: target.runtime, runtimeVersion, system, architecture,
 			worker: { version: workerVersion, sha256: worker.sha256, protocol: 0, versionSource: worker.origin === 'package' ? 'native-package-manifest' : 'workspace-core-manifest' },
 			engine: { version: engineVersion, sha256: engine.sha256 },
+			jobSha256: createHash('sha256').update(JSON.stringify(job)).digest('hex'),
+			pdfSha256: createHash('sha256').update(pdf).digest('hex'),
 		} };
 	}, deadline);
 }
