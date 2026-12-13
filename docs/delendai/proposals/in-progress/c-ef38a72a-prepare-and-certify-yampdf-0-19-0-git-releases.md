@@ -38,6 +38,7 @@ The deterministic plan against the exact tagged v0.18.0 baseline reports 0.19.0 
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail` plus `bun run release:compatibility` verify release metadata, generated component versions and compatibility."
   - "`bun run package` and `bun run smoke` qualify the candidate archive locally."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 2 fail tools/scripts/package/release-metadata.spec.ts @ad2ba88
 
 ## acceptance
 
