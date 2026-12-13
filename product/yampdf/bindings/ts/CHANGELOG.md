@@ -8,6 +8,7 @@ nothing here is typed by hand.
 
 ### Compatibility
 - Updated YamPdf Core to 0.10.1.
+- Changed production dependency requirements or locked versions.
 
 ### Fixed
 
