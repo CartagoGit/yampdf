@@ -37,6 +37,7 @@ A proposal in review never returns to work: f-171c4e8c S2 is delegated here (fol
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves lifecycle priority, version ordering, bootstrap exclusion and idempotent retry planning. — proven by tools/scripts/package/npm-release.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @a563104
 
 ## acceptance
 
