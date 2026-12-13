@@ -32,9 +32,9 @@ The review of f-211de3b3 S2 delegated these criteria here (follow-up), so the re
 
 ### S1 — Each canonical template and meaningful section has a distinct optimized local visual identity
 - **Status**: pending
-- **Files**: `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/templates/badge.template.json`, `apps/preview/templates/case-study.template.json`, `apps/preview/templates/catalog.template.json`, `apps/preview/templates/certificate.template.json`, `apps/preview/templates/event-ticket.template.json`, `apps/preview/templates/invoice.template.json`, `apps/preview/templates/label.template.json`, `apps/preview/templates/labels.template.json`, `apps/preview/templates/lookbook.template.json`, `apps/preview/templates/magazine.template.json`, `apps/preview/templates/menu.template.json`, `apps/preview/templates/mixed.template.json`, `apps/preview/templates/portfolio.template.json`, `apps/preview/templates/proposal.template.json`, `apps/preview/templates/recipe.template.json`, `apps/preview/templates/report.template.json`, `apps/preview/templates/shipping-label.template.json`, `apps/preview/templates/unicode.template.json`, `apps/preview/public/template-assets/architecture.webp`, `apps/preview/public/template-assets/botanical.webp`, `apps/preview/public/template-assets/objects.webp`, `apps/preview/public/template-assets/people.webp`, `apps/preview/public/template-assets/product.webp`, `apps/preview/public/template-assets/workspace.webp`, `apps/preview/public/template-assets/provenance.json`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
-- **Decisions**: none
+- **Decisions**: Exercise native lazy loading by revealing each gallery thumbnail and restoring the previous scroll positions. Preserve all existing geometry, distinct asset, and viewport assertions.
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at desktop and mobile and proves no thumbnail is broken, repeated, stretched or responsible for horizontal overflow. — proven by apps/preview/tests/sdk-media.spec.ts, apps/preview/tests/design.spec.ts"
 
