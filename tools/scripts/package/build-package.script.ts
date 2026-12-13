@@ -19,7 +19,7 @@ import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { NATIVE_NOTICE_PATHS } from '../../../libs/native/platform-package.service.ts';
 import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
-import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
+import { assertSdkVersionsMatchLedger, requireArchiveReleaseVersion } from './release-metadata.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
@@ -36,7 +36,7 @@ const releaseLedger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'),
 };
 assertSdkVersionsMatchLedger(compatibility.components, releaseLedger.versions);
 const { lifecycleStage } = loadReleasePolicy(ROOT);
-const VERSION = pkg.version;
+const VERSION = requireArchiveReleaseVersion(pkg.version, 'Slim archive');
 const TARGET = 'linux-x64';
 const chromeTarget = chromeToolchain.targets[`${TARGET}-glibc`];
 if (!chromeTarget) throw new Error(`Missing Chrome headless shell pin for ${TARGET}`);
@@ -146,17 +146,15 @@ if (javaSourceRoot) {
 	const javaPomPath = join(javaStage, 'pom.xml');
 	const javaPom = readFileSync(javaPomPath, 'utf8');
 	const pomVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
-	const javaVersion = compatibility.components.java?.version;
 	if (!pomVersion || !/^\d+\.\d+\.\d+-SNAPSHOT$/.test(pomVersion)) throw new Error('Java source POM must retain its explicit SNAPSHOT version until Maven publication is approved');
-	if (!javaVersion || !/^\d+\.\d+\.\d+$/.test(javaVersion)) throw new Error('Java archive version must come from the Release Engine compatibility manifest');
+	const javaVersion = requireArchiveReleaseVersion(compatibility.components.java?.version, 'Java archive');
 	packagedJavaVersion = javaVersion;
 	const javaLib = join(javaStage, 'lib');
 	const javaBuild = join(javaStage, '.build');
 	const javaClasses = join(javaBuild, 'classes');
 	const { jacksonCoreVersion: jacksonPin, jacksonCoreSha256: jacksonSha } = parseJavaToolchainPin(javaPom);
 	jacksonVersion = jacksonPin;
-	const coreVersion = compatibility.components.core?.version;
-	if (!coreVersion || !/^\d+\.\d+\.\d+$/.test(coreVersion)) throw new Error('Java archive requires a valid core version from the compatibility manifest');
+	const coreVersion = requireArchiveReleaseVersion(compatibility.components.core?.version, 'Java archive core');
 	mkdirSync(javaClasses, { recursive: true });
 	mkdirSync(javaLib, { recursive: true });
 	mkdirSync(join(javaLib, 'licenses/jackson-core'), { recursive: true });
