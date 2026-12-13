@@ -13,10 +13,14 @@ the same failure in all three languages.
 
 Run: python3 product/yampdf/bindings/python/tests/test_errors.py
 """
+import json
 import os
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -44,6 +48,7 @@ class SharedErrorTable(unittest.TestCase):
 
     def setUp(self) -> None:
         self._dir = tempfile.mkdtemp(prefix="yampdf-codes-")
+        self.addCleanup(shutil.rmtree, self._dir, ignore_errors=True)
         self._before = os.environ.get("YAMPDF_WORKER")
 
     def tearDown(self) -> None:
@@ -119,6 +124,65 @@ class SharedErrorTable(unittest.TestCase):
         )
         self.assertEqual(caught.exception.operation, "worker")
         self.assertTrue(caught.exception.message)
+
+
+    @unittest.skipUnless(sys.platform == "linux", "ordinary worker ownership is qualified on Linux")
+    def test_timeout_terminates_only_the_owned_worker_group(self) -> None:
+        def identity(pid):
+            try:
+                fields = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()
+            except FileNotFoundError:
+                return None
+            return fields[0], fields[2], fields[19]
+
+        def still_running(pid, start):
+            current = identity(pid)
+            return current is not None and current[0] != "Z" and current[2] == start
+
+        report = Path(self._dir) / "owned.json"
+        worker = _worker(os.path.join(self._dir, "owned"), f"""#!{sys.executable}
+import json, os, subprocess, sys, time
+from pathlib import Path
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+records = []
+for pid in (os.getpid(), child.pid):
+    fields = Path(f"/proc/{{pid}}/stat").read_text().rsplit(") ", 1)[1].split()
+    records.append((pid, fields[2], fields[19]))
+report = Path({str(report)!r})
+pending = report.with_suffix(".tmp")
+pending.write_text(json.dumps(records))
+pending.replace(report)
+time.sleep(8)
+""")
+        control = subprocess.Popen(["sleep", "8"], start_new_session=True)
+        records = []
+        try:
+            os.environ["YAMPDF_WORKER"] = worker
+            with self.assertRaises(YamPdfError) as caught:
+                yampdf.render({**JOB, "html": "<p>" + "x" * (256 * 1024) + "</p>"}, timeout=0.6)
+            self.assertEqual((caught.exception.code, caught.exception.operation), ("RENDER_TIMEOUT", "worker"))
+            self.assertIsInstance(caught.exception.__cause__, subprocess.TimeoutExpired)
+            records = json.loads(report.read_text())
+            self.assertEqual(len(records), 2)
+            self.assertEqual(records[0][1], str(records[0][0]))
+            self.assertEqual(records[0][1], records[1][1])
+            deadline = time.monotonic() + 0.2
+            while any(still_running(pid, start) for pid, _, start in records) and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertTrue(all(not still_running(pid, start) for pid, _, start in records))
+            self.assertIsNone(control.poll())
+        finally:
+            control.kill()
+            control.wait(timeout=1)
+            if not records and report.is_file():
+                records = json.loads(report.read_text())
+            for pid, _, start in records:
+                if still_running(pid, start):
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
 
 
 if __name__ == "__main__":

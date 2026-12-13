@@ -115,6 +115,10 @@ impl ProcessGuard {
             .stdin(stdin)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
+        Self::start_command(cmd)
+    }
+
+    pub(crate) fn start_command(mut cmd: Command) -> io::Result<Self> {
         #[cfg(unix)]
         {
             use std::os::unix::process::CommandExt;
@@ -163,7 +167,7 @@ impl ProcessGuard {
         }
     }
 
-    fn try_finish(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
+    pub(crate) fn try_finish(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
         #[cfg(any(target_os = "linux", target_os = "macos"))]
         match child_exited(self.child_mut().id()) {
             Ok(false) => return Ok(None),

@@ -29,8 +29,10 @@ from .version_constant import (
 import base64
 import json
 import os
+import signal
 import struct
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 from typing import Any, Callable, Iterable, Literal, Optional, Sequence, TypedDict, Union
@@ -156,6 +158,44 @@ class YamPdfError(Exception):
         self.message = message
 
 
+def _execute_worker(command: list, payload: bytes, cwd: str, timeout: float,
+                    env: dict) -> subprocess.CompletedProcess:
+    if sys.platform != "linux":
+        return subprocess.run(command, input=payload, cwd=cwd,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                              timeout=timeout, env=env)
+    worker = subprocess.Popen(
+        command, env=env, cwd=cwd, start_new_session=True,
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    try:
+        stdout, stderr = worker.communicate(payload, timeout=timeout)
+    except BaseException:
+        # The private leader has not been reaped on a communicate timeout.
+        # Signal the owned group before waiting so its PGID cannot be reused.
+        if worker.returncode is None:
+            try:
+                # A host that already reaped the leader no longer owns its PID.
+                os.waitid(os.P_PID, worker.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                os.killpg(worker.pid, signal.SIGKILL)
+            except (ChildProcessError, ProcessLookupError):
+                pass
+            try:
+                worker.communicate(timeout=0.05)
+            except (subprocess.TimeoutExpired, ValueError):
+                # Detached descendants may keep the pipes open. Never extend
+                # the original deadline to wait for those pipes.
+                for pipe in (worker.stdin, worker.stdout, worker.stderr):
+                    if pipe is not None:
+                        pipe.close()
+                try:
+                    worker.wait(timeout=0)
+                except subprocess.TimeoutExpired:
+                    pass
+        raise
+    return subprocess.CompletedProcess(command, worker.returncode, stdout, stderr)
+
+
 def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
          expected: Optional[int] = None, *, working_directory: Optional[str] = None) -> list:
     env = dict(os.environ)
@@ -165,11 +205,8 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
         env["YAMPDF_CHROME"] = engine_path
     payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
     try:
-        r = subprocess.run(
-            _worker_cmd(), input=payload, cwd=working_directory or str(_WORKING_DIRECTORY),
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=timeout, env=env,
-        )
+        r = _execute_worker(_worker_cmd(), payload,
+                            working_directory or str(_WORKING_DIRECTORY), timeout, env)
     except subprocess.TimeoutExpired as e:
         # A worker that ran out of time is a TIMEOUT, not a broken transport:
         # the core has always classified it that way
