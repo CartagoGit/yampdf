@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-9012c611",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-9012c611-all/s9-preview-inspector",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T08:52:23.288Z"
+}
