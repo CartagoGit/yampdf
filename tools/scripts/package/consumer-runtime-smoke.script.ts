@@ -60,6 +60,13 @@ export function readRuntimeInput(value: unknown): RuntimeInput {
 	return { archive, ...(nativeArchive ? { nativeArchive } : {}), browser: file(value.browser, 'verified browser executable'), nodes, compilers };
 }
 
+export function loadRuntimeInput(profile: string): RuntimeInput {
+	if (!existsSync(profile)) {
+		throw new Error(`Missing consumer runtime profile ${profile}. Run bun tools/scripts/package/consumer-runtime-profiles.script.ts --help for the profile generation command`);
+	}
+	return readRuntimeInput(JSON.parse(readFileSync(profile, 'utf8')) as unknown);
+}
+
 function invoke(executable: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): string {
 	const result = spawnSync(executable, [...args], { cwd, env, encoding: 'utf8', timeout: 120_000, maxBuffer: 1024 * 1024 });
 	if (result.status !== 0) throw new Error(`${executable} ${args[0]} failed: ${result.error ?? result.stderr.trim()}`);
@@ -153,6 +160,5 @@ if (import.meta.main) {
 	if (binding !== '--binding=ts' || !profile?.startsWith('--profiles=') || rest.length !== 0) {
 		throw new Error('usage: bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=<json>');
 	}
-	const input: unknown = JSON.parse(readFileSync(profile.slice('--profiles='.length), 'utf8'));
-	console.log(JSON.stringify(smoke(readRuntimeInput(input)), null, 2));
+	console.log(JSON.stringify(smoke(loadRuntimeInput(profile.slice('--profiles='.length))), null, 2));
 }
