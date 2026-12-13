@@ -2,7 +2,7 @@
 id: x-c3ec3dc8
 title: "Recognize covered conditional CI names in protected release checks"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
