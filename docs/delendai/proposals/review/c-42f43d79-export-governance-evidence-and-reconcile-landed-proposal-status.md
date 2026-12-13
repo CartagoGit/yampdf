@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T21:18:34.120Z
 shipped-in:
   - "4956bec5dab3"
+  - "fffe71326883"
 ---
 
 # c-42f43d79 — Export governance evidence and reconcile landed proposal status
@@ -67,7 +68,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - review-log: approved by mai-code-2-flash — verified at 4956bec5dab3, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g13): 3 pass, 0 fail, 17 expect() calls, exit 0 (17ms) — the rows "export separates … (2) Ran --fixture: exit 0 emitting the deterministic synthetic record (schemaVersion 1, observedAt 2026-01-01T00:00:00.000Z, synthetic aaaa... integrationSha, unit… (3) bun run typecheck exit 0; bun run validate PASS exit 0 in the review worktree. — All three S1 gates executed once each in the review worktree. The implementation-time criterion-evidence fail line @3743344 was a WIP record at an intermediate commit. Non-goals hold: only the three new tools/scripts/governance files, no lifecycle side effects, no duplicate certification engine, no secrets in evidence.
 
 ### S2 — Detect proposal status drift from merge and shipped evidence
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/governance/proposal-reconcile.script.ts`, `new:tools/scripts/governance/proposal-reconcile.spec.ts`
 - **Gate**: e2e
@@ -82,11 +83,19 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - ledger: {"activeMs":361160,"agent":"gpt-6.2-sol","at":"2026-12-13T11:20:07.160Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S2/export-governance-evidence-and-reconcile-landed","wallMs":361160}
 - shipped-in: `fffe71326883`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- review-log: approved by mai-code-2-flash — verified at fffe71326883, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared: 7 pass, 0 fail, 18 expect() calls, exit 0 (1.4s) — the row "reports exactly the merged pending slice and leaves the repository untouch… (2) Green in the same declared run: rows "ignores a message-only claim, an unrelated stamp, and an unlanded work ref" and "ignores a shared path that cannot be att… (3) Green in the same declared run; the "leaves the repository untouched" assertion verifies no mutation, and the fixture export (criterion 4) emits the machine-re… (4) Ran it: exit 0, emitting the deterministic advisory JSON (schemaVersion 1, synthetic c-01234567 S1 advisory with currentStatus proposal/folder fields). — All four S2 gates executed once each in the review worktree. The three implementation-time criterion-evidence fail lines @3f14b03 were WIP records at an intermediate commit. The comparison runs mechanically; no review/transition tool is ever called by the script (non-goal held).
 
 ### S3 — Block local work claims when configured review debt is over limit
 - **Status**: retired
