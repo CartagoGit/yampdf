@@ -67,6 +67,8 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'selected SDK|documentation links' --timeout 120000 --bail` proves desktop and mobile EN/ES label the actual final execution, supported and unavailable selections remain distinguishable, dark/reduced-motion controls remain usable, stale previous provenance cannot be silently replaced and explicit Render is required after handoff."
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves old and new allowlisted links at /yampdf/, distinct execution and example selections, rejection of unavailable targets and malformed params, no automatic localhost/native execution and stable prebuilt outputs for the selected example."
   - "`bun run validate` passes and the integrated Preview certification verifies the current candidate before documenting its supported combinations."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @bfc4da5
+- criterion-evidence: 2 fail apps/docs/tests/playground.spec.ts @bfc4da5
 
 ## acceptance
 
