@@ -2,7 +2,7 @@
 id: x-15a0b425
 title: "Keep internal PDF links scoped to each repeated copy"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
