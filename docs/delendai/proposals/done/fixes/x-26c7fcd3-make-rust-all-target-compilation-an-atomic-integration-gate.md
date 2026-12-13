@@ -2,7 +2,7 @@
 id: x-26c7fcd3
 title: "Make Rust all-target compilation an atomic integration gate"
 kind: fix
-status: review
+status: done
 type: proposal
 track: ci
 date: 2026-12-10
@@ -44,6 +44,12 @@ Running only selected integration tests does not protect dormant test targets fr
   - "`cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default."
 - ledger: {"activeMs":36187,"agent":"mai-code-2","at":"2026-12-10T21:01:08.187Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S1/rust-all-target-initializers","wallMs":36187}
 - shipped-in: `4527a43ba2e2`
+- review-state: delegated
+- review-implementer: mai-code-2
+- review-reviewer: mai-code-2-flash
+- follow-up: x-417afa2a
+- review-log: requested_changes by mai-code-2-flash — S1 changes in G25: behavior fully verified on current paths (all-targets check0, render_stage_spec10/10, render_stage_structural_spec5/5), but all three acceptance commands and the declared Files still reference the renamed core/ paths; amend them to product/yampdf/core as they stand.; unmet: `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0. => the literal command fails with `manifest path core/Cargo.toml does not exist` (renamed under product/yampdf/core); cargo check --locked --all-targets on product/yampdf/core/Cargo.toml exited 0; unmet: `cargo test --release --test render_stage_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural. => the literal command fails on the same removed core/Cargo.toml path; the real-path run passed10/10; unmet: `cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default. => the literal command fails on the same removed core/Cargo.toml path; the real-path run passed5/5
+- review-attribution: mai-code-2 from commit 4527a43ba2e2 names refs/heads/wip/implement/mai-code-2/x-26c7fcd3-S1/rust-all-target-initializers (4527a43ba2e253ff80e9d09cdb8a44821a6d79b1), opened by mai-code-2-flash
 
 ### S2 — Make all-target compilation an enforced PR and local gate
 - **Status**: done
