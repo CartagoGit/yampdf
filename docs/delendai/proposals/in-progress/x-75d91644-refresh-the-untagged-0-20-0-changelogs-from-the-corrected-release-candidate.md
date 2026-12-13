@@ -2,7 +2,7 @@
 id: x-75d91644
 title: "Refresh the untagged 0.20.0 changelogs from the corrected release candidate"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
