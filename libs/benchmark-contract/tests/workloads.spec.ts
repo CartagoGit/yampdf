@@ -34,8 +34,8 @@ test('represents file and memory cohorts independently, with explicit scale and 
 		for (const [scale, documents] of [['smoke', 10], ['standard', 1_000], ['extended', 150_000]] as const) {
 			const distinct = workload(`merge-${io}-distinct-${documents}`);
 			const repeated = workload(`merge-${io}-repeated-${documents}`);
-			expect(distinct).toMatchObject({ io, scale, fixture: { documents, distribution: 'distinct' }, expectation: { pageCount: documents, preserveAnnotations: true } });
-			expect(repeated).toMatchObject({ io, scale, fixture: { documents, distribution: 'repeated', variant: 'plain' }, expectation: { pageCount: documents, preserveAnnotations: false } });
+			expect(distinct).toMatchObject({ io, scale, fixture: { documents, distribution: 'distinct' }, expectation: { pageCount: documents, preserveAnnotations: true, preserveFormFields: true } });
+			expect(repeated).toMatchObject({ io, scale, fixture: { documents, distribution: 'repeated', variant: 'plain' }, expectation: { pageCount: documents, preserveAnnotations: false, preserveFormFields: false } });
 		}
 	}
 	expect(workload('repeat-400000-pages')).toMatchObject({ io: 'files', scale: 'extended', expectation: { copies: 200_000, sourcePages: 2 } });

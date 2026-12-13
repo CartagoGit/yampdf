@@ -17,7 +17,7 @@ export type FixtureRecipe =
 
 export type WorkloadExpectation =
 	| { readonly kind: 'rendered'; readonly pageCount: number; readonly paperPt: readonly [number, number]; readonly features: readonly string[] }
-	| { readonly kind: 'merged'; readonly pageCount: number; readonly preserveAnnotations: boolean }
+	| { readonly kind: 'merged'; readonly pageCount: number; readonly preserveAnnotations: boolean; readonly preserveFormFields: boolean }
 	| { readonly kind: 'split'; readonly ranges: readonly (readonly [number, number])[] }
 	| { readonly kind: 'arranged'; readonly pages: readonly { readonly source: number; readonly rotateBy: number }[] }
 	| { readonly kind: 'repeated'; readonly copies: number; readonly sourcePages: number; readonly order: 'sequential' }
