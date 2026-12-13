@@ -2,12 +2,14 @@
 id: x-5b534ca9
 title: "Verify both orientations of the responsive Preview tab group separation"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T19:53:09.443Z
+shipped-in:
+  - "149cd042966e"
 ---
 
 # x-5b534ca9 — Verify both orientations of the responsive Preview tab group separation
