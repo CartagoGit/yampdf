@@ -38,6 +38,7 @@ The review of f-e70bcb91 S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun tools/scripts/package/consumer-runtime-profiles.script.ts --packs=<verified-pack-receipt.json> --browser=<managed-browser> --output=<generated-profiles.json>` creates the exact pinned local profile, and `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=<generated-profiles.json>` verifies identical npm packs across Node 18/22/24/26 and TypeScript 3.8–7."
   - "`bun test tools/scripts/package/consumer-runtime-smoke.spec.ts --bail` proves pin coverage, actionable missing profile handling and offline checksum refusal. `bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 2 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @95c5849
 
 ## acceptance
 
