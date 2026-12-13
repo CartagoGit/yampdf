@@ -55,6 +55,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun run typecheck` and `bun run validate` exit zero."
 - criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
 - ledger: {"activeMs":307187,"agent":"gpt-6.2-sol","at":"2026-12-12T10:29:54.187Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S1/export-governance-evidence-and-reconcile-landed","wallMs":307187}
+- shipped-in: `4956bec5dab3`
 
 ### S2 — Detect proposal status drift from merge and shipped evidence
 - **Status**: pending
