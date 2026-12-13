@@ -2,12 +2,14 @@
 id: x-2ebce494
 title: "Keep local CSS resources relative to their owning stylesheet"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T07:08:57.265Z
+shipped-in:
+  - "d499e5cc2f69d825260a375998367eb17556ad40"
 ---
 
 # x-2ebce494 — Keep local CSS resources relative to their owning stylesheet
@@ -32,7 +34,7 @@ Confirmed with a real current worker and pinned Chromium. Two stylesheets in dif
 - global_gate: none
 
 ### S1 — Preserve external CSS file origins in the shared rendering pipeline
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_resources_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`, `product/yampdf/core/tests/render_network_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use a shared staging route with one private snapshot per declared CSS file and ordered native stylesheet links. Rebase relative CSS resource references over exact source spans using the CSS Syntax tokenizer and the existing file URL resolver. Keep inline CSS relative to the document base. Native nested imports retain their own origin and the network policy stays independently enforced. Retain the public stylesheet compiler APIs, eager diagnostics, and Sass behavior.
@@ -41,8 +43,10 @@ Confirmed with a real current worker and pinned Chromium. Two stylesheets in dif
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":2747653,"agent":"gpt-6.2-sol","at":"2026-12-13T12:00:35.653Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-2ebce494-S1/keep-local-css-resources-relative-to-their","wallMs":15012653}
 - shipped-in: `a1cd1fade878`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at d499e5cc2f69, validate exit 0 and tests 21/21 claimed, no recorded run cited; acceptance 2/2: (1) At exact delivery merge d499e5cc2f69d825260a375998367eb17556ad40, `h01-post-019-tests.log` records 21/21 release tests: render_network_spec 6, render_resources… (2) Saved h01-post-019-validate.log and h01-validate-exact.log end with `validate: PASS`; no validation failure recorded for the slice. — Approved for exact delivering merge d499e5cc2f69d825260a375998367eb17556ad40. The focused real-worker suite passes 21/21 tests on the verified managed engine; validate passes. The source-origin fixture verifies distinct PDF pixels for two stylesheet origins, nested imports and embedded font, with explicit network-denial and document-origin checks.
 
 ## acceptance
 
