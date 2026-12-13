@@ -12,6 +12,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { compileAsync } from 'sass';
+import { createClientReload, type ClientDirectoryWatcher, type ClientInputWatches } from './client-reload.service.ts';
 import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
@@ -68,8 +69,6 @@ interface PreviewClientAssets {
 	readonly chunks: ReadonlyMap<string, PreviewAsset>;
 }
 
-type ClientInputWatches = Map<string, Set<string> | null>;
-
 function isWorkspaceClientInput(root: string, input: string): boolean {
 	const path = relative(root, input);
 	const parts = path.split(sep);
@@ -77,17 +76,12 @@ function isWorkspaceClientInput(root: string, input: string): boolean {
 }
 
 function clientInputDirectories(root: string, inputs: readonly string[], buildError?: unknown): ClientInputWatches {
-	const directories: ClientInputWatches = new Map();
+	const directories = new Map<string, { files: Set<string>; recoverDirectory: boolean }>();
 	function watchName(directory: string, name: string | null): void {
-		if (name === null) {
-			directories.set(directory, null);
-			return;
-		}
-		const existing = directories.get(directory);
-		if (existing === null) return;
-		const names = existing ?? new Set<string>();
-		names.add(name);
-		directories.set(directory, names);
+		const subscription = directories.get(directory) ?? { files: new Set<string>(), recoverDirectory: false };
+		if (name === null) subscription.recoverDirectory = true;
+		else subscription.files.add(name);
+		directories.set(directory, subscription);
 	}
 
 	for (const input of inputs) {
@@ -381,6 +375,7 @@ export async function createPreviewServer(opts: {
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
 	clientSourceRoot?: string;
+	watchClientDirectory?: ClientDirectoryWatcher;
 	sdkManifestPath?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
@@ -455,11 +450,40 @@ export async function createPreviewServer(opts: {
 	prepareNativeWorker();
 	const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 	const liveEncoder = new TextEncoder();
-	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
-	let rebuildQueue = Promise.resolve();
 	let stopped = false;
 	let clientInputs: ClientInputWatches = new Map();
-	const clientWatchers = new Map<string, FSWatcher>();
+	let previousBuildFailed = false;
+	const clientWatchers = new Map<string, ReturnType<ClientDirectoryWatcher>>();
+	const watchClientDirectory: ClientDirectoryWatcher = opts.watchClientDirectory
+		?? ((directory, onChange) => watch(directory, (_event, file) => onChange(file)));
+
+	const reload = createClientReload({
+		watchedInputs: () => clientInputs,
+		async rebuild(publicChanged) {
+			const next = await buildClientAssets();
+			if (stopped) return;
+			watchClientInputs(next.inputs);
+			const chunksChanged = next.chunks.size !== clientAssets.chunks.size
+				|| [...next.chunks].some(([path, asset]) => clientAssets.chunks.get(path)?.identity.etag !== asset.identity.etag);
+			const changed = chunksChanged
+				|| next.app.identity.etag !== clientAssets.app.identity.etag
+				|| next.style.identity.etag !== clientAssets.style.identity.etag;
+			if (chunksChanged) previousClientChunks = clientAssets.chunks;
+			clientAssets = next;
+			if (changed || publicChanged || previousBuildFailed) notifyLiveClients('reload');
+			previousBuildFailed = false;
+		},
+		reportError(error) {
+			previousBuildFailed = true;
+			console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
+			try {
+				watchClientInputs(clientAssets.inputs, error);
+			} catch (watchError) {
+				console.error('[preview hot reload] Unable to update recovery watches', watchError);
+			}
+			notifyLiveClients('rebuild-error');
+		},
+	});
 
 	function notifyLiveClients(message: 'reload' | 'rebuild-error' | 'session-merge'): void {
 		const frame = liveEncoder.encode(`data: ${message}\n\n`);
@@ -467,49 +491,19 @@ export async function createPreviewServer(opts: {
 			try { client.enqueue(frame); }
 			catch { liveClients.delete(client); }
 		}
-	}
-
-	function scheduleClientRebuild(): void {
-		if (stopped) return;
-		if (reloadTimer) clearTimeout(reloadTimer);
-		reloadTimer = setTimeout(() => {
-			reloadTimer = null;
-			rebuildQueue = rebuildQueue
-				.then(async () => {
-					if (stopped) return;
-					const next = await buildClientAssets();
-					if (stopped) return;
-					watchClientInputs(next.inputs);
-					if (next.chunks.size !== clientAssets.chunks.size
-						|| [...next.chunks.keys()].some((path) => !clientAssets.chunks.has(path))) {
-						previousClientChunks = clientAssets.chunks;
-					}
-					clientAssets = next;
-					notifyLiveClients('reload');
-				})
-				.catch((error) => {
-					if (stopped) return;
-					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
-					try {
-						watchClientInputs(clientAssets.inputs, error);
-					} catch (watchError) {
-						console.error('[preview hot reload] Unable to update recovery watches', watchError);
-					}
-					notifyLiveClients('rebuild-error');
-				});
-		}, 50);
+		reload.setSubscribed(liveClients.size > 0);
 	}
 
 	function watchClientInputs(inputs: readonly string[], buildError?: unknown): void {
 		const next = clientInputDirectories(ROOT, inputs, buildError);
-		const opened = new Map<string, FSWatcher>();
+		const opened = new Map<string, ReturnType<ClientDirectoryWatcher>>();
 		try {
 			// Watch each directory once so an editor can replace an input atomically.
 			for (const directory of next.keys()) {
 				if (clientWatchers.has(directory)) continue;
-				opened.set(directory, watch(directory, (_event, file) => {
-					const names = clientInputs.get(directory);
-					if (names !== undefined && (file === null || names === null || names.has(file))) scheduleClientRebuild();
+				opened.set(directory, watchClientDirectory(directory, (file) => {
+					const subscription = clientInputs.get(directory);
+					if (subscription && (file === null || subscription.recoverDirectory || subscription.files.has(file))) reload.inputHint();
 				}));
 			}
 		} catch (error) {
@@ -1000,9 +994,11 @@ export async function createPreviewServer(opts: {
 							streamController = controller;
 							liveClients.add(controller);
 							controller.enqueue(liveEncoder.encode(': connected\n\n'));
+						reload.setSubscribed(true);
 						},
 						cancel() {
 							if (streamController) liveClients.delete(streamController);
+						reload.setSubscribed(liveClients.size > 0);
 						},
 					});
 					return new Response(stream, { headers: {
@@ -1348,10 +1344,13 @@ export async function createPreviewServer(opts: {
 
 	let publicWatcher: FSWatcher | undefined;
 	try {
-		publicWatcher = watch(join(APP_ROOT, 'public'), { recursive: true }, scheduleClientRebuild);
+		publicWatcher = watch(join(APP_ROOT, 'public'), { recursive: true }, reload.publicHint);
 		watchClientInputs(clientAssets.inputs);
+		reload.initialize();
 	} catch (error) {
+		reload.stop();
 		publicWatcher?.close();
+		for (const watcher of clientWatchers.values()) watcher.close();
 		server.stop(true);
 		drafts.close();
 		throw error;
@@ -1366,7 +1365,7 @@ export async function createPreviewServer(opts: {
 			supersedePendingFinal();
 			retireFinalSession();
 			drafts.close();
-			if (reloadTimer) clearTimeout(reloadTimer);
+			reload.stop();
 			publicWatcher?.close();
 			for (const watcher of clientWatchers.values()) watcher.close();
 			clientWatchers.clear();
