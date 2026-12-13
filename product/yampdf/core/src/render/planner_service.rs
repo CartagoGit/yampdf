@@ -3,7 +3,7 @@
 //! through the PDF backend (no browser per item), styles through the real
 //! Sass compiler, cleanup guaranteed on success/error/timeout.
 
-use std::{path::PathBuf, sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
+use std::{sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 
 use serde_json::{json, Value};
 
@@ -12,7 +12,6 @@ use crate::contract::job_contract::{validate_job, FileRepeatRequest, Job, Render
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
 use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_html, RenderImageEvidence, RenderSession};
-use crate::styles::styles_service::compile_styles;
 
 const DEFAULT_RECYCLE: u64 = 250;
 
@@ -27,19 +26,6 @@ pub struct PlannerOptions {
 
 impl Default for PlannerOptions {
     fn default() -> Self { Self { chrome: None, recycle_every: None } }
-}
-
-/// Stage a validated doc's HTML with its COMPILED styles (Sass via toolbox).
-fn stage_doc(doc: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError> {
-    // compile styles first (stable COMPILE_FAILED before any engine work)
-    let compiled = if doc.styles.is_empty() { String::new() } else { compile_styles(&doc.styles, doc.base_dir.as_deref())? };
-    // reuse render_service staging but inject compiled css: build a css-only
-    // shadow job so stage_html never sees scss (already compiled here).
-    let shadow = RenderJob {
-        styles: if compiled.is_empty() { vec![] } else { vec![crate::contract::job_contract::StyleSpec { kind: "css".into(), content: Some(compiled), file: None }] },
-        ..doc.clone()
-    };
-    stage_html(&shadow, staging)
 }
 
 /// Execute a validated neutral job JSON → PDF bytes.
@@ -238,7 +224,7 @@ fn run_documents_with_evidence(docs: &[RenderJob], recycle_every: u64, opts: &Pl
     let mut used: u64 = 0;
     let result = (|| -> Result<(), YamPdfError> {
         for doc in docs {
-            let html_path = stage_doc(doc, &staging)?;
+            let html_path = stage_html(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
                 session = Some(RenderSession::start(opts.chrome.as_ref(), 30000)?);
@@ -279,7 +265,7 @@ fn run_documents_with_timeout(
     let mut used: u64 = 0;
     let result = (|| -> Result<(), YamPdfError> {
         for doc in docs {
-            let html_path = stage_doc(doc, &staging)?;
+            let html_path = stage_html(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
                 session = Some(RenderSession::start(opts.chrome.as_ref(), timeout_ms)?);
