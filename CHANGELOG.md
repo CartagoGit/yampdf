@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-13
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.10.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.2. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.2. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.11. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.11. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.8. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.2. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.2. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Fixed
+
+- Accept canonical slim archive prerelease versions
+- Preserve literal angle brackets in highlighted source
+- Generate verified consumer runtime profiles
+- Round inspected page geometry after scaling
+- Preserve browser stylesheet origins for CSS variables
+
 ## [0.20.0] - 2026-12-13
 
 Lifecycle stage: pre-alpha.
