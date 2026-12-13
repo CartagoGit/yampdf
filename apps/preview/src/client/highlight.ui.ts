@@ -37,12 +37,11 @@ export function highlightHtml(src: string): string {
 			i = j;
 			continue;
 		}
-		// Plain text until next '<'.
-		const next = src.indexOf('<', i);
+		// A '<' at this position already failed the tag check, so keep it as text.
+		const next = src.indexOf('<', i + 1);
 		const stop = next === -1 ? src.length : next;
 		out += esc(src.slice(i, stop));
-		i = stop === i ? i + 1 : stop;
-		if (stop === i - 1 && src[i - 1] === '<') out += '';
+		i = stop;
 	}
 	return out;
 }

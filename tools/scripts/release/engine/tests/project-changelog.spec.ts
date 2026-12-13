@@ -198,13 +198,29 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		const dependencies = join(fixture.root, 'node_modules');
 		mkdirSync(dependencies);
 		symlinkSync(typescript, join(dependencies, 'typescript'), process.platform === 'win32' ? 'junction' : 'dir');
-		const prepare = () => {
-			const run = Bun.spawnSync([process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json'], {
+		const invokePrepare = (...args: string[]) =>
+			Bun.spawnSync([process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json', ...args], {
 				cwd: fixture.root, stdout: 'pipe', stderr: 'pipe',
 			});
+		const prepare = () => {
+			const run = invokePrepare();
 			expect(run.exitCode, run.stderr.toString()).toBe(0);
 			return JSON.parse(run.stdout.toString());
 		};
+		const rootManifest = readFileSync(join(fixture.root, 'package.json'), 'utf8');
+		write('package.json', '{"version":"9.9.9"}\n');
+		const status = () => git(['status', '--porcelain=v1', '--untracked-files=all'], fixture.root);
+		const trackedDiff = () => git(['diff', '--binary', 'HEAD', '--'], fixture.root);
+		const beforeStatus = status();
+		const beforeDiff = trackedDiff();
+		for (const flags of [['--dry-run'], []]) {
+			const run = invokePrepare('--prerelease=alpha', ...flags);
+			expect(run.exitCode).not.toBe(0);
+			expect(run.stderr.toString()).toContain('package.json carries 9.9.9; expected 0.0.1 or 0.1.0-alpha.1');
+			expect(status()).toBe(beforeStatus);
+			expect(trackedDiff()).toBe(beforeDiff);
+		}
+		write('package.json', rootManifest);
 		const readChangelogs = () => paths.map((path) => readFileSync(join(fixture.root, path), 'utf8'));
 		const changes = prepare();
 		expect(changes.project.nextVersion).toBe('0.0.2');

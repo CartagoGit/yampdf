@@ -148,7 +148,7 @@ fn read_css_file(style: &StyleSpec, base_dir: Option<&str>) -> Result<(PathBuf, 
 
 pub(crate) enum RenderStylesheet {
     Inline(String),
-    Snapshot(String),
+    External { url: Url, css: String },
 }
 
 pub(crate) fn prepare_render_stylesheet(
@@ -164,7 +164,7 @@ pub(crate) fn prepare_render_stylesheet(
         .map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("stylesheet path: {error}")))?;
     let base = Url::from_file_path(absolute)
         .map_err(|_| YamPdfError::new(IO_ERROR, "styles", "stylesheet path has no file URL"))?;
-    rebase_stylesheet(css, &base).map(RenderStylesheet::Snapshot)
+    Ok(RenderStylesheet::External { url: base, css })
 }
 
 /// A textual edit preserves every byte outside the selected URL tokens.
@@ -195,7 +195,7 @@ impl CssRebase<'_> {
 // Bound recursive block traversal independently from stylesheet length.
 const MAX_CSS_REBASE_DEPTH: usize = 128;
 
-fn rebase_stylesheet(css: String, base: &Url) -> Result<String, YamPdfError> {
+pub(crate) fn rebase_stylesheet(css: String, base: &Url) -> Result<String, YamPdfError> {
     let mut rebase = CssRebase { source: &css, base, output: String::new(), copied_until: 0 };
     {
         let mut input = ParserInput::new(&css);
