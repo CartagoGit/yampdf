@@ -174,7 +174,7 @@ final class Client
         // that never reads its stdin would block the caller FOREVER if the
         // deadline did not exist yet, so the deadline is armed BEFORE the
         // write and the write itself waits with it.
-        $deadline = microtime(true) + $this->timeout;
+        $deadlineNs = hrtime(true) + $this->timeout * 1_000_000_000;
         stream_set_blocking($pipes[0], false);
         $written = 0;
         $length = strlen($input);
@@ -188,7 +188,8 @@ final class Client
             if ($written >= $length) {
                 break;
             }
-            if (microtime(true) >= $deadline) {
+            $remainingNs = $deadlineNs - hrtime(true);
+            if ($remainingNs <= 0) {
                 // The worker AND the tree it spawned are killed: see
                 // killWorker().
                 $this->killWorker($proc);
@@ -204,7 +205,7 @@ final class Client
             $writable = [$pipes[0]];
             $readable = null;
             $errored = null;
-            @stream_select($readable, $writable, $errored, 0, 20000);
+            @stream_select($readable, $writable, $errored, 0, (int) min(20_000, ceil($remainingNs / 1_000)));
         }
         @fclose($pipes[0]);
         stream_set_blocking($pipes[1], false);
@@ -229,7 +230,7 @@ final class Client
                 if ($errRest !== false && $errRest !== '') { $stderr .= $errRest; }
                 break;
             }
-            if (microtime(true) >= $deadline) {
+            if (hrtime(true) >= $deadlineNs) {
                 $timedOut = true;
                 // The worker AND the tree it spawned are killed: see
                 // killWorker().

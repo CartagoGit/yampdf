@@ -525,7 +525,7 @@ $fake = $dir . '/fake-worker.sh';
 file_put_contents($fake, "#!/bin/sh\nsleep 60\n");
 chmod($fake, 0755);
 $timedClient = new Client($engine, 1.0);
-$started = microtime(true);
+$started = hrtime(true);
 $timedOut = false;
 $code = '';
 try {
@@ -540,7 +540,7 @@ try {
 } finally {
     putenv('YAMPDF_WORKER');
 }
-$elapsed = microtime(true) - $started;
+$elapsed = (hrtime(true) - $started) / 1_000_000_000;
 check($timedOut, 'the timeout is a real deadline: the hung worker is refused (' . $code . ')');
 check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (' . round($elapsed, 1) . 's)');
 
@@ -551,7 +551,7 @@ check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (
 $bigJob = str_repeat('x', 300000);
 $writeTimedOut = false;
 $writeCode = '';
-$writeStarted = microtime(true);
+$writeStarted = hrtime(true);
 try {
     putenv('YAMPDF_WORKER=' . $fake);
     $writeClient = new Client($engine, 1.0);
@@ -566,7 +566,7 @@ try {
 } finally {
     putenv('YAMPDF_WORKER');
 }
-$writeElapsed = microtime(true) - $writeStarted;
+$writeElapsed = (hrtime(true) - $writeStarted) / 1_000_000_000;
 check($writeTimedOut, 'the deadline covers the write: a job the worker never reads is refused (' . $writeCode . ')');
 check($writeElapsed < 5, 'the blocked write is refused at the deadline, not waited on (' . round($writeElapsed, 1) . 's)');
 
@@ -806,6 +806,35 @@ function probeWorkerCode(string $script): string
     return $code;
 }
 
+$clockProbe = $dir . '/deadline-clock-probe.php';
+$clockSource = <<<'PROBE'
+<?php
+namespace YamPdf;
+
+function microtime(bool $asFloat = false): string|float
+{
+    throw new \LogicException('The worker coupled its deadline to the wall clock');
+}
+
+require %s;
+foreach ([1 => 'answer', 300000 => 'read the job'] as $bytes => $phase) {
+    try {
+        (new Client(null, 0.2))->call([[
+            'contractVersion' => 0,
+            'operation' => 'render',
+            'html' => str_repeat('x', $bytes),
+        ]]);
+        exit(1);
+    } catch (YamPdfException $error) {
+        if ($error->errorCode !== 'RENDER_TIMEOUT' || !str_contains($error->getMessage(), $phase)) {
+            throw $error;
+        }
+    }
+}
+echo 'RENDER_TIMEOUT';
+PROBE;
+file_put_contents($clockProbe, sprintf($clockSource, var_export(__DIR__ . '/../src/Client.php', true)));
+
 try {
     $probeCode = probeWorkerCode($probeRoot . '/probe.php');
     check($probeCode === 'ENGINE_UNAVAILABLE',
@@ -817,6 +846,10 @@ try {
     chmod($probeRoot . '/yampdf-worker', 0755);
     check(probeWorkerCode($probeRoot . '/probe.php') === 'ENGINE_UNAVAILABLE',
         'invalid explicit worker override cannot select the packaged fallback');
+
+    putenv('YAMPDF_WORKER=' . $fake);
+    check(probeWorkerCode($clockProbe) === 'RENDER_TIMEOUT',
+        'write and reply deadlines do not consult the wall clock');
 } finally {
     if ($workerEnv === false) { putenv('YAMPDF_WORKER'); } else { putenv('YAMPDF_WORKER=' . $workerEnv); }
 }
