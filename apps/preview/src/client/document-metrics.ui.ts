@@ -1,3 +1,5 @@
+import type { RepeatedPageGeometry } from '../domain/document-publication.model.ts';
+
 export interface PageBoxMillimeters {
 	readonly w: number;
 	readonly h: number;
@@ -16,11 +18,19 @@ export interface PageMeasurementRange {
 	readonly heightMm: number;
 	readonly rotationDegrees: number;
 	readonly label: PageMeasurementLabel;
+	readonly copies?: number;
+	readonly totalOccurrences?: number;
 }
 
 export interface GroupedPageMeasurements {
 	readonly totalPages: number;
 	readonly ranges: readonly PageMeasurementRange[];
+	readonly repeat?: {
+		readonly copyCount: number;
+		readonly sourcePageCount: number;
+		readonly measuredSourcePageCount: number;
+		readonly complete: boolean;
+	};
 }
 
 export type DocumentProtectionStatus = 'protected' | 'unprotected' | 'unknown';
@@ -100,6 +110,61 @@ export function groupPageMeasurements(boxesMm: readonly PageBoxMillimeters[]): G
 	return Object.freeze({
 		totalPages: boxesMm.length,
 		ranges: Object.freeze(ranges),
+	});
+}
+
+/** Group bounded source runs without expanding them by the repeat count. */
+export function groupRepeatedPageMeasurements(geometry: RepeatedPageGeometry): GroupedPageMeasurements {
+	const validCount = (value: number) => Number.isSafeInteger(value) && value > 0;
+	const validCopies = validCount(geometry.copyCount);
+	const validSourcePages = validCount(geometry.sourcePageCount);
+	const expectedPages = validCopies && validSourcePages ? geometry.copyCount * geometry.sourcePageCount : 0;
+	const countsMatch = Number.isSafeInteger(expectedPages) && geometry.totalPageCount === expectedPages;
+	const ranges: PageMeasurementRange[] = [];
+	let measuredSourcePageCount = 0;
+	const sourceRuns = geometry.sourceBoxesMm === undefined
+		? []
+		: Array.isArray(geometry.sourceBoxesMm) ? geometry.sourceBoxesMm : null;
+	let geometryValid = geometry.order === 'sequential' && validCopies && validSourcePages && countsMatch && sourceRuns !== null;
+
+	for (const run of sourceRuns ?? []) {
+		if (!geometryValid || !run || typeof run !== 'object' || !validCount(run.pages)
+			|| !Number.isFinite(run.w) || run.w <= 0
+			|| !Number.isFinite(run.h) || run.h <= 0
+			|| measuredSourcePageCount + run.pages > geometry.sourcePageCount) {
+			geometryValid = false;
+			break;
+		}
+		const firstPage = measuredSourcePageCount + 1;
+		measuredSourcePageCount += run.pages;
+		const lastPage = measuredSourcePageCount;
+		const widthMm = displayedMillimeters(run.w);
+		const heightMm = displayedMillimeters(run.h);
+		ranges.push(Object.freeze({
+			firstPage,
+			lastPage,
+			pageCount: run.pages,
+			widthMm,
+			heightMm,
+			rotationDegrees: 0,
+			label: measurementLabel(firstPage, lastPage),
+			copies: geometry.copyCount,
+			totalOccurrences: run.pages * geometry.copyCount,
+		}));
+	}
+
+	const complete = geometryValid
+		&& geometry.sourceBoxesComplete === true
+		&& measuredSourcePageCount === geometry.sourcePageCount;
+	return Object.freeze({
+		totalPages: validCount(geometry.totalPageCount) ? geometry.totalPageCount : 0,
+		ranges: Object.freeze(ranges),
+		repeat: Object.freeze({
+			copyCount: validCopies ? geometry.copyCount : 0,
+			sourcePageCount: validSourcePages ? geometry.sourcePageCount : 0,
+			measuredSourcePageCount,
+			complete,
+		}),
 	});
 }
 

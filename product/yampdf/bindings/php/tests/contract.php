@@ -622,6 +622,53 @@ function waitForTimeoutChildExit(int $pid, string $startTime): array
     return [$gone, sprintf('pid=%d start=%s %s elapsed=%.1fms', $pid, $startTime, $result, $elapsedMs)];
 }
 
+// Keep a child with the same PID and start time alive through the full
+// observation deadline. The finite check must reject it and report why.
+$liveControl = proc_open(['sleep', '300'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $liveControlPipes);
+$liveControlPid = is_resource($liveControl) ? (int) (proc_get_status($liveControl)['pid'] ?? 0) : 0;
+foreach ($liveControlPipes ?? [] as $pipe) {
+    if (is_resource($pipe)) {
+        fclose($pipe);
+    }
+}
+try {
+    $liveControlIdentity = null;
+    $liveControlStarted = false;
+    $liveControlDeadline = microtime(true) + 2.0;
+    while ($liveControlPid > 0 && microtime(true) < $liveControlDeadline) {
+        $liveControlIdentity = timeoutChildStat((string) @file_get_contents('/proc/' . $liveControlPid . '/stat'));
+        $liveControlStarted = $liveControlIdentity !== null
+            && $liveControlIdentity[0] === $liveControlPid
+            && !str_contains('ZXx', $liveControlIdentity[1]);
+        if ($liveControlStarted) {
+            break;
+        }
+        usleep(20000);
+    }
+    check($liveControlStarted, 'the live timeout control records its running PID and start time');
+    if ($liveControlStarted) {
+        [, , $liveControlStart] = $liveControlIdentity;
+        [$liveControlGone, $liveControlObservation] = waitForTimeoutChildExit($liveControlPid, $liveControlStart);
+        $liveControlAfter = timeoutChildStat((string) @file_get_contents('/proc/' . $liveControlPid . '/stat'));
+        $liveControlStillSame = $liveControlAfter !== null
+            && $liveControlAfter[0] === $liveControlPid
+            && $liveControlAfter[2] === $liveControlStart
+            && !str_contains('ZXx', $liveControlAfter[1]);
+        $observationMatches = preg_match('/^pid=' . preg_quote((string) $liveControlPid, '/') . ' start=' . preg_quote($liveControlStart, '/') . ' state=[A-Za-z] elapsed=([0-9.]+)ms$/', $liveControlObservation, $elapsedMatch) === 1;
+        $liveControlElapsed = isset($elapsedMatch[1]) ? (float) $elapsedMatch[1] : 0.0;
+        $liveControlRejected = !$liveControlGone
+            && $liveControlStillSame
+            && $observationMatches
+            && $liveControlElapsed >= 1900;
+        check($liveControlRejected, 'the finite child check rejects the same live identity at its deadline and reports its last state and elapsed time (' . $liveControlObservation . ')');
+    }
+} finally {
+    if (is_resource($liveControl)) {
+        proc_terminate($liveControl, SIGKILL);
+        @proc_close($liveControl);
+    }
+}
+
 // The worker starts a child that records its own identity before it execs
 // sleep, keeping the same PID and start time.
 $treeFake = $dir . '/fake-worker-with-child.sh';

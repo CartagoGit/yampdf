@@ -12,11 +12,11 @@ const advertisement = `${tagObject}\trefs/tags/${project.tag}\n${revision}\trefs
 
 type FixtureRelease = { tag_name: string; name: string; body: string | null; html_url: string; draft: boolean; prerelease: boolean; assets: unknown[] };
 
-function fixture(existing: FixtureRelease[] = []) {
+function fixture(existing: FixtureRelease[] = [], advertised = advertisement) {
 	const changes: string[][] = [];
 	const runner: CommandRunner = (command, args) => {
 		const output = (stdout: string) => ({ status: 0, stdout, stderr: '' });
-		if (command === 'git') return output(advertisement);
+		if (command === 'git') return output(advertised);
 		if (args[0] === 'api') return output(JSON.stringify([existing]));
 		changes.push([...args]);
 		const tag = args[2]!;
@@ -74,6 +74,18 @@ test('refuses mismatched tags and existing drafts before any release changes', a
 	expect(changes).toEqual([]);
 });
 
+test.each(['0.1.9', '0.2.0-alpha.10', '0.2.0-beta.2'])('Go module %s uses the peeled ref and preserves metadata on retry', async (version) => {
+	const go = { ...component, tag: `product/yampdf/bindings/go/v${version}`, title: `YamPdf Go module v${version}` };
+	const tagRef = `refs/tags/${go.tag}`;
+	const { runner, changes } = fixture([], `${advertisement}\n${tagObject}\t${tagRef}\n${revision}\t${tagRef}^{}`);
+	await expect(publishReleaseNotices(runner, '.', 'Test/YamPdf', [{ ...go, revision: tagObject }], true))
+		.rejects.toThrow(`Origin tag ${go.tag} does not resolve`);
+	expect(changes).toEqual([]);
+	expect((await publishReleaseNotices(runner, '.', 'Test/YamPdf', [go], true))[0]?.action).toBe('created');
+	expect((await publishReleaseNotices(runner, '.', 'Test/YamPdf', [go], true))[0]?.action).toBe('existing');
+	expect(changes.map((call) => call[2])).toEqual([go.tag]);
+});
+
 test('resolves repository identity from the project origin', () => {
 	expect(githubRepository('git@github.com:Test/YamPdf.git')).toBe('Test/YamPdf');
 	expect(githubRepository('https://github.com/Test/YamPdf')).toBe('Test/YamPdf');
@@ -129,6 +141,8 @@ test('tagging refuses misspelled or duplicated options before any command runs',
 	expect(() => parseTagArguments([...args, '--dryrun'])).toThrow('Unknown or duplicate tag option');
 	expect(() => parseTagArguments([...args, '--dry-run', '--dry-run'])).toThrow('Unknown or duplicate tag option');
 	expect(() => parseTagArguments([...args, '--version=0.16.0'])).toThrow('Unknown or duplicate tag option');
+	expect(parseTagArguments([...args.slice(0, -1), '--version=0.16.0-alpha.10']).expectedVersion).toBe('0.16.0-alpha.10');
+	expect(() => parseTagArguments([...args.slice(0, -1), '--version=0.16.0-alpha.01'])).toThrow('usage:');
 });
 
 

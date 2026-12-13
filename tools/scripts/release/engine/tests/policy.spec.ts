@@ -5,8 +5,13 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/policy.spec.ts
 import { test, expect } from 'bun:test';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { classify, classifyWith, loadPolicyRules, PREDICATES, type ClassificationInput, type PolicyRule } from '../classify.service.ts';
+import { git } from '../git.helper.ts';
+import { planRelease } from '../planner.service.ts';
 import type { Bump } from '../version.helper.ts';
+import { createFixture } from './fixture.helper.ts';
 
 const noDelta = {
 	implementationChanged: false,
@@ -85,5 +90,27 @@ test('the repository policy classifies the documented cases', () => {
 		const r = classify(input);
 		expect(r.rule, `case ${rule}`).toBe(rule);
 		expect(r.bump, `case ${rule}`).toBe(bump);
+	}
+});
+
+test('a later beta lifecycle still enters production through the existing numeric milestone', () => {
+	const { root, registry, cleanup } = createFixture();
+	try {
+		writeFileSync(join(root, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage: 'beta' } }));
+		git(['add', 'releases/policy.json'], root);
+		git(['commit', '-m', 'test: record the beta lifecycle'], root);
+		git(['tag', 'v0.2.0'], root);
+		git(['tag', 'v0.2.1-beta.3'], root);
+		const published = { versions: {}, adopted: {}, revision: '' };
+		const production = { preReleaseBumpAsMinor: true, adoptDependencyAs: 'patch', propagateBreakingToDependents: true, lifecycleStage: 'production' } as const;
+		const numeric = planRelease(registry, published, 'HEAD', 'HEAD', production, root);
+		expect(numeric.blockers).toEqual([]);
+		expect(numeric.project).toEqual({ currentVersion: '0.2.0', nextVersion: '1.0.0', stage: 'production' });
+		const preview = planRelease(registry, published, 'HEAD', 'HEAD', production, root, { prerelease: 'beta' });
+		expect(preview.blockers).toContain('Cannot preview beta from the configured production lifecycle stage');
+		const backward = planRelease(registry, published, 'HEAD', 'HEAD', { ...production, lifecycleStage: 'beta' }, root, { prerelease: 'alpha' });
+		expect(backward.blockers).toContain('Cannot plan an alpha candidate after a beta release');
+	} finally {
+		cleanup();
 	}
 });

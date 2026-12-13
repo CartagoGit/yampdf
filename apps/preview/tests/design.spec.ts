@@ -4,7 +4,7 @@
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -14,7 +14,8 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
-import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../tools/scripts/rust/native.helper.ts';
+import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
+import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -846,13 +847,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& Math.abs(statusRow.getBoundingClientRect().height - rowHeightBefore) < 1;
 		formatState.hidden = true;
 		const viewerFrameBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
-		const initialProgressClass = progressElement.className;
-		progressElement.className = 'viewer-progress-border busy';
+		const initialProgressState = progressElement.dataset.state;
+		progressElement.dataset.state = 'busy';
 		const busyProgressStyle = getComputedStyle(progressElement);
-		const thickLoadingPerimeter = busyProgressStyle.position === 'absolute' && Number.parseFloat(busyProgressStyle.paddingTop) >= 5;
+		const thickLoadingPerimeter = busyProgressStyle.position === 'absolute' && Number.parseFloat(busyProgressStyle.paddingTop) >= 5
+			&& busyProgressStyle.animationName.includes('viewer-border-progress');
 		const loadingPerimeterStable = Math.abs(document.querySelector('.viewer-workspace').getBoundingClientRect().height - viewerFrameBefore.height) < 0.5
 			&& Math.abs(document.querySelector('.viewer-workspace').getBoundingClientRect().width - viewerFrameBefore.width) < 0.5;
-		progressElement.className = initialProgressClass;
+		progressElement.dataset.state = initialProgressState;
 		const viewerGuideLinesRemoved = getComputedStyle(byId('viewer')).backgroundImage === 'none';
 		const headerDropdowns = [...document.querySelectorAll('.global-controls .dd')].map((dropdown) => dropdown.getBoundingClientRect());
 		const headerControlGap = headerDropdowns.length === 2 ? headerDropdowns[1].left - headerDropdowns[0].right : 999;
@@ -1413,8 +1415,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			};
 		};
 		const measurementViewer = document.querySelector('.viewer-workspace');
-		const baselineViewerRect = documentRect(measurementViewer);
-		const baselinePageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
 		const transitionDurations = getComputedStyle(measurementResultBody).transitionDuration.split(',');
 		const measurementRailTransition = transitionDurations.some((duration) => Number.parseFloat(duration) > 0);
 		let measurementRailNoOverlap = true;
@@ -1425,9 +1425,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let measurementRailRepeatedStable = true;
 		const measurementRailGeometry = [];
 		const waitForRailGeometry = async (expectedState) => {
-			const deadline = performance.now() + 2000;
+			const deadline = performance.now() + 4000;
 			let previous = null;
-			let stableFrames = 0;
+			let stableSince = null;
 			while (performance.now() < deadline) {
 				const stateMatches = measurementResultBody.dataset.measurementRail === expectedState;
 				const railBounds = documentRect(measurementRail);
@@ -1443,14 +1443,22 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 						const bounds = documentRect(element);
 						return [bounds.left, bounds.top, bounds.width, bounds.height];
 					});
-				const unchanged = previous !== null && geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
-				stableFrames = stateMatches && targetGeometry && unchanged ? stableFrames + 1 : 0;
-				if (stableFrames >= 2) return;
+				const unchanged = previous !== null && geometry.length === previous.length
+					&& geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
+				const rasterCurrent = byId('pages').dataset.renderedPublicationId === finalPublication.generation.publicationId
+					&& document.querySelectorAll('#pages canvas').length > 0;
+				const now = performance.now();
+				stableSince = stateMatches && targetGeometry && rasterCurrent && unchanged ? stableSince ?? now : null;
+				if (stableSince !== null && now - stableSince >= 200) return;
 				previous = geometry;
 				await new Promise((resolve) => requestAnimationFrame(resolve));
 			}
 			throw new Error('Measurement rail did not reach stable ' + expectedState + ' geometry');
 		};
+		await waitForRailGeometry('collapsed');
+		const baselineViewerRect = documentRect(measurementViewer);
+		const baselinePageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
+		measurementRailGeometry.push({ baselineViewer: baselineViewerRect, baselinePages: baselinePageRects, page: byId('pageJump').value });
 		for (let cycle = 0; cycle < 3; cycle++) {
 			measurementRailToggle.focus({ preventScroll: true });
 			measurementRailToggle.click();
@@ -1507,6 +1515,17 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 						&& Math.abs(rect.width - baseline.width) <= 1
 						&& Math.abs(rect.height - baseline.height) <= 1;
 				});
+			measurementRailGeometry.push({
+				cycle,
+				restoredViewer: restoredViewerRect,
+				restoredPages: restoredPageRects,
+				viewerRestored,
+				pagesRestored,
+				page: byId('pageJump').value,
+				scrollTop: byId('viewer').scrollTop,
+				railAria: measurementRail.getAttribute('aria-hidden'),
+				toggleAria: measurementRailToggle.getAttribute('aria-expanded'),
+			});
 			measurementRailWidthRestored &&= viewerRestored;
 			measurementRailRepeatedStable &&= viewerRestored && pagesRestored
 				&& measurementResultBody.dataset.measurementRail === 'collapsed'
@@ -1647,7 +1666,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const progress = document.querySelector('.viewer-progress-border');
 		const originalTheme = document.documentElement.dataset.theme;
 		const originalFooterClass = footerStatus.className;
-		const originalProgressClass = progress.className;
+		const originalProgressState = progress.dataset.state;
 		const noTransition = document.createElement('style');
 		noTransition.textContent = '* { transition: none !important; }';
 		document.head.append(noTransition);
@@ -1657,7 +1676,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			themeStateStyles[theme] = {};
 			for (const kind of ['idle', 'busy', 'ok', 'error']) {
 				footerStatus.className = 'footer-status-badge ' + kind;
-				progress.className = 'viewer-progress-border ' + kind;
+				progress.dataset.state = kind;
 				const badgeStyle = getComputedStyle(footerStatus);
 				const progressStyle = getComputedStyle(progress);
 				themeStateStyles[theme][kind] = {
@@ -1669,7 +1688,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		}
 		document.documentElement.dataset.theme = originalTheme;
 		footerStatus.className = originalFooterClass;
-		progress.className = originalProgressClass;
+		progress.dataset.state = originalProgressState;
 		noTransition.remove();
 		stateObserver.disconnect();
 		checkpoint('done');
@@ -2042,8 +2061,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 }, 90_000);
 
 test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
-	const stylePath = join(HERE, '../src/client/styles/style.scss');
-	const originalStyle = statSync(stylePath);
+	const stylesheet = capturePreviewStylesheet();
 	try {
 		for (const [width, height] of [[1280, 640], [390, 844]] as const) {
 			let ownedBrowser: OwnedPreviewBrowser | null = null;
@@ -2078,11 +2096,12 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 				await ownedBrowser.client.evaluate(`window.__ownedReloadMarker = 'before-style-reload';
 					const input = document.getElementById('html'); input.value += '\\n<!-- owned style reload -->';
 					input.dispatchEvent(new Event('input', { bubbles: true }));`);
-				utimesSync(stylePath, originalStyle.atime, new Date(originalStyle.mtimeMs + 2_000));
+				const appliedStylesheet = stylesheet.change();
 				const styleReloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeStyleReload);
 				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => ({
 					ready: document.readyState === 'complete', markerCleared: window.__ownedReloadMarker === undefined,
 					draftRetained: document.getElementById('html').value.includes('owned style reload'),
+					appliedStylesheet: getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(previewStylesheetRevision)}).trim(),
 					viewport: [innerWidth, innerHeight], unreachableControls: [...document.querySelectorAll('button, input, select')]
 						.filter((node) => !node.hidden && getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility !== 'hidden' && node.getBoundingClientRect().width > 0)
 						.filter((node) => {
@@ -2097,13 +2116,13 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 						.map((node) => ({ id: node.id, tag: node.tagName, type: node.getAttribute('type'), box: [node.getBoundingClientRect().left, node.getBoundingClientRect().right] })),
 				}))()`);
 				expect(ownedBrowser.client.navigation.isReady(styleReloaded)).toBe(true);
-				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, viewport: [width, height], unreachableControls: [] });
+				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, appliedStylesheet, viewport: [width, height], unreachableControls: [] });
 			} finally {
 				await ownedBrowser?.close();
 			}
 		}
 	} finally {
-		utimesSync(stylePath, originalStyle.atime, originalStyle.mtime);
+		stylesheet.restore();
 	}
 }, 120_000);
 

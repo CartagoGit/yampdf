@@ -175,6 +175,7 @@ export interface ServerProjectionPayload {
 	repeatOrder?: RenderBatchJob['repeatOrder'];
 	final: boolean;
 	stageFinal?: boolean;
+	sdkExecution?: string | null;
 	selectedStyleSource?: SelectedStyleSource | null;
 }
 

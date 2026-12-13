@@ -34,6 +34,7 @@ function changelogBody(plan: ChangelogFacts, adoptedCore: string | null): string
 	const lines: string[] = [];
 	const changed: string[] = [];
 	if (adoptedCore) changed.push(`Updated YamPdf Core to ${adoptedCore}.`);
+	if (plan.dependenciesChanged) changed.push('Changed production dependency requirements or locked versions.');
 	if (plan.apiChange.added.length) changed.push(`Added: ${plan.apiChange.added.join(', ')}.`);
 	if (plan.apiChange.changed.length) changed.push(`Changed: ${plan.apiChange.changed.join(', ')}.`);
 	if (plan.apiChange.deprecated.length) changed.push(`Deprecated: ${plan.apiChange.deprecated.join(', ')}.`);
@@ -56,6 +57,7 @@ function changelogBody(plan: ChangelogFacts, adoptedCore: string | null): string
 export interface ChangelogFacts {
 	nextVersion: string;
 	reason: string;
+	dependenciesChanged?: boolean;
 	notes?: string;
 	apiChange: { added: string[]; changed: string[]; deprecated: string[]; removed: string[] };
 }

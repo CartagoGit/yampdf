@@ -41,11 +41,15 @@ Candidate qpdf (Apache-2.0 C++ library) for structural operations. Compare with 
 
 ```text
 product/yampdf/core/          # Rust crate, C header and neutral contract
-product/yampdf/bindings/      # TS, Python and PHP adapters
-apps/preview/                 # Local preview application
-libs/                         # Shared libraries
+product/yampdf/bindings/      # TypeScript, Python, PHP, Go, .NET and Java adapters
+apps/preview/                 # Local document authoring and inspection
+apps/yampdf/                  # Optional local script runner
+apps/yampdf-mcp/               # Capability and SDK guide over stdio
+libs/                         # Shared capability and native runtime helpers
 fixtures/                     # Test inputs shared across consumers
 tools/scripts/                # Build, package, release and validation commands
 .github/workflows/            # CI and release gates
 ```
+The script runner calls the same TypeScript SDK and Rust worker as application code. Preview and the MCP guide share the capability catalog owned by the core and bindings. The [repository policy](../delendai/PROJECT-POLICY.md) defines application manifests, tests and dependency direction.
+
 Avoid creating empty crates from anticipatory design: start with modules and extract when real boundaries exist. Cargo workspace once several crates exist. Do not duplicate functional logic in bindings.

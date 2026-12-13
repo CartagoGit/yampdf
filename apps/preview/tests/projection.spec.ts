@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { decodeNativeImageEvidenceResult, nativeImageEvidenceMetadataLimit, nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
+import { decodeNativeImageEvidenceResult, nativeImageEvidenceMetadataLimit, nativeInspect } from '../../../libs/native/native.helper.ts';
 import { createPreviewServer, publishImageEvidence, type PreviewServer } from '../src/server/preview.script.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { imageEvidenceForPublication } from '../src/domain/image-evidence.model.ts';

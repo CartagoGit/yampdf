@@ -1,19 +1,179 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
+import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-const STYLE_PATH = join(import.meta.dir, '../src/client/styles/style.scss');
 const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(ROOT, 'product/yampdf/core/tests/render_image_evidence_spec.rs'), 'utf8');
 const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
 const OWN_BROWSER_PROFILES = new Set<string>();
+
+test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const query = createPreviewLinkQuery({
+			locale: 'es',
+			operation: 'merge',
+			language: 'go',
+			theme: 'dark',
+			example: 'merge-documents',
+		}, catalog);
+		expect(query).toBeTruthy();
+		browser = await openBrowser(new URL(query!, server.url).href, 1440, 900);
+		await evaluateEventually(browser.client, `document.getElementById('operationSdkExampleLanguage')?.value === 'go'`, 30_000);
+		const state = await browser.client.evaluate(`(() => ({
+			locale: document.documentElement.lang,
+			theme: document.documentElement.dataset.theme,
+			operation: document.getElementById('operationType').value,
+			sdkExampleLanguage: document.getElementById('operationSdkExampleLanguage').value,
+			example: document.getElementById('operationSdkExample').dataset.selectedExample,
+			source: document.getElementById('operationSdkExampleSource').textContent,
+			projectionRuntime: document.getElementById('sdkLang').value,
+			execution: document.getElementById('sdkExecution').value,
+		}))()`);
+		expect(state).toMatchObject({
+			locale: 'es',
+			theme: 'dark',
+			operation: 'merge',
+			sdkExampleLanguage: 'go',
+			example: 'merge-documents',
+			execution: '',
+		});
+		expect((state as { source: string }).source).toContain('MergeBytes');
+		expect((state as { projectionRuntime: string }).projectionRuntime).not.toBe('go');
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
+test('documentation links distinguish an unavailable selected SDK without submitting a job', async () => {
+	const catalog = await compileCapabilityCatalog(ROOT);
+	const query = createPreviewLinkQuery({
+		locale: 'es', operation: 'render', language: 'js', theme: 'dark', example: 'render-label', execution: 'python',
+	}, catalog);
+	expect(query).toBeTruthy();
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(new URL(query!, server.url).href, 390, 844);
+		await evaluateEventually(browser.client, `document.getElementById('sdkExecutionStatus').textContent.includes('Instalación local no disponible')`);
+		await browser.client.evaluate(`document.getElementById('editorTabSummary').click()`);
+		await evaluateEventually(browser.client, `!document.getElementById('editorSummaryPanel').hidden`);
+		expect(await browser.client.evaluate(`(() => {
+			const byId = (id) => document.getElementById(id);
+			const execution = byId('sdkExecution');
+			execution.focus();
+			return {
+				target: execution.value,
+				focused: document.activeElement === execution,
+				label: execution.labels[0].querySelector('.field-label').textContent,
+				unavailable: execution.selectedOptions[0].disabled,
+				example: byId('operationSdkExampleLanguage').value,
+				consent: byId('projectionConsent').checked,
+				draftRequests: performance.getEntriesByType('resource').filter(({ name }) => new URL(name).pathname === '/api/render').length,
+			};
+		})()`)).toEqual({
+			target: 'python', focused: true, label: 'Generar el PDF final con',
+			unavailable: true, example: 'js', consent: false, draftRequests: 0,
+		});
+		await browser.client.evaluate(`(() => {
+			const byId = (id) => document.getElementById(id);
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatTemplate').value = '';
+			byId('repeatEnabled').click();
+			byId('allowLargeOutput').click();
+		})()`);
+		await evaluateEventually(browser.client, `document.getElementById('sdkExecutionStatus').textContent.includes('requieren el motor nativo')`);
+		expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
+	} finally {
+		await browser?.close();
+		await server.stop();
+	}
+}, 60_000);
+
+const selectedSdkManifest = process.env.YAMPDF_PREVIEW_SDK_TEST_MANIFEST;
+for (const width of [1440, 390]) {
+	test.skipIf(selectedSdkManifest === undefined)(`${width}px selected SDK preserves the previous receipt until an explicit rendered replacement`, async () => {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const locale = width === 390 ? 'es' : 'en';
+		const query = createPreviewLinkQuery({
+			locale, operation: 'render', language: 'ts', theme: 'dark', example: 'render-label', execution: 'python',
+		}, catalog)!;
+		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(new URL(query, server.url).href, width, 900);
+			await browser.client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+			await evaluateEventually(browser.client, `document.querySelector('#sdkExecution option[value="python"]')?.disabled === false`);
+			await browser.client.evaluate(`document.getElementById('editorTabSummary').click()`);
+			await evaluateEventually(browser.client, `!document.getElementById('editorSummaryPanel').hidden`);
+			const before = await browser.client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				const execution = byId('sdkExecution');
+				execution.focus();
+				return {
+					focused: document.activeElement === execution,
+					selected: execution.value,
+					example: byId('operationSdkExampleLanguage').value,
+					theme: document.documentElement.dataset.theme,
+					reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+					consent: byId('projectionConsent').checked,
+				};
+			})()`);
+			expect(before).toEqual({ focused: true, selected: 'python', example: 'ts', theme: 'dark', reducedMotion: true, consent: false });
+			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
+			await evaluateEventually(browser.client, `/Empty document loaded|Documento vacío cargado/u.test(document.getElementById('status').textContent)`);
+			await browser.client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Selected SDK browser receipt</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+			})()`);
+			await evaluateEventually(browser.client, `document.getElementById('finalExecutionStatus').textContent.includes('Python')`, 55_000);
+			const first = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
+			expect(first.generation.execution.language).toBe('python');
+			const currentLabel = locale === 'es' ? 'Revisión final exacta' : 'Exact final revision';
+			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toContain(currentLabel);
+			const details = await browser.client.evaluate(`document.getElementById('finalExecutionDetails').textContent`);
+			for (const value of [
+				first.generation.execution.sdkVersion, first.generation.execution.runtimeVersion,
+				first.generation.execution.system, first.generation.execution.architecture,
+				first.generation.execution.worker.version, first.generation.execution.engine.version,
+			]) expect(details).toContain(value);
+			await browser.client.evaluate(`(() => {
+				const execution = document.getElementById('sdkExecution');
+				execution.value = 'js';
+				execution.dispatchEvent(new Event('change', { bubbles: true }));
+			})()`);
+			const previousLabel = locale === 'es' ? 'Revisión final anterior' : 'Previous final revision';
+			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toBe(`${previousLabel} · Python`);
+			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
+			await browser.client.evaluate(`document.getElementById('render').click()`);
+			await evaluateEventually(browser.client, `document.getElementById('finalExecutionStatus').textContent.includes('JavaScript')`, 55_000);
+			const second = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
+			expect(second.generation.execution.language).toBe('js');
+			expect(second.generation.publicationId).not.toBe(first.generation.publicationId);
+		} finally {
+			await browser?.close();
+			await server.stop();
+		}
+	}, 120_000);
+}
 
 interface CdpReply {
 	id?: number;
@@ -55,21 +215,21 @@ class CdpClient {
 	}
 
 
-	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
+	async send(method: string, params: Record<string, unknown> = {}, timeout = 180_000): Promise<CdpReply['result']> {
 		const id = this.nextId++;
 		const promise = new Promise<CdpReply['result']>((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new Error(`CDP ${method} timed out`));
-			}, 180_000);
+				reject(new Error(`CDP ${method} timed out after ${timeout} ms`));
+			}, timeout);
 			this.pending.set(id, { resolve, reject, timer });
 		});
 		this.socket.send(JSON.stringify({ id, method, params }));
 		return promise;
 	}
 
-	async evaluate(expression: string): Promise<unknown> {
-		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+	async evaluate(expression: string, timeout = 180_000): Promise<unknown> {
+		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeout);
 		const exception = reply?.exceptionDetails;
 		if (exception) throw new Error(exception.exception?.description ?? exception.text ?? 'Browser evaluation failed');
 		return reply?.result?.value;
@@ -227,6 +387,59 @@ async function evaluateEventually(client: CdpClient, expression: string, timeout
 	}
 }
 
+/** Starts one stateful browser scenario once, while polling only read-only diagnostics. */
+async function evaluateScenarioOnce(client: CdpClient, expression: string, timeout = 150_000): Promise<unknown> {
+	const navigation = client.navigation.snapshot();
+	if (!navigation || !client.navigation.isReady(navigation)) throw new Error('Owned page navigation was not initialized');
+	let settled = false;
+	let value: unknown;
+	let failure: unknown;
+	const execution = client.evaluate(expression, timeout).then((result) => {
+		value = result;
+		settled = true;
+	}, (error: unknown) => {
+		failure = error;
+		settled = true;
+	});
+	const deadline = Date.now() + timeout;
+	let progress: unknown = null;
+	let readError: string | null = null;
+	while (Date.now() < deadline) {
+		if (client.socket.readyState !== WebSocket.OPEN || !client.navigation.isReady(navigation)) {
+			throw new Error(`Owned CDP target ${client.targetId} detached or navigated during the continuity scenario; last progress: ${JSON.stringify(progress)}`);
+		}
+		if (settled) {
+			await execution;
+			if (failure !== undefined) throw new Error(`Continuity scenario failed at ${JSON.stringify(progress)}: ${String(failure)}`);
+			return value;
+		}
+		try {
+			progress = await client.evaluate(`({
+				step: window.__s11Step ?? 'not-started',
+				status: document.getElementById('status')?.textContent?.slice(0, 160) ?? null,
+				health: document.getElementById('healthText')?.textContent?.slice(0, 160) ?? null,
+				renderDisabled: document.getElementById('render')?.disabled ?? null,
+				openDisabled: document.getElementById('openPdf')?.classList.contains('disabled') ?? null,
+				canvases: document.querySelectorAll('#pages canvas').length,
+				template: document.getElementById('examples')?.value ?? null,
+				publicationId: document.documentElement.dataset.committedPublicationId ?? null,
+				zoomRatio: document.getElementById('pages')?.dataset.zoomRatio ?? null,
+				fit: window.__s11FitExpectation ?? null,
+				tabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
+					id: tab.id,
+					selected: tab.getAttribute('aria-selected'),
+					panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
+				})),
+			})`, Math.min(5_000, deadline - Date.now()));
+			readError = null;
+		} catch (error) {
+			readError = String(error);
+		}
+		await new Promise((resolve) => setTimeout(resolve, 250));
+	}
+	throw new Error(`Continuity scenario exceeded its ${timeout} ms deadline; last progress: ${JSON.stringify({ progress, readError })}`);
+}
+
 async function openBrowser(
 	url: string,
 	width: number,
@@ -353,30 +566,46 @@ const SEMANTIC_PUBLICATION_HELPERS = `
 const INITIAL_SCENARIO = `
 (async () => {
   window.__s11Step = 'ready';
-  const wait = (predicate, timeout = 30000) => new Promise(async (resolve, reject) => {
-    const deadline = Date.now() + timeout;
-    while (Date.now() < deadline) {
-      const value = await predicate();
-      if (value) return resolve(value);
-      await new Promise((done) => setTimeout(done, 25));
-    }
-    reject(new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify({
-      status: byId('status')?.textContent,
-      health: byId('healthText')?.textContent,
-      renderDisabled: byId('render')?.disabled,
-      openDisabled: byId('openPdf')?.classList.contains('disabled'),
-      canvases: document.querySelectorAll('#pages canvas').length,
-      templates: byId('examples')?.value,
-      sessionBefore: window.__sessionRevisionBefore,
-      sessionCurrent: window.__sessionRevisionCurrent,
-      publication: window.__publicationWaitState,
-      editorTabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
-        id: tab.id,
-        selected: tab.getAttribute('aria-selected'),
-        panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
-      })),
-    })));
+  const diagnostics = () => ({
+    status: byId('status')?.textContent?.slice(0, 160),
+    health: byId('healthText')?.textContent?.slice(0, 160),
+    renderDisabled: byId('render')?.disabled,
+    openDisabled: byId('openPdf')?.classList.contains('disabled'),
+    canvases: document.querySelectorAll('#pages canvas').length,
+    templates: byId('examples')?.value,
+    sessionBefore: window.__sessionRevisionBefore,
+    sessionCurrent: window.__sessionRevisionCurrent,
+    publicationId: document.documentElement.dataset.committedPublicationId,
+    zoomRatio: byId('pages')?.dataset.zoomRatio,
+    fit: window.__s11FitExpectation,
+    editorTabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
+      id: tab.id,
+      selected: tab.getAttribute('aria-selected'),
+      panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
+    })),
   });
+  const wait = async (predicate, timeout = 30000) => {
+    const deadline = Date.now() + timeout;
+    let lastReadError = null;
+    while (Date.now() < deadline) {
+      const remaining = deadline - Date.now();
+      let timer;
+      const value = await Promise.race([
+        Promise.resolve().then(predicate).catch((error) => {
+          lastReadError = String(error);
+          return null;
+        }),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error(
+            'S11 phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
+          )), remaining);
+        }),
+      ]).finally(() => clearTimeout(timer));
+      if (value) return value;
+      await new Promise((done) => setTimeout(done, Math.min(25, Math.max(0, deadline - Date.now()))));
+    }
+    throw new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify({ ...diagnostics(), lastReadError }));
+  };
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
   window.__copyFailure = false;
@@ -634,11 +863,15 @@ const INITIAL_SCENARIO = `
   const beforeBaselineRestore = document.documentElement.dataset.committedPublicationId;
   byId('examples').value = 'report';
   byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
-  await wait(async () => {
+  const baselineSession = await wait(async () => {
     const session = await semanticPublication('report');
     return session?.generation.publicationId !== beforeBaselineRestore
-      && !byId('render').disabled && document.querySelector('#pages canvas');
+      && !byId('render').disabled && document.querySelector('#pages canvas') ? session : null;
   }, 30000);
+  if (!Array.isArray(baselineSession.info?.boxesMm) || baselineSession.info.boxesMm.length !== baselineSession.info.pages) {
+    throw new Error('Final report publication did not provide complete page geometry for the fit oracle');
+  }
+  window.__s11PageBoxesMm = baselineSession.info.boxesMm;
   initialCanvas = document.querySelector('#pages canvas');
   window.__s11Step = 'tabs-styles';
   await selectTab('editorTabStyles');
@@ -656,31 +889,68 @@ const INITIAL_SCENARIO = `
   const fitResults = {};
   const fitExpectedRatios = {};
   const fitExpectedRatio = (id) => {
-    const pages = [...document.querySelectorAll('#pages canvas')];
-    const currentRatio = Number(byId('pages').dataset.zoomRatio);
-    const sizes = pages.map((canvas) => ({
-      width: Number.parseFloat(canvas.style.width) / currentRatio,
-      height: Number.parseFloat(canvas.style.height) / currentRatio,
-    }));
+    const sizes = window.__s11PageBoxesMm.map((box) => ({ width: box.w * 96 / 25.4, height: box.h * 96 / 25.4 }));
     const activeIndex = Math.max(0, Math.min(sizes.length - 1, Number(byId('pageJump').value) - 1));
     const active = sizes[activeIndex];
     const viewer = byId('viewer');
     const style = getComputedStyle(viewer);
     const width = Math.max(180, viewer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
     const height = Math.max(100, viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
-    const widthBase = id === 'fitAllPages' ? Math.max(...sizes.map((page) => page.width)) : active.width;
-    const widthRatio = width / widthBase;
+    const widthRatio = width / active.width;
     if (id === 'fitWidth') return Math.min(8, Math.max(0.02, widthRatio));
-    const heightBase = id === 'fitPageHeight' ? active.height : sizes.reduce((total, page) => total + page.height, 0);
-    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / heightBase)));
+    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / active.height)));
   };
-  for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
+  for (const id of ['fitWidth', 'fitPageHeight']) {
+    window.__s11Step = 'fit-' + id;
     const expectedRatio = fitExpectedRatio(id);
+    window.__s11FitExpectation = {
+      id,
+      expectedRatio,
+      beforeRatio: Number(byId('pages').dataset.zoomRatio),
+      pageCount: window.__s11PageBoxesMm.length,
+      mountedCanvasCount: document.querySelectorAll('#pages canvas').length,
+      viewer: { width: byId('viewer').clientWidth, height: byId('viewer').clientHeight },
+    };
     click(id);
     await wait(() => Math.abs(Number(byId('pages').dataset.zoomRatio) - expectedRatio) < 0.02);
     fitExpectedRatios[id] = { expected: expectedRatio, actual: Number(byId('pages').dataset.zoomRatio) };
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
+  window.__s11Step = 'fit-fitAllPages';
+  const pages = byId('pages');
+  const viewer = byId('viewer');
+  const beforeDocumentFit = Number(pages.dataset.zoomRatio);
+  click('fitAllPages');
+  const documentGeometryFits = await wait(() => {
+    const outer = viewer.getBoundingClientRect();
+    const style = getComputedStyle(viewer);
+    const viewport = {
+      left: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+      right: outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+      top: outer.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+      bottom: outer.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+    };
+    const sheets = [...pages.querySelectorAll('.pdf-sheet')];
+    const bottom = sheets.at(-1)?.getBoundingClientRect().bottom;
+    const ratio = Number(pages.dataset.zoomRatio);
+    const tolerance = 1;
+    const overflow = { x: viewer.scrollWidth - viewer.clientWidth, y: viewer.scrollHeight - viewer.clientHeight };
+    window.__s11FitExpectation = { id: 'fitAllPages', ratio, beforeDocumentFit, viewport, bottom, overflow, mountedPages: sheets.length };
+    const completePublicationFits = sheets.length === window.__s11PageBoxesMm.length && sheets.every((sheet, index) => {
+      const surfaces = [...sheet.querySelectorAll('.pdf-page-label, .pdf-page')];
+      return Number(sheet.dataset.page) === index + 1 && surfaces.length === 2 && surfaces.every((surface) => {
+        const box = surface.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.left >= viewport.left - tolerance
+          && box.right <= viewport.right + tolerance && box.top >= viewport.top - tolerance
+          && box.bottom <= viewport.bottom + tolerance;
+      });
+    });
+    return ratio < beforeDocumentFit && overflow.x <= tolerance && overflow.y <= tolerance
+      && completePublicationFits && Math.abs(viewport.bottom - bottom) <= tolerance
+      && document.documentElement.dataset.committedPublicationId === baselineSession.generation.publicationId;
+  });
+  fitResults.fitAllPages = rect(document.querySelector('#pages canvas'));
+  window.__s11Step = 'zoom-bounds';
   let zoomIn = 0;
   while (!byId('zoomIn').disabled && zoomIn < 30) {
     click('zoomIn');
@@ -693,7 +963,7 @@ const INITIAL_SCENARIO = `
     zoomOut++;
   }
   const zoomMinBounded = byId('fitAllPages').disabled === false && zoomOut > 0;
-  const fitGeometryMatches = Object.values(fitExpectedRatios)
+  const fitGeometryMatches = documentGeometryFits && Object.values(fitExpectedRatios)
     .every((fit) => Math.abs(fit.actual - fit.expected) < 0.02);
   const fitBounded = Object.values(fitResults).every((box) => box[2] > 0 && box[3] > 0)
     && nonBlank(document.querySelector('#pages canvas'));
@@ -930,7 +1200,7 @@ for (const width of [1440, 390]) {
 }
 
 test('hot reload restores image quality even when the editor has no HTML or CSS', async () => {
-	const stylesheetTimes = statSync(STYLE_PATH);
+	const stylesheet = capturePreviewStylesheet();
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | undefined;
 	try {
@@ -949,7 +1219,7 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 			window.imageOptimizationBeforeReload = true;
 			return true;
 		})()`);
-		utimesSync(STYLE_PATH, stylesheetTimes.atime, new Date());
+		stylesheet.change();
 		const restored = await evaluateEventually(browser.client, `Boolean(
 			!window.imageOptimizationBeforeReload
 			&& document.querySelector('input[name="imageOptimizationMode"][value="lossy"]')?.checked
@@ -959,17 +1229,16 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 		)`, 60_000);
 		expect(restored).toBe(true);
 	} finally {
+		stylesheet.restore();
 		await browser?.close();
 		await server.stop();
-		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
 	}
 }, 90_000);
 
 test('hot reload restores current finals and leaves newer drafts visible with the previous final export', async () => {
 	const server = await createPreviewServer({ port: 0 });
-	const stylesheetTimes = statSync(STYLE_PATH);
+	const stylesheet = capturePreviewStylesheet();
 	let browser: BrowserHarness | null = null;
-	let reloadIndex = 0;
 	try {
 		browser = await openBrowser(server.url, 1280, 900);
 		const { client } = browser;
@@ -977,7 +1246,7 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 		const reload = async () => {
 			const navigation = client.navigation.snapshot();
 			if (!navigation) throw new Error('Owned page navigation was not initialized before hot reload');
-			utimesSync(STYLE_PATH, stylesheetTimes.atime, new Date(stylesheetTimes.mtimeMs + ++reloadIndex * 1000));
+			stylesheet.change();
 			return await waitForNextOwnedNavigation(client, navigation);
 		};
 		for (const fixture of [
@@ -1043,9 +1312,9 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 			});
 		}
 	} finally {
+		stylesheet.restore();
 		await browser?.close();
 		server.stop();
-		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
 	}
 }, 180_000);
 
@@ -1709,10 +1978,11 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
 		const server = await createPreviewServer({ port: 0 });
 		let browser: BrowserHarness | null = null;
-		const originalStyle = statSync(STYLE_PATH);
+		const stylesheet = capturePreviewStylesheet();
 		try {
 			browser = await openBrowser(server.url, width, height);
-			const result = await evaluateEventually(browser.client, INITIAL_SCENARIO, 60_000) as Record<string, unknown>;
+			// 150s covers the existing cumulative phase guards; the surrounding 180s case timeout leaves room for reload checks.
+			const result = await evaluateScenarioOnce(browser.client, INITIAL_SCENARIO, 150_000) as Record<string, unknown>;
 			expect(result).toMatchObject({
 				studioTabOrder: true,
 				studioTabsSeparated: true,
@@ -1786,7 +2056,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			await browser.client.evaluate(`window.__s11HotReloadMarker = 'before-hot-reload'; const input = document.getElementById('html'); input.value += '\\n<!-- hot reload draft retained -->'; input.dispatchEvent(new Event('input', { bubbles: true }));`);
 			const beforeHotReload = browser.client.navigation.snapshot();
 			if (!beforeHotReload) throw new Error('Owned page navigation was not initialized');
-			utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+			stylesheet.change();
 			const hotReloaded = await waitForNextOwnedNavigation(browser.client, beforeHotReload);
 			await evaluateAtOwnedNavigation(browser.client, hotReloaded, `(async () => {
 				if (window.__s11HotReloadMarker !== undefined || document.readyState !== 'complete'
@@ -1804,7 +2074,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			})()` ) as { draft: boolean; nonBlank: boolean; revision: number };
 			expect(hotReloadState).toEqual({ draft: true, nonBlank: true, revision });
 		} finally {
-			utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+			stylesheet.restore();
 			await browser?.close();
 			server.stop();
 		}
@@ -1814,7 +2084,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 test('CSS hot reload preserves repeat preset identity while a PDF operation hides the selector', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
-	const originalStyle = statSync(STYLE_PATH);
+	const stylesheet = capturePreviewStylesheet();
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
 		const selected = await evaluateEventually(browser.client, `(() => {
@@ -1838,7 +2108,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 		const before = selected as { selected: string; hidden: string; operation: string; data: string; projection: string };
 		const chosen = before.selected;
 		await browser.client.evaluate(`window.__presetReloadMarker = true; const css = document.getElementById('css'); css.value += '\\n/* retain preset identity across stylesheet reload */'; css.dispatchEvent(new Event('input', { bubbles: true }));`);
-		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+		stylesheet.change();
 		await evaluateEventually(browser.client, `(() => !window.__presetReloadMarker
 			&& document.getElementById('operationType').value === 'merge'
 			&& document.getElementById('css').value.includes('retain preset identity across stylesheet reload'))()` , 60_000);
@@ -1864,7 +2134,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 			css.dispatchEvent(new Event('input', { bubbles: true }));
 			window.__customPresetReloadMarker = true;
 		})()`);
-		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 2000));
+		stylesheet.change();
 		await evaluateEventually(browser.client, `(() => !window.__customPresetReloadMarker
 			&& document.getElementById('operationType').value === 'merge'
 			&& document.getElementById('css').value.includes('preserve legacy custom preset snapshot'))()`, 60_000);
@@ -1876,7 +2146,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 		})()`);
 		expect(legacyCustom).toBe('custom');
 	} finally {
-		utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+		stylesheet.restore();
 		await browser?.close();
 		server.stop();
 	}
@@ -2078,38 +2348,70 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(server.url, width, height);
-		const result = await evaluateEventually(browser.client, `(async () => {
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
 			${SEMANTIC_PUBLICATION_HELPERS}
+				window.__s11Step = 'ready';
+				const diagnostics = () => ({
+					status: byId('status')?.textContent?.slice(0, 160),
+					health: byId('healthText')?.textContent?.slice(0, 160),
+					zoomRatio: byId('pages')?.dataset.zoomRatio,
+					publicationId: document.documentElement.dataset.committedPublicationId,
+					pageCount: byId('pageCount')?.textContent,
+					canvasCount: document.querySelectorAll('#pages canvas').length,
+					pageThree: (() => {
+						const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+						const rect = sheet?.getBoundingClientRect();
+						return sheet ? { canvas: Boolean(sheet.querySelector('canvas')), top: rect?.top, bottom: rect?.bottom } : null;
+					})(),
+				});
 			const wait = async (read, timeout = 10000) => {
 				const deadline = Date.now() + timeout;
+				let lastReadError = null;
 				while (Date.now() < deadline) {
-					const value = await read();
+						const remaining = deadline - Date.now();
+						let timer;
+						const value = await Promise.race([
+							Promise.resolve().then(read).catch((error) => {
+								lastReadError = String(error);
+								return null;
+							}),
+							new Promise((_, reject) => {
+								timer = setTimeout(() => reject(new Error(
+									'Focused viewer phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
+								)), remaining);
+							}),
+						]).finally(() => clearTimeout(timer));
 					if (value) return value;
-					await new Promise((resolve) => setTimeout(resolve, 25));
+						await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(0, deadline - Date.now()))));
 				}
-				throw new Error('Focused viewer condition timed out');
+					throw new Error('Focused viewer condition timed out at ' + window.__s11Step + ' ' + JSON.stringify({ ...diagnostics(), lastReadError }));
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
 			const beforePublication = document.documentElement.dataset.committedPublicationId;
+				window.__s11Step = 'report-render';
 			byId('examples').value = 'report';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(async () => {
 				const session = await semanticPublication('report');
 				return session && session.generation.publicationId !== beforePublication
-					&& !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
+						&& session.info.pages === 3 && !byId('render').disabled && document.querySelector('#pages canvas');
 			}, 30000);
+				window.__s11Step = 'zoom-800';
 			byId('zoomLevel').value = '800%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => byId('pages').dataset.zoomRatio === '8');
+				window.__s11Step = 'fit-width';
 			byId('fitWidth').click();
 			await wait(() => Number(byId('pages').dataset.zoomRatio) < 8);
+				window.__s11Step = 'jump-page-three';
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
 			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => {
 				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
-				if (!sheet) return false;
+					const canvas = sheet?.querySelector('canvas');
+					if (!sheet || !canvas || canvas.width < 1 || canvas.height < 1) return false;
 				const viewer = byId('viewer').getBoundingClientRect();
 				const rect = sheet.getBoundingClientRect();
 				const center = viewer.top + viewer.height / 2;
@@ -2120,10 +2422,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			const stableSheet = document.querySelector('.pdf-sheet[data-page="3"]');
 			const stableCanvas = stableSheet.querySelector('canvas');
 			const zoomBeforeButton = byId('zoomLevel').value;
+				window.__s11Step = 'zoom-button';
 			byId('zoomIn').click();
 			await wait(() => byId('zoomLevel').value !== zoomBeforeButton);
 			const sameCanvasAfterButton = stableCanvas === stableSheet.querySelector('canvas');
 			const zoomButtonPage = byId('pageJump').value;
+				window.__s11Step = 'zoom-input';
 			byId('zoomLevel').value = '125%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => byId('zoomLevel').value === '125%');
@@ -2135,12 +2439,15 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				&& stableCanvas.height > 0;
 			const zoomInputPage = byId('pageJump').value;
 			const ratioBeforeDocumentFit = byId('pages').dataset.zoomRatio;
+				window.__s11Step = 'fit-document-height';
 			byId('fitAllPages').click();
 			await wait(() => byId('pages').dataset.zoomRatio !== ratioBeforeDocumentFit);
 			const fitText = byId('zoomLevel').value;
+				window.__s11Step = 'zoom-after-fit';
 			byId('zoomIn').click();
 			await wait(() => byId('zoomLevel').value !== fitText);
 			const zoomed = byId('zoomLevel').value !== fitText;
+				window.__s11Step = 'zoom-reset';
 			byId('zoomLevel').value = '100%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(() => {
@@ -2175,7 +2482,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				percent: byId('zoomLevel').value,
 				activeFitButtons: ['fitWidth', 'fitPageHeight', 'fitAllPages'].filter((id) => byId(id).classList.contains('is-active')).length,
 			};
-		})()`, 60_000) as Record<string, unknown>;
+			})()`, 60_000) as Record<string, unknown>;
 		expect(Number(result.jumpScrollTop)).toBeGreaterThan(0);
 		expect(result.jumpedPage).toBe('3');
 		expect(result.page).toBe(result.centeredPage);
@@ -2202,27 +2509,71 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
-		const result = await evaluateEventually(browser.client, `(async () => {
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
 			${SEMANTIC_PUBLICATION_HELPERS}
+			window.__s11Step = 'ready';
+			const canvasHasInk = (canvas) => {
+				if (!canvas || canvas.width < 1 || canvas.height < 1) return false;
+				const context = canvas.getContext('2d');
+				if (!context) return false;
+				const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+				for (let index = 0; index < pixels.length; index += 64) {
+					if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) return true;
+				}
+				return false;
+			};
+			const diagnostics = () => ({
+				status: byId('status')?.textContent?.slice(0, 160),
+				health: byId('healthText')?.textContent?.slice(0, 160),
+				publicationId: document.documentElement.dataset.committedPublicationId,
+				pageCount: byId('pageCount')?.textContent,
+				canvasCount: document.querySelectorAll('#pages canvas').length,
+				rail: byId('measurementRail')?.closest('.result-body')?.dataset.measurementRail,
+				pageThree: (() => {
+					const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+					const rect = sheet?.getBoundingClientRect();
+					return sheet ? {
+						canvas: Boolean(sheet.querySelector('canvas')),
+						ink: canvasHasInk(sheet.querySelector('canvas')),
+						top: rect?.top,
+						bottom: rect?.bottom,
+						scrollTop: byId('viewer')?.scrollTop,
+					} : null;
+				})(),
+			});
 			const wait = async (read, timeout = 10000) => {
 				const deadline = Date.now() + timeout;
+				let lastReadError = null;
 				while (Date.now() < deadline) {
-					const value = await read();
+					const remaining = deadline - Date.now();
+					let timer;
+					const value = await Promise.race([
+						Promise.resolve().then(read).catch((error) => {
+							lastReadError = String(error);
+							return null;
+						}),
+						new Promise((_, reject) => {
+							timer = setTimeout(() => reject(new Error(
+								'S4 phase exceeded ' + timeout + ' ms at ' + window.__s11Step + ' ' + JSON.stringify(diagnostics()),
+							)), remaining);
+						}),
+					]).finally(() => clearTimeout(timer));
 					if (value !== null && value !== false) return value;
-					await new Promise((resolve) => setTimeout(resolve, 25));
+					await new Promise((resolve) => setTimeout(resolve, Math.min(25, Math.max(0, deadline - Date.now()))));
 				}
-				throw new Error('S4 viewer rail condition timed out');
+				throw new Error('S4 viewer rail condition timed out at ' + window.__s11Step + ' ' + JSON.stringify({ ...diagnostics(), lastReadError }));
 			};
 			const animationFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
 			const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+			window.__s11Step = 'report-render';
 			byId('examples').value = 'report';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			const published = await wait(async () => {
 				const session = await semanticPublication('report');
-				return session?.generation.publicationId !== previousPublicationId
-					&& document.querySelectorAll('#pages canvas').length === 3
+				return session && session.generation.publicationId !== previousPublicationId
+					&& session.info.pages === 3 && document.querySelector('#pages canvas')
 					? session
 					: null;
 			}, 30000);
@@ -2235,16 +2586,14 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 				command.click();
 				await wait(() => resultBody.dataset.measurementRail === 'collapsed', 5000);
 			}
-			const contextPrototype = CanvasRenderingContext2D.prototype;
-			const drawImage = contextPrototype.drawImage;
-			let viewerRasterCount = 0;
-			contextPrototype.drawImage = function (...args) {
-				if (this.canvas?.closest?.('#pages')) viewerRasterCount++;
-				return drawImage.apply(this, args);
-			};
-			const waitForRasterAfter = async (count) => {
-				await wait(() => viewerRasterCount > count ? viewerRasterCount : null, 10000);
+			const pageThreeCanvas = () => document.querySelector('.pdf-sheet[data-page="3"] canvas');
+			const waitForRasterAfter = async (previousCanvas) => {
+				const current = await wait(() => {
+					const canvas = pageThreeCanvas();
+					return canvas && canvas !== previousCanvas && canvasHasInk(canvas) ? canvas : null;
+				}, 10000);
 				await animationFrames();
+				return current;
 			};
 			const toggleRail = async (expanded, state) => {
 				const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -2267,59 +2616,57 @@ test('1440px S4 measurement rail reraster preserves the focused page-three viewe
 				await wait(() => command.getAttribute('aria-expanded') === String(expanded)
 					&& resultBody.dataset.measurementRail === state, 5000);
 			};
-			try {
-				byId('pageJump').value = '3';
-				byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
-				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
-				const focusRasterStart = viewerRasterCount;
-				await wait(() => {
-					const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
-					if (!sheet || byId('pageJump').value !== '3') return false;
-					const viewerRect = viewer.getBoundingClientRect();
-					const sheetRect = sheet.getBoundingClientRect();
-					const center = viewerRect.top + viewerRect.height / 2;
-					return viewer.scrollTop > 0 && center >= sheetRect.top && center <= sheetRect.bottom;
-				}, 5000);
-				await waitForRasterAfter(focusRasterStart);
+			window.__s11Step = 'focus-page-three';
+			byId('pageJump').value = '3';
+			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+			const focusedCanvas = await wait(() => {
 				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
-				if (!sheet) throw new Error('Page three sheet is unavailable');
-				const baselineWidth = viewer.getBoundingClientRect().width;
-				const baselineScrollTop = viewer.scrollTop;
-				const baselineOffset = sheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top;
-				const baselinePublication = {
-					id: published.generation.publicationId,
-					sha256: published.generation.pdfSha256,
-					byteLength: published.generation.byteLength,
-				};
-				command.focus({ preventScroll: true });
-				await toggleRail(true, 'expanded');
-				const expandedTransitionRaster = viewerRasterCount;
-				await waitForRasterAfter(expandedTransitionRaster);
-				rail.scrollIntoView({ block: 'nearest' });
-				await animationFrames();
-				await toggleRail(false, 'collapsed');
-				const collapsedTransitionRaster = viewerRasterCount;
-				await waitForRasterAfter(collapsedTransitionRaster);
-				const restored = await semanticPublication('report');
-				if (!restored) throw new Error('Exact publication identity was not retained');
-				const restoredSheet = document.querySelector('.pdf-sheet[data-page="3"]');
-				if (!restoredSheet) throw new Error('Restored page three sheet is unavailable');
-				const restoredWidth = viewer.getBoundingClientRect().width;
-				const restoredScrollTop = viewer.scrollTop;
-				return {
-					page: byId('pageJump').value,
-					widthDelta: restoredWidth - baselineWidth,
-					scrollDelta: restoredScrollTop - baselineScrollTop,
-					offsetDelta: (restoredSheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top) - baselineOffset,
-					publicationStable: restored.generation.publicationId === baselinePublication.id
-						&& restored.generation.pdfSha256 === baselinePublication.sha256
-						&& restored.generation.byteLength === baselinePublication.byteLength,
-					viewerPublicationStable: byId('pages').dataset.pdfPublicationId === baselinePublication.id
-						&& byId('pages').dataset.renderedPublicationId === baselinePublication.id,
-				};
-			} finally {
-				contextPrototype.drawImage = drawImage;
-			}
+				const canvas = sheet?.querySelector('canvas');
+				if (!sheet || !canvasHasInk(canvas) || byId('pageJump').value !== '3') return null;
+				const viewerRect = viewer.getBoundingClientRect();
+				const sheetRect = sheet.getBoundingClientRect();
+				const center = viewerRect.top + viewerRect.height / 2;
+				return viewer.scrollTop > 0 && center >= sheetRect.top && center <= sheetRect.bottom ? canvas : null;
+			}, 5000);
+			await animationFrames();
+			const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+			if (!sheet) throw new Error('Page three sheet is unavailable');
+			const baselineWidth = viewer.getBoundingClientRect().width;
+			const baselineScrollTop = viewer.scrollTop;
+			const baselineOffset = sheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top;
+			const baselinePublication = {
+				id: published.generation.publicationId,
+				sha256: published.generation.pdfSha256,
+				byteLength: published.generation.byteLength,
+			};
+			window.__s11Step = 'expand-rail';
+			command.focus({ preventScroll: true });
+			await toggleRail(true, 'expanded');
+			const expandedCanvas = await waitForRasterAfter(focusedCanvas);
+			rail.scrollIntoView({ block: 'nearest' });
+			await animationFrames();
+			window.__s11Step = 'collapse-rail';
+			const beforeCollapseCanvas = pageThreeCanvas();
+			await toggleRail(false, 'collapsed');
+			await waitForRasterAfter(beforeCollapseCanvas ?? expandedCanvas);
+			const restored = await semanticPublication('report');
+			if (!restored) throw new Error('Exact publication identity was not retained');
+			const restoredSheet = document.querySelector('.pdf-sheet[data-page="3"]');
+			if (!restoredSheet) throw new Error('Restored page three sheet is unavailable');
+			const restoredWidth = viewer.getBoundingClientRect().width;
+			const restoredScrollTop = viewer.scrollTop;
+			return {
+				page: byId('pageJump').value,
+				widthDelta: restoredWidth - baselineWidth,
+				scrollDelta: restoredScrollTop - baselineScrollTop,
+				offsetDelta: (restoredSheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top) - baselineOffset,
+				publicationStable: restored.generation.publicationId === baselinePublication.id
+					&& restored.generation.pdfSha256 === baselinePublication.sha256
+					&& restored.generation.byteLength === baselinePublication.byteLength,
+				viewerPublicationStable: byId('pages').dataset.pdfPublicationId === baselinePublication.id
+					&& byId('pages').dataset.renderedPublicationId === baselinePublication.id,
+			};
 		})()`, 90_000) as {
 			page: string;
 			widthDelta: number;

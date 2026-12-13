@@ -6,6 +6,105 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-13
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.10.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.9. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.9. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.6. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.0. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Added
+
+- Run trusted local PDF scripts through the TypeScript SDK
+- Index logical pages independently of the scroll track
+- Stream exact large PDF repeats with bounded output
+- Expose bounded file-backed repeat through the local worker
+- Mount a bounded PDF page window
+- Serve byte ranges from the exact PDF publication
+- Add owned local repeat publication metadata
+- Support owned file publication responses
+- Publish explicit large repeats from owned files
+- Add catalog-driven static playground
+- Restore validated documentation deep links
+- Add range source and compact repeat receipts
+- Load publications through PDF.js ranges
+- Preserve range-backed viewer source identity
+- Render viewer pages from immutable ranges
+- Restore large publications from immutable ranges
+- Opt into ranged large-repeat publications
+- Report separate ranged viewer timing
+- Publish finals through the selected verified SDK
+
+### Changed
+
+- Relocate shared native helpers into libs
+- Use the shared preact static frontend
+- Share bounded PDF staging and track the writer cursor
+- Report bounded source geometry for file repeats
+- Display compact geometry for large preview repeats
+- Derive bounded repeat geometry contract from schema
+- Prepare Java metadata and API documentation for Maven Central
+- Build Java source and Javadoc classifiers offline
+- Rehearse and verify signed Maven Central bundles offline
+- Separate Maven consumer proof from bundle verification
+- Rehearse the same Go and NuGet artifacts across runtime versions
+- Verify catalog runtimes and preserve the Go test floor
+- Restore the exact Preview Summary on PDF reload
+- Keep newer Preview publications after a slow range restore
+- Inherit the shared Preact JSX configuration in Preview
+- Fetch the pinned Maven distribution from Apache downloads
+- Declare public SDK render execution in the capability catalog
+- Execute selected installed SDKs inside the owned offline toolbox
+- Verify execution version and installed artifact provenance
+- Allow cataloged SDK Playground operations with mixed-case IDs
+- Generate catalog-backed SDK example handoffs from Docs
+- Show configured SDKs and verified final execution in Preview
+- Explain the native-only large output option during SDK selection
+- Publish Preview page labels with initial geometry
+- Recover Preview hot reload after lost filesystem notifications
+- Report and retry failed disposal of owned Preview PDFs
+- Clip visible PDF geometry to the inherited media box
+
+### Fixed
+
+- Show the active viewer outline
+- Preserve exact Preview repeat counts
+- Preserve bounded repeat page measurements in Preview
+- Bound receipts and normalize the source hash
+- Package only Python source from the certified commit
+- Isolate registry tooling from user configuration
+- Read package reports from npm 11 and 12
+- Keep file-backed repeat outside Preview HTTP
+- Allow explicit repeat destinations in the job schema
+- Retain owned repeat files during active reads
+- Retire owned files on every final replacement
+- Clean abandoned file intents and reads
+- Refresh the yanked Serde lockfile family
+- Distinguish SDK examples from Preview runtimes
+- Await owned file disposal after active reads
+- Preserve range candidate without cloning
+- Permit opted-in large repeat readiness
+- Accept wrapped large repeat receipt jobs
+- Expose immutable range publication links
+- Require successful ranged viewer publication
+- Stabilize first ranged viewer raster
+- Tolerate chunked ranges and retry first raster
+- Preserve ranged publish across layout revisions
+- Hold background viewer work during range publish
+- Preserve last-page navigation and localize timing
+- Bind ranged receipt to current source
+- Explain and validate large repeat opt-in
+- Verify the installed Python prerelease version
+- Distinguish the installed worker filename on Windows
+- Fit the document to the actual virtual viewport
+
 ## [0.18.0] - 2026-12-12
 
 Lifecycle stage: pre-alpha.

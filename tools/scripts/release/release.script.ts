@@ -8,10 +8,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
+import { tryParseVersion } from './engine/version.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const SHA = /^[a-f0-9]{40}$/u;
-const VERSION = /^\d+\.\d+\.\d+$/u;
 
 export interface CommandResult {
 	readonly status: number | null;
@@ -119,7 +119,7 @@ export function assertSameTree(candidateTree: string, mergeTree: string): void {
 }
 
 function assertVersion(version: string): void {
-	if (!VERSION.test(version)) throw new Error(`Invalid release version: ${version}`);
+	if (!tryParseVersion(version)) throw new Error(`Invalid release version: ${version}`);
 }
 
 function findFiles(directory: string): string[] {
@@ -174,10 +174,10 @@ function assertCleanDevelopCandidate(runner: CommandRunner): string {
 	return head;
 }
 
-function releasePlan(runner: CommandRunner, candidateSha: string): { version: string; blockers: readonly unknown[] } {
+export function releasePlan(runner: CommandRunner, candidateSha: string, prerelease?: 'alpha' | 'beta'): { version: string; blockers: readonly unknown[] } {
 	const plan = parseJson<{
 		target: string; blockers: readonly unknown[]; project?: { nextVersion?: string };
-	}>(invoke(runner, 'bun', ['tools/scripts/release/engine/plan.script.ts', '--json']), 'Release Engine plan');
+	}>(invoke(runner, 'bun', ['tools/scripts/release/engine/plan.script.ts', '--json', ...(prerelease ? [`--prerelease=${prerelease}`] : [])]), 'Release Engine plan');
 	if (plan.target !== candidateSha || !Array.isArray(plan.blockers) || plan.blockers.length > 0
 		|| !plan.project?.nextVersion) throw new Error('Release Engine plan is blocked or does not target the exact candidate');
 	assertVersion(plan.project.nextVersion);
@@ -215,11 +215,11 @@ function openPromotion(runner: CommandRunner, candidateSha: string, version: str
 	console.log(`Opened Delendai release promotion PR #${opened[0]!.number} for v${version} at ${candidateSha}.`);
 }
 
-function open(runner: CommandRunner, requestedVersion?: string): void {
+function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta'): void {
 	invoke(runner, 'git', ['fetch', 'origin', '--tags']);
 	const candidateSha = assertCleanDevelopCandidate(runner);
 	invoke(runner, 'delendai', ['validate']);
-	const plan = releasePlan(runner, candidateSha);
+	const plan = releasePlan(runner, candidateSha, prerelease);
 	if (requestedVersion && requestedVersion !== plan.version) {
 		throw new Error(`Requested v${requestedVersion} disagrees with Release Engine v${plan.version}`);
 	}
@@ -290,14 +290,26 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 }
 
 export function runRelease(args: readonly string[], runner: CommandRunner = systemRunner): void {
-	const [command, version] = args;
-	if (command === 'open' && args.length <= 2) return open(runner, version);
+	const [command, ...options] = args;
+	if (command === 'open') {
+		const version = options.find((option) => !option.startsWith('--'));
+		const prereleaseFlags = options.filter((option) => option === '--prerelease' || option.startsWith('--prerelease='));
+		const prereleaseValue = prereleaseFlags.length === 1 ? prereleaseFlags[0]!.slice('--prerelease='.length) : undefined;
+		const unknownOptions = options.filter((option) => option.startsWith('--') && !prereleaseFlags.includes(option));
+		if (unknownOptions.length > 0 || options.length > 2 || options.filter((option) => !option.startsWith('--')).length > 1
+			|| prereleaseFlags.length > 1 || (prereleaseFlags.length === 1 && prereleaseValue !== 'alpha' && prereleaseValue !== 'beta')) {
+			throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta]');
+		}
+		const prerelease = prereleaseValue === 'alpha' || prereleaseValue === 'beta' ? prereleaseValue : undefined;
+		return open(runner, version, prerelease);
+	}
+	const [version] = options;
 	if (command === 'finish' && version && args.length === 2) return finish(runner, version);
 	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
 		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
 		return;
 	}
-	throw new Error('usage: release.script.ts open [engine-version] | finish <engine-version> | reconcile [--apply] [--json]');
+	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> | reconcile [--apply] [--json]');
 }
 
 if (import.meta.main) {

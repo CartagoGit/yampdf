@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chromeTestPath, managedChromeTarget } from './chrome-toolchain.helper.ts';
+import { chromeTestPath, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
 
 test('uses the native package target for each managed browser pin', () => {
 	const x64 = managedChromeTarget('linux-x64-glibc');
@@ -10,7 +10,10 @@ test('uses the native package target for each managed browser pin', () => {
 	expect(managedChromeTarget('linux-x64-musl')).toBeUndefined();
 	expect(managedChromeTarget('macos-arm64')?.archiveRoot).toBe('chrome-headless-shell-mac-arm64');
 	expect(managedChromeTarget('macos-x64')?.archiveRoot).toBe('chrome-headless-shell-mac-x64');
-	expect(managedChromeTarget('windows-x64')).toBeUndefined();
+	const windows = managedChromeTarget('windows-x64');
+	expect(windows?.archiveRoot).toBe('chrome-headless-shell-win64');
+	expect(windows?.executable).toBe('chrome-headless-shell.exe');
+	expect(managedChromeTarget('windows-arm64')).toBeUndefined();
 });
 
 test('keeps the existing precedence of the explicit engine variables', () => {

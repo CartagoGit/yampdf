@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
+import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
 

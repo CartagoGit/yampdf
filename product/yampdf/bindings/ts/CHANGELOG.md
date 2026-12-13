@@ -4,6 +4,23 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
 nothing here is typed by hand.
 
+## 0.11.0 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.0.
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Derive bounded repeat geometry contract from schema
+- Declare public SDK render execution in the capability catalog
+
+### Fixed
+
+- Preserve exact Preview repeat counts
+- Keep file-backed repeat outside Preview HTTP
+- Allow explicit repeat destinations in the job schema
+
 ## 0.10.2 - 2026-12-12
 
 ### Changed

@@ -26,6 +26,8 @@ const PLATFORM_TARGETS: readonly NativePlatformTarget[] = [
 	{ id: 'windows-arm64', npmOs: 'win32', cpu: 'arm64', binaryFilename: 'yampdf-worker.exe', packageName: 'yampdf-native-worker-windows-arm64' },
 ];
 
+const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
+
 export function nativePlatformTargets(): readonly NativePlatformTarget[] {
 	return PLATFORM_TARGETS;
 }
@@ -50,13 +52,13 @@ export function nativeTargetForCurrentRuntime(): NativePlatformTarget | null {
 }
 
 export function nativeWorkerOptionalDependencies(coreVersion: string): Record<string, string> {
-	if (!/^\d+\.\d+\.\d+$/.test(coreVersion)) throw new Error(`invalid native core version: ${coreVersion}`);
+	if (!RELEASE_VERSION.test(coreVersion)) throw new Error(`invalid native core version: ${coreVersion}`);
 	return Object.fromEntries(PLATFORM_TARGETS.map((target) => [target.packageName, coreVersion]));
 }
 
 export function nativeWorkerPackageManifest(target: NativePlatformTarget, coreVersion: string): Record<string, unknown> {
 	if (!PLATFORM_TARGETS.includes(target)) throw new Error(`unknown native target: ${target.id}`);
-	if (!/^\d+\.\d+\.\d+$/.test(coreVersion)) throw new Error(`invalid native core version: ${coreVersion}`);
+	if (!RELEASE_VERSION.test(coreVersion)) throw new Error(`invalid native core version: ${coreVersion}`);
 	return {
 		name: target.packageName,
 		version: coreVersion,

@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { createNeutralPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { createPreviewServer, publishImageEvidence, type PreviewServer } from '../src/server/preview.script.ts';
-import { nativeImageEvidenceMetadataLimit } from '../../../tools/scripts/rust/native.helper.ts';
+import { nativeImageEvidenceMetadataLimit } from '../../../libs/native/native.helper.ts';
 
 const OPAQUE_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGMQMgkDAAD4AJ3MaiF4AAAAAElFTkSuQmCC';
 

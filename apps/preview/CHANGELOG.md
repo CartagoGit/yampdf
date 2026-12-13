@@ -4,6 +4,78 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.0 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.0.
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Index logical pages independently of the scroll track
+- Expose bounded file-backed repeat through the local worker
+- Mount a bounded PDF page window
+- Serve byte ranges from the exact PDF publication
+- Add owned local repeat publication metadata
+- Support owned file publication responses
+- Publish explicit large repeats from owned files
+- Add catalog-driven static playground
+- Restore validated documentation deep links
+- Add range source and compact repeat receipts
+- Load publications through PDF.js ranges
+- Preserve range-backed viewer source identity
+- Render viewer pages from immutable ranges
+- Restore large publications from immutable ranges
+- Opt into ranged large-repeat publications
+- Report separate ranged viewer timing
+- Publish finals through the selected verified SDK
+
+### Changed
+
+- Relocate shared native helpers into libs
+- Use the shared preact static frontend
+- Display compact geometry for large preview repeats
+- Derive bounded repeat geometry contract from schema
+- Restore the exact Preview Summary on PDF reload
+- Keep newer Preview publications after a slow range restore
+- Inherit the shared Preact JSX configuration in Preview
+- Declare public SDK render execution in the capability catalog
+- Execute selected installed SDKs inside the owned offline toolbox
+- Verify execution version and installed artifact provenance
+- Allow cataloged SDK Playground operations with mixed-case IDs
+- Generate catalog-backed SDK example handoffs from Docs
+- Show configured SDKs and verified final execution in Preview
+- Explain the native-only large output option during SDK selection
+- Publish Preview page labels with initial geometry
+- Recover Preview hot reload after lost filesystem notifications
+- Report and retry failed disposal of owned Preview PDFs
+
+### Fixed
+
+- Preserve exact Preview repeat counts
+- Preserve bounded repeat page measurements in Preview
+- Show the active viewer outline
+- Keep file-backed repeat outside Preview HTTP
+- Allow explicit repeat destinations in the job schema
+- Retain owned repeat files during active reads
+- Retire owned files on every final replacement
+- Clean abandoned file intents and reads
+- Distinguish SDK examples from Preview runtimes
+- Await owned file disposal after active reads
+- Preserve range candidate without cloning
+- Permit opted-in large repeat readiness
+- Accept wrapped large repeat receipt jobs
+- Expose immutable range publication links
+- Require successful ranged viewer publication
+- Stabilize first ranged viewer raster
+- Tolerate chunked ranges and retry first raster
+- Preserve ranged publish across layout revisions
+- Hold background viewer work during range publish
+- Preserve last-page navigation and localize timing
+- Bind ranged receipt to current source
+- Explain and validate large repeat opt-in
+- Fit the document to the actual virtual viewport
+
 ## 0.4.2 - 2026-12-12
 
 ### Compatibility

@@ -54,6 +54,24 @@ The compiled catalog pairs each published operation and result kind with its bin
 
 Optional `Document` class: stores definitions and runs the same planner only when render is called; importing or instantiating does not load Chromium.
 
+### File-backed repeat in the local worker
+
+The byte-returning repeat limit is 100,000 output pages. The local worker supports larger identical-source jobs when the request sets `repeat.allowLargeOutput` to `true` and supplies an explicit `outputPath`.
+
+```json
+{
+  "contractVersion": 0,
+  "operation": "repeat",
+  "htmlFile": "two-page-original.html",
+  "repeat": { "count": 200000, "allowLargeOutput": true },
+  "outputPath": "repeated.pdf"
+}
+```
+
+The worker renders the original once and publishes the complete PDF atomically. The output page count is the original page count multiplied by the number of copies. With a two-page original this request produces 400,000 pages. The worker emits one JSON frame with `path`, `copies`, `pages` and `byteLength`. The output is bounded by the native repeat limits, including a 500,000-page ceiling. `overwrite` defaults to false. `deadlineMs` optionally shortens the cooperative deadline from 600,000 ms and reports `CANCELLED` when the job observes expiry before publication. A Rust host embedding the worker can also supply a per-job cancellation flag.
+
+The file route accepts identical-source count requests and simple URI or direct intra-document links. Unsupported annotations or page-bound references return an explicit diagnostic. Preview HTTP accepts byte-returning jobs only, and the ordinary SDK `repeat` functions continue to return a PDF buffer.
+
 ## Neutral contract
 Versioned JSON Schema (metadata and operations), references to binary resources outside JSON; do not use mandatory base64 for large files. Explicitly define CSS/API precedence: `size: 'css'` mode preserves @page; explicit API size must match CSS size rules or produce a diagnostic/error in strict mode; opt-in, documented override policy. Standard formats resolved to measurements; mixed dimensions allowed. Internally use pt with sufficient precision and check MediaBox/CropBox/UserUnit/Rotate. 1 in = 25.4 mm = 72 pt = 96 CSS px. Do not confuse screen DPI with PDF size.
 

@@ -25,6 +25,7 @@ const PROJECTION_MIN_CLEANUP_MS = 750;
 const PROJECTION_MAX_CLEANUP_MS = 1_000;
 const PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS = 100;
 export const CONTAINER_PROJECTION_INPUT = PROJECTION_MOUNT_POLICY.data.containerPath;
+export const CONTAINER_SDK_PACKAGE = '/runtime/yampdf-sdk';
 
 export interface ProjectionRuntimeDiagnostic {
 	code: string;
@@ -50,6 +51,8 @@ export interface ProjectionContainerPlanInput {
 	readonly engineBundle?: boolean;
 	readonly runDirectory: string;
 	readonly scriptPath: string;
+	/** Mount only the SDK staged by the server into this owned run directory. */
+	readonly stagedSdk?: true;
 	readonly containerName: string;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly uid: number;
@@ -329,6 +332,14 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 	for (const mount of result.plan.mounts) {
 		const access = mount.access === 'read-only' ? ',readonly' : '';
 		runArgs.push('--mount', `type=bind,source=${mount.hostPath},target=${mount.containerPath}${access}`);
+	}
+	if (input.stagedSdk) {
+		const sdk = join(canonicalRun, 'sdk');
+		if (/[,\x00-\x1f\x7f]/u.test(sdk) || canonicalDirectory(sdk, 'The staged SDK directory is unavailable') !== sdk) {
+			throw projectionError('INVALID_INPUT', 'The staged SDK must be inside the owned run directory');
+		}
+		assertOutsideRepository(canonicalRepository, sdk);
+		runArgs.push('--mount', `type=bind,source=${sdk},target=${CONTAINER_SDK_PACKAGE},readonly`);
 	}
 	for (const key of PROJECTION_ENVIRONMENT_ALLOWLIST) {
 		const value = environment[key];

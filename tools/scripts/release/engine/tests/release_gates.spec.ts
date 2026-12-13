@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -28,7 +28,7 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
-test('Go, .NET and Java stay Git-only and use non-registry release tags', () => {
+test('Go, .NET and Java stay Git-only and preserve their product release prefixes', () => {
 	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
 		const component = registry.components[id]!;
 		expect(component.tagPrefix).toBe(prefix);
@@ -37,6 +37,13 @@ test('Go, .NET and Java stay Git-only and use non-registry release tags', () => 
 		expect(component.publishable).toBe(false);
 		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
 	}
+});
+
+test('only the Go SDK opts into a nested module tag', () => {
+	const go = registry.components.go!;
+	expect(Object.entries(registry.components).filter(([, component]) => component.goModuleRepository).map(([id]) => id)).toEqual(['go']);
+	const module = readFileSync(join(ROOT, go.path, 'go.mod'), 'utf8').match(/^module\s+(\S+)/mu)?.[1];
+	expect(module).toBe(`${go.goModuleRepository}/${go.path}`);
 });
 
 test('Git-only SDKs have nonempty checked public API snapshots', () => {
@@ -277,6 +284,64 @@ test('release flow never writes develop directly and finishes Git-only when no f
 	expect(source).not.toContain("['merge', 'origin/main'");
 	expect(tagSource).toContain("['push', '--atomic', 'origin', ...refs]");
 	expect(tagSource).toContain("['ls-remote', '--tags', 'origin'");
+});
+
+test('release plan forwards explicit prerelease selection to the canonical planner', () => {
+	const candidate = 'a'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		return { status: 0, stdout: JSON.stringify({
+			target: candidate, blockers: [], project: { nextVersion: '0.19.0-alpha.1' },
+		}), stderr: '' };
+	};
+	expect(releasePlan(fake, candidate, 'alpha')).toEqual({ version: '0.19.0-alpha.1', blockers: [] });
+	expect(calls).toEqual(['bun tools/scripts/release/engine/plan.script.ts --json --prerelease=alpha']);
+});
+
+test('open forwards an explicit prerelease request and refuses an unprepared candidate before forge access', () => {
+	const candidate = 'a'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: candidate, stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
+			return { status: 0, stdout: JSON.stringify({
+				target: candidate, blockers: [], project: { nextVersion: '0.19.0-alpha.1' },
+			}), stderr: '' };
+		}
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	expect(() => runRelease(['open', '--prerelease=alpha'], fake)).toThrow('package.json must be mechanically prepared');
+	expect(calls).toContain('bun tools/scripts/release/engine/plan.script.ts --json --prerelease=alpha');
+	expect(calls.some((call) => call.startsWith('gh '))).toBe(false);
+});
+
+test('finish accepts the canonical prerelease only for its exact merged promotion', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const version = '0.19.0-alpha.1';
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+			return { status: 0, stdout: JSON.stringify([{
+				number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop',
+				headRefOid: candidate, mergeCommit: { oid: main },
+			}]), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/tag.script.ts') {
+			return { status: 0, stdout: '', stderr: '' };
+		}
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	runRelease(['finish', version], fake);
+	expect(calls).toContain(`bun tools/scripts/release/engine/tag.script.ts --revision=${main} --candidate=${candidate} --pr=42 --version=${version}`);
 });
 
 test.each([true, false])('opens the exact candidate with a configured Delendai route (%s)', (configured) => {

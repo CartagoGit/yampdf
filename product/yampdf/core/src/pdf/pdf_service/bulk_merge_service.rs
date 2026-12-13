@@ -106,9 +106,9 @@ impl BulkMergeLimits {
     }
 }
 
-struct StagingGuard {
+pub(super) struct StagingGuard {
     directory: PathBuf,
-    file: PathBuf,
+    pub(super) file: PathBuf,
 }
 
 impl Drop for StagingGuard {
@@ -164,7 +164,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
     }
     check_progress(cancel, deadline)?;
 
-    let staging = create_staging(parent)?;
+    let staging = create_staging(parent, OPERATION)?;
     let file = open_staging_file(&staging.file)
         .map_err(|error| io_error(format!("create staging file: {error}")))?;
     let mut writer_limits = WriterLimits::conservative(
@@ -611,7 +611,8 @@ fn collect_references(object: &Object, omit_parent: bool, pending: &mut Vec<Obje
     }
 }
 
-fn create_staging(parent: &Path) -> Result<StagingGuard, YamPdfError> {
+pub(super) fn create_staging(parent: &Path, operation: &str) -> Result<StagingGuard, YamPdfError> {
+    let io_error = |message| YamPdfError::new(IO_ERROR, operation, message);
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|error| io_error(format!("read staging clock: {error}")))?
@@ -633,7 +634,7 @@ fn create_staging(parent: &Path) -> Result<StagingGuard, YamPdfError> {
             Err(error) => return Err(io_error(format!("create staging directory: {error}"))),
         }
     }
-    Err(io_error("unable to allocate unique staging directory"))
+    Err(io_error("unable to allocate unique staging directory".to_owned()))
 }
 
 fn create_private_directory(path: &Path) -> std::io::Result<()> {
@@ -646,7 +647,7 @@ fn create_private_directory(path: &Path) -> std::io::Result<()> {
     builder.create(path)
 }
 
-fn open_staging_file(path: &Path) -> std::io::Result<File> {
+pub(super) fn open_staging_file(path: &Path) -> std::io::Result<File> {
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]

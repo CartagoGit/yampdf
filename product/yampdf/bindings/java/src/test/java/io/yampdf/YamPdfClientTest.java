@@ -29,10 +29,10 @@ public final class YamPdfClientTest {
     private YamPdfClientTest() { }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 1) throw new IllegalArgumentException("expected one temporary directory");
-        Path temp = Path.of(args[0]);
+        boolean installed = args.length == 2 && "--installed".equals(args[0]);
+        if (!installed && args.length != 1) throw new IllegalArgumentException("expected [--installed] and one temporary directory");
+        Path temp = Path.of(args[installed ? 1 : 0]);
         Files.createDirectories(temp);
-        Path worker = Path.of(requireEnv("YAMPDF_WORKER"));
         Path first = temp.resolve("first-a5.pdf");
         Path second = temp.resolve("second-a4.pdf");
         byte[] firstBytes = onePagePdf(420, 595);
@@ -40,7 +40,9 @@ public final class YamPdfClientTest {
         Files.write(first, firstBytes);
         Files.write(second, secondBytes);
 
-        YamPdfClient client = new YamPdfClient(worker, Duration.ofSeconds(10));
+        YamPdfClient client = installed
+            ? new YamPdfClient()
+            : new YamPdfClient(Path.of(requireEnv("YAMPDF_WORKER")), Duration.ofSeconds(10));
         List<Box> expected = concat(boxes(client.inspect(first)), boxes(client.inspect(second)));
         if (expected.get(0).equals(expected.get(1))) throw new AssertionError("order fixtures must have distinct page boxes");
 
@@ -53,6 +55,11 @@ public final class YamPdfClientTest {
         Path byteOutput = temp.resolve("merged-bytes.pdf");
         Files.write(byteOutput, byBytes);
         assertBoxes(expected, boxes(client.inspect(byteOutput)), "ordered byte merge");
+
+        if (installed) {
+            System.out.println("Java installed worker smoke: default lookup, ordered merge and inspection: PASS");
+            return;
+        }
 
         verifyConcurrentCalls(client, firstBytes, secondBytes, expected);
         verifyInputLimits(client, firstBytes);

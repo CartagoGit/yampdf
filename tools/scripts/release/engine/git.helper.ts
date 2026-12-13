@@ -6,6 +6,7 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compareParsedVersions, tryParseVersion, type SemVer } from './version.helper.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -81,32 +82,40 @@ export function lastMergedTag(revision: string, root: Root = ROOT): string {
 	}
 }
 
-/**
- * The highest published version of a component reachable from this revision.
- * Compare versions instead of tag timestamps so simultaneous or backfilled
- * tags cannot send a component back to an older release baseline.
- */
-export function newestComponentTag(component: string, revision: string, root: Root = ROOT): string {
-	try {
-		const out = git(['tag', '--merged', revision, '--list', `${component}/v*`, '--sort=-version:refname'], root);
-		return out.split('\n').find((tag) => versionFromTag(tag) !== '') ?? '';
-	} catch {
-		return '';
+/** Compare canonical tags, never timestamps or Git's configurable spelling sort. */
+export function highestVersionTag(
+	prefix: string,
+	reachability: string[],
+	root: Root = ROOT,
+	includePrereleases = false,
+): string {
+	let highest: { tag: string; version: SemVer } | undefined;
+	for (const tag of git(['tag', ...reachability, '--list', `${prefix}*`], root).split('\n')) {
+		if (!tag.startsWith(prefix)) continue;
+		const version = tryParseVersion(tag.slice(prefix.length));
+		if (!version || (version.prerelease && !includePrereleases)) continue;
+		if (!highest || compareParsedVersions(version, highest.version) > 0) highest = { tag, version };
 	}
+	return highest?.tag ?? '';
+}
+
+export function newestComponentTag(component: string, revision: string, root: Root = ROOT, includePrereleases = false): string {
+	try { return highestVersionTag(`${component}/v`, ['--merged', revision], root, includePrereleases); }
+	catch { return ''; }
 }
 
 /** The version a component tag carries (`core/v0.1.1` → `0.1.1`). */
 export function versionFromTag(tag: string): string {
-	const m = /\/v(\d+\.\d+\.\d+)$/.exec(tag);
-	return m ? m[1]! : '';
+	const version = /\/v([^/]+)$/.exec(tag)?.[1];
+	return version && tryParseVersion(version) ? version : '';
 }
 
 /**
  * The revision a component's release tag points at, or '' when the component
  * has never been released.
  */
-export function componentBaseline(component: string, revision: string, root: Root = ROOT): { tag: string; revision: string; version: string } {
-	const tag = newestComponentTag(component, revision, root);
+export function componentBaseline(component: string, revision: string, root: Root = ROOT, includePrereleases = false): { tag: string; revision: string; version: string } {
+	const tag = newestComponentTag(component, revision, root, includePrereleases);
 	if (!tag) return { tag: '', revision: '', version: '' };
 	const rev = tagRevision(tag, root);
 	return { tag, revision: rev, version: versionFromTag(tag) };

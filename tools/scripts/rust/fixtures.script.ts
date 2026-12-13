@@ -8,10 +8,10 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { nativeExecute } from './native.helper.ts';
-import { qpdfInspect } from './qpdf.helper.ts';
+import { nativeExecute } from '../../../libs/native/native.helper.ts';
+import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { orphanEnginePidsForScope } from './engine-process.helper.ts';
-import { ensureTestChrome } from './chrome-toolchain.helper.ts';
+import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ENGINE_SCOPE = `fixtures-${process.pid}-${randomUUID()}`;

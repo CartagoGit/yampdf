@@ -8,6 +8,8 @@ track: security
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T22:44:44.760Z
+shipped-in:
+  - "abd8075aa9b03732b6c8b9c7136ae61f7522bad3"
 ---
 
 # c-222078ef — Apply the current Rust security fix and validate the Dependabot backlog
@@ -42,7 +44,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
 - shipped-in: `887db4f64c4f`
 
 ### S2 — Align nightly and release artifact uploads with v7
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`
 - **Gate**: type
 - **Decisions**: Adopt the v7 action already used in PR certification. Keep workflow inputs, artifact names, paths, and retention. Use only declared Dependabot labels.
@@ -50,9 +52,14 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the changed workflows retain their audited responsibilities."
   - "`rg -n 'actions/upload-artifact@v7' .github/workflows` reports all four upload actions on v7."
 - shipped-in: `a7b5e337a9ca`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at abd8075aa9b0, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 2/2: (1) CI WORKFLOWS AUDIT PASS; nightly/release/pr responsibilities and no-registry/publishing constraints passed. (2) The full workflow scan found 6 upload-artifact actions; all were @v7 across pr, release, nightly and native-consumer. The exact acceptance's original count of … — Verified CI workflow responsibilities and artifact action upgrades. Workflow audit passed and every upload-artifact reference is v7.
+- review-attribution: gpt-6.2-sol from commit abd8075aa9b0 names refs/heads/wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh (abd8075aa9b03732b6c8b9c7136ae61f7522bad3), opened by mai-code-2
 
 ### S3 — Retry and verify the single toolbox's pinned toolchain downloads
-- **Status**: pending
+- **Status**: done
 - **Files**: `docker/toolbox/Dockerfile`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: Keep one toolbox image. Pin Dart Sass 1.108.2, matching Preview, with the SHA-256 published in its upstream release metadata. Keep the existing Node 22.13.0 pin and verify its published SHA-256. Retry transient HTTP failures with a small bound. A checksum mismatch always stops the build before unpacking.
@@ -61,6 +68,11 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`bun run toolbox run sass --version` prints 1.108.2."
   - "`bun run test:fixtures` exits 0 with the rebuilt toolbox."
 - shipped-in: `57f63bcc04f1`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at abd8075aa9b0, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 3/3: (1) Toolbox build completed, Dockerfile uses checksum-pinned official Dart Sass and Node archives. (2) The rebuilt toolbox printed 1.108.2 exactly. (3) Fixture suite passed 7/7 native renders with qpdf and zero owned orphans. — Verified the rebuilt toolbox and pinned Dart Sass runtime. Toolbox build passed, sass --version printed 1.108.2, and fixture suite passed 7/7.
+- review-attribution: gpt-6.2-sol from commit abd8075aa9b0 names refs/heads/wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh (abd8075aa9b03732b6c8b9c7136ae61f7522bad3), opened by mai-code-2
 
 ### S4 — Verify release archives and MCP examples on supported Node LTS
 - **Status**: done

@@ -146,6 +146,91 @@ function commit(root: string, files: Record<string, string>, subject: string): s
 	return git(['rev-parse', 'HEAD'], root).trim();
 }
 
+test('Bun workspace fingerprints isolate consumed catalogs and scoped lock edges', () => {
+	const fixture = createFixture();
+	try {
+		const preview = { ...fixture.registry.components.lib!, path: 'apps/preview', manifest: null };
+		const dependencies = { preact: 'catalog:', '@fixture/renderer': 'catalog:pdf', '@fixture/shared': 'workspace:*' };
+		const packages = {
+			preact: ['preact@11.3.0', '', {}, 'preact-integrity'],
+			'@fixture/renderer': ['@fixture/renderer@2.0.0', '', {}, 'hoisted-renderer-integrity'],
+			'@fixture/preview/@fixture/renderer': ['@fixture/renderer@1.0.0', '', { dependencies: { '@fixture/leaf': '^1' } }, 'renderer-integrity'],
+			'@fixture/preview/@fixture/renderer/@fixture/leaf': ['@fixture/leaf@1.0.0', '', {}, 'leaf-integrity'],
+			'@fixture/shared': ['@fixture/shared@workspace:apps/shared'],
+			'@fixture/shared/local': ['local@file:deps/local', { dependencies: { '@fixture/file-leaf': 'file:../first' } }],
+			'@fixture/shared/local/@fixture/file-leaf': ['@fixture/file-leaf@file:deps/first', {}],
+			devtool: ['devtool@1.0.0', '', {}, 'devtool-integrity'],
+			unused: ['unused@1.0.0', '', {}, 'unused-integrity'],
+		};
+		const lock = (overrides: Record<string, unknown> = {}) => JSON.stringify({
+			lockfileVersion: 2,
+			workspaces: {
+				'apps/preview': { name: '@fixture/preview', dependencies, devDependencies: { devtool: '^1' } },
+				'apps/other': { name: '@fixture/other', dependencies: { unused: 'catalog:' } },
+				'apps/shared': { name: '@fixture/shared', dependencies: { local: 'file:../../deps/local' } },
+			},
+			packages: { ...packages, ...overrides },
+			catalog: { preact: '11.3.0' },
+			catalogs: { pdf: { '@fixture/renderer': '^1' } },
+		});
+		const manifest = (preact: string, renderer = '^1', unused = '^1') => JSON.stringify({
+			workspaces: { packages: ['apps/*'], catalog: { unused }, catalogs: { pdf: { '@fixture/renderer': renderer } } },
+			catalog: { preact },
+		});
+		const beforeWorkspace = dependenciesHash(fixture.target, preview, fixture.root);
+		const baseline = commit(fixture.root, {
+			'package.json': manifest('11.3.0'),
+			'bun.lock': lock(),
+			'apps/preview/package.json': JSON.stringify({ name: '@fixture/preview', dependencies }),
+		}, 'test: establish Preview workspace');
+		const baselineHash = dependenciesHash(baseline, preview, fixture.root);
+		const baselineBuildHash = buildInputHash(baseline, preview, fixture.root);
+		expect(baselineHash).not.toBe(beforeWorkspace);
+		const unrelated = commit(fixture.root, {
+			'package.json': manifest('11.3.0', '^1', '^2'),
+			'bun.lock': lock({
+				unused: ['unused@1.0.1', '', {}, 'unrelated'],
+				'@fixture/renderer': ['@fixture/renderer@2.0.1', '', {}, 'hoisted-new-integrity'],
+			}),
+		}, 'test: update unrelated workspace and shadowed lock entries');
+		expect(dependenciesHash(unrelated, preview, fixture.root)).toBe(baselineHash);
+		expect(buildInputHash(unrelated, preview, fixture.root)).toBe(baselineBuildHash);
+		const devOnly = commit(fixture.root, {
+			'bun.lock': lock({ devtool: ['devtool@1.0.1', '', {}, 'devtool-new-integrity'] }),
+		}, 'test: update the workspace build dependency');
+		expect(dependenciesHash(devOnly, preview, fixture.root)).toBe(baselineHash);
+		expect(buildInputHash(devOnly, preview, fixture.root)).not.toBe(baselineBuildHash);
+		const catalogOnly = commit(fixture.root, {
+			'package.json': manifest('11.3.1'),
+		}, 'test: update a consumed default catalog entry');
+		expect(dependenciesHash(catalogOnly, preview, fixture.root)).not.toBe(baselineHash);
+		const namedCatalog = commit(fixture.root, {
+			'package.json': manifest('11.3.1', '~1.0.0'),
+		}, 'test: update a consumed named catalog entry');
+		expect(dependenciesHash(namedCatalog, preview, fixture.root)).not.toBe(dependenciesHash(catalogOnly, preview, fixture.root));
+		const lockedEdges = {
+			devtool: ['devtool@1.0.1', '', {}, 'devtool-new-integrity'],
+			'@fixture/preview/@fixture/renderer/@fixture/leaf': ['@fixture/leaf@1.0.1', '', {}, 'new-integrity'],
+		};
+		const lockedOnly = commit(fixture.root, { 'bun.lock': lock(lockedEdges) }, 'test: update a consumed nested lock entry');
+		expect(dependenciesHash(lockedOnly, preview, fixture.root)).not.toBe(dependenciesHash(namedCatalog, preview, fixture.root));
+		expect(buildInputHash(lockedOnly, preview, fixture.root)).not.toBe(buildInputHash(namedCatalog, preview, fixture.root));
+		expect(implementationHash(lockedOnly, preview, fixture.root)).toBe(implementationHash(namedCatalog, preview, fixture.root));
+		expect(packageHash(lockedOnly, preview, fixture.root)).toBe(packageHash(namedCatalog, preview, fixture.root));
+		expect(contractHash(lockedOnly, preview, fixture.root)).toBe(contractHash(namedCatalog, preview, fixture.root));
+		const localFile = commit(fixture.root, {
+			'bun.lock': lock({ ...lockedEdges, '@fixture/shared/local/@fixture/file-leaf': ['@fixture/file-leaf@file:deps/second', {}] }),
+		}, 'test: follow a linked workspace and its local file dependency');
+		expect(dependenciesHash(localFile, preview, fixture.root)).not.toBe(dependenciesHash(lockedOnly, preview, fixture.root));
+		const legacyLock = commit(fixture.root, {
+			'bun.lock': 'legacy lock contents',
+		}, 'test: historical text that predates workspace lock records');
+		expect(dependenciesHash(legacyLock, preview, fixture.root)).toBe(beforeWorkspace);
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('a Rust package version refresh keeps its dependency fingerprint and plan reason stable', () => {
 	const fixture = createFixture();
 	try {

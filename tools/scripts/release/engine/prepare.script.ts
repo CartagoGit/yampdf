@@ -5,7 +5,7 @@
 // run when the plan has blockers.
 //
 // Usage:
-//   bun tools/scripts/release/engine/prepare.script.ts [--dry-run] [--json]
+//   bun tools/scripts/release/engine/prepare.script.ts [--prerelease=alpha|beta] [--dry-run] [--json]
 //
 // After `prepare`, the manifests carry the new versions and the ledger
 // agrees with them (the validate gate enforces that agreement).
@@ -18,13 +18,21 @@ import { tagRevision } from './git.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
-import { applyBump, formatVersion, parseVersion } from './version.helper.ts';
+import { applyBump, formatManifestVersion, formatPep440Version, formatVersion, parseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
+import { nativeWorkerOptionalDependencies } from '../../../../libs/native/platform-package.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const asJson = args.includes('--json');
+const prereleaseFlags = args.filter((arg) => arg === '--prerelease' || arg.startsWith('--prerelease='));
+const prereleaseValue = prereleaseFlags.length === 1 ? prereleaseFlags[0]!.slice('--prerelease='.length) : undefined;
+const unknownOptions = args.filter((arg) => arg.startsWith('--') && !['--dry-run', '--json'].includes(arg) && !prereleaseFlags.includes(arg));
+if (unknownOptions.length > 0 || prereleaseFlags.length > 1 || (prereleaseFlags.length === 1 && prereleaseValue !== 'alpha' && prereleaseValue !== 'beta')) {
+	throw new Error('Use exactly one --prerelease=alpha or --prerelease=beta to prepare a candidate');
+}
+const options = prereleaseValue === 'alpha' || prereleaseValue === 'beta' ? { prerelease: prereleaseValue } as const : {};
 
 const registry = loadRegistry(ROOT);
 const policy = loadReleasePolicy(ROOT);
@@ -38,8 +46,8 @@ const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 
 const published = loadPublishedState(ROOT);
 const target = 'HEAD';
-const { revision: baseline } = resolveBaseline(published, target);
-const plan = planRelease(registry, published, baseline, target, policy);
+const { revision: baseline } = resolveBaseline(published, target, ROOT, options);
+const plan = planRelease(registry, published, baseline, target, policy, ROOT, options);
 
 if (plan.blockers.length) {
 	console.error('PREPARE BLOCKED:');
@@ -48,14 +56,15 @@ if (plan.blockers.length) {
 }
 
 /** Write a version into a manifest, in the format that manifest uses. */
-function writeManifestVersion(def: { manifest: string | null; versionField: string | null }, version: string): string {
+function writeManifestVersion(def: { manifest: string | null; versionField: string | null; kind: string }, version: string): string {
 	const path = join(ROOT, def.manifest!);
 	const before = readFileSync(path, 'utf8');
+	const manifestVersion = formatManifestVersion(parseVersion(version), def.kind);
 	const field = def.versionField!.includes('.')
 		? /^(version\s*=\s*")[^"]+(")/m
 		: /("version"\s*:\s*")[^"]+(")/;
 	if (!field.test(before)) throw new Error(`${def.manifest}: no version field`);
-	return before.replace(field, (_, start: string, end: string) => `${start}${version}${end}`);
+	return before.replace(field, (_, start: string, end: string) => `${start}${manifestVersion}${end}`);
 }
 
 /**
@@ -80,7 +89,8 @@ function adoptCore(def: ComponentDef, id: string, manifest: string, version: str
 	if (satisfiesRange(version, range)) return manifest;
 	const current = parseVersion(version);
 	const upper = formatVersion(applyBump(current, current.major === 0 ? 'minor' : 'breaking', false));
-	const next = `>=${version}${def.kind === 'python' ? ',' : ' '}<${upper}`;
+	const lower = def.kind === 'python' ? formatPep440Version(current) : formatVersion(current);
+	const next = `>=${lower}${def.kind === 'python' ? ',' : ' '}<${upper}`;
 	const quoted = `"${range}"`;
 	if (manifest.split(quoted).length !== 2) throw new Error(`${source} has an ambiguous core range`);
 	return manifest.replace(quoted, `"${next}"`);
@@ -116,14 +126,20 @@ function prepareProject(): void {
 }
 
 const coreVersion = plan.components.find((c) => c.component === 'core')?.nextVersion;
-const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
-for (const c of plan.components) {
-	if (!c.publish) continue;
-	const def = registry.components[c.component]!;
+// Compute every candidate manifest value before writing any file. This catches
+// unsupported ecosystem projections/ranges before a partial prerelease prepare.
+if (coreVersion) nativeWorkerOptionalDependencies(coreVersion);
+const prepared = plan.components.filter((component) => component.publish).map((component) => {
+	const def = registry.components[component.component]!;
 	const path = def.manifest && def.versionField ? join(ROOT, def.manifest) : null;
 	const before = path ? readFileSync(path, 'utf8') : null;
-	const versioned = path ? writeManifestVersion(def, c.nextVersion) : null;
-	const after = versioned && coreVersion && def.dependsOn.includes('core') ? adoptCore(def, c.component, versioned, coreVersion) : versioned;
+	const versioned = path ? writeManifestVersion(def, component.nextVersion) : null;
+	const after = versioned && coreVersion && def.dependsOn.includes('core')
+		? adoptCore(def, component.component, versioned, coreVersion) : versioned;
+	return { component, def, path, before, after };
+});
+const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
+for (const { component: c, def, path, before, after } of prepared) {
 	if (before === after && ledger.versions[c.component] === c.nextVersion) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {

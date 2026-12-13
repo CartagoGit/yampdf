@@ -370,12 +370,19 @@ test('successful offline-platform coverage is recorded and inherited on later do
 const ALL_BASELINES = SURFACES.map((surface) => record(surface, 'base'));
 
 test.each([
+	['apps/yampdf/src/host.service.ts', ['bindings']],
+	['apps/yampdf/tests/host.spec.ts', ['bindings']],
+	['apps/yampdf/CHANGELOG.md', []],
 	['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
 	['apps/yampdf-mcp/tests/mcp.spec.ts', ['mcp']],
 	['apps/yampdf-mcp/README.md', []],
 	['libs/native/platform-package.service.ts', ['bindings', 'preview']],
 	['libs/native/java-toolchain.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/native/java-toolchain.helper.spec.ts', ['bindings', 'core', 'preview']],
+	['libs/native/chrome-toolchain.helper.ts', ['bindings', 'core', 'preview']],
+	['libs/native/native.helper.ts', ['bindings', 'core', 'preview']],
+	['libs/native/qpdf.helper.ts', ['bindings', 'core', 'preview']],
+	['libs/native/worker.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/capabilities/capability-compiler.service.ts', ['mcp', 'preview']],
 	['libs/capabilities/operation-field-metadata.service.spec.ts', []],
 	['libs/native/docs/resolver.md', []],
