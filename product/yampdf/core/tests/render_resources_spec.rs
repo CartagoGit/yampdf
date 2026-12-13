@@ -338,9 +338,7 @@ fn ordered_external_styles_load_their_images_imports_and_a_local_font() {
     eprintln!("H01 external stylesheet render with {}", engine.display());
     let pdf = execute(&input, &PlannerOptions::default()).expect("real stylesheet render");
     let output = lopdf::Document::load_mem(&pdf).unwrap();
-    let images = output.objects.values().filter_map(|object| object.as_stream().ok())
-        .filter(|stream| stream.dict.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Image"));
-    let pixels = images.filter_map(|stream| stream.decompressed_content().ok()).collect::<Vec<_>>();
+    let pixels = embedded_image_pixels(&output);
     for color in [vec![255, 0, 0], vec![0, 0, 255], vec![0, 255, 0]] {
         assert!(pixels.contains(&color), "missing distinct CSS source color {color:?}: {pixels:?}");
     }
@@ -348,4 +346,52 @@ fn ordered_external_styles_load_their_images_imports_and_a_local_font() {
         dict.get(b"FontName").and_then(lopdf::Object::as_name).is_ok_and(|name| name.ends_with(b"H01OriginProof-Regular"))
             && dict.get(b"FontFile2").and_then(|object| output.dereference(object)).is_ok_and(|(_, object)| object.as_stream().is_ok())
     }), "the nested stylesheet's physical font must be embedded");
+}
+
+
+fn embedded_image_pixels(document: &lopdf::Document) -> Vec<Vec<u8>> {
+    document.objects.values()
+        .filter_map(|object| object.as_stream().ok())
+        .filter(|stream| stream.dict.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Image"))
+        .filter_map(|stream| stream.decompressed_content().ok())
+        .collect()
+}
+
+#[test]
+fn custom_property_resources_resolve_against_the_consuming_stylesheet() {
+    let Some(engine) = yampdf::engine_service::resolve_engine() else {
+        eprintln!("SKIP: no approved engine provisioned");
+        return;
+    };
+    let root = TempDir::create(&std::env::temp_dir(), "yampdf-css-variable-spec-").unwrap();
+    for (directory, image) in [("declaration", RED_PNG), ("document", BLUE_PNG), ("consumer", GREEN_PNG)] {
+        let origin = root.path().join(directory);
+        fs::create_dir(&origin).unwrap();
+        fs::write(origin.join("logo.png"), base64::engine::general_purpose::STANDARD.decode(image).unwrap()).unwrap();
+    }
+    fs::write(
+        root.path().join("declaration/style.css"),
+        ":root{--logo:url(logo.png)}.same{background-image:var(--logo)}",
+    ).unwrap();
+    fs::write(root.path().join("consumer/style.css"), ".external{background-image:var(--logo)}").unwrap();
+    let document = root.path().join("document/index.html");
+    fs::write(&document, "<div class='same'></div><div class='inline'></div><div class='external'></div>").unwrap();
+    let input = serde_json::json!({
+        "contractVersion": 0, "operation": "render", "htmlFile": document,
+        "baseDir": root.path(), "size": ["40mm", "32mm"], "network": false,
+        "imageOptimization": {"mode": "none"},
+        "styles": [
+            {"type": "css", "file": "declaration/style.css"},
+            {"type": "css", "file": "consumer/style.css"},
+            {"type": "css", "content": "body{margin:0}div{width:24px;height:24px;background-size:cover}.inline{background-image:var(--logo)}"}
+        ],
+    });
+    eprintln!("CSS custom property origins with {}", engine.display());
+    let pdf = execute(&input, &PlannerOptions::default()).expect("render CSS variable resources");
+    let output = lopdf::Document::load_mem(&pdf).unwrap();
+    let pixels = embedded_image_pixels(&output);
+    // CSS Variables §2 resolves the unregistered value against the stylesheet
+    // consuming it. Red is same-sheet, blue is inline, and green is external.
+    let expected = [vec![255, 0, 0], vec![0, 0, 255], vec![0, 255, 0]];
+    assert!(expected.iter().all(|color| pixels.contains(color)), "expected all consuming origins, got {pixels:?}");
 }
