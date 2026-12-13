@@ -2,7 +2,7 @@
 id: c-20272b3d
 title: "Refresh the 0.19.0 pre-alpha notes after candidate fixes"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
