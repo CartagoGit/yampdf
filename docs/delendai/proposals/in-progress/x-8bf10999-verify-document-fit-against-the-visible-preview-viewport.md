@@ -38,6 +38,8 @@ At the 0.19 candidate source the 1440px continuity scenario timed out at Fit Doc
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'final PDF remains nonblank through tabs, templates, reload and hot reload' --bail` proves the continuity scenario passes at desktop and mobile widths with no full-document overflow, plus the same subsequent zoom, publication and download behavior."
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'Fit Document shows every mixed-format sheet|2000-page viewer mounts' --bail` preserves small mixed-size and large bounded-rendering coverage."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @a3dda71
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @a3dda71
 
 ## acceptance
 
