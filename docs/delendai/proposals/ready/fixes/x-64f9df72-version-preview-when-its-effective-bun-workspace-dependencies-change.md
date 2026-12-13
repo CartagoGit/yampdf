@@ -32,7 +32,7 @@ The audited regression was reproduced on the current checkout with the supplied 
 
 ### S1 — Account for the relevant Bun workspace graph in release fingerprints
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `releases/components.json`
+- **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `releases/components.json`
 - **Gate**: type
 - **Decisions**: Use existing source-at-revision readers. Register Preview's actual workspace manifest as a dependency input with no version field if needed. Project the consumed catalog values and canonical locked dependency records for the selected Bun workspace, respecting multiple consumers, nested/scoped resolution and relevant transitive packages. Preserve backwards compatibility for baselines predating the corresponding workspace or text lock, and avoid conflating the dependency change with a public contract break. Reuse the repository's Bun lock structure and derive consumer dependencies from the manifest, not a Preview-specific hardcoded package list. Verify mechanical bump and changelog and preserve fixed candidate idempotence.
 - acceptance:
