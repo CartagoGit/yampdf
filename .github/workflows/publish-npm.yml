@@ -130,7 +130,7 @@ jobs:
           bun tools/scripts/package/npm-release.script.ts plan "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" > "$RUNNER_TEMP/npm-plan.json"
           action=$(jq -er '.action | select(. == "bootstrap" or . == "publish" or . == "existing")' "$RUNNER_TEMP/npm-plan.json")
           filename=$(jq -er '.filename | select(type == "string" and test("^[^/\\\\]+\\.tgz$"))' "$RUNNER_TEMP/npm-plan.json")
-          channel=$(jq -er '.channel | select(type == "string" and test("^[a-z0-9][a-z0-9._-]*$"))' "$RUNNER_TEMP/npm-plan.json")
+          channel=$(jq -er '.channel | select(type == "string" and test("^(prealpha|alpha|beta|stable)$"))' "$RUNNER_TEMP/npm-plan.json")
           version=$(jq -er '.version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+"))' "$RUNNER_TEMP/npm-plan.json")
           integrity=$(jq -er '.integrity | select(type == "string" and test("^sha512-[A-Za-z0-9+/]{86}==$"))' "$RUNNER_TEMP/npm-plan.json")
           printf 'action=%s\nfilename=%s\nchannel=%s\nversion=%s\nintegrity=%s\n' "$action" "$filename" "$channel" "$version" "$integrity" >> "$GITHUB_OUTPUT"
@@ -157,24 +157,38 @@ jobs:
 
   publish-npm:
     needs: [build-worker-artifacts, registry-candidate, plan-npm-release]
-    if: github.ref == 'refs/heads/main' && github.sha == needs.build-worker-artifacts.outputs.certified_commit && needs.plan-npm-release.outputs.action == 'publish'
+    if: github.ref == 'refs/heads/main' && github.sha == needs.build-worker-artifacts.outputs.certified_commit && needs.plan-npm-release.outputs.action != 'bootstrap'
     runs-on: ubuntu-24.04
     environment: publish-npm
+    concurrency:
+      group: yampdf-npm-registry-write
+      queue: max
     permissions:
       contents: read
       actions: read
       id-token: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
       - uses: actions/setup-node@v7
         with:
           node-version: 26.5.1
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
+      - name: Install npm with trusted dist-tag support
+        run: npm install --global npm@11.21.0 --ignore-scripts
       - uses: actions/download-artifact@v7
+        if: needs.plan-npm-release.outputs.action == 'publish'
         with:
           name: ${{ needs.registry-candidate.outputs.artifact_name }}
           path: ${{ runner.temp }}/npm-candidate
       - name: Publish the exact certified archive through npm trusted publishing
+        if: needs.plan-npm-release.outputs.action == 'publish'
         env:
           PUBLISH_FILENAME: ${{ needs.plan-npm-release.outputs.filename }}
           PUBLISH_CHANNEL: ${{ needs.plan-npm-release.outputs.channel }}
@@ -190,3 +204,12 @@ jobs:
             if (actual !== process.env.EXPECTED_INTEGRITY) throw new Error("Certified npm archive integrity mismatch");
           '
           npm publish "$RUNNER_TEMP/npm-candidate/$PUBLISH_FILENAME" --tag "$PUBLISH_CHANNEL" --ignore-scripts
+      - name: Reconcile the default npm install with the published lifecycle channels
+        env:
+          PUBLISH_VERSION: ${{ needs.plan-npm-release.outputs.version }}
+          PUBLISH_CHANNEL: ${{ needs.plan-npm-release.outputs.channel }}
+        run: |
+          next=$(bun tools/scripts/package/npm-release.script.ts latest "$PUBLISH_VERSION" "$PUBLISH_CHANNEL")
+          if [[ -n "$next" ]]; then
+            npm dist-tag add "yampdf@$next" latest
+          fi
