@@ -2,7 +2,7 @@
 id: x-a4a80c8b
 title: "Wait for the current Chromium document before printing external styles"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: render
 date: 2026-12-13
@@ -29,7 +29,7 @@ Protected promotion #45, exact develop 1b982a3f and hosted run 49130042621, prin
 - global_gate: none
 
 ### S1 — Bind render readiness to the current document
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_resources_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use the frame and loader from the current navigation for lifecycle matching and retain needed phases that arrive before the navigate response. Print only after the actual print-media document is ready. Handle navigation failures explicitly and avoid waiting for network quiet by default. Keep existing deadline and process ownership rules.
@@ -37,6 +37,10 @@ Protected promotion #45, exact develop 1b982a3f and hosted run 49130042621, prin
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib navigation_readiness` to prove old document, initial about:blank and subframe events cannot unblock print, and pre-response events for the correct identity can satisfy readiness."
   - "Run `cargo test --release --locked --manifest-path product/yampdf/core/Cargo.toml --test render_resources_spec --test render_network_spec --test render_wait_spec -- --test-threads=1` with pinned Chromium, and repeat the original external CSS images and embedded font case without weakening assertions."
   - "Run `bun run validate` and use the exact hosted push and protected PR checks for the next prepared release candidate."
+- ledger: {"activeMs":39925,"agent":"gpt-6-luna","at":"2026-12-13T16:21:11.925Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-a4a80c8b-S1/wait-for-the-current-chromium-document-before","wallMs":786925}
+- shipped-in: `95ef97f54eec`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
