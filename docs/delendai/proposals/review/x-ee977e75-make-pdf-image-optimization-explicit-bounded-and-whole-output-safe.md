@@ -8,6 +8,8 @@ track: pdf
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:04:14.464Z
+shipped-in:
+  - "3b9086146302"
 ---
 
 # x-ee977e75 — Make PDF image optimization explicit, bounded and whole-output safe
@@ -50,7 +52,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - global_gate: e2e
 
 ### S1 — Add a neutral optional optimization policy across render surfaces and bindings
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: e2e
 - **Decisions**: Files list reconciled: the entry core/contract/job.schema.json is a stale pre-restructure duplicate (commit f08ddf35249b moved the crate to product/yampdf/core/); the same schema file is already correctly declared at product/yampdf/core/contract/job.schema.json in this list. All other entries are current paths, verified present and green during review (job_contract_spec 11/11 including the qualityPercent rows, TS contract 25/25, Python 30 OK, PHP ALL PASS offline in the toolbox, tsc 0, validate PASS 0).
@@ -62,6 +64,11 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":62652,"agent":"mai-code-2","at":"2026-12-10T13:48:43.652Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-ee977e75-S1/make-pdf-image-optimization-explicit-bounded-and","wallMs":892652}
 - shipped-in: `3b9086146302`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 3b9086146302, validate exit 0 and tests 66/66 claimed, no recorded run cited; acceptance 5/5: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g12, current tree, worker built): 11 passed, 0 failed, exit 0 — the spec carries 8 q… (2) Ran exactly as declared: 25 pass, 0 fail, 153 expect() calls, exit 0 (9.4s) — the single exported ImageOptimization type and the none/lossless/lossy+qualityPer… (3) Ran exactly as declared: 30 tests OK, exit 0 — the omitted/default, none, lossless and lossy percentage rows preserve the existing byte/error API. (4) Ran exactly as declared in yampdf-toolbox:latest with --network none and the built worker mounted via YAMPDF_WORKER: ALL PASS, exit 0 — PHP forwards the same o… (5) Ran it in the review worktree: exit 0. — All four S1 gates executed fresh in the review worktree mai-code-2-flash-batch-all-g12 at the current tree (worker built locally, engine linked, PHP offline in the toolbox with the certified worker). bun run validate also PASS exit 0 in this unit (needed by later slices). tests-passing/total counts the three countable suites (11 + 25 + 30); the PHP suite prints ok-lines and ALL PASS. Clerical amendment (mine): dropped the stale pre-restructure duplicate path core/contract/job.schema.json from the Files list — the schema is already declared at its current product/yampdf/core/contract/job.schema.json path in the same list.
+- review-attribution: mai-code-2 from commit 3b9086146302 names refs/heads/wip/implement/mai-code-2/x-ee977e75-S1/make-pdf-image-optimization-explicit-bounded-and (3b90861463028180addf3a0c0041ca458c4e1e00), opened by mai-code-2-flash
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
 - **Status**: pending
