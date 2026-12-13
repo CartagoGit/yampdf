@@ -154,7 +154,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S7 — Add accessible ordered multi-PDF upload and drop to the preview
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S6]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/media.ui.ts`, `new:apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/pdfview.ui.ts`, `new:apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/components/copy-code-control.component.tsx`, `apps/preview/src/client/copy-code.ui.ts`
 - **Gate**: e2e
@@ -167,6 +167,14 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @b111df0
 - ledger: {"activeMs":52261,"agent":"gpt-6.2-sol","at":"2026-12-11T10:55:15.261Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-458c2f99-S7-G2/export-local-sdk-examples-ordered-merge","wallMs":1737261}
 - shipped-in: `1199d1a92f7c`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-babe42b4
+- criterion-evidence: 1 fail apps/preview/tests/pdf-merge-model.spec.ts @b111df0
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @b111df0
+- review-log: requested_changes by mai-code-2-flash — S7 changes in G13: merge-model 5/5 passed; full preview and browser acceptance are blocked by independent 5-second typecheck timeout and 90-second 1440px browser timeout.; unmet: `bun run test:preview` verifies picker and drop, page counts, keyboard and translated responsive controls, ordered PDF replacement, failure stability, retained editor and Summary state, and exact exports across two tabs. => suite bailed after 116 tests with a 5-second TypeScript file-entry typecheck timeout in sdk-language-files.spec.ts; Received null from spawnSync status; unmet: `bun test apps/preview/tests/browser.spec.ts --bail` proves staged-order Go/.NET local merge examples, exact clipboard text, unique placeholders for ambiguous filenames, and preservation of render Summary and PDF publication identity across language changes and merge. => browser spec timed out at 1440px image optimization controls after 90000ms; 3 dangling Chrome processes were killed
+- review-attribution: gpt-6.2-sol from commit 1199d1a92f7c names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S7-G2/export-local-sdk-examples-ordered-merge (1199d1a92f7cf6a8bcfd1b5af1074eeee7568ef2), opened by mai-code-2-flash
 
 ### S8 — Prove cross-language parity, graph-linear performance and document the binary API
 - **Status**: pending
