@@ -59,6 +59,7 @@ export interface ComponentPlan {
 		dependencies: string;
 		package: string;
 	};
+	dependenciesChanged: boolean;
 	apiChange: ApiChange;
 }
 
@@ -287,6 +288,7 @@ export function planRelease(
 				dependencies: depsNow,
 				package: pkgNow,
 			},
+			dependenciesChanged: delta.dependenciesChanged,
 			apiChange,
 		});
 	}

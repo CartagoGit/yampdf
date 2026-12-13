@@ -585,14 +585,26 @@ test('prepare and record a Preview Git release without writing registry state', 
 		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
 		write('releases/policy.json', fixturePolicy);
 		write('releases/state.json', { versions: {}, published: {} });
-		write('package.json', { version: fixture.projectTag.slice(1) });
+		const rootManifest = (version: string, renderer = '^1', unrelated = '^1') =>
+			write('package.json', { version, catalog: { renderer, unrelated }, workspaces: [preview.path] });
+		const workspaceLock = (unrelatedVersion = '1.0.0') => write('bun.lock', {
+			lockfileVersion: 2,
+			workspaces: { [preview.path]: { name: '@fixture/preview', dependencies: { renderer: 'catalog:' } } },
+			packages: {
+				renderer: ['renderer@1.2.0', '', {}, 'renderer-integrity'],
+				unrelated: [`unrelated@${unrelatedVersion}`, '', {}, 'unrelated-integrity'],
+			},
+		});
+		rootManifest(fixture.projectTag.slice(1));
+		workspaceLock();
 		writeFileSync(join(fixture.root, 'CHANGELOG.md'), '# Releases\n\n## [Unreleased]\n');
 		const previewRoot = join(fixture.root, preview.path);
 		mkdirSync(previewRoot, { recursive: true });
+		write(`${preview.path}/package.json`, { name: '@fixture/preview', dependencies: { renderer: 'catalog:' } });
 		const previewView = join(previewRoot, 'view.ts');
 		const previewVersion = join(previewRoot, 'src/server/version.constant.ts');
 		writeFileSync(previewView, 'export const pageCount = 1;\n');
-		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
+		git(['add', 'releases', 'package.json', 'bun.lock', 'CHANGELOG.md', preview.path], fixture.root);
 		git(['commit', '-m', 'feat(preview): add workspace view'], fixture.root);
 
 		const run = (script: string, ...args: string[]) => {
@@ -663,6 +675,31 @@ test('prepare and record a Preview Git release without writing registry state', 
 		run('record.script.ts', `--revision=${revision}`, `--tag=${tag}`);
 		expect(readFileSync(ledgerPath, 'utf8')).toBe(recorded);
 		expect(JSON.parse(run('prepare.script.ts', '--dry-run', '--json')).changes).toEqual([]);
+
+		rootManifest(tag.slice(1), '^1', '^2');
+		workspaceLock('2.0.0');
+		git(['add', 'package.json', 'bun.lock'], fixture.root);
+		git(['commit', '-m', 'fix(deps): change an unrelated root dependency'], fixture.root);
+		expect(JSON.parse(run('prepare.script.ts', '--dry-run', '--json')).changes).toEqual([]);
+
+		rootManifest(tag.slice(1), '~1.2.0', '^2');
+		git(['add', 'package.json'], fixture.root);
+		git(['commit', '-m', 'fix(deps): tighten the consumed renderer range'], fixture.root);
+		expect(git(['tag', '--list', 'preview/v0.1.1'], fixture.root).trim()).toBe('preview/v0.1.1');
+		expect(JSON.parse(run('prepare.script.ts', '--json')).changes).toEqual([
+			{ component: 'preview', from: '0.1.0', to: '0.1.2', registry: null },
+		]);
+		const componentNotes = join(fixture.root, preview.path, 'CHANGELOG.md');
+		const workspaceNotes = readFileSync(componentNotes, 'utf8');
+		expect(workspaceNotes).toContain('## 0.1.2 - ');
+		expect(workspaceNotes).toContain('Changed production dependency requirements or locked versions.');
+		expect(workspaceNotes).not.toContain('Change an unrelated root dependency');
+		const candidate = readFileSync(ledgerPath, 'utf8');
+		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
+		git(['commit', '-m', 'chore(release): prepare the dependency-only candidate'], fixture.root);
+		expect(JSON.parse(run('prepare.script.ts', '--json')).changes).toEqual([]);
+		expect(readFileSync(componentNotes, 'utf8')).toBe(workspaceNotes);
+		expect(readFileSync(ledgerPath, 'utf8')).toBe(candidate);
 	} finally {
 		fixture.cleanup();
 	}
