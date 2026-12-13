@@ -2,7 +2,7 @@
 id: x-a3bfbbff
 title: "Verify the npm CLI link in the Node 18 offline release gate"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -35,6 +35,8 @@ Release certification 49162470480 failed in the offline Node 18 smoke because np
 - **Decisions**: none
 - acceptance:
   - "`node tools/scripts/package/node18-smoke.script.mjs` passes with the pinned renderer, validates the CLI link and keeps the transitive dependency check."
+- ledger: {"activeMs":49918,"agent":"gpt-6-luna","at":"2026-12-13T21:59:58.918Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-a3bfbbff-S1/verify-node18-offline-cli","wallMs":49918}
+- shipped-in: `4e8694eca3c0`
 
 ## acceptance
 

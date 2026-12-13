@@ -2,7 +2,7 @@
 // The consumer has no source checkout, Bun, Docker or runtime dependencies.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -60,8 +60,13 @@ async function install(tarball, consumer) {
 	const manifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
 	assert.deepEqual(manifest.dependencies ?? {}, {}, 'the runtime package must declare no dependencies');
 	const installedEntries = await readdir(dirname(installed), { withFileTypes: true });
-	assert.deepEqual(installedEntries.filter((entry) => entry.isDirectory()).map((entry) => entry.name), ['yampdf'],
+	const packages = installedEntries.filter((entry) => (entry.isDirectory() || entry.isSymbolicLink()) && entry.name !== '.bin');
+	assert.deepEqual(packages.map((entry) => entry.name), ['yampdf'],
 		'the offline runtime install must not install transitive packages');
+	const cli = join(dirname(installed), '.bin/yampdf');
+	assert.equal(await realpath(cli), await realpath(join(installed, manifest.bin.yampdf)),
+		'npm must link the SDK executable');
+	assert.equal(run(process.execPath, [cli, '--help'], consumer).trim(), 'Usage: yampdf setup');
 	assert.equal(existsSync(join(installed, 'node_modules')), false);
 	return installed;
 }
