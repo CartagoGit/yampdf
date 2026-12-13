@@ -42,10 +42,22 @@ The owner explicitly authorized automatic worker attachment and direct npm publi
 - ledger: {"activeMs":598854,"agent":"gpt-6-luna","at":"2026-12-13T22:12:51.854Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-171c4e8c-S1/automatic-npm-release","wallMs":598854}
 - shipped-in: `1b8bd1110204`
 
+### S2 — Select the best published npm lifecycle as latest
+- **Status**: done
+- **DependsOn**: [S1]
+- **Files**: `.github/workflows/publish-npm.yml`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`, `docs/distribution.md`, `docs/delendai/PROJECT-POLICY.md`
+- **Gate**: type
+- **Decisions**: Use the existing OIDC-protected job to reconcile latest after publishing a certified archive or confirming its registry integrity. Prefer stable, beta, alpha, then prealpha. Preserve lifecycle dist-tags and require the npm dist-tag OIDC permission.
+- acceptance:
+  - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves lifecycle priority, version ordering, bootstrap exclusion and idempotent retry planning."
+- review-state: delegated
+- follow-up: f-f3b98c63
+
 ## acceptance
 
 - `bun test tools/scripts/package/npm-release.spec.ts --bail` proves exact artifacts, conflict and bootstrap handling, and safe channels without writes.
 - `bun run typecheck` and `bun run validate` pass and the pipeline has only narrowly scoped attach and npm write jobs.
+- `bun test tools/scripts/package/npm-release.spec.ts --bail` proves lifecycle priority, version ordering, bootstrap exclusion and idempotent retry planning.
 
 ## Ledger
 
