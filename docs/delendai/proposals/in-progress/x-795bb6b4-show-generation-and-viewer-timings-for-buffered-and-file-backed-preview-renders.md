@@ -2,7 +2,7 @@
 id: x-795bb6b4
 title: "Show generation and viewer timings for buffered and file-backed Preview renders"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
