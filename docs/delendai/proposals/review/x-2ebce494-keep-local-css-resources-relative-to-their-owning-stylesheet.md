@@ -2,7 +2,7 @@
 id: x-2ebce494
 title: "Keep local CSS resources relative to their owning stylesheet"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-13
@@ -32,13 +32,17 @@ Confirmed with a real current worker and pinned Chromium. Two stylesheets in dif
 - global_gate: none
 
 ### S1 — Preserve external CSS file origins in the shared rendering pipeline
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_resources_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`, `product/yampdf/core/tests/render_network_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use a shared staging route with one private snapshot per declared CSS file and ordered native stylesheet links. Rebase relative CSS resource references over exact source spans using the CSS Syntax tokenizer and the existing file URL resolver. Keep inline CSS relative to the document base. Native nested imports retain their own origin and the network policy stays independently enforced. Retain the public stylesheet compiler APIs, eager diagnostics, and Sass behavior.
 - acceptance:
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --release --test styles_service_spec --test render_resources_spec --test render_network_spec -- --test-threads=1` on a verified managed engine proves different image pixels across two CSS origins, an embedded font, nested imports, document-origin inline CSS, CSS order, missing stylesheet diagnostics and the existing network denial."
   - "`bun run validate` exits 0."
+- ledger: {"activeMs":2747653,"agent":"gpt-6.2-sol","at":"2026-12-13T12:00:35.653Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-2ebce494-S1/keep-local-css-resources-relative-to-their","wallMs":15012653}
+- shipped-in: `a1cd1fade878`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
