@@ -19,7 +19,7 @@ const renderWorkloads = [
 ] as const;
 
 function pdfFixture(documents: number, pagesPerDocument: number, distribution: 'distinct' | 'repeated' = 'distinct'): FixtureRecipe {
-	return { kind: 'pdf', seed, documents, pagesPerDocument, distribution, variant: 'mixed' };
+	return { kind: 'pdf', seed, documents, pagesPerDocument, distribution, variant: distribution === 'distinct' ? 'mixed' : 'plain' };
 }
 
 function sdk(
@@ -35,7 +35,7 @@ const workloads: readonly BenchmarkWorkload[] = [
 	...(['files', 'memory'] as const).flatMap((io) => scales.flatMap(({ scale, documents }) =>
 		(['distinct', 'repeated'] as const).map((distribution) => sdk(`merge-${io}-${distribution}-${documents}`,
 			io === 'files' ? 'mergeFiles' : 'merge', io, scale, pdfFixture(documents, 1, distribution),
-			{ kind: 'merged', pageCount: documents, preserveAnnotations: true })))),
+			{ kind: 'merged', pageCount: documents, preserveAnnotations: distribution === 'distinct' })))),
 	sdk('split-ranges', 'split', 'memory', 'smoke', pdfFixture(1, 4), { kind: 'split', ranges: [[1, 2], [4, 4]] }),
 	sdk('select-and-arrange', 'arrangePages', 'memory', 'smoke', pdfFixture(1, 4), {
 		kind: 'arranged', pages: [{ source: 4, rotateBy: 90 }, { source: 2, rotateBy: 0 }, { source: 1, rotateBy: 270 }],

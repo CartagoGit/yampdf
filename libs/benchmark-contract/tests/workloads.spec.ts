@@ -34,8 +34,8 @@ test('represents file and memory cohorts independently, with explicit scale and 
 		for (const [scale, documents] of [['smoke', 10], ['standard', 1_000], ['extended', 150_000]] as const) {
 			const distinct = workload(`merge-${io}-distinct-${documents}`);
 			const repeated = workload(`merge-${io}-repeated-${documents}`);
-			expect(distinct).toMatchObject({ io, scale, fixture: { documents, distribution: 'distinct' }, expectation: { pageCount: documents } });
-			expect(repeated).toMatchObject({ io, scale, fixture: { documents, distribution: 'repeated' }, expectation: { pageCount: documents } });
+			expect(distinct).toMatchObject({ io, scale, fixture: { documents, distribution: 'distinct' }, expectation: { pageCount: documents, preserveAnnotations: true } });
+			expect(repeated).toMatchObject({ io, scale, fixture: { documents, distribution: 'repeated', variant: 'plain' }, expectation: { pageCount: documents, preserveAnnotations: false } });
 		}
 	}
 	expect(workload('repeat-400000-pages')).toMatchObject({ io: 'files', scale: 'extended', expectation: { copies: 200_000, sourcePages: 2 } });
@@ -86,6 +86,7 @@ test('streams all 150,000 byte-distinct inputs and keeps repeated inputs as a se
 	if (repeated.fixture.kind !== 'pdf') throw new Error('Merge corpus requires PDFs');
 	const control = [...generatePdfCorpus(repeated.fixture)];
 	expect(new Set(control.map(({ bytes }) => hash(bytes))).size).toBe(1);
+	expect(Buffer.from(control[0]!.bytes).toString('ascii')).not.toContain('/Annots');
 	const original = control[1]!.bytes[0];
 	control[0]!.bytes[0] = 0;
 	expect(control[1]!.bytes[0]).toBe(original);
@@ -143,6 +144,10 @@ test('compares valid paired observations despite implementation and PDF byte dif
 	expect(compareEligibility(run, { ...peer, environment: { ...peer.environment, profile: { ...peer.environment.profile, mode: 'cold' } } }).status).toBe('environment-mismatch');
 	expect(compareEligibility(run, { ...peer, samples: [sample] }).status).toBe('incomplete-evidence');
 	expect(compareEligibility(run, { ...peer, samples: [{ ...sample, orderInTrial: 1, oracles: [] }] }).status).toBe('incomplete-evidence');
+	if (sample.status !== 'valid') throw new Error('Sample fixture requires successful oracle observations');
+	const oracle = sample.oracles[0]!;
+	expect(compareEligibility(run, { ...peer, samples: [{ ...sample, orderInTrial: 1, oracles: [oracle, oracle] }] }).status).toBe('incomplete-evidence');
+	expect(compareEligibility(run, { ...peer, samples: [{ ...sample, orderInTrial: 1, oracles: [oracle, { ...oracle, oracle: 'Signature oracle', kind: 'signature' }] }] }).status).toBe('incomplete-evidence');
 });
 
 test('keeps missing, unsupported, partial, skipped, timed out and invalid observations out of comparisons', () => {

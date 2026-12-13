@@ -34,7 +34,8 @@ function validSample(sample: BenchmarkSample, trials: number, expected: readonly
 		&& Number.isSafeInteger(sample.orderInTrial) && sample.orderInTrial >= 0
 		&& Number.isFinite(sample.metrics.wallMs) && sample.metrics.wallMs > 0
 		&& Object.values(sample.metrics).every((value) => value === null || (Number.isFinite(value) && value >= 0))
-		&& sample.oracles.every((oracle) => oracle.outcome === 'pass' && typeof oracle.evidenceSha256 === 'string' && digest.test(oracle.evidenceSha256)
+		&& new Set(sample.oracles.map(({ oracle }) => oracle.trim().toLowerCase())).size === sample.oracles.length
+		&& sample.oracles.every((oracle) => oracle.oracle.trim() && expected.includes(oracle.kind) && oracle.outcome === 'pass' && typeof oracle.evidenceSha256 === 'string' && digest.test(oracle.evidenceSha256)
 			&& (oracle.kind !== 'visual' || (Number.isFinite(oracle.tolerances.maxChangedPixelFraction)
 				&& oracle.tolerances.maxChangedPixelFraction >= 0 && oracle.tolerances.maxChangedPixelFraction <= 1
 				&& Number.isInteger(oracle.tolerances.maxChannelDelta)
