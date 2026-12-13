@@ -34,7 +34,7 @@ The audit identifies two numeric-only Java/core guards in tools/scripts/package/
 - **Status**: pending
 - **Files**: `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Reuse the Release Engine version parser for exact archive and Java/core version fields while keeping the source POM SNAPSHOT requirement. Prepare alpha and beta in independent temporary checkouts with explicit lifecycle choices, package both with the one toolbox, install their exact artifacts outside the source checkout, and check worker/core, Java and SDK metadata projections and actual PDF smoke. Preserve ordinary numeric pre-alpha and reject malformed or mismatched identities.
+- **Decisions**: Reuse the Release Engine version parser for exact archive and Java/core version fields while keeping the source POM SNAPSHOT requirement. Prepare alpha against the real current pre-alpha ledger. Prepare beta in a separate disposable fixture with a locally recorded synthetic alpha and no remote; the real pre-alpha lifecycle must refuse a direct beta. Package both with the one toolbox, install their exact artifacts outside the source checkout, and check worker/core, Java and SDK metadata projections and actual PDF smoke. Preserve ordinary numeric pre-alpha and reject malformed or mismatched identities.
 - acceptance:
   - "`bun test tools/scripts/package/release-metadata.spec.ts --bail` verifies accepted canonical alpha/beta versions and rejected malformed/mismatched values."
   - "`bun run package` and `bun run smoke` pass for separately prepared alpha and beta candidates in isolated checkouts, preserving numeric package behavior."
