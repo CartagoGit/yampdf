@@ -132,7 +132,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - review-log: requested_changes by mai-code-2-flash — S6 changes in G12: Windows x64 engine geometry and process-tree cancellation passed in hosted run 48955820789, but npm/ESM-CJS and offline renderer receipts remain unproven by the PowerShell timeout.; unmet: `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes. => hosted Windows npm smoke failed with `Windows process evidence failed: SystemError: spawnSync powershell.exe ETIMEDOUT`; `Render offline through the certified npm worker` was skipped.
 
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4, S5, S6]
 - **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `tools/scripts/rust/native.helper.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -146,10 +146,17 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
 - ledger: {"activeMs":1105306,"agent":"gpt-6.2-sol","at":"2026-12-12T09:02:46.306Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S7/install-the-same-native-worker-with-npm-and","wallMs":1105306}
 - shipped-in: `5dd215c7f1af`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-8a02c12b
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- review-log: requested_changes by mai-code-2-flash — S7 changes in G12: Linux startup/cancellation passed, Linux native PDF test passed and typecheck/validate passed, but macOS/Windows Preview/startup coverage and Linux reload draft retention block full acceptance.; unmet: `bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile. => hosted run 48955820789 passed Linux x64/ARM64 Preview, but macOS ARM64/Intel and Windows x64 Preview steps were skipped after macOS startup or Windows npm failures.; unmet: `bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox. => G12 design.spec.ts failed at 390x844: draftRetained=false instead of true after stylesheet reload; the native HTML/CSS test itself passed.; unmet: `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target. => Linux startup passed locally and in hosted Linux jobs; macOS ARM64/Intel startup failed with Resource temporarily unavailable and Windows startup was skipped after the npm timeout.
 
 ## acceptance
 
