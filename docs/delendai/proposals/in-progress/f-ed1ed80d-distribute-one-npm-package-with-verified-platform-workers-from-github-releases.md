@@ -62,6 +62,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - acceptance:
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker."
   - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
+- ledger: {"activeMs":622323,"agent":"gpt-6-luna","at":"2026-12-13T20:28:57.323Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package","wallMs":622323}
 
 ### S4 — Certify the eight release workers from their native build targets
 - **Status**: pending
