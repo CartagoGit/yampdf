@@ -64,7 +64,13 @@ Lifecycle stage: pre-alpha.
 - Execute selected installed SDKs inside the owned offline toolbox
 - Verify execution version and installed artifact provenance
 - Allow cataloged SDK Playground operations with mixed-case IDs
+- Generate catalog-backed SDK example handoffs from Docs
+- Show configured SDKs and verified final execution in Preview
+- Explain the native-only large output option during SDK selection
 - Publish Preview page labels with initial geometry
+- Recover Preview hot reload after lost filesystem notifications
+- Report and retry failed disposal of owned Preview PDFs
+- Clip visible PDF geometry to the inherited media box
 
 ### Fixed
 
@@ -97,6 +103,7 @@ Lifecycle stage: pre-alpha.
 - Explain and validate large repeat opt-in
 - Verify the installed Python prerelease version
 - Distinguish the installed worker filename on Windows
+- Fit the document to the actual virtual viewport
 
 ## [0.18.0] - 2026-12-12
 

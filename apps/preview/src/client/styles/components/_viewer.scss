@@ -286,6 +286,7 @@
 	transition: background-color var(--speed-theme) var(--motion-standard);
 }
 .pages {
+	--viewer-page-label-height: 18px;
 	position: relative;
 	row-gap: var(--space-4);
 	min-width: 100%;
@@ -303,9 +304,8 @@
 }
 .pdf-page-label {
 	align-self: flex-start;
-	block-size: 18px;
-	line-height: 18px;
-	font: .68rem var(--font-code);
+	block-size: var(--viewer-page-label-height);
+	font: .68rem / var(--viewer-page-label-height) var(--font-code);
 	color: var(--proof-ink);
 	text-transform: uppercase;
 	letter-spacing: 0;
