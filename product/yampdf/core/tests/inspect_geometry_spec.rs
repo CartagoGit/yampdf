@@ -2,8 +2,7 @@
 //!
 //! The declared MediaBox is not what is on the sheet: a page rotated 90 or
 //! 270 degrees shows its sides the other way round, a page that declares a
-//! /UserUnit is scaled by it, and a page whose visible area is a CropBox
-//! shows that box, not the whole sheet.
+//! /UserUnit is scaled by it, and a declared CropBox clips its visible area.
 //!
 //! cargo test --release --test inspect_geometry_spec -- --test-threads=1
 use lopdf::{Dictionary, Document, Object, Stream};
@@ -182,5 +181,38 @@ fn the_rotation_it_reports_is_the_one_it_always_reported() {
             assert!((w - plain.0).abs() < 0.5, "a page rotated {rotate} keeps its width: {w}");
             assert!((h - plain.1).abs() < 0.5, "a page rotated {rotate} keeps its height: {h}");
         }
+    }
+}
+
+#[test]
+fn the_inherited_crop_box_is_clipped_before_rotation_and_scaling() {
+    let mut document = Document::load_mem(&page_with(Some(90), None, Some(2.0))).unwrap();
+    let page = document.get_pages()[&1];
+    let parent = document.get_dictionary(page).unwrap().get(b"Parent").unwrap().as_reference().unwrap();
+    // The reversed inherited CropBox overlaps MediaBox by 72 x 36 pt.
+    // Unequal sides prove that rotation acts on the clipped dimensions.
+    let crop = [72_i64, 72, -36, 36].map(Object::Integer);
+    document.get_dictionary_mut(parent).unwrap().set("CropBox", Object::Array(crop.into()));
+    let mut bytes = Vec::new();
+    document.save_to(&mut bytes).unwrap();
+    assert_eq!(box_of(&bytes), (25.4, 50.8));
+}
+
+#[test]
+fn unusable_crop_geometry_preserves_the_inspection_result_shape() {
+    let source = page_with(None, None, None);
+    let media = box_of(&source);
+    for (crop, expected) in [
+        (Object::Integer(0), media),
+        (Object::Array(vec![-500.into(), -500.into(), 500.into(), 500.into()]), media),
+        (Object::Array(vec![283.into(), 20.into(), 500.into(), 30.into()]), (0.0, 0.0)),
+        (Object::Array(vec![400.into(), 400.into(), 500.into(), 500.into()]), (0.0, 0.0)),
+    ] {
+        let mut document = Document::load_mem(&source).unwrap();
+        let page = document.get_pages()[&1];
+        document.get_dictionary_mut(page).unwrap().set("CropBox", crop);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        assert_eq!(box_of(&bytes), expected);
     }
 }
