@@ -8,6 +8,8 @@ track: governance
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:18:34.120Z
+shipped-in:
+  - "4956bec5dab3"
 ---
 
 # c-42f43d79 — Export governance evidence and reconcile landed proposal status
@@ -45,7 +47,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - global_gate: e2e
 
 ### S1 — Export verified work totals and per-surface certification evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/governance/evidence.model.ts`, `new:tools/scripts/governance/evidence-export.script.ts`, `new:tools/scripts/governance/governance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Read stable aggregate unit counts from documented work status JSON and exact local/remote-tracking work refs from Git. Report those as separate kinds of evidence. Read an optional explicit CI receipt and preserve verified per-surface SHA, the candidate SHA and overall covered status without a duplicate certification engine. The installed work progress command is reported separately in Delendai x-cb8ac47b; unavailable detailed live rows do not prevent an advisory export.
@@ -56,9 +58,13 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
 - ledger: {"activeMs":307187,"agent":"gpt-6.2-sol","at":"2026-12-12T10:29:54.187Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S1/export-governance-evidence-and-reconcile-landed","wallMs":307187}
 - shipped-in: `4956bec5dab3`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
+- criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
+- review-log: approved by mai-code-2-flash — verified at 4956bec5dab3, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g13): 3 pass, 0 fail, 17 expect() calls, exit 0 (17ms) — the rows "export separates … (2) Ran --fixture: exit 0 emitting the deterministic synthetic record (schemaVersion 1, observedAt 2026-01-01T00:00:00.000Z, synthetic aaaa... integrationSha, unit… (3) bun run typecheck exit 0; bun run validate PASS exit 0 in the review worktree. — All three S1 gates executed once each in the review worktree. The implementation-time criterion-evidence fail line @3743344 was a WIP record at an intermediate commit. Non-goals hold: only the three new tools/scripts/governance files, no lifecycle side effects, no duplicate certification engine, no secrets in evidence.
 
 ### S2 — Detect proposal status drift from merge and shipped evidence
 - **Status**: review
