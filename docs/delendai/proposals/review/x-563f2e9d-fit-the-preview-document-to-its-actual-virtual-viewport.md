@@ -2,7 +2,7 @@
 id: x-563f2e9d
 title: "Fit the Preview document to its actual virtual viewport"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -30,7 +30,7 @@ The reader fits the PDF point heights into the entire viewport, then the virtual
 - global_gate: none
 
 ### S1 — Use the same geometry for Fit Document and the virtual scroll track
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/components/pdf-viewer-layout.helper.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Derive the document fit from the virtual layout's fallback and measured geometry, the CSS-defined gap and label size, and the viewer content box after padding and borders. Count one label per page, one gap between pages, and the existing minimum CSS surface height. Reuse the layout's scale and spacing rules; evaluate aggregated fallback and measured entries with a bounded search or an equivalent exact solve. Keep at least the existing zoom floor when no scale can fit. Fit remains a one-shot command and uses the existing zoom, scroll anchor, page jump and raster scheduling paths.
@@ -39,6 +39,13 @@ The reader fits the PDF point heights into the entire viewport, then the virtual
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'Fit Document shows every mixed-format sheet' --bail` proves a pinned browser renders one small mixed-size publication and clicks Fit Document from a zoom that initially overflows. Once the same publication's layout settles, all numbered sheets in the mixed gallery publication fit with at most one CSS pixel of rounding, including their labels and gaps, and the viewer has neither vertical nor horizontal scroll overflow. Subsequent manual zoom in and scrolling take effect without the fit reapplying; the same PDF remains published."
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts' --bail` proves the existing 2000-page browser scenario asserts the actual minimum zoom and remaining scroll range when fixed spacing alone exceeds the viewport, then exercises manual zoom and a deep page jump or scroll with the existing nine-canvas budget."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @f661c42
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @f661c42
+- criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @f661c42
+- ledger: {"activeMs":450824,"agent":"gpt-6.2-sol","at":"2026-12-13T09:19:09.824Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-563f2e9d-S1/fit-the-preview-document-to-its-actual-virtual","wallMs":450824}
+- shipped-in: `c3b0ba8fe994`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @f661c42
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @f661c42
 - criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @f661c42
