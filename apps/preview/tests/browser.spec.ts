@@ -767,6 +767,7 @@ const INITIAL_SCENARIO = `
   const initialHeader = rect(document.querySelector('.app-bar'));
   const initialRender = rect(byId('render'));
   const initialViewer = rect(byId('viewer'));
+  const initialViewerFlow = { scroll: [scrollX, scrollY], statusHeight: byId('status').getBoundingClientRect().height };
   const studioTabIds = [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => tab.id);
   const studioTabOrder = JSON.stringify(studioTabIds) === JSON.stringify(['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']);
   const primaryLast = byId('editorTabData').getBoundingClientRect();
@@ -1036,7 +1037,8 @@ const INITIAL_SCENARIO = `
   const finalNonBlank = nonBlank(finalCanvas);
   const finalHeaderStable = sameRect(initialHeader, rect(document.querySelector('.app-bar')));
   const finalRenderStable = sameRect(initialRender, rect(byId('render')));
-  const finalViewerStable = sameRect(initialViewer, rect(byId('viewer')));
+  const finalViewer = rect(byId('viewer'));
+  const finalViewerStable = sameRect(initialViewer, finalViewer);
   return {
     studioTabOrder,
     studioTabsSeparated,
@@ -1093,6 +1095,10 @@ const INITIAL_SCENARIO = `
     finalHeaderStable,
     finalRenderStable,
     finalViewerStable,
+    ...(!finalViewerStable && { viewerLayout: {
+      initial: { rect: initialViewer, ...initialViewerFlow },
+      final: { rect: finalViewer, scroll: [scrollX, scrollY], statusHeight: byId('status').getBoundingClientRect().height },
+    } }),
     revision: finalSession.revision,
     pages: finalSession.info.pages,
   };
@@ -2018,6 +2024,46 @@ test('lost commit acknowledgement keeps visible final exports on the acknowledge
 		server.stop();
 	}
 }, 90_000);
+
+test('stacked Preview keeps the PDF viewer steady when generation details wrap', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844);
+		const result = await evaluateEventually(browser.client, `(() => {
+			const status = document.getElementById('status');
+			const viewer = document.getElementById('viewer');
+			if (document.readyState !== 'complete' || document.fonts.status !== 'loaded' || !status || !viewer) return null;
+			const originalChildren = [...status.childNodes];
+			const measure = (...lines) => {
+				const nodes = [];
+				for (const line of lines) {
+					if (nodes.length) nodes.push(document.createElement('br'));
+					nodes.push(document.createTextNode(line));
+				}
+				status.replaceChildren(...nodes);
+				const { left, top, width, height } = viewer.getBoundingClientRect();
+				return { viewer: [left, top, width, height], statusHeight: status.getBoundingClientRect().height };
+			};
+			try {
+				const single = measure('Rendered · 635 ms');
+				const wrapped = measure('Rendered · 363.3 KB', 'Generation 487 ms · viewer 119 ms');
+				const longer = measure('Rendered · 363.3 KB', 'Generation 487 ms', 'Viewer 119 ms');
+				return {
+					single, wrapped, longer,
+					steady: single.viewer.every((pixels, index) => Math.abs(pixels - wrapped.viewer[index]) < 0.75),
+					longerDetailsFit: longer.statusHeight > wrapped.statusHeight,
+				};
+			} finally {
+				status.replaceChildren(...originalChildren);
+			}
+		})()`);
+		expect(result).toMatchObject({ steady: true, longerDetailsFit: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 30_000);
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
