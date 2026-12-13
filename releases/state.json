@@ -14,18 +14,18 @@
   },
   "published": {},
   "lastRelease": {
-    "tag": "v0.20.1",
-    "revision": "8f089b174c8bab725b6013179f4a78e9e289f4d4",
+    "tag": "v0.21.0",
+    "revision": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
     "versions": {
       "core": "0.10.2",
-      "ts": "0.11.2",
+      "ts": "0.11.3",
       "python": "0.11.2",
       "php": "0.10.2",
       "go": "0.1.11",
       "dotnet": "0.1.11",
       "java": "0.1.8",
-      "preview": "0.5.2",
-      "runner": "0.1.2"
+      "preview": "0.5.3",
+      "runner": "0.1.3"
     }
   },
   "publishedAt": "",
@@ -37,8 +37,8 @@
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.11.2",
-      "releasedCommit": "8f089b174c8bab725b6013179f4a78e9e289f4d4",
+      "releasedVersion": "0.11.3",
+      "releasedCommit": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.10.2"
     },
@@ -67,8 +67,8 @@
       "adoptedCoreVersion": "0.10.2"
     },
     "preview": {
-      "releasedVersion": "0.5.2",
-      "releasedCommit": "8f089b174c8bab725b6013179f4a78e9e289f4d4",
+      "releasedVersion": "0.5.3",
+      "releasedCommit": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.10.2"
     },
@@ -79,8 +79,8 @@
       "adoptedCoreVersion": "0.10.2"
     },
     "runner": {
-      "releasedVersion": "0.1.2",
-      "releasedCommit": "8f089b174c8bab725b6013179f4a78e9e289f4d4",
+      "releasedVersion": "0.1.3",
+      "releasedCommit": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
       "publishedVersion": null
     }
   }
