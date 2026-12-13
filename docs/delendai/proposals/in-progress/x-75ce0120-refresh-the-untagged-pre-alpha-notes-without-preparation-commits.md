@@ -36,6 +36,7 @@ The still-untagged exact 0.19.0 candidate mechanically regenerated six notes wit
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves genuine changes survive, a historical preparation-only commit is excluded, and a similar subject with production-source edits remains visible."
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` preserves v0.19.0 pre-alpha, lists the actual viewer fix once in root and Preview notes, and a second run produces an identical diff. `bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @32b3d4e
 
 ## acceptance
 
