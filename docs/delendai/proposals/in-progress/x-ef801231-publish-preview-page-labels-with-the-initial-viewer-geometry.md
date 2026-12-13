@@ -2,7 +2,7 @@
 id: x-ef801231
 title: "Publish Preview page labels with the initial viewer geometry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
