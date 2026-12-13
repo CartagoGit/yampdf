@@ -10,7 +10,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Registry } from './registry.helper.ts';
-import type { SemVer } from './version.helper.ts';
+import { compareParsedVersions, parsePep440Version, type SemVer } from './version.helper.ts';
 
 /** The neutral contract version every component speaks. */
 export const CONTRACT_VERSION = 0;
@@ -88,19 +88,6 @@ export function readCoreRequirement(root: string, componentId: string, kind: str
 	return { range: null, source };
 }
 
-/** Parse a semver triple, or null. */
-function parseSemver(v: string): SemVer | null {
-	const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
-	if (!m) return null;
-	return { major: Number(m[1]), minor: Number(m[2]), patch: Number(m[3]) };
-}
-
-function compare(a: SemVer, b: SemVer): number {
-	if (a.major !== b.major) return a.major - b.major;
-	if (a.minor !== b.minor) return a.minor - b.minor;
-	return a.patch - b.patch;
-}
-
 /**
  * Does `version` satisfy `range`? The supported grammar is the one YamPdf
  * uses: comma or space separated terms, each an operator (`>=`, `>`, `<=`,
@@ -108,17 +95,17 @@ function compare(a: SemVer, b: SemVer): number {
  * (the conservative answer: the gate blocks rather than guesses).
  */
 export function satisfiesRange(version: string, range: string): boolean {
-	const v = parseSemver(version);
-	if (!v) return false;
+	let v: SemVer;
+	try { v = parsePep440Version(version); } catch { return false; }
 	const terms = range.split(/[,\s]+/).filter(Boolean);
 	if (!terms.length) return false;
 	for (const term of terms) {
-		const m = /^(>=|<=|>|<|=)?\s*(\d+\.\d+\.\d+)$/.exec(term);
+		const m = /^(>=|<=|>|<|=)?\s*(\d+\.\d+\.\d+(?:(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))|(?:[ab](?:0|[1-9]\d*)))?)$/u.exec(term);
 		if (!m) return false;
-		const bound = parseSemver(m[2]!);
-		if (!bound) return false;
+		let bound: SemVer;
+		try { bound = parsePep440Version(m[2]!); } catch { return false; }
 		const op = m[1] ?? '=';
-		const c = compare(v, bound);
+		const c = compareParsedVersions(v, bound);
 		if (op === '>=' && c < 0) return false;
 		if (op === '>' && c <= 0) return false;
 		if (op === '<=' && c > 0) return false;

@@ -235,13 +235,25 @@ Set `YAMPDF_SIGNING_TEST_WORKER` to the optional signing worker. The recorded
 memory values are high-water marks for this process and fixture, with exact
 input and output sizing independent of the host's available memory.
 
+## Native platform evidence
+
+The PDF-only worker contract passed on Linux ARM64, macOS ARM64 and Windows
+x64 at `4209a02eff1e7c0acff9a649b5a037fc57fa8350`. The test uses an isolated
+scratch path and checks that the worker reports the canonical destination
+for the saved PDF. Each matrix job passed the exact contract test and the
+managed-engine lock tests. The same workflow's Preview job failed separately.
+[Hosted worker matrix](https://github.com/CartagoGit/yampdf/actions/runs/49019369078)
+
+The native consumer workflow passed at
+`d31435e4d094b21565509600d7143ed7920d4c7f` on Linux x64 and ARM64, macOS x64
+and ARM64, and the Windows x64 sandboxed managed-browser job.
+[Hosted native consumer matrix](https://github.com/CartagoGit/yampdf/actions/runs/49024422818)
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
   human review; no auto-updated snapshots. Until then geometry + structure
   oracles only.
-- **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
-  does not prove them. No support claimed until native installation tests.
 - **PHP in GitHub CI**: the toolbox image is not published to any registry;
   every job that consumes it — PHP legs, worker-parity AND the qpdf-oracle
   gates (fixtures, pdf-parity, planner-parity, parity bench) — builds it
@@ -266,6 +278,35 @@ input and output sizing independent of the host's available memory.
   0.3 mm absorbs rounding, NEVER scales content.
 - No benchmark validated as a guarantee; numbers are evidence on the
   described machine (S8-RESULTS).
+
+### Governance evidence and review
+
+Use the evidence export to inspect `origin/develop`, committed work refs and
+DelendAI unit totals. Pass an existing CI certification artifact to include its
+candidate SHA and the recorded SHA for each covered surface.
+
+```bash
+bun tools/scripts/governance/evidence-export.script.ts
+bun tools/scripts/governance/evidence-export.script.ts --certification=path/to/yampdf-certification.json
+bun tools/scripts/governance/proposal-reconcile.script.ts
+bun tools/scripts/governance/proposal-reconcile.script.ts --proposal=c-42f43d79
+```
+
+A missing, invalid or stale input appears in `issues`. An unavailable unit count
+has no measured value. Git work refs identify commit tips. DelendAI unit totals describe live
+ownership and status. Use `--fixture` with either command
+to inspect the JSON format using deterministic synthetic data.
+
+The reconciliation report considers exact first-parent merges with accepted
+implementation ledger evidence and scoped file changes. Its `confidence` field
+describes merge and file attribution. An implementation advisory requires scoped changes beyond release metadata
+and version-only manifest edits. For a release
+preparation slice, an advisory can point to generated artifacts in its declared
+scope. Registry publication requires its own receipt.
+
+Keep the review queue and any lifecycle action in DelendAI. An advisory offers
+a manual `nextAction.argv`. DelendAI checks the current state and may require a
+live work unit to finish first. The reports operate read-only.
 
 ### In-memory merge and Preview publication
 

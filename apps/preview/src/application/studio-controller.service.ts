@@ -10,7 +10,7 @@ import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrow
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
 import { createNeutralPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
-import { documentProtectionMetadata, groupPageMeasurements } from '../client/document-metrics.ui.ts';
+import { documentProtectionMetadata, groupPageMeasurements, groupRepeatedPageMeasurements } from '../client/document-metrics.ui.ts';
 import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
@@ -21,6 +21,8 @@ import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
+import { parsePreviewLinkQuery, PREVIEW_LINK_THEMES } from '../../../../libs/capabilities/preview-link.model.ts';
+import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
 	compileBrowserTypeScriptProjection,
@@ -32,9 +34,9 @@ import {
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
 import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
-import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
-import { PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
+import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellComponent } from '../client/components/app-shell.component.tsx';
 import { DataPresetDialog } from '../client/components/data-workspace.component.tsx';
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
@@ -87,10 +89,15 @@ viewerEl.parentElement!.append(viewerProgressMount);
 const appFooter = $<HTMLElement>('appFooter');
 const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
+const sdkExecutionSelect = $<HTMLSelectElement>('sdkExecution');
+const sdkExecutionStatus = $<HTMLParagraphElement>('sdkExecutionStatus');
 const operationType = $<HTMLSelectElement>('operationType');
 const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
+let sdkExecutionLanguage = '';
+let configuredSdkExecution: ReadonlySet<string> | null = null;
+let sdkExecutionOptionSignature = '';
 let imageOptimizationOperationIds: readonly string[] = [];
 
 const storage: StorageAdapter = {
@@ -113,7 +120,7 @@ setExpectedPublicationIdentity(expectedPublicationIdentity);
 let lang: Lang = (localStorage.getItem('yampdf-lang') as Lang) || (navigator.language.startsWith('es') ? 'es' : 'en');
 if (!LANGS.includes(lang)) lang = 'en';
 let theme = localStorage.getItem('yampdf-theme') || 'brand';
-if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
+if (!PREVIEW_LINK_THEMES.includes(theme as typeof PREVIEW_LINK_THEMES[number])) theme = 'brand';
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
@@ -231,6 +238,41 @@ function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][nu
 	return t('sdkBackendGroup', lang);
 }
 
+function executionLanguageTitle(id: string): string {
+	return installedCapabilityCatalog?.languages.find((candidate) => candidate.id === id)?.title ?? id;
+}
+
+function renderSdkExecutionChoices(): void {
+	const catalog = installedCapabilityCatalog;
+	const state = documentState.read();
+	const mode = repeatModeForState(state);
+	const operation = mode === 'count' ? 'repeat' : mode === 'data' ? 'renderBatch' : 'render';
+	const needsNativeFile = state.allowLargeOutput && canUseLargeRepeat(state, mode);
+	const choices = [{ value: '', label: t('sdkExecutionNative', lang), disabled: false }];
+	let status = '';
+	for (const language of catalog?.languages ?? []) {
+		if (!language.sdkExecution || !catalog) continue;
+		const supported = !needsNativeFile && selectSdkExecution(catalog, language.id, operation).ok;
+		const configured = configuredSdkExecution?.has(language.id);
+		const availability = t(needsNativeFile ? 'sdkExecutionNativeFile' : !supported ? 'sdkExecutionUnsupported'
+			: configured === undefined ? 'sdkExecutionChecking'
+				: configured ? 'sdkExecutionConfigured' : 'sdkExecutionUnavailable', lang);
+		choices.push({ value: language.id, label: [language.title, availability].join(' · '), disabled: !supported || configured !== true });
+		if (language.id === sdkExecutionLanguage) status = availability;
+	}
+	const signature = JSON.stringify(choices);
+	if (signature !== sdkExecutionOptionSignature) {
+		sdkExecutionOptionSignature = signature;
+		sdkExecutionSelect.replaceChildren(...choices.map(({ value, label, disabled }) => {
+			const option = new Option(label, value);
+			option.disabled = disabled;
+			return option;
+		}));
+	}
+	sdkExecutionSelect.value = sdkExecutionLanguage;
+	if (sdkExecutionStatus.textContent !== status) sdkExecutionStatus.textContent = status;
+}
+
 function capabilityLanguageIcon(languageId: string): string | null {
 	const base = languageId.replace(/^web-/u, '');
 	const icons: Record<string, string> = {
@@ -310,10 +352,28 @@ async function installPreviewCapabilities(): Promise<void> {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		const deepLink = parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
+		if (deepLink) {
+			lang = deepLink.locale;
+			theme = deepLink.theme;
+			sdkExecutionLanguage = deepLink.execution ?? '';
+			localStorage.setItem('yampdf-lang', lang);
+			localStorage.setItem('yampdf-theme', theme);
+			localStorage.setItem('yampdf-operation', deepLink.operation);
+		}
 		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
 		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
 		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
 		populateCapabilityOperations(installedCapabilityCatalog);
+		if (deepLink) {
+			const exampleLanguage = document.getElementById('operationSdkExampleLanguage') as HTMLSelectElement | null;
+			if (exampleLanguage && [...exampleLanguage.options].some((option) => option.value === deepLink.language)) {
+				exampleLanguage.value = deepLink.language;
+				exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+				const examplePanel = document.getElementById('operationSdkExample');
+				if (examplePanel) examplePanel.dataset.selectedExample = deepLink.example;
+			}
+		}
 	} catch (error) {
 		console.error('[preview capabilities]', error);
 		operationType.disabled = true;
@@ -349,6 +409,7 @@ function applyI18n(): void {
 	templateFeature.fillExamples();
 	dataFeature.fillDataPresets();
 	summaryFeature.render();
+	renderSdkExecutionChoices();
 	if (installedCapabilityCatalog) selectCapabilityOperation(operationType.value, false);
 	if (templateFeature.isDialogOpen) templateFeature.renderTemplateManager();
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
@@ -521,6 +582,16 @@ async function runSourceDiagnostics(): Promise<void> {
 	renderSourceDiagnostics();
 }
 
+function clearSourceDiagnostics(): void {
+	if (sourceDiagnosticTimer) clearTimeout(sourceDiagnosticTimer);
+	sourceDiagnosticTimer = null;
+	sourceDiagnosticRevision++;
+	lastHtmlDiagnostic = null;
+	lastCssDiagnostic = null;
+	lastCssCompileDiagnosticRevision = null;
+	renderSourceDiagnostics();
+}
+
 function scheduleSourceDiagnostics(): void {
 	if (sourceDiagnosticTimer) clearTimeout(sourceDiagnosticTimer);
 	sourceDiagnosticRevision++;
@@ -531,15 +602,24 @@ function scheduleSourceDiagnostics(): void {
 }
 
 /* ---------- format (real Prettier) ---------- */
+let formatRevision = 0;
 async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => Promise<string>, hl: (s: string) => string): Promise<void> {
+	const revision = ++formatRevision;
+	const source = ta.value;
+	const token = documentState.capture();
+	const isCurrent = () => revision === formatRevision && documentState.isCurrent(token) && ta.value === source;
 	setFormatState('formatting', 'busy');
 	try {
-		ta.value = await fn(ta.value);
+		const formatted = await fn(source);
+		if (!isCurrent()) return;
+		ta.value = formatted;
 		syncHighlight(ta, pre, hl);
 		markPreviewDirty();
 		setFormatState('formatted', 'ok');
 	} catch {
-		setFormatState('formatError', 'error');
+		if (isCurrent()) setFormatState('formatError', 'error');
+	} finally {
+		if (revision === formatRevision && lastFormatState?.kind === 'busy') setFormatState(null);
 	}
 }
 $<HTMLButtonElement>('formatHtml').addEventListener('click', () => void runFormat(html, htmlHl, formatHtml, highlightHtml));
@@ -558,13 +638,20 @@ async function health(): Promise<void> {
 	if (!healthEl || !healthText) return;
 	try {
 		const r = await fetch('/api/health');
-		const j = await r.json() as { engine: { available: boolean; version: string | null } };
+		if (!r.ok) throw new Error(`health ${r.status}`);
+		const j = await r.json() as {
+			engine: { available: boolean; version: string | null };
+			sdkExecution?: { selections: readonly { language: string; configured: boolean }[] };
+		};
 		healthEl.className = 'health up';
 		healthText.textContent = `${t('engine', lang)}: ${j.engine.available ? `${j.engine.version ?? ''} ${t('available', lang)}` : t('unavailable', lang)}`;
+		configuredSdkExecution = new Set(j.sdkExecution?.selections.filter(({ configured }) => configured === true).map(({ language }) => language));
 	} catch {
 		healthEl.className = 'health down';
 		healthText.textContent = t('serverDown', lang).split('.')[0]!;
+		configuredSdkExecution = new Set();
 	}
+	renderSdkExecutionChoices();
 }
 setInterval(() => void health(), 10000);
 
@@ -601,13 +688,27 @@ function renderMeasures(): void {
 	const j = lastMeasures;
 	measurementState.hidden = false;
 	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
-	const grouped = groupPageMeasurements(j.boxesMm);
+	const grouped = j.repeatGeometry
+		? groupRepeatedPageMeasurements(j.repeatGeometry)
+		: groupPageMeasurements(j.boxesMm);
 	const rows: [string, string][] = [['pages', String(j.pages)]];
 	for (const range of grouped.ranges) {
-		const pageLabel = range.firstPage === range.lastPage
-			? `${t('pageSingular', lang)} ${range.firstPage}`
-			: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
-		rows.push([pageLabel, `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`]);
+		const pageLabel = grouped.repeat
+			? t('repeatSourcePages', lang)
+				.replace('{range}', `${range.firstPage}-${range.lastPage}`)
+				.replace('{source}', new Intl.NumberFormat(lang).format(grouped.repeat.sourcePageCount))
+				.replace('{copies}', new Intl.NumberFormat(lang).format(grouped.repeat.copyCount))
+			: range.firstPage === range.lastPage
+				? `${t('pageSingular', lang)} ${range.firstPage}`
+				: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
+		const dimensions = `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`;
+		const occurrences = range.totalOccurrences === undefined
+			? ''
+			: ` · ${t('repeatOutputPages', lang).replace('{count}', new Intl.NumberFormat(lang).format(range.totalOccurrences))}`;
+		rows.push([pageLabel, `${dimensions}${occurrences}`]);
+	}
+	if (grouped.repeat && !grouped.repeat.complete) {
+		rows.push([t('pageGeometry', lang), t('repeatGeometryIncomplete', lang)]);
 	}
 	const protection = documentProtectionMetadata(j.encrypted);
 	rows.push([t(protection.labelKey, lang), `${t(protection.explanationKey, lang)}`]);
@@ -696,6 +797,7 @@ const repeatEnabledInput = $<HTMLInputElement>('repeatEnabled');
 const repeatOrderSequential = $<HTMLInputElement>('repeatOrderSequential');
 const repeatOrderInterleaved = $<HTMLInputElement>('repeatOrderInterleaved');
 const repeatCountInput = $<HTMLInputElement>('repeatCount');
+const allowLargeOutputInput = $<HTMLInputElement>('allowLargeOutput');
 const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatDataHl = $<HTMLPreElement>('repeatDataHl');
 const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
@@ -758,6 +860,7 @@ function documentStatePatch(): DocumentStatePatch {
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatCount: Number(repeatCountInput.value),
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		allowLargeOutput: allowLargeOutputInput.checked,
 	});
 	return {
 		html: html.value,
@@ -769,6 +872,7 @@ function documentStatePatch(): DocumentStatePatch {
 		dataJson: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
+		sdkExecution: sdkExecutionLanguage || null,
 		templateId: examplesSel.value || null,
 		dataPresetId: dataFeature ? dataFeature.selectedRepeatPresetId() : null,
 		mediaArchive: dataFeature?.mediaArchive ?? '',
@@ -798,6 +902,7 @@ dataFeature = new DataFeatureService({
 const summaryFeature = new SummaryFeatureService({
 	documentState,
 	language: () => lang,
+	executionLanguageTitle,
 	downloadSource,
 });
 const previewCommand = new PreviewCommandService({
@@ -846,6 +951,7 @@ const templateFeature = new TemplateFeatureService({
 	syncRepeatVisibility,
 	syncSizeVisibility,
 	scheduleSourceDiagnostics,
+	clearSourceDiagnostics,
 	scheduleProjectionValidation,
 	markPreviewDirty,
 	cancelPendingFinalRender: () => previewCommand.cancelPending(),
@@ -854,7 +960,10 @@ const templateFeature = new TemplateFeatureService({
 	sizeValue,
 	renderTemplateIdentity,
 	setExpectedPublicationIdentity,
-	renderFinalDocument: () => previewCommand.renderFinalDocument(),
+	renderFinalDocument: async () => {
+		if (sdkExecutionLanguage) markPreviewDirty();
+		else await previewCommand.renderFinalDocument();
+	},
 	setStatus,
 	selectedOperation: () => installedCapabilityCatalog?.operations.find(({ id }) => id === operationType.value) ?? null,
 	compiledCatalog: () => installedCapabilityCatalog,
@@ -880,6 +989,12 @@ function renderTemplateIdentity(): void {
 
 function syncDocumentState(): void {
 	documentState.update(documentStatePatch());
+	renderSdkExecutionChoices();
+	const largeRepeatAvailable = canUseLargeRepeat(documentState.read());
+	allowLargeOutputInput.disabled = !largeRepeatAvailable;
+	repeatCountInput.max = largeRepeatAvailable && allowLargeOutputInput.checked
+		? String(Number.MAX_SAFE_INTEGER)
+		: String(MAX_PREVIEW_REPEAT_COUNT);
 	renderTemplateIdentity();
 }
 
@@ -1006,6 +1121,7 @@ repeatEnabledInput.addEventListener('change', () => {
 	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
 	else markPreviewDirty();
 });
+allowLargeOutputInput.addEventListener('change', markPreviewDirty);
 for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
 	control.addEventListener('change', markPreviewDirty);
 }
@@ -1057,11 +1173,13 @@ function hotReloadSnapshot(): void {
 		customSizeUnit: customSizeUnit.value,
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		allowLargeOutput: allowLargeOutputInput.checked,
 		repeatCount: repeatCountInput.value,
 		repeatPreset: dataFeature.selectedRepeatPresetId() ?? 'custom',
 		data: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		sdkLanguage: sdkLangSel.value,
+		sdkExecution: sdkExecutionLanguage,
 		livePreview: livePreview.checked,
 	};
 	sessionStorage.setItem(HOT_RELOAD_SNAPSHOT_KEY, JSON.stringify(snapshot));
@@ -1087,11 +1205,16 @@ function restoreHotReloadSnapshot(): boolean {
 			repeatOrderInterleaved.checked = snapshot.repeatOrder === 'interleaved';
 			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
 		}
+		allowLargeOutputInput.checked = snapshot.allowLargeOutput === true;
 		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
 		if (typeof snapshot.repeatPreset === 'string') dataFeature.restoreRepeatPresetSelection(snapshot.repeatPreset);
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
 		if (typeof snapshot.projection === 'string') repeatTemplateTa.value = snapshot.projection;
 		if (typeof snapshot.sdkLanguage === 'string') sdkLangSel.value = snapshot.sdkLanguage;
+		if (typeof snapshot.sdkExecution === 'string' && (snapshot.sdkExecution === ''
+			|| installedCapabilityCatalog?.languages.some(({ id, sdkExecution }) => id === snapshot.sdkExecution && sdkExecution))) {
+			sdkExecutionLanguage = snapshot.sdkExecution;
+		}
 		if (typeof snapshot.livePreview === 'boolean') livePreview.checked = snapshot.livePreview;
 		syncHighlight(html, htmlHl, highlightHtml);
 		syncHighlight(css, cssHl, highlightCss);
@@ -1145,6 +1268,11 @@ function scheduleLivePreview(): void {
 	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
 }
 function markPreviewDirty(): void {
+	refreshPreviewRevision();
+	scheduleLivePreview();
+}
+
+function refreshPreviewRevision(): void {
 	setFormatState(null);
 	syncDocumentState();
 	previewCommand.cancelPending();
@@ -1153,7 +1281,6 @@ function markPreviewDirty(): void {
 	renderMeasures();
 	summaryFeature.render();
 	pdfViewer.setEnabled(pdfViewer.hasPdf, previewCommand.isFinalReady);
-	scheduleLivePreview();
 }
 async function renderLivePreview(): Promise<void> {
 	const revision = autoPreviewRevision;
@@ -1234,6 +1361,13 @@ dataFeature.fillDataPresets();
 void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
+sdkExecutionSelect.addEventListener('change', () => {
+	sdkExecutionLanguage = sdkExecutionSelect.value;
+	clearProjectionConsent();
+	cancelAutoPreview();
+	refreshPreviewRevision();
+	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
+});
 await installPreviewCapabilities();
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
@@ -1267,7 +1401,6 @@ mountIcons();
 applyI18n();
 applyTheme();
 pdfViewer.setEnabled(false);
-scheduleSourceDiagnostics();
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
@@ -1277,8 +1410,6 @@ syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (!hotReloadRestored) {
-	await templateFeature.initializeEmptyTemplateIfIdle();
-}
+if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
 await previewCommand.bootstrapFinalSession();
 void health();

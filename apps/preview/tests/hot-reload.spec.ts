@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 
@@ -10,6 +10,8 @@ let palettePath: string;
 let applicationPath: string;
 let sharedPath: string;
 let alternatePath: string;
+let dropFilesystemHints = false;
+let droppedFilesystemHints = 0;
 
 beforeAll(async () => {
 	const cache = join(import.meta.dir, '../../../.cache/yampdf');
@@ -30,7 +32,14 @@ beforeAll(async () => {
 	writeFileSync(alternatePath, "export const marker = 'alternate-shared-input';");
 	writeFileSync(palettePath, '$accent: red;');
 	writeFileSync(stylePath, "@use '../../libs/palette'; :root { color: palette.$accent; }");
-	server = await createPreviewServer({ port: 0, clientSourceRoot: client });
+	server = await createPreviewServer({
+		port: 0,
+		clientSourceRoot: client,
+		watchClientDirectory: (directory, onChange) => watch(directory, (_event, file) => {
+			if (dropFilesystemHints) droppedFilesystemHints++;
+			else onChange(file);
+		}),
+	});
 }, 120_000);
 afterAll(() => {
 	server?.stop();
@@ -48,7 +57,7 @@ test('precompiled preview assets rebuild and notify live clients without changin
 	const jsEtag = initialJsResponse.headers.get('etag');
 	expect(initialCssResponse.status).toBe(200);
 	expect(initialJsResponse.status).toBe(200);
-	expect(initialCss).toContain('color: red');
+	expect(initialCss).toContain('color:red');
 	expect(initialJs).toContain('initial-shared-input');
 	expect(cssEtag).toMatch(/^"[0-9a-f]{64}"$/u);
 	expect(jsEtag).toMatch(/^"[0-9a-f]{64}"$/u);
@@ -83,7 +92,7 @@ test('precompiled preview assets rebuild and notify live clients without changin
 		expect(css.status).toBe(200);
 		expect(css.headers.get('etag')).not.toBe(cssEtag);
 		expect(css.headers.get('cache-control')).toBe('no-cache');
-		expect(await css.text()).toContain('color: blue');
+		expect(await css.text()).toContain('color:blue');
 		expect(appJsRevalidated.status).toBe(304);
 		expect((await appJsRevalidated.arrayBuffer()).byteLength).toBe(0);
 		expect(server.port).toBe(initialPort);
@@ -142,52 +151,146 @@ test('hot reload follows bundled workspace inputs and updates its subscriptions 
 	}
 }, 10_000);
 
-test('hot reload recovers when a missing relative import is created', async () => {
+async function assertMissingImportRecovery(directory: string): Promise<void> {
 	const controller = new AbortController();
-	const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(8_000)]);
-	const response = await fetch(`${server.url}/__preview/events`, { signal });
+	const response = await fetch(`${server.url}/__preview/events`, { signal: controller.signal });
 	const reader = response.body!.getReader();
 	const decoder = new TextDecoder();
-	const readEvent = async () => decoder.decode((await reader.read()).value, { stream: true });
+	let buffered = '';
+	async function readFrame(): Promise<string> {
+		let boundary = buffered.indexOf('\n\n');
+		while (boundary === -1) {
+			const { value, done } = await reader.read();
+			if (done) return '';
+			buffered += decoder.decode(value, { stream: true });
+			boundary = buffered.indexOf('\n\n');
+		}
+		const frame = buffered.slice(0, boundary);
+		buffered = buffered.slice(boundary + 2);
+		return frame;
+	}
+	const readEvent = async (stage: string) => {
+		let timeout: ReturnType<typeof setTimeout> | undefined;
+		try {
+			return await Promise.race([
+				readFrame(),
+				new Promise<never>((_, reject) => {
+					timeout = setTimeout(() => reject(new Error(`No Preview event for ${stage} within 8 seconds`)), 8_000);
+				}),
+			]);
+		} finally {
+			clearTimeout(timeout);
+		}
+	};
 	const readBundle = async () => {
 		const asset = await fetch(`${server.url}/app.js`);
 		return { etag: asset.headers.get('etag'), body: await asset.text() };
 	};
 	try {
-		expect(await readEvent()).toContain('connected');
+		expect(await readEvent('SSE connection')).toContain('connected');
 		const previous = await readBundle();
-		const unresolved = readEvent();
-		writeFileSync(applicationPath, "import { marker } from '../recovery/recovered'; console.log(marker);");
+		const unresolved = readEvent('missing-directory rebuild error');
+		writeFileSync(applicationPath, `import { marker } from '../${directory}/recovered'; console.log(marker);`);
 		expect(await unresolved).toContain('data: rebuild-error');
 		expect(await readBundle()).toEqual(previous);
 
-		const recovered = readEvent();
-		const stagedDirectory = join(fixture, 'recovery-staging');
+		const recovered = readEvent('atomic directory recovery');
+		const stagedDirectory = join(fixture, `${directory}-staging`);
 		mkdirSync(stagedDirectory);
 		writeFileSync(join(stagedDirectory, 'recovered.ts'), "export const marker = 'recovered-import';");
-		renameSync(stagedDirectory, join(fixture, 'recovery'));
+		renameSync(stagedDirectory, join(fixture, directory));
 		expect(await recovered).toContain('data: reload');
 		const recoveredBundle = await readBundle();
 		expect(recoveredBundle.body).toContain('recovered-import');
 		expect(recoveredBundle.etag).not.toBe(previous.etag);
 
-		const unresolvedSibling = readEvent();
-		writeFileSync(applicationPath, "import { marker } from '../recovery/sibling'; console.log(marker);");
+		const unresolvedSibling = readEvent('missing sibling rebuild error');
+		writeFileSync(applicationPath, `import { marker } from '../${directory}/sibling'; console.log(marker);`);
 		expect(await unresolvedSibling).toContain('data: rebuild-error');
 		expect(await readBundle()).toEqual(recoveredBundle);
-		const siblingRecovered = readEvent();
-		writeFileSync(join(fixture, 'recovery', 'sibling.ts'), "export const marker = 'recovered-sibling';");
+		const siblingRecovered = readEvent('new sibling recovery');
+		writeFileSync(join(fixture, directory, 'sibling.ts'), "export const marker = 'recovered-sibling';");
 		expect(await siblingRecovered).toContain('data: reload');
 		const current = await readBundle();
 		expect(current.body).toContain('recovered-sibling');
 		expect(current.etag).not.toBe(recoveredBundle.etag);
 
-		const afterRecovery = readEvent();
-		writeFileSync(join(fixture, 'recovery', 'unrelated.ts'), 'export const unrelated = true;');
+		const afterRecovery = readEvent('unrelated file notification');
+		writeFileSync(join(fixture, directory, 'unrelated.ts'), 'export const unrelated = true;');
 		expect(await Promise.race([afterRecovery, Bun.sleep(200).then(() => null)])).toBeNull();
 		expect(await readBundle()).toEqual(current);
 	} finally {
 		await reader.cancel();
 		controller.abort();
+	}
+}
+
+test('hot reload recovers when a missing relative import is created', async () => {
+	await assertMissingImportRecovery('recovery');
+}, 55_000);
+
+test('hot reload recovers missing relative imports when native hints are intentionally discarded', async () => {
+	dropFilesystemHints = true;
+	droppedFilesystemHints = 0;
+	try {
+		await assertMissingImportRecovery('recovery-without-hints');
+		expect(droppedFilesystemHints).toBeGreaterThan(0);
+	} finally { dropFilesystemHints = false; }
+}, 55_000);
+
+
+test('hot reload retains only the current and previous chunk sets through a failed rebuild', async () => {
+	const signal = AbortSignal.timeout(8_000);
+	const response = await fetch(`${server.url}/__preview/events`, { signal });
+	const reader = response.body!.getReader();
+	const readEvent = async () => new TextDecoder().decode((await reader.read()).value);
+	const readChunk = async () => {
+		const bundled = await fetch(`${server.url}/app.js`).then((asset) => asset.text());
+		const path = bundled.match(/\/preview-chunks\/shared\.service-[a-z0-9]+\.js/u)?.[0];
+		if (!path) throw new Error('Hot reload fixture did not produce its lazy chunk');
+		return path;
+	};
+	const fetchChunk = (path: string) => fetch(server.url + path);
+	const writeGeneration = async (label: string) => {
+		const event = readEvent();
+		writeFileSync(sharedPath, `export const marker = "${label}";`);
+		expect(await event).toContain('data: reload');
+		return readChunk();
+	};
+	try {
+		expect(await readEvent()).toContain('connected');
+		const firstReload = readEvent();
+		writeFileSync(sharedPath, 'export const marker = "first-chunk-set";');
+		writeFileSync(applicationPath, "void import('../libs/shared.service.ts').then(({ marker }) => console.log(marker));");
+		expect(await firstReload).toContain('data: reload');
+		const first = await readChunk();
+		expect(await fetchChunk(first).then((asset) => asset.text())).toContain('first-chunk-set');
+
+		const second = await writeGeneration('second-chunk-set');
+		expect(second).not.toBe(first);
+		expect(await fetchChunk(second).then((asset) => asset.text())).toContain('second-chunk-set');
+		expect(await fetchChunk(first).then((asset) => asset.text())).toContain('first-chunk-set');
+
+		const failedReload = readEvent();
+		writeFileSync(sharedPath, "import './unlisted-dependency';");
+		expect(await failedReload).toContain('data: rebuild-error');
+		expect(await readChunk()).toBe(second);
+		expect((await fetchChunk(first)).status).toBe(200);
+		expect((await fetchChunk(second)).status).toBe(200);
+
+		dropFilesystemHints = true;
+		try {
+			// Repair the watched source in place while its sibling-import
+			// recovery also watches the directory. Recovered bytes can match.
+			expect(await writeGeneration('second-chunk-set')).toBe(second);
+		} finally { dropFilesystemHints = false; }
+
+		const third = await writeGeneration('third-chunk-set');
+		expect(third).not.toBe(second);
+		expect(await fetchChunk(third).then((asset) => asset.text())).toContain('third-chunk-set');
+		expect((await fetchChunk(second)).status).toBe(200);
+		expect((await fetchChunk(first)).status).toBe(404);
+	} finally {
+		await reader.cancel();
 	}
 }, 10_000);

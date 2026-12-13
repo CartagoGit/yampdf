@@ -26,8 +26,9 @@ land as its own proposal with CI-validated upstream candidates.
 - Download to a temporary dir under the engine cache; hard size cap (512 MB).
 - Streaming SHA-256 **before** extraction or execution; mismatch →
   `ENGINE_VERSION_MISMATCH`, nothing activated, temp removed.
-- Inter-process lock (`O_EXCL` + owner-pid stale detection): concurrent
-  provisioning serializes; the second process finds the activated engine.
+- A kernel-backed file lock serializes provisioning on Windows, macOS, and
+  Linux. If a worker exits unexpectedly, the operating system releases the
+  lock so the next worker can resume provisioning.
 - Traversal-safe extraction: zip entries escaping the destination or
   symlinks → `SECURITY_POLICY`.
 - Atomic activation: extracted tree renamed into place; previous valid
@@ -62,15 +63,25 @@ the job, terminating its processes even when the owner cannot run cleanup.
 A Windows runtime that refuses job assignment receives an engine startup error.
 
 The [native consumer workflow](https://github.com/CartagoGit/yampdf/actions/workflows/native-consumer.yml)
-checks SDK installation and the matching worker's offline render on Linux
-ARM64, both macOS architectures and Windows x64. The macOS and Windows runs use
-the default browser sandbox. The
+checks local npm installation, offline rendering with the matching worker,
+and the HTML/CSS Preview on Linux GNU x64, Linux GNU ARM64, both macOS
+architectures and Windows x64. The macOS and Windows runs use the default
+browser sandbox. The [support matrix](planning/support-matrix.json) records
+exact platform evidence. The
 [Windows x64 qualification](https://github.com/CartagoGit/yampdf/actions/runs/48911248418)
 also checks the lifetime of a live child and descendant, and prints a document
 from a path containing spaces and non-ASCII characters.
 
-`.cache/yampdf/engine/` (gitignored): the target-specific binary directory,
-`engine.lock.json`, `.lock`, `engine.prev/` (recovery), transient `.tmp-*`.
+`.cache/yampdf/engine/` (gitignored) contains the target-specific binary
+directory, `engine.lock.json`, the persistent mutex file `.provision.lock`,
+a temporary `.lock/` directory, `engine.prev/` for recovery, and temporary
+`.tmp-*` directories.
+
+The `.lock/` directory also keeps earlier YamPdf workers from provisioning
+the same cache concurrently. A `.lock` file from an earlier release is
+preserved when its ownership cannot be verified. If such a file remains after
+a crash, confirm that no earlier worker is provisioning this cache before
+removing the legacy file and retrying.
 
 ## What this is NOT
 

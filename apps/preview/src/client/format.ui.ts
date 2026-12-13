@@ -1,13 +1,14 @@
 // YamPdf preview — real formatting via Prettier standalone (bundled by
 // Bun.build; no CDN, no runtime install). Reuses the industry formatter
 // instead of hand-rolling indentation (owner request: "indent HTML" button).
-import * as prettier from 'prettier/standalone';
-import htmlPlugin from 'prettier/plugins/html';
-import cssPlugin from 'prettier/plugins/postcss';
-import estreePlugin from 'prettier/plugins/estree';
 import type { StyleLanguage } from './examples.ui.ts';
 
 export async function formatHtml(src: string): Promise<string> {
+	const [prettier, { default: htmlPlugin }, { default: estreePlugin }] = await Promise.all([
+		import('prettier/standalone'),
+		import('prettier/plugins/html'),
+		import('prettier/plugins/estree'),
+	]);
 	return prettier.format(src, {
 		parser: 'html',
 		plugins: [htmlPlugin, estreePlugin],
@@ -23,6 +24,10 @@ export async function formatCss(src: string): Promise<string> {
 
 export async function formatStyle(src: string, language: StyleLanguage): Promise<string> {
 	if (language === 'sass') return src;
+	const [prettier, { default: cssPlugin }] = await Promise.all([
+		import('prettier/standalone'),
+		import('prettier/plugins/postcss'),
+	]);
 	const parser = language === 'less' ? 'less' : language === 'scss' ? 'scss' : 'css';
 	return prettier.format(src, {
 		parser,

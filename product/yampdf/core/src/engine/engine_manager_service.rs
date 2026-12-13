@@ -1,12 +1,12 @@
 //! Engine manager — verified fixed-version provisioning:
 //! explicit policies (pinned/offline), SHA-256-verified download to temporary,
-//! size cap, inter-process O_EXCL lock with stale-pid breaking, traversal- and
+//! size cap, kernel-backed inter-process locking, traversal- and
 //! symlink-safe extraction, atomic activation + engine.prev recovery, honest
 //! stable error codes. NEVER fakes "latest", NEVER downloads under offline.
 
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Child as BrowserChild, Stdio};
@@ -31,6 +31,9 @@ use crate::contract::errors_constant::{
     YamPdfError, ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, IO_ERROR, SECURITY_POLICY,
 };
 
+#[path = "provision_lock_service.rs"]
+mod provision_lock_service;
+
 /// The pinned, verified engine metadata is read from the core toolchain manifest.
 fn engine_version() -> &'static str { ENGINE_VERSION }
 fn require_host_target() -> Result<&'static Target, YamPdfError> {
@@ -41,6 +44,8 @@ fn require_host_target() -> Result<&'static Target, YamPdfError> {
 }
 const ENGINE_VERIFY_TIMEOUT_MS: u64 = 30_000;
 const ENGINE_DIGEST_TIMEOUT_MS: u64 = 30_000;
+const ENGINE_DOWNLOAD_TIMEOUT_MS: u64 = 120_000;
+const ENGINE_CONNECT_TIMEOUT_MS: u64 = 30_000;
 const ENGINE_AUX_OUTPUT_BYTES: usize = 64 * 1024;
 
 /// Test-only refusal selector. It may mark the current pin as revoked, and
@@ -119,7 +124,6 @@ fn bin_path() -> PathBuf {
     let relative = host_target().map(archive_relative_path).unwrap_or_else(|| "unsupported/no-managed-engine".to_string());
     engine_root().join(relative)
 }
-fn lock_path() -> PathBuf { engine_root().join(".lock") }
 fn version_file() -> PathBuf { engine_root().join("engine.lock.json") }
 
 static TEST_LIFECYCLE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -140,7 +144,7 @@ fn record_test_lifecycle(event: &str) -> Result<Option<PathBuf>, YamPdfError> {
     let marker = root.join(format!("{event}-{sequence:04}.json"));
     let evidence = json!({
         "event": event,
-        "provisioningLockPresent": lock_path().exists(),
+        "provisioningLockPresent": provision_lock_service::legacy_marker(&engine_root()).exists(),
     });
     fs::write(&marker, serde_json::to_vec(&evidence).unwrap()).map_err(|e| {
         YamPdfError::new(IO_ERROR, "engine", format!("test lifecycle marker: {e}"))
@@ -236,69 +240,6 @@ pub fn engine_status(policy: &str) -> EngineStatus {
         version,
         policy: policy.to_string(),
         state,
-    }
-}
-
-/// Inter-process lock: exclusive create; stale locks (owner pid dead) broken.
-struct Lock { path: PathBuf }
-impl Drop for Lock {
-    fn drop(&mut self) { let _ = fs::remove_file(&self.path); }
-}
-
-fn pid_alive(pid: u32) -> bool {
-    // `kill(pid, 0)` checks process existence without signaling it. EPERM
-    // means the process exists but is not ours to inspect; do not break a
-    // lock held by that live process.
-    #[cfg(target_os = "linux")]
-    {
-        let Ok(pid) = libc::pid_t::try_from(pid) else {
-            return false;
-        };
-        if pid <= 0 {
-            return false;
-        }
-        let result = unsafe { libc::kill(pid, 0) };
-        let error = (result != 0)
-            .then(|| std::io::Error::last_os_error().raw_os_error())
-            .flatten();
-        kill_probe_means_alive(result, error)
-    }
-    #[cfg(not(target_os = "linux"))]
-    { let _ = pid; true }
-}
-
-#[cfg(target_os = "linux")]
-fn kill_probe_means_alive(result: libc::c_int, error: Option<libc::c_int>) -> bool {
-    result == 0 || error == Some(libc::EPERM)
-}
-
-fn acquire_lock(timeout: Duration) -> Result<Lock, YamPdfError> {
-    fs::create_dir_all(engine_root()).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("lock dir: {e}")))?;
-    let lp = lock_path();
-    let deadline = Instant::now() + timeout;
-    loop {
-        match fs::OpenOptions::new().write(true).create_new(true).open(&lp) {
-            Ok(mut f) => {
-                let _ = write!(f, "{}", std::process::id());
-                return Ok(Lock { path: lp });
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-                // stale detection: owner pid no longer alive
-                if let Ok(text) = fs::read_to_string(&lp) {
-                    if let Ok(pid) = text.trim().parse::<u32>() {
-                        if pid > 0 && !pid_alive(pid) {
-                            let _ = fs::remove_file(&lp);
-                            continue;
-                        }
-                    }
-                }
-                if Instant::now() > deadline {
-                    return Err(YamPdfError::new(IO_ERROR, "engine", "another provisioning holds the lock (timeout)"));
-                }
-                std::thread::sleep(Duration::from_millis(200));
-            }
-            Err(e) => return Err(YamPdfError::new(IO_ERROR, "engine", format!("lock failed: {e}"))),
-        }
     }
 }
 
@@ -887,26 +828,64 @@ pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
     verify_installed_at(bin, &lock)
 }
 
-/// Download with size cap + streaming SHA-256 (verified BEFORE extraction).
+/// Download within a request budget and compute the archive hash before extraction.
 fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
-    let resp = ureq::get(url).call().map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("download failed: {e}")))?;
-    let mut reader = resp.into_reader();
-    let mut file = fs::File::create(dest).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp create: {e}")))?;
+    let timeout_ms = operation_timeout_ms("YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS", ENGINE_DOWNLOAD_TIMEOUT_MS);
+    let connect_ms = ENGINE_CONNECT_TIMEOUT_MS.min(timeout_ms);
+    let timeout = Duration::from_millis(timeout_ms);
+    let agent = ureq::builder()
+        .timeout(timeout)
+        // ureq 2.12 gives the TCP connection its own timeout ahead of the request budget.
+        .timeout_connect(Duration::from_millis(connect_ms))
+        .build();
+    let deadline = Instant::now() + timeout;
+    let timed_out = || YamPdfError::new(
+        ENGINE_UNAVAILABLE, "engine",
+        format!("engine download timed out (request budget {timeout_ms} ms, TCP connect budget {connect_ms} ms)"),
+    );
+    let download_error = |context: &str, error: &(dyn std::error::Error + 'static)| {
+        let socket_timed_out = std::iter::successors(Some(error), |cause| cause.source())
+            .filter_map(|cause| cause.downcast_ref::<std::io::Error>())
+            .any(|cause| cause.kind() == ErrorKind::TimedOut);
+        if socket_timed_out || Instant::now() >= deadline {
+            timed_out()
+        } else {
+            YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("{context}: {error}"))
+        }
+    };
+    let check_deadline = || {
+        if Instant::now() >= deadline { Err(timed_out()) } else { Ok(()) }
+    };
+    let size_limit = || YamPdfError::new(
+        SECURITY_POLICY, "engine", format!("download exceeds size cap ({ENGINE_MAX_BYTES} bytes)"),
+    );
+
+    let response = agent.get(url).call().map_err(|error| download_error("download failed", &error))?;
+    check_deadline()?;
+    if response.header("Transfer-Encoding").is_none()
+        && response.header("Content-Length").and_then(|length| length.parse::<u64>().ok())
+            .is_some_and(|length| length > ENGINE_MAX_BYTES)
+    {
+        return Err(size_limit());
+    }
+    let mut reader = response.into_reader();
+    let mut file = fs::File::create(dest)
+        .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("tmp create: {error}")))?;
     let mut hasher = Sha256::new();
     let mut received: u64 = 0;
     let mut chunk = [0u8; 65536];
     loop {
-        let n = reader.read(&mut chunk).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("download read: {e}")))?;
+        let n = reader.read(&mut chunk).map_err(|error| download_error("download read", &error))?;
+        check_deadline()?;
         if n == 0 { break; }
         received += n as u64;
         if received > ENGINE_MAX_BYTES {
-            return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("download exceeds size cap ({} bytes)", manifest().max_archive_bytes)));
+            return Err(size_limit());
         }
         hasher.update(&chunk[..n]);
-        file.write_all(&chunk[..n]).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp write: {e}")))?;
+        file.write_all(&chunk[..n])
+            .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("tmp write: {error}")))?;
     }
-    // sha2 0.11 returns a fixed-size byte array that does not implement
-    // LowerHex; format the digest byte by byte (works with 0.10 and 0.11).
     Ok(hex(&hasher.finalize()))
 }
 
@@ -941,8 +920,9 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
     if pin_is_revoked(engine_version()) {
         return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("pinned version {} is revoked", engine_version())));
     }
-    let _lock = acquire_lock(Duration::from_secs(120))?;
     let root = engine_root();
+    let _lock = provision_lock_service::acquire(&root, Duration::from_secs(120))
+        .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("provisioning lock: {error}")))?;
     let tmp = root.join(format!(".tmp-{}", std::process::id()));
     let result = (|| -> Result<PathBuf, YamPdfError> {
         // re-check under the lock: another process may have activated already
@@ -1095,22 +1075,6 @@ mod tests {
     }
 
     use std::path::PathBuf;
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_pid_probe_treats_permission_denied_as_alive() {
-        assert!(kill_probe_means_alive(0, None));
-        assert!(kill_probe_means_alive(-1, Some(libc::EPERM)));
-        assert!(!kill_probe_means_alive(-1, Some(libc::ESRCH)));
-    }
-
-    #[cfg(target_os = "linux")]
-    #[test]
-    fn linux_pid_probe_rejects_non_positive_and_nonexistent_processes() {
-        assert!(!pid_alive(0));
-        assert!(pid_alive(std::process::id()));
-        assert!(!pid_alive(u32::MAX));
-    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

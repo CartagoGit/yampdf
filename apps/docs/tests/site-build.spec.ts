@@ -1,0 +1,54 @@
+import { beforeAll, expect, test } from "bun:test";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildDocs } from "../src/server/build.script";
+import { copy } from "../src/i18n/site.constant";
+import support from "../../../docs/planning/support-matrix.json";
+import catalog from "../../../releases/distribution.json";
+
+const dist = join(import.meta.dir, "../dist");
+
+beforeAll(async () => {
+  await buildDocs("/");
+  await buildDocs("/yampdf");
+});
+
+test("static docs output contains both locales and every route", () => {
+  for (const route of ["", "distribution", "es", "es/distribution"]) {
+    expect(existsSync(join(dist, route, "index.html"))).toBe(true);
+  }
+  expect(existsSync(join(dist, "assets/site-controls.ui.js"))).toBe(true);
+  const spanish = readFileSync(join(dist, "es/index.html"), "utf8");
+  expect(spanish).toContain('lang="es"');
+  expect(spanish).toContain("Generación PDF");
+});
+
+test("base-path build keeps links and matrix facts inside the configured path", () => {
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  const matrix = readFileSync(join(dist, "distribution/index.html"), "utf8");
+  expect(home).toContain("/yampdf/assets/site-controls.ui.js");
+  expect(home).toContain("/yampdf/distribution/");
+  expect(home).toContain("/yampdf/es/");
+  expect(home).toContain('data-theme="light"');
+  expect(home).toContain('data-theme="dark"');
+  expect(home).toContain('data-theme="brand"');
+  expect(matrix).toContain("linux-x64-gnu");
+  expect(matrix).toContain("/yampdf/es/distribution/");
+  expect(matrix).not.toContain("<style>");
+});
+
+test.each(["en", "es"] as const)("shows catalog runtime and planned registry evidence in %s", (locale) => {
+  const languageRoot = locale === "es" ? "es" : "";
+  const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
+  expect(matrix).toContain(copy[locale].compatibility);
+  for (const id of ["go", "dotnet", "java"] as const) {
+    const profile = support.runtimeVersions[id];
+    const { minimum, tested } = profile;
+    const floor = "legacyMinimum" in profile && profile.legacyMinimum
+      ? copy[locale].runtimeLegacyMinimum
+      : copy[locale].runtimeMinimum;
+    expect(matrix).toContain(`<dt>${floor}</dt><dd>${minimum}</dd>`);
+    for (const version of tested) expect(matrix).toContain(version);
+    expect(matrix).toContain(`${catalog.candidateFormats[id].plannedRegistry}<small>${copy[locale].plannedRegistry}</small>`);
+  }
+});

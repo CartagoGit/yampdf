@@ -3,6 +3,10 @@
 //! consumer side.
 #[cfg(all(feature = "pdf-signatures", target_os = "linux"))]
 fn main() {
+    #[cfg(target_os = "linux")]
+    if let Some(status) = yampdf::io::worker_supervisor_service::run_if_requested() {
+        std::process::exit(status);
+    }
     let registry = match yampdf::transport::signer_config_service::load_from_env() {
         Ok(registry) => registry,
         Err(_) => {
@@ -17,5 +21,9 @@ fn main() {
 
 #[cfg(not(all(feature = "pdf-signatures", target_os = "linux")))]
 fn main() {
+    #[cfg(target_os = "linux")]
+    if let Some(status) = yampdf::io::worker_supervisor_service::run_if_requested() {
+        std::process::exit(status);
+    }
     yampdf::worker_service::run();
 }

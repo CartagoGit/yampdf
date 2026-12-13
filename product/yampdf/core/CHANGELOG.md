@@ -4,6 +4,56 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.10.1 - 2026-12-13
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Preserve declared CSS file origins in private render snapshots
+
+### Fixed
+
+- Preserve scoped PDF links in each repeated copy
+- Bound managed browser provisioning downloads
+- Reap ordinary worker descendants after synchronous Linux timeouts
+
+## 0.10.0 - 2026-12-13
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Stream exact large PDF repeats with bounded output
+- Expose bounded file-backed repeat through the local worker
+
+### Changed
+
+- Share bounded PDF staging and track the writer cursor
+- Report bounded source geometry for file repeats
+- Derive bounded repeat geometry contract from schema
+- Clip visible PDF geometry to the inherited media box
+
+### Fixed
+
+- Preserve exact Preview repeat counts
+- Keep file-backed repeat outside Preview HTTP
+- Allow explicit repeat destinations in the job schema
+- Refresh the yanked Serde lockfile family
+
+## 0.9.2 - 2026-12-12
+
+### Changed
+
+- Preserve effective PDF versions across rebuilt catalogs
+- Preserve effective PDF versions in compose and repeat
+
+### Fixed
+
+- Serialize engine provisioning with a portable kernel lock
+
 ## 0.9.1 - 2026-12-12
 
 ### Fixed

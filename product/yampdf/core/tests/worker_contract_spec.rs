@@ -378,6 +378,205 @@ fn save_requires_a_boolean_overwrite_when_present() {
     std::fs::remove_dir_all(&root).unwrap();
 }
 
+fn repeat_test_directory() -> WorkerTestDirectory {
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos();
+    let dir = WorkerTestDirectory(std::env::temp_dir().join(format!(
+        "yampdf-file-repeat-worker-{}-{nonce}", std::process::id(),
+    )));
+    std::fs::create_dir(&dir.0).unwrap();
+    dir
+}
+
+fn two_page_file_repeat(output: &std::path::Path, copies: usize) -> Value {
+    json!({
+        "contractVersion": 0,
+        "operation": "repeat",
+        "html": "<main>First source page</main><main>Second source page</main>",
+        "styles": [{"type":"css", "content":"@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}main+main{break-before:page}"}],
+        "size": ["20mm","12mm"],
+        "repeat": {"count": copies, "allowLargeOutput": true},
+        "outputPath": output,
+    })
+}
+
+fn one_repeat_worker_request(job: Value, kind: &str) -> Vec<u8> {
+    let child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("spawn native repeat worker");
+    let mut child = WorkerChild(child);
+    let mut stdin = child.0.stdin.take().unwrap();
+    let mut stdout = child.0.stdout.take().unwrap();
+    let frame = request_worker(&mut stdin, &mut stdout, job, 1, kind).remove(0);
+    drop(stdin);
+    let mut remaining = Vec::new();
+    stdout.read_to_end(&mut remaining).unwrap();
+    assert!(remaining.is_empty(), "a repeat request returned an extra frame");
+    assert!(child.0.wait().unwrap().success());
+    frame
+}
+
+#[test]
+fn file_repeat_checks_opt_in_count_and_budgets_before_rendering_or_writing() {
+    let directory = repeat_test_directory();
+    let output = directory.0.join("not-created.pdf");
+    let request = two_page_file_repeat(&output, 2);
+    let cases: [(&str, Value, &str); 7] = [
+        ("outputPath", json!(""), "outputPath"),
+        ("outputPath", json!("invalid\0path"), "outputPath"),
+        ("deadlineMs", json!(600001), "deadlineMs"),
+        ("overwrite", json!("yes"), "overwrite"),
+        ("includeImageEvidence", json!(true), "includeImageEvidence"),
+        ("repeat", json!({"count": 2, "allowLargeOutput": "yes"}), "allowLargeOutput"),
+        ("repeat", json!({"count": 500001, "allowLargeOutput": true}), "page limit"),
+    ];
+    for (field, invalid, expected) in cases {
+        let mut job = request.clone();
+        job[field] = invalid;
+        let (code, message) = refusal(&job.to_string());
+        assert_eq!(code, "INVALID_INPUT", "{message}");
+        assert!(message.contains(expected), "{message}");
+    }
+    let missing_path = {
+        let mut job = request.clone();
+        job.as_object_mut().unwrap().remove("outputPath");
+        job
+    };
+    assert!(refusal(&missing_path.to_string()).1.contains("outputPath"));
+    let mut default_count = request.clone();
+    default_count["repeat"] = json!({"count": 200000});
+    default_count.as_object_mut().unwrap().remove("outputPath");
+    let (code, message) = refusal(&default_count.to_string());
+    assert_eq!(code, "INVALID_INPUT");
+    for expected in ["200000", "100000", "repeat.allowLargeOutput:true", "outputPath"] {
+        assert!(message.contains(expected), "{message}");
+    }
+    let mut default_with_path = request;
+    default_with_path["repeat"] = json!({"count": 2, "allowLargeOutput": false});
+    assert!(refusal(&default_with_path.to_string()).1.contains("require opt-in"));
+    assert!(!output.exists());
+}
+
+#[test]
+fn a_pre_cancelled_file_repeat_leaves_the_existing_output() {
+    use std::sync::atomic::AtomicBool;
+    use yampdf::transport::worker_service::handle_with_repeat_cancellation;
+    let directory = repeat_test_directory();
+    let output = directory.0.join("previous.pdf");
+    let previous = minimal_pdf();
+    std::fs::write(&output, &previous).unwrap();
+    let mut job = two_page_file_repeat(&output, 2);
+    job["overwrite"] = json!(true);
+    let frame = handle_with_repeat_cancellation(&job.to_string(), None, &AtomicBool::new(true));
+    let diagnostic: Value = serde_json::from_slice(&frame[4..]).unwrap();
+    assert_eq!(diagnostic["code"], "CANCELLED", "{diagnostic}");
+    assert_eq!(std::fs::read(&output).unwrap(), previous);
+    assert_eq!(std::fs::read_dir(&directory.0).unwrap().count(), 1);
+}
+
+#[test]
+fn real_worker_file_repeat_returns_one_json_receipt_and_default_repeat_returns_pdf() {
+    let directory = repeat_test_directory();
+    let output = directory.0.join("repeat.pdf");
+    let job = two_page_file_repeat(&output, 2);
+    let payload = one_repeat_worker_request(job.clone(), "json");
+    let receipt: Value = serde_json::from_slice(&payload).unwrap();
+    assert_eq!(
+        std::path::Path::new(receipt["path"].as_str().unwrap()),
+        output.canonicalize().unwrap(),
+    );
+    assert_eq!(receipt["pages"], 4);
+    assert_eq!(receipt["copies"], 2);
+    assert_eq!(receipt["byteLength"], output.metadata().unwrap().len());
+    let bytes = std::fs::read(&output).unwrap();
+    let info = yampdf::pdf_service::inspect(&bytes, "repeat test").unwrap();
+    assert_eq!(info.pages, 4);
+    assert_eq!(receipt["sourceBoxesComplete"], true);
+    let source_boxes = receipt["sourceBoxesMm"].as_array().unwrap();
+    assert_eq!(source_boxes.len(), 1);
+    assert_eq!(source_boxes[0]["pages"], 2);
+    assert!((source_boxes[0]["width"].as_f64().unwrap() - info.boxes_mm[0].0).abs() < 0.001);
+    assert!((source_boxes[0]["height"].as_f64().unwrap() - info.boxes_mm[0].1).abs() < 0.001);
+
+    let (code, message) = refusal(&job.to_string());
+    assert_eq!(code, "IO_ERROR");
+    assert!(message.contains("refusing to overwrite"), "{message}");
+    assert_eq!(std::fs::read(&output).unwrap(), bytes);
+
+    let mut byte_job = job;
+    byte_job["repeat"] = json!({"count": 2, "allowLargeOutput": false});
+    byte_job.as_object_mut().unwrap().remove("outputPath");
+    let pdf = one_repeat_worker_request(byte_job, "pdf");
+    assert_eq!(yampdf::pdf_service::inspect(&pdf, "repeat test").unwrap().pages, 4);
+    assert_eq!(std::fs::read(&output).unwrap(), bytes);
+}
+
+#[test]
+fn worker_repeat_keeps_chromium_named_links_inside_each_copy() {
+    let directory = repeat_test_directory();
+    let output = directory.0.join("repeat-links.pdf");
+    let mut job = two_page_file_repeat(&output, 2);
+    job["html"] = json!("<main><a href=\"#details\">Details</a></main><main id=\"details\">Details</main>");
+
+    let receipt: Value = serde_json::from_slice(&one_repeat_worker_request(job.clone(), "json")).unwrap();
+    assert_eq!(receipt["pages"], 4);
+    let file = std::fs::read(&output).unwrap();
+    job["repeat"] = json!({"count": 2});
+    job.as_object_mut().unwrap().remove("outputPath");
+    let buffered = one_repeat_worker_request(job, "pdf");
+
+    for bytes in [file, buffered] {
+        let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+        let pages: Vec<_> = pdf.get_pages().into_values().collect();
+        assert_eq!(pages.len(), 4);
+        let mut link_ids = Vec::new();
+        for pair in pages.chunks_exact(2) {
+            let page = pdf.get_object(pair[0]).unwrap().as_dict().unwrap();
+            let links = page.get(b"Annots").unwrap().as_array().unwrap();
+            assert_eq!(links.len(), 1);
+            let id = links[0].as_reference().unwrap();
+            let link = pdf.get_object(id).unwrap().as_dict().unwrap();
+            assert_eq!(link.get(b"P").unwrap().as_reference().unwrap(), pair[0]);
+            let destination = link.get(b"Dest").unwrap().as_array().unwrap();
+            assert_eq!(destination[0].as_reference().unwrap(), pair[1]);
+            assert_eq!(destination[1].as_name().unwrap(), b"XYZ");
+            link_ids.push(id);
+        }
+        assert_ne!(link_ids[0], link_ids[1]);
+    }
+}
+
+#[test]
+#[ignore = "opt-in pinned-engine native worker stress and toolbox qpdf proof"]
+fn worker_repeat_large_file_exact_count() {
+    let directory = repeat_test_directory();
+    let output = directory.0.join("repeat.pdf");
+    let started = std::time::Instant::now();
+    let result = one_repeat_worker_request(two_page_file_repeat(&output, 200_000), "json");
+    let receipt: Value = serde_json::from_slice(&result).unwrap();
+    assert_eq!(receipt["copies"], 200000);
+    assert_eq!(receipt["pages"], 400000);
+    assert_eq!(
+        std::path::Path::new(receipt["path"].as_str().unwrap()),
+        output.canonicalize().unwrap(),
+    );
+    assert_eq!(receipt["byteLength"], output.metadata().unwrap().len());
+    let worker_ms = started.elapsed().as_millis();
+    let mount = format!("{}:/scratch:ro", directory.0.display());
+    for operation in ["--check", "--show-npages"] {
+        let proof = Command::new("/usr/bin/docker").args([
+            "run", "--rm", "--pull=never", "--network", "none", "-v", &mount,
+            "-w", "/scratch", "yampdf-toolbox", "qpdf", operation, "repeat.pdf",
+        ]).output().unwrap();
+        assert!(proof.status.success(), "qpdf {operation}: {}", String::from_utf8_lossy(&proof.stderr));
+        let stdout = String::from_utf8_lossy(&proof.stdout);
+        eprintln!("qpdf {operation}: {}", stdout.trim());
+        if operation == "--show-npages" {
+            assert_eq!(stdout.trim(), "400000");
+        }
+    }
+    eprintln!("worker_repeat_large_file copies=200000 pages=400000 file_bytes={} json_bytes={} elapsed_ms={worker_ms}",
+        receipt["byteLength"], result.len());
+}
+
 #[test]
 fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default() {
     let root = std::env::temp_dir().join(format!("yampdf-file-worker-{}", std::process::id()));
@@ -694,4 +893,63 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     drop(stdout);
     assert!(child.0.wait().unwrap().success(), "the worker exits cleanly after stdin closes");
     assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_worker_supervisor_times_out_its_owned_group() {
+    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::{Duration, Instant}};
+
+    let dir = repeat_test_directory();
+    let worker = dir.0.join("fixture");
+    let identities = dir.0.join("identities");
+    let status_file = dir.0.join("status");
+    fs::write(&worker, r#"#!/bin/sh
+sleep 3 &
+child=$!
+cat "/proc/$$/stat" "/proc/$child/stat" > "$YAMPDF_TEST_WORKER_IDENTITIES"
+wait "$child"
+"#).unwrap();
+    fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut control = WorkerChild(Command::new("sleep").arg("4").spawn().unwrap());
+    let started = Instant::now();
+    let status = Command::new("/bin/sh")
+        .args(["-c", r#"exec timeout --kill-after=1s 4s "$@" 3>"$YAMPDF_TEST_WORKER_STATUS""#, "supervisor-fixture"])
+        .arg(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .args(["--sdk-supervise-v1", "500"])
+        .arg(worker)
+        .env("YAMPDF_TEST_WORKER_IDENTITIES", &identities)
+        .env("YAMPDF_TEST_WORKER_STATUS", &status_file)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().unwrap();
+    assert!(status.success());
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let reply: Value = serde_json::from_slice(&fs::read(status_file).unwrap()).unwrap();
+    assert_eq!(reply["code"], "RENDER_TIMEOUT");
+    let recorded = fs::read_to_string(identities).unwrap();
+    let rows = recorded.lines().map(|line| {
+        let (prefix, rest) = line.rsplit_once(") ").unwrap();
+        let pid = prefix.split_whitespace().next().unwrap();
+        let fields = rest.split_whitespace().collect::<Vec<_>>();
+        (pid, fields[2], fields[19])
+    }).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].0, rows[0].1);
+    assert_eq!(rows[0].1, rows[1].1);
+    let deadline = Instant::now() + Duration::from_millis(200);
+    loop {
+        let unreaped = rows.iter().enumerate().any(|(index, (pid, _, started))| {
+            fs::read_to_string(PathBuf::from(format!("/proc/{pid}/stat"))).ok()
+                .and_then(|line| {
+                    let fields = line.rsplit_once(") ")?.1.split_whitespace().collect::<Vec<_>>();
+                    Some(fields[19] == *started && (index == 0 || fields[0] != "Z"))
+                }).unwrap_or(false)
+        });
+        if !unreaped {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the native owner left its leader unreaped or a descendant running");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(control.0.try_wait().unwrap().is_none());
 }

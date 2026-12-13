@@ -6,6 +6,7 @@ import { git } from '../git.helper.ts';
 import { insertProjectRelease, projectChangeNotes } from '../project-changelog.service.ts';
 import { ROOT, loadRegistry } from '../registry.helper.ts';
 import { buildReleaseNotes } from '../release-notes.service.ts';
+import { buildCompatibility } from '../compatibility.service.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 
 test('project notes use the requested Git revision range and product paths', () => {
@@ -23,11 +24,17 @@ test('project notes use the requested Git revision range and product paths', () 
 		commit('fix(ci): adjust the test runtime', 'apps/preview/src/ci.ts');
 		commit('fix(security): reject unsafe dependency', 'product/yampdf/core/Cargo.lock');
 		commit('fix(preview): mention a documentation-only change', 'docs/preview.txt');
+		commit('Preserve [effective] PDF versions', 'product/yampdf/core/src/merge.rs');
+		commit('Preserve [effective] PDF versions', 'product/yampdf/core/src/repeat.rs');
+		commit('fixup! Preserve [effective] PDF versions', 'product/yampdf/core/src/catalog.rs');
+		commit('chore(core): scaffold candidate', 'product/yampdf/core/src/version.rs');
+		commit('Extend diagnostic test coverage', 'product/yampdf/core/tests/merge.rs');
+		commit('Update the PDF version guide', 'product/yampdf/core/docs/versions.md');
 		const target = git(['rev-parse', 'HEAD'], fixture.root).trim();
 		commit('feat(preview): exclude changes after target', 'apps/preview/src/future.ts');
 
 		const notes = projectChangeNotes(fixture.baseline, target, { productionPaths: ['apps/preview', 'product/yampdf/core'] }, fixture.root);
-		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Security\n\n- Reject unsafe dependency');
+		expect(notes).toBe('### Added\n\n- Copy \\[source\\]\n\n### Changed\n\n- Preserve \\[effective\\] PDF versions\n\n### Security\n\n- Reject unsafe dependency');
 	} finally {
 		fixture.cleanup();
 	}
@@ -45,6 +52,48 @@ test('Git history can distinguish a hexadecimal filename from its commit ID', ()
 		commit('fix: keep the next commit distinct', 'cafe');
 		const details = projectChangeNotes(fixture.target, 'HEAD', { productionPaths: [], additionalPaths: ['.'] }, fixture.root);
 		expect(details).toBe('### Fixed\n\n- Include multiple root paths\n- Keep the next commit distinct');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+test('only generated release preparation is excluded from plain product history', () => {
+	const fixture = createFixture();
+	try {
+		const manifest = 'bindings/lib/package.json';
+		const writeJson = (path: string, value: unknown) => writeFileSync(join(fixture.root, path), JSON.stringify(value));
+		const commit = (subject: string) => {
+			git(['add', '-A'], fixture.root);
+			git(['commit', '-qm', subject], fixture.root);
+			return git(['rev-parse', 'HEAD'], fixture.root).trim();
+		};
+		const prepare = (version: string, manifestChanges: Record<string, unknown> = {}) => {
+			const versions = { core: '0.1.0', lib: version };
+			writeJson('package.json', { name: 'fixture', version });
+			writeJson(manifest, { name: 'fixture-lib', version, ...manifestChanges });
+			writeJson('releases/state.json', { versions, published: { lib: '0.1.0' } });
+			writeJson('releases/compatibility.json', buildCompatibility(fixture.registry, versions, fixture.root));
+			writeFileSync(join(fixture.root, 'CHANGELOG.md'), `# Changelog\n\n## [${version}] - 2026-01-01\n`);
+		};
+		const title = (version: string) => `Prepare YamPdf ${version} pre-alpha Git release`;
+		const scope = { productionPaths: ['bindings/lib'] };
+		prepare('0.1.0');
+		const baseline = commit('fixture candidate metadata');
+		prepare('0.2.0');
+		const generated = commit(title('0.2.0'));
+		expect(projectChangeNotes(baseline, generated, scope, fixture.root)).toBe('');
+
+		writeFileSync(join(fixture.root, 'bindings/lib/src/editor.ts'), 'export const value = 2;\n');
+		commit(title('0.2.0'));
+		prepare('0.3.0');
+		writeFileSync(join(fixture.root, 'unscoped-product.ts'), 'export const value = 3;\n');
+		commit(title('0.3.0'));
+		prepare('0.4.0', { dependencies: { 'fixture-dependency': '1.0.0' } });
+		commit(title('0.4.0'));
+		const notes = projectChangeNotes(baseline, 'HEAD', scope, fixture.root);
+		expect(notes).toBe([
+			'### Changed', '', `- ${title('0.2.0')}`, `- ${title('0.3.0')}`, `- ${title('0.4.0')}`,
+		].join('\n'));
 	} finally {
 		fixture.cleanup();
 	}
@@ -139,6 +188,8 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		commit('fix(runtime): select the correct native package', shared);
 		write(shared, resolver + "\nexport const selection = 'linux-arm64';\n");
 		commit('fix(runtime): select the correct native package', shared);
+		write(shared, resolver + "\nexport const selection = 'linux-arm64-gnu';\n");
+		commit('Preserve the resolved native target', shared);
 		expect(git(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], fixture.root).trim()).toBe(shared);
 
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
@@ -162,6 +213,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		const expectedFix = /Select the correct native package/gu;
 		for (const notes of initial.slice(0, 3)) {
 			expect(notes.match(expectedFix)).toHaveLength(1);
+			expect(notes.match(/Preserve the resolved native target/gu)).toHaveLength(1);
 			expect(notes).not.toContain('Explain what the resolver does');
 			expect(notes).not.toContain('Cover more resolver examples');
 		}
@@ -176,6 +228,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		const notes = buildReleaseNotes({ root: fixture.root, revision: prepared, repositoryUrl: 'https://github.com/example/yampdf' });
 		for (const tag of ['v0.0.2', 'lib/v0.1.1', 'preview/v0.1.1']) {
 			expect(notes.byTag[tag]?.match(expectedFix)).toHaveLength(1);
+			expect(notes.byTag[tag]?.match(/Preserve the resolved native target/gu)).toHaveLength(1);
 		}
 		expect(notes.byTag['core/v0.1.0']).not.toMatch(expectedFix);
 

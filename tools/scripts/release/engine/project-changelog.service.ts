@@ -1,11 +1,113 @@
-import { git, type Root } from './git.helper.ts';
-import { legacyComponentLayout, productionInputPaths, type ComponentDef } from './registry.helper.ts';
-import { matchesProductionInput } from './fingerprint.service.ts';
+import { git, readFile, type Root } from './git.helper.ts';
+import { hashJson } from './hash.helper.ts';
+import { legacyComponentLayout, loadRegistryAt, productionInputPaths, type ComponentDef } from './registry.helper.ts';
+import { dependenciesHash, matchesProductionInput } from './fingerprint.service.ts';
 import { insertReleaseAfterSection, replaceReleaseSection } from './changelog-section.service.ts';
+import type { CompatibilityEntry, CompatibilityManifest } from './compatibility.service.ts';
+import { versionFilePath, versionFileSource } from './version_files.service.ts';
+import { formatManifestVersion, parseVersion, tryParseVersion } from './version.helper.ts';
+import { nativeWorkerOptionalDependencies } from '../../../../libs/native/platform-package.service.ts';
 
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Security'] as const;
 type Section = typeof SECTIONS[number];
+const RELEASE_TYPES = new Set(['feat', 'fix', 'perf', 'refactor', 'security']);
 const MAINTENANCE = new Set(['ci', 'test', 'tests', 'delendai', 'ledger', 'release']);
+const PREPARATION_SUBJECT = /^Prepare YamPdf (\S+)(?: (?:pre-alpha|alpha|beta|production))?(?: Git)? release$/u;
+type JsonRecord = Record<string, unknown>;
+
+/** Match only the single declared version field of a generated manifest. */
+function removeProjectedVersion(manifest: JsonRecord, field: string, version: string): boolean {
+	const parts = field.split('.');
+	let owner = manifest;
+	for (const segment of parts.slice(0, -1)) {
+		const child = owner[segment];
+		if (!child || typeof child !== 'object' || Array.isArray(child)) return false;
+		owner = child as JsonRecord;
+	}
+	const key = parts.at(-1)!;
+	if (owner[key] !== version) return false;
+	delete owner[key];
+	return true;
+}
+
+function isProjectedManifest(
+	beforeRaw: string, afterRaw: string, def: ComponentDef, before: CompatibilityEntry, after: CompatibilityEntry,
+): boolean {
+	const oldRange = before.coreVersionRange;
+	const newRange = after.coreVersionRange;
+	if (oldRange !== newRange) {
+		// Prepare adopts the new core by changing its one existing range token.
+		if (!oldRange || !newRange || before.coreVersion === after.coreVersion) return false;
+		const quoted = JSON.stringify(oldRange);
+		if (beforeRaw.split(quoted).length !== 2) return false;
+		beforeRaw = beforeRaw.replace(quoted, JSON.stringify(newRange));
+	}
+	const parseManifest = def.manifest?.endsWith('.toml') ? Bun.TOML.parse : JSON.parse;
+	const from = parseManifest(beforeRaw) as JsonRecord;
+	const to = parseManifest(afterRaw) as JsonRecord;
+	if (!removeProjectedVersion(from, def.versionField!, formatManifestVersion(parseVersion(before.version), def.kind))
+		|| !removeProjectedVersion(to, def.versionField!, formatManifestVersion(parseVersion(after.version), def.kind))) return false;
+	if (after.component === 'ts' && hashJson(from.optionalDependencies) !== hashJson(to.optionalDependencies)) {
+		if (!before.coreVersion || !after.coreVersion
+			|| hashJson(from.optionalDependencies) !== hashJson(nativeWorkerOptionalDependencies(before.coreVersion))
+			|| hashJson(to.optionalDependencies) !== hashJson(nativeWorkerOptionalDependencies(after.coreVersion))) return false;
+		delete from.optionalDependencies;
+		delete to.optionalDependencies;
+	}
+	return hashJson(from) === hashJson(to);
+}
+
+/** Older preparation commits lacked the conventional release scope. Require generated tree evidence. */
+function isHistoricalPreparation(sha: string, subject: string, root: Root): boolean {
+	const version = PREPARATION_SUBJECT.exec(subject)?.[1];
+	if (!version || !tryParseVersion(version)) return false;
+	const parent = `${sha}^`;
+	try {
+		const readJson = <T>(revision: string, path: string): T => JSON.parse(readFile(revision, path, root) ?? 'null') as T;
+		const beforePackage = readJson<JsonRecord>(parent, 'package.json');
+		const afterPackage = readJson<JsonRecord>(sha, 'package.json');
+		const previousVersion = beforePackage.version;
+		if (typeof previousVersion !== 'string' || previousVersion === version || !tryParseVersion(previousVersion)
+			|| !removeProjectedVersion(beforePackage, 'version', previousVersion)
+			|| !removeProjectedVersion(afterPackage, 'version', version)
+			|| hashJson(beforePackage) !== hashJson(afterPackage)) return false;
+		const ledger = (revision: string) => readJson<JsonRecord & { versions: Record<string, string> }>(revision, 'releases/state.json');
+		const { versions: beforeVersions, ...beforeState } = ledger(parent);
+		const { versions: afterVersions, ...afterState } = ledger(sha);
+		if (hashJson(beforeVersions) === hashJson(afterVersions) || hashJson(beforeState) !== hashJson(afterState)) return false;
+		const registry = loadRegistryAt(sha, root);
+		const beforeCompatibility = readJson<CompatibilityManifest>(parent, 'releases/compatibility.json');
+		const afterCompatibility = readJson<CompatibilityManifest>(sha, 'releases/compatibility.json');
+		const changelog = readFile(sha, 'CHANGELOG.md', root);
+		if (!registry || !changelog?.split('\n').some((line) => line.startsWith(`## [${version}] - `))) return false;
+
+		const changed = new Set(git(['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', parent, sha], root).split('\0').filter(Boolean));
+		const generated = new Set(['package.json', 'CHANGELOG.md', 'releases/state.json', 'releases/compatibility.json']);
+		for (const path of generated) if (!changed.has(path)) return false;
+		for (const [id, def] of Object.entries(registry.components)) {
+			const before = beforeCompatibility.components[id];
+			const after = afterCompatibility.components[id];
+			if (after?.component !== id || after.path !== def.path || after.version !== (afterVersions[id] ?? '0.0.0')) return false;
+			if (def.tagPrefix) generated.add(`${def.path}/CHANGELOG.md`);
+			const constant = versionFilePath(after);
+			if (constant && changed.has(constant) && readFile(sha, constant, root) === versionFileSource(after)) generated.add(constant);
+			if (def.manifest && def.versionField && changed.has(def.manifest)) {
+				const oldManifest = readFile(parent, def.manifest, root);
+				const newManifest = readFile(sha, def.manifest, root);
+				if (!before || before.version !== beforeVersions[id] || !oldManifest || !newManifest
+					|| !isProjectedManifest(oldManifest, newManifest, def, before, after)) return false;
+				generated.add(def.manifest);
+			}
+			const lock = `${def.path}/Cargo.lock`;
+			if (def.kind === 'rust' && changed.has(lock)
+				&& dependenciesHash(parent, def, root) === dependenciesHash(sha, def, root)) generated.add(lock);
+		}
+		return [...changed].every((path) => generated.has(path));
+	} catch {
+		// Older or incomplete metadata cannot establish preparation provenance.
+		return false;
+	}
+}
 
 export interface ReleaseHistoryScope {
 	readonly productionPaths: readonly string[];
@@ -68,13 +170,15 @@ export function projectChangeNotes(baseline: string, target: string, scope: Rele
 	const commits = scopedReleaseCommits(baseline, target, scope, root);
 	const sections = new Map<Section, string[]>(SECTIONS.map((section) => [section, []]));
 	const seen = new Set<string>();
-	for (const { subject } of commits) {
-		const match = /^(feat|fix|perf|refactor|security)(?:\(([^)]+)\))?!?: (.+)$/u.exec(subject.trim());
-		if (!match) continue;
-		const [, type, scope = '', description = ''] = match;
-		if (MAINTENANCE.has(scope) || seen.has(description)) continue;
+	for (const { sha, subject } of commits) {
+		const plain = subject.trim();
+		if (!plain || /^(?:fixup|squash|amend)! /u.test(plain)) continue;
+		const conventional = /^([a-z][a-z-]*)(?:\(([^)]+)\))?!?: (.+)$/u.exec(plain);
+		const [, type = '', commitScope = '', description = plain] = conventional ?? [];
+		if ((type && !RELEASE_TYPES.has(type)) || MAINTENANCE.has(commitScope) || seen.has(description)) continue;
+		if (!type && isHistoricalPreparation(sha, plain, root)) continue;
 		seen.add(description);
-		const section = type === 'security' || scope === 'security' ? 'Security'
+		const section = type === 'security' || commitScope === 'security' ? 'Security'
 			: type === 'feat' ? 'Added' : type === 'fix' ? 'Fixed' : 'Changed';
 		const title = description.charAt(0).toUpperCase() + description.slice(1);
 		sections.get(section)!.push(title.replace(/[\\`*_\[\]<>]/gu, '\\$&'));

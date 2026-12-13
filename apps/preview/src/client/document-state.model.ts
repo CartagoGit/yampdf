@@ -1,6 +1,8 @@
+import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { DEFAULT_IMAGE_OPTIMIZATION, type ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { GenerationMetadata } from './document-metrics.ui.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
+import type { PublicationSdkReceipt } from '../domain/document-publication.model.ts';
 
 export type { GenerationMetadata } from './document-metrics.ui.ts';
 
@@ -9,7 +11,11 @@ export type DocumentProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php
 export type RepeatOrder = 'sequential' | 'interleaved';
 export type PageSizeValue = string | [string, string];
 
-export const MAX_PREVIEW_REPEAT_COUNT = 2000;
+export const MAX_PREVIEW_REPEAT_COUNT = jobSchema.definitions.defaultRepeatCount.maximum;
+
+export function isSupportedRepeatCount(count: number): boolean {
+	return Number.isSafeInteger(count) && count >= 1 && count <= MAX_PREVIEW_REPEAT_COUNT;
+}
 
 export interface DocumentState {
 	html: string;
@@ -21,12 +27,14 @@ export interface DocumentState {
 	dataJson: string;
 	projection: string;
 	projectionRuntime: DocumentProjectionRuntime;
+	sdkExecution: string | null;
 	templateId: string | null;
 	dataPresetId: string | null;
 	mediaArchive: string;
 	repeatEnabled: boolean;
 	repeatCount: number;
 	repeatOrder: RepeatOrder;
+	allowLargeOutput: boolean;
 	livePreview: boolean;
 }
 
@@ -37,6 +45,7 @@ export interface DocumentStateToken {
 }
 
 export interface FinalDocumentPublication {
+	readonly execution?: PublicationSdkReceipt;
 	readonly neutralJob: unknown;
 	readonly selectedStyleSource: { readonly language: DocumentStyleType; readonly content: string } | null;
 	readonly imageEvidence?: PublishedImageEvidence | null;
@@ -54,6 +63,11 @@ function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapsh
 		fingerprint: snapshot.fingerprint,
 		neutralJob: structuredClone(snapshot.neutralJob),
 		selectedStyleSource: snapshot.selectedStyleSource === null ? null : Object.freeze({ ...snapshot.selectedStyleSource }),
+		...(snapshot.execution ? { execution: Object.freeze({
+			...snapshot.execution,
+			engine: Object.freeze({ ...snapshot.execution.engine }),
+			worker: Object.freeze({ ...snapshot.execution.worker }),
+		}) } : {}),
 		...(snapshot.imageEvidence === undefined ? {} : {
 			imageEvidence: imageEvidenceForPublication(snapshot.imageEvidence, snapshot.generation.publicationId),
 		}),
@@ -71,12 +85,14 @@ export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
 	dataJson: '[]',
 	projection: '',
 	projectionRuntime: 'web-ts',
+	sdkExecution: null,
 	templateId: null,
 	dataPresetId: null,
 	mediaArchive: '',
 	repeatEnabled: false,
 	repeatCount: 1,
 	repeatOrder: 'sequential',
+	allowLargeOutput: false,
 	livePreview: true,
 });
 
@@ -88,15 +104,10 @@ function copyState(state: Readonly<DocumentState>): DocumentState {
 	};
 }
 
-function normalizedCount(value: number): number {
-	if (!Number.isFinite(value)) return 1;
-	return Math.min(MAX_PREVIEW_REPEAT_COUNT, Math.max(1, Math.floor(value)));
-}
-
 function normalizedState(state: Readonly<DocumentState>): DocumentState {
 	const copied = copyState(state);
-	copied.repeatCount = normalizedCount(copied.repeatCount);
 	copied.repeatOrder = copied.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
+	copied.allowLargeOutput = copied.allowLargeOutput === true;
 	return copied;
 }
 
@@ -114,8 +125,9 @@ export function fingerprintDocument(state: Readonly<DocumentState>): string {
 		state.projectionRuntime,
 		state.mediaArchive,
 		state.repeatEnabled,
-		normalizedCount(state.repeatCount),
+		Number.isFinite(state.repeatCount) ? state.repeatCount : String(state.repeatCount),
 		state.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
+		...(state.sdkExecution ? [state.sdkExecution] : []),
 	]);
 }
 
@@ -135,18 +147,20 @@ export function migrateRepeatState(input: {
 	repeatEnabled?: unknown;
 	repeatCount?: unknown;
 	repeatOrder?: unknown;
-}): Pick<DocumentState, 'repeatEnabled' | 'repeatCount' | 'repeatOrder'> {
+	allowLargeOutput?: unknown;
+}): Pick<DocumentState, 'repeatEnabled' | 'repeatCount' | 'repeatOrder' | 'allowLargeOutput'> {
 	const legacyOperation = input.operation === 'count' || input.operation === 'data'
 		? true
 		: input.operation === 'off'
 			? false
 			: undefined;
 	const repeatEnabled = typeof input.repeatEnabled === 'boolean' ? input.repeatEnabled : legacyOperation ?? false;
-	const repeatCount = normalizedCount(typeof input.repeatCount === 'number' ? input.repeatCount : Number(input.repeatCount ?? 1));
+	const repeatCount = Number(input.repeatCount ?? DEFAULT_DOCUMENT_STATE.repeatCount);
 	return {
 		repeatEnabled,
 		repeatCount,
 		repeatOrder: input.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
+		allowLargeOutput: input.allowLargeOutput === true,
 	};
 }
 
@@ -206,7 +220,7 @@ export class DocumentStateStore {
 
 	update(patch: DocumentStatePatch): Readonly<DocumentState> {
 		const next = normalizedState({ ...this.state, ...patch });
-		if (JSON.stringify(next) !== JSON.stringify(this.state)) {
+		if (!Object.is(next.repeatCount, this.state.repeatCount) || JSON.stringify(next) !== JSON.stringify(this.state)) {
 			this.state = next;
 			this.revision++;
 		}

@@ -5,7 +5,7 @@
 // validations and order.
 //
 // Usage:
-//   bun tools/scripts/release/engine/plan.script.ts [--baseline=<rev>] [--target=<rev>] [--json]
+//   bun tools/scripts/release/engine/plan.script.ts [--baseline=<rev>] [--target=<rev>] [--prerelease=alpha|beta] [--json]
 //
 // Defaults: baseline = the latest reachable project release tag,
 // target = HEAD. With no published state yet, the baseline is the commit
@@ -20,6 +20,12 @@ const flag = (name: string): string | undefined => {
 	return hit?.slice(name.length + 3);
 };
 const asJson = args.includes('--json');
+const prereleaseFlags = args.filter((arg) => arg === '--prerelease' || arg.startsWith('--prerelease='));
+const prerelease = flag('prerelease');
+if (prereleaseFlags.length > 1 || (prereleaseFlags.length === 1 && prerelease !== 'alpha' && prerelease !== 'beta')) {
+	throw new Error('Use exactly one --prerelease=alpha or --prerelease=beta to preview a candidate');
+}
+const options = prerelease === 'alpha' || prerelease === 'beta' ? { prerelease } as const : {};
 
 const target = flag('target') ?? 'HEAD';
 const registry = loadTargetRegistry(target, ROOT);
@@ -30,10 +36,10 @@ const published = loadPublishedState(ROOT);
 // The baseline is the LAST RELEASE (recorded revision or last tag), never
 // the parent of the target commit: a diff against HEAD~1 would only see
 // the last commit and would miss every change since the release.
-const resolved = resolveBaseline(published, target);
+const resolved = resolveBaseline(published, target, ROOT, options);
 const baseline = flag('baseline') ?? resolved.revision;
 
-const plan = planRelease(registry, published, baseline, target, policy);
+const plan = planRelease(registry, published, baseline, target, policy, ROOT, options);
 
 if (asJson) {
 	console.log(JSON.stringify(plan, null, 2));
@@ -43,6 +49,7 @@ if (asJson) {
 console.log('YamPdf Release Engine — deterministic plan');
 console.log(`  baseline ${plan.baseline.slice(0, 12)} (${resolved.source}) → target ${plan.target.slice(0, 12)}`);
 console.log(`  YamPdf ${plan.project.currentVersion} → ${plan.project.nextVersion} (${plan.project.stage})`);
+if (plan.project.prerelease) console.log(`  Prerelease preview: ${plan.project.prerelease}`);
 console.log('');
 for (const c of plan.components) {
 	const mark = c.publish ? 'RELEASE' : c.bump === 'none' ? 'skip   ' : 'held   ';

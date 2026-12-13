@@ -8,10 +8,20 @@ const ORPHAN_ENGINE_CHECK =
 	"{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
 	"ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u";
 
-function darwinEnginePids(): number[] {
+function remainingScanTime(deadline: number | undefined): number | undefined {
+	if (deadline === undefined) return undefined;
+	const remaining = Math.ceil(deadline - performance.now());
+	if (remaining <= 0) throw new Error('engine process scan exceeded its deadline');
+	return remaining;
+}
+
+function darwinEnginePids(deadline?: number): number[] {
 	const uid = process.getuid?.();
 	if (uid === undefined) throw new Error('macOS engine candidate scan requires the current user ID');
-	const result = spawnSync('/bin/ps', ['-xww', '-U', String(uid), '-o', 'pid=,state=,comm='], { encoding: 'utf8' });
+	const result = spawnSync('/bin/ps', ['-xww', '-U', String(uid), '-o', 'pid=,state=,comm='], {
+		encoding: 'utf8', timeout: remainingScanTime(deadline), killSignal: 'SIGKILL',
+	});
+	if (result.error) throw result.error;
 	if (result.status !== 0) throw new Error(`macOS engine candidate scan failed: exit ${result.status}`);
 	return result.stdout.split('\n').flatMap((line) => {
 		const [, pid, state, executable] = /^\s*(\d+)\s+(\S+)\s+(.+)$/.exec(line) ?? [];
@@ -21,9 +31,12 @@ function darwinEnginePids(): number[] {
 }
 
 /** PIDs that look like the engine by executable or kernel process name. */
-export function orphanEnginePids(): number[] {
-	if (process.platform === 'darwin') return darwinEnginePids();
-	const result = spawnSync('bash', ['-c', ORPHAN_ENGINE_CHECK], { encoding: 'utf8' });
+export function orphanEnginePids(deadline?: number): number[] {
+	if (process.platform === 'darwin') return darwinEnginePids(deadline);
+	const result = spawnSync('bash', ['-c', ORPHAN_ENGINE_CHECK], {
+		encoding: 'utf8', timeout: remainingScanTime(deadline), killSignal: 'SIGKILL',
+	});
+	if (result.error) throw result.error;
 	if (result.status !== 0) {
 		throw new Error(`engine candidate scan failed: exit ${result.status}; stderr=${JSON.stringify(result.stderr)}`);
 	}
@@ -36,13 +49,16 @@ export function orphanEnginePids(): number[] {
 }
 
 /** Return candidate PIDs whose initial environment contains this suite's unique ownership marker. */
-export function orphanEnginePidsForScope(scope: string): number[] {
+export function orphanEnginePidsForScope(scope: string, deadline?: number): number[] {
 	if (!/^[A-Za-z0-9_-]+$/.test(scope)) throw new Error('engine process scope must contain only letters, digits, underscores or hyphens');
 	const marker = `YAMPDF_TEST_ENGINE_SCOPE=${scope}`;
 	const owned: number[] = [];
-	for (const pid of orphanEnginePids()) {
+	for (const pid of orphanEnginePids(deadline)) {
 		if (process.platform === 'darwin') {
-			const result = spawnSync('/bin/ps', ['-Eww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
+			const result = spawnSync('/bin/ps', ['-Eww', '-p', String(pid), '-o', 'command='], {
+				encoding: 'utf8', timeout: remainingScanTime(deadline), killSignal: 'SIGKILL',
+			});
+			if (result.error) throw result.error;
 			// A candidate may exit before the second snapshot. Preserve other scan failures.
 			if (result.status === 1 && !result.stdout && !result.stderr) continue;
 			if (result.status !== 0) throw new Error(`macOS engine scope scan failed for PID ${pid}: exit ${result.status}`);
@@ -61,6 +77,32 @@ export function orphanEnginePidsForScope(scope: string): number[] {
 		if (environment.split('\0').includes(marker)) owned.push(pid);
 	}
 	return owned;
+}
+
+/** Observe renderer exit without signalling any of the processes found. */
+export async function observeScopedEngineExit(scope: string) {
+	const started = performance.now();
+	const deadline = started + 2_000;
+	let initialPids: number[] = [];
+	let lastLivePids: number[] = [];
+	let finalPids: number[] = [];
+	let sampleCount = 0;
+	const observation = () => ({
+		initialPids, lastLivePids, finalPids, sampleCount, elapsedMs: performance.now() - started,
+	});
+	while (performance.now() < deadline) {
+		try {
+			finalPids = orphanEnginePidsForScope(scope, deadline);
+		} catch (error) {
+			throw new Error(`Owned engine observation failed: ${String(error)}; ${JSON.stringify(observation())}`, { cause: error });
+		}
+		if (sampleCount++ === 0) initialPids = finalPids;
+		if (finalPids.length > 0) lastLivePids = finalPids;
+		const remaining = deadline - performance.now();
+		if (finalPids.length === 0 && remaining > 0) return observation();
+		if (remaining > 0) await Bun.sleep(Math.min(50, remaining));
+	}
+	throw new Error(`Owned engine exit was not confirmed by the deadline: ${JSON.stringify(observation())}`);
 }
 
 /** The executable identity for a PID, used to distinguish fork-before-exec from the actual engine. */

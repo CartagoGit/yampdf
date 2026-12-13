@@ -1,8 +1,9 @@
 //! Styles compiler — REAL preprocessors, never hand-parsed CSS.
-//! CSS passes verbatim. Sass uses an explicit compiler, the verified installed
-//! Dart Sass bundle, or the development toolbox. Both transports preserve sheet
-//! order, base directories and diagnostics.
+//! Sass uses an explicit compiler, the verified installed Dart Sass bundle,
+//! or the development toolbox. External CSS preserves its own resource origin
+//! when it is snapshotted for Chromium.
 
+use cssparser::{serialize_string, ParseError, Parser, ParserInput, Token};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,9 +11,10 @@ use std::time::Duration;
 
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
+use url::Url;
 
 use crate::engine::engine_service::package_home;
-use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, RESOURCE_MISSING, UNSUPPORTED_CAPABILITY};
+use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, IO_ERROR, RESOURCE_MISSING, UNSUPPORTED_CAPABILITY};
 use crate::contract::job_contract::StyleSpec;
 use crate::io::process_guard::{create_private_file, run_captured, TempDir};
 
@@ -133,6 +135,107 @@ fn resolve_style(file: &str, base_dir: Option<&str>) -> PathBuf {
     match base_dir {
         Some(b) => Path::new(b).join(p),
         None => std::env::current_dir().unwrap_or_default().join(p),
+    }
+}
+
+fn read_css_file(style: &StyleSpec, base_dir: Option<&str>) -> Result<(PathBuf, String), YamPdfError> {
+    let file = style.file.as_deref().unwrap_or("");
+    let path = resolve_style(file, base_dir);
+    let css = fs::read_to_string(&path)
+        .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "styles", format!("stylesheet not found: {file}")))?;
+    Ok((path, css))
+}
+
+pub(crate) enum RenderStylesheet {
+    Inline(String),
+    Snapshot(String),
+}
+
+pub(crate) fn prepare_render_stylesheet(
+    style: &StyleSpec,
+    base_dir: Option<&str>,
+) -> Result<RenderStylesheet, YamPdfError> {
+    if style.kind != "css" || style.content.is_some() {
+        return compile_style(style, base_dir).map(RenderStylesheet::Inline);
+    }
+
+    let (path, css) = read_css_file(style, base_dir)?;
+    let absolute = std::path::absolute(path)
+        .map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("stylesheet path: {error}")))?;
+    let base = Url::from_file_path(absolute)
+        .map_err(|_| YamPdfError::new(IO_ERROR, "styles", "stylesheet path has no file URL"))?;
+    rebase_stylesheet(css, &base).map(RenderStylesheet::Snapshot)
+}
+
+/// A textual edit preserves every byte outside the selected URL tokens.
+struct CssRebase<'a> {
+    source: &'a str,
+    base: &'a Url,
+    output: String,
+    copied_until: usize,
+}
+
+impl CssRebase<'_> {
+    fn replace(&mut self, start: usize, end: usize, reference: &str, unquoted_url: bool) {
+        let trimmed = reference.trim_matches(|character: char| character.is_ascii_whitespace());
+        if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with("//")
+            || Url::parse(reference).is_ok()
+        {
+            return;
+        }
+        let Ok(resolved) = self.base.join(reference) else { return };
+        self.output.push_str(&self.source[self.copied_until..start]);
+        if unquoted_url { self.output.push_str("url("); }
+        serialize_string(resolved.as_str(), &mut self.output).expect("String writes cannot fail");
+        if unquoted_url { self.output.push(')'); }
+        self.copied_until = end;
+    }
+}
+
+// Bound recursive block traversal independently from stylesheet length.
+const MAX_CSS_REBASE_DEPTH: usize = 128;
+
+fn rebase_stylesheet(css: String, base: &Url) -> Result<String, YamPdfError> {
+    let mut rebase = CssRebase { source: &css, base, output: String::new(), copied_until: 0 };
+    {
+        let mut input = ParserInput::new(&css);
+        rebase_css_tokens(&mut Parser::new(&mut input), &mut rebase, false, 0)
+            .map_err(|_| compiler_error("stylesheet nesting is too deep to preserve local resource origins"))?;
+    }
+    if rebase.copied_until == 0 { return Ok(css); }
+    rebase.output.push_str(&css[rebase.copied_until..]);
+    Ok(rebase.output)
+}
+
+fn rebase_css_tokens<'i>(
+    input: &mut Parser<'i, '_>,
+    rebase: &mut CssRebase<'_>,
+    string_urls: bool,
+    depth: usize,
+) -> Result<(), ParseError<'i, ()>> {
+    if depth > MAX_CSS_REBASE_DEPTH {
+        return Err(input.new_custom_error(()));
+    }
+    let mut import_target = false;
+    loop {
+        let start = input.position().byte_index();
+        let Ok(token) = input.next_including_whitespace_and_comments().cloned() else { return Ok(()) };
+        if matches!(token, Token::WhiteSpace(_) | Token::Comment(_)) { continue; }
+        let string_url = std::mem::take(&mut import_target) || string_urls;
+        match token {
+            Token::AtKeyword(name) if name.eq_ignore_ascii_case("import") => import_target = true,
+            Token::UnquotedUrl(value) => rebase.replace(start, input.position().byte_index(), &value, true),
+            Token::QuotedString(value) if string_url => rebase.replace(start, input.position().byte_index(), &value, false),
+            Token::Function(name) => {
+                let string_urls = ["url", "src", "image", "image-set", "-webkit-image-set"]
+                    .iter().any(|kind| name.eq_ignore_ascii_case(kind));
+                input.parse_nested_block(|block| rebase_css_tokens(block, rebase, string_urls, depth + 1))?;
+            }
+            Token::CurlyBracketBlock | Token::ParenthesisBlock | Token::SquareBracketBlock => {
+                input.parse_nested_block(|block| rebase_css_tokens(block, rebase, false, depth + 1))?;
+            }
+            _ => {}
+        }
     }
 }
 
@@ -274,9 +377,7 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
     let root = package_home();
     if style.kind == "css" {
         if let Some(c) = &style.content { return Ok(c.clone()); }
-        let p = resolve_style(style.file.as_deref().unwrap_or(""), base_dir);
-        return std::fs::read_to_string(&p)
-            .map_err(|_| YamPdfError::new(RESOURCE_MISSING, op, format!("stylesheet not found: {}", style.file.as_deref().unwrap_or(""))));
+        return read_css_file(style, base_dir).map(|(_, css)| css);
     }
     if style.kind != "scss" && style.kind != "sass" {
         return Err(YamPdfError::new(UNSUPPORTED_CAPABILITY, op, format!("style type {} needs a registered plugin", style.kind)));

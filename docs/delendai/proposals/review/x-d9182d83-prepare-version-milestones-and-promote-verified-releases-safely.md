@@ -8,6 +8,9 @@ track: release
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T22:53:46.603Z
+shipped-in:
+  - "40a37be72030084efdf2a3abbc9b9027e6c7ca2c"
+  - "3fad0f9e1d69b22b4699024a4e0164915294fa45"
 ---
 
 # x-d9182d83 — Prepare version milestones and promote verified releases safely
@@ -49,9 +52,15 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
 - ledger: {"activeMs":124577,"agent":"gpt-6.2-sol","at":"2026-12-11T03:12:32.577Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G7/prepare-v0-9-0","wallMs":124577}
 - ledger: {"activeMs":186705,"agent":"gpt-6.2-sol","at":"2026-12-11T04:01:38.705Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G8/record-v0-9-0","wallMs":186705}
 - ledger: {"activeMs":84684,"agent":"gpt-6.2-sol","at":"2026-12-11T00:17:34.684Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1/record-v0-7-0","wallMs":84684}
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/baseline.spec.ts @3559870
+- review-log: approved by mai-code-2 — verified at 3fad0f9e1d69, validate exit 0 and tests 32/32 claimed, no recorded run cited; acceptance 3/3: (1) JSON plan reported project 0.18.0 -> 0.19.0 and component baselines core/v0.9.2, ts/v0.10.2, python/v0.10.2, php/v0.9.2, go/v0.1.8, dotnet/v0.1.8, java/v0.1.5,… (2) 32/32 tests passed with 218 assertions. (3) dry-run printed PREPARE 0.18.0 -> 0.19.0 with 0 component changes, and bun run validate passed. — Verified release plan/baseline/policy/dry-run in G19: 32/32 tests, plan 0.18.0 to 0.19.0, component baselines intact, validate PASS.
+- review-attribution: gpt-6.2-sol from commit 3fad0f9e1d69 names refs/heads/wip/fix/gpt-6.2-sol/x-d9182d83-S1-G28/record-v0-16-0 (3fad0f9e1d69b22b4699024a4e0164915294fa45), opened by mai-code-2
 
 ### S2 — Use a validated promotion and certified develop rehydration
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: e2e
 - **Decisions**: Open a develop-to-main PR through the configured Delendai promotion when available. Gate the merge on exact PR checks and the local candidate evidence. Tag only the exact main merge commit. Rehydrate develop through a certified Delendai work unit that includes main, or a permitted fast-forward, then record the tag via the same release engine. A failed stage stops subsequent operations. Make the flow idempotent and owner-gate external registry publication.
@@ -60,6 +69,11 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun run validate` exits 0 and the release policy identifies the verified promotion/tag/rehydration sequence."
   - "`bun run release:plan -- --json` exits 0 and no registry publication is triggered."
 - shipped-in: `5ea293be389f`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 40a37be72030, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 3/3: (1) 25/25 release-gate tests passed with 107 assertions; promotion exactness, tag idempotency, refusal, and no-direct-develop behavior were covered. (2) bun run validate passed and PROJECT-POLICY/diff identifies validated develop-to-main PR, tag on main, and separate certified rehydration. (3) Release plan JSON exited 0; publish flags are plan metadata, and the implemented flow logs no registry/binary publication. — Verified exact candidate/main release gates, idempotent tag behavior and the promotion/rehydration sequence. The release plan output exits 0 without triggering registry publication.
+- review-attribution: gpt-6.2-sol from commit 40a37be72030 names refs/heads/wip/create/gpt-6.2-sol/x-d9182d83-all/mechanical-release-preparation (40a37be72030084efdf2a3abbc9b9027e6c7ca2c), opened by mai-code-2
 
 ### S3 — Refresh generated notes before an exact candidate is tagged
 - **Status**: done

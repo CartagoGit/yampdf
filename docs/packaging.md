@@ -19,9 +19,10 @@ The one project toolbox is a build dependency.
 - `bindings/{go,dotnet,java}` — worker SDK source distributions. Their
   release versions come from `releases/state.json` and appear in the generated
   compatibility manifest. Release Engine creates internal Git tags `go/v…`,
-  `dotnet/v…` and `java/v…`. Go module consumers need a separate nested tag
-  `product/yampdf/bindings/go/v<version>`, which is deliberately not created;
-  NuGet and Maven registry publication are also not performed. Java's source
+  `dotnet/v…` and `java/v…`. A certified Go module release also uses
+  `product/yampdf/bindings/go/v<version>` so Go can resolve the module from this
+  monorepo. The [distribution guide](distribution.md) explains the registry
+  candidate and approval procedure. Java's source
   POM remains `0.1.0-SNAPSHOT`, while the archive-local JAR manifest uses its
   ledger version. The archive builds that JAR with the pinned toolbox and
   includes Jackson Core's license and notice.

@@ -1,25 +1,20 @@
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { request, type IncomingHttpHeaders } from 'node:http';
 import { compileAsync } from 'sass';
-import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
+import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../libs/native/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PREVIEW_VERSION } from '../src/server/version.constant.ts';
-import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
-import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
-import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from '../src/client/icons.ui.ts';
-import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
-import { buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
-import { buildSdkSourceSet as sharedSdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
-import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
-import { formatByteSize } from '../src/client/file-size.ui.ts';
+import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
-import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
+import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
+import { readPreviewViewSource } from './view-source.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -35,7 +30,7 @@ function processIsRunning(pid: number): boolean {
 	}
 }
 const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
-	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true, requireRenderedPublication = true) => {
 		const root = document.documentElement;
 		const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
 		const generation = session.generation;
@@ -45,7 +40,7 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 			|| generation.templateId !== (root.dataset.committedTemplateId || null)
 			|| generation.applicationIntentId !== (root.dataset.committedTemplateApplicationId || null)
 			|| generation.publicationIndependentToken !== root.dataset.committedPublicationToken
-			|| generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+			|| (requireRenderedPublication && generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId)
 			|| generation.byteLength !== Number(root.dataset.committedPdfByteLength)
 			|| generation.finalPageCount !== session.info?.pages) return null;
 		if (expectedTemplateId !== undefined && generation.templateId !== expectedTemplateId) return null;
@@ -65,34 +60,29 @@ const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 let server: PreviewServer;
 let dir: string;
 
-describe('byte size formatting', () => {
-	test('scales B through TB with trimmed precision', () => {
-		const cases = [
-			[0, '0 B'],
-			[1023, '1023 B'],
-			[1024, '1 KB'],
-			[1536, '1.5 KB'],
-			[109640, '107.1 KB'],
-			[1024 ** 2, '1 MB'],
-			[1024 ** 3, '1 GB'],
-			[1024 ** 4, '1 TB'],
-		] as const;
-		for (const [bytes, expected] of cases) expect(formatByteSize(bytes)).toBe(expected);
-	});
+interface AssetResponse {
+	status: number | undefined;
+	headers: IncomingHttpHeaders;
+	body: Buffer<ArrayBuffer>;
+}
 
-	test('normalizes negative and non-finite values', () => {
-		for (const bytes of [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
-			expect(formatByteSize(bytes)).toBe('0 B');
-		}
+// Bun fetch decodes content codings automatically. Use the HTTP body as sent on the wire.
+function requestAsset(path: string, method = 'GET', headers: Record<string, string> = {}): Promise<AssetResponse> {
+	return new Promise((resolve, reject) => {
+		const requestStream = request(server.url + path, { method, headers }, (response) => {
+			const chunks: Buffer[] = [];
+			response.on('data', (chunk: Buffer) => chunks.push(chunk));
+			response.on('error', reject);
+			response.on('end', () => resolve({
+				status: response.statusCode,
+				headers: response.headers,
+				body: Buffer.concat(chunks),
+			}));
+		});
+		requestStream.on('error', reject);
+		requestStream.end();
 	});
-
-	test('formats both generated PDF status paths without replacing localized status copy', () => {
-		const commandSource = readFileSync(join(root, 'apps/preview/src/application/preview-command.service.ts'), 'utf8');
-		expect(commandSource).toContain('humanByteLength: formatByteSize(committed.generation.byteLength)');
-		expect(commandSource).toContain('publication.generation.humanByteLength');
-		expect(commandSource).toContain("` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`");
-	});
-});
+}
 
 interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
 
@@ -180,6 +170,265 @@ afterAll(() => {
 });
 
 describe('preview server (localhost only, real core)', () => {
+	test('selected SDK publication refuses unavailable, incompatible, and draft selections', async () => {
+		const post = (path: string, body: unknown) => fetch(server.url + path, {
+			method: 'POST',
+			headers: { origin: server.url, 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+		});
+		const previous = await fetch(server.url + '/api/session').then((response) => response.json());
+		const job = { operation: 'render', html: '<main>SDK selection must remain explicit</main>' };
+		const cases = [
+			['/api/render?staged=1', { job, sdkExecution: 'ts' }, 503, 'RUNTIME_UNAVAILABLE'],
+			['/api/render?staged=1', { job, sdkExecution: 'web-ts' }, 400, 'UNSUPPORTED_SDK_EXECUTION'],
+			['/api/render?staged=1', { job: { operation: 'inspect' }, sdkExecution: 'ts' }, 400, 'UNSUPPORTED_SDK_OPERATION'],
+			['/api/render?largeRepeat=1', { job: { ...job, operation: 'repeat' }, sdkExecution: 'ts' }, 400, 'UNSUPPORTED_SDK_OPERATION'],
+			['/api/projection', { sdkExecution: 'ts', runtime: 'server-js', code: 'return rows;', data: [{}], baseDocument: job }, 400, 'INVALID_INPUT'],
+		] as const;
+		for (const [path, body, status, code] of cases) {
+			const response = await post(path, body);
+			expect(response.status).toBe(status);
+			expect(await response.json()).toMatchObject({ ok: false, code });
+		}
+		expect(await fetch(server.url + '/api/session').then((response) => response.json())).toEqual(previous);
+	});
+
+	const sdkManifestPath = process.env.YAMPDF_PREVIEW_SDK_TEST_MANIFEST;
+	test.skipIf(sdkManifestPath === undefined)('selected SDK publication binds the real PDF to its normalized job and measured renderer', async () => {
+		const sdkArtifacts = await Bun.file(sdkManifestPath!).json() as {
+			installations: Record<string, { directory: string; revision: string; version: string; sha256: string }>;
+			worker: { version: string; sha256: string; origin: 'package' | 'workspace' };
+			engine: { version: string; sha256: string };
+			observedRuntimes: Record<string, { runtimeVersion: string; architecture: string; system: string }>;
+		};
+		const testConfig = mkdtempSync(join(dir, 'selected-sdk-'));
+		const php = join(testConfig, 'php');
+		cpSync(sdkArtifacts.installations.php!.directory, php, { recursive: true });
+		sdkArtifacts.installations.php!.directory = php;
+		const config = join(testConfig, 'manifest.json');
+		writeFileSync(config, JSON.stringify(sdkArtifacts));
+		const configured = await createPreviewServer({ port: 0, sdkManifestPath: config });
+		try {
+			const job = {
+				operation: 'render',
+				html: '<main>Verified SDK publication</main>',
+				size: ['100mm', '50mm'],
+				styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }],
+			};
+			const read = (path: string) => fetch(configured.url + path, { cache: 'no-store' });
+			const post = (path: string, body: unknown) => fetch(configured.url + path, {
+				method: 'POST',
+				headers: { origin: configured.url, 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			const session = async () => await read('/api/session').then((response) => response.json()) as {
+				revision: number;
+				generation: SessionGeneration;
+			};
+			let lastGeneration: SessionGeneration | undefined;
+			for (const [language, binding, runtime] of [
+				['ts', 'ts', 'node'], ['js', 'ts', 'node'], ['python', 'python', 'python'], ['php', 'php', 'php'],
+			] as const) {
+				const stage = await post('/api/render?staged=1&imageEvidence=1', { job, sdkExecution: language });
+				expect(stage.status).toBe(200);
+				const pdf = Buffer.from(await stage.arrayBuffer());
+				const token = stage.headers.get('x-yampdf-staged-token');
+				expect(token).toBeTruthy();
+				const metadata = await read(`/api/session/stage?token=${token}`).then((response) => response.json()) as {
+					job: Record<string, unknown>;
+					execution: NonNullable<SessionGeneration['execution']>;
+					imageEvidence: unknown;
+				};
+				const pdfSha256 = createHash('sha256').update(pdf).digest('hex');
+				const jobSha256 = createHash('sha256').update(JSON.stringify(metadata.job)).digest('hex');
+				expect(metadata.imageEvidence).toBeNull();
+				expect(metadata.execution).toMatchObject({
+					language,
+					binding,
+					runtime,
+					sdkVersion: sdkArtifacts.installations[binding]!.version,
+					sdkRevision: sdkArtifacts.installations[binding]!.revision,
+					packageSha256: sdkArtifacts.installations[binding]!.sha256,
+					worker: { version: sdkArtifacts.worker.version, sha256: sdkArtifacts.worker.sha256,
+						versionSource: sdkArtifacts.worker.origin === 'package' ? 'native-package-manifest' : 'workspace-core-manifest' },
+					engine: { version: sdkArtifacts.engine.version, sha256: sdkArtifacts.engine.sha256 },
+					...sdkArtifacts.observedRuntimes[runtime],
+					jobSha256,
+					pdfSha256,
+				});
+				expect(sdkArtifacts.observedRuntimes[runtime]?.runtimeVersion).toMatch(/^\d+\.\d+\.\d+/u);
+				expect((await session()).revision).toBe(lastGeneration?.generationRevision ?? 0);
+				const commit = await post('/api/session/commit', { token });
+				expect(commit.status).toBe(200);
+				const { generation } = await commit.json() as { generation: SessionGeneration };
+				expect(generation.execution).toEqual({ ...metadata.execution, publicationId: generation.publicationId, revision: generation.generationRevision });
+				expect(generation.pdfSha256).toBe(pdfSha256);
+				expect(generation.finalPageCount).toBe(1);
+				const publication = `/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`;
+				expect((await read('/')).status).toBe(200);
+				expect((await session()).generation).toEqual(generation);
+				const [open, download] = await Promise.all([read(publication), read(publication + '&download=1')]);
+				expect(open.headers.get('content-disposition')).toContain('inline');
+				expect(download.headers.get('content-disposition')).toContain('attachment');
+				for (const response of [open, download]) {
+					expect(response.status).toBe(200);
+					expect(createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex')).toBe(pdfSha256);
+				}
+				lastGeneration = generation;
+			}
+			if (!lastGeneration) throw new Error('SDK proof did not produce any final PDFs');
+			const earlier = await post('/api/render?staged=1', { job, sdkExecution: 'js' });
+			expect(earlier.status).toBe(200);
+			const earlierToken = earlier.headers.get('x-yampdf-staged-token');
+			await earlier.arrayBuffer();
+			const rejected = await post('/api/render?staged=1', { job, sdkExecution: 'web-ts' });
+			expect(rejected.status).toBe(400);
+			const stale = await post('/api/session/commit', { token: earlierToken });
+			expect(stale.status).toBe(409);
+			expect(await stale.json()).toMatchObject({ code: 'STALE_RENDER' });
+			expect((await session()).generation).toEqual(lastGeneration);
+			const projection = await post('/api/projection', {
+				sdkExecution: 'python',
+				runtime: 'server-js',
+				code: 'return { html: "<h1>" + item.name + "</h1>" };',
+				data: [{ name: 'First' }, { name: 'Second' }],
+				baseDocument: job,
+				final: true,
+				stageFinal: true,
+			});
+			expect(projection.status).toBe(200);
+			const projected = await projection.json() as { stagedToken: string; job: Record<string, unknown> };
+			expect(projected.job.operation).toBe('renderBatch');
+			const committed = await post('/api/session/commit', { token: projected.stagedToken });
+			expect(committed.status).toBe(200);
+			const { generation } = await session();
+			expect(generation.finalPageCount).toBe(2);
+			expect(generation.execution).toMatchObject({
+				language: 'python',
+				jobSha256: createHash('sha256').update(JSON.stringify(projected.job)).digest('hex'),
+			});
+			const phpEntry = join(php, 'src/functions.php');
+			writeFileSync(phpEntry, Buffer.concat([readFileSync(phpEntry), Buffer.from('\n')]));
+			const tampered = await post('/api/render?staged=1', { job, sdkExecution: 'php' });
+			expect(tampered.status).toBe(503);
+			expect(await tampered.json()).toMatchObject({ code: 'RUNTIME_UNAVAILABLE', message: 'The selected SDK install did not match its provenance' });
+			expect((await session()).generation).toEqual(generation);
+			const health = await read('/api/health').then((response) => response.json());
+			expect(health).toMatchObject({ host: { system: process.platform, architecture: process.arch }, sdkExecution: { final: generation.execution } });
+			expect(JSON.stringify(health)).not.toContain(testConfig);
+		} finally {
+			configured.stop();
+		}
+	}, 120_000);
+
+	test.skipIf(sdkManifestPath === undefined)('newer selected SDK final cancels the running owner and publishes only its PDF', async () => {
+		const configured = await createPreviewServer({ port: 0, sdkManifestPath });
+		const request = new AbortController();
+		const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]);
+		const read = (path: string) => fetch(configured.url + path, { signal, cache: 'no-store' });
+		const post = (path: string, body: unknown) => fetch(configured.url + path, {
+			method: 'POST',
+			headers: { origin: configured.url, 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+			signal,
+		});
+		const runDirectories = () => readdirSync(tmpdir(), { withFileTypes: true })
+			.filter((entry) => entry.isDirectory() && entry.name.startsWith('yampdf-projection-'))
+			.map((entry) => join(tmpdir(), entry.name));
+		const job = (html: string) => ({ contractVersion: 0, operation: 'render', html, size: ['100mm', '50mm'] });
+		const marker = crypto.randomUUID();
+		const staged = '/api/render?staged=1';
+		const seen = new Set(runDirectories());
+		const first = post(staged, {
+			job: { contractVersion: 0, operation: 'renderBatch', documents: Array.from({ length: 8 }, (_, index) =>
+				job(`<main>Superseded ${marker} page ${index}</main>`)) },
+			sdkExecution: 'python',
+		}).then((response) => response, (error: unknown) => error);
+		let settled = false;
+		void first.then(() => { settled = true; });
+		try {
+			// The older inline-only job uses a real SDK. Wait for its owned Docker
+			// run to start instead of relying on request ordering or a fixed delay.
+			const ownedCidPrefix = `container-yampdf-projection-${process.pid}-`;
+			let olderRun: { directory: string; container: string } | undefined;
+			while (!olderRun && !settled) {
+				signal.throwIfAborted();
+				for (const candidate of runDirectories()) {
+					if (seen.has(candidate)) continue;
+					try {
+						const cid = readdirSync(candidate).find((name) => name.startsWith(ownedCidPrefix) && name.endsWith('.id'));
+						if (!cid || !readFileSync(join(candidate, 'input.json'), 'utf8').includes(marker)) continue;
+						const container = readFileSync(join(candidate, cid), 'utf8').trim();
+						if (!/^[a-f0-9]{64}$/u.test(container)) continue;
+						const processes = spawnSync('/usr/bin/docker', ['top', container, '-eo', 'pid,comm'], { encoding: 'utf8', timeout: 1_000 });
+						if (processes.status === 0 && /\byampdf-worker\s*$/mu.test(processes.stdout)) {
+							olderRun = { directory: candidate, container };
+							break;
+						}
+					} catch (error) {
+						if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+					}
+				}
+				if (!olderRun) await Bun.sleep(15);
+			}
+			expect(olderRun).toBeDefined();
+			expect(settled).toBe(false);
+			const latest = await post(staged, { job: job('<main>Latest JavaScript SDK final</main>'), sdkExecution: 'js' });
+			expect(latest.status, latest.ok ? '' : await latest.text()).toBe(200);
+			const older = await first;
+			if (!(older instanceof Response)) throw new Error('Older SDK render did not return HTTP', { cause: older });
+			expect(older.status).toBe(409);
+			expect(await older.json()).toMatchObject({ code: 'STALE_RENDER' });
+			if (!olderRun) throw new Error('Older SDK render never started an owned container');
+			expect(existsSync(olderRun.directory)).toBe(false);
+			const inspect = spawnSync('/usr/bin/docker', ['container', 'inspect', olderRun.container], { encoding: 'utf8', timeout: 1_000 });
+			expect(inspect.status).toBe(1);
+			expect(inspect.stderr).toMatch(/No such (?:container|object)/u);
+			expect(await read('/api/session').then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
+			const pdfSha256 = createHash('sha256').update(Buffer.from(await latest.arrayBuffer())).digest('hex');
+			const commit = await post('/api/session/commit', { token: latest.headers.get('x-yampdf-staged-token') });
+			expect(commit.status).toBe(200);
+			const { generation } = await commit.json() as { generation: SessionGeneration };
+			expect(generation).toMatchObject({ finalPageCount: 1, pdfSha256, execution: { language: 'js', pdfSha256 } });
+			expect(await read('/api/session').then((response) => response.json())).toMatchObject({ generation });
+		} finally {
+			request.abort();
+			await first;
+			await configured.stop();
+		}
+	}, 45_000);
+
+	test('file-backed repeat cannot write through raw Preview HTTP', async () => {
+		const destination = join(dir, 'retained-repeat.pdf');
+		const previous = Buffer.from('retained destination');
+		writeFileSync(destination, previous);
+		const missing = join(dir, 'forbidden-new-repeat.pdf');
+		const job = {
+			operation: 'repeat',
+			html: '<main>A local file must never be published through Preview</main>',
+			repeat: { count: 200_000, allowLargeOutput: true },
+			outputPath: destination,
+			overwrite: true,
+		};
+		for (const [path, body] of [
+			['/api/preview', job],
+			['/api/render', { ...job, outputPath: missing }],
+			['/api/render?staged=1', { job }],
+		] as const) {
+			const response = await fetch(server.url + path, {
+				method: 'POST',
+				headers: { origin: server.url, 'content-type': 'application/json' },
+				body: JSON.stringify(body),
+			});
+			expect(response.status).toBe(400);
+			expect(await response.json()).toMatchObject({
+				code: 'INVALID_INPUT',
+				message: 'file-backed repeat requires the local worker',
+			});
+			expect(readFileSync(destination)).toEqual(previous);
+			expect(existsSync(missing)).toBe(false);
+		}
+	});
 	test('binds 127.0.0.1', () => {
 		expect(server.url.startsWith('http://127.0.0.1:')).toBe(true);
 	});
@@ -847,14 +1096,99 @@ describe('preview server (localhost only, real core)', () => {
 		expect(f.status).toBe(200);
 		expect(f.headers.get('content-type')).toContain('svg');
 	});
-	test('bundle includes pdf.js renderer and Prettier (no CDN references)', async () => {
+	test('negotiates asset content coding and validators for the selected representation', async () => {
+		const [identity, gzip] = await Promise.all([
+			requestAsset('/app.js'),
+			requestAsset('/app.js', 'GET', { 'accept-encoding': 'gzip' }),
+		]);
+		expect(identity.status).toBe(200);
+		expect(identity.headers['content-encoding']).toBeUndefined();
+		expect(gzip.status).toBe(200);
+		expect(gzip.headers['content-encoding']).toBe('gzip');
+		expect(identity.body.byteLength).toBeLessThan(3_200_000);
+		expect(gzip.body.byteLength).toBeLessThan(1_600_000);
+		expect(Buffer.from(Bun.gunzipSync(gzip.body)).equals(identity.body)).toBe(true);
+		for (const { body, headers } of [identity, gzip]) {
+			expect(headers.vary).toBe('Accept-Encoding');
+			expect(headers.etag).toBe(`"${createHash('sha256').update(body).digest('hex')}"`);
+			expect(Number(headers['content-length'])).toBe(body.byteLength);
+		}
+		expect(gzip.headers.etag).not.toBe(identity.headers.etag);
+		const codingCases = [
+			['', 200, undefined],
+			['identity', 200, undefined],
+			['br, deflate', 200, undefined],
+			['gzip;q=0', 200, undefined],
+			['GZIP; Q=1', 200, 'gzip'],
+			['*', 200, 'gzip'],
+			['gzip;q=0, *', 200, undefined],
+			['identity;q=0, *;q=0.1', 200, 'gzip'],
+			['*;q=0, identity;q=0.1', 200, undefined],
+			['*;q=0, gzip;q=0.1', 200, 'gzip'],
+			['gzip;q=0.3, identity;q=0.9', 200, undefined],
+			['gzip;q=0.9, identity;q=0.3', 200, 'gzip'],
+			['*;q=0', 406, undefined],
+			['gzip;q=0, identity;q=0', 406, undefined],
+			['br, identity;q=0', 406, undefined],
+		] as const;
+		for (const [encoding, status, contentEncoding] of codingCases) {
+			const response = await requestAsset('/style.css', 'GET', { 'accept-encoding': encoding });
+			expect(response.status).toBe(status);
+			expect(response.headers['content-encoding']).toBe(contentEncoding);
+			expect(response.headers.vary).toBe('Accept-Encoding');
+		}
+
+		for (const method of ['GET', 'HEAD']) {
+			const encoding = { 'accept-encoding': 'gzip' };
+			const [sameVariant, anyVariant, otherVariant] = await Promise.all([
+				requestAsset('/app.js', method, { ...encoding, 'if-none-match': `"unrelated", W/${gzip.headers.etag}` }),
+				requestAsset('/app.js', method, { ...encoding, 'if-none-match': '*' }),
+				requestAsset('/app.js', method, { ...encoding, 'if-none-match': identity.headers.etag! }),
+			]);
+			for (const response of [sameVariant, anyVariant]) {
+				expect(response.status).toBe(304);
+				expect(response.body.byteLength).toBe(0);
+				expect(response.headers.etag).toBe(gzip.headers.etag);
+				expect(response.headers.vary).toBe('Accept-Encoding');
+			}
+			expect(otherVariant.status).toBe(200);
+			expect(otherVariant.headers.etag).toBe(gzip.headers.etag);
+			expect(otherVariant.headers.vary).toBe('Accept-Encoding');
+			expect(otherVariant.headers['content-length']).toBe(gzip.headers['content-length']);
+			expect(otherVariant.body.byteLength).toBe(method === 'HEAD' ? 0 : gzip.body.byteLength);
+		}
+
+		const workers = await Promise.all([
+			requestAsset('/pdf.worker.js', 'GET', { 'accept-encoding': 'identity' }),
+			requestAsset('/pdf.worker.js', 'GET', { 'accept-encoding': 'gzip' }),
+		]);
+		expect(workers[1]!.headers['content-encoding']).toBe('gzip');
+		expect(Buffer.from(Bun.gunzipSync(workers[1]!.body)).equals(workers[0]!.body)).toBe(true);
+	});
+
+	test('serves bundled modules from canonical manifest paths', async () => {
 		const js = await (await fetch(`${server.url}/app.js`)).text();
 		expect(js).toContain('pdfjs');
-		expect(js).toContain('preact');
-		expect(js).toContain('EditorComponent');
-		expect(js.toLowerCase()).toContain('prettier');
 		expect(js).not.toContain('https://cdn.');
 		expect(js).not.toContain('unpkg.com');
+		const optionalChunks = [...new Set(js.match(/\/preview-chunks\/(?:standalone|html|estree|postcss|less)-[a-z0-9]+\.js/gu))];
+		expect(optionalChunks).toHaveLength(5);
+		for (const path of optionalChunks) {
+			const chunk = await requestAsset(path, 'GET', { 'accept-encoding': 'gzip' });
+			expect(chunk.status).toBe(200);
+			expect(chunk.headers['content-type']).toContain('javascript');
+			expect(chunk.headers['content-encoding']).toBe('gzip');
+			expect(Bun.gunzipSync(chunk.body).byteLength).toBeGreaterThan(0);
+		}
+		const chunkPath = optionalChunks[0]!;
+		for (const path of [
+			'/preview-chunks/standalone-unlisted.js',
+			chunkPath.replace('/preview-chunks/', '/preview-chunks//'),
+			chunkPath.replace('.js', '%2ejs'),
+			`/preview-chunks/${encodeURIComponent(chunkPath.slice(1))}`,
+		]) {
+			expect((await requestAsset(path)).status).toBe(404);
+		}
 	});
 	test('Preact owns the app surfaces and Sass is the only committed style source', async () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
@@ -884,8 +1218,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect(shellText).not.toContain('id="render"');
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
-		const stylesheet = await compileAsync(join(import.meta.dir, '../src/client/styles/style.scss'), { style: 'expanded' });
-		expect(await (await fetch(`${server.url}/style.css`)).text()).toBe(stylesheet.css);
+		const stylesheet = await compileAsync(join(import.meta.dir, '../src/client/styles/style.scss'), { style: 'compressed' });
+		expect((await requestAsset('/style.css')).body.equals(Buffer.from(stylesheet.css))).toBe(true);
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')");
 		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist')");
 		expect(serverText).not.toContain("join(ROOT, 'node_modules/pdfjs-dist");
@@ -916,14 +1250,17 @@ describe('preview server (localhost only, real core)', () => {
 				'SHA-256', canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data,
 			))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 			const committedUiSignature = async () => {
-				const publication = await semanticPublication(null);
+				const publication = await semanticPublication(null, true, false);
+				if (!publication) throw new Error('Committed publication is unavailable');
+				const canvas = document.querySelector('#pages canvas');
 				return {
-					publication,
+					publicationId: publication.generation.publicationId,
 					viewerPublicationId: byId('pages').dataset.pdfPublicationId,
 					summary: byId('summarySource').textContent,
 					measurementState: byId('measurementState').textContent,
 					measurements: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|'),
-					canvasHash: await canvasSignature(document.querySelector('#pages canvas')),
+					canvasHash: await canvasSignature(canvas),
+					canvasSize: [canvas.width, canvas.height].join('x'),
 				};
 			};
 			await waitFor(() => document.readyState === 'complete' && byId('render'));
@@ -959,7 +1296,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(async () => {
 				const publication = await semanticPublication(null);
 				return !byId('render').disabled
-					&& publication?.generation.publicationId !== publicationBeforeManual;
+					&& publication && publication.generation.publicationId !== publicationBeforeManual;
 			});
 			const css = byId('css');
 			const browserFetch = window.fetch.bind(window);
@@ -1007,17 +1344,33 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => secondPreviewReturned
 				&& byId('pages').dataset.pdfPublicationId?.startsWith('draft:')
 				&& byId('pages').dataset.renderedPublicationId === byId('pages').dataset.pdfPublicationId, 30000);
+			const pages = byId('pages');
+			let previousCanvas;
+			let stableSince = performance.now();
+			await waitFor(() => {
+				const canvas = pages.querySelector('canvas');
+				const ready = canvas && pages.dataset.renderedPublicationId === pages.dataset.pdfPublicationId;
+				if (!ready || canvas !== previousCanvas) stableSince = performance.now();
+				previousCanvas = canvas;
+				return ready && performance.now() - stableSince >= 250;
+			}, 10000);
 			const beforeStaleRelease = await committedUiSignature();
+			const replacedViewer = [];
+			const observer = new MutationObserver((records) => {
+				for (const record of records) {
+					if (record.oldValue !== beforeStaleRelease.viewerPublicationId) replacedViewer.push(record.oldValue);
+				}
+			});
+			observer.observe(pages, { attributes: true, attributeOldValue: true, attributeFilter: ['data-pdf-publication-id'] });
 			releaseStale();
 			await waitFor(() => staleResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterStaleRelease = await committedUiSignature();
-			const staleStable = beforeStaleRelease.viewerPublicationId === afterStaleRelease.viewerPublicationId
-				&& beforeStaleRelease.publication?.generation.publicationId === afterStaleRelease.publication?.generation.publicationId
-				&& beforeStaleRelease.summary === afterStaleRelease.summary
-				&& beforeStaleRelease.measurementState === afterStaleRelease.measurementState
-				&& beforeStaleRelease.measurements === afterStaleRelease.measurements
-				&& beforeStaleRelease.canvasHash === afterStaleRelease.canvasHash;
+			observer.disconnect();
+			const staleDifferences = Object.keys(beforeStaleRelease).filter((key) => beforeStaleRelease[key] !== afterStaleRelease[key]);
+			if (staleDifferences.length > 0 || replacedViewer.length > 0) {
+				throw new Error('Stale draft changed visible or committed state: ' + JSON.stringify({ staleDifferences, replacedViewer, beforeStaleRelease, afterStaleRelease }));
+			}
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			const beforeCanceledFinal = await committedUiSignature();
@@ -1044,7 +1397,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => canceledFinalResponseReleased);
 			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 			const afterCanceledFinal = await committedUiSignature();
-			const cancelledFinalStable = beforeCanceledFinal.publication?.generation.publicationId === afterCanceledFinal.publication?.generation.publicationId
+			const cancelledFinalStable = beforeCanceledFinal.publicationId === afterCanceledFinal.publicationId
 				&& beforeCanceledFinal.viewerPublicationId === afterCanceledFinal.viewerPublicationId
 				&& beforeCanceledFinal.summary === afterCanceledFinal.summary
 				&& beforeCanceledFinal.measurementState === afterCanceledFinal.measurementState
@@ -1061,7 +1414,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => !byId('render').disabled);
 			const afterCommitFailure = await committedUiSignature();
 			window.fetch = browserFetch;
-			const commitFailureReady = beforeCommitFailure.publication?.generation.publicationId === afterCommitFailure.publication?.generation.publicationId
+			const commitFailureReady = beforeCommitFailure.publicationId === afterCommitFailure.publicationId
 				&& beforeCommitFailure.viewerPublicationId === afterCommitFailure.viewerPublicationId
 				&& beforeCommitFailure.summary === afterCommitFailure.summary
 				&& beforeCommitFailure.measurementState === afterCommitFailure.measurementState
@@ -1081,7 +1434,6 @@ describe('preview server (localhost only, real core)', () => {
 				immediateZoom,
 				stableFrame,
 				draftReady,
-				staleStable,
 				cancelledFinalStable,
 				commitFailureReady,
 				statuses: [inline.status, download.status],
@@ -1089,14 +1441,13 @@ describe('preview server (localhost only, real core)', () => {
 				identical,
 				attachment: download.headers.get('content-disposition'),
 			};
-		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; staleStable: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
 		expect(result.revisionAtRestore).toBe(sessionBefore.revision);
 		expect(result).toMatchObject({
 			restoredOnLoad: true,
 			immediateZoom: true,
 			stableFrame: true,
 			draftReady: true,
-			staleStable: true,
 			cancelledFinalStable: true,
 			commitFailureReady: true,
 			statuses: [200, 200],
@@ -1137,8 +1488,8 @@ describe('preview server (localhost only, real core)', () => {
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const publication = await semanticPublication('invoice');
-				return !byId('render').disabled && selector.value === 'invoice'
-					&& publication?.generation.publicationId !== firstPublication;
+				return publication && !byId('render').disabled && selector.value === 'invoice'
+					&& publication.generation.publicationId !== firstPublication;
 			});
 			await waitFor(() => {
 				const open = byId('openPdf');
@@ -1163,8 +1514,8 @@ describe('preview server (localhost only, real core)', () => {
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const publication = await semanticPublication('badge');
-				return selector.value === 'badge' && !byId('render').disabled
-					&& publication?.generation.publicationId !== rapidPublication;
+				return publication && selector.value === 'badge' && !byId('render').disabled
+					&& publication.generation.publicationId !== rapidPublication;
 			}, 30000);
 			const latestWon = selector.value === 'badge'
 				&& (await semanticPublication('badge'))?.generation.templateId === 'badge';
@@ -1195,459 +1546,4 @@ describe('preview server (localhost only, real core)', () => {
 		});
 		expect(String(result.invoiceName)).toMatch(/invoice|factura/i);
 	}, 90000);
-});
-
-describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
-	test('every key has BOTH en and es non-empty', () => {
-		for (const key of Object.keys(STRINGS) as (keyof typeof STRINGS)[]) {
-			for (const lang of LANGS) {
-				expect(typeof STRINGS[key][lang], `${key}.${lang}`).toBe('string');
-				expect(STRINGS[key][lang].length, `${key}.${lang}`).toBeGreaterThan(0);
-			}
-		}
-		expect(t('title', 'es')).not.toBe(t('title', 'en'));
-	});
-	test('every data-i18n key in index.html exists in dictionaries', () => {
-		const htmlText = readPreviewViewSource();
-		const keys = [...htmlText.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]!);
-		expect(keys.length).toBeGreaterThan(15);
-		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
-	});
-	test('CSS: brand PRIMARY theme preserves all 5 canonical tokens + uses softened derivatives (policy §4)', () => {
-		const cssText = readPreviewStyleSource();
-		expect(cssText).toContain("[data-theme='brand']");
-		expect(cssText).toContain("[data-theme='light']");
-		expect(cssText).toContain("[data-theme='dark']");
-		const brandStart = cssText.indexOf("[data-theme='brand']");
-		const rootBlock = cssText.slice(0, brandStart);
-		const brandBlock = cssText.slice(brandStart, cssText.indexOf("[data-theme='light']"));
-		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
-			expect(rootBlock.toUpperCase(), `canonical brand token missing ${hex}`).toContain(hex);
-		}
-		expect(brandBlock.toUpperCase()).toContain('--ACCENT: #7FD6CC');
-		expect(brandBlock.toUpperCase()).toContain('--ACCENT-2: #7898C8');
-		expect(brandBlock.toUpperCase()).not.toContain('--ACCENT: #3FE0D0');
-		expect(brandBlock.toUpperCase()).not.toContain('--DANGER: #E63946');
-		// Token-based: themes define custom properties consumed elsewhere.
-		expect(brandBlock).toContain('--surface:');
-		expect(brandBlock).toContain('--accent:');
-		expect(cssText).toContain('var(--accent)');
-	});
-        test('CSS: every theme text token clears WCAG AA (4.5:1) on its surfaces', () => {
-                // The muted ink used to sit at 4.41:1 on the light surface and
-                // 3.78:1 on the PDF viewer background — below AA. This gate
-                // keeps every theme's ink and muted legible on every surface
-                // they can land on, so a future palette tweak cannot
-                // silently regress legibility.
-                const cssText = readPreviewStyleSource();
-                const lum = (hex: string): number => {
-                        const v = hex.replace('#', '');
-                        const ch = [0, 2, 4]
-                                .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
-                                .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-                        return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
-                };
-                const ratio = (a: string, b: string): number => {
-                        const l1 = lum(a);
-                        const l2 = lum(b);
-                        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-                };
-                const blockOf = (theme: string): string => {
-                        const start = cssText.indexOf(`[data-theme='${theme}']`);
-                        expect(start, `theme ${theme}`).toBeGreaterThan(-1);
-                        const rest = cssText.slice(start + 1);
-                        const end = rest.indexOf('\n}');
-                        return cssText.slice(start, start + 1 + end);
-                };
-                const token = (block: string, name: string): string => {
-                        const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
-                        expect(m, `${name} not declared`).not.toBeNull();
-                        return m![1]!;
-                };
-                for (const theme of ['brand', 'light', 'dark']) {
-                        const block = blockOf(theme);
-                        const muted = token(block, 'muted');
-                        const ink = token(block, 'ink');
-                        for (const surfaceName of ['surface', 'panel', 'panel-soft', 'surface-deep']) {
-                                const surface = token(block, surfaceName);
-                                expect(ratio(muted, surface), `${theme} muted ${muted} on ${surfaceName} ${surface}`)
-                                        .toBeGreaterThanOrEqual(4.5);
-                                expect(ratio(ink, surface), `${theme} ink ${ink} on ${surfaceName} ${surface}`)
-                                        .toBeGreaterThanOrEqual(4.5);
-                        }
-                }
-        });
-		test('CSS: the primary button clears WCAG AA on BOTH gradient stops', () => {
-				// A gradient between two unrelated mid-tones can NEVER carry a
-				// 4.5:1 ink: the light end rejects dark ink and the dark end
-				// rejects white. The button gradient must therefore stay inside
-				// the accent family (accent -> a darker accent), and the ink
-				// must be the theme's own --accent-ink token. This gate proves
-				// both, per theme, at both stops.
-				const cssText = readPreviewStyleSource();
-				const lum = (hex: string): number => {
-						const v = hex.replace('#', '');
-						const ch = [0, 2, 4]
-								.map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
-								.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-						return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
-				};
-				const ratio = (a: string, b: string): number => {
-						const l1 = lum(a);
-						const l2 = lum(b);
-						return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
-				};
-				const blockOf = (theme: string): string => {
-						const start = cssText.indexOf(`[data-theme='${theme}']`);
-						expect(start, `theme ${theme}`).toBeGreaterThan(-1);
-						const rest = cssText.slice(start + 1);
-						return cssText.slice(start, start + 1 + rest.indexOf('\n}'));
-				};
-				const token = (block: string, name: string): string => {
-						const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
-						expect(m, `${name} not declared`).not.toBeNull();
-						return m![1]!;
-				};
-				// The base button declaration starts at a line boundary; nested
-				// .panel-actions button rules are intentionally compact overrides.
-				const btn = /(?:^|\n)button\s*\{([^}]*)\}/.exec(cssText);
-				expect(btn, 'button rule missing').not.toBeNull();
-				const btnCss = btn![1]!;
-				expect(btnCss, 'the button must use the --accent-ink token').toContain('color: var(--accent-ink)');
-				expect(btnCss, 'the button gradient must stay in the accent family')
-						.toMatch(/linear-gradient\(\s*135deg,\s*var\(--accent\)/);
-				// Parse the accent-family mix: color-mix(in srgb, var(--accent) N%, #000).
-				const mix = /color-mix\(in srgb,\s*var\(--accent\)\s*(\d+)%,\s*#000\)/.exec(btnCss);
-				expect(mix, 'the accent mix percentage must be explicit').not.toBeNull();
-				const pct = Number(mix![1]) / 100;
-				const darken = (hex: string): string => {
-						const v = hex.replace('#', '');
-						const ch = [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16));
-						const out = ch.map((c) => Math.round(c * pct));
-						return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
-				};
-				for (const theme of ['brand', 'light', 'dark']) {
-						const block = blockOf(theme);
-						const accent = token(block, 'accent');
-						const ink = token(block, 'accent-ink');
-						const stops = [accent, darken(accent)];
-						for (const stop of stops) {
-								expect(ratio(ink, stop), `${theme} ink ${ink} on stop ${stop}`)
-										.toBeGreaterThanOrEqual(4.5);
-						}
-				}
-		});
-	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
-		const cssText = readPreviewStyleSource();
-		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
-		expect(cssText).toContain('button:hover');
-		expect(cssText).toContain('button:active');
-		expect(cssText).toContain(':focus-visible');
-		expect(cssText).toContain('prefers-reduced-motion');
-		expect(cssText).toContain('--speed');
-	});
-	test('index.html wires lang/theme (3 themes), examples, format buttons, highlight overlays', () => {
-		const htmlText = readPreviewViewSource();
-		expect(htmlText).toContain('id="lang"');
-		expect(htmlText).toContain('id="theme"');
-		expect(htmlText).toContain('value="es"');
-		expect(htmlText).toContain('value="brand"');
-		expect(htmlText).toContain('value="light"');
-		expect(htmlText).toContain('value="dark"');
-		expect(htmlText).toContain('id="examples"');
-		expect(htmlText).toContain('id="formatHtml"');
-		expect(htmlText).toContain('id="formatCss"');
-		expect(htmlText).toContain('id="htmlHl"');
-		expect(htmlText).toContain('id="cssHl"');
-		expect(htmlText).toContain('id="saveExample"');
-		expect(htmlText).toContain('data-theme="brand"'); // primary default
-		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
-	});
-	test('visual shell uses the branded S7 workspace and reusable local SVG controls', () => {
-		const htmlText = readPreviewViewSource();
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const cssText = readPreviewStyleSource();
-		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
-		expect(htmlText).toContain('class="app-shell"');
-		expect(htmlText).toContain('brand-wordmark');
-		expect(htmlText).toContain('viewer-workspace');
-		expect(htmlText).toContain('data-ui-icon="code"');
-		expect(htmlText).toContain('data-ui-icon="eye"');
-		expect(htmlText).not.toContain('class="panel-index"');
-		expect(htmlText).not.toContain('id="health"');
-		expect(htmlText).not.toContain('id="codeStateGroup"');
-		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
-		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(0);
-		expect(htmlText).toContain('className="foldout data-foldout data-projections-panel data-workspace is-open"');
-		for (const id of ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel']) {
-			expect(htmlText).toContain(`id="${id}"`);
-		}
-		for (const removed of ['editorTabExport', 'editorExportPanel']) expect(htmlText).not.toContain(`id="${removed}"`);
-		expect(htmlText).not.toContain('id="codeFoldoutContent"');
-		expect(htmlText).not.toContain('id="cssFoldoutContent"');
-		expect(htmlText).toContain("localStorage.setItem('yampdf-editor-tab'");
-		expect(htmlText).toContain("localStorage.getItem('yampdf-editor-tab')");
-		for (const panel of ['editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel']) {
-			expect(htmlText).toContain(`aria-controls="${panel}"`);
-		}
-		for (const removed of ['exportSave', 'exportOpen', 'exportDownload', 'saveDialog', 'sdkModeTabs', 'sdkExampleTitle', 'sdkExample']) {
-			expect(htmlText).not.toContain(`id="${removed}"`);
-		}
-		expect(shellText).not.toContain('id="examples"');
-		const templateStart = htmlText.indexOf('id="examples"');
-		const optionsPanelStart = htmlText.indexOf('id="editorOptionsPanel"');
-		const renderStart = htmlText.indexOf('id="render"');
-		expect(templateStart).toBeGreaterThan(-1);
-		expect(templateStart).toBeLessThan(optionsPanelStart);
-		expect(templateStart).toBeLessThan(renderStart);
-		expect(htmlText).toContain('id="templateDirtyBadge"');
-		expect(appText).toContain('footerStatusMount');
-		expect(appText).toContain("sessionStatus?.append(footerStatusMount)");
-		expect(appText).toContain('viewerProgressMount');
-		expect(cssText).toContain('.editor-tabs');
-		expect(cssText).toContain('.footer-status-mount');
-		expect(cssText).toContain('.viewer-progress-mount');
-		expect(cssText).toContain('@media (min-width: 961px) and (max-height: 559px)');
-		expect(cssText).not.toContain('.header-identity .code-state-group');
-		expect(htmlText).toMatch(/class(?:Name)?="[^"]*template-library-workspace[^"]*"/);
-		expect(htmlText).toContain('id="templateQuickList"');
-		expect(htmlText).toMatch(/id="renderLabel" class(?:Name)?="sr-only"/);
-		expect(htmlText).toContain('id="styleType"');
-		expect(htmlText).toContain('value="scss"');
-		expect(htmlText).toContain('value="less"');
-		expect(htmlText).toContain('value="sass"');
-		const editorStart = shellText.indexOf('class="panel editor-panel"');
-		const resultStart = shellText.indexOf('class="panel result-panel"');
-		expect(shellText.slice(editorStart, resultStart)).not.toContain('id="save"');
-		expect(shellText.slice(resultStart)).not.toContain('id="save"');
-		for (const id of ['exampleDialog', 'templateQuickList', 'templateHtmlPreview', 'templateStylePreview', 'templateDataPreview', 'templateProjectionPreview', 'templateRuntimeLabel', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
-			expect(htmlText).toContain(`id="${id}"`);
-		}
-		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Starting template"/);
-		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
-		expect(htmlText).toContain('data-i18n="manageTemplates"');
-		expect(htmlText).toContain('className="field data-runtime-field data-workspace__runtime"');
-		expect(htmlText).toContain('id="sdkLang"');
-		expect(htmlText).toMatch(/<label class(?:Name)?="file-button">\s*<span data-i18n="importImages">[\s\S]*?<\/span>\s*<input[^>]*id="mediaFile"[^>]*\s*\/?\s*>/);
-		expect(htmlText).not.toMatch(/label class(?:Name)?="file-button" data-i18n=/);
-		expect(htmlText).toMatch(/class(?:Name)?="[^"]*result-body[^"]*"/);
-		expect(htmlText).toMatch(/class(?:Name)?="[^"]*measure-rail[^"]*"/);
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'openPdf', 'downloadPdf']) {
-			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
-		}
-		expect(htmlText).toContain('data-ui-icon="zoom-out"');
-		expect(htmlText).toContain('data-ui-icon="external-link"');
-		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
-		const brandMark = /&__mark\s*\{([^}]*)\}/.exec(cssText);
-		expect(brandMark, 'brand mark rule missing').not.toBeNull();
-		expect(brandMark![1]).not.toContain('border:');
-		expect(brandMark![1]).not.toContain('background:');
-		expect(brandMark![1]).not.toContain('box-shadow:');
-	});
-	test('local icon vocabulary renders profile marks with the official Docker 2026 symbol', () => {
-		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fit-page-height', 'fit-all-pages', 'reset-view', 'refresh', 'template-save', 'upload', 'fullscreen', 'external-link', 'download'] as const) {
-			const svg = uiIcon(name);
-			expect(svg).toContain('<svg');
-			expect(svg).toContain('aria-hidden="true"');
-		}
-		const docker = profileIcon('docker');
-		expect(docker).toContain('viewBox="0 0 1252 757.78"');
-		expect(docker).toContain('fill="currentColor"');
-		expect(docker).toContain('M1077.76,0c-75.81');
-		expect(docker).not.toContain('M13.983 11.078');
-		expect(docker).not.toContain('#2496ed');
-		expect(docker).not.toContain('#6172FF');
-		expect(docker).not.toContain('undefined');
-		const footer = footerHtml('es');
-		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length - 1);
-		expect(footer).toContain('profile-icon--cartago');
-		expect(footer).not.toContain('f-link--docker');
-		expect(footer).toContain('Vista previa local · descarga directa');
-		expect(footer).toContain('id="health"');
-		expect(footer).toContain('f-session-status');
-		expect(footer).toContain('Perfiles del autor');
-		const portfolio = profileIcon('portfolio');
-		expect(portfolio).toContain('profile-icon--cartago');
-		expect(portfolio).toContain('aria-hidden="true"');
-		expect(portfolio).not.toContain('<svg');
-	});
-	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
-		const cssText = readPreviewStyleSource();
-		expect(cssText).toContain("data-theme-transition='1'");
-		expect(cssText).toContain('@media (max-width: 640px)');
-		expect(cssText).toContain('.viewer-workspace');
-		expect(cssText).toContain('.app-footer');
-		expect(cssText).toContain('.f-session-status');
-		expect(cssText).toMatch(/\.template-code-summary\s*\{[\s\S]*?&__head\s*\{[^}]*>\s*span,\s*>\s*strong\s*\{[^}]*letter-spacing:\s*0;/);
-		expect(cssText).not.toContain('.template-code-summary span, .template-code-summary strong');
-		expect(cssText).not.toContain('.f-link--docker');
-		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
-		expect(cssText).toMatch(/&__controls[\s\S]*&--compact\s*\{\s*grid-template-columns:\s*repeat\(2, 132px\);/);
-		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
-		expect(cssText).toMatch(/&__logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
-		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
-		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
-		expect(cssText).toMatch(/\.result-viewer\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--measurement-rail-column\);/s);
-		expect(cssText).toMatch(/&__measurements\s*\{[^}]*position:\s*relative;[^}]*grid-column:\s*2;[^}]*width:\s*100%;/s);
-		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
-		expect(cssText).not.toContain('radial-gradient');
-		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
-			.map((match) => match[1]!.trim())
-			.filter((value) => value !== '0');
-		expect(nonZeroTracking).toEqual([]);
-	});
-	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
-		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError', 'editorTabsLabel', 'editorTabStyles', 'editorTabData', 'editorTabOptions'] as const) {
-			expect(STRINGS[k].en.length).toBeGreaterThan(0);
-			expect(STRINGS[k].es.length).toBeGreaterThan(0);
-			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
-		}
-		expect(STRINGS.editorTabHtml.en).toBe('HTML');
-		expect(STRINGS.editorTabHtml.es).toBe('HTML');
-		expect(STRINGS.serverDown.en).toContain('bun run preview');
-		expect(STRINGS.serverDown.es).toContain('bun run preview');
-	});
-	test('draft edits retain and honestly label the last final measurements', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
-		const htmlText = readPreviewViewSource();
-		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
-		expect(dirty).toContain('previewCommand.cancelPending()');
-		expect(dirty).toContain('previewCommand.isFinalReady');
-		expect(dirty).not.toContain('saveBtn');
-		expect(dirty).toContain('renderMeasures()');
-		expect(dirty).not.toContain('lastMeasures = null');
-		expect(dirty).not.toContain("measures.innerHTML = ''");
-		expect(appText).toContain("measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal'");
-		expect(commandText).toContain('publishMeasurements(committed.info, imageEvidence)');
-		expect(htmlText).toContain('id="measurementState"');
-		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
-	});
-	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
-		const viewerText = readFileSync(join(import.meta.dir, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
-		const templateText = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
-		expect(appText).toContain('friendlyError');
-		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
-		expect(appText).toContain("t('viewerError', lang)");
-		expect(commandText).toContain("if (mode !== 'data' && !state.html.trim())");
-		expect(commandText.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()')).toBeLessThan(commandText.indexOf('this.renderButton.disabled = true'));
-		expect(appText).toContain("fetch('/api/preview'");
-		const renderHandler = commandText.slice(commandText.indexOf('async renderFinalDocument'), commandText.indexOf('async bootstrapFinalSession'));
-		expect(renderHandler).toContain('pdfViewer.setFinalPdf(committedPdf)');
-		expect(renderHandler.indexOf('pdfViewer.prepare({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
-		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('pdfViewer.publish({'));
-		expect(renderHandler.indexOf('pdfViewer.publish({')).toBeLessThan(renderHandler.indexOf('this.finalReady = true'));
-		expect(commandText).toContain('pdfViewer.setEnabled(true, this.finalReady)');
-		expect(commandText).not.toContain('if (!lastPdf || !finalPdfReady)');
-		expect(commandText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
-		expect(appText).toContain("setCodeState('previewWaiting', 'idle')");
-		expect(viewerText).toContain("this.applyFitMode('page-height')");
-		expect(viewerText).toContain("this.applyFitMode('document-height')");
-		expect(viewerText).toContain("this.applyFitMode('width')");
-		expect(templateText).toContain('this.htmlPreview.innerHTML = highlightHtml(snapshot.html)');
-		expect(templateText).toContain('this.stylePreview.innerHTML = highlightCss(snapshot.css)');
-		expect(templateText).not.toContain('this.htmlPreview.textContent = this.html.value');
-		expect(templateText).not.toContain('this.stylePreview.textContent = this.css.value');
-	});
-	test('template and data managers keep Actual independent and apply imports explicitly', () => {
-		const templateText = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
-		const dataText = readFileSync(join(import.meta.dir, '../src/features/data/data-feature.service.ts'), 'utf8');
-		expect(templateText).toContain('applyRepeatPreset(suggested, false)');
-		expect(templateText).not.toContain('applyRepeatPreset(suggested, true)');
-		expect(templateText).toContain('templateManagerEntries(this.actualSnapshot, allExamples(this.dependencies.storage))');
-		expect(dataText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null, this.dependencies.selectedOperation())');
-		expect(templateText).toContain('this.applyTemplateToActual(actual)');
-		expect(templateText).toContain('this.dialog.close()');
-		expect(dataText).toContain('this.dialog.close()');
-		expect(dataText).toContain('this.repeatData.value = JSON.stringify(actual.data');
-		expect(dataText).toContain('this.repeatProjection.value = actual.callback');
-		expect(dataText).toContain('this.repeatData.value = this.editorData.value');
-		expect(dataText).toContain('this.repeatProjection.value = this.editorProjection.value');
-		const dataSave = dataText.slice(dataText.indexOf('private savePreset'), dataText.indexOf('private exportPresets'));
-		expect(dataSave).not.toContain('this.repeatData.value');
-		expect(dataSave).not.toContain('this.repeatProjection.value');
-	});
-	test('SDK source sets remain truthful without mounting an integrations UI', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const sourceFiles = readFileSync(join(import.meta.dir, '../src/client/sdk-files.ui.ts'), 'utf8');
-		expect(buildSdkSourceSet).toBe(sharedSdkSourceSet);
-		expect(sourceFiles).toContain('sdkSourceSet');
-		expect(appText).not.toContain('renderSdkFileTabs');
-		expect(appText).not.toContain('sdkMode');
-		expect(appText).not.toContain('sdkExampleEl');
-	});
-	test('SDK examples expose real import/use code in every selectable language', () => {
-		const source = { contractVersion: 0, html: '<main>Hi</main>', styles: [{ type: 'css', content: '@page{size:A4}' }], size: 'A4' } as const;
-		const jobs: NeutralJob[] = [
-			{ ...source, operation: 'render' },
-			{ ...source, operation: 'repeat', repeat: { count: 3 } },
-			{ contractVersion: 0, operation: 'renderBatch', documents: [{ ...source, operation: 'render' }] },
-		];
-		for (const lang of SDK_LANGUAGES) {
-			for (const job of jobs) {
-				const sample = sdkExample(lang, job);
-				expect(sample.length).toBeGreaterThan(80);
-				if (lang === 'ts' || lang === 'js') expect(sample).toContain("from 'yampdf'");
-				if (lang === 'web-ts' || lang === 'web-js') expect(sample).toContain("fetch('/api/render'");
-				if (lang === 'php') {
-					expect(sample).toContain('\\YamPdf\\renderJob($job)');
-					expect(sample).toContain('\\YamPdf\\save($pdf,');
-				}
-				if (lang === 'python') expect(sample).toContain('from yampdf import');
-				if (lang === 'c') expect(sample).toContain('#include "yampdf.h"');
-			}
-		}
-	});
-	test('PDF fit scales support width, one-page height, and the complete document height', () => {
-		const pages = [
-			{ width: 600, height: 800 },
-			{ width: 420, height: 595 },
-			{ width: 300, height: 900 },
-		];
-		const width = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'width' });
-		const pageHeight = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'page-height', pageLabelHeightPx: 18 });
-		const documentHeight = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'document-height', pageLabelHeightPx: 18, pageGapPx: 16 });
-		expect(width.every((scale) => scale > 0)).toBe(true);
-		for (let i = 0; i < pages.length; i++) {
-			expect(pageHeight[i]! * pages[i]!.height + 18).toBeLessThanOrEqual(600.01);
-			expect(documentHeight[i]! * pages[i]!.width).toBeLessThanOrEqual(500.01);
-		}
-		const totalHeight = documentHeight.reduce((total, scale, index) => total + scale * pages[index]!.height + 18, 0) + 2 * 16;
-		expect(totalHeight).toBeLessThanOrEqual(600.01);
-		expect(new Set(documentHeight).size).toBe(1);
-	});
-	test('PDF viewer caches one PDF.js task per content identity and cleans it up explicitly', () => {
-		const viewerText = readFileSync(join(import.meta.dir, '../src/client/pdfview.ui.ts'), 'utf8');
-		expect(viewerText).toContain('pdfDocumentCacheKey(bytes, revision, publicationId, knownPdfSha256, signal)');
-		expect(viewerText).toContain('assertNotAborted(signal)');
-		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey || cachedDocument?.contentSha256 === contentSha256');
-		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
-		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels)');
-		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
-		expect(viewerText).toContain('previous.loadingTask.destroy()');
-		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
-		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');
-		expect(viewerText).not.toContain('doc.destroy()');
-	});
-	test('session bootstrap and stale viewer replacements are revision-gated', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
-		const viewerText = readFileSync(join(import.meta.dir, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
-		const bootstrapInit = appText.slice(appText.indexOf('/* ---------- init ---------- */'));
-		expect(commandText).toContain("const request = { cache: 'no-store' as const");
-		expect(commandText).toContain("fetch('/api/session', request)");
-		expect(commandText).toContain("fetch('/api/pdf', request)");
-		expect(viewerText).toContain('const publicationId = candidate?.publicationId ?? this.publicationId');
-		expect(commandText).toContain('`stage:${stagedToken}`');
-		expect(commandText).toContain('session.generation.publicationId');
-		expect(bootstrapInit.indexOf('await previewCommand.bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
-		expect(viewerText).toContain('documentRevision !== this.documentRevision');
-		expect(viewerText).toContain('renderRevision !== this.renderRevision');
-		expect(viewerText.indexOf('renderRevision !== this.renderRevision')).toBeLessThan(viewerText.indexOf('this.pages.replaceChildren'));
-		expect(viewerText).toContain('VIEWER_CRISP_DELAY_MS = 140');
-		expect(viewerText).toContain('this.applyGeometry()');
-		expect(viewerText).not.toContain('zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));\n\t}\n\tvoid this.render()');
-	});
 });

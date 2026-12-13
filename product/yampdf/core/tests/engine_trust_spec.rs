@@ -10,14 +10,14 @@
 //! internal helper: a private helper that only a test can reach proves
 //! nothing about the product.
 //!
-//! cargo test --release --test engine_trust_spec -- --test-threads=1
+//! cargo test --release --test engine_trust_spec
 use std::ffi::OsString;
 use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -26,6 +26,14 @@ use yampdf::engine_manager_service::{engine_status, ensure_engine_managed, Engin
 use yampdf::engine_service::ensure_engine;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
+
+static ENGINE_TRUST_ENV: Mutex<()> = Mutex::new(());
+
+fn lock_test_environment() -> MutexGuard<'static, ()> {
+    ENGINE_TRUST_ENV
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 
 fn sha256_hex(bytes: &[u8]) -> String {
     let mut hasher = Sha256::new();
@@ -300,40 +308,25 @@ impl ManagedCache {
     }
 }
 
-/// Run `body` with YAMPDF_HOME pointing at the cache.
-///
-/// The variable is process-wide, so every scenario that depends on it lives
-/// in ONE test and runs sequentially.
+/// Run `body` against the selected cache, restoring its environment on unwind.
 fn with_home<R>(cache: &ManagedCache, body: impl FnOnce() -> R) -> R {
-    let previous = std::env::var("YAMPDF_HOME").ok();
-    std::env::set_var("YAMPDF_HOME", &cache.home);
-    let result = body();
-    match previous {
-        Some(value) => std::env::set_var("YAMPDF_HOME", value),
-        None => std::env::remove_var("YAMPDF_HOME"),
-    }
-    result
+    let _home = EnvironmentGuard::set("YAMPDF_HOME", &cache.home);
+    body()
 }
 
 /// The selector can only add a refusal for the exact current pin.
 fn with_revoked_pin<R>(body: impl FnOnce() -> R) -> R {
-    let previous = std::env::var("YAMPDF_TEST_REVOKE_ENGINE_PIN").ok();
-    std::env::set_var(
+    let _revoked_pin = EnvironmentGuard::set(
         "YAMPDF_TEST_REVOKE_ENGINE_PIN",
         yampdf::engine_manager_service::ENGINE_VERSION,
     );
-    let result = body();
-    match previous {
-        Some(value) => std::env::set_var("YAMPDF_TEST_REVOKE_ENGINE_PIN", value),
-        None => std::env::remove_var("YAMPDF_TEST_REVOKE_ENGINE_PIN"),
-    }
-    result
+    body()
 }
 
 #[test]
 fn the_engine_is_proven_before_it_runs_and_never_trusted_on_first_use() {
-    // Every scenario of the trust boundary, in one test: the variable that
-    // selects the managed cache is process-wide.
+    let _environment = lock_test_environment();
+    // Keep the trust-boundary scenarios ordered while they share this cache.
     //
     // 1. A tampered engine is refused BEFORE it is executed.
     // 2. An activation record with no recorded digest is refused as
@@ -438,6 +431,7 @@ fn the_engine_is_proven_before_it_runs_and_never_trusted_on_first_use() {
 
 #[test]
 fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
+    let _environment = lock_test_environment();
     let cache = ManagedCache::new("concurrent-repair", yampdf::engine_manager_service::ENGINE_VERSION);
     let repaired_marker = cache.home.join("repaired.marker");
     let archive = verified_engine_archive(&repaired_marker);
@@ -457,33 +451,37 @@ fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
         let _lifecycle =
             EnvironmentGuard::set("YAMPDF_TEST_ENGINE_LIFECYCLE_DIR", &lifecycle);
 
-        let first = thread::spawn(|| ensure_engine_managed("pinned"));
-        let second = thread::spawn(|| ensure_engine_managed("pinned"));
+        let (first_outcome, second_outcome) = thread::scope(|callers| {
+            let first = callers.spawn(|| ensure_engine_managed("pinned"));
+            let second = callers.spawn(|| ensure_engine_managed("pinned"));
 
-        let invalid_observations =
-            wait_for_lifecycle_markers(&lifecycle, "invalid-cache-", 2);
-        assert_eq!(
-            invalid_observations.len(),
-            2,
-            "both callers must observe the invalid cache before either repairs it"
-        );
-        for marker in invalid_observations {
-            let evidence: serde_json::Value =
-                serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+            let invalid_observations =
+                wait_for_lifecycle_markers(&lifecycle, "invalid-cache-", 2);
             assert_eq!(
-                evidence["provisioningLockPresent"],
-                false,
-                "the shared observation happens before provisioning acquires the lock"
+                invalid_observations.len(),
+                2,
+                "both callers must observe the invalid cache before either repairs it"
             );
-        }
-        fs::write(lifecycle.join("release-invalid-cache"), b"").unwrap();
+            for marker in invalid_observations {
+                let evidence: serde_json::Value =
+                    serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+                assert_eq!(
+                    evidence["provisioningLockPresent"],
+                    false,
+                    "the shared observation happens before provisioning acquires the lock"
+                );
+            }
+            fs::write(lifecycle.join("release-invalid-cache"), b"").unwrap();
 
-        let first_path = first
-            .join()
+            let first_outcome = first.join();
+            let second_outcome = second.join();
+            (first_outcome, second_outcome)
+        });
+
+        let first_path = first_outcome
             .expect("the first caller must return")
             .expect("the first caller must repair the engine");
-        let second_path = second
-            .join()
+        let second_path = second_outcome
             .expect("the second caller must return")
             .expect("the second caller must use the repaired engine");
         assert_eq!(first_path, cache.bin);
@@ -544,6 +542,7 @@ fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
 
 #[test]
 fn an_operator_override_stays_an_explicit_approval() {
+    let _environment = lock_test_environment();
     // The operator named this binary: an explicit approval, not a managed
     // cache. It is used as it is — and the resolution says so.
     let dir = std::env::temp_dir().join(format!(
@@ -586,6 +585,7 @@ fn an_operator_override_stays_an_explicit_approval() {
 /// refused.
 #[test]
 fn a_tampered_engine_is_refused_even_when_its_size_and_time_are_unchanged() {
+    let _environment = lock_test_environment();
     let cache = ManagedCache::new("same-fingerprint", yampdf::engine_manager_service::ENGINE_VERSION);
     // The record attests the engine as it is NOW — digest, size and
     // modification time, exactly as the activation writes it.
@@ -635,6 +635,7 @@ fn a_tampered_engine_is_refused_even_when_its_size_and_time_are_unchanged() {
 
 #[test]
 fn a_verifier_deadline_kills_descendants_and_preserves_the_verified_cache() {
+    let _environment = lock_test_environment();
     let cache = ManagedCache::new("deadline", yampdf::engine_manager_service::ENGINE_VERSION);
     let descendant_pid = cache.home.join("verifier-descendant.pid");
     let script = format!(
@@ -697,6 +698,7 @@ fn a_verifier_deadline_kills_descendants_and_preserves_the_verified_cache() {
 
 #[test]
 fn a_reparented_verifier_descendant_is_claimed_after_root_exit() {
+    let _environment = lock_test_environment();
     let cache = ManagedCache::new(
         "reparented-verifier",
         yampdf::engine_manager_service::ENGINE_VERSION,
@@ -773,6 +775,7 @@ exit 0
 
 #[test]
 fn a_digest_deadline_preserves_the_previous_verified_engine_state() {
+    let _environment = lock_test_environment();
     let cache = ManagedCache::new("digest-deadline", yampdf::engine_manager_service::ENGINE_VERSION);
     let file = fs::OpenOptions::new().write(true).open(&cache.bin).unwrap();
     file.set_len(64 * 1024 * 1024).unwrap();

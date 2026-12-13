@@ -252,21 +252,27 @@
 	mask-composite: exclude;
 	opacity: 0;
 	transition: opacity var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard);
-}
-.viewer-progress-border.busy {
-	--viewer-progress-color: var(--warn);
-	opacity: 1;
-	animation: viewer-border-progress 1.1s linear infinite;
-}
-.viewer-progress-border.ok {
-	--viewer-progress-color: var(--ok);
-	background: var(--ok);
-	opacity: .42;
-}
-.viewer-progress-border.error {
-	--viewer-progress-color: var(--danger);
-	background: var(--danger);
-	opacity: .9;
+
+	&[data-state='busy'] {
+		--viewer-progress-color: var(--warn);
+		opacity: 1;
+		animation: viewer-border-progress 1.1s linear infinite;
+
+		@media (prefers-reduced-motion: reduce) {
+			background: var(--warn);
+			animation: none;
+		}
+	}
+
+	&[data-state='ok'] {
+		background: var(--ok);
+		opacity: .42;
+	}
+
+	&[data-state='error'] {
+		background: var(--danger);
+		opacity: .9;
+	}
 }
 .frame-wrap {
 	position: relative;
@@ -280,22 +286,26 @@
 	transition: background-color var(--speed-theme) var(--motion-standard);
 }
 .pages {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: var(--space-4);
-	min-width: min-content;
+	--viewer-page-label-height: 18px;
+	position: relative;
+	row-gap: var(--space-4);
+	min-width: 100%;
+	overflow: clip;
+	overflow-anchor: none;
 }
 .pdf-sheet {
+	position: absolute;
+	inset-inline-start: 50%;
+	transform: translateX(-50%);
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-1);
 	width: max-content;
 	margin: 0;
 }
 .pdf-page-label {
 	align-self: flex-start;
-	font: .68rem var(--font-code);
+	block-size: var(--viewer-page-label-height);
+	font: .68rem / var(--viewer-page-label-height) var(--font-code);
 	color: var(--proof-ink);
 	text-transform: uppercase;
 	letter-spacing: 0;

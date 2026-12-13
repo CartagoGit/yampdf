@@ -10,15 +10,19 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import { compileAsync } from 'sass';
-import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
+import { createClientReload, type ClientDirectoryWatcher, type ClientInputWatches } from './client-reload.service.ts';
+import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
-import { createDocumentPublicationModel, type DocumentPublicationModel, type SessionGeneration } from '../domain/document-publication.model.ts';
+import {
+	createDocumentPublicationModel, type DocumentPublicationModel, type PublicationSdkReceipt, type SdkExecutionObservation, type SessionGeneration,
+} from '../domain/document-publication.model.ts';
 import type { ImageEvidenceDescriptor, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
 // Engine status comes from the native engine-manager bin.
-import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeEngineStatus } from '../../../../libs/native/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
@@ -26,8 +30,11 @@ import { mergeEncodedWithInspectionAsync, YamPdfBindingError, type MergeWork } f
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
 import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
+import { previewSdkExecution } from './sdk-execution-config.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
+import { renderLocalRepeatToFile, reportOwnedRepeatCleanup, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
+import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
 import {
@@ -41,15 +48,26 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
 
-interface PreviewClientAssets {
-	readonly inputs: readonly string[];
-	readonly appJs: ArrayBuffer;
-	readonly styleCss: string;
-	readonly appJsEtag: string;
-	readonly styleCssEtag: string;
+const CLIENT_JAVASCRIPT = 'text/javascript; charset=utf-8';
+const PREVIEW_CHUNK_PATH = /^\/preview-chunks\/[\w.-]+-[a-z0-9]+\.js$/u;
+
+interface PreviewAssetRepresentation {
+	readonly bytes: Uint8Array<ArrayBuffer>;
+	readonly etag: string;
 }
 
-type ClientInputWatches = Map<string, Set<string> | null>;
+interface PreviewAsset {
+	readonly contentType: string;
+	readonly identity: PreviewAssetRepresentation;
+	readonly gzip: PreviewAssetRepresentation;
+}
+
+interface PreviewClientAssets {
+	readonly inputs: readonly string[];
+	readonly app: PreviewAsset;
+	readonly style: PreviewAsset;
+	readonly chunks: ReadonlyMap<string, PreviewAsset>;
+}
 
 function isWorkspaceClientInput(root: string, input: string): boolean {
 	const path = relative(root, input);
@@ -58,17 +76,12 @@ function isWorkspaceClientInput(root: string, input: string): boolean {
 }
 
 function clientInputDirectories(root: string, inputs: readonly string[], buildError?: unknown): ClientInputWatches {
-	const directories: ClientInputWatches = new Map();
+	const directories = new Map<string, { files: Set<string>; recoverDirectory: boolean }>();
 	function watchName(directory: string, name: string | null): void {
-		if (name === null) {
-			directories.set(directory, null);
-			return;
-		}
-		const existing = directories.get(directory);
-		if (existing === null) return;
-		const names = existing ?? new Set<string>();
-		names.add(name);
-		directories.set(directory, names);
+		const subscription = directories.get(directory) ?? { files: new Set<string>(), recoverDirectory: false };
+		if (name === null) subscription.recoverDirectory = true;
+		else subscription.files.add(name);
+		directories.set(directory, subscription);
 	}
 
 	for (const input of inputs) {
@@ -96,29 +109,55 @@ function clientInputDirectories(root: string, inputs: readonly string[], buildEr
 	return directories;
 }
 
-function clientAssetEtag(bytes: Uint8Array): string {
-	return `"${createHash('sha256').update(bytes).digest('hex')}"`;
+function previewAsset(bytes: Uint8Array<ArrayBuffer>, contentType: string): PreviewAsset {
+	const representation = (body: Uint8Array<ArrayBuffer>): PreviewAssetRepresentation => ({
+		bytes: body,
+		etag: `"${createHash('sha256').update(body).digest('hex')}"`,
+	});
+	return {
+		contentType,
+		identity: representation(bytes),
+		gzip: representation(Bun.gzipSync(bytes)),
+	};
+}
+
+function previewAssetEncoding(header: string | null): 'gzip' | 'identity' | null {
+	// When the client sends no preference, use identity. An empty field explicitly asks for identity.
+	if (!header) return 'identity';
+	const weights = new Map<string, number>();
+	for (const token of header.split(',')) {
+		const match = /^\s*(gzip|x-gzip|identity|\*)\s*(?:;\s*q=(0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?))?\s*$/iu.exec(token);
+		if (!match) continue;
+		const coding = match[1]!.toLowerCase().replace(/^x-/u, '');
+		const weight = match[2] === undefined ? 1 : Number(match[2]);
+		weights.set(coding, Math.max(weights.get(coding) ?? 0, weight));
+	}
+	const wildcard = weights.get('*');
+	const gzip = weights.get('gzip') ?? wildcard ?? 0;
+	const identity = weights.get('identity') ?? (wildcard === 0 ? 0 : 1);
+	if (gzip > 0 && gzip >= identity) return 'gzip';
+	return identity > 0 ? 'identity' : null;
 }
 
 function ifNoneMatchMatches(header: string | null, etag: string): boolean {
 	if (header === null) return false;
-	const current = etag.replace(/^W\//u, '');
-	const candidates = header.match(/(?:W\/)?"[^"]*"|\*/gu) ?? [];
-	return candidates.some((candidate) => candidate === '*' || candidate.replace(/^W\//u, '') === current);
+	if (header.trim() === '*') return true;
+	const candidates = header.match(/(?:W\/)?"[^"]*"/gu) ?? [];
+	return candidates.some((candidate) => candidate.replace(/^W\//u, '') === etag);
 }
 
-function previewAssetResponse(
-	req: Request,
-	body: ArrayBuffer | string,
-	contentType: string,
-	etag: string,
-): Response {
-	const headers = { 'content-type': contentType, 'cache-control': 'no-cache', etag };
-	if ((req.method === 'GET' || req.method === 'HEAD') && ifNoneMatchMatches(req.headers.get('if-none-match'), etag)) {
-		return new Response(null, { status: 304, headers });
-	}
-	if (req.method === 'HEAD') return new Response(null, { headers });
-	return new Response(body, { headers });
+function previewAssetResponse(req: Request, asset: PreviewAsset): Response {
+	if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405, headers: { allow: 'GET, HEAD' } });
+	const headers = new Headers({ 'cache-control': 'no-cache', vary: 'Accept-Encoding' });
+	const encoding = previewAssetEncoding(req.headers.get('accept-encoding'));
+	if (!encoding) return new Response(null, { status: 406, headers });
+	const { bytes, etag } = asset[encoding];
+	headers.set('content-type', asset.contentType);
+	headers.set('etag', etag);
+	if (encoding === 'gzip') headers.set('content-encoding', encoding);
+	if (ifNoneMatchMatches(req.headers.get('if-none-match'), etag)) return new Response(null, { status: 304, headers });
+	headers.set('content-length', String(bytes.byteLength));
+	return new Response(req.method === 'HEAD' ? null : bytes, { headers });
 }
 
 function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runtime'] | null {
@@ -260,12 +299,13 @@ interface SessionInfo {
 	readonly pages: number;
 	readonly boxesMm: readonly { readonly w: number; readonly h: number }[];
 	readonly encrypted: boolean;
+	readonly repeatGeometry?: LocalRepeatPublication['geometry'];
 }
 
 /** One committed PDF and every identity/measurement field derived from it. */
 interface FinalSessionSnapshot {
 	readonly revision: number;
-	readonly pdf: Buffer;
+	readonly pdf: Buffer | LocalRepeatPublication;
 	readonly info: SessionInfo;
 	readonly sourceKind: SessionSource['kind'];
 	readonly job: Record<string, unknown> | null;
@@ -273,12 +313,17 @@ interface FinalSessionSnapshot {
 	readonly generation: SessionGeneration;
 	readonly imageEvidence: PublishedImageEvidence | null;
 }
+
+function pdfByteLength(pdf: Buffer | LocalRepeatPublication): number {
+	return Buffer.isBuffer(pdf) ? pdf.byteLength : pdf.byteLength;
+}
 type SessionSource = { kind: 'render'; job: Record<string, unknown>; editorSourceSha256?: string }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
 const MAX_STAGED_RECORDS = 4;
 const MAX_SUPERSEDED_STAGE_METADATA_BYTES = 16 * 1024 * 1024;
 
 interface StagedSession {
+	readonly execution?: SdkExecutionObservation;
 	readonly kind: 'ready';
 	readonly pdf: Buffer;
 	readonly byteLength: number;
@@ -296,8 +341,23 @@ interface StagedSession {
 type StageEntry = StagedSession | { readonly kind: 'superseded'; readonly metadata: Buffer | null };
 
 function stagedMetadata(staged: StagedSession) {
-	const { info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource } = staged;
-	return { ok: true, info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource };
+	const { info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource, execution } = staged;
+	return { ok: true, info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource, execution };
+}
+
+function requestedSdk(value: unknown, operation: string): string | null {
+	if (value === undefined || value === null || value === 'native') return null;
+	if (typeof value !== 'string' || !/^[a-z][a-z0-9-]{0,40}$/u.test(value)) {
+		throw new PreviewRequestError({ code: 'INVALID_INPUT', operation, message: 'SDK execution selection is invalid' });
+	}
+	return value;
+}
+
+function assertExecutionIntegrity(execution: SdkExecutionObservation, job: Record<string, unknown>, pdf: Buffer): void {
+	if (execution.jobSha256 !== createHash('sha256').update(JSON.stringify(job)).digest('hex')
+		|| execution.pdfSha256 !== createHash('sha256').update(pdf).digest('hex')) {
+		throw new PreviewRequestError({ code: 'INVALID_EXECUTION_RECEIPT', operation: 'render', message: 'SDK receipt does not match the final job and PDF' });
+	}
 }
 
 function compactSupersededStage(staged: StagedSession): StageEntry {
@@ -315,8 +375,19 @@ export async function createPreviewServer(opts: {
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
 	clientSourceRoot?: string;
+	watchClientDirectory?: ClientDirectoryWatcher;
+	sdkManifestPath?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
+	function retireFinalSession(): void {
+		const previous = finalSession;
+		finalSession = null;
+		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release().catch(reportOwnedRepeatCleanup);
+	}
+	function replaceFinalSession(snapshot: FinalSessionSnapshot): void {
+		retireFinalSession();
+		finalSession = snapshot;
+	}
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
@@ -324,6 +395,7 @@ export async function createPreviewServer(opts: {
 	let latestStagedToken: string | null = null;
 	let pendingFinal: AbortController | null = null;
 	const ROOT = join(HERE, '../../../..');
+	const sdkExecution = await previewSdkExecution(ROOT, opts.sdkManifestPath);
 	const APP_ROOT = join(HERE, '../..');
 	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
 
@@ -333,39 +405,85 @@ export async function createPreviewServer(opts: {
 			metafile: true,
 			target: 'browser',
 			format: 'esm',
+			splitting: true,
+			naming: { entry: 'app.js', chunk: 'preview-chunks/[name]-[hash].[ext]' },
 			jsx: {
 				factory: 'h',
 				fragment: 'Fragment',
 				runtime: 'automatic',
 				importSource: 'preact',
 			},
-			minify: false,
+			minify: true,
 		});
 		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'expanded' });
-		const appJs = await bundle.outputs[0]!.arrayBuffer();
+		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'compressed' });
+		const entry = bundle.outputs.find((output) => output.kind === 'entry-point' && output.path === './app.js');
+		if (!entry) throw new Error('UI build did not produce app.js');
+		const chunks = new Map<string, PreviewAsset>();
+		for (const output of bundle.outputs) {
+			if (output === entry) continue;
+			const path = output.path.slice(1);
+			if (output.kind !== 'chunk' || !output.path.startsWith('./') || !PREVIEW_CHUNK_PATH.test(path) || chunks.has(path)) {
+				throw new Error(`Unexpected UI build output: ${output.path}`);
+			}
+			chunks.set(path, previewAsset(new Uint8Array(await output.arrayBuffer()), CLIENT_JAVASCRIPT));
+		}
 		return {
 			inputs: [
 				...Object.keys(bundle.metafile!.inputs).map((path) => resolve(path)),
 				...style.loadedUrls.filter(({ protocol }) => protocol === 'file:').map((url) => fileURLToPath(url)),
 			],
-			appJs,
-			styleCss: style.css,
-			appJsEtag: clientAssetEtag(new Uint8Array(appJs)),
-			styleCssEtag: clientAssetEtag(Buffer.from(style.css, 'utf8')),
+			app: previewAsset(new Uint8Array(await entry.arrayBuffer()), CLIENT_JAVASCRIPT),
+			style: previewAsset(new TextEncoder().encode(style.css), 'text/css; charset=utf-8'),
+			chunks,
 		};
 	}
 
 	let clientAssets = await buildClientAssets();
+	let previousClientChunks: ReadonlyMap<string, PreviewAsset> = new Map();
+	// The installed worker is fixed for this server process and shared with every generation.
+	const pdfWorker = previewAsset(
+		new Uint8Array(await Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')).arrayBuffer()),
+		CLIENT_JAVASCRIPT,
+	);
 	// Prepare before serving so a projection request never builds the worker inline.
 	prepareNativeWorker();
 	const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 	const liveEncoder = new TextEncoder();
-	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
-	let rebuildQueue = Promise.resolve();
 	let stopped = false;
 	let clientInputs: ClientInputWatches = new Map();
-	const clientWatchers = new Map<string, FSWatcher>();
+	let previousBuildFailed = false;
+	const clientWatchers = new Map<string, ReturnType<ClientDirectoryWatcher>>();
+	const watchClientDirectory: ClientDirectoryWatcher = opts.watchClientDirectory
+		?? ((directory, onChange) => watch(directory, (_event, file) => onChange(file)));
+
+	const reload = createClientReload({
+		watchedInputs: () => clientInputs,
+		async rebuild(publicChanged) {
+			const next = await buildClientAssets();
+			if (stopped) return;
+			watchClientInputs(next.inputs);
+			const chunksChanged = next.chunks.size !== clientAssets.chunks.size
+				|| [...next.chunks].some(([path, asset]) => clientAssets.chunks.get(path)?.identity.etag !== asset.identity.etag);
+			const changed = chunksChanged
+				|| next.app.identity.etag !== clientAssets.app.identity.etag
+				|| next.style.identity.etag !== clientAssets.style.identity.etag;
+			if (chunksChanged) previousClientChunks = clientAssets.chunks;
+			clientAssets = next;
+			if (changed || publicChanged || previousBuildFailed) notifyLiveClients('reload');
+			previousBuildFailed = false;
+		},
+		reportError(error) {
+			previousBuildFailed = true;
+			console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
+			try {
+				watchClientInputs(clientAssets.inputs, error);
+			} catch (watchError) {
+				console.error('[preview hot reload] Unable to update recovery watches', watchError);
+			}
+			notifyLiveClients('rebuild-error');
+		},
+	});
 
 	function notifyLiveClients(message: 'reload' | 'rebuild-error' | 'session-merge'): void {
 		const frame = liveEncoder.encode(`data: ${message}\n\n`);
@@ -373,45 +491,19 @@ export async function createPreviewServer(opts: {
 			try { client.enqueue(frame); }
 			catch { liveClients.delete(client); }
 		}
-	}
-
-	function scheduleClientRebuild(): void {
-		if (stopped) return;
-		if (reloadTimer) clearTimeout(reloadTimer);
-		reloadTimer = setTimeout(() => {
-			reloadTimer = null;
-			rebuildQueue = rebuildQueue
-				.then(async () => {
-					if (stopped) return;
-					const next = await buildClientAssets();
-					if (stopped) return;
-					watchClientInputs(next.inputs);
-					clientAssets = next;
-					notifyLiveClients('reload');
-				})
-				.catch((error) => {
-					if (stopped) return;
-					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
-					try {
-						watchClientInputs(clientAssets.inputs, error);
-					} catch (watchError) {
-						console.error('[preview hot reload] Unable to update recovery watches', watchError);
-					}
-					notifyLiveClients('rebuild-error');
-				});
-		}, 50);
+		reload.setSubscribed(liveClients.size > 0);
 	}
 
 	function watchClientInputs(inputs: readonly string[], buildError?: unknown): void {
 		const next = clientInputDirectories(ROOT, inputs, buildError);
-		const opened = new Map<string, FSWatcher>();
+		const opened = new Map<string, ReturnType<ClientDirectoryWatcher>>();
 		try {
 			// Watch each directory once so an editor can replace an input atomically.
 			for (const directory of next.keys()) {
 				if (clientWatchers.has(directory)) continue;
-				opened.set(directory, watch(directory, (_event, file) => {
-					const names = clientInputs.get(directory);
-					if (names !== undefined && (file === null || names === null || names.has(file))) scheduleClientRebuild();
+				opened.set(directory, watchClientDirectory(directory, (file) => {
+					const subscription = clientInputs.get(directory);
+					if (subscription && (file === null || subscription.recoverDirectory || subscription.files.has(file))) reload.inputHint();
 				}));
 			}
 		} catch (error) {
@@ -459,6 +551,16 @@ export async function createPreviewServer(opts: {
 	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
 		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
 	}
+	function assertPreviewRepeatOutput(job: Record<string, unknown>, operation: string): void {
+		const repeat = job.repeat;
+		const optedIn = repeat !== null && typeof repeat === 'object'
+			&& (repeat as Record<string, unknown>).allowLargeOutput === true;
+		if (job.operation === 'repeat' && (optedIn || Object.hasOwn(job, 'outputPath'))) {
+			throw new PreviewRequestError({
+				code: 'INVALID_INPUT', operation, message: 'file-backed repeat requires the local worker',
+			});
+		}
+	}
 	function sourceJobByteLength(job: Record<string, unknown>): number {
 		return Buffer.byteLength(JSON.stringify(job), 'utf8');
 	}
@@ -484,8 +586,20 @@ export async function createPreviewServer(opts: {
 		renderDurationMs: number,
 		publication: DocumentPublicationModel,
 		selectedStyleSource: SelectedStyleSource | null,
+		execution?: PublicationSdkReceipt,
 	): SessionGeneration {
+		const repeat = source.kind === 'render' && source.job.operation === 'repeat'
+			&& source.job.repeat && typeof source.job.repeat === 'object'
+			&& Number.isSafeInteger((source.job.repeat as Record<string, unknown>).count)
+			? (() => {
+				const copyCount = (source.job.repeat as Record<string, unknown>).count as number;
+				return copyCount > 0 && info.pages % copyCount === 0
+					? { copyCount, sourcePageCount: info.pages / copyCount, totalPageCount: info.pages, order: 'sequential' as const }
+					: null;
+			})()
+			: null;
 		return Object.freeze({
+			...(execution ? { execution } : {}),
 			byteLength: pdf.byteLength,
 			sourceByteLength: source.kind === 'render' ? sourceJobByteLength(source.job) : source.inputBytes,
 			renderDurationMs,
@@ -501,6 +615,7 @@ export async function createPreviewServer(opts: {
 				? { editorSourceSha256: source.editorSourceSha256 }
 				: {}),
 			selectedStyleSource,
+			repeat,
 		});
 	}
 	function deepFreeze<T>(value: T): T {
@@ -511,6 +626,31 @@ export async function createPreviewServer(opts: {
 	function nextPublicationId(suffix: string): string {
 		return `session-${(finalSession?.revision ?? 0) + 1}-${suffix}`;
 	}
+	function fileFinalSnapshot(
+		file: LocalRepeatPublication,
+		job: Record<string, unknown>,
+		started: number,
+		selectedStyleSource: SelectedStyleSource | null,
+		identity: PublicationIdentity,
+	): FinalSessionSnapshot {
+		const revision = (finalSession?.revision ?? 0) + 1;
+		const publicationId = nextPublicationId('repeat');
+		const source = selectedStyleSource ? { neutralJob: job, selectedStyleSource } : job;
+		const sourceSha256 = createHash('sha256').update(JSON.stringify(source)).digest('hex');
+		const publication = createDocumentPublicationModel(publicationId, revision, identity, { pdfSha256: file.pdfSha256, sourceSha256 });
+		const info = {
+			pages: file.geometry.totalPageCount,
+			boxesMm: [],
+			encrypted: false,
+			repeatGeometry: file.geometry,
+		} satisfies SessionInfo;
+		const generation: SessionGeneration = {
+			...publication.identity, ...publication,
+			byteLength: file.byteLength, sourceByteLength: Buffer.byteLength(JSON.stringify(job)), renderDurationMs: Math.max(0, Math.round(performance.now() - started)), sourceRenderCount: 1,
+			finalPageCount: file.geometry.totalPageCount, publicationId, generationRevision: revision, selectedStyleSource, editorSourceSha256: undefined, repeat: file.geometry,
+		};
+		return Object.freeze({ revision, pdf: file, info, sourceKind: 'render', job: structuredClone(job), publication, generation, imageEvidence: null });
+	}
 	function createFinalSessionSnapshot(
 		pdf: Buffer,
 		source: SessionSource,
@@ -520,6 +660,7 @@ export async function createPreviewServer(opts: {
 		identity: PublicationIdentity,
 		imageEvidence: PublishedImageEvidence | null = null,
 		selectedStyleSource: SelectedStyleSource | null = null,
+		execution?: SdkExecutionObservation,
 	): FinalSessionSnapshot {
 		const revision = (finalSession?.revision ?? 0) + 1;
 		const committedPdf = source.kind === 'render' ? Buffer.from(pdf) : pdf;
@@ -542,6 +683,10 @@ export async function createPreviewServer(opts: {
 			identity,
 			fingerprints,
 		);
+		if (execution) {
+			if (!committedJob) throw new Error('SDK publication requires a render job');
+			assertExecutionIntegrity(execution, committedJob, committedPdf);
+		}
 		return Object.freeze({
 			revision,
 			pdf: committedPdf,
@@ -556,26 +701,19 @@ export async function createPreviewServer(opts: {
 				renderDurationMs,
 				publication,
 				selectedStyleSource,
+				execution && deepFreeze({ ...execution, publicationId: publication.publicationId, revision }),
 			),
 			imageEvidence,
 		});
 	}
-	function finalPdfResponse(snapshot: FinalSessionSnapshot, download = false): Response {
-		const { generation } = snapshot;
-		return new Response(new Uint8Array(snapshot.pdf), { headers: {
-			'content-type': 'application/pdf',
-			'content-disposition': `${download ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
-			'cache-control': 'no-store',
-			'x-yampdf-publication-id': generation.publicationId,
-			'x-yampdf-template-id': generation.templateId ?? '',
-			'x-yampdf-application-intent-id': generation.applicationIntentId ?? '',
-			'x-yampdf-generation-revision': String(generation.generationRevision),
-			'x-yampdf-byte-length': String(generation.byteLength),
-			'x-yampdf-page-count': String(generation.finalPageCount),
-			'x-yampdf-render-duration-ms': String(generation.renderDurationMs),
-			'x-yampdf-pdf-sha256': generation.pdfSha256,
-			'x-yampdf-source-kind': snapshot.sourceKind,
-		} });
+	function finalPdfResponse(snapshot: FinalSessionSnapshot, download = false, request?: Request): Response {
+		return previewPdfResponse({
+			generation: snapshot.generation,
+			sourceKind: snapshot.sourceKind,
+			body: (start, end) => Buffer.isBuffer(snapshot.pdf)
+				? new Uint8Array(snapshot.pdf.subarray(start, end))
+				: snapshot.pdf.body(start, end),
+		}, download, request);
 	}
 
 	async function commitMerge(request: Request): Promise<Response> {
@@ -647,7 +785,7 @@ export async function createPreviewServer(opts: {
 		supersedePendingFinal();
 		stagedSessions.clear();
 		latestStagedToken = null;
-		finalSession = snapshot;
+		replaceFinalSession(snapshot);
 		notifyLiveClients('session-merge');
 		return finalPdfResponse(snapshot);
 	}
@@ -662,7 +800,7 @@ export async function createPreviewServer(opts: {
 		requestSignal: AbortSignal,
 		operation: 'render' | 'projection',
 		work: (signal: AbortSignal) => Promise<T>,
-		publish: (result: T) => Response,
+		publish: (result: T) => Response | Promise<Response>,
 	): Promise<Response> {
 		const ensureConnected = () => {
 			if (requestSignal.aborted) {
@@ -681,11 +819,15 @@ export async function createPreviewServer(opts: {
 			}
 		};
 		const signal = AbortSignal.any([requestSignal, owner.signal]);
+		let result: T | undefined;
 		try {
-			const result = await work(signal);
+			result = await work(signal);
 			ensureCurrent();
-			return publish(result);
+			return await publish(result);
 		} catch (error) {
+			if (result && typeof result === 'object' && 'release' in result && typeof (result as { release?: unknown }).release === 'function') {
+				await (result as { release: () => Promise<void> }).release().catch(reportOwnedRepeatCleanup);
+			}
 			ensureCurrent();
 			throw error;
 		} finally {
@@ -702,10 +844,12 @@ export async function createPreviewServer(opts: {
 		imageEvidence: NativeProjectionEvidence | null = null,
 		selectedStyleSource: SelectedStyleSource | null = null,
 		projectionDeadline?: ReturnType<typeof startProjectionDeadline>,
+		execution?: SdkExecutionObservation,
 	): { token: string; info: SessionInfo; byteLength: number; publicationId: string; imageEvidence: PublishedImageEvidence | null } {
 		const token = randomUUID();
 		const publicationId = nextPublicationId(token.slice(0, 8));
 		const serializedJob = JSON.stringify(job);
+		if (execution) assertExecutionIntegrity(execution, job, pdf);
 		const next: StagedSession = {
 			kind: 'ready', pdf, byteLength: pdf.byteLength, info, job: JSON.parse(serializedJob) as Record<string, unknown>,
 			renderDurationMs, jobBytes: Buffer.byteLength(serializedJob),
@@ -714,6 +858,7 @@ export async function createPreviewServer(opts: {
 			selectedStyleSource,
 			requestSignal,
 			projectionDeadline,
+			execution,
 		};
 		stagedSessions.set(token, next);
 		latestStagedToken = token;
@@ -778,6 +923,7 @@ export async function createPreviewServer(opts: {
 			identity,
 			staged.imageEvidence,
 			staged.selectedStyleSource,
+			staged.execution,
 		);
 		try {
 			ensureStagedRequestActive(staged);
@@ -789,7 +935,7 @@ export async function createPreviewServer(opts: {
 		}
 		stagedSessions.delete(token);
 		latestStagedToken = null;
-		finalSession = snapshot;
+		replaceFinalSession(snapshot);
 		return json({ ok: true, revision: snapshot.revision, info: snapshot.info, job: snapshot.job, generation: snapshot.generation, imageEvidence: snapshot.imageEvidence });
 	}
 
@@ -832,10 +978,14 @@ export async function createPreviewServer(opts: {
 					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
-					return previewAssetResponse(req, clientAssets.appJs, 'text/javascript; charset=utf-8', clientAssets.appJsEtag);
+					return previewAssetResponse(req, clientAssets.app);
 				}
 				if (url.pathname === '/style.css') {
-					return previewAssetResponse(req, clientAssets.styleCss, 'text/css; charset=utf-8', clientAssets.styleCssEtag);
+					return previewAssetResponse(req, clientAssets.style);
+				}
+				if (url.pathname.startsWith('/preview-chunks/')) {
+					const chunk = clientAssets.chunks.get(url.pathname) ?? previousClientChunks.get(url.pathname);
+					return chunk ? previewAssetResponse(req, chunk) : new Response('not found', { status: 404 });
 				}
 				if (url.pathname === '/__preview/events') {
 					let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
@@ -844,9 +994,11 @@ export async function createPreviewServer(opts: {
 							streamController = controller;
 							liveClients.add(controller);
 							controller.enqueue(liveEncoder.encode(': connected\n\n'));
+						reload.setSubscribed(true);
 						},
 						cancel() {
 							if (streamController) liveClients.delete(streamController);
+						reload.setSubscribed(liveClients.size > 0);
 						},
 					});
 					return new Response(stream, { headers: {
@@ -879,7 +1031,7 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/pdf.worker.js') {
 					// pdf.js worker (Apache-2.0), served same-origin from the app workspace.
-					return new Response(Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+					return previewAssetResponse(req, pdfWorker);
 				}
 				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
 				// decoders) — same-origin, no CDN, no runtime downloads.
@@ -901,7 +1053,16 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();
-					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: PREVIEW_VERSION });
+					return json({
+						ok: true,
+						engine: { available: s.available, version: s.version, state: s.state },
+						host: { system: process.platform, architecture: process.arch },
+						sdkExecution: {
+							selections: sdkExecution.selections(await previewCapabilityCatalog(ROOT)),
+							final: finalSession?.generation.execution ?? null,
+						},
+						version: PREVIEW_VERSION,
+					});
 				}
 				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
 					const deadline = startProjectionDeadline(opts.projectionTimeoutMs);
@@ -931,6 +1092,10 @@ export async function createPreviewServer(opts: {
 					}
 					const final = body.final === true;
 					const stageFinal = body.stageFinal === true;
+					const selection = requestedSdk(body.sdkExecution, 'projection');
+					if (selection && !final && !stageFinal) {
+						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'projection', message: 'SDK execution requires an explicit final render' });
+					}
 					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
@@ -944,15 +1109,17 @@ export async function createPreviewServer(opts: {
 						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
 					};
 					const publish = (result: Awaited<ReturnType<typeof executeServerProjection>>) => {
+						const { execution, ...projection } = result;
 						const renderDurationMs = Math.max(0, Math.round(performance.now() - deadline.startedAtMs));
 						const pdf = Buffer.from(result.pdfBase64, 'base64');
 						let revision: number | undefined;
 						let stagedToken: string | undefined;
 						let info: SessionInfo | null = null;
 						let publishedEvidence: PublishedImageEvidence | null = null;
+						let publishedExecution: PublicationSdkReceipt | undefined;
 						if (stageFinal) {
 							ensureProjectionRequestActive(req.signal, deadline, 'staging');
-							const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, req.signal, result.imageEvidence, selectedStyleSource, deadline);
+							const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, req.signal, result.imageEvidence, selectedStyleSource, deadline, execution);
 							try {
 								ensureProjectionRequestActive(req.signal, deadline, 'staging');
 							} catch (error) {
@@ -975,24 +1142,34 @@ export async function createPreviewServer(opts: {
 								publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
 								publishedEvidence,
 								selectedStyleSource,
+								execution,
 							);
 							ensureProjectionRequestActive(req.signal, deadline, 'commit');
 							stagedSessions.clear();
 							latestStagedToken = null;
-							finalSession = snapshot;
+							replaceFinalSession(snapshot);
 							revision = snapshot.revision;
 							info = snapshot.info;
 							publishedEvidence = snapshot.imageEvidence;
+							publishedExecution = snapshot.generation.execution;
 						} else {
 							ensureProjectionRequestActive(req.signal, deadline, 'response');
 							info = result.info;
 						}
-						return json({ ok: true, ...result, imageEvidence: publishedEvidence, final, revision, stagedToken, info }, 200);
+						return json({ ok: true, ...projection, imageEvidence: publishedEvidence, final, revision, stagedToken, info, execution: publishedExecution }, 200);
 					};
 					if (final || stageFinal) {
-						return await withFinalIntent(req.signal, 'projection', (signal) => executeServerProjection(
-							projectionRequest, { deadline, signal, includeImageEvidence: true },
-						), publish);
+						return await withFinalIntent(req.signal, 'projection', async (signal) => {
+							const catalog = selection ? await previewCapabilityCatalog(ROOT) : null;
+							return await executeServerProjection(projectionRequest, {
+								deadline,
+								signal,
+								includeImageEvidence: !selection,
+								renderWithSdk: selection && catalog
+									? async (job, renderDeadline) => await sdkExecution.render(catalog, selection, job as unknown as Record<string, unknown>, signal, renderDeadline)
+									: undefined,
+							});
+						}, publish);
 					}
 					return publish(await executeServerProjection(projectionRequest, { deadline, signal: req.signal }));
 				}
@@ -1019,6 +1196,7 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
 					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					assertPreviewRepeatOutput(canonicalJob, 'preview');
 					const { pdf, pages } = await drafts.render(canonicalJob, req.signal);
 					return new Response(pdf, {
 						headers: {
@@ -1036,17 +1214,42 @@ export async function createPreviewServer(opts: {
 					}
 					const requestBody = parsedRequestBody as Record<string, unknown>;
 					const stagedMode = url.searchParams.get('staged') === '1';
-					const wrapped = stagedMode && Object.hasOwn(requestBody, 'job');
+					const largeRepeatMode = url.searchParams.get('largeRepeat') === '1';
+					const wrapped = (stagedMode || largeRepeatMode || Object.hasOwn(requestBody, 'sdkExecution')) && Object.hasOwn(requestBody, 'job');
+					const selection = requestedSdk(requestBody.sdkExecution, 'render');
 					const job = (wrapped ? requestBody.job : requestBody) as Record<string, unknown>;
 					const selectedStyleSource = wrapped ? selectedStyleSourceMetadata(requestBody.selectedStyleSource) : null;
+					const requestedIdentity = wrapped
+						? publicationIdentityFromRequest(requestBody.publicationIdentity, `repeat:${randomUUID()}`)
+						: createNeutralPublicationIdentity(`repeat:${randomUUID()}`);
 					if (!job || typeof job !== 'object' || Array.isArray(job)) {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					if (largeRepeatMode) {
+						if (selection) throw new PreviewRequestError({ code: 'UNSUPPORTED_SDK_OPERATION', operation: 'render', message: 'The selected SDK cannot publish a file-backed repeat' });
+						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
+						const started = performance.now();
+						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
+							const snapshot = fileFinalSnapshot(file, canonicalJob, started, selectedStyleSource, requestedIdentity);
+							replaceFinalSession(snapshot);
+							stagedSessions.clear();
+							latestStagedToken = null;
+							if (url.searchParams.get('receipt') === '1') {
+								return json({ ok: true, final: true, revision: snapshot.revision, info: snapshot.info, generation: snapshot.generation, pdfUrl: `/api/pdf?publicationId=${encodeURIComponent(snapshot.generation.publicationId)}` });
+							}
+							return finalPdfResponse(snapshot, false, req);
+						});
+					}
+					assertPreviewRepeatOutput(canonicalJob, 'render');
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
-					return await withFinalIntent(req.signal, 'render', (signal) => renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested), ({ pdf, imageEvidence, info, renderDurationMs }) => {
+					return await withFinalIntent(req.signal, 'render', async (signal) => {
+						const catalog = selection ? await previewCapabilityCatalog(ROOT) : null;
+						return await renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested,
+							selection && catalog ? (renderSignal) => sdkExecution.render(catalog, selection, canonicalJob, renderSignal) : undefined);
+					}, ({ pdf, imageEvidence, info, renderDurationMs, execution }) => {
 						if (stagedMode) {
-							const staged = stageSession(pdf, canonicalJob, renderDurationMs, info, req.signal, imageEvidence, selectedStyleSource);
+							const staged = stageSession(pdf, canonicalJob, renderDurationMs, info, req.signal, imageEvidence, selectedStyleSource, undefined, execution);
 							return new Response(new Uint8Array(pdf), { headers: {
 								'content-type': 'application/pdf',
 								'x-yampdf-pages': String(staged.info.pages),
@@ -1061,13 +1264,14 @@ export async function createPreviewServer(opts: {
 							info,
 							renderDurationMs,
 							'direct',
-							createNeutralPublicationIdentity(`direct:${randomUUID()}`),
+							wrapped ? requestedIdentity : createNeutralPublicationIdentity(`direct:${randomUUID()}`),
 							deepFreeze(publishImageEvidence(imageEvidence, nextPublicationId('direct'))),
 							selectedStyleSource,
+							execution,
 						);
 						stagedSessions.clear();
 						latestStagedToken = null;
-						finalSession = snapshot;
+						replaceFinalSession(snapshot);
 						return new Response(new Uint8Array(pdf), { headers: {
 							'content-type': 'application/pdf',
 							'x-yampdf-pages': String(snapshot.info.pages),
@@ -1099,6 +1303,7 @@ export async function createPreviewServer(opts: {
 						revision: finalSession?.revision ?? 0,
 						hasPdf: finalSession !== null,
 						sourceKind: finalSession?.sourceKind ?? null,
+						pdfTransport: finalSession && (Buffer.isBuffer(finalSession.pdf) ? 'bytes' : 'range'),
 						info: finalSession?.info ?? null,
 						job: finalSession?.job ?? null,
 						generation: finalSession?.generation ?? null,
@@ -1112,8 +1317,12 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/pdf') {
 					// The last rendered PDF, served inline so the browser's real PDF
 					// viewer can open it in a tab, or download it for any reader.
+					const publicationId = url.searchParams.get('publicationId');
+					if (publicationId !== null && publicationId !== finalSession?.generation.publicationId) {
+						return json({ ok: false, code: 'STALE_RENDER', operation: 'pdf', message: 'the requested PDF publication is no longer available' }, 404);
+					}
 					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
-					return finalPdfResponse(finalSession, url.searchParams.get('download') === '1');
+					return finalPdfResponse(finalSession, url.searchParams.get('download') === '1', req);
 				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
@@ -1122,6 +1331,9 @@ export async function createPreviewServer(opts: {
      // so the guarantee is the core's: an exclusive create that never
      // replaces an existing file. The preview keeps no second save
      // implementation that could drift from it.
+     if (!Buffer.isBuffer(finalSession.pdf)) {
+      	throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'save', message: 'file-backed publication must be downloaded before saving' });
+     }
      const saved = coreSave(finalSession.pdf, path, { overwrite: overwrite === true });
      return json({ ok: true, path: saved, bytes: finalSession.pdf.length });
 				}
@@ -1132,10 +1344,13 @@ export async function createPreviewServer(opts: {
 
 	let publicWatcher: FSWatcher | undefined;
 	try {
-		publicWatcher = watch(join(APP_ROOT, 'public'), { recursive: true }, scheduleClientRebuild);
+		publicWatcher = watch(join(APP_ROOT, 'public'), { recursive: true }, reload.publicHint);
 		watchClientInputs(clientAssets.inputs);
+		reload.initialize();
 	} catch (error) {
+		reload.stop();
 		publicWatcher?.close();
+		for (const watcher of clientWatchers.values()) watcher.close();
 		server.stop(true);
 		drafts.close();
 		throw error;
@@ -1148,8 +1363,9 @@ export async function createPreviewServer(opts: {
 			if (stopped) return;
 			stopped = true;
 			supersedePendingFinal();
+			retireFinalSession();
 			drafts.close();
-			if (reloadTimer) clearTimeout(reloadTimer);
+			reload.stop();
 			publicWatcher?.close();
 			for (const watcher of clientWatchers.values()) watcher.close();
 			clientWatchers.clear();
@@ -1163,6 +1379,9 @@ export async function createPreviewServer(opts: {
 }
 
 if (import.meta.main) {
-	const s = await createPreviewServer({ port: Number(process.env.YAMPDF_PREVIEW_PORT ?? 4780) });
+	const s = await createPreviewServer({
+		port: Number(process.env.YAMPDF_PREVIEW_PORT ?? 4780),
+		sdkManifestPath: process.env.YAMPDF_PREVIEW_SDK_INSTALLATIONS,
+	});
 	console.log(`YamPdf preview inspector: ${s.url} (localhost only; Ctrl+C to stop)`);
 }

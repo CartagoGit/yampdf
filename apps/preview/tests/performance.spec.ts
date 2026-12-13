@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { unzipSync } from 'fflate';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
@@ -15,6 +17,7 @@ import {
 	MAX_PDF_RASTER_PIXELS_PER_PAGE,
 	MAX_PDF_RASTER_PIXELS_TOTAL,
 	NATIVE_PDF_CSS_SCALE,
+	PDF_ZOOM_MIN,
 	boundPdfRasterScales,
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
@@ -27,6 +30,241 @@ afterEach(() => {
 	server?.stop();
 	server = null;
 });
+
+test('400000-page file-backed preview', async () => {
+	server = await createPreviewServer({ port: 0 });
+	const browser = await openPerformanceBrowser(server.url, 1440, 900);
+	try {
+		const controls = await browser.client.evaluate(`(async () => {
+			const count = document.getElementById('repeatCount');
+			const optIn = document.getElementById('allowLargeOutput');
+			const status = document.getElementById('status');
+			const render = document.getElementById('render');
+			const set = (id, value, event = 'input') => {
+				const element = document.getElementById(id);
+				if (typeof value === 'boolean') element.checked = value;
+				else element.value = value;
+				element.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			set('lang', 'en', 'change');
+			set('livePreview', false, 'change');
+			set('repeatData', '[]');
+			set('repeatTemplate', '');
+			set('repeatEnabled', true, 'change');
+			set('repeatCount', '200000');
+			const defaultOverflow = count.validity.rangeOverflow;
+			render.click();
+			const defaultRejected = status.classList.contains('error');
+			set('allowLargeOutput', true, 'change');
+			const optedInValid = count.checkValidity();
+			set('repeatTemplate', 'data => data', 'input');
+			const dataProjectionDefault = optIn.disabled && count.validity.rangeOverflow;
+			set('repeatTemplate', '', 'input');
+			set('repeatOrderInterleaved', true, 'change');
+			const interleavedDefault = optIn.disabled && count.validity.rangeOverflow;
+			set('repeatOrderSequential', true, 'change');
+			set('repeatCount', '0');
+			render.click();
+			const invalidLargeRejected = status.classList.contains('error')
+				&& status.textContent.includes('positive whole number');
+			const help = document.getElementById(optIn.getAttribute('aria-describedby'));
+			const englishHelp = help.textContent.includes('disk space');
+			set('lang', 'es', 'change');
+			const spanishHelp = help.textContent.includes('espacio en disco');
+			set('lang', 'en', 'change');
+			return {
+				defaultOverflow,
+				defaultRejected,
+				optedInValid,
+				dataProjectionDefault,
+				interleavedDefault,
+				invalidLargeRejected,
+				englishHelp,
+				spanishHelp,
+			};
+		})()`);
+		expect(controls).toEqual({
+			defaultOverflow: true,
+			defaultRejected: true,
+			optedInValid: true,
+			dataProjectionDefault: true,
+			interleavedDefault: true,
+			invalidLargeRejected: true,
+			englishHelp: true,
+			spanishHelp: true,
+		});
+		const result = await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const set = (id, value, event = 'input') => {
+				const field = byId(id);
+				if (typeof value === 'boolean') field.checked = value;
+				else field.value = value;
+				field.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			const seen = [];
+			const originalFetch = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await originalFetch(...args);
+				seen.push({ status: response.status, range: response.headers.get('content-range') });
+				return response;
+			};
+			set('livePreview', false, 'change');
+			set('size', 'css', 'change');
+			set('html', '<main>First source page</main><main>Second source page</main>');
+			set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}main+main{break-before:page}');
+			set('repeatData', '[]');
+			set('repeatTemplate', '');
+			set('repeatEnabled', true, 'change');
+			set('repeatCount', '200000');
+			set('allowLargeOutput', true, 'change');
+			byId('render').click();
+			const deadline = Date.now() + 180000;
+			while (Date.now() < deadline && byId('status').textContent.includes('positive whole number')) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
+			while (Date.now() < deadline
+				&& !document.querySelector('#pages canvas')
+				&& !byId('status').classList.contains('is-error')
+				&& !byId('status').classList.contains('error')) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
+			const session = await fetch('/api/session').then(response => response.json());
+			const generation = session.generation;
+			if (!generation) {
+				return {
+					pages: 0,
+					byteLength: 0,
+					canvases: 0,
+					ranges: [],
+					open: '',
+					download: '',
+					publicationId: '',
+					expected: '',
+					measurementRows: [],
+					sourceGeometry: null,
+					status: byId('status').textContent + ' [' + byId('status').className + ']',
+				};
+			}
+			return {
+				pages: generation.finalPageCount,
+				byteLength: generation.byteLength,
+				canvases: document.querySelectorAll('#pages canvas').length,
+				ranges: seen.filter(item => item.status === 206).map(item => item.range),
+				open: byId('openPdf').href,
+				download: byId('downloadPdf').href,
+				publicationId: generation.publicationId,
+				expected: generation.pdfSha256,
+				measurementRows: [...document.querySelectorAll('#measures tr')].map(row => row.textContent || ''),
+				sourceGeometry: session.info.repeatGeometry ?? null,
+				status: byId('status').textContent,
+			};
+		})()`) as {
+			pages: number;
+			byteLength: number;
+			canvases: number;
+			ranges: string[];
+			open: string;
+			download: string;
+			publicationId: string;
+			expected: string;
+			measurementRows: string[];
+			sourceGeometry: { sourceBoxesComplete?: boolean; sourceBoxesMm?: { w: number; h: number; pages: number }[] } | null;
+			status: string;
+		};
+		const paintedPages = await browser.client.evaluate(`(async () => {
+			const pageJump = document.getElementById('pageJump');
+			const painted = [];
+			for (const page of [1, 200000, 400000]) {
+				pageJump.value = String(page);
+				pageJump.dispatchEvent(new Event('input', { bubbles: true }));
+				pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+				const deadline = Date.now() + 30000;
+				while (Date.now() < deadline && !document.querySelector('.pdf-sheet[data-page="' + page + '"] canvas')) {
+					await new Promise(resolve => setTimeout(resolve, 50));
+				}
+				painted.push({ page, canvas: Boolean(document.querySelector('.pdf-sheet[data-page="' + page + '"] canvas')) });
+			}
+			return painted;
+		})()`) as Array<{ page: number; canvas: boolean }>;
+		expect(result.pages, result.status).toBe(400000);
+		expect(result.sourceGeometry).toMatchObject({
+			sourceBoxesComplete: true,
+			sourceBoxesMm: [{ pages: 2 }],
+		});
+		expect(result.measurementRows.some(row => row.includes('Source pages 1-2 of 2, repeated 200,000 times')
+			&& row.includes('20.07 × 12.02 mm') && row.includes('400,000 output pages'))).toBe(true);
+		expect(result.canvases, result.status).toBeGreaterThan(0);
+		expect(result.canvases).toBeLessThanOrEqual(9);
+		expect(paintedPages).toEqual([
+			{ page: 1, canvas: true },
+			{ page: 200000, canvas: true },
+			{ page: 400000, canvas: true },
+		]);
+		expect(result.ranges.length).toBeGreaterThan(0);
+		expect(result.open).toContain('/api/pdf?publicationId=');
+		expect(result.download).toContain('download=1');
+		expect(result.open).toContain(encodeURIComponent(result.publicationId));
+		expect(result.download).toContain(encodeURIComponent(result.publicationId));
+		const rangeBytes = result.ranges.reduce((total, value) => {
+			const match = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(value ?? '');
+			if (!match) throw new Error(`Unexpected Content-Range: ${value}`);
+			return total + Number(match[2]) - Number(match[1]) + 1;
+		}, 0);
+		expect(result.ranges.length).toBeLessThanOrEqual(25);
+		expect(rangeBytes).toBeLessThan(result.byteLength * 0.25);
+		const digestResponse = async (url: string) => {
+			const response = await fetch(url);
+			expect(response.ok).toBe(true);
+			const hash = createHash('sha256');
+			let bytes = 0;
+			for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
+				hash.update(chunk);
+				bytes += chunk.byteLength;
+			}
+			return { bytes, digest: hash.digest('hex') };
+		};
+		const open = await digestResponse(new URL(result.open, server.url).href);
+		const download = await digestResponse(new URL(result.download, server.url).href);
+		expect(open.bytes).toBe(result.byteLength);
+		expect(download.bytes).toBe(result.byteLength);
+		expect(open.digest).toBe(result.expected);
+		expect(download.digest).toBe(result.expected);
+		const originalSummary = await captureProjectSummary(browser);
+		expect(await browser.client.evaluate("document.getElementById('summaryState').textContent")).toBe('Exact final revision');
+		expect(Object.keys(originalSummary.files).length).toBeGreaterThan(1);
+		await browser.client.send('Page.addScriptToEvaluateOnNewDocument', { source: `{
+			window.restoredPdfResponses = [];
+			const originalFetch = window.fetch;
+			window.fetch = async (...args) => {
+				const response = await originalFetch(...args);
+				if (response.url && new URL(response.url).pathname === '/api/pdf') {
+					window.restoredPdfResponses.push(response.status);
+				}
+				return response;
+			};
+		}` });
+		await browser.client.send('Page.navigate', { url: server.url });
+		const restoredMeasurements = await waitFor(async () => await browser.client.evaluate(`(() => {
+			const rows = [...document.querySelectorAll('#measures tr')].map(row => row.textContent || '');
+			const pageCount = document.getElementById('pageJumpTotal')?.textContent;
+			const canvases = document.querySelectorAll('#pages canvas').length;
+			return rows.some(row => row.includes('Source pages 1-2 of 2, repeated 200,000 times')
+				&& row.includes('400,000 output pages')) && pageCount === '400000' && canvases > 0
+				? { rows, canvases } : null;
+		})()`) as { rows: string[]; canvases: number } | null, 60_000);
+		expect(restoredMeasurements.rows.some((row: string) => row.includes('Source pages 1-2 of 2, repeated 200,000 times'))).toBe(true);
+		expect(restoredMeasurements.canvases).toBeLessThanOrEqual(9);
+		expect(await captureProjectSummary(browser)).toEqual(originalSummary);
+		expect(await browser.client.evaluate("document.getElementById('summaryState').textContent")).toBe('Previous final revision');
+		expect(await browser.client.evaluate("[document.getElementById('openPdf').href, document.getElementById('downloadPdf').href]"))
+			.toEqual([result.open, result.download]);
+		const restoredPdfResponses = await browser.client.evaluate('window.restoredPdfResponses') as number[];
+		expect(restoredPdfResponses.length).toBeGreaterThan(0);
+		expect(restoredPdfResponses.every((status) => status === 206)).toBe(true);
+	} finally {
+		await browser.close();
+	}
+}, 240_000);
 
 const root = join(import.meta.dir, '../../..');
 const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -86,6 +324,58 @@ async function openPerformanceBrowser(
 }
 
 type PerformanceBrowser = OwnedPreviewBrowser;
+
+async function captureProjectSummary(browser: PerformanceBrowser) {
+	await browser.client.evaluate(`(() => {
+		const tab = document.getElementById('editorTabSummary');
+		tab.click();
+		const mode = document.getElementById('summaryMode');
+		mode.value = 'files';
+		mode.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	await waitFor(async () => await browser.client.evaluate(`(() => {
+		const copy = document.getElementById('copySummary');
+		const project = document.getElementById('downloadSummaryProject');
+		return !copy.disabled && !project.hidden && !project.disabled && document.getElementById('summarySource').textContent.length > 0;
+	})()`) as boolean, 5_000);
+	const result = await browser.client.evaluate(`(async () => {
+		const byId = (id) => document.getElementById(id);
+		const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+		const originalCreateUrl = URL.createObjectURL;
+		const clipboard = Promise.withResolvers();
+		const zip = Promise.withResolvers();
+		const timeout = setTimeout(() => {
+			clipboard.reject(new Error('Summary clipboard was not called'));
+			zip.reject(new Error('Summary ZIP was not downloaded'));
+		}, 5_000);
+		Object.defineProperty(navigator, 'clipboard', {
+			configurable: true,
+			value: { writeText: async (text) => clipboard.resolve(text) },
+		});
+		URL.createObjectURL = (blob) => {
+			if (blob.type === 'application/zip') zip.resolve(blob);
+			return originalCreateUrl.call(URL, blob);
+		};
+		try {
+			const shown = byId('summarySource').textContent;
+			const pending = Promise.all([clipboard.promise, zip.promise]);
+			byId('copySummary').click();
+			byId('downloadSummaryProject').click();
+			const [copied, archive] = await pending;
+			return { shown, copied, archive: [...new Uint8Array(await archive.arrayBuffer())] };
+		} finally {
+			clearTimeout(timeout);
+			URL.createObjectURL = originalCreateUrl;
+			if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+			else delete navigator.clipboard;
+		}
+	})()`) as { shown: string; copied: string; archive: number[] };
+	expect(result.shown.length).toBeGreaterThan(0);
+	expect(result.copied).toBe(result.shown);
+	const entries = unzipSync(Uint8Array.from(result.archive));
+	const decoder = new TextDecoder();
+	return { copied: result.copied, files: Object.fromEntries(Object.entries(entries).map(([name, data]) => [name, decoder.decode(data)])) };
+}
 
 async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
 	await browser.close();
@@ -628,21 +918,23 @@ async function measurePdfImageFidelity(
 		await waitFor(async () => await browser.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null, 30_000);
 		await browser.client.evaluate(`window.__pdfImageFidelity = { state: 'running' };
 		(async () => {
+			${SEMANTIC_BROWSER_HELPERS}
 			const sources = ${JSON.stringify(sources)};
-			const deadline = Date.now() + 30000;
-			let canvases = [];
-			while (Date.now() < deadline) {
-				canvases = [...document.querySelectorAll('#pages .pdf-sheet canvas')];
-				if (canvases.length === sources.length) break;
-				await new Promise((resolve) => setTimeout(resolve, 25));
-			}
-			if (canvases.length !== sources.length) {
-				throw new Error('Preview viewer did not render every image page');
-			}
+			const { generation } = await fetch('/api/session').then((response) => response.json());
+			const pages = byId('pages');
+			const pageJump = byId('pageJump');
 			const output = [];
-			canvases.sort((left, right) => Number(left.closest('.pdf-sheet')?.dataset.page) - Number(right.closest('.pdf-sheet')?.dataset.page));
-			for (let index = 0; index < canvases.length; index++) {
-				const rendered = canvases[index];
+			await browserWait(() => pages.dataset.renderedPublicationId === generation.publicationId, 'report image publication', 10_000);
+			for (let index = 0; index < sources.length; index++) {
+				const page = index + 1;
+				pageJump.value = String(page);
+				pageJump.dispatchEvent(new Event('input', { bubbles: true }));
+				pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+				const rendered = await browserWait(() => {
+					if (pages.dataset.renderedPublicationId !== generation.publicationId || pageJump.value !== String(page)) return null;
+					if (!canvasEvidence().some((canvas) => canvas.page === page && canvas.nonBlank)) return null;
+					return pages.querySelector('.pdf-sheet[data-page="' + page + '"] canvas');
+				}, 'report image raster for page ' + page, 8_000);
 				const source = new Image();
 				source.src = sources[index];
 				await source.decode();
@@ -1253,7 +1545,7 @@ describe('2000-page preview performance truth', () => {
 		}
 	}, 200_000);
 
-	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
+	test('template archives preserve requested copies above the former cap and invalid counts', () => {
 		const archive = (repeatCount: number) => JSON.stringify({ templates: [{
 			name: { en: 'Large repeat', es: 'Repetición grande' },
 			html: '<main>large</main>',
@@ -1262,7 +1554,9 @@ describe('2000-page preview performance truth', () => {
 			repeatCount,
 		}] });
 		expect(parseTemplateArchive(archive(2000))[0]!.repeatCount).toBe(2000);
-		expect(parseTemplateArchive(archive(2001))[0]!.repeatCount).toBe(2000);
+		for (const count of [2001, 100_000, 200_000, 12.9, 0]) {
+			expect(parseTemplateArchive(archive(count))[0]!.repeatCount).toBe(count);
+		}
 	});
 
 	test('800 percent zoom keeps CSS scale truthful inside the intrinsic pixel budget', () => {
@@ -1405,7 +1699,191 @@ describe('2000-page preview performance truth', () => {
 		expect(downloaded.equals(rendered)).toBe(true);
 	}, 200_000);
 
-	test('2000-page viewer mounts the full scroll model but rasterizes at most nine canvases', async () => {
+	test('browser publishes exact copies of a two-page source and preserves that PDF when a count is refused', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const browser = await openPerformanceBrowser(server.url);
+		const session = async () => {
+			const response = await fetch(`${server!.url}/api/session`, { cache: 'no-store' });
+			expect(response.ok).toBe(true);
+			return await response.json() as { revision: number; job: unknown; generation: {
+				finalPageCount: number;
+				sourceRenderCount: number;
+				publicationId: string;
+			} | null };
+		};
+		const readPdf = async (suffix = '') => {
+			const response = await fetch(`${server!.url}/api/pdf${suffix}`, { cache: 'no-store' });
+			expect(response.ok).toBe(true);
+			return { headers: response.headers, bytes: Buffer.from(await response.arrayBuffer()) };
+		};
+		try {
+			const before = await session();
+			const displayedCountLimit = await browser.client.evaluate(`(() => {
+				const set = (id, value, event = 'input') => {
+					const field = document.getElementById(id);
+					if (typeof value === 'boolean') field.checked = value;
+					else field.value = value;
+					field.dispatchEvent(new Event(event, { bubbles: true }));
+				};
+				set('livePreview', false, 'change');
+				set('lang', 'en', 'change');
+				set('html', '<main>First source page</main><main>Second source page</main>');
+				set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}main+main{break-before:page}');
+				set('size', 'css', 'change');
+				set('repeatData', '[]');
+				set('repeatTemplate', '');
+				set('repeatEnabled', true, 'change');
+				set('repeatCount', '2001');
+				document.getElementById('render').click();
+				return document.getElementById('repeatCount').max;
+			})()`);
+			expect(displayedCountLimit).toBe('100000');
+			const published = await waitFor(async () => {
+				const current = await session();
+				return current.revision > before.revision && current.generation ? current : null;
+			}, 60000).catch(async (cause: unknown) => {
+				const ui = await browser.client.evaluate(`({
+					status: document.getElementById('status')?.textContent,
+					renderDisabled: document.getElementById('render')?.disabled,
+					count: document.getElementById('repeatCount')?.value,
+					pages: document.querySelectorAll('#pages .pdf-sheet').length,
+				})`, 1000);
+				throw new Error(`Repeat publication timed out after revision ${before.revision}: ${JSON.stringify(ui)}`, { cause });
+			});
+			expect(published.job).toMatchObject({ operation: 'repeat', repeat: { count: 2001 } });
+			expect(published.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 4002 });
+			const publicationId = published.generation!.publicationId;
+			const [inline, download] = await Promise.all([readPdf(), readPdf('?download=1')]);
+			expect(inline.headers.get('x-yampdf-publication-id')).toBe(publicationId);
+			expect(download.headers.get('x-yampdf-publication-id')).toBe(publicationId);
+			expect(download.headers.get('content-disposition')).toContain('attachment');
+			expect(download.bytes.equals(inline.bytes)).toBe(true);
+			expect(inspectPreviewPdf(download.bytes).pages).toBe(4002);
+
+			// A count outside the neutral bound must never reach the worker.
+			// A count inside it can still exceed the bound when expanded by the source.
+			await browser.client.evaluate(`(() => {
+				const originalFetch = window.fetch;
+				window.__repeatRenderRequests = [];
+				window.fetch = (...args) => {
+					if (typeof args[0] === 'string' && args[0].startsWith('/api/render?')) {
+						window.__repeatRenderRequests.push(JSON.parse(args[1].body).job.repeat.count);
+					}
+					return originalFetch(...args);
+				};
+			})()`);
+			for (const rejection of [
+				{ count: '200000', lang: 'en', status: 'Enter a whole number of copies from 1 to 100,000', requests: [] },
+				{ count: '200000', lang: 'es', status: 'Introduce un número entero de copias del 1 al 100.000', requests: [] },
+				{ count: '50001', lang: 'es', status: 'El PDF repetido supera el límite de páginas de 100.000', requests: [50001] },
+			]) {
+				await browser.client.evaluate(`(() => {
+					const language = document.getElementById('lang');
+					language.value = ${JSON.stringify(rejection.lang)};
+					language.dispatchEvent(new Event('change', { bubbles: true }));
+					const count = document.getElementById('repeatCount');
+					count.value = ${JSON.stringify(rejection.count)};
+					count.dispatchEvent(new Event('input', { bubbles: true }));
+					document.getElementById('render').click();
+				})()`);
+				await waitFor(async () => await browser.client.evaluate(`(() => {
+					const status = document.getElementById('status');
+					return status.classList.contains('error') && status.textContent === ${JSON.stringify(rejection.status)};
+				})()`) === true ? true : null);
+				expect(await browser.client.evaluate('window.__repeatRenderRequests')).toEqual(rejection.requests);
+				expect(await session()).toEqual(published);
+				const preserved = await readPdf('?download=1');
+				expect(preserved.headers.get('x-yampdf-publication-id')).toBe(publicationId);
+				expect(preserved.bytes.equals(download.bytes)).toBe(true);
+			}
+		} finally {
+			await closePerformanceBrowser(browser);
+		}
+	}, 120_000);
+
+	test('Fit Document shows every mixed-format sheet and leaves manual zoom and scroll available', async () => {
+		server = await createPreviewServer({ port: 0 });
+		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
+		try {
+			browser = await openPerformanceBrowser(server.url);
+			const previousPublication = await browser.client.evaluate(`(() => {
+				const select = document.getElementById('examples');
+				const previous = document.documentElement.dataset.committedPublicationId ?? '';
+				select.value = 'mixed';
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+				return previous;
+			})()`);
+			const publication = await waitFor(async () => {
+				const result = await browser!.client.evaluate(`(() => {
+					const root = document.documentElement;
+					const pages = document.getElementById('pages');
+					const id = pages.dataset.renderedPublicationId;
+					return root.dataset.committedTemplateId === 'mixed' && id && id !== ${JSON.stringify(previousPublication)}
+						&& id === root.dataset.committedPublicationId && pages.querySelector('canvas')
+						? { id, pageCount: Number(document.getElementById('pageJumpTotal').textContent) }
+						: null;
+				})()`);
+				return result as { id: string; pageCount: number } | null;
+			}, 45_000);
+			expect(publication.pageCount).toBeGreaterThanOrEqual(3);
+			const fitted = await browser.client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				const viewer = byId('viewer');
+				const pages = byId('pages');
+				const zoom = byId('zoomLevel');
+				zoom.value = '125%';
+				zoom.dispatchEvent(new Event('change', { bubbles: true }));
+				const initialOverflow = viewer.scrollHeight - viewer.clientHeight;
+				byId('fitAllPages').click();
+				const style = getComputedStyle(viewer);
+				const bounds = viewer.getBoundingClientRect();
+				const top = bounds.top + viewer.clientTop + parseFloat(style.paddingTop);
+				const bottom = bounds.top + viewer.clientTop + viewer.clientHeight - parseFloat(style.paddingBottom);
+				const sheets = [...pages.querySelectorAll('.pdf-sheet')];
+				return {
+					initialOverflow,
+					fitZoom: Number(pages.dataset.zoomRatio),
+					verticalOverflow: viewer.scrollHeight - viewer.clientHeight,
+					horizontalOverflow: viewer.scrollWidth - viewer.clientWidth,
+					sheetNumbers: sheets.map((sheet) => sheet.dataset.page),
+					sheetWidths: sheets.map((sheet) => sheet.querySelector('.pdf-page').getBoundingClientRect().width),
+					sheetsInside: sheets.every((sheet) => {
+						const bounds = sheet.getBoundingClientRect();
+						return bounds.top >= top - 1 && bounds.bottom <= bottom + 1;
+					}),
+				};
+			})()`) as { initialOverflow: number; fitZoom: number; verticalOverflow: number; horizontalOverflow: number;
+				sheetNumbers: string[]; sheetWidths: number[]; sheetsInside: boolean };
+			expect(fitted.initialOverflow).toBeGreaterThan(0);
+			expect(fitted.verticalOverflow).toBeLessThanOrEqual(1);
+			expect(fitted.horizontalOverflow).toBeLessThanOrEqual(1);
+			expect(fitted.sheetNumbers).toEqual(Array.from({ length: publication.pageCount }, (_, index) => String(index + 1)));
+			expect(new Set(fitted.sheetWidths).size).toBe(3);
+			expect(fitted.sheetsInside).toBe(true);
+
+			await browser.client.evaluate(`(() => {
+				document.getElementById('zoomIn').click();
+				const viewer = document.getElementById('viewer');
+				viewer.scrollTop = viewer.scrollHeight;
+			})()`);
+			const manualZoom = await waitFor(async () => {
+				const result = await browser!.client.evaluate(`(() => {
+					const viewer = document.getElementById('viewer');
+					const pages = document.getElementById('pages');
+					const zoom = Number(pages.dataset.zoomRatio);
+					return viewer.scrollTop > 1
+						&& pages.querySelector('.pdf-sheet[data-page="${publication.pageCount}"] canvas')
+						&& pages.dataset.renderedPublicationId === ${JSON.stringify(publication.id)} && zoom;
+				})()`);
+				return typeof result === 'number' ? result : null;
+			}, 15_000);
+			expect(manualZoom).toBeCloseTo(fitted.fitZoom * 1.25, 10);
+		} finally {
+			if (browser) await closePerformanceBrowser(browser);
+		}
+	}, 90_000);
+
+	test('2000-page viewer mounts a bounded scroll window and rasterizes at most nine canvases', async () => {
 		server = await createPreviewServer({ port: 0 });
 		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
 		try {
@@ -1452,10 +1930,11 @@ describe('2000-page preview performance truth', () => {
 				await wait(async () => {
 					const session = await fetch('/api/session').then((response) => response.json());
 					return session.revision > before && !byId('render').disabled
-						&& document.querySelectorAll('#pages .pdf-sheet').length === 2000
+						&& byId('pageJumpTotal').textContent === '2000'
 						&& document.querySelectorAll('#pages canvas').length > 0;
 				}, 'final PDF and viewer ready', 60000);
 				const initialCanvasCount = document.querySelectorAll('#pages canvas').length;
+				const deepPageInitiallyMounted = Boolean(document.querySelector('.pdf-sheet[data-page="1500"]'));
 				byId('pageJump').value = '1500';
 				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
 				await wait(() => {
@@ -1473,6 +1952,9 @@ describe('2000-page preview performance truth', () => {
 				const jumpedPage = byId('pageJump').value;
 				byId('fitAllPages').click();
 				const fitRatio = Number(byId('pages').dataset.zoomRatio);
+				const fitScrollRange = byId('viewer').scrollHeight - byId('viewer').clientHeight;
+				const fitPage = byId('pageJump').value;
+				const atZoomFloor = byId('zoomOut').disabled;
 				byId('zoomIn').click();
 				const zoomRatio = Number(byId('pages').dataset.zoomRatio);
 				byId('zoomLevel').value = '800%';
@@ -1485,11 +1967,15 @@ describe('2000-page preview performance truth', () => {
 				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 				const session = await fetch('/api/session').then((response) => response.json());
 				const output = {
-					placeholders: document.querySelectorAll('#pages .pdf-sheet').length,
+					mountedSheets: document.querySelectorAll('#pages .pdf-sheet').length,
+					deepPageInitiallyMounted,
 					initialCanvasCount,
 					finalCanvasCount: document.querySelectorAll('#pages canvas').length,
 					renderedPages,
 					jumpedPage,
+						fitPage,
+						fitScrollRange,
+						atZoomFloor,
 					activePage: byId('pageJump').value,
 					fitRatio,
 					zoomRatio,
@@ -1508,7 +1994,12 @@ describe('2000-page preview performance truth', () => {
 				if (scenario?.state === 'error') throw new Error(scenario.message ?? '2000-page browser scenario failed');
 				return scenario?.state === 'done' ? scenario.result ?? null : null;
 			}, 90_000);
-			expect(resolved).toMatchObject({ placeholders: 2000, jumpedPage: '1500', percent: '100%' });
+			expect(resolved).toMatchObject({
+				deepPageInitiallyMounted: false, jumpedPage: '1500', fitPage: '1500', atZoomFloor: true, percent: '100%',
+			});
+			expect(Number(resolved.fitRatio)).toBe(PDF_ZOOM_MIN);
+			expect(Number(resolved.fitScrollRange)).toBeGreaterThan(0);
+			expect(Number(resolved.mountedSheets)).toBeLessThan(128);
 			expect(Number(resolved.initialCanvasCount)).toBeLessThanOrEqual(9);
 			expect(Number(resolved.finalCanvasCount)).toBeLessThanOrEqual(9);
 			expect((resolved.renderedPages as number[])).toContain(1500);
@@ -1516,10 +2007,14 @@ describe('2000-page preview performance truth', () => {
 			expect(Number(resolved.zoom800Ratio)).toBeCloseTo(8, 12);
 			expect(Number(resolved.rasterPixels)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
 			expect(resolved.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
+			const originalSummary = await captureProjectSummary(browser);
 			await browser.client.evaluate('location.reload(); true');
 			const restored = await waitFor(async () => {
 				const state = await browser!.client.evaluate(`(async () => {
-					if (document.readyState !== 'complete' || document.querySelectorAll('#pages .pdf-sheet').length !== 2000) return null;
+					if (document.readyState !== 'complete' || document.getElementById('pageJumpTotal').textContent !== '2000'
+						|| document.querySelectorAll('#pages canvas').length === 0
+						|| document.getElementById('summaryFiles').children.length !== 4
+						|| !document.getElementById('status').textContent.includes(' · ')) return null;
 					const session = await fetch('/api/session').then((response) => response.json());
 					return {
 						pages: document.getElementById('pageJumpTotal').textContent,
@@ -1527,14 +2022,16 @@ describe('2000-page preview performance truth', () => {
 						files: document.getElementById('summaryFiles').children.length,
 						status: document.getElementById('status').textContent,
 						generation: session.generation,
+						transport: session.pdfTransport,
 					};
 				})()`);
 				return state && typeof state === 'object' ? state : null;
 			}, 30_000) as Record<string, unknown>;
-			expect(restored).toMatchObject({ pages: '2000', files: 4 });
+			expect(restored).toMatchObject({ pages: '2000', files: 4, transport: 'bytes' });
 			expect(Number(restored.canvases)).toBeLessThanOrEqual(9);
 			expect(String(restored.status)).toMatch(/\s·\s/);
-			expect(restored.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
+			expect(restored.generation).toEqual(resolved.generation);
+			expect(await captureProjectSummary(browser)).toEqual(originalSummary);
 		} finally {
 			await browser?.close();
 		}

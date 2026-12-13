@@ -1,0 +1,96 @@
+---
+id: f-b2fa9836
+title: "Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio"
+kind: feat
+status: ready
+type: proposal
+track: product
+date: 2026-12-13
+delendai-version: 0.4.20
+createdAt: 2026-12-13T07:34:47.364Z
+---
+
+# f-b2fa9836 — Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio
+
+## goal
+
+Measure equivalent PDF workloads through real packaged YamPdf APIs and alternative libraries or tools, regenerate evidence from current verified releases automatically, and give Docs and the local CLI an accessible Benchmarks Studio with reproducible comparisons.
+
+## why
+
+The nightly parity job records cold/warm timing in rust-parity.json and the large-merge test covers a specific native workload. Neither is a cross-library, cross-SDK study. The 400,000-page Preview proof repeats a small source and measures a range-based workload, so it cannot stand in for large distinct, image-heavy or multilingual PDFs. Keep this enhancement behind current correctness, reproducible CI and release-candidate work. Reuse the one cumulative Docker toolbox, capability catalog, release metadata and Preact/Sass frontend; do not make benchmarks a required runtime dependency or release blocking performance gate before recording a stable statistical baseline. Comparator references: Playwright print-media PDF (https://playwright.dev/docs/api/class-page#page-pdf), pdf-lib copyPages (https://pdf-lib.js.org/docs/api/classes/pdfdocument#copypages), WeasyPrint HTML PDF (https://doc.courtbouillon.org/weasyprint/stable/api_reference.html), pypdf merge (https://github.com/py-pdf/pypdf/blob/main/docs/user/merging-pdfs.md), Dompdf (https://github.com/dompdf/dompdf), FPDI (https://packagist.org/packages/setasign/fpdi), PDFBox (https://pdfbox.apache.org/), qpdf (https://github.com/qpdf/qpdf/blob/main/manual/cli.rst), PDFtk (https://www.pdflabs.com/docs/pdftk-cli-examples/) and whole-process measurement practices (https://github.com/sosy-lab/benchexec).
+
+## non-goals
+
+- Alter current PDF behavior to win a benchmark, score incomparable APIs as if equivalent, or publish a universal winner.
+- Run package-manager installs or user-provided documents from GitHub Pages, publish a package, add credentials, deploy production or ship third-party binaries with product packages.
+- Hand-maintain result values, winner badges, support lists or version strings in the view.
+
+## slices
+
+- global_gate: none
+
+### S1 — Define versioned workloads, comparability and raw evidence
+- **Status**: pending
+- **Files**: `new:libs/benchmark-contract`, `new:fixtures/benchmarks`, `new:docs/planning/09-benchmarks.md`
+- **Gate**: type
+- **Decisions**: Use typed scenario and report schemas as the single source for the CLI, CI, comparisons and capability views. Select operations from the product capability contract and distinguish full/partial/unsupported/not-run/timed-out/invalid evidence. Version workload baselines and fixture hashes. Generate deterministic synthetic data and record its generation seed, dimensions, layout requirements and distributions. Cover HTML invoice/label/report, multilingual/RTL and accessible text, fonts/SVG/raster assets, page-breaks and advanced CSS; merge on-disk and memory with 10/1,000/150,000 distinct inputs and repeated controls, including mixed boxes, rotation, links and forms; split, select, arrange, repeat, inspect, compose/impose, authorized synthetic sign/verify and repeat at 400,000 pages. Separate file-backed and in-memory, generation and lazy viewing, cold/batch/warm and concurrency profiles. Compare only common output semantics/config or label the intentional capability difference. Keep API ergonomics, install footprint, platform/license eligibility and feature coverage factual and versioned without combining them into a speed score. Separate capability coverage, expected visual tolerance and identical output claims; retain intentional PDF dialect, compression and semantic differences as evidence. Record interpretable installation prerequisites, public API usage examples and reproducible commands per version.
+- acceptance:
+  - "`bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output."
+  - "`bun run validate` and `bun run typecheck` exit 0."
+
+### S2 — Implement the real offline runner, adapters, oracles and statistics
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `new:tools/scripts/benchmark`, `docker/toolbox/Dockerfile`
+- **Gate**: e2e
+- **Decisions**: Measure installed public SDK entrypoints, using the existing package staging/smoke and admitted worker/engine metadata; track public package vs exact unshipped candidate separately. Start with JS/TS Playwright and pdf-lib, Python WeasyPrint and pypdf, PHP Dompdf and FPDI plus its declared writer, Java PDFBox and a CLI profile for qpdf and PDFtk. Extend through Go pdfcpu, .NET PDFsharp and Rust lopdf after official API, license and support verification; label self-comparison if an alternative is also an internal dependency, and keep unmeasured bindings selectable with a clear state. Test HTML pipelines and PDF operations separately per adapter. Use one pinned toolbox, network-disabled measurement, read-only fixtures, fresh scratch, timeout cleanup, exclusive host profiles and identical resource controls. Measure cold first output, warm end-to-end wall/CPU time and throughput, peak entire process-tree memory from isolated accounting, scratch and output bytes, failures and cold initialization separately. Capture hardware, runtime/engine, commands, corpus digest, limits and raw repetitions. Use seeded paired execution order, eligible warmups, predeclared repetitions and summary/uncertainty policy, keep failures in denominator, avoid tail percentiles with inadequate sample count. Validate structure and content independently (qpdf and a second independent oracle when qpdf is a contestant), compare raster/text/page geometry, link destinations/order, fonts and authorized signature verification as appropriate, and exclude incorrect outputs from performance wins. Preserve small paired visual artifacts and receipts. Record whether coldness means application initialization or filesystem cache; label unsupported cache controls. If the host cannot measure full process-tree memory reliably, emit unavailable, never parent RSS as its substitute. For cold vs warm engines report startup and setup boundaries; time on monotonic clocks and validate after the timed operation. Publish median and spread for every timed sample set, show intervals as estimates, and report a candidate speedup only for matched correct outputs.
+- acceptance:
+  - "`bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves cold/warm boundaries, equivalent settings, resource attribution, honest unsupported and invalid states, process cleanup and cancellation."
+  - "`bun tools/scripts/benchmark/run.script.ts --profile=smoke` runs installed packages for at least one render and one PDF-operation pair and validates both outputs with raw receipts."
+  - "`bun run validate` and `bun run typecheck` exit 0."
+
+### S3 — Refresh, verify and retain benchmarks automatically
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `new:.github/workflows/benchmarks.yml`, `new:tools/scripts/benchmark-artifacts`
+- **Gate**: e2e
+- **Decisions**: Use the existing parity workflow as smoke precedent, not its aggregate timing as comparator data. A scheduled and explicitly dispatched pipeline resolves latest stable compatible versions from upstream registries and project release metadata, selects a single locked plan with integrity for transitive packages, then measures it offline. Trigger refresh after relevant verified releases and material corpus/profile changes. Keep daily staleness checks, short tier for common workloads and bounded separate extended runs for genuinely large/distinct inputs. Skip exact unchanged key tuples and never replace a verified measurement with a failed job or stale input. Persist latest validated manifest plus attributable per-run receipts/raw samples with retention and digest linkage; build static data only from the last successful compatible evidence. Show run time, freshness, newer version awaiting verification, failure and comparable historical profiles. No registry publishing or production Pages deployment from this workflow. A later authorized Pages build consumes verified artifacts; a local explicit run uses the same manifest builder. Partition local, hosted and release datasets by environment and compare runs only within like-for-like profiles. Retain the last good verified record with an explicit stale reason if a newly discovered release is unavailable or incompatible.
+- acceptance:
+  - "`bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts --bail` proves version changes trigger real execution, reruns are idempotent and a failure never advances the current verified manifest."
+  - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` validates exact versions, digests, raw sample provenance, stale markers and selected comparison compatibility offline."
+  - "`bun run validate` and `bun run typecheck` exit 0."
+
+### S4 — Deliver the shared app shell and responsive Benchmarks Studio
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`
+- **Gate**: e2e
+- **Decisions**: Extract only the reusable Preact layout, semantic app navigation, theme tokens, locale/theme preference and validated handoff from existing apps. Use a single application graph with Docs home/dashboard, Docs sections, Benchmarks and an explicit local Preview handoff. Preserve repository Pages base paths, existing deep links, locale counts and theme choices across links, and avoid access to the local server from static Pages until the user chooses the handoff. Use accessible focus, contrast and reduced motion and reserve viewer-specific styling for Preview. Compile the existing Docs stylesheet from its own file so Sass can resolve the shared token module. Apply contrast to semantic accent foreground/background pairs. Create @yampdf/benchmarks in Preact/Sass with nested BEM &__ and &--. Give it a dedicated Docs route and local CLI, sharing the verified report schema and app shell. Expose language first, then eligible alternative and workload, with a copyable selection link and metadata showing source, exact versions, platform, corpus and timestamp. Use YamPdf left and selected peer right, stacking paired metrics and visual comparisons on narrow screens. Provide accessible tables and charts from identical raw evidence, lazy-load paired page images on demand, show fidelity/equivalence limitations and empty/failed/newer-version states, and preserve theme, locale, keyboard focus and reduced-motion behavior. Static site serves precomputed immutable evidence. Local run is opt-in in the runner, not triggered by browsing the dashboard. Include per-run downloads and reproduction commands. Register Benchmarks in the release component matrix and changelog flow so published app changes are traceable. Use equivalent accessible labels and panel ordering in both locale routes, allow viewing both rendered pages with synchronized page selection and reversible overlay when geometry permits, and keep structured metrics usable without charts.
+- acceptance:
+  - "`bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository base-path routing and state across Docs, Preview and Benchmarks plus localized keyboard actions."
+  - "`bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/playground.spec.ts --bail` proves the existing locale routes and examples still build and round-trip."
+  - "`bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts --bail` proves language-first selection, matching real artifact records, missing/incompatible states, desktop/mobile order, keyboard use, locale/theme/route preservation and lazy comparison."
+  - "`bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route."
+  - "`bun run validate` and `bun run typecheck` exit 0."
+
+## acceptance
+
+- `bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output.
+- `bun run validate` and `bun run typecheck` exit 0.
+- `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves cold/warm boundaries, equivalent settings, resource attribution, honest unsupported and invalid states, process cleanup and cancellation.
+- `bun tools/scripts/benchmark/run.script.ts --profile=smoke` runs installed packages for at least one render and one PDF-operation pair and validates both outputs with raw receipts.
+- `bun run validate` and `bun run typecheck` exit 0.
+- `bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts --bail` proves version changes trigger real execution, reruns are idempotent and a failure never advances the current verified manifest.
+- `bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` validates exact versions, digests, raw sample provenance, stale markers and selected comparison compatibility offline.
+- `bun run validate` and `bun run typecheck` exit 0.
+- `bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository base-path routing and state across Docs, Preview and Benchmarks plus localized keyboard actions.
+- `bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/playground.spec.ts --bail` proves the existing locale routes and examples still build and round-trip.
+- `bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts --bail` proves language-first selection, matching real artifact records, missing/incompatible states, desktop/mobile order, keyboard use, locale/theme/route preservation and lazy comparison.
+- `bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route.
+- `bun run validate` and `bun run typecheck` exit 0.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-13T07:34:54.255Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-b2fa9836-all/work"}

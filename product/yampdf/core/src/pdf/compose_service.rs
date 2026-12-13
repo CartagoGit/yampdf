@@ -10,7 +10,9 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
 use crate::contract::job_contract::{format_to_mm, length_to_mm};
 use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
-use crate::pdf::pdf_service::{resolved_page_box, walk_page_ancestors_checked};
+use crate::pdf::pdf_service::{
+    effective_pdf_version, preserve_pdf_version, walk_page_ancestors_checked, PageBoxes,
+};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
@@ -191,14 +193,12 @@ struct ComposePage<'a> {
 }
 
 fn compose_page<'a>(doc: &'a Document, page_id: ObjectId, op: &str) -> Result<ComposePage<'a>, YamPdfError> {
-    let mut crop_box = None;
-    let mut media_box = None;
+    let mut boxes = PageBoxes::default();
     let mut rotation = None;
     let mut user_unit = None;
     let mut resources = None;
     walk_page_ancestors_checked(doc, page_id, |owner, dictionary| {
-        crop_box = crop_box.or_else(|| resolved_page_box(doc, dictionary, b"CropBox"));
-        media_box = media_box.or_else(|| resolved_page_box(doc, dictionary, b"MediaBox"));
+        boxes.inherit(doc, dictionary);
         rotation = rotation.or_else(|| {
             dictionary.get_deref(b"Rotate", doc).and_then(Object::as_i64).ok()
                 .map(|rotation| rotation.rem_euclid(360) as i32)
@@ -215,8 +215,8 @@ fn compose_page<'a>(doc: &'a Document, page_id: ObjectId, op: &str) -> Result<Co
         None::<()>
     }).map_err(|error| YamPdfError::new(PDF_INVALID, op, format!("compose: {error}")))?;
 
-    let visible_box = crop_box.or(media_box).ok_or_else(|| {
-        YamPdfError::new(PDF_INVALID, op, "compose: page has no valid /CropBox or /MediaBox")
+    let visible_box = boxes.visible().ok_or_else(|| {
+        YamPdfError::new(PDF_INVALID, op, "compose: page has no non-empty visible box")
     })?;
     Ok(ComposePage {
         visible_box,
@@ -311,6 +311,7 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
         }
         let src = Document::load_mem(bytes)
             .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("input {input_idx} damaged: {e}").chars().take(200).collect::<String>()))?;
+        preserve_pdf_version(&mut out, effective_pdf_version(&src));
         // ONE map for this source document: every object it contributes is
         // copied into the output once, and the pages below reuse it.
         let mut importer = ComposeImporter::new(&src);

@@ -8,7 +8,7 @@ import { join, resolve } from 'node:path';
 import { renderNative, nativeVersion } from '../src/native.client.ts';
 import * as yampdf from '../src/index.ts';
 import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
-import { chromeTestPath, ensureTestChrome } from '../../../../../tools/scripts/rust/chrome-toolchain.helper.ts';
+import { chromeTestPath, ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
 const { YamPdfBindingError } = yampdf;
 
 const root = join(import.meta.dir, '../../..');

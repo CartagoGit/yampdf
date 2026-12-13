@@ -234,6 +234,10 @@ if (pr) {
 	if (!offline?.steps?.some((step) => step.run?.trim() === offlineCommand)) {
 		fail('pr.yml: offline-platform-suite must run the exact PDF-only worker contract test');
 	}
+	const lockCommand = 'cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test managed_engine_lock_spec';
+	if (!offline?.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === lockCommand)) {
+		fail('pr.yml: every offline-platform-suite runner must run the managed engine lock lifecycle tests');
+	}
 	const offlineText = jobsOf(pr).find(([name]) => name === 'offline-platform-suite')?.[1] ?? '';
 	if (['fetch-engine', 'toolbox build', 'upload-artifact'].some((token) => offlineText.toLowerCase().includes(token.toLowerCase()))) {
 		fail('pr.yml: offline-platform-suite must not provision renderers, Sass, Docker or artifacts');

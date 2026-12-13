@@ -23,13 +23,19 @@ pub(super) mod bounded_pdf_writer_service;
 #[path = "pdf_service/bulk_merge_service.rs"]
 mod bulk_merge_service;
 pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
+#[path = "pdf_service/large_repeat_service.rs"]
+mod large_repeat_service;
+pub use large_repeat_service::{LargeRepeatLimits, LargeRepeatResult, repeat_to_path};
+#[path = "pdf_service/repeat_link_service.rs"]
+mod repeat_link_service;
+use repeat_link_service::{LinkDestinations, LinkTemplate, resolve as resolve_link_object};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
 /// The most pages a repeat may produce. Every page of a repeated document
 /// is a page dictionary, so a job that asks for ten billion of them would
 /// ask for ten billion dictionaries.
-pub const MAX_REPEAT_PAGES: usize = 100_000;
+pub const MAX_REPEAT_PAGES: usize = crate::contract::job_contract::REPEAT_PAGE_LIMIT;
 const MAX_OPTIMIZED_IMAGE_XOBJECTS: usize = 256;
 const MAX_OPTIMIZED_DECODED_PIXELS: u64 = 64_000_000;
 const MAX_OPTIMIZER_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
@@ -94,14 +100,15 @@ fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Doc
 ///
 /// The declared MediaBox is not what is on the sheet: a page rotated 90 or
 /// 270 degrees shows its sides the other way round, a page that declares a
-/// /UserUnit is scaled by it, and a page whose visible area is a CropBox
-/// shows that box, not the whole sheet. All three are inherited from the
-/// page tree, exactly like the MediaBox is.
+/// /UserUnit is scaled by it, and a declared CropBox clips its visible area.
+/// The page tree resolves these values independently.
 fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
-    // The visible box: the CropBox when the page declares one.
-    let (w, h) = inherited_box(doc, page_id, b"CropBox")
-        .or_else(|| inherited_box(doc, page_id, b"MediaBox"))
-        .unwrap_or((0.0, 0.0));
+    let mut boxes = PageBoxes::default();
+    let _ = walk_page_ancestors(doc, page_id, |dict| {
+        boxes.inherit(doc, dict);
+        (boxes.crop.is_some() && boxes.media.is_some()).then_some(())
+    });
+    let (w, h) = boxes.visible().map(page_box_mm).unwrap_or((0.0, 0.0));
     // The rotation swaps the sides. A reader turns the page by the
     // rotation MODULO 360: a page turned -90 degrees is turned the same
     // way a page turned 270 degrees is, and a page turned 450 degrees is
@@ -121,25 +128,55 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
 }
 
 /// A resolved PDF page box in points, including its origin.
-pub(super) fn resolved_page_box(doc: &Document, dictionary: &Dictionary, key: &[u8]) -> Option<[f64; 4]> {
+fn resolved_page_box(doc: &Document, dictionary: &Dictionary, key: &[u8]) -> Option<[f64; 4]> {
     let [x0, y0, x1, y1] = dictionary.get_deref(key, doc).ok()?.as_array().ok()?.as_slice() else {
         return None;
     };
     let coordinate = |value: &Object| {
         doc.dereference(value).ok()?.1.as_float_f64().ok().filter(|value| value.is_finite())
     };
-    Some([coordinate(x0)?, coordinate(y0)?, coordinate(x1)?, coordinate(y1)?])
+    let (x0, y0, x1, y1) = (coordinate(x0)?, coordinate(y0)?, coordinate(x1)?, coordinate(y1)?);
+    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+}
+
+#[derive(Default)]
+pub(super) struct PageBoxes {
+    crop: Option<[f64; 4]>,
+    media: Option<[f64; 4]>,
+}
+
+impl PageBoxes {
+    /// Keep the nearest resolved rectangle for each key, skipping invalid entries.
+    pub(super) fn inherit(&mut self, doc: &Document, dictionary: &Dictionary) {
+        self.crop = self.crop.or_else(|| resolved_page_box(doc, dictionary, b"CropBox"));
+        self.media = self.media.or_else(|| resolved_page_box(doc, dictionary, b"MediaBox"));
+    }
+
+    /// Clip to the medium (ISO 32000-1 §14.11.2). Retain the usable box when its
+    /// counterpart is missing. Touching or disjoint boxes have no visible area.
+    pub(super) fn visible(&self) -> Option<[f64; 4]> {
+        let bounds = match (self.crop, self.media) {
+            (Some(crop), Some(media)) => [
+                crop[0].max(media[0]), crop[1].max(media[1]),
+                crop[2].min(media[2]), crop[3].min(media[3]),
+            ],
+            (Some(bounds), None) | (None, Some(bounds)) => bounds,
+            (None, None) => return None,
+        };
+        (bounds[0] < bounds[2] && bounds[1] < bounds[3]).then_some(bounds)
+    }
+}
+
+fn page_box_mm([x0, y0, x1, y1]: [f64; 4]) -> (f64, f64) {
+    (
+        ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+        ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+    )
 }
 
 /// The size of an inherited box, in millimetres: (width, height).
 fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
-    walk_page_ancestors(doc, page_id, |dict| {
-        let [x0, y0, x1, y1] = resolved_page_box(doc, dict, key)?;
-        Some((
-            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
-            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
-        ))
-    })
+    walk_page_ancestors(doc, page_id, |dict| resolved_page_box(doc, dict, key)).map(page_box_mm)
 }
 
 /// An inherited number: the page's own value, or the closest ancestor's.
@@ -784,7 +821,7 @@ fn merge_document<T: AsRef<[u8]>>(
             validate_merge_source(&src, op, input_index)?;
             src.page_iter().collect()
         };
-        preserve_pdf_version(&mut out, &src.version);
+        preserve_pdf_version(&mut out, effective_pdf_version(&src));
 
         let plan = prepare_merge_source_import(
             &src,
@@ -1060,7 +1097,7 @@ pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
             )));
         }
 
-        let mut staged = Document::with_version(&document.version);
+        let mut staged = Document::with_version(effective_pdf_version(&document));
         for source_id in &selected_ids {
             let object = document.objects.get(source_id).ok_or_else(|| YamPdfError::new(
                 PDF_INVALID, op, format!("input {source_index} selected missing object {source_id:?}"),
@@ -1197,7 +1234,7 @@ fn validate_arrangement_catalog(
     // Forms, outlines, named destinations, signatures, and other catalog data
     // remain unsupported because this page-only operation does not preserve them.
     if let Some((key, _)) = catalog.iter().find(|(key, _)| {
-        !matches!(key.as_slice(), b"Type" | b"Pages")
+        !matches!(key.as_slice(), b"Type" | b"Pages" | b"Version")
             && !(discard_tagged_structure && matches!(key.as_slice(), b"Lang" | b"MarkInfo" | b"StructTreeRoot"))
     }) {
         return Err(YamPdfError::new(
@@ -1217,12 +1254,27 @@ fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, Yam
     Ok(buffer)
 }
 
-fn preserve_pdf_version(out: &mut Document, source_version: &str) {
+pub(super) fn preserve_pdf_version(out: &mut Document, source_version: &str) {
     let current = pdf_version_key(&out.version).unwrap_or_default();
     let source = pdf_version_key(source_version).unwrap_or_default();
     if source > current {
         out.version = source_version.to_string();
     }
+}
+
+pub(super) fn effective_pdf_version(document: &Document) -> &str {
+    let header = document.version.as_str();
+    let catalog_name = document.catalog()
+        .and_then(|catalog| catalog.get_deref(b"Version", document))
+        .and_then(Object::as_name)
+        .ok();
+    // ISO 32000 Catalog /Version is a Name and can only raise the header.
+    // Accept the defined version names without repairing arbitrary objects.
+    catalog_name
+        .filter(|name| matches!(*name, [b'1', b'.', b'0'..=b'7'] | b"2.0"))
+        .and_then(|name| std::str::from_utf8(name).ok())
+        .filter(|version| pdf_version_key(version) > pdf_version_key(header))
+        .unwrap_or(header)
 }
 
 fn pdf_version_key(version: &str) -> Option<(u32, u32)> {
@@ -1326,6 +1378,11 @@ fn missing_reference(object: &Object, document: &Document) -> Option<ObjectId> {
     }
 }
 
+enum BufferedRepeatAnnotation {
+    Link(LinkTemplate),
+    Shared(Object),
+}
+
 /// Repeat a document `count` times.
 ///
 /// The merge copies EVERY object of EVERY input, so repeating a document N
@@ -1347,7 +1404,24 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     if src.is_encrypted() {
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
     }
+    let source_pages: Vec<_> = src.page_iter().collect();
+    let total = source_pages.len().saturating_mul(count);
+    if source_pages.is_empty() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+    }
+    if total > MAX_REPEAT_PAGES {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
+            source_pages.len()
+        )));
+    }
+    let source_slots: BTreeMap<_, _> = source_pages.iter().copied().enumerate()
+        .map(|(slot, id)| (id, slot)).collect();
+    if source_slots.len() != source_pages.len() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source page tree refers to a page more than once"));
+    }
     let mut out = Document::with_version("1.5");
+    preserve_pdf_version(&mut out, effective_pdf_version(&src));
 
     // 1. copy every object of the source ONCE, recording the mapping
     let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
@@ -1373,13 +1447,55 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     //    three-page document repeated twice is A B C A B C, and not
     //    A A A B B B.
     let pages_id = out.new_object_id();
-    let mut templates: Vec<Dictionary> = Vec::new();
-    for old_page_id in src.get_pages().values().copied() {
-        let new_page_id = mapping[&old_page_id];
-        let Some(Object::Dictionary(page)) = out.objects.get(&new_page_id) else {
-            continue;
+    let mut destinations = LinkDestinations::new(&src, &source_slots, op, &|| Ok(()));
+    let mut templates = Vec::with_capacity(source_pages.len());
+    let mut link_bytes = 0usize;
+    for old_page_id in source_pages {
+        let new_page_id = mapping.get(&old_page_id)
+            .ok_or_else(|| YamPdfError::new(PDF_INVALID, op, "missing source page"))?;
+        let Some(Object::Dictionary(page)) = out.objects.get(new_page_id) else {
+            return Err(YamPdfError::new(PDF_INVALID, op, "invalid source page dictionary"));
         };
         let mut template = page.clone();
+        let source_page = src.get_object(old_page_id).and_then(Object::as_dict)
+            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "invalid source page dictionary"))?;
+        let mut annotations = Vec::new();
+        if let Some(items) = source_page.get(b"Annots").ok()
+            .and_then(|value| resolve_link_object(&src, value, op).ok())
+            .and_then(|value| value.as_array().ok())
+        {
+            for item in items {
+                let dictionary = resolve_link_object(&src, item, op).ok()
+                    .and_then(|value| value.as_dict().ok());
+                if let Some(dictionary) = dictionary.filter(|annotation| {
+                    annotation.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Link")
+                }) {
+                    let mut link = destinations.prepare(dictionary, false)?;
+                    let destination_bytes = link.destination_bytes();
+                    let mut remapped = Object::Dictionary(link.dictionary);
+                    remap(&mut remapped, &mapping);
+                    link_bytes = link_bytes.saturating_add(estimated_object_bytes(&remapped))
+                        .saturating_add(destination_bytes);
+                    if link_bytes.saturating_mul(count) > inline_pdf_limits().0.estimated_graph_bytes {
+                        return Err(YamPdfError::new(INVALID_INPUT, op, "repeat link annotations exceed the buffered graph limit"));
+                    }
+                    let Object::Dictionary(dictionary) = remapped else {
+                        unreachable!("remapped annotation remains a dictionary");
+                    };
+                    link.dictionary = dictionary;
+                    annotations.push(BufferedRepeatAnnotation::Link(link));
+                } else {
+                    let mut shared = item.clone();
+                    remap(&mut shared, &mapping);
+                    annotations.push(BufferedRepeatAnnotation::Shared(shared));
+                }
+            }
+        }
+        if annotations.iter().any(|annotation| matches!(annotation, BufferedRepeatAnnotation::Link(_))) {
+            template.remove(b"Annots");
+        } else {
+            annotations.clear();
+        }
         for key in MERGE_INHERITED_PAGE_KEYS {
             if template.get(key).is_err() {
                 if let Some(value) = inherited_value(&src, old_page_id, key) {
@@ -1392,33 +1508,27 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
         if template.get(b"MediaBox").is_err() {
             return Err(YamPdfError::new(PDF_INVALID, op, "a source page has no MediaBox"));
         }
-        templates.push(template);
+        templates.push((template, annotations));
     }
-    if templates.is_empty() {
-        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+
+    let mut page_ids = Vec::with_capacity(total);
+    for _ in 0..total {
+        page_ids.push(out.new_object_id());
     }
-    // the bound is on the TOTAL number of pages: the pages of the document
-    // multiplied by the count, because every page is a dictionary and a job
-    // that asks for ten billion of them asks for ten billion dictionaries.
-    let total = templates.len().saturating_mul(count);
-    if total > MAX_REPEAT_PAGES {
-        return Err(YamPdfError::new(
-            INVALID_INPUT,
-            op,
-            format!(
-                "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
-                templates.len()
-            ),
-        ));
-    }
-    let mut page_ids: Vec<ObjectId> = Vec::new();
-    for _ in 0..count {
-        for template in &templates {
+    for copy in page_ids.chunks_exact(templates.len()) {
+        for ((template, annotations), id) in templates.iter().zip(copy.iter().copied()) {
             let mut page = template.clone();
             page.set("Parent", Object::Reference(pages_id));
-            let id = out.new_object_id();
+            if !annotations.is_empty() {
+                let annotations = annotations.iter().map(|annotation| match annotation {
+                    BufferedRepeatAnnotation::Link(link) => {
+                        Object::Reference(out.add_object(link.copy_for_page(id, |slot| copy[slot])))
+                    }
+                    BufferedRepeatAnnotation::Shared(shared) => shared.clone(),
+                }).collect();
+                page.set("Annots", Object::Array(annotations));
+            }
             out.objects.insert(id, Object::Dictionary(page));
-            page_ids.push(id);
         }
     }
 
@@ -1490,12 +1600,13 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
         return Err(YamPdfError::new(PDF_INVALID, op, "no object IDs available for split page tree"));
     }
 
+    let source_version = effective_pdf_version(&source);
     parsed.into_iter().map(|(from, to)| {
         let pages = &page_ids[from - 1..to];
         let selected_pages: HashSet<_> = pages.iter().copied().collect();
         let include = |id| selected_pages.contains(&id) || !source_structure.contains(&id);
         let reachable = bulk_merge_service::reachable_page_ids(&source, pages, include, 0, op)?;
-        let mut output = Document::with_version(&source.version);
+        let mut output = Document::with_version(source_version);
         output.max_id = source.max_id;
         output.objects.extend(reachable.into_iter().map(|id| (id, source.objects[&id].clone())));
         for id in pages {

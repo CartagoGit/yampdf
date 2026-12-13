@@ -2,6 +2,7 @@ import { t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { formatByteSize } from '../client/file-size.ui.ts';
 import { formatRenderDuration } from '../client/document-metrics.ui.ts';
+import type { RepeatedPageGeometry } from '../domain/document-publication.model.ts';
 import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { destroyPdfRenderCache, pdfBytesSha256 } from '../client/pdfview.ui.ts';
 import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';
@@ -20,11 +21,12 @@ import {
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
-import { editorSourceSha256, repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
+import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
+import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
@@ -54,6 +56,7 @@ export interface PdfSessionInfo {
 	readonly pages: number;
 	readonly boxesMm: { readonly w: number; readonly h: number }[];
 	readonly encrypted: boolean;
+	readonly repeatGeometry?: RepeatedPageGeometry;
 }
 
 interface CommittedStagedPdf {
@@ -65,6 +68,10 @@ interface CommittedStagedPdf {
 }
 
 type RepeatDocument = ProjectionDocument;
+
+export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatModeForState(state)): boolean {
+	return mode === 'count' && state.repeatOrder === 'sequential';
+}
 
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
@@ -160,26 +167,75 @@ export class PreviewCommandService {
 				finalJob = response.job;
 				finalInfo = response.info ?? null;
 			} else {
-				const response = await fetch('/api/render?staged=1&imageEvidence=1', {
+				const largeRepeat = job?.operation === 'repeat' && (job.repeat as Record<string, unknown> | undefined)?.allowLargeOutput === true;
+				const response = await fetch(largeRepeat ? '/api/render?largeRepeat=1&receipt=1' : '/api/render?staged=1&imageEvidence=1', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
 						job,
 						selectedStyleSource,
+						publicationIdentity,
+						sdkExecution: state.sdkExecution,
 					}),
 					signal: controller.signal,
 				});
 				if (!response.ok) {
-					const error = await response.json() as { code: string; message: string };
+					const error = await response.json() as { code: string; operation: string; message: string };
 					if (!this.dependencies.documentState.isCurrent(token)) return;
 					if (error.code === 'COMPILE_FAILED') {
 						const diagnostic = styleSourceDiagnosticFromError(state.css, state.styleType, 'compile', new Error(error.message));
 						this.dependencies.setStyleDiagnostic(diagnostic);
 						this.dependencies.setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+					} else if (error.code === 'INVALID_INPUT' && error.operation === 'repeat'
+						&& error.message.startsWith('the repeat asks for too many pages:')) {
+						this.dependencies.setStatus('repeatTooManyPages', 'error', this.repeatLimitSuffix());
 					} else {
 						this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
 					}
 					this.dependencies.setCodeState('previewBlocked', 'error');
+					return;
+				}
+				if (largeRepeat) {
+					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					const receipt = await response.json() as { generation?: SessionGeneration; pdfUrl?: string; info?: PdfSessionInfo };
+					if (!receipt.generation || !receipt.info) throw new Error(t('previewBlocked', this.dependencies.language()));
+					const generation = receipt.generation;
+					if (!this.samePublicationIdentity(generation, publicationIdentity)
+						|| !this.sameSelectedStyleSource(generation.selectedStyleSource, selectedStyleSource)) {
+						throw new Error(t('previewBlocked', this.dependencies.language()));
+					}
+					const info = receipt.info.repeatGeometry || !generation.repeat
+						? receipt.info
+						: { ...receipt.info, repeatGeometry: generation.repeat };
+					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
+					const viewerStarted = performance.now();
+					this.dependencies.pdfViewer.setRangeSource(source, info, generation.publicationId);
+					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
+					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					const viewerLoadDurationMs = performance.now() - viewerStarted;
+					const publication = this.dependencies.documentState.publishFinal(token, {
+						neutralJob: job,
+						selectedStyleSource: generation.selectedStyleSource,
+						generation: {
+							byteLength: generation.byteLength,
+							humanByteLength: formatByteSize(generation.byteLength),
+							renderDurationMs: generation.renderDurationMs,
+							revision: token.revision,
+							sessionRevision: generation.generationRevision,
+							publicationId: generation.publicationId,
+							pdfSha256: generation.pdfSha256,
+							sourceSha256: generation.sourceSha256,
+						},
+					});
+					if (!publication || this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+					this.finalReady = true;
+					this.displayedRevision = generation.generationRevision;
+					this.displayedMerge = false;
+					this.dependencies.pdfViewer.setEnabled(true, true);
+					this.dependencies.setCodeState('previewApplied', 'ok');
+					this.reportRendered(publication.generation.humanByteLength, publication.generation.renderDurationMs, viewerLoadDurationMs);
+					this.dependencies.publishMeasurements(info, null);
+					this.dependencies.renderSummary();
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
@@ -195,8 +251,10 @@ export class PreviewCommandService {
 				ok?: boolean;
 				info?: PdfSessionInfo;
 				selectedStyleSource?: SelectedStyleSource | null;
+				execution?: { language: string };
 			};
 			if (!staged.ok || !stagedBody.ok || !stagedBody.info
+				|| (stagedBody.execution?.language ?? null) !== state.sdkExecution
 				|| !this.sameSelectedStyleSource(stagedBody.selectedStyleSource, selectedStyleSource)) {
 				throw new Error(t('previewBlocked', this.dependencies.language()));
 			}
@@ -206,16 +264,21 @@ export class PreviewCommandService {
 			const isCurrent = () => this.finalController === controller && !controller.signal.aborted
 				&& this.dependencies.documentState.isCurrent(token)
 				&& this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity());
+			const viewerStarted = performance.now();
 			const stagedViewer = await this.prepareFinalViewer({
 				pdf: renderedPdf,
 				info: finalInfo,
 				publicationId: `stage:${stagedToken}`,
 			}, isCurrent);
 			if (!stagedViewer || !isCurrent()) return;
+			const viewerPreparationMs = performance.now() - viewerStarted;
 
 			const sourceSha256 = await editorSourceSha256(token);
 			if (!isCurrent()) return;
 			const committed = await this.commitStagedPdf(stagedToken, publicationIdentity, sourceSha256, controller.signal);
+			if ((committed.generation.execution?.language ?? null) !== state.sdkExecution) {
+				throw new Error(t('previewBlocked', this.dependencies.language()));
+			}
 			const committedPdf = await this.verifyCommittedPdf(committed, publicationIdentity, sourceSha256, renderedPdf, controller.signal);
 			if (!isCurrent()) return;
 			if (!committedPdf) throw new Error(t('previewBlocked', this.dependencies.language()));
@@ -223,6 +286,7 @@ export class PreviewCommandService {
 			this.cancelPendingProjection();
 			const publicationId = committed.generation.publicationId;
 			const verifiedPdfSha256 = committed.generation.pdfSha256;
+			const viewerPublishStarted = performance.now();
 			if (!this.dependencies.pdfViewer.publish({ ...stagedViewer, pdf: committedPdf, publicationId, contentSha256: verifiedPdfSha256 })) {
 				// Resizing can invalidate a raster while the server verifies the
 				// staged bytes. Repaint this same generation at the current size.
@@ -237,12 +301,14 @@ export class PreviewCommandService {
 					throw new Error(t('previewBlocked', this.dependencies.language()));
 				}
 			}
+			const viewerLoadDurationMs = viewerPreparationMs + (performance.now() - viewerPublishStarted);
 			this.finalReady = true;
 			const imageEvidence = imageEvidenceForPublication(committed.imageEvidence, committed.generation.publicationId);
 			const publication = this.dependencies.documentState.publishFinal(token, {
 				neutralJob: committed.job,
 				selectedStyleSource: committed.generation.selectedStyleSource ?? null,
 				imageEvidence,
+				execution: committed.generation.execution,
 				generation: {
 					byteLength: committed.generation.byteLength,
 					humanByteLength: formatByteSize(committed.generation.byteLength),
@@ -250,6 +316,8 @@ export class PreviewCommandService {
 					revision: token.revision,
 					sessionRevision: committed.revision,
 					publicationId: committed.generation.publicationId,
+					pdfSha256: committed.generation.pdfSha256,
+					sourceSha256: committed.generation.sourceSha256,
 				},
 			});
 			if (!publication) return;
@@ -259,11 +327,7 @@ export class PreviewCommandService {
 			this.dependencies.pdfViewer.setFinalPdf(committedPdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			this.dependencies.setCodeState('previewApplied', 'ok');
-			this.dependencies.setStatus(
-				'rendered',
-				'ok',
-				` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`,
-			);
+			this.reportRendered(publication.generation.humanByteLength, publication.generation.renderDurationMs, viewerLoadDurationMs);
 			this.dependencies.publishMeasurements(committed.info, imageEvidence);
 			this.dependencies.renderSummary();
 		} catch (error) {
@@ -287,6 +351,13 @@ export class PreviewCommandService {
 				this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
 			}
 		}
+	}
+
+	private reportRendered(humanByteLength: string, renderDurationMs: number, viewerLoadDurationMs: number): void {
+		const lang = this.dependencies.language();
+		const generationTiming = `${t('generationTiming', lang)} ${formatRenderDuration(renderDurationMs)}`;
+		const viewerTiming = `${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)}`;
+		this.dependencies.setStatus('rendered', 'ok', ` (${humanByteLength} · ${generationTiming} · ${viewerTiming})`);
 	}
 
 	async bootstrapFinalSession(): Promise<void> {
@@ -330,6 +401,7 @@ export class PreviewCommandService {
 				hasPdf: boolean;
 				info: PdfSessionInfo | null;
 				sourceKind?: 'render' | 'merge' | null;
+				pdfTransport?: 'bytes' | 'range' | null;
 				job?: Record<string, unknown> | null;
 				generation?: SessionGeneration | null;
 				imageEvidence?: unknown;
@@ -343,7 +415,58 @@ export class PreviewCommandService {
 			if (mergeOnly && !mergeOnly.response && merged && this.displayedMerge && session.revision === this.displayedRevision) {
 				return true;
 			}
-			const pdfResponse = mergeOnly?.response ?? await fetch('/api/pdf', request);
+			const rangeBacked = !merged && session.pdfTransport === 'range';
+			const pdfResponse = rangeBacked ? null : (mergeOnly?.response ?? await fetch('/api/pdf', request));
+			if (rangeBacked) {
+				const generation = session.generation;
+				if (session.revision < this.displayedRevision
+					|| generation.generationRevision !== session.revision
+					|| generation.finalPageCount !== session.info.pages
+					|| !Number.isSafeInteger(generation.byteLength) || generation.byteLength < 1
+					|| !/^[0-9a-f]{64}$/u.test(generation.pdfSha256)) return false;
+				const confirmedResponse = await fetch('/api/session', request);
+				if (!confirmedResponse.ok) return false;
+				const confirmed = await confirmedResponse.json() as {
+					revision: number;
+					pdfTransport?: 'bytes' | 'range' | null;
+					info?: PdfSessionInfo | null;
+					generation?: SessionGeneration | null;
+				};
+				if (!confirmed.info || !confirmed.generation || confirmed.pdfTransport !== session.pdfTransport
+					|| confirmed.revision !== session.revision
+					|| confirmed.generation.generationRevision !== generation.generationRevision
+					|| confirmed.generation.publicationId !== generation.publicationId
+					|| confirmed.generation.pdfSha256 !== generation.pdfSha256
+					|| confirmed.generation.sourceSha256 !== generation.sourceSha256
+					|| confirmed.generation.byteLength !== generation.byteLength
+					|| confirmed.generation.finalPageCount !== generation.finalPageCount
+					|| !this.samePublicationIdentity(confirmed.generation, generation)
+					|| JSON.stringify(confirmed.generation.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
+					|| JSON.stringify(confirmed.generation.repeat ?? null) !== JSON.stringify(generation.repeat ?? null)
+					|| JSON.stringify(confirmed.info.repeatGeometry ?? null) !== JSON.stringify(session.info.repeatGeometry ?? null)
+					|| confirmed.info.pages !== session.info.pages
+					|| !isCurrent()) return false;
+				const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
+				const measurementInfo = session.info.repeatGeometry || !generation.repeat
+					? session.info
+					: { ...session.info, repeatGeometry: generation.repeat };
+				this.dependencies.pdfViewer.setRangeSource(source, measurementInfo, generation.publicationId);
+				if (!await this.dependencies.pdfViewer.render() || !isCurrent() || session.revision < this.displayedRevision) return false;
+				this.finalReady = true;
+				this.displayedRevision = session.revision;
+				this.displayedMerge = false;
+				this.dependencies.pdfViewer.setEnabled(true, true);
+				const imageEvidence = imageEvidenceForPublication(session.imageEvidence, generation.publicationId);
+				this.dependencies.publishMeasurements(measurementInfo, imageEvidence);
+				if (session.job) {
+					this.restorePublishedSources({
+						revision: session.revision, info: measurementInfo, job: session.job, generation, imageEvidence,
+					}, null);
+				}
+				this.dependencies.markMeasurementsPrevious();
+				return true;
+			}
+			if (!pdfResponse) return false;
 			if (!pdfResponse.ok) return false;
 			const pdf = await pdfResponse.arrayBuffer();
 			const generation = session.generation;
@@ -387,35 +510,9 @@ export class PreviewCommandService {
 			this.dependencies.publishMeasurements(session.info, imageEvidence);
 			this.dependencies.pdfViewer.setFinalPdf(pdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
-			let restoredCurrent = false;
-			if (!merged && session.job) {
-				const publicationIdentity = createPublicationIdentity(
-					session.generation.templateId,
-					session.generation.applicationIntentId,
-					session.generation.publicationIndependentToken,
-				);
-				this.publishCommittedSnapshot({
-					revision: session.revision,
-					info: session.info,
-					job: session.job,
-					generation: session.generation,
-					imageEvidence,
-				}, publicationIdentity);
-				const restored = state.restoreFinal(editorSourceMatches ? restoreToken : null, {
-					neutralJob: session.job,
-					selectedStyleSource: session.generation.selectedStyleSource ?? null,
-					imageEvidence,
-					generation: {
-						byteLength: session.generation.byteLength,
-						humanByteLength: formatByteSize(session.generation.byteLength),
-						renderDurationMs: session.generation.renderDurationMs,
-						sessionRevision: session.revision,
-						publicationId: session.generation.publicationId,
-					},
-				});
-				restoredCurrent = restored.revision !== null;
-				this.dependencies.renderSummary();
-			}
+			let restoredCurrent = !merged && session.job ? this.restorePublishedSources({
+				revision: session.revision, info: session.info, job: session.job, generation, imageEvidence,
+			}, editorSourceMatches ? restoreToken : null) : false;
 			if (!merged && !restoredCurrent) this.dependencies.markMeasurementsPrevious();
 			if (!merged) await this.dependencies.pdfViewer.render();
 			if (!isCurrent() || session.revision !== this.displayedRevision) return false;
@@ -484,6 +581,7 @@ export class PreviewCommandService {
 			repeatOrder: state.repeatOrder,
 			final,
 			stageFinal: final,
+			sdkExecution: final ? state.sdkExecution : null,
 		};
 	}
 
@@ -518,11 +616,26 @@ export class PreviewCommandService {
 		}
 	}
 
+	private repeatLimitSuffix(): string {
+		return ` ${MAX_PREVIEW_REPEAT_COUNT.toLocaleString(this.dependencies.language())}`;
+	}
+
 	async buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
 		this.dependencies.syncDocumentState();
 		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
+		const largeRepeat = state.allowLargeOutput && canUseLargeRepeat(state, mode);
+		const validCount = largeRepeat
+			? Number.isSafeInteger(state.repeatCount) && state.repeatCount >= 1
+			: isSupportedRepeatCount(state.repeatCount);
+		if (mode === 'count' && !validCount) {
+			if (notify) {
+				if (largeRepeat) this.dependencies.setStatus('repeatInvalidLargeCount', 'error');
+				else this.dependencies.setStatus('repeatInvalidCount', 'error', this.repeatLimitSuffix());
+			}
+			return null;
+		}
 		if (mode !== 'data' && !state.html.trim()) {
 			if (notify) this.dependencies.setStatus('emptyHtml', 'error');
 			return null;
@@ -544,7 +657,7 @@ export class PreviewCommandService {
 				...base,
 				contractVersion: 0,
 				operation: 'repeat',
-				repeat: { count: state.repeatCount },
+				repeat: { count: state.repeatCount, ...(largeRepeat ? { allowLargeOutput: true } : {}) },
 				repeatOrder: state.repeatOrder,
 			};
 		}
@@ -681,6 +794,8 @@ export class PreviewCommandService {
 			|| generation.editorSourceSha256 !== editorSourceSha256
 			|| generation.byteLength !== pdf.byteLength
 			|| generation.finalPageCount !== committed.info.pages) return null;
+		if (generation.execution && (generation.execution.publicationId !== generation.publicationId
+			|| generation.execution.revision !== committed.revision || generation.execution.pdfSha256 !== generation.pdfSha256)) return null;
 		const [sessionResponse, pdfResponse] = await Promise.all([
 			fetch('/api/session', { cache: 'no-store', signal }),
 			fetch('/api/pdf', { cache: 'no-store', signal }),
@@ -698,6 +813,7 @@ export class PreviewCommandService {
 			|| session.generation?.editorSourceSha256 !== editorSourceSha256
 			|| session.generation?.generationRevision !== committed.revision
 			|| JSON.stringify(session.generation?.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
+			|| JSON.stringify(session.generation?.execution ?? null) !== JSON.stringify(generation.execution ?? null)
 			|| JSON.stringify(imageEvidenceForPublication(session.imageEvidence, generation.publicationId)) !== JSON.stringify(committed.imageEvidence)
 			|| session.info?.pages !== committed.info.pages
 			|| !this.samePdfBytes(committedPdf, pdf)) return null;
@@ -712,6 +828,33 @@ export class PreviewCommandService {
 			if (leftBytes[index] !== rightBytes[index]) return false;
 		}
 		return true;
+	}
+
+	private restorePublishedSources(
+		committed: CommittedStagedPdf,
+		matchingToken: DocumentStateToken | null,
+	): boolean {
+		const { revision, job, generation, imageEvidence } = committed;
+		this.publishCommittedSnapshot(committed, createPublicationIdentity(
+			generation.templateId, generation.applicationIntentId, generation.publicationIndependentToken,
+		));
+		const restored = this.dependencies.documentState.restoreFinal(matchingToken, {
+			neutralJob: job,
+			selectedStyleSource: generation.selectedStyleSource ?? null,
+			imageEvidence,
+			execution: generation.execution,
+			generation: {
+				byteLength: generation.byteLength,
+				humanByteLength: formatByteSize(generation.byteLength),
+				renderDurationMs: generation.renderDurationMs,
+				sessionRevision: revision,
+				publicationId: generation.publicationId,
+				pdfSha256: generation.pdfSha256,
+				sourceSha256: generation.sourceSha256,
+			},
+		});
+		this.dependencies.renderSummary();
+		return restored.revision !== null;
 	}
 
 	private publishCommittedSnapshot(

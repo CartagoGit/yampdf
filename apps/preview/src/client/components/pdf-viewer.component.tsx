@@ -33,7 +33,7 @@ export function PdfViewerComponent() {
 			</div>
 			<div className="result-body result-viewer" data-measurement-rail="collapsed">
 				<div className="viewer-workspace result-viewer__workspace">
-					<div id="viewer" className="frame-wrap result-viewer__surface" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
+					<div id="viewer" className="frame-wrap result-viewer__surface" role="region" tabIndex={0} data-i18n-aria-label="previewFrame" aria-label="PDF preview">
 						<div id="pages" className="pages result-viewer__pages" data-i18n-aria-label="previewFrame" aria-label="PDF preview" />
 						<div id="frameEmpty" className="frame-empty result-viewer__empty">
 							<svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" /><path d="M14 2v6h6" /><path d="M9 13h6M9 17h6" /></svg>

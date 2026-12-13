@@ -127,3 +127,128 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /work
 CMD ["bash"]
+
+# Registry rehearsals run without credentials. Keep packaging tools in the
+# same toolbox; native platform certification still runs on its own matrix.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git=1:2.39.5-0+deb12u3 python3-build=0.9.0-1 python3-venv=3.11.2-1+b1 twine=4.0.2-1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Upgrade the packaging client independently of Node's bundled npm.
+ARG NPM_VERSION=12.2.3
+ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz" -o /tmp/npm.tgz \
+    && printf '%s  /tmp/npm.tgz\n' "${NPM_SHA512}" | sha512sum --check - \
+    && mkdir -p /opt/npm \
+    && tar -xzf /tmp/npm.tgz --strip-components=1 -C /opt/npm \
+    && ln -sfn /opt/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sfn /opt/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && rm /tmp/npm.tgz
+
+ARG COMPOSER_VERSION=2.11.4
+ARG COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" -o /tmp/composer.phar \
+    && printf '%s  /tmp/composer.phar\n' "${COMPOSER_SHA256}" | sha256sum --check - \
+    && install -m 0755 /tmp/composer.phar /usr/local/bin/composer \
+    && rm /tmp/composer.phar
+
+ARG MAVEN_VERSION=3.9.16
+ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
+# Apache retains pinned versions in its release archive after CDN retirement.
+RUN (curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' \
+       "https://downloads.apache.org/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+       -o /tmp/maven.tar.gz \
+     || curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 --proto '=https' --proto-redir '=https' \
+       "https://archive.apache.org/dist/maven/maven-3/${MAVEN_VERSION}/binaries/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+       -o /tmp/maven.tar.gz) \
+    && printf '%s  /tmp/maven.tar.gz\n' "${MAVEN_SHA512}" | sha512sum --check - \
+    && tar -xzf /tmp/maven.tar.gz -C /opt \
+    && ln -s "/opt/apache-maven-${MAVEN_VERSION}/bin/mvn" /usr/local/bin/mvn \
+    && rm /tmp/maven.tar.gz
+
+# Bun matches the product CI pin. It runs the existing packaging entrypoints.
+ARG BUN_VERSION=1.4.3
+ARG BUN_SHA256=3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip" -o /tmp/bun.zip \
+    && printf '%s  /tmp/bun.zip\n' "${BUN_SHA256}" | sha256sum --check - \
+    && unzip -q /tmp/bun.zip -d /tmp \
+    && install -m 0755 /tmp/bun-linux-x64/bun /usr/local/bin/bun \
+    && rm -rf /tmp/bun.zip /tmp/bun-linux-x64
+
+# Minimal native toolchain for Cargo packaging and clean-consumer checks.
+ARG RUST_VERSION=1.99.0
+ARG RUSTC_SHA256=77171ba2a0345fdf2abc4fedda55d6de078dae7a68527c28be8c77dcc9604bd5
+ARG RUST_STD_SHA256=3e58dff2d0b72196b5ea4e90536e174d400de88564a52694686b81e091169933
+ARG CARGO_SHA256=d7674918d28093097614cd9728b6ca60db9ea3038f640f0bd1e9a4188c7568ce
+RUN set -eu; \
+    install_rust_component() { \
+      archive="$1-${RUST_VERSION}-x86_64-unknown-linux-gnu"; \
+      curl -fsSL --retry 4 --connect-timeout 15 --max-time 180 \
+        "https://static.rust-lang.org/dist/${archive}.tar.xz" -o "/tmp/${archive}.tar.xz"; \
+      printf '%s  /tmp/%s.tar.xz\n' "$2" "$archive" | sha256sum --check -; \
+      tar -xJf "/tmp/${archive}.tar.xz" -C /tmp; \
+      "/tmp/${archive}/install.sh" --prefix=/usr/local --disable-ldconfig; \
+      rm -rf "/tmp/${archive}" "/tmp/${archive}.tar.xz"; \
+    }; \
+    install_rust_component rustc "${RUSTC_SHA256}"; \
+    install_rust_component rust-std "${RUST_STD_SHA256}"; \
+    install_rust_component cargo "${CARGO_SHA256}"
+
+# The bundled setuptools misses the SDK's build floor, and Twine's bundled
+# pkginfo cannot parse the metadata produced by the newer build backend.
+RUN set -eu; \
+    wheel_dir=$(mktemp -d); \
+    cd "$wheel_dir"; \
+    curl -fsSLO --retry 4 --connect-timeout 15 --max-time 90 \
+      'https://files.pythonhosted.org/packages/95/9c/c510029fc6ef33a6275cd2c5d3cecd6613dfd6aa401d57c54f1c18852ccf/setuptools-84.0.0-py3-none-any.whl'; \
+    curl -fsSLO --retry 4 --connect-timeout 15 --max-time 90 \
+      'https://files.pythonhosted.org/packages/fa/3d/f4f2ba829efb54b6cd2d91349c7463316a9cc55a43fc980447416c88540f/pkginfo-1.12.1.2-py3-none-any.whl'; \
+    printf '%s\n' \
+      '51a52592b3b99e102b609654876bd65f19f999935166d1352678931132b0c670  setuptools-84.0.0-py3-none-any.whl' \
+      'c783ac885519cab2c34927ccfa6bf64b5a704d7c69afaea583dd9b7afe969343  pkginfo-1.12.1.2-py3-none-any.whl' \
+      | sha256sum --check -; \
+    python3 -m pip --disable-pip-version-check install --break-system-packages \
+      --no-index --no-deps --no-cache-dir ./*.whl; \
+    cd /work; \
+    rm -rf "$wheel_dir"
+
+# Maven Central signature rehearsal uses a temporary local OpenPGP identity.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gpg=2.2.40-1.1+deb12u2 gpg-agent=2.2.40-1.1+deb12u2 \
+      gpgconf=2.2.40-1.1+deb12u2 gpgv=2.2.40-1.1+deb12u2 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Additional SDKs exercise the same staged Go and NuGet artifacts in clean consumers.
+ARG GO_LEGACY_VERSION=1.21.13
+ARG GO_LEGACY_SHA256=502fc16d5910562461e6a6631fb6377de2322aad7304bf2bcd23500ba9dab4a7
+RUN set -eu; \
+    install_dir=/opt/yampdf/toolchains/go-legacy; \
+    mkdir -p "$install_dir"; \
+    curl -fsSL --retry 4 --connect-timeout 15 --max-time 180 \
+      "https://go.dev/dl/go${GO_LEGACY_VERSION}.linux-amd64.tar.gz" -o /tmp/go-legacy.tar.gz; \
+    printf '%s  /tmp/go-legacy.tar.gz\n' "$GO_LEGACY_SHA256" | sha256sum --check -; \
+    tar -xzf /tmp/go-legacy.tar.gz -C "$install_dir" --strip-components=1; \
+    rm /tmp/go-legacy.tar.gz
+
+ARG DOTNET_LEGACY_VERSION=8.0.428
+ARG DOTNET_LEGACY_SHA512=33212bb99a2bf003973d41106c7e8fe94208a12958ff601d4a476be379403c85a7dc9183a6ec64dfb44ded7102965be09f35add1758e68e9251bae7891d7b7bf
+ARG DOTNET_CURRENT_VERSION=11.0.101
+ARG DOTNET_CURRENT_SHA512=295c0ef8402bc44557afca3ec502aae5cff0fd3b0311e3aa617b15b04d5346bec039012c109fc27f116ab4db2b96f3af0846d72b38dfc5fd7d1aa2c0fc2d6c06
+RUN set -eu; \
+    install_dotnet_sdk() { \
+      install_dir="/opt/yampdf/toolchains/dotnet-$1"; \
+      mkdir -p "$install_dir"; \
+      curl -fsSL --retry 4 --connect-timeout 15 --max-time 240 \
+        "https://builds.dotnet.microsoft.com/dotnet/Sdk/$2/dotnet-sdk-$2-linux-x64.tar.gz" -o /tmp/dotnet-extra.tar.gz; \
+      printf '%s  /tmp/dotnet-extra.tar.gz\n' "$3" | sha512sum --check -; \
+      tar -xzf /tmp/dotnet-extra.tar.gz -C "$install_dir"; \
+      rm /tmp/dotnet-extra.tar.gz; \
+    }; \
+    install_dotnet_sdk legacy "$DOTNET_LEGACY_VERSION" "$DOTNET_LEGACY_SHA512"; \
+    install_dotnet_sdk current "$DOTNET_CURRENT_VERSION" "$DOTNET_CURRENT_SHA512"; \
+    for pack in Microsoft.NETCore.App.Ref Microsoft.AspNetCore.App.Ref Microsoft.NETCore.App.Host.linux-x64; do \
+      ln -s "/opt/yampdf/toolchains/dotnet-legacy/packs/$pack"/8.0.* "/opt/dotnet/packs/$pack/"; \
+    done
