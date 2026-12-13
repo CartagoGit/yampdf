@@ -37,6 +37,7 @@ The review of x-afa113fa S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` covers the broader suite with the same checks; typecheck and validate also pass. — proven by apps/preview/tests/browser.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @d37b889
 
 ## acceptance
 
