@@ -138,6 +138,12 @@ export const copy = {
 
 // English titles come from the capability catalog. This map supplies the Spanish UI labels.
 export const playgroundTitlesEs: Readonly<Record<string, string>> = {
+  render: "Generar un PDF",
+  "render-label": "Etiqueta imprimible",
+  renderBatch: "Generar un PDF por lotes",
+  "batch-documents": "Combinar documentos distintos en un PDF",
+  repeat: "Repetir un documento",
+  "repeat-count": "Crear varias copias de un documento",
   merge: "Unir PDF",
   "merge-documents": "Combinar documentos en orden",
   mergeFiles: "Unir archivos PDF",

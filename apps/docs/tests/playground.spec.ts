@@ -107,6 +107,8 @@ test("static playground routes carry generated samples and link only to local Pr
   expect(english).toContain("This example has no saved output yet.");
   expect(spanish).toContain("Este ejemplo todavía no tiene un resultado guardado.");
   expect(spanish).toContain("Inspeccionar la estructura del PDF");
+  expect(spanish).toContain("Etiqueta imprimible");
+  expect(spanish).toContain("Generar un PDF por lotes");
   expect(spanish).toContain("Consultar las medidas de página");
   expect(english).toContain("/yampdf/playground/");
   expect(spanish).toContain('lang="es"');
