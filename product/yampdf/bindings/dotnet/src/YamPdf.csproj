@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>YamPdf</PackageId>
+    <Description>.NET client for the YamPdf native PDF worker</Description>
+    <PackageLicenseExpression>BSD-3-Clause</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <RepositoryUrl>https://github.com/CartagoGit/yampdf</RepositoryUrl>
+    <Version Condition="'$(YamPdfReleaseVersion)' != ''">$(YamPdfReleaseVersion)</Version>
+    <IsPackable Condition="'$(YamPdfReleaseVersion)' == ''">false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>
