@@ -2,7 +2,7 @@
 // policy hexes), custom animated dropdowns, themed scrollbars, real app logo,
 // owner footer with copyright + profile links. Static audits + pure-module
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -151,21 +151,45 @@ async function evaluateAtOwnedNavigation(
 	});
 }
 
-beforeAll(async () => {
+beforeAll(() => {
 	enginePath = preparePreviewTestBrowser();
-	browserServer = await createPreviewServer({ port: 0 });
 }, 320_000);
 
-afterAll(async () => {
+async function getDesignServer(): Promise<PreviewServer> {
+	browserServer ??= await createPreviewServer({ port: 0 });
+	return browserServer;
+}
+
+async function closeDesignBrowser(): Promise<void> {
+	const child = browserProcess;
+	const profile = browserProfile;
 	browser?.close();
-	killBrowserProcessGroup(browserProcess);
-	if (browserProcess) await browserProcess.exited.catch(() => undefined);
-	browserServer?.stop();
-	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
-	if (browserProcess?.pid) {
-		expect(() => process.kill(browserProcess!.pid!, 0)).toThrow();
+	browser = null;
+	browserProcess = null;
+	browserProfile = '';
+	browserDebuggerUrl = '';
+	killBrowserProcessGroup(child);
+	if (child) await child.exited.catch(() => undefined);
+	if (profile) rmSync(profile, { recursive: true, force: true });
+	if (child?.pid) {
+		const pid = child.pid;
+		expect(() => process.kill(pid, 0)).toThrow();
 	}
-});
+}
+
+async function closeDesignFixture(): Promise<void> {
+	const server = browserServer;
+	browserServer = null;
+	try {
+		await closeDesignBrowser();
+	} finally {
+		server?.stop();
+	}
+}
+
+// Bun runs afterEach on a failed case even when --bail skips afterAll.
+afterEach(closeDesignFixture);
+afterAll(closeDesignFixture);
 
 test('native HTML/CSS Preview publishes the visible PDF', async () => {
 	const server = await createPreviewServer({ port: 0 });
@@ -507,11 +531,8 @@ describe('real app logo + owner footer', () => {
 });
 
 async function navigateBrowser(width: number, height: number): Promise<void> {
-	if (!browserServer) throw new Error('Browser harness unavailable');
-	browser?.close();
-	killBrowserProcessGroup(browserProcess);
-	if (browserProcess) await browserProcess.exited.catch(() => undefined);
-	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
+	await closeDesignBrowser();
+	const { url } = await getDesignServer();
 	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
 	browserProcess = Bun.spawn([
 		SETSID,
@@ -522,10 +543,9 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		'--remote-debugging-port=0',
 		`--window-size=${width},${height}`,
 		`--user-data-dir=${browserProfile}`,
-		browserServer.url,
+		url,
 	], { stdout: 'ignore', stderr: 'ignore' });
 	const profile = browserProfile;
-	const url = browserServer.url;
 	const loadedTarget = await waitFor(async () => {
 		if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
 		return findDevToolsPage(profile, (page) => page.url.startsWith(url) && page.title.includes('YamPdf'));
@@ -544,7 +564,14 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		screenHeight: height,
 	});
 	await waitFor(async () => {
-		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
+		const ready = await browser!.evaluate(`(async () => {
+			if (document.readyState !== 'complete') return false;
+			const entry = document.querySelector('script[type="module"][src="/app.js"]');
+			if (!entry) return false;
+			// Reuse the page's module evaluation, including asynchronous session bootstrap.
+			await import(entry.src);
+			return ['saveExample', 'footerStatusMount', 'viewerProgressMount'].every((id) => document.getElementById(id) !== null);
+		})()`);
 		return ready === true ? true : null;
 	}, 30000);
 }
@@ -629,6 +656,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 					busy: render?.classList.contains('is-busy') ?? null,
 					status: document.getElementById('status')?.textContent || null,
 					progressState: document.querySelector('.viewer-progress-border')?.dataset.state || null,
+					draftRequest: window.__designDraftRequest ?? null,
 				},
 				canvases: diagnosticCanvasState(),
 				session: {
@@ -906,10 +934,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
 			const path = new URL(String(target), location.href).pathname;
-			if (path === '/api/preview') draftProjectionCalls++;
 			if (path === '/api/projection') serverProjectionCalls++;
 			if (path === '/api/render' || path === '/api/projection') finalRenderCalls++;
-			return originalFetch(input, init);
+			if (path !== '/api/preview') return originalFetch(input, init);
+			const draftRequest = { sequence: ++draftProjectionCalls, started: performance.now(), outcome: 'pending' };
+			window.__designDraftRequest = draftRequest;
+			try {
+				const response = await originalFetch(input, init);
+				draftRequest.outcome = String(response.status);
+				return response;
+			} catch (error) {
+				draftRequest.outcome = error?.name ?? 'Error';
+				throw error;
+			} finally {
+				draftRequest.durationMs = Math.round(performance.now() - draftRequest.started);
+			}
 		};
 		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
 		const inspectTechnologyMenu = (id) => {
@@ -1424,6 +1463,33 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let measurementRailWidthRestored = true;
 		let measurementRailRepeatedStable = true;
 		const measurementRailGeometry = [];
+		const canvasInstances = new WeakMap();
+		let nextCanvasInstance = 1;
+		const readRailScrollState = () => {
+			const frame = byId('viewer');
+			const pages = byId('pages');
+			const canvases = [...pages.querySelectorAll('canvas')].map((page) => {
+				if (!canvasInstances.has(page)) canvasInstances.set(page, nextCanvasInstance++);
+				const style = getComputedStyle(page);
+				const sheet = page.closest('.pdf-sheet');
+				return {
+					instance: canvasInstances.get(page),
+					page: sheet?.dataset.page,
+					top: documentRect(page).top,
+					layoutTop: sheet ? documentRect(sheet).top + page.offsetTop : null,
+					transform: style.transform,
+					animations: page.getAnimations().map(({ playState }) => playState),
+				};
+			});
+			return {
+				outerScroll: [scrollX, scrollY],
+				innerScroll: [frame.scrollLeft, frame.scrollTop],
+				frameSize: [frame.clientWidth, frame.clientHeight, frame.scrollWidth, frame.scrollHeight],
+				selectedPage: byId('pageJump').value,
+				renderedPublication: pages.dataset.renderedPublicationId,
+				canvases,
+			};
+		};
 		const waitForRailGeometry = async (expectedState) => {
 			const deadline = performance.now() + 4000;
 			let previous = null;
@@ -1438,32 +1504,41 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				const targetGeometry = expectedState === 'expanded'
 					? Math.abs(railSize - targetRailSize) <= 0.5
 					: railSize <= 0.5;
-				const geometry = [measurementViewer, measurementRail, byId('viewer'), ...document.querySelectorAll('#pages canvas')]
+				const canvases = [...document.querySelectorAll('#pages canvas')];
+				const geometry = [measurementViewer, measurementRail, byId('viewer'), ...canvases]
 					.flatMap((element) => {
 						const bounds = documentRect(element);
 						return [bounds.left, bounds.top, bounds.width, bounds.height];
 					});
-				const unchanged = previous !== null && geometry.length === previous.length
-					&& geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
-				const rasterCurrent = byId('pages').dataset.renderedPublicationId === finalPublication.generation.publicationId
-					&& document.querySelectorAll('#pages canvas').length > 0;
+				const unchanged = previous !== null && geometry.length === previous.geometry.length
+					&& canvases.every((canvas, index) => canvas === previous.canvases[index])
+					&& geometry.every((value, index) => Math.abs(value - previous.geometry[index]) <= 0.05);
+				// The same publication can replace its canvas during the idle or resize raster.
+				// Measure the settled canvas rather than its CSS entry transform.
+				const settledRaster = byId('pages').dataset.renderedPublicationId === finalPublication.generation.publicationId
+					&& canvases.length > 0 && canvases.every((canvas) =>
+						canvas.getAnimations().every((animation) => !animation.pending && animation.playState === 'finished'));
 				const now = performance.now();
-				stableSince = stateMatches && targetGeometry && rasterCurrent && unchanged ? stableSince ?? now : null;
+				stableSince = stateMatches && targetGeometry && settledRaster && unchanged ? stableSince ?? now : null;
 				if (stableSince !== null && now - stableSince >= 200) return;
-				previous = geometry;
+				previous = { geometry, canvases };
 				await new Promise((resolve) => requestAnimationFrame(resolve));
 			}
-			throw new Error('Measurement rail did not reach stable ' + expectedState + ' geometry');
+			throw new Error('Measurement rail did not reach stable ' + expectedState + ' geometry: ' + JSON.stringify(readRailScrollState()));
 		};
 		await waitForRailGeometry('collapsed');
 		const baselineViewerRect = documentRect(measurementViewer);
 		const baselinePageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
-		measurementRailGeometry.push({ baselineViewer: baselineViewerRect, baselinePages: baselinePageRects, page: byId('pageJump').value });
+		measurementRailGeometry.push({ baselineViewer: baselineViewerRect, baselinePages: baselinePageRects, scroll: readRailScrollState() });
 		for (let cycle = 0; cycle < 3; cycle++) {
+			const beforeFocus = readRailScrollState();
 			measurementRailToggle.focus({ preventScroll: true });
+			const beforeOpen = readRailScrollState();
 			measurementRailToggle.click();
 			await waitForRailGeometry('expanded');
+			const opened = readRailScrollState();
 			measurementRail.scrollIntoView({ block: 'center' });
+			const scrolledIntoView = readRailScrollState();
 			const railRect = measurementRail.getBoundingClientRect();
 			const viewerRect = measurementViewer.getBoundingClientRect();
 			const frameRect = byId('viewer').getBoundingClientRect();
@@ -1492,6 +1567,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				visiblePages: visiblePageRects,
 				railDisjoint,
 				canvasesDisjoint,
+				scroll: { beforeFocus, beforeOpen, opened, scrolledIntoView },
 			});
 			measurementRailNoOverlap &&= railDisjoint && canvasesDisjoint;
 			measurementRailReachable &&= railRectInViewport && railRect.width > 0.5 && railRect.height > 0.5;
@@ -1521,8 +1597,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				restoredPages: restoredPageRects,
 				viewerRestored,
 				pagesRestored,
-				page: byId('pageJump').value,
-				scrollTop: byId('viewer').scrollTop,
+				scroll: readRailScrollState(),
 				railAria: measurementRail.getAttribute('aria-hidden'),
 				toggleAria: measurementRailToggle.getAttribute('aria-expanded'),
 			});
@@ -1983,7 +2058,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 			ownedBrowser = await openOwnedPreviewBrowser({
 				root: ROOT,
 				enginePath,
-				url: browserServer!.url,
+				url: (await getDesignServer()).url,
 				profilePrefix: 'design-consent-browser-',
 				width,
 				height,
@@ -2069,7 +2144,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 				ownedBrowser = await openOwnedPreviewBrowser({
 					root: ROOT,
 					enginePath,
-					url: browserServer!.url,
+					url: (await getDesignServer()).url,
 					profilePrefix: 'design-owned-navigation-',
 					width,
 					height,
