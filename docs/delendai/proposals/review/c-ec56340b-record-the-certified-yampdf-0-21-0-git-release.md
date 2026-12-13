@@ -2,7 +2,7 @@
 id: c-ec56340b
 title: "Record the certified YamPdf 0.21.0 Git release"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -36,6 +36,8 @@ Promotion PR 47 merged at 5a44e0e3f5a70260ef8788407e2f3581109d8a4d and the relea
 - acceptance:
   - "`bun tools/scripts/release/engine/record.script.ts --revision=5a44e0e3f5a70260ef8788407e2f3581109d8a4d --tag=v0.21.0` is idempotent and preserves the published registry map."
   - "`bun run validate` succeeds after recording the exact tag."
+- ledger: {"activeMs":305497,"agent":"gpt-6-luna","at":"2026-12-13T23:06:39.497Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-ec56340b-S1/record-v0210-git-release","wallMs":305497}
+- shipped-in: `ed658d1b27e2`
 
 ## acceptance
 
