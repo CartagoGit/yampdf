@@ -10,9 +10,8 @@
 // They are separate on purpose. A change that only touches tests, docs or
 // CI moves none of them. A version bump moves none of them (the version
 // literal is stripped), because a bump FOLLOWS a change, it never causes
-// one. And the dependency set is read from the component's OWN directory:
-// the core's lockfile is core/Cargo.lock, not the repository root, so a
-// lockfile outside a component never touches its fingerprint.
+// one. Dependencies come from component-local inputs or the part of its
+// workspace lock that the component actually resolves.
 //
 // Fingerprints are computed at a fixed git revision, so the same revision
 // always yields the same value on any machine.
@@ -104,13 +103,100 @@ export function contractHash(revision: string, def: ComponentDef, root?: Root): 
 	return hashFiles(files);
 }
 
-/**
- * The production dependency fingerprint: the component's manifest (with
- * its version literal stripped — a bump is not a dependency change) plus
- * the lockfile that belongs to the component's OWN directory.
- */
+type LockDependencies = {
+	dependencies?: Record<string, string>;
+	optionalDependencies?: Record<string, string>;
+	peerDependencies?: Record<string, string>;
+};
+type LockWorkspace = LockDependencies & {
+	name?: string;
+	devDependencies?: Record<string, string>;
+};
+type Catalogs = {
+	catalog?: Record<string, string>;
+	catalogs?: Record<string, Record<string, string>>;
+};
+type BunLockedPackage = [resolution: string, registry: string, metadata: LockDependencies, ...unknown[]]
+	| [resolution: string, metadata?: LockDependencies, ...unknown[]];
+type BunLock = Catalogs & {
+	workspaces?: Record<string, LockWorkspace>;
+	packages?: Record<string, BunLockedPackage>;
+};
+
+function lockDependencies(entry: LockDependencies | undefined): Record<string, string> {
+	return { ...entry?.peerDependencies, ...entry?.optionalDependencies, ...entry?.dependencies };
+}
+
+/** Project the workspace's lock records and the catalog entries those records consume. */
+function bunWorkspaceDependencyInput(
+	revision: string, def: ComponentDef, includeDevDependencies: boolean, root?: Root,
+): { path: string; content: string } | null {
+	if (def.kind !== 'typescript' || !def.path) return null;
+	const rawLock = readFile(revision, 'bun.lock', root);
+	if (rawLock === null) return null;
+	let lock: BunLock | null;
+	try {
+		lock = Bun.JSON5.parse(rawLock) as BunLock | null;
+	} catch {
+		// Historical text lockfiles may use an older format.
+		return null;
+	}
+	if (!lock) return null;
+	const scope = lock.workspaces?.[def.path];
+	if (!scope?.name || !lock.packages) return null;
+	const rootPackage = Bun.JSON5.parse(readFile(revision, 'package.json', root) ?? '{}') as (Catalogs & { workspaces?: Catalogs }) | null;
+	const catalogSources = [rootPackage, rootPackage?.workspaces, lock];
+
+	function catalogRangeFor(name: string, spec: string): string | undefined {
+		const prefix = 'catalog:';
+		if (!spec.startsWith(prefix)) return undefined;
+		const group = spec.slice(prefix.length);
+		for (const source of catalogSources) {
+			const catalog = group ? source?.catalogs?.[group] : source?.catalog;
+			if (catalog && Object.hasOwn(catalog, name)) return catalog[name];
+		}
+		return undefined;
+	}
+
+	type Edge = { name: string; spec: string; ancestry: string[] };
+	const edges: Edge[] = [];
+	const requested = new Map<string, { spec: string; catalogRange?: string }>();
+	const resolved = new Map<string, BunLockedPackage>();
+	const enqueue = (dependencies: Record<string, string>, ancestry: string[]) => {
+		for (const [name, spec] of Object.entries(dependencies)) edges.push({ name, spec, ancestry });
+	};
+	enqueue({ ...(includeDevDependencies ? scope.devDependencies : undefined), ...lockDependencies(scope) }, [scope.name]);
+	if (!edges.length) return null;
+	for (const { name, spec, ancestry } of edges) {
+		requested.set([...ancestry, name].join('/'), { spec, catalogRange: catalogRangeFor(name, spec) });
+		// Nested entries are more specific than hoisted entries. Keep scoped
+		// package names as single segments when moving to the next parent.
+		for (let depth = ancestry.length; depth >= 0; depth--) {
+			const position = [...ancestry.slice(0, depth), name];
+			const key = position.join('/');
+			if (!Object.hasOwn(lock.packages, key)) continue;
+			const pkg = lock.packages[key]!;
+			if (!resolved.has(key)) {
+				resolved.set(key, pkg);
+				const localPath = pkg[0].split('@workspace:')[1];
+				const localWorkspace = localPath ? lock.workspaces?.[localPath] : undefined;
+				const metadata = typeof pkg[1] === 'string' ? pkg[2] as LockDependencies : pkg[1];
+				enqueue(lockDependencies(localWorkspace ?? metadata), localWorkspace?.name ? [localWorkspace.name] : position);
+			}
+			break;
+		}
+	}
+	return {
+		path: 'bun.lock',
+		content: hashJson({ requested: Object.fromEntries(requested), resolved: Object.fromEntries(resolved) }),
+	};
+}
+
+/** Hash the component manifest, local locks, and consumed Bun workspace graph. */
 export function dependenciesHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
+	const workspaceInput = bunWorkspaceDependencyInput(revision, def, false, root);
+	if (workspaceInput) files.push(workspaceInput);
 	const manifest = def.manifest ? readFile(revision, def.manifest, root) : null;
 	if (def.manifest && manifest !== null) {
 		files.push({ path: canonicalRepositoryPath(def.manifest), content: stripVersion(manifest, def) });
@@ -164,6 +250,8 @@ export function implementationHash(revision: string, def: ComponentDef, root?: R
  */
 export function buildInputHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
+	const workspaceInput = bunWorkspaceDependencyInput(revision, def, true, root);
+	if (workspaceInput) files.push(workspaceInput);
 	for (const f of productionFiles(revision, def, root)) {
 		if (!BUILD_CONFIG.test(f) && !/\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(f)
 			&& !def.productionInputs?.some((path) => matchesProductionInput(path, f))) continue;
