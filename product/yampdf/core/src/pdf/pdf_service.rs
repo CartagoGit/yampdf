@@ -108,7 +108,8 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
         boxes.inherit(doc, dict);
         (boxes.crop.is_some() && boxes.media.is_some()).then_some(())
     });
-    let (w, h) = boxes.visible().map(page_box_mm).unwrap_or((0.0, 0.0));
+    let [x0, y0, x1, y1] = boxes.visible().unwrap_or([0.0; 4]);
+    let (w, h) = (x1 - x0, y1 - y0);
     // The rotation swaps the sides. A reader turns the page by the
     // rotation MODULO 360: a page turned -90 degrees is turned the same
     // way a page turned 270 degrees is, and a page turned 450 degrees is
@@ -118,13 +119,8 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     let (w, h) = if rotate == 90 || rotate == 270 { (h, w) } else { (w, h) };
     // The /UserUnit scales the page.
     let unit = inherited_number(doc, page_id, b"UserUnit").unwrap_or(1.0);
-    if unit <= 0.0 {
-        return (w, h);
-    }
-    (
-        (w * unit * 1000.0).round() / 1000.0,
-        (h * unit * 1000.0).round() / 1000.0,
-    )
+    let unit = if unit <= 0.0 { 1.0 } else { unit };
+    (rounded_mm(w * unit), rounded_mm(h * unit))
 }
 
 /// A resolved PDF page box in points, including its origin.
@@ -167,11 +163,12 @@ impl PageBoxes {
     }
 }
 
+fn rounded_mm(points: f64) -> f64 {
+    (points / PT_PER_MM * 1000.0).round() / 1000.0
+}
+
 fn page_box_mm([x0, y0, x1, y1]: [f64; 4]) -> (f64, f64) {
-    (
-        ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
-        ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
-    )
+    (rounded_mm(x1 - x0), rounded_mm(y1 - y0))
 }
 
 /// The size of an inherited box, in millimetres: (width, height).
@@ -1808,9 +1805,9 @@ mod tests {
         }
 
         for document in [&mut doc, &mut indirect] {
-            assert_eq!(inspect_document(document).boxes_mm, vec![(141.112, 70.556)]);
+            assert_eq!(inspect_document(document).boxes_mm, vec![(141.111, 70.556)]);
             document.get_dictionary_mut(parent).unwrap().remove(b"CropBox");
-            assert_eq!(inspect_document(document).boxes_mm, vec![(282.222, 141.112)]);
+            assert_eq!(inspect_document(document).boxes_mm, vec![(282.222, 141.111)]);
         }
     }
 

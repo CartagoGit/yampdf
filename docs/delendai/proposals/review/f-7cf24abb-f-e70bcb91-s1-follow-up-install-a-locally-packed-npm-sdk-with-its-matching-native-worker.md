@@ -41,9 +41,11 @@ The review of f-e70bcb91 S1 delegated these criteria here (follow-up), so the re
 - criterion-evidence: 2 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @95c5849
 - ledger: {"activeMs":520442,"agent":"gpt-6-luna","at":"2026-12-13T17:39:15.442Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-7cf24abb-S1/f-e70bcb91-s1-follow-up-install-a-locally-packed","wallMs":520442}
 - shipped-in: `b08e4de608dd`
-- review-state: in_review
 - review-implementer: gpt-6-luna
 - criterion-evidence: 2 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @95c5849
+- review-state: done
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at integrated commit d398fa9761e6b0efd210c14b5ded0d77ac34424a and implementation b08e4de608dd1bac8ae4a7dec10f2fcffa5130d9. Retained pinned profiles and real matrix evidence cover Node 18/22/24/26 and TypeScript 3.8–7; focused smoke is 3 pass / 0 fail / 17 assertions. Repeated isolated smoke, typecheck, and validate all passed. No scope defect found.
 
 ## acceptance
 
