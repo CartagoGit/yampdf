@@ -2,7 +2,7 @@
 id: x-68fb581e
 title: "Run Docs Playground and registry candidate negative tests on every integration"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
