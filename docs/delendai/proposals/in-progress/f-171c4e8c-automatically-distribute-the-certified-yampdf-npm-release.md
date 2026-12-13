@@ -38,6 +38,7 @@ The owner explicitly authorized automatic worker attachment and direct npm publi
 - acceptance:
   - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves exact artifacts, conflict and bootstrap handling, and safe channels without writes."
   - "`bun run typecheck` and `bun run validate` pass and the pipeline has only narrowly scoped attach and npm write jobs."
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @1b8bd11
 
 ## acceptance
 
