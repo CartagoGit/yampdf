@@ -33,7 +33,7 @@ import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { previewSdkExecution } from './sdk-execution-config.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
-import { renderLocalRepeatToFile, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
+import { renderLocalRepeatToFile, reportOwnedRepeatCleanup, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
@@ -382,7 +382,7 @@ export async function createPreviewServer(opts: {
 	function retireFinalSession(): void {
 		const previous = finalSession;
 		finalSession = null;
-		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release();
+		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release().catch(reportOwnedRepeatCleanup);
 	}
 	function replaceFinalSession(snapshot: FinalSessionSnapshot): void {
 		retireFinalSession();
@@ -826,7 +826,7 @@ export async function createPreviewServer(opts: {
 			return await publish(result);
 		} catch (error) {
 			if (result && typeof result === 'object' && 'release' in result && typeof (result as { release?: unknown }).release === 'function') {
-				await (result as { release: () => Promise<void> }).release();
+				await (result as { release: () => Promise<void> }).release().catch(reportOwnedRepeatCleanup);
 			}
 			ensureCurrent();
 			throw error;

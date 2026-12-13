@@ -31,6 +31,22 @@ type Receipt = {
 
 const MAX_SOURCE_BOX_RUNS = jobSchema['x-yampdf-file-repeat-limits'].sourceBoxRuns;
 
+async function removeOwnedDirectory(directory: string): Promise<void> {
+	const options = { recursive: true, force: true, maxRetries: 2, retryDelay: 50 };
+	try {
+		await rm(directory, options);
+	} catch (error) {
+		// Node's recursive removal retries EPERM but omits EACCES.
+		if ((error as NodeJS.ErrnoException).code !== 'EACCES') throw error;
+		await Bun.sleep(100);
+		await rm(directory, options);
+	}
+}
+
+export function reportOwnedRepeatCleanup(error: unknown): void {
+	console.warn('[preview repeat] Unable to remove an owned PDF publication', error);
+}
+
 function invalid(message: string): Error {
 	return new Error(`[INVALID_INPUT] repeat: ${message}`);
 }
@@ -106,41 +122,54 @@ export async function renderLocalRepeatToFile(
 		});
 		let active = 0;
 		let retired = false;
-		let removed: Promise<void> | undefined;
-		let releaseResolve: (() => void) | undefined;
-		const releaseDone = new Promise<void>((resolve) => { releaseResolve = resolve; });
-		const dispose = () => removed ??= rm(directory, { recursive: true, force: true });
-		const disposeWhenIdle = () => {
-			if (active !== 0) return;
-			void dispose().finally(() => releaseResolve?.());
+		let removal: Promise<void> | undefined;
+		let idle = Promise.resolve();
+		let resolveIdle: (() => void) | undefined;
+		const release = (): Promise<void> => {
+			retired = true;
+			removal ??= idle.then(() => removeOwnedDirectory(directory)).catch((error: unknown) => {
+				removal = undefined;
+				throw error;
+			});
+			return removal;
 		};
 		const body = (start: number, end: number): BodyInit => {
 			if (retired) throw new Error('publication file has been retired');
-			active += 1;
 			const stream = createReadStream(path, { start, end: end - 1 });
+			if (active === 0) idle = new Promise<void>((resolve) => { resolveIdle = resolve; });
+			active += 1;
+			const closed = new Promise<void>((resolve) => stream.once('close', resolve));
+			let finished = false;
+			const finish = async () => {
+				if (finished) return;
+				finished = true;
+				await closed;
+				active -= 1;
+				if (active !== 0) return;
+				resolveIdle?.();
+				resolveIdle = undefined;
+			};
 			const web = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
 			const reader = web.getReader();
-			let finished = false;
-			const finish = () => { if (finished) return; finished = true; active -= 1; if (retired) disposeWhenIdle(); };
 			return new ReadableStream<Uint8Array>({
 				async pull(controller) {
 					try {
 						const next = await reader.read();
-						if (next.done) { finish(); controller.close(); return; }
+						if (next.done) { await finish(); controller.close(); return; }
 						controller.enqueue(next.value);
-					} catch (error) { finish(); controller.error(error); }
+					} catch (error) { await finish(); controller.error(error); }
 				},
-				async cancel(reason) { try { await reader.cancel(reason); } finally { finish(); } },
+				async cancel(reason) { try { await reader.cancel(reason); } finally { await finish(); } },
 			});
 		};
 		return {
 			directory, path, byteLength: file.size, pdfSha256: hash.digest('hex'),
 			geometry: Object.freeze({ copyCount: copies, sourcePageCount, totalPageCount: receipt.pages, order: 'sequential', ...sourceBoxes }),
 			body,
-			release: async () => { retired = true; disposeWhenIdle(); await releaseDone; },
+			release,
 		};
 	} catch (error) {
-		await rm(directory, { recursive: true, force: true });
+		await removeOwnedDirectory(directory).catch(reportOwnedRepeatCleanup);
 		throw error;
 	}
 }
