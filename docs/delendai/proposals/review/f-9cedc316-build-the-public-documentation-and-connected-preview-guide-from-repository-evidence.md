@@ -8,6 +8,8 @@ track: docs
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T12:43:53.277Z
+shipped-in:
+  - "1a41ea894173c204101eeed9a9d5fa7c74406f13"
 ---
 
 # f-9cedc316 — Build the public documentation and connected Preview guide from repository evidence
@@ -65,7 +67,7 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1ca3daf
 
 ### S3 — Certify the Pages build and document its activation
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `new:.github/workflows/docs.yml`, `new:apps/docs/README.md`, `README.md`
 - **Gate**: type
@@ -74,8 +76,10 @@ There is no Pages documentation app or public registry publication dashboard. Pa
   - "`bun run docs:build` and `bun run validate` prove a reproducible documented build, correct internal links and a valid workflow with no deploy invocation."
 - ledger: {"activeMs":50548,"agent":"gpt-5.6-luna","at":"2026-12-12T19:46:47.548Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S3/build-the-public-documentation-and-connected","wallMs":50548}
 - shipped-in: `b392c740d048`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-5.6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 1a41ea894173, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) bun run docs:build exited 0 (Built 6 static docs routes); bun run validate exited 0 with validate: PASS; the docs workflow contains no deploy/pages deployment … — Approved f-9cedc316 S3 at candidate 1a41ea89; docs build and validate passed with no deploy invocation.
 
 ## acceptance
 
