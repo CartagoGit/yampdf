@@ -10,6 +10,7 @@ delendai-version: 0.4.19
 createdAt: 2026-12-10T20:56:10.189Z
 shipped-in:
   - "38fcea128f9f315560a43240232b2eea38774a71"
+  - "2e625c358c91"
 ---
 
 # x-a247e669 — Harden capability, publication, and template metadata trust boundaries
@@ -48,6 +49,13 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
 - ledger: {"activeMs":49271,"agent":"mai-code-2","at":"2026-12-10T21:12:12.271Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-a247e669-S1/capability-trust-validation","wallMs":49271}
 - shipped-in: `2e625c358c91`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
+- review-log: approved by deepseek-v4.1-flash — verified at 2e625c358c91, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 4/4: (1) Ran once; 8 passed, 0 failed, 38 assertions, including duplicate binding and language IDs fail closed. (2) Same single run; 8/8 passed including malformed versions, enums, arrays and export metadata. (3) Ran once; capabilities OK with 12 operations and 10 languages; the spec covers synthetic descriptor auto-discovery. (4) bun x tsc --noEmit exited 0. — Approved x-a247e669 S1: capabilities spec 8/8, compiler check OK and typecheck clean.
+- review-attribution: mai-code-2 from commit 2e625c358c91 names refs/heads/wip/implement/mai-code-2/x-a247e669-S1/capability-trust-validation (2e625c358c91778e297530d385a4e351b410ad0f), opened by deepseek-v4.1-flash
 
 ### S2 — Make publication fingerprint caches safe for mutable inputs
 - **Status**: pending
