@@ -2,7 +2,7 @@
 id: f-458c2f99
 title: "Merge multiple PDF byte buffers in memory across the core, SDKs and preview"
 kind: feat
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-09
@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T19:20:36.795Z
 shipped-in:
   - "ea45a362d18b"
+  - "8a7e1b8e129b"
 ---
 
 # f-458c2f99 — Merge multiple PDF byte buffers in memory across the core, SDKs and preview
@@ -144,7 +145,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S5 — Expose PHP mergeBytes for binary strings
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `new:product/yampdf/bindings/php/README.md`
 - **Gate**: e2e
@@ -154,6 +155,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves non-string, malformed, encrypted and over-limit values fail with the stable YamPdfException code and indexed message."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing PHP package, package root and path merge checks remain green."
 - shipped-in: `8a7e1b8e129b`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 8a7e1b8e129b, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (toolbox container, offline network mode, declared worker): exit 0 — first run showed 148 ok rows including the … (2) Green in the retry run (the declared command, executed again after the documented flake): the non-string/malformed/encrypted/over-limit rows asserting stable Y… (3) Ran exactly as declared: exit 0 with "bindings: ALL PASS" in the review worktree — the PHP package, package root and path-merge checks are part of the all-gree… — All three S5 gates executed in the review worktree at the current tree containing shipped-in 8a7e1b8e129b; test-bindings ran green twice (before and after the PHP retry). PHP is a single scripted contract suite (no discrete countable test cases) — 1/1 counts the suite's exit-0 ALL PASS verdict; the underlying evidence is the 148-ok-row retry cited per criterion. Non-goals hold: PHP bindings stay forwarding-only, no PHP SDK.
+- review-attribution: gpt-6.2-sol from commit 8a7e1b8e129b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S5/php-merge-bytes (8a7e1b8e129b1e02c874748dc9702e0eacae4b00), opened by mai-code-2-flash
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
 - **Status**: done
