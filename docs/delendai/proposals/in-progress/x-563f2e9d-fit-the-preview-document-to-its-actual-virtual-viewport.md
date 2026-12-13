@@ -2,7 +2,7 @@
 id: x-563f2e9d
 title: "Fit the Preview document to its actual virtual viewport"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
