@@ -68,6 +68,9 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and unrelated commits, message-only claims, unlanded WIP refs and ambiguous shared-file changes produce no transition recommendation."
   - "`bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and a stale in-review/done/ready mismatch is exported as a machine-readable advisory without mutating or transitioning the proposal."
   - "`bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` exits 0."
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 
 ### S3 — Block local work claims when configured review debt is over limit
 - **Status**: retired
