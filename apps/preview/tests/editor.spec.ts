@@ -140,6 +140,20 @@ describe('syntax highlighter (pure, escaped)', () => {
 		expect(out).toContain('&lt;');
 		expect(out).not.toMatch(/<script/);
 	});
+	test('HTML: literal and incomplete angle brackets stay visible', () => {
+		for (const [source, escaped] of [
+			['2 < 3', '2 &lt; 3'],
+			['a << b', 'a &lt;&lt; b'],
+			['a<', 'a&lt;'],
+			['<', '&lt;'],
+			['&lt; < 3', '&amp;lt; &lt; 3'],
+		] as const) {
+			expect(highlightHtml(source)).toBe(escaped);
+		}
+		const markup = highlightHtml('<p>2 < 3</p>');
+		expect(markup).toContain('<span class="tk-tg">p</span>');
+		expect(markup.replace(/<\/?span(?: class="tk-[a-z]+")?>/gu, '')).toBe('&lt;p&gt;2 &lt; 3&lt;/p&gt;');
+	});
 	test('CSS: at-rules, selectors, properties, values, numbers, comments', () => {
 		const out = highlightCss('@page { size: A4; margin: 10mm } /* c */ .x { color: #E63946 }');
 		expect(out).toContain('tk-kw');

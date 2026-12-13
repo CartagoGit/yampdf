@@ -38,8 +38,10 @@ The original 0.20.0 preparation predates both corrected source changes. The stan
   - "Run `bun run validate` and `bun run typecheck` and require both to succeed on the resulting release candidate."
 - ledger: {"activeMs":67159,"agent":"gpt-6-luna","at":"2026-12-13T16:31:12.159Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-75d91644-S1/refresh-the-untagged-0-20-0-changelogs-from-the","wallMs":67159}
 - shipped-in: `3c7475434801`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — independently verified at delivering merge 39fbcd14dd1747b70fe257e8d897935eadddcdf5 in an isolated review unit. Retained canonical prepare1/prepare2 receipts report 0.20.0 pre-alpha and identical 18302-byte generated patches; Preview mobile and Core Chromium fixes appear in their corresponding component notes and the project notes. `bun run validate` and `bun run typecheck` both passed in the review unit. No scope or omission finding.
 
 ## acceptance
 
