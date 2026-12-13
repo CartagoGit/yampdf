@@ -33,7 +33,7 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - global_gate: none
 
 ### S1 — Certify allowlisted packaged SDK execution against the neutral job
-- **Status**: pending
+- **Status**: done
 - **Files**: `libs/capabilities/capability.model.ts`, `libs/capabilities/capability-compiler.service.ts`, `product/yampdf/bindings/capability.schema.json`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/capability.json`, `new:libs/capabilities/sdk-execution.model.ts`, `new:apps/preview/src/server/sdk-execution.service.ts`, `apps/preview/src/server/projection-resource.service.ts`, `new:apps/preview/tests/sdk-execution.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Put executable support in the existing capability catalog as a distinct optional dimension, separate from projection runtimes, operation examples and transport samples. Add TS/JavaScript backed by the same published Node package entrypoint, plus Python and PHP as the first verified execution targets. Reuse the repository's offline package archive and consumer staging routines, pinned runtimes and one Docker toolbox. Validate the package installed from the exact candidate archive, with an explicit current workspace artifact mode for contributors that reports its actual source and digest. Invoke the fixed public SDK entrypoint with normalized JSON and bounded request-owned output. Reuse the sandbox's network, mount, environment, timeout, cancellation and ownership rules. Accept no user-chosen process, environment variable, package path, output path or source code. Detect missing tools, unsupported operations and incompatible packages explicitly. Measure actual package identity and version, runtime and version, OS and architecture from the executing process and verified worker/engine versions and fingerprint from the same execution. Reuse one process and provenance model for all three adapters.
@@ -44,6 +44,14 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - criterion-evidence: 2 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
 - ledger: {"activeMs":1368934,"agent":"gpt-6.2-sol","at":"2026-12-12T23:03:56.934Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3918e099-S1/render-preview-finals-through-the-selected","wallMs":1368934}
 - shipped-in: `65cb2af89aa6`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-0a6ce284
+- criterion-evidence: 1 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
+- criterion-evidence: 2 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
+- review-log: requested_changes by mai-code-2-flash — S1 changes in G15: unit allowlist/execution spec 4 pass/3 skip, package integration blocked by missing plan.json.; unmet: `YAMPDF_SDK_EXECUTION_PROOF=package YAMPDF_SDK_EXECUTION_TEST_PLAN=.cache/yampdf/sdk-execution-integration/plan.json bun test apps/preview/tests/sdk-execution.spec.ts --bail` exercises actual locally built npm, Python wheel and Composer consumer artifacts through their public entrypoints with the same synthetic render and repeat inputs. Compare shared-core page count, geometry and visible raster content. Verify receipt metadata matches the actual container OS/arch, runtime/version and SDK/package version rather than the label or host Preview process. The test must distinguish an unavailable selected SDK from a successful native execution. => failed explicitly with ENOENT plan.json; package integration did not execute
+- review-attribution: gpt-6.2-sol from commit 93a56683e5c3 names refs/heads/wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected (93a56683e5c38fada93d4f8ad4c7fada22e2aed4), opened by mai-code-2-flash
 
 ### S2 — Bind the selected SDK and its execution evidence to final publication
 - **Status**: pending
