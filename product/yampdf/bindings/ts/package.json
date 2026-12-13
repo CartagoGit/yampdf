@@ -3,6 +3,11 @@
 	"version": "0.11.3",
 	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; explicit engine provisioning.",
 	"license": "BSD-3-Clause",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/CartagoGit/yampdf.git",
+		"directory": "product/yampdf/bindings/ts"
+	},
 	"yampdfCore": ">=0.10.0 <0.11.0",
 	"type": "module",
 	"main": "./dist/index.cjs",

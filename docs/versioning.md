@@ -155,11 +155,11 @@ ledger says.
 
 ## 5. What the owner does
 
-The owner reviews the plan and authorizes the release. Nothing else. The
-owner never chooses a version, a component, a registry or a test suite.
-
-Actual registry publication stays **owner-gated** (PROJECT-POLICY §2.6): the
-engine prepares and dry-runs; a human authorizes the upload.
+Release Engine computes the versions and the protected promotion gates determine
+whether a release can ship. The npm path automatically publishes certified SDK
+versions after the one-time package bootstrap and Trusted Publisher setup.
+Other registry uploads still require separate owner authorization. Follow the
+[distribution guide](distribution.md#npm) for the npm setup.
 
 ## 6. Protection against hand-edited versions
 
