@@ -71,6 +71,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- ledger: {"activeMs":361160,"agent":"gpt-6.2-sol","at":"2026-12-13T11:20:07.160Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S2/export-governance-evidence-and-reconcile-landed","wallMs":361160}
 
 ### S3 — Block local work claims when configured review debt is over limit
 - **Status**: retired
