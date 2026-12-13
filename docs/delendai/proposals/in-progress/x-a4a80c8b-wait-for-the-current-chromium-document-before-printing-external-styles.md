@@ -2,7 +2,7 @@
 id: x-a4a80c8b
 title: "Wait for the current Chromium document before printing external styles"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: render
 date: 2026-12-13
