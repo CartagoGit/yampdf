@@ -37,6 +37,8 @@ Buffered final render currently displays an unlabeled server duration. File-back
   - "`bun test apps/preview/tests/preview-command-timing.spec.ts --bail` proves both localized timing labels for buffered rendering, buffered repaint and range-backed rendering, and verifies that verification and commit delays are excluded."
   - "`bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'app validates empty HTML before fetch and separates transport from viewer failures' --bail` preserves preparation, commit and visibility ordering."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/preview-command-timing.spec.ts @5c63b94
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @5c63b94
 
 ## acceptance
 
