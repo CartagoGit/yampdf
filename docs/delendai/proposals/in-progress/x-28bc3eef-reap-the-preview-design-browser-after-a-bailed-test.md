@@ -38,6 +38,8 @@ The controlled x-27b3e86e design assertion failed as intended but left headless 
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` proves all existing three viewports still pass."
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern '1280px template/data studio is operable' --timeout 120000 --bail` with the historical 150px minimum reintroduced in the isolated 160px pressure block fails at templateToolbarUnderPressure and leaves zero browser processes or profiles owned by the invocation; verify the native test can run afterward."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @356383d
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @356383d
 
 ## acceptance
 
