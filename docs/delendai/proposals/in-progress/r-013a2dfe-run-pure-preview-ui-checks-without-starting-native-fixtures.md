@@ -2,7 +2,7 @@
 id: r-013a2dfe
 title: "Run pure Preview UI checks without starting native fixtures"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-13
