@@ -1,0 +1,50 @@
+{
+	"fixtureVersion": 0,
+	"description": "Shared contract cases (quality doc minimum list) — executable by every SDK. Oracle: independent qpdf inspection (pages, mm boxes) + PDF text-marker presence; never PDF-hash-only comparison.",
+	"cases": [
+		{
+			"id": "grid",
+			"html": "<style>.g{display:grid;grid-template-columns:1fr 1fr;gap:4mm}.c{background:#eee;height:20mm}</style><div class=g><div class=c>A</div><div class=c>B</div><div class=c>C</div><div class=c>D</div></div>",
+			"size": "A4",
+			"expect": { "pages": 1, "widthMm": 210, "textMarker": "A" }
+		},
+		{
+			"id": "flex-calc-var",
+			"html": "<style>:root{--w:calc(100% - 20mm)}.f{display:flex;gap:2mm}.b{width:var(--w);height:10mm;background:#ddd}</style><div class=f><div class=b>FLEXMARK</div></div>",
+			"size": "A4",
+			"expect": { "pages": 1, "widthMm": 210, "textMarker": "FLEXMARK" }
+		},
+		{
+			"id": "gradient-pseudo-svg",
+			"html": "<style>.gr{height:15mm;background:linear-gradient(90deg,#0A1E5E,#3FE0D0)}.gr::after{content:'PSEUDO'}</style><div class=gr></div><svg width='40' height='20'><rect width='40' height='20' fill='#E63946'/><text x='2' y='14' font-size='10'>SVG</text></svg>",
+			"size": "A4",
+			"expect": { "pages": 1, "widthMm": 210, "textMarker": "PSEUDO" }
+		},
+		{
+			"id": "page-breaks-table",
+			"html": "<style>@page{size:A4;margin:12mm}table{width:100%;border-collapse:collapse}td{border:1px solid #999;padding:2mm}.pb{break-after:page}</style><table><tr><td>T1</td><td>T2</td></tr></table><div class=pb>HEADERPAGE</div><p>SECONDPAGE</p>",
+			"size": "A4",
+			"expect": { "pages": 2, "widthMm": 210, "textMarker": "SECONDPAGE" }
+		},
+		{
+			"id": "label-100x50",
+			"html": "<main style='width:100mm;height:50mm'>LABEL100</main>",
+			"styles": [{ "type": "css", "content": "@page{size:100mm 50mm;margin:0}*{margin:0}" }],
+			"size": ["100mm", "50mm"],
+			"expect": { "pages": 1, "widthMm": 100, "textMarker": "LABEL100" }
+		},
+		{
+			"id": "unicode-local-font",
+			"html": "<style>@font-face{font-family:'Liberation';src:local('Liberation Sans')}</style><p style=\"font-family:'Liberation'\">Unïcödé — ñ 日本語 émoji-free ✓</p>",
+			"size": "A5",
+			"expect": { "pages": 1, "widthMm": 148, "textMarker": "Un" }
+		},
+		{
+			"id": "scss-imports",
+			"html": "<main class=label>SCSSLABEL</main>",
+			"styles": [{ "type": "scss", "file": "fixtures/styles/label.scss" }],
+			"size": ["100mm", "50mm"],
+			"expect": { "pages": 1, "widthMm": 100, "textMarker": "SCSSLABEL" }
+		}
+	]
+}
