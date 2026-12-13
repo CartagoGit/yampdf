@@ -2,12 +2,14 @@
 id: c-7335c13d
 title: "Reconcile the published YamPdf 0.19.0 Git receipt"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T10:52:54.538Z
+shipped-in:
+  - "2101d97f5253"
 ---
 
 # c-7335c13d — Reconcile the published YamPdf 0.19.0 Git receipt
@@ -31,7 +33,7 @@ The Git-only release is complete only after develop contains the exact tagged ma
 - global_gate: none
 
 ### S1 — Follow main and record the exact pre-alpha Git receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use the configured release follow route when available. Otherwise merge the verified promoted main revision into the owned unit and record the exact annotated v0.19.0 tag through the Release Engine. Require the same project and component versions as the tagged tree, preserve registry publication entries, and certify delivery through DelendAI.
@@ -41,8 +43,10 @@ The Git-only release is complete only after develop contains the exact tagged ma
   - "`bun run validate` passes and canonical delivery leaves the promoted revision in origin/develop with the matching version ledger."
 - ledger: {"activeMs":352838,"agent":"gpt-6.2-sol","at":"2026-12-13T10:56:18.838Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-7335c13d-S1/reconcile-the-published-yampdf-0-19-0-git","wallMs":352838}
 - shipped-in: `2101d97f5253`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 2101d97f5253, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 3/3: (1) Ran in the review worktree (mai-code-2-flash-batch-all-g18): `git merge-base --is-ancestor origin/main HEAD` exits 0 (origin/main 8f089b17 contained in HEAD). … (2) The receipt WAS written by the delivery: `git show 2101d97f5253 -- releases/state.json` shows lastRelease { "tag": "v0.19.0", "revision": "56d6d359a1ac691a44b7… (3) bun run validate PASS, exit 0 with 40/40 checks ok in the review worktree (tests-passing/total cite those checks). The promoted revision 56d6d359 is an ancesto… — Non-goals hold: no tag was created or moved by this unit (only read git show/rev-parse/fetch --tags), no package published, no component version changed by me — the later v0.20.0/v0.20.1 receipts are separate legitimate release units. The state.json working tree is byte-clean after my verification runs.
 
 ## acceptance
 
