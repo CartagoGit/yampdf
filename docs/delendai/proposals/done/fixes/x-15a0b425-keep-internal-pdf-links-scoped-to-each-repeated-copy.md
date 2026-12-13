@@ -2,12 +2,14 @@
 id: x-15a0b425
 title: "Keep internal PDF links scoped to each repeated copy"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T11:02:13.313Z
+shipped-in:
+  - "8284ba8e764b2d4e78e1887dcb2f1e39c4ec530b"
 ---
 
 # x-15a0b425 — Keep internal PDF links scoped to each repeated copy
@@ -30,7 +32,7 @@ The current checked-in worker and pinned Chromium produced a two-page source wit
 - global_gate: none
 
 ### S1 — Reuse annotation remapping across buffered and file-backed repeat
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/large_repeat_service.rs`, `product/yampdf/core/tests/large_repeat_spec.rs`, `new:product/yampdf/core/src/pdf/pdf_service/repeat_link_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Prepare page-local link templates once using the existing source page slots. Resolve legacy destination names and nested name-tree strings, normalize valid view parameters and bind each link to the corresponding output page in its own copy. Keep bounded file allocation, shared PDF resources and the existing file-backed staging and publication path. Preserve the file-backed simple-annotation policy and buffered compatibility for unrelated annotation subtypes and external actions. Reject broken local targets and unsupported local action chains with typed errors before publication. Load the source name tree at most once and cap its total nodes, entries and aggregate key bytes, plus each searched name length. Fail before publishing a PDF when a destination index exceeds a limit.
@@ -40,8 +42,10 @@ The current checked-in worker and pinned Chromium produced a two-page source wit
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":505401,"agent":"gpt-6.2-sol","at":"2026-12-13T11:12:47.401Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-15a0b425-S1/keep-internal-pdf-links-scoped-to-each-repeated","wallMs":505401}
 - shipped-in: `bbf5d0e2fe27`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 8284ba8e764b, validate exit 0 and tests 21/21 claimed, no recorded run cited; acceptance 3/3: (1) Ran it once in the review worktree (real release target + real engine copy, warm ensure pinned): exit 0 — large_repeat_spec 11 passed / 0 failed (1 ignored) an… (2) Ran it once in the review worktree: exit 0, 1 passed / 0 failed (17 filtered out), 3.18s, real Chromium engine. (3) Ran it once in the review worktree: exit 0, validate PASS. — delivered tree reviewed: pdf_service maps source slots once with duplicate-page rejection, new repeat_link_service resolves legacy Name / nested name-tree String destinations with bounded caps, BufferedRepeatAnnotation separates per-copy Link templates from shared objects; 21 rust tests green + validate PASS
 
 ## acceptance
 
