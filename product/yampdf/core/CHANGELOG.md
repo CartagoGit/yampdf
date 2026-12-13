@@ -4,6 +4,21 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.10.1 - 2026-12-13
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Preserve declared CSS file origins in private render snapshots
+
+### Fixed
+
+- Preserve scoped PDF links in each repeated copy
+- Bound managed browser provisioning downloads
+- Reap ordinary worker descendants after synchronous Linux timeouts
+
 ## 0.10.0 - 2026-12-13
 
 ### Compatibility

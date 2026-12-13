@@ -2,7 +2,7 @@
 id: c-8436ffbf
 title: "Prepare and certify YamPdf 0.20.0 Git releases"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -29,7 +29,7 @@ The deterministic plan from tagged v0.19.0 reports 0.20.0 pre-alpha. The milesto
 - global_gate: none
 
 ### S1 — Prepare a single exact Git-only pre-alpha milestone
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/yampdf/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: e2e
 - **Decisions**: Generate versions and project/component changelogs mechanically with no stage override, confirm exact expected changed paths and preserve the recorded Git baseline and registry publication state. Qualify the exact candidate slim TAR in the offline toolbox, including generated dependency source notices, and smoke the installed worker. Promote Git metadata only after the current develop revision and main PR pass the exact required checks with covered certification. Generate reciprocal annotated tags and GitHub Releases and reconcile their Git-only receipt separately.
@@ -38,6 +38,12 @@ The deterministic plan from tagged v0.19.0 reports 0.20.0 pre-alpha. The milesto
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts tools/scripts/package/native-notices.spec.ts --bail` verifies exact release metadata, cross-component compatibility and native archive source inventory."
   - "`bun run package` and `bun run smoke` qualify the candidate slim TAR locally with the expected version and installed-worker output."
   - "`bun run validate` and `bun run typecheck` exit 0. Exact hosted PR certification must bind the candidate tree before any Git release promotion."
+- criterion-evidence: 2 fail tools/scripts/package/release-metadata.spec.ts @1cee0b2
+- ledger: {"activeMs":417257,"agent":"gpt-6.2-sol","at":"2026-12-13T12:38:48.257Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-8436ffbf-S1/prepare-and-certify-yampdf-0-20-0-git-releases","wallMs":417257}
+- shipped-in: `ed82db351684`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 2 fail tools/scripts/package/release-metadata.spec.ts @1cee0b2
 
 ## acceptance
 
