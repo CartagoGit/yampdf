@@ -2,7 +2,7 @@
 id: f-171c4e8c
 title: "Automatically distribute the certified YamPdf npm release"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -39,6 +39,8 @@ The owner explicitly authorized automatic worker attachment and direct npm publi
   - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves exact artifacts, conflict and bootstrap handling, and safe channels without writes."
   - "`bun run typecheck` and `bun run validate` pass and the pipeline has only narrowly scoped attach and npm write jobs."
 - criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @1b8bd11
+- ledger: {"activeMs":598854,"agent":"gpt-6-luna","at":"2026-12-13T22:12:51.854Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-171c4e8c-S1/automatic-npm-release","wallMs":598854}
+- shipped-in: `1b8bd1110204`
 
 ## acceptance
 
