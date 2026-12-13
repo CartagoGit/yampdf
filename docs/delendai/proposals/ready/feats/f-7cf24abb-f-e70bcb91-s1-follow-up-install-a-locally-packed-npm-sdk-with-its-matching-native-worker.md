@@ -30,14 +30,17 @@ The review of f-e70bcb91 S1 delegated these criteria here (follow-up), so the re
 
 - global_gate: none
 
-### S1 — Install a locally packed npm SDK with its matching native worker
+### S1 — Generate versioned, reproducible TypeScript consumer profiles
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:libs/native/platform-package.service.ts`, `tools/scripts/package/build-ts-binding.script.ts`, `new:tools/scripts/package/npm-native-pack.script.ts`, `new:tools/scripts/package/npm-native-smoke.script.ts`, `new:tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `new:tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/validate/validate.script.ts`
+- **Files**: `new:tools/scripts/package/consumer-runtime-profiles.script.ts`, `new:tools/scripts/package/consumer-runtime-pins.json`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/package/language-runtime-provision.service.ts`
 - **Gate**: e2e
-- **Decisions**: none
+- **Decisions**: Provide an explicit preparation command using checksum-pinned Linux x64 Node distributions and compiler tarballs, verified SDK and worker packs, and the managed browser pin. Persist generated paths only in the caller's ignored workspace output. Keep ordinary consumer execution offline and never provision implicitly. Use the existing toolbox or verified curl/tar host tools.
 - acceptance:
-  - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors. — proven by tools/scripts/package/consumer-runtime-smoke.spec.ts, tools/scripts/release/engine/tests/compatibility.spec.ts"
+  - "`bun tools/scripts/package/consumer-runtime-profiles.script.ts --packs=<verified-pack-receipt.json> --browser=<managed-browser> --output=<generated-profiles.json>` creates the exact pinned local profile, and `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=<generated-profiles.json>` verifies identical npm packs across Node 18/22/24/26 and TypeScript 3.8–7."
+  - "`bun test tools/scripts/package/consumer-runtime-smoke.spec.ts --bail` proves pin coverage, actionable missing profile handling and offline checksum refusal. `bun run typecheck` and `bun run validate` pass."
 
 ## acceptance
 
 - `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors.
+- `bun tools/scripts/package/consumer-runtime-profiles.script.ts --packs=<verified-pack-receipt.json> --browser=<managed-browser> --output=<generated-profiles.json>` creates the exact pinned local profile, and `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=<generated-profiles.json>` verifies identical npm packs across Node 18/22/24/26 and TypeScript 3.8–7.
+- `bun test tools/scripts/package/consumer-runtime-smoke.spec.ts --bail` proves pin coverage, actionable missing profile handling and offline checksum refusal. `bun run typecheck` and `bun run validate` pass.
