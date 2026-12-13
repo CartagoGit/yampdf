@@ -2,7 +2,7 @@
 id: x-3f15ca56
 title: "Reap owned worker descendants on synchronous Linux SDK timeouts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
