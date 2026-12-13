@@ -19,6 +19,7 @@ nothing here is typed by hand.
 - Share bounded PDF staging and track the writer cursor
 - Report bounded source geometry for file repeats
 - Derive bounded repeat geometry contract from schema
+- Clip visible PDF geometry to the inherited media box
 
 ### Fixed
 
