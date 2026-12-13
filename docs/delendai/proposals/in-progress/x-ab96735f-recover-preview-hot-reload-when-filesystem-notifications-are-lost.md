@@ -40,6 +40,8 @@ Exact 1d65b772 source under the pinned Bun 1.4.3 reproduced a missing-sibling SS
   - "`bun test apps/preview/tests/client-reload.spec.ts --bail` proves that lost notifications for a tracked file and missing relative dependency recover once, identities with earlier timestamps still count as changes, edits during a build of both existing and newly discovered inputs are retained without overlapping or repeated confirming builds, unchanged probes do not rebuild, and the final subscriber or server stop releases all monitoring."
   - "`bun test apps/preview/tests/hot-reload.spec.ts --timeout 60000 --bail` under the exact CI-pinned Bun proves complete SSE frames, atomic missing-directory and sibling recovery, no unrelated-file signal, exact retained asset bodies/ETags and bounded prior chunks with existing phase deadlines."
   - "`bun run typecheck` and `bun run validate` exit 0. Record the full Preview idle-cost sample with the pinned runtime and repeat the controlled filesystem-loss comparison on both currently available tested Bun versions."
+- criterion-evidence: 1 fail apps/preview/tests/client-reload.spec.ts @e38a29d
+- criterion-evidence: 2 fail apps/preview/tests/hot-reload.spec.ts @e38a29d
 
 ## acceptance
 
