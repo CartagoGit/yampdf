@@ -121,13 +121,14 @@ class SharedErrorTable(unittest.TestCase):
         self.assertEqual(error.code, "ENGINE_UNAVAILABLE")
         self.assertIn("YAMPDF_WORKER", error.message)
 
+    @unittest.skipUnless(os.name == "posix", "uses the POSIX executable format error")
     def test_other_os_launch_errors_are_engine_unavailable(self) -> None:
-        worker = _worker(self._dir / "native", "#!/bin/sh\nexit 0\n")
-        operating_system_error = OSError(errno.ENOEXEC, "exec format error")
-        with patch.object(client.subprocess, "run", side_effect=operating_system_error):
-            error = self._failure_from(worker, 5.0)
+        worker = _worker(self._dir / "invalid-format", "not an executable format\n")
+        error = self._failure_from(worker, 5.0)
         self.assertEqual(error.code, "ENGINE_UNAVAILABLE")
-        self.assertIs(error.__cause__, operating_system_error)
+        cause = error.__cause__
+        self.assertIsInstance(cause, OSError)
+        self.assertEqual(cause.errno, errno.ENOEXEC)
 
     def test_failed_after_start_is_io_error(self) -> None:
         worker = _worker(self._dir / "failing", "#!/bin/sh\nexit 3\n")

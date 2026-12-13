@@ -48,9 +48,9 @@ jobs:
       - name: Plain-Node zero-dep smoke
         if: matrix.runtime == 'node'
         run: node tools/scripts/bindings/node-smoke.script.mjs
-      - name: Python binding (stdlib)
+      - name: Python binding contract and error suites (stdlib)
         if: matrix.runtime == 'python'
-        run: python3 product/yampdf/bindings/python/tests/test_contract.py
+        run: bun tools/scripts/bindings/test-bindings.script.ts python
       - name: PHP binding (toolbox container)
         if: matrix.runtime == 'php'
         run: |

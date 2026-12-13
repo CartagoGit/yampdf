@@ -152,10 +152,8 @@ jobs:
         run: |
           export YAMPDF_CHROME="$PWD/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
           node tools/scripts/package/node18-smoke.script.mjs
-      - name: Python binding contract suite (host python3, stdlib only)
-        run: python3 product/yampdf/bindings/python/tests/test_contract.py
-      - name: Python binding error and timeout ownership suite
-        run: python3 product/yampdf/bindings/python/tests/test_errors.py
+      - name: Python binding contract and error suites (stdlib)
+        run: bun tools/scripts/bindings/test-bindings.script.ts python
       - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
         run: node tools/scripts/bindings/node-smoke.script.mjs
       - name: Worker parity gate (TS/Python/PHP via toolbox)

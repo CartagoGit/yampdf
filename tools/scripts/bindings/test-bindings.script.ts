@@ -1,10 +1,10 @@
 #!/usr/bin/env bun
 // YamPdf bindings contract-test runner. Tools convention §3.1.
-// Runs the Python and PHP local-package contract suites inside the ONE
-// toolbox image (their runtimes live there), against the same fixtures.
+// Runs the Python and PHP local-package contract suites against shared
+// fixtures, using the toolbox image when a runtime is unavailable locally.
 // Usage: bun tools/scripts/bindings/test-bindings.script.ts [python|php|all]
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, writeFileSync, chmodSync, statSync } from 'node:fs';
+import { mkdirSync, writeFileSync, chmodSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
@@ -15,6 +15,7 @@ const PRODUCT = productPaths(ROOT);
 const ROOT_REL = (path: string) => relative(ROOT, path).replaceAll('\\', '/');
 const which = process.argv[2] ?? 'all';
 
+mkdirSync(join(ROOT, '.cache/yampdf'), { recursive: true });
 ensureTestChrome(ROOT);
 
 const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
@@ -23,9 +24,7 @@ const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
 // The worker is the native Rust binary — no bun mount needed for it; bun is
 // mounted only for host tooling the suites may invoke.
-const BUN = join(process.env.HOME ?? '/root', '.bun/bin/bun');
-if (!existsSync(BUN)) { console.error(`bun not found at ${BUN}`); process.exit(1); }
-const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : []), '-v', `${BUN}:/usr/local/bin/bun:ro`];
+const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : []), '-v', `${process.execPath}:/usr/local/bin/bun:ro`];
 
 // The native worker's pure-PDF ops run in-process (lopdf) — no docker CLI
 // needed inside the container for merge/split/inspect. scss/sass + compose
@@ -33,7 +32,7 @@ const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`
 // reports limitations honestly instead of nesting containers.
 function runInToolbox(name: string, argv: string[]): number {
 	console.log(`\n=== ${name} contract tests (toolbox fallback) ===`);
-	console.log('NOTE: pure-PDF ops need the host docker CLI; install python3/php on the host for the full suite.');
+	console.log('Some contract tests require access to Docker on the host.');
 	const r = spawnSync('/usr/bin/docker', ['run', '--rm', '--user', user, ...mounts, '-w', '/work', 'yampdf-toolbox', ...argv], { cwd: ROOT, stdio: 'inherit' });
 	return r.status ?? 1;
 }
@@ -93,11 +92,14 @@ function runPhpInToolbox(): number {
 let failed = 0;
 if (which === 'python' || which === 'all') {
 	const py = hostRuntime('python3');
-	if (py) {
-		console.log('\n=== python contract tests (host python3) ===');
-		failed += spawnSync(py, [join(PRODUCT.bindings.python, 'tests/test_contract.py')], { cwd: ROOT, stdio: 'inherit' }).status !== 0 ? 1 : 0;
-	} else {
-		failed += runInToolbox('python', ['python3', `/work/${ROOT_REL(join(PRODUCT.bindings.python, 'tests/test_contract.py'))}`]) !== 0 ? 1 : 0;
+	for (const suite of ['test_contract.py', 'test_errors.py', 'test_contract_codes.py']) {
+		const path = join(PRODUCT.bindings.python, 'tests', suite);
+		if (py) {
+			console.log(`\n=== Python ${suite} (host python3) ===`);
+			failed += spawnSync(py, [path], { cwd: ROOT, stdio: 'inherit' }).status !== 0 ? 1 : 0;
+		} else {
+			failed += runInToolbox(`Python ${suite}`, ['python3', `/work/${ROOT_REL(path)}`]) !== 0 ? 1 : 0;
+		}
 	}
 }
 if (which === 'php' || which === 'all') {
