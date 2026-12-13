@@ -41,6 +41,33 @@ test("generated SDK samples and deep links are limited to catalog identifiers", 
   expect(generated?.source).toContain("writeFile");
 });
 
+test("every available generated example has a catalog-valid link and appears in both locales", () => {
+  const pages = [readFileSync(resolve(dist, "playground/index.html"), "utf8"),
+    readFileSync(resolve(dist, "es/playground/index.html"), "utf8")];
+  const operations = new Set<string>();
+  for (const operation of catalog.operations) {
+    if (operation.available === false) continue;
+    for (const language of catalog.languages) {
+      if (!buildSdkOperationExample(catalog, language.id, operation.id)) continue;
+      for (const example of operation.examples) {
+        const selection = {
+          locale: "es" as const, theme: "brand" as const,
+          operation: operation.id, language: language.id, example: example.id,
+        };
+        const query = createPreviewLinkQuery(selection, catalog);
+        expect(query).not.toBeNull();
+        expect(parsePreviewLinkQuery(query!, catalog)).toEqual(selection);
+        for (const html of pages) {
+          expect(html).toContain(`data-operation="${operation.id}" data-language="${language.id}" data-example="${example.id}"`);
+        }
+        operations.add(operation.id);
+      }
+    }
+  }
+  expect(operations.has("mergeFiles")).toBe(true);
+  expect(operations.has("arrangePages")).toBe(true);
+});
+
 test("static playground routes carry generated samples and link only to local Preview", () => {
   for (const route of ["playground", "es/playground"]) {
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");

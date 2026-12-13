@@ -28,7 +28,6 @@ function supportsSelection(
 ): boolean {
   if (!isStringChoice(selection.locale, PREVIEW_LINK_LOCALES)
     || !isStringChoice(selection.theme, PREVIEW_LINK_THEMES)
-    || !PUBLIC_ID.test(selection.operation)
     || !PUBLIC_ID.test(selection.language)
     || !PUBLIC_ID.test(selection.example)) return false;
 
