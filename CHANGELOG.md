@@ -6,6 +6,25 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-13
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf TypeScript/JavaScript binding 0.11.3. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Preview 0.5.3. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.3. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Added
+
+- Stage pinned native workers for release downloads
+- Provision verified workers on first use
+- Certify a single npm SDK with versioned release workers
+- Certify native worker artifacts for release
+
+### Fixed
+
+- Quote the smoke preloader on Windows
+
 ## [0.20.1] - 2026-12-13
 
 Lifecycle stage: pre-alpha.

@@ -2,7 +2,7 @@
 id: c-c32efc96
 title: "Prepare the next pre-alpha Git release for the single npm SDK"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -37,6 +37,8 @@ The owner requested a versioned checkpoint. The release engine plans project 0.2
 - acceptance:
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` identifies the next pre-alpha; running the real preparation twice produces identical generated changes and leaves the published registry map unchanged."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- ledger: {"activeMs":112095,"agent":"gpt-6-luna","at":"2026-12-13T20:50:13.095Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-c32efc96-S1/prepare-prealpha-single-npm-version","wallMs":112095}
+- shipped-in: `2a8c55521834`
 
 ## acceptance
 
