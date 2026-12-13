@@ -67,6 +67,9 @@ jobs:
         run: bun test tools/scripts/capabilities/ libs/capabilities/ libs/native/java-toolchain.helper.spec.ts --bail
       - name: Release Engine tests (versioning rules are mechanical)
         run: bun test tools/scripts/release/engine/tests/ --timeout 60000
+      - name: Registry candidate verification tests
+        # The optional Java signing rehearsal remains a separate toolbox exercise.
+        run: bun test tools/scripts/package/registry-candidate.spec.ts --test-name-pattern '^(?!.*Maven rehearsal bundle)' --bail
 
   # Core/ABI/tools change → full Rust suite + neutral fixtures (engine cached).
   core-suite:
