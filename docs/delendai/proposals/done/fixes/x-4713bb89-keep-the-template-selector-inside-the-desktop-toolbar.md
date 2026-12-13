@@ -2,12 +2,14 @@
 id: x-4713bb89
 title: "Keep the template selector inside the desktop toolbar"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T17:21:07.291Z
+shipped-in:
+  - "b7356c6a9788"
 ---
 
 # x-4713bb89 — Keep the template selector inside the desktop toolbar

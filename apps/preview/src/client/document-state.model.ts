@@ -2,6 +2,7 @@ import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json'
 import { DEFAULT_IMAGE_OPTIMIZATION, type ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { GenerationMetadata } from './document-metrics.ui.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
+import type { PublicationSdkReceipt } from '../domain/document-publication.model.ts';
 
 export type { GenerationMetadata } from './document-metrics.ui.ts';
 
@@ -26,6 +27,7 @@ export interface DocumentState {
 	dataJson: string;
 	projection: string;
 	projectionRuntime: DocumentProjectionRuntime;
+	sdkExecution: string | null;
 	templateId: string | null;
 	dataPresetId: string | null;
 	mediaArchive: string;
@@ -43,6 +45,7 @@ export interface DocumentStateToken {
 }
 
 export interface FinalDocumentPublication {
+	readonly execution?: PublicationSdkReceipt;
 	readonly neutralJob: unknown;
 	readonly selectedStyleSource: { readonly language: DocumentStyleType; readonly content: string } | null;
 	readonly imageEvidence?: PublishedImageEvidence | null;
@@ -60,6 +63,11 @@ function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapsh
 		fingerprint: snapshot.fingerprint,
 		neutralJob: structuredClone(snapshot.neutralJob),
 		selectedStyleSource: snapshot.selectedStyleSource === null ? null : Object.freeze({ ...snapshot.selectedStyleSource }),
+		...(snapshot.execution ? { execution: Object.freeze({
+			...snapshot.execution,
+			engine: Object.freeze({ ...snapshot.execution.engine }),
+			worker: Object.freeze({ ...snapshot.execution.worker }),
+		}) } : {}),
 		...(snapshot.imageEvidence === undefined ? {} : {
 			imageEvidence: imageEvidenceForPublication(snapshot.imageEvidence, snapshot.generation.publicationId),
 		}),
@@ -77,6 +85,7 @@ export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
 	dataJson: '[]',
 	projection: '',
 	projectionRuntime: 'web-ts',
+	sdkExecution: null,
 	templateId: null,
 	dataPresetId: null,
 	mediaArchive: '',
@@ -118,6 +127,7 @@ export function fingerprintDocument(state: Readonly<DocumentState>): string {
 		state.repeatEnabled,
 		Number.isFinite(state.repeatCount) ? state.repeatCount : String(state.repeatCount),
 		state.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
+		...(state.sdkExecution ? [state.sdkExecution] : []),
 	]);
 }
 
