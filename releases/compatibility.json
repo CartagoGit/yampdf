@@ -97,7 +97,7 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.5.2",
+      "version": "0.5.3",
       "registry": null,
       "path": "apps/preview",
       "coreVersion": "0.10.2",
@@ -133,7 +133,7 @@
     "runner": {
       "component": "runner",
       "title": "YamPdf local script runner",
-      "version": "0.1.2",
+      "version": "0.1.3",
       "registry": null,
       "path": "apps/yampdf",
       "coreVersion": "0.10.2",
@@ -151,7 +151,7 @@
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
-      "version": "0.11.2",
+      "version": "0.11.3",
       "registry": "npm",
       "path": "product/yampdf/bindings/ts",
       "coreVersion": "0.10.2",
