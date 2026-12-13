@@ -36,6 +36,7 @@ The exact v0.19.0 hosted candidate 3b361cff failed at viewer-window.spec.ts:78 w
 - acceptance:
   - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves immediate totals/active page in the same JavaScript turn for byte, range and empty publications, plus existing 400,000-page viewport navigation and bounded mounts."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @8f2bd70
 
 ## acceptance
 
