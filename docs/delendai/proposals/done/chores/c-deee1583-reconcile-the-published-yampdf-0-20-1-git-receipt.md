@@ -2,12 +2,14 @@
 id: c-deee1583
 title: "Reconcile the published YamPdf 0.20.1 Git receipt"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 delendai-version: 0.4.22
 createdAt: 2026-12-13T19:52:10.563Z
+shipped-in:
+  - "fa7dfe42b872"
 ---
 
 # c-deee1583 — Reconcile the published YamPdf 0.20.1 Git receipt
@@ -31,7 +33,7 @@ The Git-only release is complete only after develop contains the exact tagged ma
 - global_gate: none
 
 ### S1 — Follow main and record the exact pre-alpha Git receipt
-- **Status**: pending
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use the configured release follow route when available. Otherwise merge the verified promoted main revision into the owned unit and record the exact annotated v0.20.1 tag through the Release Engine. Require the same project and component versions as the tagged tree, preserve registry publication entries, and certify delivery through DelendAI.
@@ -41,6 +43,11 @@ The Git-only release is complete only after develop contains the exact tagged ma
   - "`bun run validate` passes and canonical delivery leaves the promoted revision in origin/develop with the matching version ledger."
 - ledger: {"activeMs":433295,"agent":"gpt-6-luna","at":"2026-12-13T19:55:51.295Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-deee1583-S1/record-prealpha-0-20-1","wallMs":433295}
 - shipped-in: `fa7dfe42b872`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at fa7dfe42b872, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 3/3: (1) exits0 in G26; the remote annotated tag v0.20.1 peels to8f089b174c8bab725b6013179f4a78e9e289f4d4 via git ls-remote, that commit is an ancestor of both origin/m… (2) the delivered commit fa7dfe42 chore(release): record YamPdf v0.20.1 is exactly that receipt: lastRelease v0.20.1 at8f089b17 with component versions core0.10.2/… (3) bun run validate passed (1/1 gate run);8f089b17 is in origin/develop; the v0.20.1 receipt lives in ledger history at fa7dfe42 and the current ledger correctly … — S1 independently reviewed in G26: promoted-main ancestry and remote v0.20.1 tag verified, delivered receipt commit fa7dfe42 inspected, validate PASS. Note: the literal record re-run now refuses due to the legitimately newer v0.21.0 ledger entry; acceptance was written before that release shipped.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/c-deee1583-S1/record-prealpha-0-20-1 on develop (refs/heads/wip/implement/gpt-6-luna/c-deee1583-S1/record-prealpha-0-20-1) (fa7dfe42b87209f13484f6fb4c83e3e36fbda6a8), opened by mai-code-2-flash
 
 ## acceptance
 
