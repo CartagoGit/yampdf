@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.10.2 - 2026-12-13
+
+### Fixed
+
+- Round inspected page geometry after scaling
+- Preserve browser stylesheet origins for CSS variables
+
 ## 0.10.1 - 2026-12-13
 
 ### Compatibility

@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.2 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.2.
+
+### Fixed
+
+- Preserve literal angle brackets in highlighted source
+
 ## 0.5.1 - 2026-12-13
 
 ### Compatibility
