@@ -374,18 +374,22 @@ fn custom_property_resources_resolve_against_the_consuming_stylesheet() {
         ":root{--logo:url(logo.png)}.same{background-image:var(--logo)}",
     ).unwrap();
     fs::write(root.path().join("consumer/style.css"), ".external{background-image:var(--logo)}").unwrap();
-    let document = root.path().join("document/index.html");
-    fs::write(&document, "<div class='same'></div><div class='inline'></div><div class='external'></div>").unwrap();
-    let input = serde_json::json!({
-        "contractVersion": 0, "operation": "render", "htmlFile": document,
-        "baseDir": root.path(), "size": ["40mm", "32mm"], "network": false,
-        "imageOptimization": {"mode": "none"},
-        "styles": [
-            {"type": "css", "file": "declaration/style.css"},
-            {"type": "css", "file": "consumer/style.css"},
-            {"type": "css", "content": "body{margin:0}div{width:24px;height:24px;background-size:cover}.inline{background-image:var(--logo)}"}
-        ],
+    // Give each consumer its own document so Chromium evaluates the variable
+    // in isolation. A shared document can reuse the first computed URL.
+    let documents = ["same", "inline", "external"].map(|consumer| {
+        let document = root.path().join("document").join(format!("{consumer}.html"));
+        fs::write(&document, format!("<div class='{consumer}'></div>")).unwrap();
+        serde_json::json!({
+            "htmlFile": document, "baseDir": root.path(), "size": ["40mm", "32mm"], "network": false,
+            "imageOptimization": {"mode": "none"},
+            "styles": [
+                {"type": "css", "file": "declaration/style.css"},
+                {"type": "css", "file": "consumer/style.css"},
+                {"type": "css", "content": "body{margin:0}div{width:24px;height:24px;background-size:cover}.inline{background-image:var(--logo)}"}
+            ],
+        })
     });
+    let input = serde_json::json!({"contractVersion": 0, "operation": "renderBatch", "documents": documents});
     eprintln!("CSS custom property origins with {}", engine.display());
     let pdf = execute(&input, &PlannerOptions::default()).expect("render CSS variable resources");
     let output = lopdf::Document::load_mem(&pdf).unwrap();
