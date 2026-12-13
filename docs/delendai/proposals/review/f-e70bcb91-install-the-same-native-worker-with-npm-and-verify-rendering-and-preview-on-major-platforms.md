@@ -31,7 +31,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - global_gate: none
 
 ### S1 — Install a locally packed npm SDK with its matching native worker
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:libs/native/platform-package.service.ts`, `tools/scripts/package/build-ts-binding.script.ts`, `new:tools/scripts/package/npm-native-pack.script.ts`, `new:tools/scripts/package/npm-native-smoke.script.ts`, `new:tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `new:tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use one native target catalog for assembly, module resolution and platform package metadata. Generate root SDK optional dependencies from the core release ledger version. Keep pre-install imports side-effect-free, retain explicit and bundled fallback behavior, and test one packed SDK alone through a local-only synthetic registry. Verify actual runtime operations where locally available and require native evidence before announcing other targets.
@@ -44,9 +44,14 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
 - ledger: {"activeMs":81621,"agent":"gpt-6.2-sol","at":"2026-12-11T22:26:42.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S1/install-the-matching-native-npm-worker","wallMs":2116621}
 - shipped-in: `d84b397cfbf0`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-7cf24abb
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
+- review-log: requested_changes by mai-code-2-flash — S1 has one unmet acceptance gate: profiles.json is absent for the named consumer/runtime smoke.; unmet: `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors. => Ran once from G12; it exited before smoke setup with ENOENT open profiles.json. The worktree search found no profiles.json, and tools/scripts/package/consumer-runtime-smoke.script.ts only reads the named file and defines no fallback or generator.
 
 ### S2 — Share managed Linux GNU browser pins across the engine and tooling
 - **Status**: review
@@ -80,7 +85,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - review-implementer: gpt-6.2-sol
 
 ### S4 — Certify local npm installation and managed rendering on native macOS ARM64
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/native.helper.ts`, `docs/engine-management.md`
 - **Gate**: e2e
@@ -90,11 +95,14 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux and macOS ARM64."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
 - shipped-in: `55dd42963c45`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-214246ae
+- review-log: requested_changes by mai-code-2-flash — S4 changes in G12: macOS ARM64 npm and offline managed-render steps passed, but exact hosted run 48955820789 failed startup cleanup and skipped Preview; default-sandbox Preview evidence is incomplete.; unmet: `bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy. => hosted run 48955820789: macOS ARM64 local npm and managed-render smoke passed, but `Verify native startup failure cleanup` failed at engine_startup_spec.rs:155 with `Os { code: 35, kind: WouldBlock, message: "Resource temporarily unavailable" }`; the macOS Preview step was skipped.
 
 ### S5 — Certify local npm installation and managed rendering on native macOS Intel
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4]
 - **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `docs/engine-management.md`, `docs/packaging.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -104,11 +112,14 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux ARM64, macOS ARM64 and macOS Intel."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
 - shipped-in: `21fd6cd07ef8`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-d144132e
+- review-log: requested_changes by mai-code-2-flash — S5 changes in G12: macOS Intel npm and offline managed-render steps passed, but exact hosted run 48955820789 failed startup cleanup and skipped Preview; default-sandbox Preview evidence is incomplete.; unmet: `bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy. => hosted run 48955820789: macOS Intel local npm and managed-render smoke passed, but `Verify native startup failure cleanup` failed at engine_startup_spec.rs:155 with `Os { code: 35, kind: WouldBlock, message: "Resource temporarily unavailable" }`; the macOS Preview step was skipped.
 
 ### S6 — Qualify native Windows browser ownership
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S5, S1, S2, S3, S4]
 - **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/windows_browser_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`, `.github/workflows/native-consumer.yml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.helper.ts`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/tests/windows_engine_spec.rs`
 - **Gate**: e2e
@@ -119,11 +130,14 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes."
 - ledger: {"activeMs":1880046,"agent":"gpt-6.2-sol","at":"2026-12-12T01:18:50.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S6/own-native-windows-browser-tree","wallMs":1880046}
 - shipped-in: `744a69d0c62f`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-549e3f1b
+- review-log: requested_changes by mai-code-2-flash — S6 changes in G12: Windows x64 engine geometry and process-tree cancellation passed in hosted run 48955820789, but npm/ESM-CJS and offline renderer receipts remain unproven by the PowerShell timeout.; unmet: `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes. => hosted Windows npm smoke failed with `Windows process evidence failed: SystemError: spawnSync powershell.exe ETIMEDOUT`; `Render offline through the certified npm worker` was skipped.
 
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4, S5, S6]
 - **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `tools/scripts/rust/native.helper.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -137,10 +151,17 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
 - ledger: {"activeMs":1105306,"agent":"gpt-6.2-sol","at":"2026-12-12T09:02:46.306Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S7/install-the-same-native-worker-with-npm-and","wallMs":1105306}
 - shipped-in: `5dd215c7f1af`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-8a02c12b
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f086985
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f086985
+- review-log: requested_changes by mai-code-2-flash — S7 changes in G12: Linux startup/cancellation passed, Linux native PDF test passed and typecheck/validate passed, but macOS/Windows Preview/startup coverage and Linux reload draft retention block full acceptance.; unmet: `bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile. => hosted run 48955820789 passed Linux x64/ARM64 Preview, but macOS ARM64/Intel and Windows x64 Preview steps were skipped after macOS startup or Windows npm failures.; unmet: `bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox. => G12 design.spec.ts failed at 390x844: draftRetained=false instead of true after stylesheet reload; the native HTML/CSS test itself passed.; unmet: `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target. => Linux startup passed locally and in hosted Linux jobs; macOS ARM64/Intel startup failed with Resource temporarily unavailable and Windows startup was skipped after the npm timeout.
 
 ## acceptance
 
