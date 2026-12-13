@@ -25,7 +25,7 @@ For Java, also pass `-e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven` an
 | Component | Prepare flag | Candidate files | Consumer evidence |
 | --- | --- | --- | --- |
 | Rust | `--prepare-crate` | `.crate` | Worker built from the extracted archive and used to inspect a PDF |
-| TypeScript and JavaScript | `--prepare-npm` | SDK and platform worker `.tgz` files | Plain Node installs the exact SDK and matching worker |
+| TypeScript and JavaScript | `--prepare-npm` | One `yampdf` SDK `.tgz` | Plain Node and Bun install the SDK. It provisions the matching release worker on first use |
 | Python | `--prepare-python` | Wheel and sdist | An external consumer installs the wheel and calls a real worker |
 | PHP | `--prepare-composer` | Composer ZIP | Composer installs from a local feed and invokes a real worker |
 | Go | `--prepare-go` | Module `.info`, `.mod` and `.zip` | A new Go project resolves the nested tag through a local proxy and calls the worker |
@@ -54,9 +54,18 @@ When a publishing workflow is approved and exists, open **Settings → Environme
 
 ### npm
 
-1. Check access to `yampdf` and the platform packages listed in the [SDK manifest](../product/yampdf/bindings/ts/package.json). Make the worker archives available before the SDK that depends on their exact version.
-2. For an approved first release, sign in with 2FA and stage each verified tarball using `npm stage publish ./PACKAGE.tgz --tag alpha`. Review the staged content and approve each stage through npm's **Staged Packages** page or `npm stage approve <stage-id>`. Keep the existing default channel for stable installs.
-3. For automation, configure the GitHub trusted publisher in the package settings and grant it staging permission. Approve staged updates with 2FA. Prove a fresh `npm install --save-exact yampdf@alpha` selects the expected native package and generates a PDF. [Staged publishing](https://docs.npmjs.com/staged-publishing/) · [Trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+1. Reserve the npm name `yampdf`. The SDK chooses the worker based on OS, CPU and, for Linux, libc. The worker comes from the exact project GitHub Release. Chromium for HTML rendering has its own provisioning policy.
+2. Open **Releases → the exact project tag → Assets**. The authorized release must contain `worker-assets.json` and every executable referenced there before the npm candidate can be prepared. Compare each asset with its certified build receipt. Run the **Registry candidate** workflow with component `ts`, the annotated TypeScript tag and the merged promotion PR number.
+3. Download the successful workflow artifact. Verify `SHA256SUMS` and confirm that the receipt contains exactly one npm tarball named `yampdf-VERSION.tgz`. For an approved first alpha, open the extracted directory, check `npm whoami --registry=https://registry.npmjs.org`, then run `npm stage publish ./yampdf-VERSION.tgz --tag alpha` with the exact filename. Open npm's **Staged Packages** page, select your stage, review the tarball and approve it with 2FA. The equivalent terminal command is `npm stage approve <stage-id>`.
+4. In a clean project, run `npm install --save-exact yampdf@alpha`, then `npx --no-install yampdf setup` to verify provisioning without creating a PDF. Normal SDK calls provision automatically. For an offline consumer, carry the verified cache or set `YAMPDF_WORKER` to a verified executable. Setting `YAMPDF_OFFLINE=1` disables the SDK worker download.
+5. For future automation, open the npm package settings, select **Trusted Publisher**, set the repository and approved workflow filename, and give the publisher staging permission. Keep the 2FA approval step for staged updates. [Staged publishing](https://docs.npmjs.com/staged-publishing/) · [Trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+
+To reproduce the candidate preparation locally after verifying and downloading the release assets, run:
+
+```sh
+YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
+  bun run release:registry-candidate --prepare-component=ts
+```
 
 ### PyPI
 
