@@ -237,14 +237,239 @@ fn a_direct_goto_action_targets_the_same_copy() {
     let result = repeat_to_path(
         &bytes, 3, &directory.output(), false, LargeRepeatLimits::default(), &AtomicBool::new(false),
     ).unwrap();
-    let published = Document::load(&result.path).unwrap();
+    let buffered = yampdf::pdf_service::repeat(&bytes, 3, "repeat").unwrap();
+    for published in [Document::load(&result.path).unwrap(), Document::load_mem(&buffered).unwrap()] {
+        let pages: Vec<_> = published.get_pages().into_values().collect();
+        for pair in pages.chunks_exact(2) {
+            let annotation = page(&published, pair[0]).get(b"Annots").unwrap()
+                .as_array().unwrap()[0].as_reference().unwrap();
+            let action = page(&published, annotation).get(b"A").unwrap().as_dict().unwrap();
+            let destination = action.get(b"D").unwrap().as_array().unwrap();
+            assert_eq!(destination[0].as_reference().unwrap(), pair[1]);
+        }
+    }
+}
+
+fn source_with_destination(
+    add_destination: impl FnOnce(&mut Document, ObjectId, Object) -> Object,
+) -> Vec<u8> {
+    let mut source = Document::load_mem(&fixture(true)).unwrap();
+    let pages: Vec<_> = source.get_pages().into_values().collect();
+    let link = page(&source, pages[0]).get(b"Annots").unwrap()
+        .as_array().unwrap()[0].as_reference().unwrap();
+    let mode = vec![name(b"XYZ"), 11.into(), Object::Null, Object::Real(1.25)];
+    let target = Object::Array([vec![Object::Reference(pages[1])], mode].concat());
+    let root = source.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    let destination = add_destination(&mut source, root, target);
+    source.get_object_mut(link).unwrap().as_dict_mut().unwrap().set("Dest", destination);
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+    bytes
+}
+
+fn assert_copy_destinations(published: Document, copies: usize) {
     let pages: Vec<_> = published.get_pages().into_values().collect();
+    assert_eq!(pages.len(), 2 * copies);
+    let contents = |id| page(&published, id).get(b"Contents").unwrap().clone();
+    assert_eq!(contents(pages[0]), contents(pages[2]));
+    assert_eq!(contents(pages[1]), contents(pages[3]));
+    let mut annotations = std::collections::BTreeSet::new();
     for pair in pages.chunks_exact(2) {
-        let annotation = page(&published, pair[0]).get(b"Annots").unwrap()
+        let local = |owner| {
+            page(&published, owner).get(b"Annots").unwrap().as_array().unwrap()[0]
+                .as_reference().unwrap()
+        };
+        let local_id = local(pair[0]);
+        let remote_id = local(pair[1]);
+        assert!(annotations.insert(local_id) && annotations.insert(remote_id));
+        let link = page(&published, local_id);
+        assert_eq!(link.get(b"P").unwrap().as_reference().unwrap(), pair[0]);
+        assert_eq!(link.get(b"Dest").unwrap().as_array().unwrap(), &[
+            Object::Reference(pair[1]), name(b"XYZ"), 11.into(), Object::Null, Object::Real(1.25),
+        ]);
+        let link = page(&published, remote_id);
+        assert_eq!(link.get(b"P").unwrap().as_reference().unwrap(), pair[1]);
+        let action = link.get(b"A").unwrap().as_dict().unwrap();
+        assert_eq!(action.get(b"S").unwrap().as_name().unwrap(), b"URI");
+        assert_eq!(action.get(b"URI").unwrap().as_str().unwrap(), b"https://example.test/");
+    }
+}
+
+#[test]
+fn legacy_nested_and_indirect_destinations_follow_their_own_copy() {
+    let legacy = source_with_destination(|document, root, target| {
+        let destinations = document.add_object(Dictionary::from_iter([("details", target)]));
+        document.get_object_mut(root).unwrap().as_dict_mut().unwrap()
+            .set("Dests", Object::Reference(destinations));
+        name(b"details")
+    });
+    let nested = source_with_destination(|document, root, target| {
+        let details = Object::string_literal("details");
+        let target = document.add_object(target);
+        let description = document.add_object(Dictionary::from_iter([("D", Object::Reference(target))]));
+        let leaf = document.add_object(Dictionary::from_iter([
+            ("Names", Object::Array(vec![details.clone(), Object::Reference(description)])),
+        ]));
+        let subtree = document.add_object(Dictionary::from_iter([
+            ("Kids", Object::Array(vec![Object::Reference(leaf)])),
+        ]));
+        let root_dict = document.get_object_mut(root).unwrap().as_dict_mut().unwrap();
+        root_dict.set("Names", Dictionary::from_iter([
+            ("Dests", Dictionary::from_iter([("Kids", Object::Array(vec![Object::Reference(subtree)]))]).into()),
+        ]));
+        details
+    });
+    let indirect = source_with_destination(|document, _, target| {
+        Object::Reference(document.add_object(target))
+    });
+    for source in [legacy, nested, indirect] {
+        let buffered = yampdf::pdf_service::repeat(&source, 2, "repeat").unwrap();
+        assert_copy_destinations(Document::load_mem(&buffered).unwrap(), 2);
+        let directory = TempDirectory::new();
+        let result = repeat_to_path(
+            &source, 2, &directory.output(), false, LargeRepeatLimits::default(), &AtomicBool::new(false),
+        ).unwrap();
+        assert_eq!(result.annotation_objects, 4);
+        assert_copy_destinations(Document::load(result.path).unwrap(), 2);
+    }
+}
+
+#[test]
+fn missing_cyclic_and_detached_destinations_keep_previous_output() {
+    let missing = source_with_destination(|_, _, _| name(b"unknown"));
+    let cycle = source_with_destination(|document, root, _| {
+        let tree = document.new_object_id();
+        document.objects.insert(tree, Dictionary::from_iter([
+            ("Kids", Object::Array(vec![Object::Reference(tree)])),
+        ]).into());
+        document.get_object_mut(root).unwrap().as_dict_mut().unwrap().set("Names",
+            Dictionary::from_iter([("Dests", Object::Reference(tree))]));
+        Object::string_literal("details")
+    });
+    let detached = source_with_destination(|document, _, mut destination| {
+        let mut orphan = Dictionary::new();
+        orphan.set("Type", name(b"Page"));
+        destination.as_array_mut().unwrap()[0] = Object::Reference(document.add_object(orphan));
+        destination
+    });
+    for source in [missing, cycle, detached] {
+        assert_destination_refused(&source, "PDF_INVALID", "");
+    }
+}
+
+fn assert_destination_refused(source: &[u8], code: &str, detail: &str) {
+    let directory = TempDirectory::new();
+    let output = directory.output();
+    let prior = fixture(false);
+    fs::write(&output, &prior).unwrap();
+    let buffered = yampdf::pdf_service::repeat(source, 2, "repeat").unwrap_err();
+    let file = repeat_to_path(
+        source, 2, &output, true, LargeRepeatLimits::default(), &AtomicBool::new(false),
+    ).unwrap_err();
+    for error in [buffered, file] {
+        assert_eq!(error.code, code, "{error:?}");
+        assert!(error.message.contains(detail), "{error:?}");
+    }
+    assert_eq!(fs::read(output).unwrap(), prior);
+    directory.assert_no_scratch();
+}
+
+fn name_tree_source(make_tree: impl FnOnce(Object) -> Dictionary) -> Vec<u8> {
+    source_with_destination(|document, root, target| {
+        let target = Object::Reference(document.add_object(target));
+        let tree = document.add_object(make_tree(target));
+        document.get_object_mut(root).unwrap().as_dict_mut().unwrap().set("Names",
+            Dictionary::from_iter([("Dests", Object::Reference(tree))]));
+        Object::string_literal("details")
+    })
+}
+
+fn name_tree_leaf(entries: impl IntoIterator<Item = Object>) -> Object {
+    Dictionary::from_iter([("Names", Object::Array(entries.into_iter().collect()))]).into()
+}
+
+fn generated_names(start: usize, count: usize, width: usize, target: &Object) -> impl Iterator<Item = Object> + '_ {
+    (start..start + count).flat_map(move |index| {
+        let mut key = format!("key{index:08}").into_bytes();
+        key.resize(width, b'x');
+        [Object::string_literal(key), target.clone()]
+    })
+}
+
+#[test]
+fn destination_tree_limits_are_cumulative_and_keep_previous_output() {
+    let nodes = name_tree_source(|_| {
+        let branches = (0..2).map(|_| {
+            let leaves = (0..8_200).map(|_| name_tree_leaf([])).collect();
+            Object::Dictionary(Dictionary::from_iter([("Kids", Object::Array(leaves))]))
+        }).collect();
+        Dictionary::from_iter([("Kids", Object::Array(branches))])
+    });
+    let entries = name_tree_source(|target| {
+        let leaves = (0..2).map(|branch| name_tree_leaf(generated_names(branch * 32_769, 32_769, 16, &target))).collect();
+        Dictionary::from_iter([("Kids", Object::Array(leaves))])
+    });
+    let bytes = name_tree_source(|target| {
+        let leaves = (0..2).map(|branch| name_tree_leaf(generated_names(branch * 550, 550, 4096, &target))).collect();
+        Dictionary::from_iter([("Kids", Object::Array(leaves))])
+    });
+    let oversized_name = name_tree_source(|target| {
+        let key = Object::string_literal(vec![b'x'; 4097]);
+        Dictionary::from_iter([("Names", Object::Array(vec![key, target]))])
+    });
+    for (source, scope) in [
+        (nodes, "destination name tree node limit"),
+        (entries, "destination name tree entry limit"),
+        (bytes, "destination name tree aggregate key byte limit"),
+        (oversized_name, "individual destination name byte limit"),
+    ] {
+        assert_destination_refused(&source, "INVALID_INPUT", scope);
+    }
+}
+
+#[test]
+fn a_large_valid_destination_tree_preserves_file_and_buffered_repeat() {
+    let source = name_tree_source(|target| {
+        let names = [Object::string_literal("details"), target.clone()].into_iter()
+            .chain(generated_names(0, 32_768, 16, &target)).collect();
+        Dictionary::from_iter([("Names", Object::Array(names))])
+    });
+    let copies = 128;
+    let buffered = yampdf::pdf_service::repeat(&source, copies, "repeat").unwrap();
+    assert_copy_destinations(Document::load_mem(&buffered).unwrap(), copies);
+    let directory = TempDirectory::new();
+    let result = repeat_to_path(
+        &source, copies, &directory.output(), false, LargeRepeatLimits::default(), &AtomicBool::new(false),
+    ).unwrap();
+    assert_eq!(result.annotation_objects, 2 * copies);
+    assert_copy_destinations(Document::load(result.path).unwrap(), copies);
+    directory.assert_no_scratch();
+}
+
+#[test]
+fn buffered_repeat_preserves_an_external_action_chain_without_local_destinations() {
+    let mut source = Document::load_mem(&fixture(true)).unwrap();
+    let source_id = *source.get_pages().values().nth(1).unwrap();
+    let link_id = page(&source, source_id).get(b"Annots").unwrap()
+        .as_array().unwrap()[0].as_reference().unwrap();
+    let action = source.get_object_mut(link_id).unwrap().as_dict_mut().unwrap()
+        .get_mut(b"A").unwrap().as_dict_mut().unwrap();
+    action.set("Next", Dictionary::from_iter([
+        ("S", name(b"GoToR")),
+        ("F", Object::string_literal("other.pdf")),
+        ("D", Object::Array(vec![0.into(), name(b"Fit")])),
+    ]));
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+    let repeated = yampdf::pdf_service::repeat(&bytes, 2, "repeat").unwrap();
+    let published = Document::load_mem(&repeated).unwrap();
+    for owner in published.get_pages().into_values().skip(1).step_by(2) {
+        let link = page(&published, owner).get(b"Annots").unwrap()
             .as_array().unwrap()[0].as_reference().unwrap();
-        let action = page(&published, annotation).get(b"A").unwrap().as_dict().unwrap();
-        let destination = action.get(b"D").unwrap().as_array().unwrap();
-        assert_eq!(destination[0].as_reference().unwrap(), pair[1]);
+        let action = page(&published, link).get(b"A").unwrap().as_dict().unwrap();
+        let next = action.get(b"Next").unwrap().as_dict().unwrap();
+        assert_eq!(next.get(b"S").unwrap().as_name().unwrap(), b"GoToR");
+        assert_eq!(next.get(b"D").unwrap().as_array().unwrap()[0], Object::Integer(0));
     }
 }
 

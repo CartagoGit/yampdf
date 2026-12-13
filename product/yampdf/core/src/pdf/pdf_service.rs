@@ -26,6 +26,9 @@ pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
 #[path = "pdf_service/large_repeat_service.rs"]
 mod large_repeat_service;
 pub use large_repeat_service::{LargeRepeatLimits, LargeRepeatResult, repeat_to_path};
+#[path = "pdf_service/repeat_link_service.rs"]
+mod repeat_link_service;
+use repeat_link_service::{LinkDestinations, LinkTemplate, resolve as resolve_link_object};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
@@ -1375,6 +1378,11 @@ fn missing_reference(object: &Object, document: &Document) -> Option<ObjectId> {
     }
 }
 
+enum BufferedRepeatAnnotation {
+    Link(LinkTemplate),
+    Shared(Object),
+}
+
 /// Repeat a document `count` times.
 ///
 /// The merge copies EVERY object of EVERY input, so repeating a document N
@@ -1395,6 +1403,22 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     let src = load(bytes, op)?;
     if src.is_encrypted() {
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    let source_pages: Vec<_> = src.page_iter().collect();
+    let total = source_pages.len().saturating_mul(count);
+    if source_pages.is_empty() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+    }
+    if total > MAX_REPEAT_PAGES {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
+            source_pages.len()
+        )));
+    }
+    let source_slots: BTreeMap<_, _> = source_pages.iter().copied().enumerate()
+        .map(|(slot, id)| (id, slot)).collect();
+    if source_slots.len() != source_pages.len() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source page tree refers to a page more than once"));
     }
     let mut out = Document::with_version("1.5");
     preserve_pdf_version(&mut out, effective_pdf_version(&src));
@@ -1423,13 +1447,55 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     //    three-page document repeated twice is A B C A B C, and not
     //    A A A B B B.
     let pages_id = out.new_object_id();
-    let mut templates: Vec<Dictionary> = Vec::new();
-    for old_page_id in src.get_pages().values().copied() {
-        let new_page_id = mapping[&old_page_id];
-        let Some(Object::Dictionary(page)) = out.objects.get(&new_page_id) else {
-            continue;
+    let mut destinations = LinkDestinations::new(&src, &source_slots, op, &|| Ok(()));
+    let mut templates = Vec::with_capacity(source_pages.len());
+    let mut link_bytes = 0usize;
+    for old_page_id in source_pages {
+        let new_page_id = mapping.get(&old_page_id)
+            .ok_or_else(|| YamPdfError::new(PDF_INVALID, op, "missing source page"))?;
+        let Some(Object::Dictionary(page)) = out.objects.get(new_page_id) else {
+            return Err(YamPdfError::new(PDF_INVALID, op, "invalid source page dictionary"));
         };
         let mut template = page.clone();
+        let source_page = src.get_object(old_page_id).and_then(Object::as_dict)
+            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "invalid source page dictionary"))?;
+        let mut annotations = Vec::new();
+        if let Some(items) = source_page.get(b"Annots").ok()
+            .and_then(|value| resolve_link_object(&src, value, op).ok())
+            .and_then(|value| value.as_array().ok())
+        {
+            for item in items {
+                let dictionary = resolve_link_object(&src, item, op).ok()
+                    .and_then(|value| value.as_dict().ok());
+                if let Some(dictionary) = dictionary.filter(|annotation| {
+                    annotation.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Link")
+                }) {
+                    let mut link = destinations.prepare(dictionary, false)?;
+                    let destination_bytes = link.destination_bytes();
+                    let mut remapped = Object::Dictionary(link.dictionary);
+                    remap(&mut remapped, &mapping);
+                    link_bytes = link_bytes.saturating_add(estimated_object_bytes(&remapped))
+                        .saturating_add(destination_bytes);
+                    if link_bytes.saturating_mul(count) > inline_pdf_limits().0.estimated_graph_bytes {
+                        return Err(YamPdfError::new(INVALID_INPUT, op, "repeat link annotations exceed the buffered graph limit"));
+                    }
+                    let Object::Dictionary(dictionary) = remapped else {
+                        unreachable!("remapped annotation remains a dictionary");
+                    };
+                    link.dictionary = dictionary;
+                    annotations.push(BufferedRepeatAnnotation::Link(link));
+                } else {
+                    let mut shared = item.clone();
+                    remap(&mut shared, &mapping);
+                    annotations.push(BufferedRepeatAnnotation::Shared(shared));
+                }
+            }
+        }
+        if annotations.iter().any(|annotation| matches!(annotation, BufferedRepeatAnnotation::Link(_))) {
+            template.remove(b"Annots");
+        } else {
+            annotations.clear();
+        }
         for key in MERGE_INHERITED_PAGE_KEYS {
             if template.get(key).is_err() {
                 if let Some(value) = inherited_value(&src, old_page_id, key) {
@@ -1442,33 +1508,27 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
         if template.get(b"MediaBox").is_err() {
             return Err(YamPdfError::new(PDF_INVALID, op, "a source page has no MediaBox"));
         }
-        templates.push(template);
+        templates.push((template, annotations));
     }
-    if templates.is_empty() {
-        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+
+    let mut page_ids = Vec::with_capacity(total);
+    for _ in 0..total {
+        page_ids.push(out.new_object_id());
     }
-    // the bound is on the TOTAL number of pages: the pages of the document
-    // multiplied by the count, because every page is a dictionary and a job
-    // that asks for ten billion of them asks for ten billion dictionaries.
-    let total = templates.len().saturating_mul(count);
-    if total > MAX_REPEAT_PAGES {
-        return Err(YamPdfError::new(
-            INVALID_INPUT,
-            op,
-            format!(
-                "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
-                templates.len()
-            ),
-        ));
-    }
-    let mut page_ids: Vec<ObjectId> = Vec::new();
-    for _ in 0..count {
-        for template in &templates {
+    for copy in page_ids.chunks_exact(templates.len()) {
+        for ((template, annotations), id) in templates.iter().zip(copy.iter().copied()) {
             let mut page = template.clone();
             page.set("Parent", Object::Reference(pages_id));
-            let id = out.new_object_id();
+            if !annotations.is_empty() {
+                let annotations = annotations.iter().map(|annotation| match annotation {
+                    BufferedRepeatAnnotation::Link(link) => {
+                        Object::Reference(out.add_object(link.copy_for_page(id, |slot| copy[slot])))
+                    }
+                    BufferedRepeatAnnotation::Shared(shared) => shared.clone(),
+                }).collect();
+                page.set("Annots", Object::Array(annotations));
+            }
             out.objects.insert(id, Object::Dictionary(page));
-            page_ids.push(id);
         }
     }
 
