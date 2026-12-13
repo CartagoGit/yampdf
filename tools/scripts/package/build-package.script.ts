@@ -1,0 +1,358 @@
+#!/usr/bin/env bun
+// YamPdf package builder — Linux x64 SDK TAR, slim variant.
+// Tools convention §3.1. Produces dist/yampdf-linux-x64-<version>-slim.tar.gz
+// with the NATIVE Rust worker + C ABI library (no bun needed at install), the
+// neutral contract schema, Python/PHP/TS bindings, pinned Dart Sass, LICENSE, THIRD-PARTY.md,
+// SHA256SUMS and a README. Slim ships WITHOUT the HTML runtime: the engine is
+// provisioned explicitly (YAMPDF_ENGINE) — honest ENGINE_UNAVAILABLE otherwise.
+// Full variant (bundled engine) is deferred pending Chrome-for-Testing
+// redistribution license review (docs/packaging.md).
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renameSync, rmSync, readdirSync, statSync, symlinkSync } from 'node:fs';
+import { basename, join, dirname, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadReleasePolicy } from '../release/engine/planner.service.ts';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
+import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT = productPaths(ROOT);
+const CORE = PRODUCT.core;
+const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
+const compatibility = JSON.parse(readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8')) as {
+	contractVersion: number;
+	workerProtocolVersion: number;
+	components: Record<string, { version: string }>;
+};
+const { contractVersion, workerProtocolVersion } = compatibility;
+const releaseLedger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as {
+	versions: Record<string, string>;
+};
+assertSdkVersionsMatchLedger(compatibility.components, releaseLedger.versions);
+const { lifecycleStage } = loadReleasePolicy(ROOT);
+const VERSION = pkg.version;
+const TARGET = 'linux-x64';
+const chromeTarget = chromeToolchain.targets[`${TARGET}-glibc`];
+if (!chromeTarget) throw new Error(`Missing Chrome headless shell pin for ${TARGET}`);
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--signing')) {
+	throw new Error('usage: build-package.script.ts [--signing]');
+}
+const signing = args.includes('--signing');
+const variant = signing ? 'slim-signing' : 'slim';
+const NAME = `yampdf-${TARGET}-${VERSION}-${variant}`;
+const DIST = join(ROOT, 'dist');
+const STAGE = join(DIST, NAME);
+
+function run(cmd: string, args: string[], cwd = ROOT): void {
+	const r = spawnSync(cmd, args, { cwd, stdio: 'inherit' });
+	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.error ?? r.status})`);
+}
+
+function capture(cmd: string, args: string[]): string {
+	const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${r.stderr}`);
+	return r.stdout.trim();
+}
+
+function verifySha256(path: string, expected: string, label: string): void {
+	const actual = createHash('sha256').update(readFileSync(path)).digest('hex');
+	if (actual !== expected) throw new Error(`${label} SHA-256 mismatch: ${actual}`);
+}
+
+function copyDir(src: string, dest: string, filter?: (p: string) => boolean): void {
+	mkdirSync(dest, { recursive: true });
+	for (const e of readdirSync(src)) {
+		const s = join(src, e); const d = join(dest, e);
+		if (filter && !filter(s)) continue;
+		if (statSync(s).isDirectory()) copyDir(s, d, filter);
+		else copyFileSync(s, d);
+	}
+}
+
+function copyMcpNotices(metaPath: string): void {
+	const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { inputs: Record<string, unknown> };
+	const seen = new Set<string>();
+	for (const input of Object.keys(meta.inputs)) {
+		const segments = resolve(ROOT, input).split(sep);
+		const modules = segments.lastIndexOf('node_modules');
+		if (modules === -1) continue;
+		const nameIndex = modules + 1;
+		const end = nameIndex + (segments[nameIndex]?.startsWith('@') ? 2 : 1);
+		const directory = segments.slice(0, end).join(sep);
+		if (seen.has(directory)) continue;
+		seen.add(directory);
+		const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name: string; version: string };
+		const names = readdirSync(directory).filter((name) => /^(?:licen[cs]e|notice|copying)(?:[. _-]|$)/i.test(name));
+		if (names.length === 0) throw new Error(`Missing notices for bundled dependency ${manifest.name}`);
+		const target = join(STAGE, 'licenses/mcp', `${manifest.name}@${manifest.version}`);
+		mkdirSync(target, { recursive: true });
+		for (const name of names) copyFileSync(join(directory, name), join(target, name));
+	}
+}
+
+rmSync(STAGE, { recursive: true, force: true });
+mkdirSync(STAGE, { recursive: true });
+
+// 1. Native Rust core: worker binary + engine manager + C ABI library + header.
+// Nothing is compiled with bun here — the core is Rust.
+console.log('building native Rust core (cargo --release)…');
+run('cargo', ['build', '--locked', '--release'], CORE);
+const REL = join(CORE, 'target/release');
+let worker = join(REL, 'yampdf-worker');
+if (signing) {
+	const signingTarget = join(CORE, 'target', 'package-signing');
+	run('cargo', ['build', '--locked', '--release', '--features', 'pdf-signatures',
+		'--bin', 'yampdf-worker', '--target-dir', signingTarget], CORE);
+	worker = join(signingTarget, 'release', 'yampdf-worker');
+}
+copyFileSync(worker, join(STAGE, 'yampdf-worker'));
+copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
+copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
+mkdirSync(join(STAGE, 'include'), { recursive: true });
+copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
+
+// 2. Contract of record (the neutral schema); the implementation is Rust.
+mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
+copyFileSync(join(CORE, 'contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
+copyFileSync(join(ROOT, 'releases/compatibility.json'), join(STAGE, 'core/contract/compatibility.json'));
+
+// 3. Bindings, including the built Node entrypoints and declarations.
+console.log('building TypeScript ESM/CJS package and declarations…');
+run('bun', [join(ROOT, 'tools/scripts/package/build-ts-binding.script.ts')]);
+copyDir(PRODUCT.bindings.python, join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
+copyDir(PRODUCT.bindings.php, join(STAGE, 'bindings/php'));
+if (PRODUCT.bindings.go) {
+	copyDir(PRODUCT.bindings.go, join(STAGE, 'bindings/go'));
+}
+if (PRODUCT.bindings.dotnet) {
+	copyDir(PRODUCT.bindings.dotnet, join(STAGE, 'bindings/dotnet'), (path) => !['bin', 'obj'].includes(basename(path)));
+}
+const javaSourceRoot = PRODUCT.bindings.java;
+let packagedJavaVersion: string | null = null;
+let jacksonVersion = 'not bundled';
+if (javaSourceRoot) {
+	if (!existsSync(join(javaSourceRoot, 'pom.xml')) || !existsSync(join(javaSourceRoot, 'src/main/java/io/yampdf/YamPdfClient.java'))) {
+		throw new Error(`Java Release Engine component has incomplete source at ${javaSourceRoot}`);
+	}
+	const javaStage = join(STAGE, 'bindings/java');
+	copyDir(javaSourceRoot, javaStage, (path) => !path.includes('/src/test') && !path.includes('/target'));
+	const javaPomPath = join(javaStage, 'pom.xml');
+	const javaPom = readFileSync(javaPomPath, 'utf8');
+	const pomVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
+	const javaVersion = compatibility.components.java?.version;
+	if (!pomVersion || !/^\d+\.\d+\.\d+-SNAPSHOT$/.test(pomVersion)) throw new Error('Java source POM must retain its explicit SNAPSHOT version until Maven publication is approved');
+	if (!javaVersion || !/^\d+\.\d+\.\d+$/.test(javaVersion)) throw new Error('Java archive version must come from the Release Engine compatibility manifest');
+	packagedJavaVersion = javaVersion;
+	const javaLib = join(javaStage, 'lib');
+	const javaBuild = join(javaStage, '.build');
+	const javaClasses = join(javaBuild, 'classes');
+	const { jacksonCoreVersion: jacksonPin, jacksonCoreSha256: jacksonSha } = parseJavaToolchainPin(javaPom);
+	jacksonVersion = jacksonPin;
+	const coreVersion = compatibility.components.core?.version;
+	if (!coreVersion || !/^\d+\.\d+\.\d+$/.test(coreVersion)) throw new Error('Java archive requires a valid core version from the compatibility manifest');
+	mkdirSync(javaClasses, { recursive: true });
+	mkdirSync(javaLib, { recursive: true });
+	mkdirSync(join(javaLib, 'licenses/jackson-core'), { recursive: true });
+	const compile = spawnSync('/usr/bin/docker', [
+		'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
+		'-v', `${STAGE}:${STAGE}`, '-w', javaStage,
+		'-e', `JAVA_VERSION=${javaVersion}`,
+		'-e', `CORE_VERSION=${coreVersion}`,
+		'-e', `JACKSON_VERSION=${jacksonPin}`,
+		'yampdf-toolbox', 'bash', '-euc',
+		`printf 'Manifest-Version: 1.0\\nImplementation-Version: %s\\nYamPdf-Core-Version: %s\\n\\n' "$JAVA_VERSION" "$CORE_VERSION" > .build/MANIFEST.MF
+javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d .build/classes src/main/java/io/yampdf/InlinePdfLimitsConstant.java src/main/java/io/yampdf/YamPdfException.java src/main/java/io/yampdf/WorkerTransportService.java src/main/java/io/yampdf/YamPdfClient.java
+jar --create --file lib/yampdf-java.jar --manifest .build/MANIFEST.MF -C .build/classes .
+cp /opt/yampdf/java/jackson-core.jar "lib/jackson-core-$JACKSON_VERSION.jar"
+cp /opt/yampdf/java/licenses/jackson-core/LICENSE lib/licenses/jackson-core/LICENSE
+cp /opt/yampdf/java/licenses/jackson-core/NOTICE lib/licenses/jackson-core/NOTICE`,
+	], { cwd: ROOT, encoding: 'utf8', timeout: 180_000 });
+	if (compile.status !== 0) throw new Error(`Java 17 archive build failed: ${compile.error ?? compile.stderr}`);
+	verifySha256(join(javaLib, `jackson-core-${jacksonVersion}.jar`), jacksonSha, 'Jackson Core JAR');
+	rmSync(javaBuild, { recursive: true, force: true });
+	if (!existsSync(join(javaLib, 'licenses/jackson-core/LICENSE')) || !existsSync(join(javaLib, 'licenses/jackson-core/NOTICE'))) {
+		throw new Error('Jackson Core LICENSE/NOTICE missing from toolbox image');
+	}
+}
+copyDir(PRODUCT.bindings.ts, join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
+symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
+symlinkSync('../../libyampdf.so', join(STAGE, 'bindings/ts/libyampdf.so'));
+copyFileSync(join(PRODUCT.bindings.ts, '..', 'README.md'), join(STAGE, 'bindings/README.md'));
+
+// The optional guide bundles its protocol server but still calls the packaged Rust worker.
+const mcpRoot = join(STAGE, 'mcp');
+mkdirSync(mcpRoot, { recursive: true });
+const mcpMeta = join(DIST, `${NAME}-mcp-build.json`);
+try {
+	run('bun', ['build', 'apps/yampdf-mcp/src/server.script.ts', '--target=node', '--format=esm',
+		'--outfile', join(mcpRoot, 'server.mjs'), `--metafile=${mcpMeta}`]);
+	copyMcpNotices(mcpMeta);
+} finally {
+	rmSync(mcpMeta, { force: true });
+}
+const mcpCatalog = await compileCapabilityCatalog(ROOT);
+writeFileSync(join(mcpRoot, 'catalog.json'), `${JSON.stringify(mcpCatalog, null, 2)}\n`);
+copyFileSync(join(ROOT, 'apps/yampdf-mcp/README.md'), join(mcpRoot, 'README.md'));
+
+
+// 4. The one toolbox is the source of the checksum-pinned native Dart Sass
+// runtime. Copy its actual files; consumers never need Bun, Node or Docker to
+// compile Sass. The toolbox pin and files are checked again at runtime.
+const sassPin = JSON.parse(readFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+	version: string; archiveSha256: string; dartSha256: string; snapshotSha256: string;
+};
+const sassRoot = join(STAGE, 'runtime/dart-sass/src');
+mkdirSync(sassRoot, { recursive: true });
+const sassContainer = capture('/usr/bin/docker', ['create', 'yampdf-toolbox']);
+try {
+	run('/usr/bin/docker', ['cp', `${sassContainer}:/opt/dart-sass/src/.`, sassRoot]);
+} finally {
+	run('/usr/bin/docker', ['rm', '-f', sassContainer]);
+}
+verifySha256(join(sassRoot, 'dart'), sassPin.dartSha256, 'Dart runtime');
+verifySha256(join(sassRoot, 'sass.snapshot'), sassPin.snapshotSha256, 'Dart Sass snapshot');
+if (!existsSync(join(sassRoot, 'LICENSE'))) throw new Error('Dart Sass license missing from toolbox image');
+mkdirSync(join(STAGE, 'core/toolchain'), { recursive: true });
+copyFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core/toolchain/dart-sass-linux-x64.json'));
+
+// 5. License + third-party inventory + checksums + README.
+copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
+interface CargoPackage {
+	id: string;
+	name: string;
+	version: string;
+	license: string | null;
+	manifest_path: string;
+}
+function cargoMetadata(features: readonly string[] = []) {
+	return JSON.parse(capture('cargo', [
+		'metadata', '--locked', '--format-version', '1',
+		'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', join(CORE, 'Cargo.toml'),
+		...(features.length > 0 ? ['--features', features.join(',')] : []),
+	])) as {
+		packages: CargoPackage[];
+		resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };
+	};
+}
+const cargo = cargoMetadata();
+const coreDeps = cargo.resolve.nodes.find((node) => node.id === cargo.resolve.root)?.deps;
+const jpegId = coreDeps?.find((dep) => dep.name === 'jpeg_encoder')?.pkg;
+const jpeg = cargo.packages.find((dep) => dep.id === jpegId);
+if (!jpeg?.license) throw new Error('Locked JPEG encoder license metadata is missing');
+const jpegNotices = 'licenses/jpeg-encoder';
+mkdirSync(join(STAGE, jpegNotices), { recursive: true });
+for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-IJG']) {
+	copyFileSync(join(dirname(jpeg.manifest_path), notice), join(STAGE, jpegNotices, notice));
+}
+const jpegDecoderId = coreDeps?.find((dep) => dep.name === 'jpeg_decoder')?.pkg;
+const jpegDecoder = cargo.packages.find((dep) => dep.id === jpegDecoderId);
+if (!jpegDecoder?.license) throw new Error('Locked JPEG decoder license metadata is missing');
+const jpegDecoderNotices = 'licenses/jpeg-decoder';
+mkdirSync(join(STAGE, jpegDecoderNotices), { recursive: true });
+for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE']) {
+	copyFileSync(join(dirname(jpegDecoder.manifest_path), notice), join(STAGE, jpegDecoderNotices, notice));
+}
+
+function signingNotices(): string {
+	const standardIds = new Set(cargo.packages.map((dependency) => dependency.id));
+	const standardDirectIds = new Set(coreDeps?.map((dependency) => dependency.pkg));
+	const feature = cargoMetadata(['pdf-signatures']);
+	const featureDirect = feature.resolve.nodes.find((node) => node.id === feature.resolve.root)?.deps ?? [];
+	const signingDirectIds = new Set(featureDirect.filter((dependency) => !standardDirectIds.has(dependency.pkg))
+		.map((dependency) => dependency.pkg));
+	return feature.packages.filter((dependency) => !standardIds.has(dependency.id) || signingDirectIds.has(dependency.id))
+		.map((dependency) => {
+			const directory = dirname(dependency.manifest_path);
+			const notices = readdirSync(directory).filter((entry) => /^(?:LICENSE|COPYING|NOTICE)(?:$|[-.])/iu.test(entry));
+			if (!dependency.license || notices.length === 0) throw new Error(`Missing notice for signing dependency ${dependency.name}`);
+			const location = `licenses/signing/${dependency.name}-${dependency.version}`;
+			mkdirSync(join(STAGE, location), { recursive: true });
+			for (const notice of notices) copyFileSync(join(directory, notice), join(STAGE, location, notice));
+			return `| ${dependency.name} ${dependency.version} | Optional signing dependency | ${dependency.license} | ${location}/ |\n`;
+		}).join('');
+}
+
+const THIRD_PARTY = `# Third-party components (${variant} package)
+
+This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. The table lists additional runtime and build dependencies.
+
+| Component | Role | License | How obtained |
+|---|---|---|---|
+| chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned ${chromeToolchain.version}, SHA-256 verified) |
+| lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
+| jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
+| jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
+| Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
+${javaSourceRoot ? `| Jackson Core ${jacksonVersion} | Java worker JSON transport | Apache-2.0 | checksum-pinned in the toolbox Dockerfile; JAR and LICENSE/NOTICE are bundled under bindings/java/lib/ |\n` : ''}${signing ? signingNotices() : ''}| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
+
+The native yampdf-worker and libyampdf.so are compiled from YamPdf's
+BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
+lopdf MIT, tungstenite MIT, ureq MIT/Apache-2.0, sha2 MIT/Apache-2.0, zip
+MIT, base64 MIT/Apache-2.0, jpeg-encoder and jpeg-decoder, whose licenses are listed above). This software is based in part on the
+work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. Engine/license review
+for a FULL package (bundled runtime) is tracked in docs/packaging.md.
+`;
+writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
+const signingReadme = signing
+	? '\n## Optional signing worker\nThe worker includes signature verification and explicit local signing. Signing needs an operator-owned YAMPDF_SIGNER_CONFIG. This archive contains no signing identities or configuration. OpenSSL 3 shared libraries must be installed locally.\n'
+	: '';
+const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleStage}, contract v${contractVersion})
+
+## Layout
+- yampdf-worker      Rust worker (protocol v${workerProtocolVersion}, stdin JSON jobs -> framed PDF)
+- yampdf-engine      native engine manager (status/ensure/pin)
+- libyampdf.so       Rust core C ABI (available to the TS native client on Bun)
+- include/yampdf.h   C header for the ABI
+- core/contract/     neutral contract schema (implementation is Rust)
+- bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
+- bindings/go|dotnet|java  Git-only worker SDK source distributions
+- bindings/java      Java 17 worker SDK (archive version ${packagedJavaVersion ?? 'not included'}; source POM remains 0.1.0-SNAPSHOT), bundled with an offline archive-local JAR consumer path
+- runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
+- LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
+
+## Requirements (slim = no bundled HTML runtime)
+- Engine: provision chrome-headless-shell explicitly and point YAMPDF_ENGINE
+  at it (or place it at <pkg>/.cache/yampdf/engine/${chromeTarget.archiveRoot}/${chromeTarget.executable}).
+  Without it, render jobs fail with
+  ENGINE_UNAVAILABLE. Never a PATH search, never a download on import.
+- Pure PDF operations (merge, split, inspect, and compose) run in the native
+  core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.
+  The installed worker uses neither Docker nor Bun.
+- TS binding: Node >=18 ESM or CommonJS with declarations (Bun remains optional
+  for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=8.0.
+
+${signingReadme}## Smoke
+  YAMPDF_ENGINE=/path/to/chrome-headless-shell ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
+`;
+writeFileSync(join(STAGE, 'README.md'), README);
+
+// Checksums over every shipped file (relative paths).
+const files: string[] = [];
+(function walk(d: string) {
+	for (const e of readdirSync(d)) {
+		const p = join(d, e);
+		if (statSync(p).isDirectory()) walk(p); else files.push(relative(STAGE, p));
+	}
+})(STAGE);
+files.sort();
+const sums = spawnSync('sha256sum', files, { cwd: STAGE, encoding: 'utf8' });
+if (sums.status !== 0) { console.error('sha256sum failed'); process.exit(1); }
+writeFileSync(join(STAGE, 'SHA256SUMS'), sums.stdout);
+
+// 6. TAR.
+const tarPath = join(DIST, `${NAME}.tar.gz`);
+const pendingTar = `${tarPath}.${process.pid}.tmp`;
+try {
+	run('tar', ['-czf', pendingTar, '-C', DIST, NAME]);
+	renameSync(pendingTar, tarPath);
+} finally {
+	rmSync(pendingTar, { force: true });
+}
+const size = (statSync(tarPath).size / 1024 / 1024).toFixed(1);
+console.log(`built ${tarPath} (${size} MB)`);
+console.log('slim: engine NOT bundled (license review pending for full).');
