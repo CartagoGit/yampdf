@@ -1,6 +1,6 @@
 import { isAbsolute } from 'node:path';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
-import { selectSdkExecution } from '../domain/sdk-execution.model.ts';
+import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import type { ProjectionDeadline } from './projection-boundary.model.ts';
 import { ProjectionRuntimeError, projectionError } from './projection-resource.service.ts';
 import { executeSdkRender, type SdkRenderEnvironment } from './sdk-execution.service.ts';

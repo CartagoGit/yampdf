@@ -1,4 +1,4 @@
-import type { CompiledCapabilityCatalog, SdkExecutionCapability } from '../../../../libs/capabilities/capability.model.ts';
+import type { CompiledCapabilityCatalog, SdkExecutionCapability } from './capability.model.ts';
 
 export const SDK_RENDER_OPERATIONS = ['render', 'repeat', 'renderBatch'] as const;
 export type SdkRenderOperation = (typeof SDK_RENDER_OPERATIONS)[number];
