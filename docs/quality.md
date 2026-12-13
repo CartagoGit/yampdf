@@ -293,20 +293,20 @@ bun tools/scripts/governance/proposal-reconcile.script.ts --proposal=c-42f43d79
 ```
 
 A missing, invalid or stale input appears in `issues`. An unavailable unit count
-has no measured value. A Git work ref records a tip and does not establish that
-an agent currently owns or is working on it. Use `--fixture` with either command
+has no measured value. Git work refs identify commit tips. DelendAI unit totals describe live
+ownership and status. Use `--fixture` with either command
 to inspect the JSON format using deterministic synthetic data.
 
 The reconciliation report considers exact first-parent merges with accepted
 implementation ledger evidence and scoped file changes. Its `confidence` field
-describes merge and file attribution. Release metadata and version-only
-manifest edits cannot establish that implementation landed. For a release
+describes merge and file attribution. An implementation advisory requires scoped changes beyond release metadata
+and version-only manifest edits. For a release
 preparation slice, an advisory can point to generated artifacts in its declared
 scope. Registry publication requires its own receipt.
 
 Keep the review queue and any lifecycle action in DelendAI. An advisory offers
 a manual `nextAction.argv`. DelendAI checks the current state and may require a
-live work unit to finish first. A report never changes proposal files or refs.
+live work unit to finish first. The reports operate read-only.
 
 ### In-memory merge and Preview publication
 
