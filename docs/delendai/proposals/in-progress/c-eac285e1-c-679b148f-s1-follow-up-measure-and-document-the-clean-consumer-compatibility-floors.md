@@ -2,7 +2,7 @@
 id: c-eac285e1
 title: "c-679b148f S1 follow-up: Measure and document the clean-consumer compatibility floors"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-13
