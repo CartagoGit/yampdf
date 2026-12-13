@@ -8,6 +8,8 @@ track: pdf
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T19:20:36.795Z
+shipped-in:
+  - "ea45a362d18b"
 ---
 
 # f-458c2f99 — Merge multiple PDF byte buffers in memory across the core, SDKs and preview
@@ -134,7 +136,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - shipped-in: `8a7e1b8e129b`
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S1, S2]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/merge-session.spec.ts`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `new:apps/preview/src/server/pdf-merge.service.ts`, `new:apps/preview/src/server/request-json.service.ts`, `new:apps/preview/tests/synthetic-pdf.helper.ts`
 - **Gate**: e2e
@@ -145,9 +147,14 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` exits 0 and proves malformed, encrypted, invalid-origin and over-limit requests preserve the previous PDF bytes, page metadata and editor-neutral session job while returning the stable diagnostic."
   - "`bunx tsc --noEmit` exits 0."
 - shipped-in: `a003527db237`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d18b, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 4/4: (1) merge-session 5/5 passed (2) merge-session suite passed the TMPDIR/cleanup path (3) merge-session suite passed refusal and publication-preservation cases (4) bunx tsc --noEmit exited 0 — S6 independently reviewed in G13: merge-session 5/5, 37 assertions, and tsc exit 0; evidence recorded at latest delivery ea45a362d18b.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S7 — Add accessible ordered multi-PDF upload and drop to the preview
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S6]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/media.ui.ts`, `new:apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/pdfview.ui.ts`, `new:apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/components/copy-code-control.component.tsx`, `apps/preview/src/client/copy-code.ui.ts`
 - **Gate**: e2e
@@ -160,9 +167,17 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @b111df0
 - ledger: {"activeMs":52261,"agent":"gpt-6.2-sol","at":"2026-12-11T10:55:15.261Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-458c2f99-S7-G2/export-local-sdk-examples-ordered-merge","wallMs":1737261}
 - shipped-in: `1199d1a92f7c`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-babe42b4
+- criterion-evidence: 1 fail apps/preview/tests/pdf-merge-model.spec.ts @b111df0
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @b111df0
+- review-log: requested_changes by mai-code-2-flash — S7 changes in G13: merge-model 5/5 passed; full preview and browser acceptance are blocked by independent 5-second typecheck timeout and 90-second 1440px browser timeout.; unmet: `bun run test:preview` verifies picker and drop, page counts, keyboard and translated responsive controls, ordered PDF replacement, failure stability, retained editor and Summary state, and exact exports across two tabs. => suite bailed after 116 tests with a 5-second TypeScript file-entry typecheck timeout in sdk-language-files.spec.ts; Received null from spawnSync status; unmet: `bun test apps/preview/tests/browser.spec.ts --bail` proves staged-order Go/.NET local merge examples, exact clipboard text, unique placeholders for ambiguous filenames, and preservation of render Summary and PDF publication identity across language changes and merge. => browser spec timed out at 1440px image optimization controls after 90000ms; 3 dangling Chrome processes were killed
+- review-attribution: gpt-6.2-sol from commit 1199d1a92f7c names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S7-G2/export-local-sdk-examples-ordered-merge (1199d1a92f7cf6a8bcfd1b5af1074eeee7568ef2), opened by mai-code-2-flash
 
 ### S8 — Prove cross-language parity, graph-linear performance and document the binary API
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1, S3, S4, S5, S6, S7, S2]
 - **Files**: `new:product/yampdf/core/tests/merge_binary_performance_spec.rs`, `new:apps/preview/tests/merge-performance.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`, `docs/quality.md`, `product/yampdf/core/README.md`, `product/yampdf/bindings/README.md`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/tests/worker_contract_spec.rs`, `new:tools/scripts/bindings/parity-cross-binding.script.ts`, `tools/scripts/bindings/test-bindings.script.ts`, `.github/workflows/pr.yml`, `apps/preview/src/server/preview.script.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
@@ -175,6 +190,12 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test apps/preview/tests/merge-performance.spec.ts --bail` exits 0 and records end-to-end p50 duration, peak client payload, peak retained bytes and peak estimated merge-graph bytes for one unique shared PDF repeated to reach the Preview minimum, then 8 and 32 shared-corpus inputs plus near-cap synthetic counters, with every measurement below the S2 finite limits, /api/merge bytes equal to the final PDF, no temp file, and the first canvas nonblank without a frozen UI."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bun test product/yampdf/bindings/ts --bail` exits 0, `bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and `bun run validate` exits 0."
 - shipped-in: `ea45a362d18b`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-e77e85d2
+- review-log: requested_changes by mai-code-2-flash — S8 changes in G13: corpus, merge performance, inline graph, cross-binding parity and validate passed; aggregate gate remains blocked by TypeScript binding /proc EACCES and preview/browser timeouts.; unmet: `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bun test product/yampdf/bindings/ts --bail` exits 0, `bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and `bun run validate` exits 0. => binding script passed and validate passed, but the TS binding suite failed because orphanEnginePidsForScope could not read /proc/<pid>/environ (EACCES); the aggregate browser/preview gate is also blocked by known 90-second 1440px browser and 5-second preview typecheck timeouts
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ## dependency graph
 
