@@ -2,7 +2,7 @@
 id: x-9a9f3d73
 title: "Package and install real slim alpha and beta artifacts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
