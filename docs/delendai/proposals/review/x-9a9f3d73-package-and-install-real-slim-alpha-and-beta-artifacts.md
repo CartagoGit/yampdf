@@ -2,7 +2,7 @@
 id: x-9a9f3d73
 title: "Package and install real slim alpha and beta artifacts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -40,6 +40,8 @@ The audit identifies two numeric-only Java/core guards in tools/scripts/package/
   - "`bun run package` and `bun run smoke` pass for separately prepared alpha and beta candidates in isolated checkouts, preserving numeric package behavior."
   - "`bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass tools/scripts/package/release-metadata.spec.ts @88fa3da
+- ledger: {"activeMs":3559707,"agent":"gpt-6-luna","at":"2026-12-13T18:36:36.707Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-9a9f3d73-all/slim-prerelease-archives","wallMs":13191707}
+- shipped-in: `a0bed6013e9b`
 
 ## acceptance
 
