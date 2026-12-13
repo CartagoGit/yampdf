@@ -10,6 +10,7 @@ delendai-version: 0.4.19
 createdAt: 2026-12-10T23:20:03.875Z
 shipped-in:
   - "173ef6f589cd"
+  - "45e49e4346623f9c1ad339d540de94ec87680a78"
 ---
 
 # f-db94e34a — Merge 150,000 or more PDFs with bounded file-backed resources
@@ -64,7 +65,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - review-attribution: gpt-6.2-sol from commit 173ef6f589cd names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S2/bounded-file-backed-merge (173ef6f589cd7094402127c9b76bfdf2b2403526), opened by gpt-5.6-luna
 
 ### S3 — Expose ordered file-backed merge on the native worker
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/transport/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/README.md`
 - **Gate**: e2e
@@ -73,6 +74,11 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test worker_contract_spec` verifies the bounded request, exact order, atomic output, overwrite refusal and untouched prior output on late failure."
   - "The packaged yampdf-worker consumes one mergeFiles JSON request through standard input, returns the exact destination and produces a qpdf-validated ordered PDF without carrying PDF bytes on the transport."
 - shipped-in: `8bc4995023f4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 45e49e434662, validate exit 0 and tests 15/15 claimed, no recorded run cited; acceptance 2/2: (1) 15 passed 0 failed (5.97s) exit 0, including the mergeFiles bounded-request, exact-order, atomic-output, overwrite-refusal and untouched-prior-output tests (2) bun run package built yampdf-linux-x64-0.19.0-slim.tar.gz and bun run smoke exit 0: the packaged MCP archive examples (php/python/ts/c/js/go/java) each produce… — Both criteria verified in the review worktree: the worker contract suite proves the bounded mergeFiles request semantics (order, atomic output, overwrite refusal, untouched prior output on late failure), and the packaged-artifact smoke proves the real packaged worker consumes the JSON request and returns a qpdf-validated ordered result with no network or cache
+- review-attribution: gpt-6.2-sol from commit 45e49e434662 names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S4/typed-file-merge-sdk-adapters (45e49e4346623f9c1ad339d540de94ec87680a78), opened by gpt-5.6-luna
 
 ### S4 — Expose ordered atomic local file merge in the five SDKs
 - **Status**: pending
