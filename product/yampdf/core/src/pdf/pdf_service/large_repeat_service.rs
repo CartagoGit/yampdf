@@ -2,6 +2,7 @@
 
 use super::bounded_pdf_writer_service::{BoundedPdfObjectWriter, WriterLimits, XREF_RECORD_BYTES};
 use super::bulk_merge_service::{create_staging, open_staging_file, reachable_page_ids};
+use super::repeat_link_service::{LinkDestinations, LinkTemplate, resolve};
 use super::{
     effective_pdf_version, emit_merge_source, estimated_document_graph_bytes, load_merge_source,
     prepare_merge_source_import, validate_merge_source,
@@ -107,36 +108,6 @@ struct PageLevel {
     span: u64,
 }
 
-struct LinkDestination {
-    slot: u32,
-    action: bool,
-    destination: Vec<Object>,
-}
-
-struct LinkTemplate {
-    dictionary: Dictionary,
-    destination: Option<LinkDestination>,
-}
-
-impl LinkTemplate {
-    fn copy_for_page(&self, page: ObjectId, first_page_of_copy: u32) -> Result<Object, YamPdfError> {
-        let mut annotation = self.dictionary.clone();
-        annotation.set("P", Object::Reference(page));
-        if let Some(target) = &self.destination {
-            let mut destination = target.destination.clone();
-            destination[0] = Object::Reference((first_page_of_copy + target.slot, 0));
-            if target.action {
-                annotation.get_mut(b"A").and_then(Object::as_dict_mut)
-                    .map_err(|_| error(PDF_INVALID, "missing prepared link action"))?
-                    .set("D", Object::Array(destination));
-            } else {
-                annotation.set("Dest", Object::Array(destination));
-            }
-        }
-        Ok(Object::Dictionary(annotation))
-    }
-}
-
 /// Write exact copies in document order without retaining the repeated PDF or
 /// its page dictionaries in memory. The new catalog includes visual pages and
 /// page-local links. Document-level forms, outlines and tagging are not copied.
@@ -207,14 +178,18 @@ pub fn repeat_to_path(
     }
     validate_merge_source(&document, OPERATION, 0)?;
     let source_slots: BTreeMap<_, _> = source_pages.iter().copied().enumerate()
-        .map(|(index, id)| (id, index as u32)).collect();
+        .map(|(index, id)| (id, index)).collect();
     if source_slots.len() != source_pages.len() {
         return Err(error(PDF_INVALID, "the source page tree refers to a page more than once"));
     }
     let total_pages = source_pages.len().checked_mul(copies)
         .filter(|total| *total <= output_page_limit)
         .ok_or_else(|| error(INVALID_INPUT, "repeat output page count exceeds configured limit"))?;
-    let links = prepare_links(&mut document, &source_pages, &source_slots, cancel, deadline)?;
+    let links = prepare_links(&document, &source_pages, &source_slots, cancel, deadline)?;
+    for page in &source_pages {
+        document.objects.get_mut(page).and_then(|object| object.as_dict_mut().ok())
+            .ok_or_else(|| error(PDF_INVALID, "invalid source page dictionary"))?.remove(b"Annots");
+    }
     let annotations_per_copy = links.iter().try_fold(0_usize, |count, page| count.checked_add(page.len()))
         .ok_or_else(|| error(INVALID_INPUT, "repeat annotation count overflow"))?;
     let annotation_objects = annotations_per_copy.checked_mul(copies)
@@ -235,7 +210,7 @@ pub fn repeat_to_path(
         &document, source_pages, OPERATION, 0, Some(selected),
         |id| {
             if let Some(slot) = source_slots.get(&id) {
-                return Ok(((FIRST_PAGE + slot, 0), false));
+                return Ok(((FIRST_PAGE + *slot as u32, 0), false));
             }
             let mapped = (next_shared, 0);
             next_shared += 1;
@@ -286,7 +261,7 @@ pub fn repeat_to_path(
                 check_progress(cancel, deadline)?;
                 let annotation_id = (next_annotation, 0);
                 next_annotation += 1;
-                write_object(&mut writer, annotation_id, &link.copy_for_page(id, first_page_of_copy)?)?;
+                write_object(&mut writer, annotation_id, &link.copy_for_page(id, |slot| (first_page_of_copy + slot as u32, 0)))?;
                 annotations.push(Object::Reference(annotation_id));
             }
             page.set("Annots", Object::Array(annotations));
@@ -411,98 +386,45 @@ fn write_page_tree<W: Write + Seek>(
 }
 
 fn prepare_links(
-    document: &mut Document,
+    document: &Document,
     source_pages: &[ObjectId],
-    slots: &BTreeMap<ObjectId, u32>,
+    slots: &BTreeMap<ObjectId, usize>,
     cancel: &AtomicBool,
     deadline: Instant,
 ) -> Result<Vec<Vec<LinkTemplate>>, YamPdfError> {
+    let checkpoint = || check_progress(cancel, deadline);
+    let mut destinations = LinkDestinations::new(document, slots, OPERATION, &checkpoint);
     let mut links = Vec::with_capacity(source_pages.len());
     for id in source_pages {
-        check_progress(cancel, deadline)?;
-        let page = document.objects.get_mut(id).and_then(|object| object.as_dict_mut().ok())
+        checkpoint()?;
+        let page = document.objects.get(id).and_then(|object| object.as_dict().ok())
             .ok_or_else(|| error(PDF_INVALID, "invalid source page dictionary"))?;
-        let annotations = page.remove(b"Annots");
-        links.push(match annotations {
-            None | Some(Object::Null) => Vec::new(),
-            Some(value) => resolve(document, &value)?.as_array()
+        let page_links = match page.get(b"Annots") {
+            Err(_) | Ok(Object::Null) => Vec::new(),
+            Ok(value) => resolve(document, value, OPERATION)?.as_array()
                 .map_err(|_| error(PDF_INVALID, "invalid source page annotations"))?
                 .iter().map(|annotation| {
-                    check_progress(cancel, deadline)?;
-                    prepare_link(document, annotation, *id, slots)
+                    checkpoint()?;
+                    let dictionary = resolve(document, annotation, OPERATION)?.as_dict()
+                        .map_err(|_| error(PDF_INVALID, "invalid link annotation"))?;
+                    if dictionary.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Link")
+                        || [b"AP".as_slice(), b"AA", b"Parent", b"Popup"].iter().any(|key| dictionary.has(key))
+                    {
+                        return Err(unsupported("file repeat supports simple link annotations only"));
+                    }
+                    if dictionary.get(b"P").is_ok_and(|owner| owner.as_reference().ok() != Some(*id)) {
+                        return Err(unsupported("link annotation belongs to a different source page"));
+                    }
+                    let link = destinations.prepare(dictionary, true)?;
+                    if link.dictionary.iter().any(|(_, value)| has_reference(value, |_| true)) {
+                        return Err(unsupported("link annotation references an unsupported shared object"));
+                    }
+                    Ok(link)
                 }).collect::<Result<Vec<_>, _>>()?,
-        });
+        };
+        links.push(page_links);
     }
     Ok(links)
-}
-
-fn prepare_link(
-    document: &Document,
-    annotation: &Object,
-    page: ObjectId,
-    slots: &BTreeMap<ObjectId, u32>,
-) -> Result<LinkTemplate, YamPdfError> {
-    let mut dictionary = resolve(document, annotation)?.as_dict()
-        .map_err(|_| error(PDF_INVALID, "invalid link annotation"))?.clone();
-    if dictionary.get(b"Subtype").and_then(Object::as_name).ok() != Some(b"Link")
-        || [b"AP".as_slice(), b"AA", b"Parent", b"Popup"].iter().any(|key| dictionary.has(key))
-    {
-        return Err(unsupported("large repeat supports simple link annotations only"));
-    }
-    if dictionary.remove(b"P").is_some_and(|owner| owner.as_reference().ok() != Some(page)) {
-        return Err(unsupported("link annotation belongs to a different source page"));
-    }
-    dictionary.remove(b"StructParent");
-    let direct = dictionary.remove(b"Dest");
-    let action = dictionary.remove(b"A");
-    let destination = match (direct, action) {
-        (Some(_), Some(_)) => return Err(unsupported("link cannot have both a destination and an action")),
-        (Some(value), None) => Some(prepare_destination(value, slots, false)?),
-        (None, Some(value)) => {
-            let mut action = resolve(document, &value)?.as_dict()
-                .map_err(|_| error(PDF_INVALID, "invalid link action"))?.clone();
-            let target = match action.get(b"S").and_then(Object::as_name).ok() {
-                Some(b"URI") if action.get(b"URI").and_then(Object::as_str).is_ok() => None,
-                Some(b"GoTo") => Some(prepare_destination(
-                    action.remove(b"D").ok_or_else(|| error(PDF_INVALID, "missing link action destination"))?,
-                    slots, true,
-                )?),
-                _ => return Err(unsupported("large repeat supports URI and direct GoTo link actions only")),
-            };
-            if action.has(b"Next") {
-                return Err(unsupported("chained link actions are not supported in large repeat"));
-            }
-            dictionary.set("A", Object::Dictionary(action));
-            target
-        }
-        (None, None) => None,
-    };
-    if has_reference(&Object::Dictionary(dictionary.clone()), |_| true) {
-        return Err(unsupported("link annotation references an unsupported shared object"));
-    }
-    Ok(LinkTemplate { dictionary, destination })
-}
-
-fn prepare_destination(value: Object, slots: &BTreeMap<ObjectId, u32>, action: bool) -> Result<LinkDestination, YamPdfError> {
-    let Object::Array(mut destination) = value else {
-        return Err(unsupported("large repeat supports direct page destinations only"));
-    };
-    let slot = destination.first().and_then(|page| page.as_reference().ok())
-        .and_then(|page| slots.get(&page).copied())
-        .ok_or_else(|| unsupported("link destination does not refer to a page in the source"))?;
-    destination[0] = Object::Null;
-    if destination.iter().any(|item| has_reference(item, |_| true)) {
-        return Err(unsupported("link destination has unsupported indirect parameters"));
-    }
-    Ok(LinkDestination { slot, action, destination })
-}
-
-fn resolve<'a>(document: &'a Document, value: &'a Object) -> Result<&'a Object, YamPdfError> {
-    match value {
-        Object::Reference(id) => document.get_object(*id)
-            .map_err(|_| error(PDF_INVALID, "link references a missing object")),
-        _ => Ok(value),
-    }
 }
 
 fn has_reference(object: &Object, includes: impl Fn(ObjectId) -> bool + Copy) -> bool {
