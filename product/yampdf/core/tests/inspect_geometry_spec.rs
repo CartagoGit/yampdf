@@ -118,14 +118,25 @@ fn a_user_unit_scales_the_page() {
 
 #[test]
 fn a_fractional_user_unit_keeps_pdf_real_precision() {
-    let (width, height) = box_of(&page_with(None, None, None));
     let unit = 1234.56789;
-    let scaled = |mm: f64| (mm * unit * 1000.0).round() / 1000.0;
+    let scaled = |points: f64| (points * unit * 25.4 / 72.0 * 1000.0).round() / 1000.0;
 
     assert_eq!(
         box_of(&page_with(None, None, Some(unit))),
-        (scaled(width), scaled(height)),
+        (scaled(283.0), scaled(142.0)),
     );
+}
+
+#[test]
+fn a_large_user_unit_rounds_only_after_scaling_and_rotation() {
+    let mut document = Document::load_mem(&page_with(Some(90), None, Some(1000.0))).unwrap();
+    let page = document.get_pages()[&1];
+    let media = [0_i64, 0, 1, 2].map(Object::Integer);
+    document.get_dictionary_mut(page).unwrap().set("MediaBox", Object::Array(media.into()));
+    let mut pdf = Vec::new();
+    document.save_to(&mut pdf).unwrap();
+
+    assert_eq!(box_of(&pdf), (705.556, 352.778));
 }
 
 #[test]
