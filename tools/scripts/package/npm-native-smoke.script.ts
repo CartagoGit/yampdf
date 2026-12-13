@@ -101,7 +101,7 @@ let summary: Record<string, unknown> | null = null;
 try {
 	const install = spawnSync(npmRuntime ?? 'npm', [...(npmCli ? [npmCli] : []), 'install', '--ignore-scripts', '--offline', '--no-audit', '--no-fund', '--no-save', packed.sdk.path], { cwd: consumer, encoding: 'utf8', env: { ...process.env, npm_config_offline: 'true', npm_config_ignore_scripts: 'true' } });
 	if (install.status !== 0) throw new Error(`offline local npm install failed: ${install.stderr || install.stdout || install.error}`);
-	const coldEnv: NodeJS.ProcessEnv = { ...process.env, HOME: consumer, TMPDIR: consumer, PATH: emptyPath, YAMPDF_WORKER_CACHE: cache, npm_config_offline: 'true', NODE_OPTIONS: `--require="${preload}"` };
+	const coldEnv: NodeJS.ProcessEnv = { ...process.env, HOME: consumer, TMPDIR: consumer, PATH: emptyPath, YAMPDF_WORKER_CACHE: cache, npm_config_offline: 'true', NODE_OPTIONS: `--require=${JSON.stringify(preload)}` };
 	delete coldEnv.YAMPDF_OFFLINE;
 	delete coldEnv.YAMPDF_WORKER;
 	delete coldEnv.YAMPDF_ENGINE;
