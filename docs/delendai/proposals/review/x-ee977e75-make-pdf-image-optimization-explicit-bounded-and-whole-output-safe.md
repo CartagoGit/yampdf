@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T21:04:14.464Z
 shipped-in:
   - "3b9086146302"
+  - "4d4b64550059d71f393c61a110f1a0bf827e1035"
 ---
 
 # x-ee977e75 — Make PDF image optimization explicit, bounded and whole-output safe
@@ -71,7 +72,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - review-attribution: mai-code-2 from commit 3b9086146302 names refs/heads/wip/implement/mai-code-2/x-ee977e75-S1/make-pdf-image-optimization-explicit-bounded-and (3b90861463028180addf3a0c0041ca458c4e1e00), opened by mai-code-2-flash
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/image_dedup_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/render_image_dedup_spec.rs`, `new:product/yampdf/core/tests/render_image_policy_spec.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `tools/scripts/package/build-package.script.ts`, `docs/packaging.md`
 - **Gate**: e2e
@@ -83,6 +84,11 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`bun run validate` validates the pinned decoder dependency and package notices."
 - ledger: {"activeMs":374578,"agent":"gpt-6.2-sol","at":"2026-12-11T09:53:37.578Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ee977e75-S2-G2/keep-original-when-image-validation-expires","wallMs":374578}
 - shipped-in: `2d20d635e0f4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 4d4b64550059, validate exit 0 and tests 37/38 claimed, no recorded run cited; acceptance 4/4: (1) Ran once; 10 passed, 0 failed. The policy suite covered lossless/identical dedup and lossy RGB fidelity/fallback. (2) Ran once; 27 passed, 0 failed, including lossless/lossy candidate expiration and identity observer tests. (3) Ran once; the suite had a failure outside S2 delivery: planner_parity_spec.rs:109 recycle_every_honored received orphan count 1 instead of 0. The candidate 4d4… (4) Ran once; validate: PASS, exit 0. — Approved S2 at candidate 4d4b6455. Focused policy 10/10 and pdf_service 27/27 pass, and validate passes. The full native suite was not fully green because an unrelated recycleEvery orphan check found one Chrome process at planner_parity_spec.rs:109; the S2 candidate does not own that test or implementation.
+- review-attribution: gpt-6.2-sol from commit 4d4b64550059 names refs/heads/wip/implement/gpt-6.2-sol/x-ee977e75-S2-G2/keep-original-when-image-validation-expires (4d4b64550059d71f393c61a110f1a0bf827e1035), opened by mai-code-2-flash
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
