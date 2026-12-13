@@ -2,7 +2,7 @@
 id: x-2ebce494
 title: "Keep local CSS resources relative to their owning stylesheet"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
