@@ -896,13 +896,11 @@ const INITIAL_SCENARIO = `
     const style = getComputedStyle(viewer);
     const width = Math.max(180, viewer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
     const height = Math.max(100, viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
-    const widthBase = id === 'fitAllPages' ? Math.max(...sizes.map((page) => page.width)) : active.width;
-    const widthRatio = width / widthBase;
+    const widthRatio = width / active.width;
     if (id === 'fitWidth') return Math.min(8, Math.max(0.02, widthRatio));
-    const heightBase = id === 'fitPageHeight' ? active.height : sizes.reduce((total, page) => total + page.height, 0);
-    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / heightBase)));
+    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / active.height)));
   };
-  for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
+  for (const id of ['fitWidth', 'fitPageHeight']) {
     window.__s11Step = 'fit-' + id;
     const expectedRatio = fitExpectedRatio(id);
     window.__s11FitExpectation = {
@@ -918,6 +916,40 @@ const INITIAL_SCENARIO = `
     fitExpectedRatios[id] = { expected: expectedRatio, actual: Number(byId('pages').dataset.zoomRatio) };
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
+  window.__s11Step = 'fit-fitAllPages';
+  const pages = byId('pages');
+  const viewer = byId('viewer');
+  const beforeDocumentFit = Number(pages.dataset.zoomRatio);
+  click('fitAllPages');
+  const documentGeometryFits = await wait(() => {
+    const outer = viewer.getBoundingClientRect();
+    const style = getComputedStyle(viewer);
+    const viewport = {
+      left: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+      right: outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+      top: outer.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+      bottom: outer.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+    };
+    const sheets = [...pages.querySelectorAll('.pdf-sheet')];
+    const bottom = sheets.at(-1)?.getBoundingClientRect().bottom;
+    const ratio = Number(pages.dataset.zoomRatio);
+    const tolerance = 1;
+    const overflow = { x: viewer.scrollWidth - viewer.clientWidth, y: viewer.scrollHeight - viewer.clientHeight };
+    window.__s11FitExpectation = { id: 'fitAllPages', ratio, beforeDocumentFit, viewport, bottom, overflow, mountedPages: sheets.length };
+    const completePublicationFits = sheets.length === window.__s11PageBoxesMm.length && sheets.every((sheet, index) => {
+      const surfaces = [...sheet.querySelectorAll('.pdf-page-label, .pdf-page')];
+      return Number(sheet.dataset.page) === index + 1 && surfaces.length === 2 && surfaces.every((surface) => {
+        const box = surface.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.left >= viewport.left - tolerance
+          && box.right <= viewport.right + tolerance && box.top >= viewport.top - tolerance
+          && box.bottom <= viewport.bottom + tolerance;
+      });
+    });
+    return ratio < beforeDocumentFit && overflow.x <= tolerance && overflow.y <= tolerance
+      && completePublicationFits && Math.abs(viewport.bottom - bottom) <= tolerance
+      && document.documentElement.dataset.committedPublicationId === baselineSession.generation.publicationId;
+  });
+  fitResults.fitAllPages = rect(document.querySelector('#pages canvas'));
   window.__s11Step = 'zoom-bounds';
   let zoomIn = 0;
   while (!byId('zoomIn').disabled && zoomIn < 30) {
@@ -931,7 +963,7 @@ const INITIAL_SCENARIO = `
     zoomOut++;
   }
   const zoomMinBounded = byId('fitAllPages').disabled === false && zoomOut > 0;
-  const fitGeometryMatches = Object.values(fitExpectedRatios)
+  const fitGeometryMatches = documentGeometryFits && Object.values(fitExpectedRatios)
     .every((fit) => Math.abs(fit.actual - fit.expected) < 0.02);
   const fitBounded = Object.values(fitResults).every((box) => box[2] > 0 && box[3] > 0)
     && nonBlank(document.querySelector('#pages canvas'));
