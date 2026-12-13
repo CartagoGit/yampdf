@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
+import { chmod } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { renderLocalRepeatToFile, sourceBoxMetadata } from '../src/server/local-repeat-worker.service.ts';
@@ -39,12 +40,34 @@ describe('worker-owned file publication', () => {
 			expect(full.byteLength).toBe(publication.byteLength);
 			expect(range).toEqual(full.subarray(0, range.byteLength));
 			const held = publication.body(0, publication.byteLength);
+			const cancelled = publication.body(0, publication.byteLength) as ReadableStream<Uint8Array>;
 			const release = publication.release();
+			expect(publication.release()).toBe(release);
+			expect(() => publication.body(0, 1)).toThrow('has been retired');
+			await cancelled.cancel();
 			expect(existsSync(publication.path)).toBe(true);
 			expect(Buffer.from(await new Response(held).arrayBuffer()).byteLength).toBe(publication.byteLength);
 			await release;
 			expect(existsSync(publication.directory)).toBe(false);
 		} finally {
+			await publication.release();
+		}
+		expect(existsSync(publication.directory)).toBe(false);
+	}, 30_000);
+
+	test.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('reports denied disposal and retries after permissions are restored', async () => {
+		const publication = await renderLocalRepeatToFile(job(2), new AbortController().signal);
+		try {
+			await chmod(publication.directory, 0o500);
+			const removal = publication.release();
+			expect(publication.release()).toBe(removal);
+			await expect(removal).rejects.toMatchObject({ code: 'EACCES' });
+			expect(existsSync(publication.path)).toBe(true);
+			const retry = publication.release();
+			const restore = Bun.sleep(20).then(() => chmod(publication.directory, 0o700));
+			await Promise.all([retry, restore]);
+		} finally {
+			if (existsSync(publication.directory)) await chmod(publication.directory, 0o700);
 			await publication.release();
 		}
 		expect(existsSync(publication.directory)).toBe(false);
@@ -141,6 +164,11 @@ describe('worker-owned file publication', () => {
 			const range = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`, { headers: { range: 'bytes=0-31' } });
 			expect(range.status).toBe(206);
 			expect(Buffer.from(new Uint8Array(await range.arrayBuffer()))).toEqual(firstBytes.subarray(0, 32));
+			const invalid = await request(0);
+			expect(invalid.ok).toBe(false);
+			const retained = await fetch(new URL(receipt.pdfUrl, preview.url));
+			expect(retained.status).toBe(200);
+			expect(Buffer.from(new Uint8Array(await retained.arrayBuffer()))).toEqual(firstBytes);
 			const second = await request(3);
 			expect(second.status).toBe(200);
 			expect((await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`)).status).toBe(404);
