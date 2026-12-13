@@ -50,6 +50,8 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves correct platform and current version, digest/length failure, redirects, offline and explicit overrides, cache reuse, timeout, concurrent installs, and preservation of synchronous calls."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/worker-provision.spec.ts @75d61ab
+- ledger: {"activeMs":43530,"agent":"gpt-6-luna","at":"2026-12-13T20:16:41.530Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S2/provision-matching-worker-on-first-use","wallMs":43530}
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
 - **Status**: pending
