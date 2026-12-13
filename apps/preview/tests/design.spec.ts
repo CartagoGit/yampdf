@@ -1073,9 +1073,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		});
 		await waitFor(() => {
 			const { items, images } = readTemplateGallery();
-			return items.length === 18 && images.length >= 12
-				&& images.every((image) => image.complete && image.naturalWidth > 0);
+			return items.length === 18 && images.length >= 12;
 		}, 5000, 'template-gallery-ready');
+		const visibleGallery = readTemplateGallery();
+		const scrollPositions = [];
+		for (let element = templateGallery; element; element = element.parentElement) {
+			scrollPositions.push({ element, top: element.scrollTop, left: element.scrollLeft });
+		}
+		try {
+			for (const image of visibleGallery.images) {
+				image.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+				await waitFor(() => image.complete && image.naturalWidth > 0, 5000, 'template-gallery-image-' + image.closest('button').dataset.exampleId);
+			}
+		} finally {
+			for (const { element, top, left } of scrollPositions) element.scrollTo({ top, left, behavior: 'instant' });
+		}
 		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
 			&& templateToolbar.getAnimations({ subtree: true }).every((animation) =>
 				animation.effect?.getTiming().iterations === Infinity || (!animation.pending && animation.playState !== 'running')),
