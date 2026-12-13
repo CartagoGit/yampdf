@@ -18,6 +18,7 @@ nothing here is typed by hand.
 - Preserve scoped PDF links in each repeated copy
 - Bound managed browser provisioning downloads
 - Reap ordinary worker descendants after synchronous Linux timeouts
+- Wait for the current Chromium document
 
 ## 0.10.0 - 2026-12-13
 
