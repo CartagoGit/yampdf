@@ -2,7 +2,7 @@
 id: x-3f15ca56
 title: "Reap owned worker descendants on synchronous Linux SDK timeouts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-13
@@ -33,7 +33,7 @@ Public Python render and synchronous TypeScript still supervise the direct proce
 - global_gate: none
 
 ### S1 — Supervise ordinary Linux descendants in synchronous Node and Python calls
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/test/errors.spec.ts`, `product/yampdf/bindings/python/tests/test_errors.py`, `product/yampdf/core/src/bin/yampdf_worker/main.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/worker_supervisor_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `.github/workflows/pr.yml`
 - **Gate**: type
 - **Decisions**: Reuse the one-shot native ProcessGuard for the Linux ordinary group. Keep worker resolution and explicit YAMPDF_WORKER compatibility, and preserve the worker protocol and transport limits. One monotonic execution deadline covers input and output, with a finite cleanup allowance. The owner establishes group identity at launch and signals it before reaping the leader. Preserve code and operation, including Python chaining subprocess.TimeoutExpired for a timeout the supervisor actually observed. Preserve startup and worker failure diagnostics. Keep the fixture's independent control alive while proving that only recorded owned PIDs exited. A separate proposal must qualify detached sessions. A monotonic caller deadline covers plain Node discovery, guarded worker execution, and any direct legacy fallback. The discovery probe is killed at its deadline and a timeout does not cache a negative capability. The native owner receives a bounded cleanup opportunity after the execution watchdog sends SIGTERM. Bun and non-Linux behavior remains direct. Linux Python owns timeout cleanup and preserves the original subprocess.TimeoutExpired. Ownership on Python success and explicitly detached descendants stays outside S1.
@@ -42,6 +42,11 @@ Public Python render and synchronous TypeScript still supervise the direct proce
   - "`bun test product/yampdf/bindings/ts/test/errors.spec.ts --bail` launches a plain Node subprocess on Linux and proves synchronous render and split preserve RENDER_TIMEOUT and worker, terminate their recorded ordinary worker descendants and leave an independent control alive. Startup and nonzero exit retain their existing contract codes. A TERM-ignoring probe cannot extend a short deadline or start the job. A slow completed legacy probe leaves only the remaining budget for the direct worker."
   - "`python3 product/yampdf/bindings/python/tests/test_errors.py` proves Linux public render terminates the owned ordinary child and preserves RENDER_TIMEOUT, worker, and subprocess.TimeoutExpired as the cause. The independent control remains alive and startup and nonzero exit retain their existing codes. `bun tools/scripts/bindings/test-bindings.script.ts python` separately passes the broader contract suite. The PR bindings job runs the direct Python error and timeout suite as a named step."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --release --test worker_contract_spec -- --test-threads=1` verifies an owned worker and ordinary child actually started, the group is terminated within the cleanup bound, the direct worker is reaped, and an unrelated PID survives. The direct leader must be gone even if an orphan descendant is still waiting for its system reaper."
+- criterion-evidence: 2 fail product/yampdf/bindings/ts/test/errors.spec.ts @4bca319
+- ledger: {"activeMs":90971,"agent":"gpt-6.2-sol","at":"2026-12-13T12:22:56.971Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f15ca56-S1/reap-owned-worker-descendants-on-synchronous","wallMs":90971}
+- shipped-in: `c9033fd4ee1a`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail product/yampdf/bindings/ts/test/errors.spec.ts @4bca319
 
 ## acceptance
