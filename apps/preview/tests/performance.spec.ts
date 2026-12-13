@@ -558,7 +558,11 @@ const SEMANTIC_BROWSER_HELPERS = `
     };
   };
   const publishBuiltin = async (templateId, timeout = 60000) => {
-    await browserWait(() => document.readyState === 'complete' && byId('examples') && byId('pages'), 'preview readiness', 30000);
+    await browserWait(() => {
+      const select = byId('examples');
+      return document.readyState === 'complete' && byId('pages') && select
+        && Array.from(select.options).some(option => option.value === templateId && !option.disabled);
+    }, 'template readiness ' + templateId, 30000);
     const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
     const select = byId('examples');
     select.value = templateId;
@@ -1806,25 +1810,7 @@ describe('2000-page preview performance truth', () => {
 		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
 		try {
 			browser = await openPerformanceBrowser(server.url);
-			const previousPublication = await browser.client.evaluate(`(() => {
-				const select = document.getElementById('examples');
-				const previous = document.documentElement.dataset.committedPublicationId ?? '';
-				select.value = 'mixed';
-				select.dispatchEvent(new Event('change', { bubbles: true }));
-				return previous;
-			})()`);
-			const publication = await waitFor(async () => {
-				const result = await browser!.client.evaluate(`(() => {
-					const root = document.documentElement;
-					const pages = document.getElementById('pages');
-					const id = pages.dataset.renderedPublicationId;
-					return root.dataset.committedTemplateId === 'mixed' && id && id !== ${JSON.stringify(previousPublication)}
-						&& id === root.dataset.committedPublicationId && pages.querySelector('canvas')
-						? { id, pageCount: Number(document.getElementById('pageJumpTotal').textContent) }
-						: null;
-				})()`);
-				return result as { id: string; pageCount: number } | null;
-			}, 45_000);
+			const publication = await publishBuiltinTemplate(browser, 'mixed', 45_000);
 			expect(publication.pageCount).toBeGreaterThanOrEqual(3);
 			const fitted = await browser.client.evaluate(`(() => {
 				const byId = (id) => document.getElementById(id);
@@ -1873,7 +1859,7 @@ describe('2000-page preview performance truth', () => {
 					const zoom = Number(pages.dataset.zoomRatio);
 					return viewer.scrollTop > 1
 						&& pages.querySelector('.pdf-sheet[data-page="${publication.pageCount}"] canvas')
-						&& pages.dataset.renderedPublicationId === ${JSON.stringify(publication.id)} && zoom;
+						&& pages.dataset.renderedPublicationId === ${JSON.stringify(publication.publicationId)} && zoom;
 				})()`);
 				return typeof result === 'number' ? result : null;
 			}, 15_000);
