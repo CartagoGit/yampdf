@@ -89,7 +89,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S2 — Add bounded base64 byte inputs to the worker contract
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/core/tests/worker_types_spec.rs`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
@@ -102,6 +102,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves every graph-limit refusal returns no partial PDF/output frame, makes no temporary-file syscall and preserves byte/path merge behavior plus the established path-merge diagnostic contract."
   - "`bun tools/scripts/validate/validate.script.ts` exits 0 and validates the schema's mutually exclusive path and binary forms plus the documented limits."
 - shipped-in: `30400749a552`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 6/6: (1) Ran exactly as declared in the review worktree: 17 passed, 0 failed, 1 ignored, exit 0 (8.0s) — the inputsBase64-equivalence rows (same geometry/order/object v… (2) Ran exactly as declared: 7 passed, 0 failed, exit 0 (0.01s) — the zero/mixed/base64, wrong-type, invalid-base64, 65-input, 32MiB-item and 128MiB-aggregate INVA… (3) Green in the same declared run (the command executes once, covering both criteria): the cumulative-page/object-ID/256MiB-graph rows assert stable indexed INVAL… (4) Green in the same worker_contract_spec run (17/17): the inspect bytesBase64 rows (page boxes + encryption metadata, no temporary PDF) and the malformed/encrypt… (5) Green in the same worker_contract_spec run (17/17): the graph-limit refusal rows assert no partial frame, no temporary-file syscall, preserved byte/path merge … (6) Ran exactly as declared: exit 0, "validate: PASS" in the review worktree — the schema's mutually exclusive path/binary forms and documented limits are among th… — All six S2 gates (three distinct commands, each run once) executed in the review worktree at the current tree containing re-delivery ea45a362d1. tests-passing/total cite worker_contract 17 + worker_types 7. Non-goals hold: worker contract bounds only, no path-merge behavior change.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
 - **Status**: pending
