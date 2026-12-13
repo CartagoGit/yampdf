@@ -2,7 +2,7 @@
 id: x-8e5a783f
 title: "Bound managed Chromium downloads and release provisioning resources"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
