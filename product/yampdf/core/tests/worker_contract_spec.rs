@@ -510,6 +510,41 @@ fn real_worker_file_repeat_returns_one_json_receipt_and_default_repeat_returns_p
 }
 
 #[test]
+fn worker_repeat_keeps_chromium_named_links_inside_each_copy() {
+    let directory = repeat_test_directory();
+    let output = directory.0.join("repeat-links.pdf");
+    let mut job = two_page_file_repeat(&output, 2);
+    job["html"] = json!("<main><a href=\"#details\">Details</a></main><main id=\"details\">Details</main>");
+
+    let receipt: Value = serde_json::from_slice(&one_repeat_worker_request(job.clone(), "json")).unwrap();
+    assert_eq!(receipt["pages"], 4);
+    let file = std::fs::read(&output).unwrap();
+    job["repeat"] = json!({"count": 2});
+    job.as_object_mut().unwrap().remove("outputPath");
+    let buffered = one_repeat_worker_request(job, "pdf");
+
+    for bytes in [file, buffered] {
+        let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+        let pages: Vec<_> = pdf.get_pages().into_values().collect();
+        assert_eq!(pages.len(), 4);
+        let mut link_ids = Vec::new();
+        for pair in pages.chunks_exact(2) {
+            let page = pdf.get_object(pair[0]).unwrap().as_dict().unwrap();
+            let links = page.get(b"Annots").unwrap().as_array().unwrap();
+            assert_eq!(links.len(), 1);
+            let id = links[0].as_reference().unwrap();
+            let link = pdf.get_object(id).unwrap().as_dict().unwrap();
+            assert_eq!(link.get(b"P").unwrap().as_reference().unwrap(), pair[0]);
+            let destination = link.get(b"Dest").unwrap().as_array().unwrap();
+            assert_eq!(destination[0].as_reference().unwrap(), pair[1]);
+            assert_eq!(destination[1].as_name().unwrap(), b"XYZ");
+            link_ids.push(id);
+        }
+        assert_ne!(link_ids[0], link_ids[1]);
+    }
+}
+
+#[test]
 #[ignore = "opt-in pinned-engine native worker stress and toolbox qpdf proof"]
 fn worker_repeat_large_file_exact_count() {
     let directory = repeat_test_directory();
