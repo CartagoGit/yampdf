@@ -41,6 +41,7 @@ The slim package writes a general third-party table and the npm worker carries t
   - "`bun run package` exercises the default slim TAR producer and verifies generated inventory, root LICENSE and locked source bytes after packing. Apply the same check in the signing variant when its existing toolchain is available."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts --retain-archives` proves the installed worker still runs and that the native npm tarball carries the exact generated members. On the host supported by the offline release toolbox, `bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` verifies a prepared registry candidate including the independently checked native archive source inventory."
   - "`bun run typecheck` and `bun run validate` exit 0. Keep native-worker artifact workflows-local, with no production publication."
+- criterion-evidence: 1 fail tools/scripts/package/native-notices.spec.ts @5e87d1c
 
 ## acceptance
 
