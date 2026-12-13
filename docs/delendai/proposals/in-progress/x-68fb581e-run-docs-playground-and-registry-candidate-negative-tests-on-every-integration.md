@@ -40,6 +40,8 @@ The Docs workflow builds and verifies the real static SDK examples but never inv
   - "`bun test apps/docs/tests/ tools/scripts/docs/playground-output.spec.ts --bail` proves both localized Playground routes and rejects stale, substituted, oversized, symlinked and format-invalid outputs. Distribution rows agree with the recorded Git and registry state even when every component carries an annotated Git release."
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --test-name-pattern '^(?!.*Maven rehearsal bundle)' --bail` proves receipt, archive and exact-promotion negative cases without real registry access, GPG or Java; the existing Maven test remains directly runnable in the toolbox."
   - "`bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass. Exact integrated Docs and PR workflow logs identify the named regression steps, their exercised suites, and the final Docs artifact still derives from the exact candidate revision."
+- criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @0b6208b
+- criterion-evidence: 2 fail tools/scripts/package/registry-candidate.spec.ts @0b6208b
 
 ## acceptance
 
