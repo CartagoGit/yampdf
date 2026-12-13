@@ -244,19 +244,21 @@ function executionLanguageTitle(id: string): string {
 
 function renderSdkExecutionChoices(): void {
 	const catalog = installedCapabilityCatalog;
-	const mode = repeatModeForState(documentState.read());
+	const state = documentState.read();
+	const mode = repeatModeForState(state);
 	const operation = mode === 'count' ? 'repeat' : mode === 'data' ? 'renderBatch' : 'render';
+	const needsNativeFile = state.allowLargeOutput && canUseLargeRepeat(state, mode);
 	const choices = [{ value: '', label: t('sdkExecutionNative', lang), disabled: false }];
 	let status = '';
 	for (const language of catalog?.languages ?? []) {
 		if (!language.sdkExecution || !catalog) continue;
-		const supported = selectSdkExecution(catalog, language.id, operation).ok;
+		const supported = !needsNativeFile && selectSdkExecution(catalog, language.id, operation).ok;
 		const configured = configuredSdkExecution?.has(language.id);
-		const state = t(!supported ? 'sdkExecutionUnsupported'
+		const availability = t(needsNativeFile ? 'sdkExecutionNativeFile' : !supported ? 'sdkExecutionUnsupported'
 			: configured === undefined ? 'sdkExecutionChecking'
 				: configured ? 'sdkExecutionConfigured' : 'sdkExecutionUnavailable', lang);
-		choices.push({ value: language.id, label: [language.title, state].join(' · '), disabled: !supported || configured !== true });
-		if (language.id === sdkExecutionLanguage) status = state;
+		choices.push({ value: language.id, label: [language.title, availability].join(' · '), disabled: !supported || configured !== true });
+		if (language.id === sdkExecutionLanguage) status = availability;
 	}
 	const signature = JSON.stringify(choices);
 	if (signature !== sdkExecutionOptionSignature) {

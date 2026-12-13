@@ -88,6 +88,15 @@ test('documentation links distinguish an unavailable selected SDK without submit
 			target: 'python', focused: true, label: 'Generar el PDF final con',
 			unavailable: true, example: 'js', consent: false, draftRequests: 0,
 		});
+		await browser.client.evaluate(`(() => {
+			const byId = (id) => document.getElementById(id);
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatTemplate').value = '';
+			byId('repeatEnabled').click();
+			byId('allowLargeOutput').click();
+		})()`);
+		await evaluateEventually(browser.client, `document.getElementById('sdkExecutionStatus').textContent.includes('requieren el motor nativo')`);
 		expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
 	} finally {
 		await browser?.close();

@@ -210,6 +210,7 @@ export const STRINGS = {
 	sdkExecutionConfigured: { en: 'Configured locally', es: 'Configurado en local' },
 	sdkExecutionUnavailable: { en: 'Local installation unavailable', es: 'Instalación local no disponible' },
 	sdkExecutionUnsupported: { en: 'Unavailable for this operation', es: 'No disponible para esta operación' },
+	sdkExecutionNativeFile: { en: 'Large output requires the native renderer', es: 'Las salidas grandes requieren el motor nativo' },
 	sdkExecutionFinal: { en: 'Published PDF execution', es: 'Ejecución del PDF publicado' },
 	sdkExecutionNone: { en: 'No final PDF in this workspace.', es: 'Este espacio aún no tiene un PDF final.' },
 	sdkExecutionSdkVersion: { en: 'SDK version', es: 'Versión del SDK' },
