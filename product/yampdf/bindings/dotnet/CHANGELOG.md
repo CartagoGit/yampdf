@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.9 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.0.
+
+### Changed
+
+- Rehearse the same Go and NuGet artifacts across runtime versions
+
 ## 0.1.8 - 2026-12-12
 
 ### Changed
