@@ -47,7 +47,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - review-attribution: gpt-6.2-sol from commit 324d9e0ab2c6 names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S3/offline-worker-sdk-distribution (324d9e0ab2c67c33073c2b75e2bb2462538e2950), opened by mai-code-2-flash
 
 ### S2 — Implement the .NET adapter over the native framed worker
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:product/yampdf/bindings/dotnet/src/YamPdf.csproj`, `new:product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `new:product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`, `new:product/yampdf/bindings/dotnet/src/README.md`, `new:product/yampdf/bindings/dotnet/smoke/Consumer.csproj`, `new:product/yampdf/bindings/dotnet/smoke/Program.cs`
 - **Gate**: e2e
 - **Decisions**: Use .NET 10 LTS and its built-in process/JSON APIs. Separate asynchronous cancellation and structured diagnostics from neutral business operations. Allow caller-provided binary memory without staging PDF files. Run an offline consumer fixture against the same native worker.
@@ -55,6 +55,11 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`dotnet build product/yampdf/bindings/dotnet/src/YamPdf.csproj` succeeds without warnings on .NET 10."
   - "`dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout."
 - shipped-in: `f32f8e4e253b`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 324d9e0ab2c6, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 2/2: (1) Judged delivery 324d9e0ab2c6. Ran dotnet build -c Release once in yampdf-toolbox:latest offline: 0 Warning(s), 0 Error(s). (2) Judged delivery 324d9e0ab2c6. dotnet pack -c Release -p:YamPdfReleaseVersion=0.1.0 created /work/product/yampdf/bindings/dotnet/src/bin/Release/YamPdf.0.1.0.nu… — build 0 warnings; pack created YamPdf.0.1.0.nupkg; offline installed consumer passed the full smoke matrix (8 distinct behaviors verified)
+- review-attribution: gpt-6.2-sol from commit 324d9e0ab2c6 names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S3/offline-worker-sdk-distribution (324d9e0ab2c67c33073c2b75e2bb2462538e2950), opened by mai-code-2-flash
 
 ### S3 — Verify Go and .NET SDKs from a clean offline distribution
 - **Status**: pending
