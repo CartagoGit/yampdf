@@ -17,10 +17,10 @@ interface PackArtifact {
 	readonly sha256: string;
 }
 
-function packArtifact(value: unknown, label: string): string {
+function packArtifact(value: unknown, label: string, tarball = true): string {
 	const artifact = value as Partial<PackArtifact> | null;
 	if (!artifact || typeof artifact.path !== 'string' || typeof artifact.sha256 !== 'string'
-		|| !/^[a-f0-9]{64}$/u.test(artifact.sha256) || !artifact.path.endsWith('.tgz')) {
+		|| !/^[a-f0-9]{64}$/u.test(artifact.sha256) || (tarball && !artifact.path.endsWith('.tgz'))) {
 		throw new Error(`Invalid ${label} in the local npm pack receipt`);
 	}
 	const path = resolve(artifact.path);
@@ -98,10 +98,10 @@ if (import.meta.main) {
 	} else {
 		if (!values.packs || !values.browser || !values.output) throw new Error(usage);
 		if (nativeTargetForCurrentRuntime()?.id !== 'linux-x64-glibc') throw new Error('The pinned profiles qualify the Linux x64 glibc npm artifacts');
-		const packs = JSON.parse(readFileSync(values.packs, 'utf8')) as { target?: string; sdk?: unknown; worker?: unknown };
+		const packs = JSON.parse(readFileSync(values.packs, 'utf8')) as { target?: string; sdk?: unknown; workerSource?: unknown; workerSourceSha256?: unknown };
 		if (packs.target !== 'linux-x64-glibc') throw new Error('Pack receipt must identify the matching Linux x64 glibc worker target');
 		const archive = packArtifact(packs.sdk, 'SDK pack');
-		const nativeArchive = packArtifact(packs.worker, 'native worker pack');
+		const workerExecutable = packArtifact({ path: packs.workerSource, sha256: packs.workerSourceSha256 }, 'worker executable', false);
 		const browser = resolve(values.browser);
 		const verifier = join(productPaths(ROOT).core, 'target/release/yampdf-engine');
 		if (!existsSync(verifier)) throw new Error('Run bun run fetch-engine to provision the managed browser before preparing profiles');
@@ -110,7 +110,7 @@ if (import.meta.main) {
 		mkdirSync(cache, { recursive: true });
 		const directory = mkdtempSync(join(cache, 'toolchains-'));
 		try {
-			const profile = readRuntimeInput({ archive, nativeArchive, browser, ...toolsFor(directory, cache, values.offline ?? false) });
+			const profile = readRuntimeInput({ archive, workerExecutable, browser, ...toolsFor(directory, cache, values.offline ?? false) });
 			const output = resolve(values.output);
 			mkdirSync(dirname(output), { recursive: true });
 			const pending = mkdtempSync(join(dirname(output), '.runtime-profile-'));

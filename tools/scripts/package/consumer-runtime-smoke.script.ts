@@ -21,6 +21,7 @@ interface Compiler {
 interface RuntimeInput {
 	readonly archive: string;
 	readonly nativeArchive?: string;
+	readonly workerExecutable?: string;
 	readonly browser: string;
 	readonly nodes: readonly NodeRuntime[];
 	readonly compilers: readonly Compiler[];
@@ -45,6 +46,8 @@ export function readRuntimeInput(value: unknown): RuntimeInput {
 	if (nativeArchive && (!nativeArchive.endsWith('.tgz') || nativeArchive === archive)) {
 		throw new Error('The native worker archive must be a distinct local .tgz file');
 	}
+	const workerExecutable = value.workerExecutable === undefined ? undefined : file(value.workerExecutable, 'local worker executable');
+	if (workerExecutable && nativeArchive) throw new Error('Provide either a worker executable or a legacy worker archive');
 	const nodes = value.nodes.map((node) => {
 		if (!entry(node)) throw new Error('Invalid Node runtime profile');
 		return { executable: file(node.executable, 'Node executable'), npm: file(node.npm, 'npm CLI') };
@@ -57,7 +60,7 @@ export function readRuntimeInput(value: unknown): RuntimeInput {
 		return { node: file(compiler.node, 'compiler Node executable'), tsc: file(compiler.tsc, 'TypeScript compiler'),
 			typeRoots: file(compiler.typeRoots, 'Node declarations directory'), resolution };
 	});
-	return { archive, ...(nativeArchive ? { nativeArchive } : {}), browser: file(value.browser, 'verified browser executable'), nodes, compilers };
+	return { archive, ...(nativeArchive ? { nativeArchive } : {}), ...(workerExecutable ? { workerExecutable } : {}), browser: file(value.browser, 'verified browser executable'), nodes, compilers };
 }
 
 export function loadRuntimeInput(profile: string): RuntimeInput {
@@ -103,6 +106,7 @@ function smoke(input: RuntimeInput) {
 	const digest = sha(input.archive);
 	const nativeArchive = input.nativeArchive;
 	const nativeDigest = nativeArchive ? sha(nativeArchive) : undefined;
+	const workerDigest = input.workerExecutable ? sha(input.workerExecutable) : undefined;
 	const nativeTarget = nativeArchive ? nativeTargetForCurrentRuntime() : null;
 	if (nativeArchive && !nativeTarget) throw new Error('The proof host has no supported native worker package');
 	const scratch = mkdtempSync(join(tmpdir(), 'yampdf-runtime-smoke-'));
@@ -122,6 +126,10 @@ function smoke(input: RuntimeInput) {
 			const bundledWorker = join(installed, process.platform === 'win32' ? 'yampdf-worker.exe' : 'yampdf-worker');
 			if (nativeTarget) files.push(join(cwd, 'node_modules', nativeTarget.packageName, nativeTarget.binaryFilename));
 			else if (existsSync(bundledWorker)) files.push(bundledWorker);
+			if (input.workerExecutable) {
+				files.push(input.workerExecutable);
+				env.YAMPDF_WORKER = input.workerExecutable;
+			}
 			const before = files.map(sha);
 			invoke(node.executable, install, cwd, env);
 			if (files.some((path, i) => sha(path) !== before[i]) || sha(input.archive) !== digest
@@ -148,7 +156,7 @@ function smoke(input: RuntimeInput) {
 			invoke(compiler.node, [compiler.tsc, '--project', config], cwd, process.env);
 			return invoke(compiler.node, [compiler.tsc, '--version'], cwd, process.env);
 		});
-		return { sha256: digest, ...(nativeDigest ? { nativeArchiveSha256: nativeDigest } : {}),
+		return { sha256: digest, ...(nativeDigest ? { nativeArchiveSha256: nativeDigest } : {}), ...(workerDigest ? { workerBinarySha256: workerDigest } : {}),
 			nodes: environments.map(({ version, npm }) => ({ version, npm })), types };
 	} finally {
 		rmSync(scratch, { recursive: true, force: true });
