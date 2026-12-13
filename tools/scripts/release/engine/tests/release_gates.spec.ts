@@ -212,14 +212,26 @@ test('release certification requires the exact candidate and every recorded surf
 	}), candidate)).toThrow('exact candidate');
 });
 
-test('release checks require exact green CI and local gate, with only conditional suites skippable', () => {
+test('release checks recognize skipped certification surfaces by their actual workflow names', () => {
+	const required = [{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'SUCCESS' }];
 	assertGreenChecks([
-		{ name: 'ci', state: 'SUCCESS' }, { name: 'ci', state: 'SUCCESS' },
-		{ name: 'gate', state: 'success' }, { name: 'gate', state: 'SUCCESS' },
+		...required,
+		{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'success' },
+		{ name: 'bindings-tier1', state: 'SKIPPED' },
+		{ name: 'core-suite', state: 'SKIPPED' },
 		{ name: 'preview-suite', state: 'SKIPPED' },
+		{ name: 'mcp-suite', state: 'SKIPPED' },
+		{ name: 'Offline PDF-only worker (${{ matrix.platform }})', state: 'SKIPPED' },
+		{ name: 'Offline PDF-only worker (windows-x64)', state: 'SKIPPING' },
 	]);
-	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'FAILURE' }])).toThrow('gate');
-	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'SUCCESS' }, { name: 'other', state: 'CANCELLED' }])).toThrow('other');
+	for (const name of ['changes', 'unrelated', 'Offline PDF-only worker (unknown-platform)']) {
+		expect(() => assertGreenChecks([...required, { name, state: 'SKIPPED' }])).toThrow(`${name} is SKIPPED`);
+	}
+	for (const state of ['FAILURE', 'CANCELLED', 'IN_PROGRESS', 'PENDING']) {
+		expect(() => assertGreenChecks([...required, { name: 'mcp-suite', state }])).toThrow(`mcp-suite is ${state}`);
+	}
+	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'SKIPPED' }])).toThrow('gate');
+	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }])).toThrow('gate');
 });
 
 test('promotion must match exact develop candidate and exact main merge commit', () => {
