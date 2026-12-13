@@ -4,7 +4,7 @@
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -14,6 +14,7 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
+import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
 import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -2060,8 +2061,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 }, 90_000);
 
 test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
-	const stylePath = join(HERE, '../src/client/styles/style.scss');
-	const originalStyle = statSync(stylePath);
+	const stylesheet = capturePreviewStylesheet();
 	try {
 		for (const [width, height] of [[1280, 640], [390, 844]] as const) {
 			let ownedBrowser: OwnedPreviewBrowser | null = null;
@@ -2096,11 +2096,12 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 				await ownedBrowser.client.evaluate(`window.__ownedReloadMarker = 'before-style-reload';
 					const input = document.getElementById('html'); input.value += '\\n<!-- owned style reload -->';
 					input.dispatchEvent(new Event('input', { bubbles: true }));`);
-				utimesSync(stylePath, originalStyle.atime, new Date(originalStyle.mtimeMs + 2_000));
+				const appliedStylesheet = stylesheet.change();
 				const styleReloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeStyleReload);
 				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => ({
 					ready: document.readyState === 'complete', markerCleared: window.__ownedReloadMarker === undefined,
 					draftRetained: document.getElementById('html').value.includes('owned style reload'),
+					appliedStylesheet: getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(previewStylesheetRevision)}).trim(),
 					viewport: [innerWidth, innerHeight], unreachableControls: [...document.querySelectorAll('button, input, select')]
 						.filter((node) => !node.hidden && getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility !== 'hidden' && node.getBoundingClientRect().width > 0)
 						.filter((node) => {
@@ -2115,13 +2116,13 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 						.map((node) => ({ id: node.id, tag: node.tagName, type: node.getAttribute('type'), box: [node.getBoundingClientRect().left, node.getBoundingClientRect().right] })),
 				}))()`);
 				expect(ownedBrowser.client.navigation.isReady(styleReloaded)).toBe(true);
-				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, viewport: [width, height], unreachableControls: [] });
+				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, appliedStylesheet, viewport: [width, height], unreachableControls: [] });
 			} finally {
 				await ownedBrowser?.close();
 			}
 		}
 	} finally {
-		utimesSync(stylePath, originalStyle.atime, originalStyle.mtime);
+		stylesheet.restore();
 	}
 }, 120_000);
 
