@@ -97,14 +97,15 @@ fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Doc
 ///
 /// The declared MediaBox is not what is on the sheet: a page rotated 90 or
 /// 270 degrees shows its sides the other way round, a page that declares a
-/// /UserUnit is scaled by it, and a page whose visible area is a CropBox
-/// shows that box, not the whole sheet. All three are inherited from the
-/// page tree, exactly like the MediaBox is.
+/// /UserUnit is scaled by it, and a declared CropBox clips its visible area.
+/// The page tree resolves these values independently.
 fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
-    // The visible box: the CropBox when the page declares one.
-    let (w, h) = inherited_box(doc, page_id, b"CropBox")
-        .or_else(|| inherited_box(doc, page_id, b"MediaBox"))
-        .unwrap_or((0.0, 0.0));
+    let mut boxes = PageBoxes::default();
+    let _ = walk_page_ancestors(doc, page_id, |dict| {
+        boxes.inherit(doc, dict);
+        (boxes.crop.is_some() && boxes.media.is_some()).then_some(())
+    });
+    let (w, h) = boxes.visible().map(page_box_mm).unwrap_or((0.0, 0.0));
     // The rotation swaps the sides. A reader turns the page by the
     // rotation MODULO 360: a page turned -90 degrees is turned the same
     // way a page turned 270 degrees is, and a page turned 450 degrees is
@@ -124,25 +125,55 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
 }
 
 /// A resolved PDF page box in points, including its origin.
-pub(super) fn resolved_page_box(doc: &Document, dictionary: &Dictionary, key: &[u8]) -> Option<[f64; 4]> {
+fn resolved_page_box(doc: &Document, dictionary: &Dictionary, key: &[u8]) -> Option<[f64; 4]> {
     let [x0, y0, x1, y1] = dictionary.get_deref(key, doc).ok()?.as_array().ok()?.as_slice() else {
         return None;
     };
     let coordinate = |value: &Object| {
         doc.dereference(value).ok()?.1.as_float_f64().ok().filter(|value| value.is_finite())
     };
-    Some([coordinate(x0)?, coordinate(y0)?, coordinate(x1)?, coordinate(y1)?])
+    let (x0, y0, x1, y1) = (coordinate(x0)?, coordinate(y0)?, coordinate(x1)?, coordinate(y1)?);
+    Some([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)])
+}
+
+#[derive(Default)]
+pub(super) struct PageBoxes {
+    crop: Option<[f64; 4]>,
+    media: Option<[f64; 4]>,
+}
+
+impl PageBoxes {
+    /// Keep the nearest resolved rectangle for each key, skipping invalid entries.
+    pub(super) fn inherit(&mut self, doc: &Document, dictionary: &Dictionary) {
+        self.crop = self.crop.or_else(|| resolved_page_box(doc, dictionary, b"CropBox"));
+        self.media = self.media.or_else(|| resolved_page_box(doc, dictionary, b"MediaBox"));
+    }
+
+    /// Clip to the medium (ISO 32000-1 §14.11.2). Retain the usable box when its
+    /// counterpart is missing. Touching or disjoint boxes have no visible area.
+    pub(super) fn visible(&self) -> Option<[f64; 4]> {
+        let bounds = match (self.crop, self.media) {
+            (Some(crop), Some(media)) => [
+                crop[0].max(media[0]), crop[1].max(media[1]),
+                crop[2].min(media[2]), crop[3].min(media[3]),
+            ],
+            (Some(bounds), None) | (None, Some(bounds)) => bounds,
+            (None, None) => return None,
+        };
+        (bounds[0] < bounds[2] && bounds[1] < bounds[3]).then_some(bounds)
+    }
+}
+
+fn page_box_mm([x0, y0, x1, y1]: [f64; 4]) -> (f64, f64) {
+    (
+        ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+        ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+    )
 }
 
 /// The size of an inherited box, in millimetres: (width, height).
 fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
-    walk_page_ancestors(doc, page_id, |dict| {
-        let [x0, y0, x1, y1] = resolved_page_box(doc, dict, key)?;
-        Some((
-            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
-            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
-        ))
-    })
+    walk_page_ancestors(doc, page_id, |dict| resolved_page_box(doc, dict, key)).map(page_box_mm)
 }
 
 /// An inherited number: the page's own value, or the closest ancestor's.

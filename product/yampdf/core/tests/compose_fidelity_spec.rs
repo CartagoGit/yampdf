@@ -494,36 +494,34 @@ fn an_unrotated_page_keeps_the_plain_matrix() {
 }
 
 #[test]
-fn a_cropped_page_is_imposed_by_its_crop_box() {
-    // The CropBox is the visible area: the sheet must show THAT, not the
-    // whole MediaBox.
-    let pdf = compose_once(page_with_geometry(None, Some([0, 0, 100, 50]), None));
-    let doc = Document::load_mem(&pdf).expect("load");
-    let mut bbox = None;
-    for (_id, obj) in doc.objects.iter() {
-        let Ok(stream) = obj.as_stream() else { continue };
-        let Ok(subtype) = stream.dict.get(b"Subtype").and_then(|o| o.as_name()) else {
-            continue;
-        };
-        if subtype != b"Form" {
-            continue;
-        }
-        if let Ok(arr) = stream.dict.get(b"BBox").and_then(|b| b.as_array()) {
-            bbox = Some(arr.clone());
-        }
+fn a_cropped_page_is_imposed_by_its_effective_visible_box() {
+    for (crop_box, expected, placement) in [
+        ([0, 0, 100, 50], [0.0, 0.0, 100.0, 50.0], "1 0 0 1 0 150"),
+        ([-30, 20, 120, 150], [0.0, 20.0, 120.0, 100.0], "1 0 0 1 0 100"),
+    ] {
+        let pdf = compose_once(page_with_geometry(None, Some(crop_box), None));
+        let doc = Document::load_mem(&pdf).expect("load");
+        let bbox = doc.objects.values().filter_map(|obj| obj.as_stream().ok())
+            .find(|stream| stream.dict.get(b"Subtype").and_then(Object::as_name).ok() == Some(b"Form"))
+            .and_then(|stream| stream.dict.get(b"BBox").and_then(Object::as_array).ok())
+            .expect("the Form XObject must carry a BBox");
+        let bounds = bbox.iter().map(|value| value.as_float_f64().unwrap()).collect::<Vec<_>>();
+        assert_eq!(bounds, expected, "the imposed page must use the visible box");
+        assert!(composed_matrix(&pdf).contains(placement), "placement must use the same clipping rectangle");
     }
-    let bbox = bbox.expect("the Form XObject must carry a BBox");
-    let get = |i: usize| -> f64 {
-        match &bbox[i] {
-            Object::Integer(v) => *v as f64,
-            Object::Real(v) => *v,
-            _ => 0.0,
-        }
-    };
-    assert!(
-        (get(2) - 100.0).abs() < 0.5 && (get(3) - 50.0).abs() < 0.5,
-        "the visible box must be the CropBox, not the MediaBox: {bbox:?}"
-    );
+}
+
+#[test]
+fn a_crop_box_without_visible_area_cannot_be_imposed() {
+    let opts = ComposeOptions { sheet_pt: [400.0, 200.0], margin_pt: 0.0, gap_pt: 0.0 };
+    for crop in [[200, 10, 250, 90], [210, 10, 250, 90]] {
+        let source = page_with_geometry(None, Some(crop), None);
+        let Err(error) = compose(&[source], &opts, "compose") else {
+            panic!("a page with no effective visible area must be refused");
+        };
+        assert_eq!(error.code, "PDF_INVALID");
+        assert!(error.message.contains("visible box"));
+    }
 }
 
 #[test]
