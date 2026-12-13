@@ -37,6 +37,7 @@ On an isolated checkout of a0bed601, prepare --prerelease=alpha rejected the roo
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves both modes reject drift with no working-tree delta and successful preparation remains idempotent."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @d4991f1
 
 ## acceptance
 
