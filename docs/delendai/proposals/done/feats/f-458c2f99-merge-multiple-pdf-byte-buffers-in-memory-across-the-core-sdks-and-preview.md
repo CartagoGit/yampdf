@@ -2,7 +2,7 @@
 id: f-458c2f99
 title: "Merge multiple PDF byte buffers in memory across the core, SDKs and preview"
 kind: feat
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-09
@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T19:20:36.795Z
 shipped-in:
   - "ea45a362d18b"
+  - "8a7e1b8e129b"
 ---
 
 # f-458c2f99 — Merge multiple PDF byte buffers in memory across the core, SDKs and preview
@@ -71,7 +72,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - global_gate: e2e
 
 ### S1 — Harden the in-memory PDF object graph merge
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `new:product/yampdf/core/tests/merge_binary_spec.rs`, `product/yampdf/core/tests/merge_geometry_spec.rs`, `product/yampdf/core/tests/pdf_parity_spec.rs`, `core/src/pdf/pdf_service.rs`
 - **Gate**: e2e
 - **Decisions**: One Rust byte primitive owns merge semantics for path and binary callers. Each PDF is decoded once, every source object is imported once, every indirect reference is remapped once, inherited page geometry/resources are materialized once and source/page order remains exact. Supported input versions and encodings, including mixed Flate and DCT streams, remain valid objects; the output version is never lower than the highest input version it needs. Malformed inputs and encrypted inputs fail as PDF_INVALID with a stable input index, and the function returns no partial PDF. No path, filesystem, rendering engine or temporary directory is consulted by the byte primitive. The original MAI delivery landed at first-parent merge 161fe817b5d818ac3061def95151ab0b4977d360, with its graph implementation at core/src/pdf/pdf_service.rs before the product relocation. The historical path is declared solely to give that original delivery a verifiable source anchor.
@@ -82,9 +83,14 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0."
 - ledger: {"activeMs":524055,"agent":"mai-code-2","at":"2026-12-09T20:15:17.055Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-458c2f99-S1/merge-multiple-pdf-byte-buffers-in-memory-across","wallMs":524055}
 - shipped-in: `161fe817b5d8`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 26/26 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g23, provisioned worker+engine): 6 passed, 0 failed, exit 0 — the suite is merge_bin… (2) Green in the same declared run (the command executes once and covers both criteria): the truncated/non-PDF/encrypted rows assert PDF_INVALID with the exact zer… (3) Ran exactly as declared: merge_geometry_spec 5 passed + pdf_parity_spec 5 passed, both exit 0 (0.00s + 14.5s) — page boxes, rotations, UserUnit, CropBox, resou… (4) Ran the full native suite serially once: 19 test binaries passed; the only failing binary was image_corpus_spec (1 passed, 4 failed) whose panics say verbatim … — All four S1 gates executed in the review worktree at the current tree (re-delivery ea45a362d1 is the first listed commit and my HEAD contains the full delivery lineage). The single full-suite loss was the documented corpus prerequisite (own proposal's S8 gate), now satisfied and green 5/5. Non-goals hold: in-memory merge only, no path-merge behavior change.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S2 — Add bounded base64 byte inputs to the worker contract
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/core/tests/worker_types_spec.rs`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
@@ -97,9 +103,14 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves every graph-limit refusal returns no partial PDF/output frame, makes no temporary-file syscall and preserves byte/path merge behavior plus the established path-merge diagnostic contract."
   - "`bun tools/scripts/validate/validate.script.ts` exits 0 and validates the schema's mutually exclusive path and binary forms plus the documented limits."
 - shipped-in: `30400749a552`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 6/6: (1) Ran exactly as declared in the review worktree: 17 passed, 0 failed, 1 ignored, exit 0 (8.0s) — the inputsBase64-equivalence rows (same geometry/order/object v… (2) Ran exactly as declared: 7 passed, 0 failed, exit 0 (0.01s) — the zero/mixed/base64, wrong-type, invalid-base64, 65-input, 32MiB-item and 128MiB-aggregate INVA… (3) Green in the same declared run (the command executes once, covering both criteria): the cumulative-page/object-ID/256MiB-graph rows assert stable indexed INVAL… (4) Green in the same worker_contract_spec run (17/17): the inspect bytesBase64 rows (page boxes + encryption metadata, no temporary PDF) and the malformed/encrypt… (5) Green in the same worker_contract_spec run (17/17): the graph-limit refusal rows assert no partial frame, no temporary-file syscall, preserved byte/path merge … (6) Ran exactly as declared: exit 0, "validate: PASS" in the review worktree — the schema's mutually exclusive path/binary forms and documented limits are among th… — All six S2 gates (three distinct commands, each run once) executed in the review worktree at the current tree containing re-delivery ea45a362d1. tests-passing/total cite worker_contract 17 + worker_types 7. Non-goals hold: worker contract bounds only, no path-merge behavior change.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`, `product/yampdf/bindings/ts/tsconfig.build.json`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
@@ -110,9 +121,14 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test product/yampdf/bindings/ts --bail` exits 0 and all existing TypeScript binding tests pass with the native worker only."
   - "`bunx tsc --noEmit` exits 0 and the README documents the exact binary types and the absence of a browser SDK."
 - shipped-in: `6170640481c5`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 90/90 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree: 25 pass, 0 fail, 153 expect() calls, exit 0 (32.5s) — the Buffer/Uint8Array/ArrayBuffer equivalence rows (same … (2) Green in the same declared run (executed once, covering both criteria): the Blob/File-like, non-view array, detached buffer and over-limit rows assert INVALID_… (3) Ran exactly as declared: 65 pass, 0 fail, 345 expect() calls, exit 0 (22.8s) across 10 files — every existing TS binding suite green with the native worker (th… (4) bunx tsc --noEmit exit 0. README (product/yampdf/bindings/ts/README.md) documents the exact binary types at line 21 ("Uint8Array, or ArrayBuffer. The inputs ar… — All four S3 gates executed in the review worktree at the current tree containing re-delivery ea45a362d1 (contract.test 25 + TS dir 65 = 90 countable tests). The TS-dir run initially bailed twice on native.contract.test.ts' internal cargo build blocking on the cargo lock held by MY OWN concurrent full-native-suite gate (auto-contention, "Blocking waiting for file lock on build directory", 300s timeout) — after the suite finished the same command passed 65/65; no product defect. Non-goals hold: bindings stay forwarding-only, no browser SDK added.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S4 — Expose Python merge_bytes for bytes and bytearray
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`, `tools/scripts/validate/validate.script.ts`, `new:tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `new:product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`
 - **Gate**: e2e
@@ -122,9 +138,14 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p 'test_contract.py'` exits 0 and proves memoryview, list[int], str, malformed PDF and encrypted PDF cases receive the stable documented code rather than a raw Python exception."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing Python package and import contract remain green."
 - shipped-in: `25f839e0bd97`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree: 30 tests OK (116.4s, exit 0) — the bytes/bytearray in-order merge rows asserting the same geometry as path merg… (2) Green in the same declared run (executed once, covering both criteria): the memoryview/list[int]/str/malformed/encrypted rows assert the stable documented code… (3) Ran exactly as declared: exit 0 with the script's final verdict "bindings: ALL PASS" in the review worktree — Python package and import-contract rows included … — All three S4 gates executed in the review worktree at the current tree containing re-delivery ea45a362d1. Non-goals hold: Python bindings stay forwarding-only, no Python SDK added.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S5 — Expose PHP mergeBytes for binary strings
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `new:product/yampdf/bindings/php/README.md`
 - **Gate**: e2e
@@ -134,6 +155,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves non-string, malformed, encrypted and over-limit values fail with the stable YamPdfException code and indexed message."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing PHP package, package root and path merge checks remain green."
 - shipped-in: `8a7e1b8e129b`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 8a7e1b8e129b, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (toolbox container, offline network mode, declared worker): exit 0 — first run showed 148 ok rows including the … (2) Green in the retry run (the declared command, executed again after the documented flake): the non-string/malformed/encrypted/over-limit rows asserting stable Y… (3) Ran exactly as declared: exit 0 with "bindings: ALL PASS" in the review worktree — the PHP package, package root and path-merge checks are part of the all-gree… — All three S5 gates executed in the review worktree at the current tree containing shipped-in 8a7e1b8e129b; test-bindings ran green twice (before and after the PHP retry). PHP is a single scripted contract suite (no discrete countable test cases) — 1/1 counts the suite's exit-0 ALL PASS verdict; the underlying evidence is the 148-ok-row retry cited per criterion. Non-goals hold: PHP bindings stay forwarding-only, no PHP SDK.
+- review-attribution: gpt-6.2-sol from commit 8a7e1b8e129b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S5/php-merge-bytes (8a7e1b8e129b1e02c874748dc9702e0eacae4b00), opened by mai-code-2-flash
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
 - **Status**: done
