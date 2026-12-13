@@ -2,7 +2,7 @@
 id: f-7cf24abb
 title: "f-e70bcb91 S1 follow-up: Install a locally packed npm SDK with its matching native worker"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-13
