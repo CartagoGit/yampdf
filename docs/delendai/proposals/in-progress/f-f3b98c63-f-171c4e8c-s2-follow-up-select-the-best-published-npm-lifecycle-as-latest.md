@@ -2,7 +2,7 @@
 id: f-f3b98c63
 title: "f-171c4e8c S2 follow-up: Select the best published npm lifecycle as latest"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
