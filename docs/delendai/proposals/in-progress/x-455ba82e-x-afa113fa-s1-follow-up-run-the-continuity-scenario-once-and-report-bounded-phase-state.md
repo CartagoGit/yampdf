@@ -2,7 +2,7 @@
 id: x-455ba82e
 title: "x-afa113fa S1 follow-up: Run the continuity scenario once and report bounded phase state"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-13
