@@ -96,14 +96,16 @@ function adoptCore(def: ComponentDef, id: string, manifest: string, version: str
 	return manifest.replace(quoted, `"${next}"`);
 }
 
+const projectManifestPath = join(ROOT, 'package.json');
+const projectManifestBefore = readFileSync(projectManifestPath, 'utf8');
+const projectManifest = JSON.parse(projectManifestBefore) as { version: string };
+const { currentVersion, nextVersion, stage } = plan.project;
+if (projectManifest.version !== currentVersion && projectManifest.version !== nextVersion) {
+	throw new Error(`package.json carries ${projectManifest.version}; expected ${currentVersion} or ${nextVersion}`);
+}
+const projectManifestAfter = projectManifestBefore.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${nextVersion}$2`);
+
 function prepareProject(): void {
-	const { currentVersion, nextVersion, stage } = plan.project;
-	const path = join(ROOT, 'package.json');
-	const raw = readFileSync(path, 'utf8');
-	const manifest = JSON.parse(raw) as { version: string };
-	if (manifest.version !== currentVersion && manifest.version !== nextVersion) {
-		throw new Error(`package.json carries ${manifest.version}; expected ${currentVersion} or ${nextVersion}`);
-	}
 	if (!tagRevision(`v${nextVersion}`, ROOT)) {
 		const changelogPath = join(ROOT, 'CHANGELOG.md');
 		const changelog = readFileSync(changelogPath, 'utf8');
@@ -121,8 +123,7 @@ function prepareProject(): void {
 		]);
 		if (updated !== changelog) writeFileSync(changelogPath, updated);
 	}
-	const versioned = raw.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${nextVersion}$2`);
-	if (versioned !== raw) writeFileSync(path, versioned);
+	if (projectManifestAfter !== projectManifestBefore) writeFileSync(projectManifestPath, projectManifestAfter);
 }
 
 const coreVersion = plan.components.find((c) => c.component === 'core')?.nextVersion;
