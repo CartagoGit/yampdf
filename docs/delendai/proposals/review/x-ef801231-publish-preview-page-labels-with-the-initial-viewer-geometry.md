@@ -2,7 +2,7 @@
 id: x-ef801231
 title: "Publish Preview page labels with the initial viewer geometry"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -37,6 +37,8 @@ The exact v0.19.0 hosted candidate 3b361cff failed at viewer-window.spec.ts:78 w
   - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves immediate totals/active page in the same JavaScript turn for byte, range and empty publications, plus existing 400,000-page viewport navigation and bounded mounts."
   - "`bun run validate` and `bun run typecheck` exit 0."
 - criterion-evidence: 1 fail apps/preview/tests/viewer-window.spec.ts @8f2bd70
+- ledger: {"activeMs":455585,"agent":"gpt-6.2-sol","at":"2026-12-13T08:23:04.585Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ef801231-S1/publish-preview-page-labels-with-the-initial","wallMs":455585}
+- shipped-in: `b753168384c2`
 
 ## acceptance
 
