@@ -2,7 +2,7 @@
 id: x-b30494fa
 title: "Verify reloaded and superseded finals from installed Preview SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-13
