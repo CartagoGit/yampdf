@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, extractAuditArchive, reusableSurfaceBases, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -157,6 +160,57 @@ function record(
 		jobResults: surface.requiredJobNames.map((name) => job(name, sha, result, sourceRun)),
 	};
 }
+
+test('a fast-forward-equivalent promotion introduces no extra changes and needs real ancestor coverage', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-promotion-'));
+	const git = (...args: string[]) => {
+		const result = Bun.spawnSync(['git', ...args], { cwd: root });
+		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+		return result.stdout.toString().trim();
+	};
+	try {
+		git('init', '-b', 'main');
+		git('config', 'user.name', 'CI fixture');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('config', 'core.hooksPath', '/dev/null');
+		git('config', 'commit.gpgsign', 'false');
+		git('commit', '--allow-empty', '-m', 'Initial main');
+		const base = git('rev-parse', 'HEAD');
+		mkdirSync(join(root, 'core'));
+		writeFileSync(join(root, 'core/worker.rs'), '// tested source\n');
+		git('add', 'core/worker.rs');
+		git('commit', '-m', 'Develop source change');
+		const head = git('rev-parse', 'HEAD');
+		const headTree = git('rev-parse', `${head}^{tree}`);
+		const candidate = git('commit-tree', headTree, '-p', base, '-p', head, '-m', 'Protected promotion');
+		const commits = readCertificationHistory(candidate, root);
+		expect(commits.find(({ sha }) => sha === candidate)).toMatchObject({ parents: [base, head], changedPaths: [] });
+		expect(commits.find(({ sha }) => sha === head)?.changedPaths).toEqual(['core/worker.rs']);
+
+		const input = { candidateSha: candidate, sourceRun: 'promotion-run', commits, surfaces: [CORE_SURFACE], jobResults: [] };
+		const inherited = evaluateCumulativeCertification({
+			...input, retainedRecords: [record(CORE_SURFACE, head, 'success', [base, head])],
+		});
+		expect(inherited).toMatchObject({ candidateSha: candidate, covered: true, advancedRecords: [] });
+		expect(inherited.surfaces[0]).toMatchObject({ selected: false, retainedSha: head });
+		const missing = evaluateCumulativeCertification({
+			...input, retainedRecords: [record(CORE_SURFACE, base)],
+		});
+		expect(missing.covered).toBeFalse();
+		expect(missing.surfaces[0]).toMatchObject({ selected: true, changedPaths: ['core/worker.rs'] });
+
+		writeFileSync(join(root, 'core/worker.rs'), '// new code in the merge result\n');
+		git('add', 'core/worker.rs');
+		const edited = git('commit-tree', git('write-tree'), '-p', base, '-p', head, '-m', 'Edited merge');
+		expect(readCertificationHistory(edited, root).find(({ sha }) => sha === edited)?.changedPaths).toEqual(['core/worker.rs']);
+
+		const divergent = git('commit-tree', git('rev-parse', `${base}^{tree}`), '-p', base, '-m', 'Independent main commit');
+		const realMerge = git('commit-tree', headTree, '-p', divergent, '-p', head, '-m', 'Merge of diverged parents');
+		expect(readCertificationHistory(realMerge, root).find(({ sha }) => sha === realMerge)?.changedPaths).toEqual(['core/worker.rs']);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
 
 test('a docs-only descendant retains a cancelled functional selection', () => {
 	const result = evaluateCumulativeCertification({
