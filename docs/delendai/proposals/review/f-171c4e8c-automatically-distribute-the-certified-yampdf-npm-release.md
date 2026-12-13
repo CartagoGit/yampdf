@@ -2,7 +2,7 @@
 id: f-171c4e8c
 title: "Automatically distribute the certified YamPdf npm release"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -32,12 +32,15 @@ The owner explicitly authorized automatic worker attachment and direct npm publi
 
 ### S1 — Orchestrate the certified GitHub worker release and single SDK publish
 - **Status**: pending
-- **Files**: `.github/workflows/worker-artifacts.yml`, `.github/workflows/registry-candidate.yml`, `new:.github/workflows/publish-npm.yml`, `new:tools/scripts/package/npm-release.script.ts`, `new:tools/scripts/package/npm-release.spec.ts`, `docs/distribution.md`, `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release-entrypoint.spec.ts`
+- **Files**: `.github/workflows/worker-artifacts.yml`, `.github/workflows/registry-candidate.yml`, `new:.github/workflows/publish-npm.yml`, `new:tools/scripts/package/npm-release.script.ts`, `new:tools/scripts/package/npm-release.spec.ts`, `docs/distribution.md`, `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `product/yampdf/bindings/ts/package.json`, `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: Reuse read-only workflow calls and exact tag/PR verification. Attach worker assets in a dedicated contents-write job after verifying exact manifest and checksums; preserve existing matching assets and fail on any conflict. Verify the one SDK candidate before passing it to a dedicated OIDC job on main with the publish-npm environment. If the public npm identity does not exist, retain the first certified tarball for owner bootstrap and skip OIDC. Configure direct publish on the trusted publisher once, then publish automatically on future certified TypeScript tag releases. Keep pre-alpha and prerelease channels separate from latest. Use the existing Git-only release entry point to dispatch the separately permissioned workflow without calling a registry command itself.
 - acceptance:
   - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves exact artifacts, conflict and bootstrap handling, and safe channels without writes."
   - "`bun run typecheck` and `bun run validate` pass and the pipeline has only narrowly scoped attach and npm write jobs."
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @1b8bd11
+- ledger: {"activeMs":598854,"agent":"gpt-6-luna","at":"2026-12-13T22:12:51.854Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-171c4e8c-S1/automatic-npm-release","wallMs":598854}
+- shipped-in: `1b8bd1110204`
 
 ## acceptance
 
