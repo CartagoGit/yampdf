@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-10
 delendai-version: 0.4.18
 createdAt: 2026-12-10T13:02:26.626Z
+shipped-in:
+  - "369d7e1be9329c9d3cc0cfea5fd49b9c8e5525bc"
 ---
 
 # f-70be4c88 — Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog
@@ -90,7 +92,7 @@ A versioned capability catalog built from the core contract plus binding package
 - review-attribution: mai-code-2 from commit 45d50d1c5d4e names refs/heads/wip/implement/mai-code-2/f-70be4c88-S3/preview-capability-workspaces (45d50d1c5d4ea774e8821589d699ecf8ca8f935a), opened by mai-code-2-flash
 
 ### S4 — Show catalog inputs and offer runtime-specific callback suggestions
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/authoring-assistance.service.ts`, `new:apps/preview/src/client/capability-completion.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/styles/components/_editor.scss`, `new:apps/preview/src/domain/projection-callback.contract.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `new:apps/preview/tests/authoring-assistance.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/capability-completion.spec.ts`, `new:apps/preview/tests/projection-callback-contract.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `new:libs/capabilities/operation-field-metadata.service.spec.ts`, `new:libs/capabilities/operation-field-metadata.service.ts`
 - **Gate**: e2e
@@ -102,6 +104,11 @@ A versioned capability catalog built from the core contract plus binding package
   - "Strict TypeScript and the declared project validation pass."
 - ledger: {"activeMs":27591,"agent":"gpt-6.2-sol","at":"2026-12-11T16:23:02.591Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S4/catalog-driven-editor-assistance","wallMs":27591}
 - shipped-in: `794e0d477429`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 369d7e1be932, validate exit 0 and tests 60/60 claimed, no recorded run cited; acceptance 4/4: (1) authoring-assistance 2/2, completion 4/4, callback-contract 2/2 and operation-field-metadata 4/4 passed (2) capability-completion 4/4 and capabilities 5/5 at 1440/390 passed (3) projection 31/31 and repeat 17/17 passed (4) bun x tsc --noEmit and bun run validate passed — S4 independently reviewed in G15 against latest delivery 369d7e1be932: authoring/metadata/completion/callback/repeat/projection 60/60 plus tsc and validate.
+- review-attribution: gpt-6.2-sol from commit 369d7e1be932 names refs/heads/wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options (369d7e1be9329c9d3cc0cfea5fd49b9c8e5525bc), opened by mai-code-2-flash
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
 - **Status**: pending
