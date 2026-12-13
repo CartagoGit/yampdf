@@ -39,6 +39,9 @@ The reader fits the PDF point heights into the entire viewport, then the virtual
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'Fit Document shows every mixed-format sheet' --bail` proves a pinned browser renders one small mixed-size publication and clicks Fit Document from a zoom that initially overflows. Once the same publication's layout settles, all numbered sheets in the mixed gallery publication fit with at most one CSS pixel of rounding, including their labels and gaps, and the viewer has neither vertical nor horizontal scroll overflow. Subsequent manual zoom in and scrolling take effect without the fit reapplying; the same PDF remains published."
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts' --bail` proves the existing 2000-page browser scenario asserts the actual minimum zoom and remaining scroll range when fixed spacing alone exceeds the viewport, then exercises manual zoom and a deep page jump or scroll with the existing nine-canvas budget."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @f661c42
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @f661c42
+- criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @f661c42
 
 ## acceptance
 
