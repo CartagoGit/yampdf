@@ -673,10 +673,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			};
 		};
 		const waitFor = async (predicate, timeout = 15000, checkpointName = 'predicate') => {
-			const deadline = Date.now() + timeout;
+			const deadline = performance.now() + timeout;
 			let value = null;
 			let lastError = null;
-			while (Date.now() < deadline) {
+			while (performance.now() < deadline) {
 				try {
 					value = await predicate();
 					if (value !== null && value !== false) return value;
