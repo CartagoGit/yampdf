@@ -1,5 +1,6 @@
 import { t, type Lang, type StringKey } from '../i18n.ui.ts';
 import {
+	NATIVE_PDF_CSS_SCALE,
 	PDF_ZOOM_MAX,
 	PDF_ZOOM_MIN,
 	adaptivePdfRasterBudget,
@@ -385,13 +386,27 @@ export class PdfViewerController {
 	}
 
 	private viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
-		const viewerStyle = getComputedStyle(this.viewer);
+		const viewport = this.viewerContentBox();
 		const pagesStyle = getComputedStyle(this.pages);
 		return {
-			width: Math.max(180, this.viewer.clientWidth - parseFloat(viewerStyle.paddingLeft) - parseFloat(viewerStyle.paddingRight)),
-			height: Math.max(100, this.viewer.clientHeight - parseFloat(viewerStyle.paddingTop) - parseFloat(viewerStyle.paddingBottom)),
-			gap: Number.parseFloat(pagesStyle.rowGap) || 16,
-			labelHeight: 18,
+			width: Math.max(180, viewport.width),
+			height: Math.max(100, viewport.height),
+			gap: Number.parseFloat(pagesStyle.rowGap) || 0,
+			labelHeight: Number.parseFloat(pagesStyle.getPropertyValue('--viewer-page-label-height')) || 0,
+		};
+	}
+
+	private viewerContentBox(withoutScrollbars = false): PdfPageBounds {
+		const style = getComputedStyle(this.viewer);
+		const width = withoutScrollbars
+			? this.viewer.offsetWidth - parseFloat(style.borderLeftWidth) - parseFloat(style.borderRightWidth)
+			: this.viewer.clientWidth;
+		const height = withoutScrollbars
+			? this.viewer.offsetHeight - parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)
+			: this.viewer.clientHeight;
+		return {
+			width: Math.max(0, width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)),
+			height: Math.max(0, height - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)),
 		};
 	}
 
@@ -655,17 +670,15 @@ export class PdfViewerController {
 
 	private applyFitMode(mode: PdfFitMode): void {
 		if (!this.pageCount) return;
-		let bounds = this.geometry.measured.get(this.activePage) ?? this.geometry.fallback;
 		if (mode === 'document-height') {
-			const { fallback, measured } = this.geometry;
-			let width = measured.size < this.pageCount ? fallback.width : 0;
-			let height = fallback.height * (this.pageCount - measured.size);
-			for (const page of measured.values()) {
-				width = Math.max(width, page.width);
-				height += page.height;
-			}
-			bounds = { width, height };
+			if (!this.layout) return;
+			// A successful fit removes the scrollbars from the previous zoom.
+			const scale = this.layout.fitPixelsPerPoint(this.viewerContentBox(true),
+				NATIVE_PDF_CSS_SCALE * PDF_ZOOM_MIN, NATIVE_PDF_CSS_SCALE * PDF_ZOOM_MAX);
+			this.applyZoom(scale / NATIVE_PDF_CSS_SCALE);
+			return;
 		}
+		const bounds = this.geometry.measured.get(this.activePage) ?? this.geometry.fallback;
 		this.applyZoom(calculateFitZoom([bounds], mode, this.viewerSizing()));
 	}
 
