@@ -2,7 +2,7 @@
 id: f-ce5f1e17
 title: "Sign and verify PDFs with authorized identities"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-10
@@ -44,6 +44,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions."
 - ledger: {"activeMs":1871257,"agent":"gpt-6.2-sol","at":"2026-12-11T04:15:08.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S1/verify-pdf-signatures","wallMs":4914257}
 - shipped-in: `00359abb6574`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 74558e6b02c3, validate exit 0 and tests 9/11 claimed, no recorded run cited; acceptance 2/2: (1) 3 passed, 0 failed, 1 independently generated pyHanko fixture ignored (2) 6 passed, 0 failed, 1 independently generated pyHanko fixture ignored — S1 independently reviewed in G13: default signature envelope and feature-gated signed-PDF fixture/trust/revision checks both passed.
+- review-attribution: gpt-6.2-sol from commit 74558e6b02c3 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases (74558e6b02c3c203851717fae86a130dc90c21f5), opened by mai-code-2-flash
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: done
