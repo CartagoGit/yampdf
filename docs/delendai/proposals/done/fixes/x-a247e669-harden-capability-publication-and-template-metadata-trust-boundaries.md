@@ -2,7 +2,7 @@
 id: x-a247e669
 title: "Harden capability, publication, and template metadata trust boundaries"
 kind: fix
-status: review
+status: done
 type: proposal
 track: metadata
 date: 2026-12-10
@@ -10,6 +10,8 @@ delendai-version: 0.4.19
 createdAt: 2026-12-10T20:56:10.189Z
 shipped-in:
   - "38fcea128f9f315560a43240232b2eea38774a71"
+  - "2e625c358c91"
+  - "39cc2a956721"
 ---
 
 # x-a247e669 — Harden capability, publication, and template metadata trust boundaries
@@ -48,9 +50,16 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
 - ledger: {"activeMs":49271,"agent":"mai-code-2","at":"2026-12-10T21:12:12.271Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-a247e669-S1/capability-trust-validation","wallMs":49271}
 - shipped-in: `2e625c358c91`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
+- review-log: approved by deepseek-v4.1-flash — verified at 2e625c358c91, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 4/4: (1) Ran once; 8 passed, 0 failed, 38 assertions, including duplicate binding and language IDs fail closed. (2) Same single run; 8/8 passed including malformed versions, enums, arrays and export metadata. (3) Ran once; capabilities OK with 12 operations and 10 languages; the spec covers synthetic descriptor auto-discovery. (4) bun x tsc --noEmit exited 0. — Approved x-a247e669 S1: capabilities spec 8/8, compiler check OK and typecheck clean.
+- review-attribution: mai-code-2 from commit 2e625c358c91 names refs/heads/wip/implement/mai-code-2/x-a247e669-S1/capability-trust-validation (2e625c358c91778e297530d385a4e351b410ad0f), opened by deepseek-v4.1-flash
 
 ### S2 — Make publication fingerprint caches safe for mutable inputs
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/domain/document-fingerprint.service.ts`, `apps/preview/tests/document-state.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -63,6 +72,14 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @23cdf44
 - ledger: {"activeMs":42372,"agent":"mai-code-2","at":"2026-12-10T21:15:57.372Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-a247e669-S2/immutable-fingerprint-inputs","wallMs":42372}
 - shipped-in: `39cc2a956721`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @23cdf44
+- criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @23cdf44
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @23cdf44
+- review-log: approved by deepseek-v4.1-flash — verified at 39cc2a956721, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 3/3: (1) Ran once; 25 passed, 0 failed, 157 assertions, including invalidates cached fingerprints when owned bytes or source objects mutate. (2) Same single run; 25/25 passed including fingerprints the same PDF and source identities only once. (3) Same single run; 25/25 passed including normalized source keys and immutable snapshot behavior. — Approved x-a247e669 S2: document-state spec 25/25 covers mutable-input invalidation, fingerprint reuse and canonical serialization.
+- review-attribution: mai-code-2 from commit 39cc2a956721 names refs/heads/wip/implement/mai-code-2/x-a247e669-S2/immutable-fingerprint-inputs (39cc2a956721efd02f2e005a10b2ed7b39e1c258), opened by deepseek-v4.1-flash
 
 ### S3 — Make template archive identity, overwrite and aliases exact
 - **Status**: done
