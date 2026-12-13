@@ -41,8 +41,10 @@ The Git-only release is complete only after develop contains the exact tagged ma
   - "`bun run validate` passes and canonical delivery leaves the promoted revision in origin/develop with the matching version ledger."
 - ledger: {"activeMs":427877,"agent":"gpt-6-luna","at":"2026-12-13T17:23:28.877Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-fb35218c-S1/reconcile-the-published-yampdf-0-20-0-git","wallMs":427877}
 - shipped-in: `9c18446c8ed3`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at integrated commit 6aabf5ca9fdccb9d2ce41dd7e332b1e1fb20839a. `origin/main` is an ancestor; the promoted main revision is 8bf08a948ff3acb5e65f81cf628d1a94d948ab4c. Running the Release Engine record command twice preserved the exact 0.20.0 pre-alpha ledger and registry state, and isolated `bun run validate` passed. No scope defect found.
 
 ## acceptance
 
