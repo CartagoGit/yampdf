@@ -50,6 +50,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves correct platform and current version, digest/length failure, redirects, offline and explicit overrides, cache reuse, timeout, concurrent installs, and preservation of synchronous calls."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/worker-provision.spec.ts @75d61ab
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
 - **Status**: pending
