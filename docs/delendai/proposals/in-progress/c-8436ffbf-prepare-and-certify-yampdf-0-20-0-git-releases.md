@@ -38,6 +38,7 @@ The deterministic plan from tagged v0.19.0 reports 0.20.0 pre-alpha. The milesto
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts tools/scripts/package/native-notices.spec.ts --bail` verifies exact release metadata, cross-component compatibility and native archive source inventory."
   - "`bun run package` and `bun run smoke` qualify the candidate slim TAR locally with the expected version and installed-worker output."
   - "`bun run validate` and `bun run typecheck` exit 0. Exact hosted PR certification must bind the candidate tree before any Git release promotion."
+- criterion-evidence: 2 fail tools/scripts/package/release-metadata.spec.ts @1cee0b2
 
 ## acceptance
 
