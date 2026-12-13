@@ -2,12 +2,16 @@
 id: c-42f43d79
 title: "Export governance evidence and reconcile landed proposal status"
 kind: chore
-status: review
+status: done
 type: proposal
 track: governance
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:18:34.120Z
+shipped-in:
+  - "4956bec5dab3"
+  - "fffe71326883"
+  - "c8d5ff5aaf68"
 ---
 
 # c-42f43d79 — Export governance evidence and reconcile landed proposal status
@@ -45,7 +49,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - global_gate: e2e
 
 ### S1 — Export verified work totals and per-surface certification evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/governance/evidence.model.ts`, `new:tools/scripts/governance/evidence-export.script.ts`, `new:tools/scripts/governance/governance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Read stable aggregate unit counts from documented work status JSON and exact local/remote-tracking work refs from Git. Report those as separate kinds of evidence. Read an optional explicit CI receipt and preserve verified per-surface SHA, the candidate SHA and overall covered status without a duplicate certification engine. The installed work progress command is reported separately in Delendai x-cb8ac47b; unavailable detailed live rows do not prevent an advisory export.
@@ -56,12 +60,16 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
 - ledger: {"activeMs":307187,"agent":"gpt-6.2-sol","at":"2026-12-12T10:29:54.187Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S1/export-governance-evidence-and-reconcile-landed","wallMs":307187}
 - shipped-in: `4956bec5dab3`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
+- criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
+- review-log: approved by mai-code-2-flash — verified at 4956bec5dab3, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g13): 3 pass, 0 fail, 17 expect() calls, exit 0 (17ms) — the rows "export separates … (2) Ran --fixture: exit 0 emitting the deterministic synthetic record (schemaVersion 1, observedAt 2026-01-01T00:00:00.000Z, synthetic aaaa... integrationSha, unit… (3) bun run typecheck exit 0; bun run validate PASS exit 0 in the review worktree. — All three S1 gates executed once each in the review worktree. The implementation-time criterion-evidence fail line @3743344 was a WIP record at an intermediate commit. Non-goals hold: only the three new tools/scripts/governance files, no lifecycle side effects, no duplicate certification engine, no secrets in evidence.
 
 ### S2 — Detect proposal status drift from merge and shipped evidence
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/governance/proposal-reconcile.script.ts`, `new:tools/scripts/governance/proposal-reconcile.spec.ts`
 - **Gate**: e2e
@@ -76,11 +84,19 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - ledger: {"activeMs":361160,"agent":"gpt-6.2-sol","at":"2026-12-13T11:20:07.160Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S2/export-governance-evidence-and-reconcile-landed","wallMs":361160}
 - shipped-in: `fffe71326883`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 - criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- review-log: approved by mai-code-2-flash — verified at fffe71326883, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared: 7 pass, 0 fail, 18 expect() calls, exit 0 (1.4s) — the row "reports exactly the merged pending slice and leaves the repository untouch… (2) Green in the same declared run: rows "ignores a message-only claim, an unrelated stamp, and an unlanded work ref" and "ignores a shared path that cannot be att… (3) Green in the same declared run; the "leaves the repository untouched" assertion verifies no mutation, and the fixture export (criterion 4) emits the machine-re… (4) Ran it: exit 0, emitting the deterministic advisory JSON (schemaVersion 1, synthetic c-01234567 S1 advisory with currentStatus proposal/folder fields). — All four S2 gates executed once each in the review worktree. The three implementation-time criterion-evidence fail lines @3f14b03 were WIP records at an intermediate commit. The comparison runs mechanically; no review/transition tool is ever called by the script (non-goal held).
 
 ### S3 — Block local work claims when configured review debt is over limit
 - **Status**: retired
@@ -98,7 +114,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - review-implementer: gpt-6.2-sol
 
 ### S4 — Document the read-only governance reports
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `docs/quality.md`
 - **Gate**: e2e
@@ -108,8 +124,10 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun run validate` and `bun run typecheck` exit zero. The guide distinguishes unavailable evidence from an empty queue and points to canonical DelendAI lifecycle operations."
 - ledger: {"activeMs":342714,"agent":"gpt-6.2-sol","at":"2026-12-13T11:27:52.714Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S4/export-governance-evidence-and-reconcile-landed","wallMs":342714}
 - shipped-in: `8e9139af8edd`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at c8d5ff5aaf68, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) Both ran in the review worktree at its current HEAD, which contains the re-delivery c8d5ff5aaf68 (integration merge of the same implementing unit): evidence-ex… (2) bun run validate PASS exit 0; bun run typecheck exit 0. The guide states at line 295 "A missing, invalid or stale input appears in `issues`. An unavailable uni… — S4 is documentation of the S1/S2 read-only reports; all four commands executed green in this unit and the guide lines verified against the current HEAD containing the re-delivery. Only docs/quality.md changed by this slice.
 
 ## dependency graph
 
