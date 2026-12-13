@@ -2,7 +2,7 @@
 id: x-c6a8660b
 title: "Avoid charging unchanged promotion merge trees twice in CI"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
