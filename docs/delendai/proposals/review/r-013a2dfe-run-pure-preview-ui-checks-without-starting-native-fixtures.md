@@ -2,7 +2,7 @@
 id: r-013a2dfe
 title: "Run pure Preview UI checks without starting native fixtures"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-13
@@ -29,7 +29,7 @@ The file-level hook in preview.spec.ts provisions Chromium and starts a real Pre
 - global_gate: none
 
 ### S1 — Move the runtime-independent assertions into a normal Bun unit spec
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/preview-ui.unit.spec.ts`
 - **Gate**: type
 - **Decisions**: Move the existing byte-size and UI policy groups with their existing imports and assertions. Keep the whole real-core group with its original native setup and teardown. Wall-clock samples are evidence from the named host. Confirm the standard tests glob still includes both specs and use the exact combined source after the separate timing follow-up preserves the byte-size contract.
@@ -37,6 +37,12 @@ The file-level hook in preview.spec.ts provisions Chromium and starts a real Pre
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts --bail` passes all 22 cases without a managed engine, native artifacts, Docker or acquisition commands."
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts --test-name-pattern 'app validates empty HTML before fetch and separates transport from viewer failures' --bail` verifies the same ordering assertions without triggering the integration hooks."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/preview-ui.unit.spec.ts @0bcf43c
+- criterion-evidence: 2 fail apps/preview/tests/preview-ui.unit.spec.ts @0bcf43c
+- ledger: {"activeMs":207735,"agent":"gpt-6.2-sol","at":"2026-12-13T11:45:27.735Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-013a2dfe-S1/run-pure-preview-ui-checks-without-starting","wallMs":207735}
+- shipped-in: `4ad1e9c9e35f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/preview-ui.unit.spec.ts @0bcf43c
 - criterion-evidence: 2 fail apps/preview/tests/preview-ui.unit.spec.ts @0bcf43c
 
