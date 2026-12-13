@@ -2,7 +2,7 @@
 id: x-ab96735f
 title: "Recover Preview hot reload when filesystem notifications are lost"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
