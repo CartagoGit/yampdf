@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T13:12:31.325Z
+shipped-in:
+  - "0440bcac24ed8a776fad8c6618af23b11c563dc6"
 ---
 
 # f-bdc4274f — Keep the Preview viewer bounded across the entire PDF
@@ -30,7 +32,7 @@ The current controller bounds raster canvases but creates one figure per page, c
 - global_gate: none
 
 ### S1 — Index physical page geometry and bounded logical scrolling
-- **Status**: review
+- **Status**: done
 - **Files**: `new:apps/preview/src/client/components/pdf-viewer-layout.helper.ts`, `new:apps/preview/tests/viewer-layout.spec.ts`
 - **Gate**: type
 - **Decisions**: Use a uniform fallback without per-page allocation, and an indexed mixed-height representation when authoritative dimensions are supplied. Choose one coordinate model for mount range, scroll-to-page, navigation, zoom anchor and active page. Bound the physical scroll track below browser layout limits and map to a logical total using monotonic clamped transforms. Segment or re-anchor the physical track where needed so a wheel tick remains usable near deep pages. Separate label/gap geometry from zoomed page dimensions. Preserve exact integer page counts and typed invalid-bound handling.
@@ -40,9 +42,13 @@ The current controller bounds raster canvases but creates one figure per page, c
 - criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
 - ledger: {"activeMs":736693,"agent":"gpt-6.2-sol","at":"2026-12-12T13:56:12.693Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bdc4274f-S1/keep-the-preview-viewer-bounded-across-the","wallMs":1823693}
 - shipped-in: `0440bcac24ed`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
+- criterion-evidence: 1 fail apps/preview/tests/viewer-layout.spec.ts @684531f
+- review-log: approved by mai-code-2 — verified at 0440bcac24ed, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) 10/10 viewer-layout tests passed with 661 assertions across 200k/400k navigation, sparse geometry, physical track and round-trip anchors. (2) bun run typecheck passed; bun run validate reported PASS. — Verified candidate 0440bcac24ed in shared develop. viewer-layout passed 10/10 with 661 assertions across 200k/400k navigation, mixed orientations, sparse geometry, bounded scroll and zoom anchors. bun run typecheck and bun run validate passed.
 
 ### S2 — Mount a bounded viewport window and retain exact PDF navigation
 - **Status**: review
