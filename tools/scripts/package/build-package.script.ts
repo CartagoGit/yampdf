@@ -17,6 +17,8 @@ import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
+import { NATIVE_NOTICE_PATHS } from '../../../libs/native/platform-package.service.ts';
+import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
 import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -222,24 +224,12 @@ copyFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core
 
 // 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
-interface CargoPackage {
-	id: string;
-	name: string;
-	version: string;
-	license: string | null;
-	manifest_path: string;
-}
-function cargoMetadata(features: readonly string[] = []) {
-	return JSON.parse(capture('cargo', [
-		'metadata', '--locked', '--format-version', '1',
-		'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', join(CORE, 'Cargo.toml'),
-		...(features.length > 0 ? ['--features', features.join(',')] : []),
-	])) as {
-		packages: CargoPackage[];
-		resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };
-	};
-}
-const cargo = cargoMetadata();
+const cargoManifest = join(CORE, 'Cargo.toml');
+const cargoTarget = cargoHostTarget();
+const cargo = readLockedCargoGraph(cargoManifest, cargoTarget);
+const signingCargo = signing ? readLockedCargoGraph(cargoManifest, cargoTarget, ['pdf-signatures']) : null;
+const nativeNotices = nativeNoticeMembers(cargoManifest, signingCargo ?? cargo);
+stageNativeNoticeMembers(STAGE, nativeNotices);
 const coreDeps = cargo.resolve.nodes.find((node) => node.id === cargo.resolve.root)?.deps;
 const jpegId = coreDeps?.find((dep) => dep.name === 'jpeg_encoder')?.pkg;
 const jpeg = cargo.packages.find((dep) => dep.id === jpegId);
@@ -259,9 +249,10 @@ for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE']) {
 }
 
 function signingNotices(): string {
+	if (!signingCargo) return '';
 	const standardIds = new Set(cargo.packages.map((dependency) => dependency.id));
 	const standardDirectIds = new Set(coreDeps?.map((dependency) => dependency.pkg));
-	const feature = cargoMetadata(['pdf-signatures']);
+	const feature = signingCargo;
 	const featureDirect = feature.resolve.nodes.find((node) => node.id === feature.resolve.root)?.deps ?? [];
 	const signingDirectIds = new Set(featureDirect.filter((dependency) => !standardDirectIds.has(dependency.pkg))
 		.map((dependency) => dependency.pkg));
@@ -279,7 +270,7 @@ function signingNotices(): string {
 
 const THIRD_PARTY = `# Third-party components (${variant} package)
 
-This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. The table lists additional runtime and build dependencies.
+This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide and [native build dependency source notices](${NATIVE_NOTICE_PATHS.readme}) for the locked native sources covered by that inventory. The table lists additional runtime and build dependencies.
 
 | Component | Role | License | How obtained |
 |---|---|---|---|
@@ -349,6 +340,7 @@ const tarPath = join(DIST, `${NAME}.tar.gz`);
 const pendingTar = `${tarPath}.${process.pid}.tmp`;
 try {
 	run('tar', ['-czf', pendingTar, '-C', DIST, NAME]);
+	verifyNativeNoticeArchive(pendingTar, NAME, nativeNotices, readFileSync(join(ROOT, 'LICENSE')));
 	renameSync(pendingTar, tarPath);
 } finally {
 	rmSync(pendingTar, { force: true });

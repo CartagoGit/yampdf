@@ -6,6 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime, nativeWorkerOptionalDependencies, nativeWorkerPackageManifest } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const product = productPaths(root);
@@ -91,7 +92,11 @@ try {
 	copyFileSync(join(root, 'LICENSE'), join(nativeRoot, 'LICENSE'));
 	copyFileSync(workerSource, join(nativeRoot, target.binaryFilename));
 	if (process.platform !== 'win32') chmodSync(join(nativeRoot, target.binaryFilename), 0o755);
+	const manifest = join(product.core, 'Cargo.toml');
+	const notices = nativeNoticeMembers(manifest, readLockedCargoGraph(manifest, cargoHostTarget()));
+	stageNativeNoticeMembers(nativeRoot, notices);
 	const workerTarball = pack(nativeRoot, output);
+	verifyNativeNoticeArchive(workerTarball.path, 'package', notices, readFileSync(join(root, 'LICENSE')));
 	if (dirname(workerTarball.path) !== dirname(sdkTarball.path)) throw new Error('SDK and worker tarballs must share one local pack directory');
 	const summary = {
 		coreVersion,
