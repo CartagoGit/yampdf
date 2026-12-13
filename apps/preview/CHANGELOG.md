@@ -43,7 +43,12 @@ nothing here is typed by hand.
 - Execute selected installed SDKs inside the owned offline toolbox
 - Verify execution version and installed artifact provenance
 - Allow cataloged SDK Playground operations with mixed-case IDs
+- Generate catalog-backed SDK example handoffs from Docs
+- Show configured SDKs and verified final execution in Preview
+- Explain the native-only large output option during SDK selection
 - Publish Preview page labels with initial geometry
+- Recover Preview hot reload after lost filesystem notifications
+- Report and retry failed disposal of owned Preview PDFs
 
 ### Fixed
 
@@ -69,6 +74,7 @@ nothing here is typed by hand.
 - Preserve last-page navigation and localize timing
 - Bind ranged receipt to current source
 - Explain and validate large repeat opt-in
+- Fit the document to the actual virtual viewport
 
 ## 0.4.2 - 2026-12-12
 
