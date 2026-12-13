@@ -23,6 +23,7 @@
     "release:sdk-api-snapshot": "bun tools/scripts/release/engine/sdk-api-snapshot.script.ts",
     "release:plan": "bun tools/scripts/release/engine/plan.script.ts",
     "release:plan:delendai": "delendai release plan",
+    "distribution": "bun tools/scripts/package/distribution-operator.script.ts",
     "release": "bun tools/scripts/release/release.script.ts",
     "test:parity": "bun tools/scripts/rust/parity.script.ts",
     "test:planner": "bun tools/scripts/rust/planner-parity.script.ts",
