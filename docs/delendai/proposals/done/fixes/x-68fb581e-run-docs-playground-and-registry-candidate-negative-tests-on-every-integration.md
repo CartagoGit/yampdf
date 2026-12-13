@@ -2,12 +2,14 @@
 id: x-68fb581e
 title: "Run Docs Playground and registry candidate negative tests on every integration"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T12:05:21.737Z
+shipped-in:
+  - "2b7dfff1e208"
 ---
 
 # x-68fb581e — Run Docs Playground and registry candidate negative tests on every integration
@@ -32,7 +34,7 @@ The Docs workflow builds and verifies the real static SDK examples but never inv
 - global_gate: none
 
 ### S1 — Wire lightweight regressions into the existing Docs and PR jobs
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/docs.yml`, `.github/workflows/pr.yml`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
 - **Decisions**: Run the existing static Docs and receipt-verifier suites after the frozen Bun install and before Rust/toolbox setup and exact-SHA output generation. Tests own intermediate app dist builds and the workflow still finishes by rebuilding the verified artifact for the exact revision. Run the existing registry candidate spec in the always-on PR gate, where the fixtures use synthetic local artifacts and fake forge responses. Exclude only the optional Maven bundle case by its established name; preserve its manual toolbox invocation and the explicitly requested Java package build in the separately dispatched workflow. Give both checks named steps so hosted output shows their execution independently. Check the Docs distribution table against the existing component registry and release ledger, including all component IDs, Git and registry evidence independently, and planned destinations. Keep the product data model and release state unchanged. Verify that hosted Docs runs its tests before exact SDK output verification and final Pages-path build, and uploads only the final exact-revision build.
@@ -44,10 +46,16 @@ The Docs workflow builds and verifies the real static SDK examples but never inv
 - criterion-evidence: 2 fail tools/scripts/package/registry-candidate.spec.ts @0b6208b
 - ledger: {"activeMs":82370,"agent":"gpt-6.2-sol","at":"2026-12-13T12:08:30.370Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-68fb581e-S1/run-docs-playground-and-registry-candidate","wallMs":82370}
 - shipped-in: `2b7dfff1e208`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @0b6208b
 - criterion-evidence: 2 fail tools/scripts/package/registry-candidate.spec.ts @0b6208b
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @0b6208b
+- criterion-evidence: 2 fail tools/scripts/package/registry-candidate.spec.ts @0b6208b
+- criterion-evidence: 1 fail tools/scripts/docs/playground-output.spec.ts @0b6208b
+- criterion-evidence: 2 fail tools/scripts/package/registry-candidate.spec.ts @0b6208b
+- review-log: approved by mai-code-2-flash — verified at 2b7dfff1e208, validate exit 0 and tests 38/38 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g22): 19 pass, 0 fail, 343 expect() calls, exit 0 (915ms) across apps/docs/tests/ (4… (2) Ran exactly as declared: 19 pass, 0 fail, 1 filtered out (the Maven rehearsal bundle, excluded exactly by the negative-lookahead pattern), 48 expect() calls, e… (3) workflows.script.ts exit 0 with CI WORKFLOWS AUDIT PASS; bun run validate PASS exit 0. The named steps exist in the integrated workflows and carry the exact ga… — All three gates executed once each in the review worktree. The implementation-time criterion-evidence fail lines @0b6208b were WIP records at an intermediate commit. The optional Maven bundle case stays out of the ordinary gate by its established name with its manual toolbox invocation preserved (proven by the single filtered row). Non-goals hold: no publication, no runtime matrix, no certification/trigger/preparation changes, no extra tools for the ordinary gate.
 
 ## acceptance
 
