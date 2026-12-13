@@ -1,17 +1,17 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
+import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-const STYLE_PATH = join(import.meta.dir, '../src/client/styles/style.scss');
 const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(ROOT, 'product/yampdf/core/tests/render_image_evidence_spec.rs'), 'utf8');
 const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
@@ -896,13 +896,11 @@ const INITIAL_SCENARIO = `
     const style = getComputedStyle(viewer);
     const width = Math.max(180, viewer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
     const height = Math.max(100, viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
-    const widthBase = id === 'fitAllPages' ? Math.max(...sizes.map((page) => page.width)) : active.width;
-    const widthRatio = width / widthBase;
+    const widthRatio = width / active.width;
     if (id === 'fitWidth') return Math.min(8, Math.max(0.02, widthRatio));
-    const heightBase = id === 'fitPageHeight' ? active.height : sizes.reduce((total, page) => total + page.height, 0);
-    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / heightBase)));
+    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / active.height)));
   };
-  for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
+  for (const id of ['fitWidth', 'fitPageHeight']) {
     window.__s11Step = 'fit-' + id;
     const expectedRatio = fitExpectedRatio(id);
     window.__s11FitExpectation = {
@@ -918,6 +916,40 @@ const INITIAL_SCENARIO = `
     fitExpectedRatios[id] = { expected: expectedRatio, actual: Number(byId('pages').dataset.zoomRatio) };
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
+  window.__s11Step = 'fit-fitAllPages';
+  const pages = byId('pages');
+  const viewer = byId('viewer');
+  const beforeDocumentFit = Number(pages.dataset.zoomRatio);
+  click('fitAllPages');
+  const documentGeometryFits = await wait(() => {
+    const outer = viewer.getBoundingClientRect();
+    const style = getComputedStyle(viewer);
+    const viewport = {
+      left: outer.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
+      right: outer.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
+      top: outer.top + parseFloat(style.borderTopWidth) + parseFloat(style.paddingTop),
+      bottom: outer.bottom - parseFloat(style.borderBottomWidth) - parseFloat(style.paddingBottom),
+    };
+    const sheets = [...pages.querySelectorAll('.pdf-sheet')];
+    const bottom = sheets.at(-1)?.getBoundingClientRect().bottom;
+    const ratio = Number(pages.dataset.zoomRatio);
+    const tolerance = 1;
+    const overflow = { x: viewer.scrollWidth - viewer.clientWidth, y: viewer.scrollHeight - viewer.clientHeight };
+    window.__s11FitExpectation = { id: 'fitAllPages', ratio, beforeDocumentFit, viewport, bottom, overflow, mountedPages: sheets.length };
+    const completePublicationFits = sheets.length === window.__s11PageBoxesMm.length && sheets.every((sheet, index) => {
+      const surfaces = [...sheet.querySelectorAll('.pdf-page-label, .pdf-page')];
+      return Number(sheet.dataset.page) === index + 1 && surfaces.length === 2 && surfaces.every((surface) => {
+        const box = surface.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.left >= viewport.left - tolerance
+          && box.right <= viewport.right + tolerance && box.top >= viewport.top - tolerance
+          && box.bottom <= viewport.bottom + tolerance;
+      });
+    });
+    return ratio < beforeDocumentFit && overflow.x <= tolerance && overflow.y <= tolerance
+      && completePublicationFits && Math.abs(viewport.bottom - bottom) <= tolerance
+      && document.documentElement.dataset.committedPublicationId === baselineSession.generation.publicationId;
+  });
+  fitResults.fitAllPages = rect(document.querySelector('#pages canvas'));
   window.__s11Step = 'zoom-bounds';
   let zoomIn = 0;
   while (!byId('zoomIn').disabled && zoomIn < 30) {
@@ -931,7 +963,7 @@ const INITIAL_SCENARIO = `
     zoomOut++;
   }
   const zoomMinBounded = byId('fitAllPages').disabled === false && zoomOut > 0;
-  const fitGeometryMatches = Object.values(fitExpectedRatios)
+  const fitGeometryMatches = documentGeometryFits && Object.values(fitExpectedRatios)
     .every((fit) => Math.abs(fit.actual - fit.expected) < 0.02);
   const fitBounded = Object.values(fitResults).every((box) => box[2] > 0 && box[3] > 0)
     && nonBlank(document.querySelector('#pages canvas'));
@@ -1168,7 +1200,7 @@ for (const width of [1440, 390]) {
 }
 
 test('hot reload restores image quality even when the editor has no HTML or CSS', async () => {
-	const stylesheetTimes = statSync(STYLE_PATH);
+	const stylesheet = capturePreviewStylesheet();
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | undefined;
 	try {
@@ -1187,7 +1219,7 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 			window.imageOptimizationBeforeReload = true;
 			return true;
 		})()`);
-		utimesSync(STYLE_PATH, stylesheetTimes.atime, new Date());
+		stylesheet.change();
 		const restored = await evaluateEventually(browser.client, `Boolean(
 			!window.imageOptimizationBeforeReload
 			&& document.querySelector('input[name="imageOptimizationMode"][value="lossy"]')?.checked
@@ -1197,17 +1229,16 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 		)`, 60_000);
 		expect(restored).toBe(true);
 	} finally {
+		stylesheet.restore();
 		await browser?.close();
 		await server.stop();
-		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
 	}
 }, 90_000);
 
 test('hot reload restores current finals and leaves newer drafts visible with the previous final export', async () => {
 	const server = await createPreviewServer({ port: 0 });
-	const stylesheetTimes = statSync(STYLE_PATH);
+	const stylesheet = capturePreviewStylesheet();
 	let browser: BrowserHarness | null = null;
-	let reloadIndex = 0;
 	try {
 		browser = await openBrowser(server.url, 1280, 900);
 		const { client } = browser;
@@ -1215,7 +1246,7 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 		const reload = async () => {
 			const navigation = client.navigation.snapshot();
 			if (!navigation) throw new Error('Owned page navigation was not initialized before hot reload');
-			utimesSync(STYLE_PATH, stylesheetTimes.atime, new Date(stylesheetTimes.mtimeMs + ++reloadIndex * 1000));
+			stylesheet.change();
 			return await waitForNextOwnedNavigation(client, navigation);
 		};
 		for (const fixture of [
@@ -1281,9 +1312,9 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 			});
 		}
 	} finally {
+		stylesheet.restore();
 		await browser?.close();
 		server.stop();
-		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
 	}
 }, 180_000);
 
@@ -1947,7 +1978,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
 		const server = await createPreviewServer({ port: 0 });
 		let browser: BrowserHarness | null = null;
-		const originalStyle = statSync(STYLE_PATH);
+		const stylesheet = capturePreviewStylesheet();
 		try {
 			browser = await openBrowser(server.url, width, height);
 			// 150s covers the existing cumulative phase guards; the surrounding 180s case timeout leaves room for reload checks.
@@ -2025,7 +2056,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			await browser.client.evaluate(`window.__s11HotReloadMarker = 'before-hot-reload'; const input = document.getElementById('html'); input.value += '\\n<!-- hot reload draft retained -->'; input.dispatchEvent(new Event('input', { bubbles: true }));`);
 			const beforeHotReload = browser.client.navigation.snapshot();
 			if (!beforeHotReload) throw new Error('Owned page navigation was not initialized');
-			utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+			stylesheet.change();
 			const hotReloaded = await waitForNextOwnedNavigation(browser.client, beforeHotReload);
 			await evaluateAtOwnedNavigation(browser.client, hotReloaded, `(async () => {
 				if (window.__s11HotReloadMarker !== undefined || document.readyState !== 'complete'
@@ -2043,7 +2074,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			})()` ) as { draft: boolean; nonBlank: boolean; revision: number };
 			expect(hotReloadState).toEqual({ draft: true, nonBlank: true, revision });
 		} finally {
-			utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+			stylesheet.restore();
 			await browser?.close();
 			server.stop();
 		}
@@ -2053,7 +2084,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 test('CSS hot reload preserves repeat preset identity while a PDF operation hides the selector', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
-	const originalStyle = statSync(STYLE_PATH);
+	const stylesheet = capturePreviewStylesheet();
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
 		const selected = await evaluateEventually(browser.client, `(() => {
@@ -2077,7 +2108,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 		const before = selected as { selected: string; hidden: string; operation: string; data: string; projection: string };
 		const chosen = before.selected;
 		await browser.client.evaluate(`window.__presetReloadMarker = true; const css = document.getElementById('css'); css.value += '\\n/* retain preset identity across stylesheet reload */'; css.dispatchEvent(new Event('input', { bubbles: true }));`);
-		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+		stylesheet.change();
 		await evaluateEventually(browser.client, `(() => !window.__presetReloadMarker
 			&& document.getElementById('operationType').value === 'merge'
 			&& document.getElementById('css').value.includes('retain preset identity across stylesheet reload'))()` , 60_000);
@@ -2103,7 +2134,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 			css.dispatchEvent(new Event('input', { bubbles: true }));
 			window.__customPresetReloadMarker = true;
 		})()`);
-		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 2000));
+		stylesheet.change();
 		await evaluateEventually(browser.client, `(() => !window.__customPresetReloadMarker
 			&& document.getElementById('operationType').value === 'merge'
 			&& document.getElementById('css').value.includes('preserve legacy custom preset snapshot'))()`, 60_000);
@@ -2115,7 +2146,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 		})()`);
 		expect(legacyCustom).toBe('custom');
 	} finally {
-		utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+		stylesheet.restore();
 		await browser?.close();
 		server.stop();
 	}
