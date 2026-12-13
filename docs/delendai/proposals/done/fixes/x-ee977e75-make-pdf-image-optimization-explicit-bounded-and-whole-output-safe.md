@@ -2,7 +2,7 @@
 id: x-ee977e75
 title: "Make PDF image optimization explicit, bounded and whole-output safe"
 kind: fix
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-09
@@ -110,7 +110,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - review-attribution: gpt-6.2-sol from commit af99da0601ec names refs/heads/wip/implement/gpt-6.2-sol/x-ee977e75-S3/shared-deterministic-image-corpus (af99da0601ec170672f596d48cfd514f7f05623d), opened by mai-code-2-flash
 
 ### S4 — Expose adjustable image optimization in Preview and preserve library defaults
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_options.scss`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/application/preview-command.service.ts`, `libs/capabilities/sdk-source.registry.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`, `new:apps/preview/src/client/image-optimization.model.ts`, `new:apps/preview/src/client/image-optimization.ui.ts`, `new:apps/preview/src/client/components/image-optimization.component.tsx`, `apps/preview/templates/report.template.json`
 - **Gate**: e2e
@@ -123,6 +123,12 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 - shipped-in: `955fe6ca2642`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: x-28fce4a2
+- review-log: requested_changes by mai-code-2-flash — S4 changes in G12: design 23/23, projection 31/31, document-state 25/25, editor 38/38 and tsc exit 0; browser cleanup timeout and performance CDP target loss block approval.; unmet: `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors. => the spec failed at `browser target timeout reaps Chrome and removes its profile`: test timed out after 5000ms and the runner killed 1 dangling Chrome process.; unmet: `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves Preview render, renderBatch and repeat jobs carry the selected none/lossless/lossy object while omitted public library calls resolve to lossless. => the 18-built-ins viewport matrix failed with `Inspected target navigated or closed` before the performance suite could complete.; unmet: `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate. => the suite bailed at the 18-built-ins CDP target closure, so the quality/size/session/corpus assertions were not reached.; unmet: `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0. => the aggregate suite cannot pass until the browser/performance failures are fixed; tsc and validate passed independently.
+- review-attribution: gpt-6.2-sol from commit 955fe6ca2642 names refs/heads/wip/implement/gpt-6.2-sol/x-ee977e75-S4/preview-image-policy-and-session-truth (955fe6ca26421ea7aabbc89bba6852c7a68e575b), opened by mai-code-2-flash
 
 ## dependency graph
 
