@@ -7,7 +7,6 @@ import {
 	nativePlatformTargets,
 	nativeTargetFor,
 	nativeTargetForCurrentRuntime,
-	nativeWorkerOptionalDependencies,
 	nativeWorkerPackageManifest,
 	NATIVE_NOTICE_PATHS,
 } from '../../../../../libs/native/platform-package.service.ts';
@@ -69,13 +68,12 @@ mergeFiles(['a.pdf'], one, fileOptions);
 void [batch, exact, repeated, merged, mergedBytes, fileMergePath, pages, arranged, geometry, composed, filepath, signatureResult, signatureBytesResult, signedPath, signedBytes];
 `;
 
-test('native worker target table produces exact versioned optional package metadata', () => {
+test('the SDK package has no platform worker optional dependencies', () => {
 	const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
-		optionalDependencies: Record<string, string>;
+		optionalDependencies?: Record<string, string>;
 		scripts?: Record<string, string>;
 	};
-	expect(manifest.optionalDependencies).toEqual(nativeWorkerOptionalDependencies(coreVersion));
-	expect(Object.values(manifest.optionalDependencies).every((version) => version === coreVersion)).toBe(true);
+	expect(Object.keys(manifest.optionalDependencies ?? {}).filter((name) => name.startsWith('yampdf-native-worker-'))).toEqual([]);
 	expect(manifest.scripts?.install).toBeUndefined();
 	expect(manifest.scripts?.postinstall).toBeUndefined();
 

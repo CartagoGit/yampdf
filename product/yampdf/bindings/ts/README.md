@@ -25,15 +25,20 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   existing files.
 - Node >=18 supports the built ESM and CommonJS entrypoints; declarations cover
   the same API. Build them with `bun tools/scripts/package/build-ts-binding.script.ts`.
-- The worker resolves in this order: explicit `YAMPDF_WORKER`, package-local
-  `yampdf-worker`, then the repository release build in a checkout. It never
-  searches `PATH`.
+- The worker resolves from `YAMPDF_WORKER`, a package-local binary or a
+  repository release build when used in a checkout. An installed SDK provisions
+  its exact OS, architecture and Linux libc worker from the matching GitHub
+  Release on first use. It verifies the size and SHA-256 before caching the
+  executable. It never searches `PATH`.
+- After installation, run `npx --no-install yampdf setup` to provision the worker
+  before the first PDF operation. Set `YAMPDF_OFFLINE=1` to work from a verified
+  cache or supply a local executable with `YAMPDF_WORKER`. Use
+  `YAMPDF_WORKER_CACHE` to set the cache directory.
 - Engine: pinned headless-shell provisioned explicitly
   (`bun tools/scripts/engine/fetch-engine.script.ts`), or pass `enginePath`.
   Never a PATH search, never a download on import.
 - `renderNative` and `nativeVersion` are optional direct C-ABI calls that
   require Bun's `bun:ffi`; Node callers should use the worker-backed API.
-- Workspace-local package for now; npm publication is permission-gated (S8).
-  The slim TAR carries the built package and a package-local worker link.
+- The slim TAR carries the built package and a package-local worker link.
 
-Tests: `bun test bindings/ts` (real PDFs, common fixtures, zero orphan engines).
+Tests: `bun test product/yampdf/bindings/ts/test` (real PDFs, common fixtures, zero orphan engines).

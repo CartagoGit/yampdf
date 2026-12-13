@@ -19,6 +19,7 @@ on:
       - 'apps/preview/templates/**'
       - 'bun.lock'
       - 'libs/native/platform-package.service.ts'
+      - 'libs/native/worker-assets.service.ts'
       - 'libs/native/product-path.helper.ts'
       - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
       - 'product/yampdf/core/src/engine/**'
@@ -32,10 +33,14 @@ on:
       - 'product/yampdf/core/build.rs'
       - 'product/yampdf/bindings/ts/package.json'
       - 'product/yampdf/bindings/ts/src/client.service.ts'
+      - 'product/yampdf/bindings/ts/src/worker-download.service.ts'
+      - 'product/yampdf/bindings/ts/src/worker-provision.script.ts'
       - 'product/yampdf/bindings/java/**'
       - 'tools/scripts/package/java-sdk-smoke.script.ts'
       - 'libs/native/java-toolchain.helper.ts'
       - 'tools/scripts/package/*native*.script.ts'
+      - 'tools/scripts/package/npm-worker-input.service.ts'
+      - 'tools/scripts/package/build-ts-binding.script.ts'
       - 'tools/scripts/package/managed-renderer-smoke.script.ts'
       - 'tools/scripts/engine/fetch-engine.script.ts'
       - 'libs/native/chrome-toolchain.helper.ts'
@@ -99,7 +104,7 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
       - run: bun run fetch-engine
-      - name: Install local npm SDK and matching worker
+      - name: Install one SDK and provision the matching worker
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
@@ -158,7 +163,7 @@ jobs:
         env:
           YAMPDF_NO_SANDBOX: '0'
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored --nocapture
-      - name: Install local npm SDK and matching worker
+      - name: Install one SDK and provision the matching worker
         run: |
           $bin = (Get-Command node.exe).Source
           $env:YAMPDF_NPM_RUNTIME = $bin

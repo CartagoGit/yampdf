@@ -9,13 +9,15 @@ import { pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
-import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
+import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
-import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, verifyNativeNoticeArchive } from './native-notices.service.ts';
+import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
+import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import versions from '../../../releases/compatibility.json';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
@@ -90,7 +92,6 @@ interface NpmSmokeReceipt {
 	readonly noWorkerProcessRemained: boolean;
 	readonly archives: {
 		readonly sdk: { path: string; sha256: string };
-		readonly worker: { path: string; sha256: string };
 	};
 }
 
@@ -289,6 +290,9 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 		return readVerifiedReceipt(destination, identity);
 	}
 	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare npm archives from a clean source revision');
+	if (!process.env.YAMPDF_RELEASE_WORKER_DIR) {
+		throw new Error('Set YAMPDF_RELEASE_WORKER_DIR to the verified worker assets for the exact GitHub project release');
+	}
 	await mkdir(base, { recursive: true });
 	const cache = await mkdtemp(join(base, '.npm-cache-'));
 	let proof: NpmSmokeReceipt;
@@ -305,7 +309,7 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 	if (proof.result !== 'passed' || !proof.consumerRemoved || !proof.noWorkerProcessRemained) {
 		throw new Error('The offline npm consumer did not complete successfully');
 	}
-	const packed = [proof.archives.sdk, proof.archives.worker];
+	const packed = [proof.archives.sdk];
 	const packedDirectory = dirname(packed[0]!.path);
 	const packRoot = join(ROOT, '.cache/yampdf');
 	if (dirname(packedDirectory) !== packRoot || !basename(packedDirectory).startsWith('npm-native-packs-')
@@ -342,12 +346,22 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 }
 
 async function verifyNativeNpmReceipt(directory: string, receipt: CandidateReceipt): Promise<void> {
-	const target = nativeTargetForCurrentRuntime();
-	const archives = receipt.artifacts.filter(({ file }) => target && file.startsWith(`${target.packageName}-`));
-	if (archives.length !== 1) throw new Error('Expected exactly one registry archive for the native npm worker');
-	const manifest = join(productPaths(ROOT).core, 'Cargo.toml');
-	const notices = nativeNoticeMembers(manifest, readLockedCargoGraph(manifest, cargoHostTarget()));
-	verifyNativeNoticeArchive(join(directory, archives[0]!.file), 'package', notices, await readFile(join(ROOT, 'LICENSE')));
+	if (receipt.artifacts.length !== 1) throw new Error('Expected exactly one yampdf npm registry archive');
+	const archive = await archivePath(directory, receipt.artifacts[0]!.file);
+	const readMember = (name: string) => execFileSync('tar', ['-xOf', archive, `package/${name}`], { maxBuffer: receiptByteLimit });
+	const sdk = JSON.parse(readMember('package.json').toString('utf8')) as {
+		name?: string;
+		version?: string;
+		private?: boolean;
+		optionalDependencies?: Record<string, string>;
+	};
+	if (sdk.name !== 'yampdf' || sdk.version !== receipt.version || sdk.private
+		|| nativePlatformTargets().some(({ packageName }) => Object.hasOwn(sdk.optionalDependencies ?? {}, packageName))) {
+		throw new Error('The npm registry archive must contain the single public yampdf package');
+	}
+	if (!readMember('LICENSE').equals(await readFile(join(ROOT, 'LICENSE')))) throw new Error('The npm archive lacks the canonical license');
+	const manifest = parseWorkerAssetManifest(JSON.parse(readMember('dist/worker-assets.json').toString('utf8')));
+	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, versions.components.core.version);
 }
 
 async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
