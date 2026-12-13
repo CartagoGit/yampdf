@@ -2,12 +2,15 @@
 id: f-db94e34a
 title: "Merge 150,000 or more PDFs with bounded file-backed resources"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T23:20:03.875Z
+shipped-in:
+  - "173ef6f589cd"
+  - "45e49e4346623f9c1ad339d540de94ec87680a78"
 ---
 
 # f-db94e34a — Merge 150,000 or more PDFs with bounded file-backed resources
@@ -30,7 +33,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - global_gate: none
 
 ### S1 — Keep a repeatable native baseline and independent validator
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Generate reproducible synthetic PDFs with varied page geometry and representative images; pin corpus seed/inputs and measure order, count, input/output bytes, wall time and peak RSS. Use qpdf as an independent reader in the existing toolbox; retain output measurements with environment and profile. Gate presubmit on small deterministic counts, opt into 160,000 documents for release evidence.
@@ -39,9 +42,14 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark."
 - ledger: {"activeMs":411851,"agent":"gpt-6.2-sol","at":"2026-12-11T00:21:21.851Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-db94e34a-S1/bulk-merge-benchmark","wallMs":2569851}
 - shipped-in: `6b93c9adb1f4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 173ef6f589cd, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 2/2: (1) small_bulk_merge_is_reproducible_ordered_and_keeps_image_samples 1 passed 0 failed, in the review worktree AFTER merging origin/develop (so against 173ef6f5's … (2) both opt-in benchmarks pass (199s): bulk_merge_profile seed=0x59414d5044460001 count=160000 input=96,960,000B output=65,150,662B gen=11684ms merge=22249ms elap… — Both criteria verified in the review worktree against the re-delivery 173ef6f589cd (my origin/develop merge included it before the runs): deterministic small corpus with pinned seed records order/count/bytes/wall/RSS, and the opt-in 160k benchmarks ran to completion with full resource counters. validate PASS
+- review-attribution: gpt-6.2-sol from commit 173ef6f589cd names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S2/bounded-file-backed-merge (173ef6f589cd7094402127c9b76bfdf2b2403526), opened by gpt-5.6-luna
 
 ### S2 — Stream ordered inputs to an atomic bounded native destination
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `docs/quality.md`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/save_service.rs`, `product/yampdf/core/src/pdf/image_dedup_service.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bounded_pdf_writer_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`
 - **Gate**: e2e
@@ -50,9 +58,14 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --lib pdf::pdf_service -- --test-threads=1` verifies ordering, inherited geometry and image parity, cancellation/deadline, resource caps, late invalid inputs, complete atomic publication and cleanup."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_regular_files -- --ignored --nocapture` runs the seeded 160,000-file benchmark and independent qpdf validation."
 - shipped-in: `173ef6f589cd`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 173ef6f589cd, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 2/2: (1) 27 passed 0 failed (4.55s) exit 0 (2) 1 passed 0 failed (172.65s): bulk_file_merge_profile seed=0x59414d5044460001 count=160000 input=96,960,000B output=69,058,059B elapsed=165287ms peak_rss=67,528… — Both criteria verified in the review worktree: the bounded file-backed merge keeps ordering/geometry/image parity with cancellation, caps, late-invalid and atomic publication covered by 27 lib tests, and the seeded 160k regular-file benchmark passes with independent qpdf validation at a 67MB peak RSS
+- review-attribution: gpt-6.2-sol from commit 173ef6f589cd names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S2/bounded-file-backed-merge (173ef6f589cd7094402127c9b76bfdf2b2403526), opened by gpt-5.6-luna
 
 ### S3 — Expose ordered file-backed merge on the native worker
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/transport/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/README.md`
 - **Gate**: e2e
@@ -61,9 +74,14 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test worker_contract_spec` verifies the bounded request, exact order, atomic output, overwrite refusal and untouched prior output on late failure."
   - "The packaged yampdf-worker consumes one mergeFiles JSON request through standard input, returns the exact destination and produces a qpdf-validated ordered PDF without carrying PDF bytes on the transport."
 - shipped-in: `8bc4995023f4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 45e49e434662, validate exit 0 and tests 15/15 claimed, no recorded run cited; acceptance 2/2: (1) 15 passed 0 failed (5.97s) exit 0, including the mergeFiles bounded-request, exact-order, atomic-output, overwrite-refusal and untouched-prior-output tests (2) bun run package built yampdf-linux-x64-0.19.0-slim.tar.gz and bun run smoke exit 0: the packaged MCP archive examples (php/python/ts/c/js/go/java) each produce… — Both criteria verified in the review worktree: the worker contract suite proves the bounded mergeFiles request semantics (order, atomic output, overwrite refusal, untouched prior output on late failure), and the packaged-artifact smoke proves the real packaged worker consumes the JSON request and returns a qpdf-validated ordered result with no network or cache
+- review-attribution: gpt-6.2-sol from commit 45e49e434662 names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S4/typed-file-merge-sdk-adapters (45e49e4346623f9c1ad339d540de94ec87680a78), opened by gpt-5.6-luna
 
 ### S4 — Expose ordered atomic local file merge in the five SDKs
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `product/yampdf/bindings/README.md`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/go/inline_limits.go`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/contract/job.schema.json`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: e2e
@@ -74,6 +92,11 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`bun run package` and `bun run smoke` prove fresh Node 18 ESM/CommonJS, Go and installed NuGet consumers can use the same local-only native worker and ordered file merge."
   - "`bun run typecheck` and `bun run validate` pass and SDK file-merge timeout defaults match the neutral schema."
 - shipped-in: `45e49e434662`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 45e49e434662, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) 57 passed 0 fail (284 expects) exit 0 in the review worktree AFTER merging origin/develop (so against 45e49e434662's tree); the earlier single failure was the … (2) ALL PASS exit 0, same tree: cross-binding merge parity TS/Python/PHP path+bytes match the worker (3 ordered pages and boxes verified in memory); file merge ret… (3) package exit 0 (yampdf-linux-x64-0.19.0-slim.tar.gz); smoke exit 0, same tree: Node v24.16.0 module and commonjs renders packaged Sass/SCSS and merges local fi… (4) typecheck exit 0; validate PASS exit 0, same tree; the SDK file-merge timeout defaults were exercised by the binding contract tests (TS 57) which classify time… — All four criteria verified in the review worktree against the re-delivery 45e49e434662 (my origin/develop merge included it before the runs): TS binding 57/57, bindings ALL PASS with cross-binding merge parity, package+smoke prove Node/Go/NuGet consumers merging through the same local-only worker with ordered file merge, and typecheck/validate green with timeout defaults exercised through the neutral-schema contract tests updated by this delivery
+- review-attribution: gpt-6.2-sol from commit 45e49e434662 names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S4/typed-file-merge-sdk-adapters (45e49e4346623f9c1ad339d540de94ec87680a78), opened by gpt-5.6-luna
 
 ## acceptance
 
