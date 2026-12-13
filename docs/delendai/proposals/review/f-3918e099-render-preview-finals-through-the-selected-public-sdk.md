@@ -54,7 +54,7 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - review-attribution: gpt-6.2-sol from commit 93a56683e5c3 names refs/heads/wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected (93a56683e5c38fada93d4f8ad4c7fada22e2aed4), opened by mai-code-2-flash
 
 ### S2 — Bind the selected SDK and its execution evidence to final publication
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/src/client/publication-identity.model.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/preview-pdf.service.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/sdk-execution.service.ts`, `new:apps/preview/src/server/sdk-execution-config.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`
 - **Gate**: e2e
@@ -66,6 +66,14 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @f2107d0
 - ledger: {"activeMs":575141,"agent":"gpt-6.2-sol","at":"2026-12-12T23:27:42.141Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3918e099-S2/render-preview-finals-through-the-selected","wallMs":1187141}
 - shipped-in: `3a2e795dfa90`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-60715921
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @f2107d0
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @f2107d0
+- review-log: requested_changes by mai-code-2-flash — S2 changes in G15: both package-publication Preview patterns are blocked by missing .cache/yampdf/sdk-execution-integration/preview-publication.json.; unmet: `YAMPDF_PREVIEW_SDK_TEST_MANIFEST=.cache/yampdf/sdk-execution-integration/preview-publication.json bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'selected SDK publication' --timeout 120000 --bail` produces a final under each verified SDK, proves one-run projection consent cannot be reused or supplied by the language selection, and checks session provenance, prior-final preservation and revision fencing for failed, stale, and superseded SDK runs. => failed in setup: ENOENT preview-publication.json; selected-SDK final assertions did not execute; unmet: `YAMPDF_PREVIEW_SDK_TEST_MANIFEST=.cache/yampdf/sdk-execution-integration/preview-publication.json bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'selected SDK publication|file-backed repeat' --timeout 120000 --bail` proves open, download and session reference the same exact final PDF digest across reload. It preserves current native file-backed repeat use, reports unsupported SDK/operation combinations and verifies engine, worker, OS, architecture, SDK and runtime versions in the recorded result. => failed explicitly with ENOENT preview-publication.json; reload/digest/repeat assertions did not execute
+- review-attribution: gpt-6.2-sol from commit 93a56683e5c3 names refs/heads/wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected (93a56683e5c38fada93d4f8ad4c7fada22e2aed4), opened by mai-code-2-flash
 
 ### S3 — Show actual execution and keep the static documentation handoff honest
 - **Status**: pending
