@@ -59,20 +59,24 @@ test('the compatibility manifest on disk matches what the engine generates', () 
 	expect(problems.map((p) => `${p.component}: ${p.problem}`)).toEqual([]);
 });
 
-test('the TS native worker optional versions are generated from each core version', () => {
+test('the TS package removes native worker optional dependencies and preserves other optional dependencies', () => {
 	const scratch = mkdtempSync(join(tmpdir(), 'yampdf-native-dependencies-'));
 	try {
 		const manifestPath = 'renamed-sdk/package.json';
 		const packagePath = join(scratch, manifestPath);
 		mkdirSync(join(scratch, 'renamed-sdk'), { recursive: true });
-		writeFileSync(packagePath, `${JSON.stringify({ name: 'yampdf', optionalDependencies: {} }, null, '\t')}\n`);
+		writeFileSync(packagePath, `${JSON.stringify({ name: 'yampdf', optionalDependencies: {
+			'yampdf-native-worker-linux-x64-glibc': '9.8.7', 'future-helper': '^2.0.0',
+		} }, null, '\t')}\n`);
 		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.7')).not.toBeNull();
 		writeNativeDependencies(scratch, manifestPath, '9.8.7');
 		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.7')).toBeNull();
 		const generated = JSON.parse(readFileSync(packagePath, 'utf8')) as { optionalDependencies: Record<string, string> };
-		expect(Object.keys(generated.optionalDependencies)).toHaveLength(8);
-		expect(new Set(Object.values(generated.optionalDependencies))).toEqual(new Set(['9.8.7']));
-		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.8')).not.toBeNull();
+		expect(generated.optionalDependencies).toEqual({ 'future-helper': '^2.0.0' });
+		writeFileSync(packagePath, `${JSON.stringify({ name: 'yampdf', optionalDependencies: {
+			'yampdf-native-worker-windows-x64': '0.1.0', 'future-helper': '^2.0.0',
+		} }, null, '\t')}\n`);
+		expect(nativeDependencyDrift(scratch, manifestPath, '0.10.0-alpha.1')).not.toBeNull();
 		writeNativeDependencies(scratch, manifestPath, '0.10.0-alpha.1');
 		expect(nativeDependencyDrift(scratch, manifestPath, '0.10.0-alpha.1')).toBeNull();
 	} finally {

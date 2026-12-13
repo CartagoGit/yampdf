@@ -46,6 +46,8 @@ jobs:
             "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
             > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
       - name: Build and verify the exact registry candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           staged="$RUNNER_TEMP/yampdf-registry-artifact"
           commit=$(jq -er '.commit' "$staged/provenance.json")
@@ -71,6 +73,19 @@ jobs:
                 --file product/yampdf/bindings/java/pom.xml install
             fi
           ' seed "$component"
+          if [[ "$component" == ts ]]; then
+            mapfile -t project_tags < <(git tag --points-at "$commit" --list 'v[0-9]*')
+            if [[ "${#project_tags[@]}" != 1 ]]; then
+              echo 'Expected exactly one project release tag on the certified promotion' >&2
+              exit 1
+            fi
+            tag="${project_tags[0]}"
+            gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx false
+            worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
+            mkdir -p "$worker_inputs"
+            gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'
+            docker_args+=(-e YAMPDF_RELEASE_WORKER_DIR=/release-worker-assets -v "$worker_inputs:/release-worker-assets:ro")
+          fi
           docker run "${docker_args[@]}" --network none yampdf-toolbox \
             bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
           docker run "${docker_args[@]}" --network none yampdf-toolbox \

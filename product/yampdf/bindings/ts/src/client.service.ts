@@ -2,12 +2,16 @@
 // per call batch), speaks the framed protocol, surfaces stable error codes.
 // Never searches PATH for an engine; never downloads anything on import.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
 import type { InspectResult } from './index.ts';
 import { nativeTargetForCurrentRuntime } from '../../../../../libs/native/platform-package.service.ts';
+import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../../libs/native/worker-assets.service.ts';
+import { cachedWorkerPath, provisionWorker } from './worker-download.service.ts';
+
+const workerDownloadTimeoutMs = 30_000;
 
 export { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
 export type { Diagnostic } from './worker-frame.service.ts';
@@ -40,22 +44,89 @@ function nativeWorkerCandidates(): { target: ReturnType<typeof nativeTargetForCu
 	return { target, candidates };
 }
 
-function workerCmd(): { cmd: string; args: string[]; cwd: string } {
+interface WorkerCommand {
+	cmd: string;
+	args: string[];
+	cwd: string;
+	provisioned: boolean;
+}
+
+interface WorkerDownload {
+	manifest: WorkerAssetManifest;
+	target: string;
+	cacheDirectory?: string;
+}
+
+function unavailableWorker(message: string): YamPdfBindingError {
+	return new YamPdfBindingError({ code: 'ENGINE_UNAVAILABLE', operation: 'worker', message });
+}
+
+function workerCommand(cmd: string, provisioned = false): WorkerCommand {
+	return { cmd, args: [], cwd: checkout ? workspaceRoot : process.cwd(), provisioned };
+}
+
+function workerResolution(): WorkerCommand | WorkerDownload {
 	const explicit = process.env.YAMPDF_WORKER;
-	const { target, candidates } = explicit
-		? { target: null, candidates: [resolve(explicit)] }
-		: nativeWorkerCandidates();
+	if (explicit) {
+		const path = resolve(explicit);
+		if (existsSync(path)) return workerCommand(path);
+		throw unavailableWorker('native yampdf-worker not found: check the configured YAMPDF_WORKER path');
+	}
+	const { target, candidates } = nativeWorkerCandidates();
 	const cmd = candidates.find((candidate) => existsSync(candidate));
-	if (cmd) return { cmd, args: [], cwd: checkout ? workspaceRoot : process.cwd() };
-	const guidance = explicit
-		? 'the configured YAMPDF_WORKER path does not exist; correct it or unset the override'
-		: target
-			? `matching optional package ${target.packageName}@the certified core version is not installed; set YAMPDF_WORKER to an explicit binary path`
-			: `unsupported native target ${process.platform}/${process.arch} (or libc could not be detected); set YAMPDF_WORKER to an explicit binary path`;
-	throw new YamPdfBindingError({
-		code: 'ENGINE_UNAVAILABLE', operation: 'worker',
-		message: `native yampdf-worker not found: ${guidance}`,
+	if (cmd) return workerCommand(cmd);
+	if (!target) {
+		throw unavailableWorker(`native yampdf-worker not found: unsupported native target ${process.platform}/${process.arch} (or libc could not be detected); set YAMPDF_WORKER to an explicit binary path`);
+	}
+	const manifestPath = join(packageRoot, 'dist/worker-assets.json');
+	if (!existsSync(manifestPath)) {
+		throw unavailableWorker(`native yampdf-worker not found: matching optional package ${target.packageName}@the certified core version is not installed; set YAMPDF_WORKER to an explicit binary path`);
+	}
+	let manifest: WorkerAssetManifest;
+	try { manifest = parseWorkerAssetManifest(JSON.parse(readFileSync(manifestPath, 'utf8'))); }
+	catch { throw unavailableWorker('Invalid packaged worker asset manifest'); }
+	const cacheDirectory = process.env.YAMPDF_WORKER_CACHE || undefined;
+	const cached = cachedWorkerPath(manifest, target.id, cacheDirectory);
+	return cached ? workerCommand(cached, true) : { manifest, target: target.id, cacheDirectory };
+}
+
+export async function provisionPackagedWorker(timeoutMs: number, signal?: AbortSignal): Promise<WorkerCommand> {
+	const resolution = workerResolution();
+	if ('cmd' in resolution) return resolution;
+	try {
+		const path = await provisionWorker(resolution.manifest, resolution.target, {
+			cacheDirectory: resolution.cacheDirectory,
+			offline: process.env.YAMPDF_OFFLINE === '1',
+			timeoutMs: Math.min(timeoutMs, workerDownloadTimeoutMs),
+			signal,
+		});
+		return workerCommand(path, true);
+	} catch (error) {
+		if (signal?.aborted) throw signal.reason;
+		throw unavailableWorker(`Could not provision the YamPdf worker: ${String(error instanceof Error ? error.message : error).slice(0, 220)}`);
+	}
+}
+
+function synchronousWorkerCommand(timeoutMs: number): WorkerCommand {
+	const resolution = workerResolution();
+	if ('cmd' in resolution) return resolution;
+	if (process.env.YAMPDF_OFFLINE === '1') {
+		throw unavailableWorker('The YamPdf worker is absent from the offline cache; set YAMPDF_WORKER to a local binary');
+	}
+	const installer = join(packageRoot, 'dist/worker-provision.js');
+	if (!existsSync(installer)) throw unavailableWorker('The packaged YamPdf worker installer is missing');
+	const childTimeout = Math.min(timeoutMs, workerDownloadTimeoutMs + 500);
+	const downloadTimeout = Math.max(1, childTimeout - Math.min(500, Math.floor(childTimeout / 10)));
+	const result = spawnSync(process.execPath, [installer, 'setup', String(downloadTimeout)], {
+		encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: childTimeout, maxBuffer: 4096, killSignal: 'SIGKILL',
 	});
+	if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') throw workerTimeout(timeoutMs);
+	if (result.error || result.status !== 0) {
+		throw unavailableWorker(`Could not provision the YamPdf worker: ${(result.stderr || result.error?.message || 'installer failed').trim().slice(0, 220)}`);
+	}
+	const path = cachedWorkerPath(resolution.manifest, resolution.target, resolution.cacheDirectory);
+	if (!path) throw unavailableWorker('The installer did not publish the verified YamPdf worker');
+	return workerCommand(path, true);
 }
 
 function workerEnv(
@@ -138,8 +209,9 @@ function remainingWorkerTimeout(deadline: number, timeout: number): number {
 	return remaining;
 }
 
-function linuxSupervisor(deadline: number, timeout: number): string | undefined {
-	for (const path of nativeWorkerCandidates().candidates) {
+function linuxSupervisor(deadline: number, timeout: number, worker: WorkerCommand): string | undefined {
+	const candidates = worker.provisioned ? [worker.cmd] : nativeWorkerCandidates().candidates;
+	for (const path of candidates) {
 		if (!existsSync(path)) continue;
 		let available = supervisorVersions.get(path);
 		if (available === undefined) {
@@ -159,15 +231,14 @@ function linuxSupervisor(deadline: number, timeout: number): string | undefined 
 
 function synchronousWorker(input: string, opts: ClientOptions, operation: string, workingDirectory?: string): Buffer {
 	const timeout = opts.timeoutMs ?? 120000;
-	const deadline = process.platform === 'linux' && !process.versions.bun
-		&& Number.isInteger(timeout) && timeout > 0 && timeout <= 0x7fffffff
-		? performance.now() + timeout : undefined;
-	const worker = workerCmd();
+	const deadline = Number.isInteger(timeout) && timeout > 0 && timeout <= 0x7fffffff ? performance.now() + timeout : undefined;
+	const worker = synchronousWorkerCommand(deadline === undefined ? timeout : remainingWorkerTimeout(deadline, timeout));
 	const options = {
 		input, cwd: workingDirectory ?? worker.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
 		env: workerEnv(opts, workingDirectory),
 	};
-	const supervisor = deadline === undefined ? undefined : linuxSupervisor(deadline, timeout);
+	const supervisor = deadline !== undefined && process.platform === 'linux' && !process.versions.bun
+		? linuxSupervisor(deadline, timeout, worker) : undefined;
 	const remaining = deadline === undefined ? timeout : remainingWorkerTimeout(deadline, timeout);
 	if (supervisor) {
 		// The outer watchdog shares the remaining caller budget. Its SIGTERM
@@ -222,7 +293,7 @@ export function callWorker(
 }
 
 /** Async counterpart for Promise-based consumers that need to cancel owned worker work. */
-export function callWorkerAsync(
+export async function callWorkerAsync(
 	jobs: unknown[],
 	opts: ClientOptions & {
 		readonly signal?: AbortSignal;
@@ -234,8 +305,11 @@ export function callWorkerAsync(
 	spawnWorker: typeof spawn = spawn,
 ): Promise<(Buffer | unknown)[]> {
 	if (opts.signal?.aborted) return Promise.reject(opts.signal.reason ?? new DOMException('The operation was aborted', 'AbortError'));
-	const w = workerCmd();
 	const timeoutMs = opts.timeoutMs ?? 120000;
+	const deadline = performance.now() + timeoutMs;
+	const w = await provisionPackagedWorker(timeoutMs, opts.signal);
+	if (opts.signal?.aborted) throw opts.signal.reason ?? new DOMException('The operation was aborted', 'AbortError');
+	const workerBudget = remainingWorkerTimeout(deadline, timeoutMs);
 	const maxOutputBytes = 512 * 1024 * 1024;
 	const input = jobs.map((job) => JSON.stringify(job)).join('\n');
 	return new Promise((resolvePromise, rejectPromise) => {
@@ -300,7 +374,7 @@ export function callWorkerAsync(
 		timer = setTimeout(() => {
 			if (settled) return;
 			terminateAndFinish(classifyFailure(`worker timed out after ${timeoutMs} ms`, 'worker'));
-		}, timeoutMs);
+		}, workerBudget);
 		child.stdout!.on('data', (chunk: Buffer) => {
 			if (settled || terminationRequested) return;
 			outputBytes += chunk.length;

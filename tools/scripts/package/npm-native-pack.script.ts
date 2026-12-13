@@ -1,12 +1,14 @@
 #!/usr/bin/env bun
-// Builds local-only npm tarballs for the TS SDK and the worker matching this host.
+// Packs one TypeScript SDK and prepares the matching worker for its consumer smoke.
 import { createHash } from 'node:crypto';
-import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { nativePlatformTargets, nativeTargetForCurrentRuntime, nativeWorkerOptionalDependencies, nativeWorkerPackageManifest } from '../../../libs/native/platform-package.service.ts';
+import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, stageNativeNoticeMembers, verifyNativeNoticeArchive } from './native-notices.service.ts';
+import { parseWorkerAssetManifest, workerAssetFilename, workerAssetUrl } from '../../../libs/native/worker-assets.service.ts';
+import { git } from '../release/engine/git.helper.ts';
+import { readNpmWorkerManifest, verifyNpmWorkerFile } from './npm-worker-input.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const product = productPaths(root);
@@ -19,27 +21,44 @@ if (!new RegExp(`^version = "${coreVersion.replaceAll('.', '\\.')}"$`, 'm').test
 	throw new Error(`release compatibility core ${coreVersion} does not match Cargo.toml`);
 }
 const sdk = JSON.parse(readFileSync(join(sdkRoot, 'package.json'), 'utf8')) as {
-	name: string;
 	optionalDependencies?: Record<string, string>;
 };
-const expectedOptional = nativeWorkerOptionalDependencies(coreVersion);
-if (JSON.stringify(Object.fromEntries(Object.entries(sdk.optionalDependencies ?? {}).sort()))
-	!== JSON.stringify(Object.fromEntries(Object.entries(expectedOptional).sort()))) {
-	throw new Error(`TS optional worker dependencies do not exactly match core ${coreVersion} platform package targets`);
+if (Object.keys(sdk.optionalDependencies ?? {}).some((name) => nativePlatformTargets().some((target) => target.packageName === name))) {
+	throw new Error('The SDK must use the release worker manifest for native distribution');
 }
 
 const target = nativeTargetForCurrentRuntime();
 if (!target) throw new Error(`no npm worker target for ${process.platform}/${process.arch} and detected libc`);
-if (!nativePlatformTargets().includes(target)) throw new Error(`unregistered npm worker target: ${target.id}`);
+const sourceRevision = git(['rev-parse', 'HEAD']).trim();
+const releaseInputs = process.env.YAMPDF_RELEASE_WORKER_DIR && resolve(process.env.YAMPDF_RELEASE_WORKER_DIR);
 const cargoTargetDir = resolve(process.env.CARGO_TARGET_DIR ?? join(product.core, 'target'));
-const cargoBuild = spawnSync('cargo', ['build', '--locked', '--offline', '--release', '--manifest-path', join(product.core, 'Cargo.toml'), '--bin', 'yampdf-worker'], {
-	cwd: root,
-	encoding: 'utf8',
-	env: { ...process.env, CARGO_TARGET_DIR: cargoTargetDir },
-});
-if (cargoBuild.status !== 0) throw new Error(`native worker build failed: ${cargoBuild.stderr || cargoBuild.stdout || cargoBuild.error}`);
-const workerSource = join(cargoTargetDir, 'release', target.binaryFilename);
-if (!existsSync(workerSource)) throw new Error(`matching worker binary is missing after build: ${workerSource}`);
+let workerSource: string;
+let manifest;
+if (releaseInputs) {
+	manifest = await readNpmWorkerManifest(releaseInputs, sourceRevision, coreVersion);
+	await Promise.all(manifest.assets.map((asset) => verifyNpmWorkerFile(releaseInputs, asset)));
+	workerSource = join(releaseInputs, workerAssetFilename(target.id));
+} else {
+	const cargoBuild = spawnSync('cargo', ['build', '--locked', '--offline', '--release', '--manifest-path', join(product.core, 'Cargo.toml'), '--bin', 'yampdf-worker'], {
+		cwd: root,
+		encoding: 'utf8',
+		env: { ...process.env, CARGO_TARGET_DIR: cargoTargetDir },
+	});
+	if (cargoBuild.status !== 0) throw new Error(`native worker build failed: ${cargoBuild.stderr || cargoBuild.stdout || cargoBuild.error}`);
+	workerSource = join(cargoTargetDir, 'release', target.binaryFilename);
+	if (!existsSync(workerSource)) throw new Error(`matching worker binary is missing after build: ${workerSource}`);
+	const worker = readFileSync(workerSource);
+	manifest = parseWorkerAssetManifest({
+		schemaVersion: 1,
+		releaseTag: 'v0.0.0',
+		revision: sourceRevision,
+		coreVersion,
+		assets: nativePlatformTargets().map(({ id }) => {
+			const bytes = id === target.id ? worker : Buffer.from(id);
+			return { target: id, filename: workerAssetFilename(id), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+		}),
+	});
+}
 
 function run(command: string, args: string[], cwd: string): string {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8', env: { ...process.env, npm_config_ignore_scripts: 'true' } });
@@ -84,30 +103,25 @@ try {
 		copyFileSync(join(sdkRoot, filename), join(sdkStage, filename));
 	}
 	copyFileSync(join(root, 'LICENSE'), join(sdkStage, 'LICENSE'));
+	if (!releaseInputs) {
+		const fixturePackage = { ...JSON.parse(readFileSync(join(sdkStage, 'package.json'), 'utf8')), private: true };
+		writeFileSync(join(sdkStage, 'package.json'), `${JSON.stringify(fixturePackage, null, 2)}\n`);
+	}
+	writeFileSync(join(sdkStage, 'dist', 'worker-assets.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 	const sdkTarball = pack(sdkStage, output);
-
-	const nativeRoot = join(stage, 'native-worker');
-	mkdirSync(nativeRoot, { recursive: true });
-	writeFileSync(join(nativeRoot, 'package.json'), `${JSON.stringify(nativeWorkerPackageManifest(target, coreVersion), null, 2)}\n`);
-	copyFileSync(join(root, 'LICENSE'), join(nativeRoot, 'LICENSE'));
-	copyFileSync(workerSource, join(nativeRoot, target.binaryFilename));
-	if (process.platform !== 'win32') chmodSync(join(nativeRoot, target.binaryFilename), 0o755);
-	const manifest = join(product.core, 'Cargo.toml');
-	const notices = nativeNoticeMembers(manifest, readLockedCargoGraph(manifest, cargoHostTarget()));
-	stageNativeNoticeMembers(nativeRoot, notices);
-	const workerTarball = pack(nativeRoot, output);
-	verifyNativeNoticeArchive(workerTarball.path, 'package', notices, readFileSync(join(root, 'LICENSE')));
-	if (dirname(workerTarball.path) !== dirname(sdkTarball.path)) throw new Error('SDK and worker tarballs must share one local pack directory');
 	const summary = {
 		coreVersion,
 		target: target.id,
-		workerPackage: target.packageName,
 		binaryFilename: target.binaryFilename,
+		workerSource,
 		workerSourceSha256: sha256(workerSource),
+		workerAssetUrl: workerAssetUrl(manifest.releaseTag, target.id),
 		sdk: sdkTarball,
-		worker: workerTarball,
 	};
 	console.log(JSON.stringify(summary, null, 2));
+} catch (error) {
+	rmSync(output, { recursive: true, force: true });
+	throw error;
 } finally {
 	rmSync(stage, { recursive: true, force: true });
 }

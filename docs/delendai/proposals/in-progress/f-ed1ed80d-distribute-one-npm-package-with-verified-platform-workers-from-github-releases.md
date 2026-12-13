@@ -50,16 +50,29 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves correct platform and current version, digest/length failure, redirects, offline and explicit overrides, cache reuse, timeout, concurrent installs, and preservation of synchronous calls."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/worker-provision.spec.ts @75d61ab
+- ledger: {"activeMs":43530,"agent":"gpt-6-luna","at":"2026-12-13T20:16:41.530Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S2/provision-matching-worker-on-first-use","wallMs":43530}
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `.github/workflows/native-consumer.yml`, `docs/distribution.md`, `bun.lock`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/package/consumer-runtime-profiles.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`
+- **Files**: `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `.github/workflows/native-consumer.yml`, `docs/distribution.md`, `bun.lock`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/package/consumer-runtime-profiles.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `product/yampdf/bindings/ts/package.json`, `.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/npm-worker-input.service.ts`, `package.json`, `product/yampdf/bindings/ts/README.md`
 - **Gate**: type
 - **Decisions**: Replace the old registry-facing package inventory with one SDK archive containing the certified asset manifest. Preserve historical release plan and changelog comparisons for the old layout while ensuring future version preparation does not restore worker optional dependencies. Stage and verify per-host workers independently of npm, validate actual Node npm and Bun installs with scripts disabled, renderer provisioned separately and at least one real PDF operation. Authenticate public GitHub assets before allowing the first npm live version, through a separately owner-authorized workflow. Document operator staging and distinguish native generation from installation-only evidence.
 - acceptance:
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker."
   - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
+- ledger: {"activeMs":622323,"agent":"gpt-6-luna","at":"2026-12-13T20:28:57.323Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package","wallMs":622323}
+
+### S4 — Certify the eight release workers from their native build targets
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `new:.github/workflows/worker-artifacts.yml`, `new:tools/scripts/package/worker-artifacts.script.ts`, `docs/distribution.md`
+- **Gate**: type
+- **Decisions**: Produce only expiring Actions artifacts. Verify the exact annotated project tag and certified TypeScript promotion first. Build on native CPU runners for Linux x64 and arm64 with glibc and musl, macOS x64 and arm64, and Windows x64 and arm64. Execute each built worker on matching OS and CPU and measure real PDF inspect output. Establish the Linux musl static-link and documented glibc ABI baseline explicitly. Assemble only complete, consistent receipts and use the existing immutable worker asset manifest staging. Keep licensed third-party notices and exact hashes with the certified artifacts. Asset attachment and npm stage approval are separate owner actions.
+- acceptance:
+  - "`bun tools/scripts/package/worker-artifacts.script.ts --help` and `bun run typecheck` exit 0."
+  - "The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts."
 
 ## acceptance
 
@@ -69,6 +82,8 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - `bun run typecheck` and `bun run validate` exit 0.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker.
 - `bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix.
+- `bun tools/scripts/package/worker-artifacts.script.ts --help` and `bun run typecheck` exit 0.
+- The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts.
 
 ## Ledger
 
