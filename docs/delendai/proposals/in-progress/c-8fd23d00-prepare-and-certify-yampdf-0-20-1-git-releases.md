@@ -37,6 +37,7 @@ The tagged v0.20.0 baseline now has fixes for Preview source visibility, inspect
   - "`bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` agree on project stage and component versions. Two normal preparations in the candidate produce byte-identical tracked changes."
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts tools/scripts/package/native-notices.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit 0."
   - "`bun run package` and `bun run smoke` qualify the exact generated slim archive and installed-worker output. Exact hosted certification is required for the candidate and the protected promotion PR before any Git-only release."
+- criterion-evidence: 2 pass tools/scripts/package/release-metadata.spec.ts @e0a7e47
 
 ## acceptance
 
