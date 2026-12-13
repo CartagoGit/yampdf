@@ -2,7 +2,7 @@
 id: x-45086b19
 title: "Report and retry failed disposal of owned Preview PDFs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
