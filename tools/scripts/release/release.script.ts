@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Guarded Git-only release flow. Registry publication is deliberately absent.
+// Guarded Git release flow. A separate main-only workflow owns npm publication.
 // Promotion and rehydration use the configured Delendai routes; tags are
 // pushed only after the exact promotion and certification have been verified.
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -270,6 +270,67 @@ function getMergedPromotion(runner: CommandRunner, version: string): Promotion {
 	return matching[0]!;
 }
 
+interface ReleaseLedgerAtMain {
+	readonly versions?: Readonly<Record<string, string>>;
+	readonly lastRelease?: { readonly versions?: Readonly<Record<string, string>> };
+}
+
+function exactRemoteTagTarget(runner: CommandRunner, tag: string, expectedSha: string): void {
+	const output = invoke(runner, 'git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+	const refs = output.split('\n').filter(Boolean).map((line) => {
+		const [sha, name] = line.split('\t');
+		return { sha, name };
+	});
+	const tagRefs = refs.filter((ref) => ref.name === `refs/tags/${tag}`);
+	const peeledRefs = refs.filter((ref) => ref.name === `refs/tags/${tag}^{}`);
+	const [tagRef] = tagRefs;
+	const [peeledRef] = peeledRefs;
+	if (refs.length !== 2 || tagRefs.length !== 1 || peeledRefs.length !== 1
+		|| !tagRef?.sha || !peeledRef?.sha || tagRef.sha === peeledRef.sha || peeledRef.sha !== expectedSha) {
+		throw new Error(`Remote ${tag} must be an annotated tag whose peeled target is exact main commit ${expectedSha}`);
+	}
+}
+
+export function dispatchNpmRelease(
+	runner: CommandRunner,
+	mainSha: string,
+	projectVersion: string,
+	promotionNumber: number,
+): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
+		throw new Error('npm publication dispatch requires the exact main commit and promotion number');
+	}
+	const workflow = invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', '.github/workflows/publish-npm.yml']);
+	if (!workflow.split('\n').includes('.github/workflows/publish-npm.yml')) {
+		console.log(`No publish-npm.yml exists at historical main commit ${mainSha}; skipping npm dispatch.`);
+		return false;
+	}
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
+	const tsVersion = ledger.versions?.ts;
+	if (!tsVersion) {
+		console.log(`Main commit ${mainSha} has no TypeScript component version; skipping npm dispatch.`);
+		return false;
+	}
+	assertVersion(tsVersion);
+	if (tsVersion === ledger.lastRelease?.versions?.ts) {
+		console.log(`TypeScript ${tsVersion} did not change in project v${projectVersion}; skipping npm dispatch.`);
+		return false;
+	}
+	const liveMainOutput = invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']);
+	const mainRefs = liveMainOutput.split('\n').filter(Boolean).map((line) => {
+		const [sha, ref] = line.split('\t');
+		return { sha, ref };
+	}).filter((ref) => ref.ref === 'refs/heads/main');
+	const liveMain = mainRefs.length === 1 ? mainRefs[0]!.sha : undefined;
+	if (liveMain !== mainSha) throw new Error(`npm publication dispatch requires origin/main at exact tagged commit ${mainSha}`);
+	exactRemoteTagTarget(runner, `ts/v${tsVersion}`, mainSha);
+	invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`,
+		'-f', `ts_tag=ts/v${tsVersion}`, '-f', `promotion=${promotionNumber}`]);
+	console.log(`Dispatched publish-npm.yml for v${projectVersion} / ts/v${tsVersion} from promotion #${promotionNumber}.`);
+	return true;
+}
+
 export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
 	const checks = parseJson<Array<CheckRecord & { link?: string }>>(invoke(runner, 'gh', ['pr', 'checks', String(pr.number),
 		'--json', 'name,state,link']), `PR #${pr.number} check results`);
@@ -303,8 +364,8 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
+	dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
-	console.log('No registry or binary publication was performed.');
 }
 
 export function runRelease(args: readonly string[], runner: CommandRunner = systemRunner): void {

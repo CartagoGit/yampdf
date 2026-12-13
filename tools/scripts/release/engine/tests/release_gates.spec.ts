@@ -287,7 +287,7 @@ test('open refuses missing exact-hosted certification before asking Delendai to 
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(false);
 });
 
-test('release flow never writes develop directly and finishes Git-only when no follow route exists', () => {
+test('release tool never writes develop directly or invokes registry commands', () => {
 	const source = readFileSync(join(ROOT, 'tools/scripts/release/release.script.ts'), 'utf8');
 	const tagSource = readFileSync(join(ROOT, 'tools/scripts/release/engine/tag.script.ts'), 'utf8');
 	expect(source).toContain("['release', 'promote', 'main']");
@@ -331,29 +331,117 @@ test('open forwards an explicit prerelease request and refuses an unprepared can
 	expect(calls.some((call) => call.startsWith('gh '))).toBe(false);
 });
 
-test('finish accepts the canonical prerelease only for its exact merged promotion', () => {
-	const candidate = 'a'.repeat(40);
-	const main = 'b'.repeat(40);
-	const version = '0.19.0-alpha.1';
+interface FinishScenario {
+	readonly projectVersion: string;
+	readonly candidate: string;
+	readonly main: string;
+	readonly tsVersion: string;
+	readonly previousTsVersion?: string;
+	readonly workflowExists: boolean;
+	readonly tsTagTarget?: string;
+	readonly dispatchStatuses?: readonly number[];
+}
+
+function finishRunner(scenario: FinishScenario): { readonly calls: string[]; readonly runner: CommandRunner } {
 	const calls: string[] = [];
-	const fake: CommandRunner = (command, args): CommandResult => {
-		calls.push(`${command} ${args.join(' ')}`);
+	let dispatchAttempts = 0;
+	const runner: CommandRunner = (command, args): CommandResult => {
+		const call = `${command} ${args.join(' ')}`;
+		calls.push(call);
+		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
 		if (command === 'gh' && args[0] === 'pr' && args[1] === 'list') {
 			return { status: 0, stdout: JSON.stringify([{
 				number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop',
-				headRefOid: candidate, mergeCommit: { oid: main },
+				headRefOid: scenario.candidate, mergeCommit: { oid: scenario.main },
 			}]), stderr: '' };
 		}
-		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
-			return { status: 0, stdout: JSON.stringify({ version }), stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${scenario.candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: scenario.projectVersion }), stderr: '' };
 		}
 		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/tag.script.ts') {
 			return { status: 0, stdout: '', stderr: '' };
 		}
-		return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'ls-tree') {
+			return { status: 0, stdout: scenario.workflowExists ? '.github/workflows/publish-npm.yml\n' : '', stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${scenario.main}:releases/state.json`) {
+			return { status: 0, stdout: JSON.stringify({
+				versions: { ts: scenario.tsVersion },
+				lastRelease: { versions: scenario.previousTsVersion ? { ts: scenario.previousTsVersion } : {} },
+			}), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') {
+			return { status: 0, stdout: `${scenario.main}\trefs/heads/main`, stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') {
+			const tag = `ts/v${scenario.tsVersion}`;
+			const tagObject = 'c'.repeat(40);
+			const peeled = scenario.tsTagTarget ?? scenario.main;
+			return { status: 0, stdout: `${tagObject}\trefs/tags/${tag}\n${peeled}\trefs/tags/${tag}^{}\n`, stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'workflow' && args[1] === 'run') {
+			const status = scenario.dispatchStatuses?.[dispatchAttempts++] ?? 0;
+			return { status, stdout: status === 0 ? 'workflow run queued' : '', stderr: status === 0 ? '' : 'dispatch unavailable' };
+		}
+		return { status: 1, stdout: '', stderr: `unexpected fake command: ${call}` };
 	};
-	runRelease(['finish', version], fake);
+	return { calls, runner };
+}
+
+test('finish accepts the canonical prerelease only for its exact merged promotion and skips its historical workflow absence', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const version = '0.19.0-alpha.1';
+	const { calls, runner } = finishRunner({
+		projectVersion: version, candidate, main, tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: false,
+	});
+	runRelease(['finish', version], runner);
 	expect(calls).toContain(`bun tools/scripts/release/engine/tag.script.ts --revision=${main} --candidate=${candidate} --pr=42 --version=${version}`);
+	expect(calls.some((call) => call.startsWith('git ls-tree --name-only'))).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('finish dispatches the exact new TypeScript release only from the tagged main promotion', () => {
+	const scenario = finishRunner({
+		projectVersion: '0.20.2-alpha.1', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3-alpha.1', previousTsVersion: '0.11.2', workflowExists: true,
+	});
+	runRelease(['finish', '0.20.2-alpha.1'], scenario.runner);
+	const tagStep = scenario.calls.findIndex((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'));
+	const workflowStep = scenario.calls.findIndex((call) => call === 'gh workflow run publish-npm.yml --ref main -f project_tag=v0.20.2-alpha.1 -f ts_tag=ts/v0.11.3-alpha.1 -f promotion=42');
+	expect(tagStep).toBeGreaterThanOrEqual(0);
+	expect(workflowStep).toBeGreaterThan(tagStep);
+	expect(scenario.calls).toContain(`git ls-remote --tags origin refs/tags/ts/v0.11.3-alpha.1 refs/tags/ts/v0.11.3-alpha.1^{}`);
+});
+
+test('finish skips npm dispatch when the TypeScript version did not change', () => {
+	const { calls, runner } = finishRunner({
+		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: true,
+	});
+	runRelease(['finish', '0.20.2'], runner);
+	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+	expect(calls.some((call) => call.startsWith('git ls-remote --tags'))).toBe(false);
+});
+
+test('finish refuses npm dispatch when the new TypeScript tag does not point at exact main', () => {
+	const { calls, runner } = finishRunner({
+		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3', previousTsVersion: '0.11.2', workflowExists: true, tsTagTarget: 'd'.repeat(40),
+	});
+	expect(() => runRelease(['finish', '0.20.2'], runner)).toThrow('annotated tag whose peeled target');
+	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('a dispatch failure surfaces and a retry reruns the idempotent tag step before dispatch', () => {
+	const scenario = finishRunner({
+		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3', previousTsVersion: '0.11.2', workflowExists: true, dispatchStatuses: [1, 0],
+	});
+	expect(() => runRelease(['finish', '0.20.2'], scenario.runner)).toThrow('dispatch unavailable');
+	runRelease(['finish', '0.20.2'], scenario.runner);
+	expect(scenario.calls.filter((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'))).toHaveLength(2);
+	expect(scenario.calls.filter((call) => call.startsWith('gh workflow run publish-npm.yml'))).toHaveLength(2);
 });
 
 test.each([true, false])('opens the exact candidate with a configured Delendai route (%s)', (configured) => {
