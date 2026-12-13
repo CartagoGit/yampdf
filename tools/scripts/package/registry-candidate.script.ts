@@ -15,6 +15,7 @@ import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/versio
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { cargoHostTarget, nativeNoticeMembers, readLockedCargoGraph, verifyNativeNoticeArchive } from './native-notices.service.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
@@ -285,7 +286,7 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 	const destination = join(base, identity.component);
 	const receiptPath = join(destination, 'receipt.json');
 	if (await Bun.file(receiptPath).exists()) {
-		return verifyRegistryReceipt(destination, identity, await readRegistryReceipt(receiptPath));
+		return readVerifiedReceipt(destination, identity);
 	}
 	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare npm archives from a clean source revision');
 	await mkdir(base, { recursive: true });
@@ -330,6 +331,7 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 			artifacts,
 			consumers: [{ platform: proof.platform, archives: artifacts.map(({ sha256 }) => sha256) }],
 		});
+		await verifyNativeNpmReceipt(staged, receipt);
 		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 		await rename(staged, destination);
 		return receipt;
@@ -337,6 +339,21 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 		await rm(staged, { recursive: true, force: true });
 		await rm(packedDirectory, { recursive: true, force: true });
 	}
+}
+
+async function verifyNativeNpmReceipt(directory: string, receipt: CandidateReceipt): Promise<void> {
+	const target = nativeTargetForCurrentRuntime();
+	const archives = receipt.artifacts.filter(({ file }) => target && file.startsWith(`${target.packageName}-`));
+	if (archives.length !== 1) throw new Error('Expected exactly one registry archive for the native npm worker');
+	const manifest = join(productPaths(ROOT).core, 'Cargo.toml');
+	const notices = nativeNoticeMembers(manifest, readLockedCargoGraph(manifest, cargoHostTarget()));
+	verifyNativeNoticeArchive(join(directory, archives[0]!.file), 'package', notices, await readFile(join(ROOT, 'LICENSE')));
+}
+
+async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
+	const receipt = await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
+	if (identity.component === 'ts') await verifyNativeNpmReceipt(directory, receipt);
+	return receipt;
 }
 
 const pythonConsumer = `
@@ -871,7 +888,7 @@ async function run(): Promise<void> {
 		const directory = join(base, component);
 		const receipt = preparer
 			? await preparer.prepare(base, identity)
-			: await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
+			: await readVerifiedReceipt(directory, identity);
 		process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
 		return;
 	}
@@ -886,7 +903,7 @@ async function run(): Promise<void> {
 		}
 		if (!(await Bun.file(receiptPath).exists())) return { ...identity, status: 'blocked', reason: 'Missing locally prepared archive and consumer receipt' };
 		try {
-			const receipt = await verifyRegistryReceipt(directory, { component, version, commit }, await readRegistryReceipt(receiptPath));
+			const receipt = await readVerifiedReceipt(directory, { component, version, commit });
 			return { ...identity, status: 'rehearsed', archives: receipt.artifacts, consumers: receipt.consumers };
 		} catch (error) {
 			return { ...identity, status: 'blocked', reason: error instanceof Error ? error.message : String(error) };
