@@ -34,6 +34,12 @@ interface ConsumerReceipt {
 	readonly platform: string;
 	readonly runtimes?: readonly string[];
 	readonly archives: readonly string[];
+	readonly runtimeArchives?: readonly RuntimeArchiveProof[];
+}
+
+interface RuntimeArchiveProof {
+	readonly runtime: string;
+	readonly archives: readonly string[];
 }
 
 interface CandidateReceipt extends CandidateIdentity {
@@ -55,6 +61,7 @@ const mavenRehearsalKey = 'rehearsal-signing-key.gpg';
 const mavenChecksumAlgorithms = ['md5', 'sha1'] as const;
 const compatibilityToolchains = '/opt/yampdf/toolchains';
 const goConsumers = [join(compatibilityToolchains, 'go-legacy/bin/go'), 'go'];
+const goArchiveFields = ['Info', 'GoMod', 'Zip'] as const;
 const dotnetConsumers = [
 	{ command: join(compatibilityToolchains, 'dotnet-legacy/dotnet'), framework: 'net8.0' },
 	{ command: 'dotnet', framework: 'net10.0' },
@@ -106,6 +113,15 @@ async function hashFile(path: string): Promise<string> {
 	return digest.digest('hex');
 }
 
+function parseConsumerArchives(value: unknown, platform: string): readonly string[] {
+	return entries(value).map((digest) => {
+		if (typeof digest !== 'string' || !sha256Pattern.test(digest)) {
+			throw new Error(`Invalid consumer archive digest for ${platform}`);
+		}
+		return digest;
+	});
+}
+
 function parseReceipt(value: unknown): CandidateReceipt {
 	const receipt = record(value);
 	if (receipt.schemaVersion !== 1) throw new Error('Unsupported registry receipt version');
@@ -126,17 +142,16 @@ function parseReceipt(value: unknown): CandidateReceipt {
 		consumers: entries(receipt.consumers).map((value) => {
 			const consumer = record(value);
 			const platform = stringField(consumer, 'platform');
-			const archives = entries(consumer.archives).map((item) => {
-				if (typeof item !== 'string' || !sha256Pattern.test(item)) {
-					throw new Error(`Invalid consumer archive digest for ${platform}`);
-				}
-				return item;
-			});
+			const archives = parseConsumerArchives(consumer.archives, platform);
 			const runtimes = consumer.runtimes === undefined ? undefined : entries(consumer.runtimes).map((runtime) => {
 				if (typeof runtime !== 'string' || runtime.trim().length === 0) throw new Error(`Invalid consumer runtime for ${platform}`);
 				return runtime;
 			});
-			return { platform, archives, ...(runtimes && { runtimes }) };
+			const runtimeArchives = consumer.runtimeArchives === undefined ? undefined : entries(consumer.runtimeArchives).map((item) => {
+				const measurement = record(item);
+				return { runtime: stringField(measurement, 'runtime'), archives: parseConsumerArchives(measurement.archives, platform) };
+			});
+			return { platform, archives, ...(runtimes && { runtimes }), ...(runtimeArchives && { runtimeArchives }) };
 		}),
 	};
 }
@@ -193,6 +208,20 @@ export async function verifyRegistryReceipt(
 			|| !expectedRuntimes.every((runtime) => consumer.runtimes?.includes(runtime))
 			|| new Set(consumer.archives).size !== consumerArtifacts.size)) {
 			throw new Error(`Missing expected runtime proofs for every ${expected.component} archive on ${consumer.platform}`);
+		}
+		if (consumer.runtimeArchives) {
+			const measured = new Set(consumer.runtimeArchives.map(({ runtime }) => runtime));
+			const runtimes = consumer.runtimes ?? [];
+			if (measured.size !== consumer.runtimeArchives.length || measured.size !== runtimes.length
+				|| ![...measured].every((runtime) => runtimes.includes(runtime))) {
+				throw new Error(`Missing or duplicate runtime archive measurements for ${consumer.platform}`);
+			}
+			for (const { runtime, archives } of consumer.runtimeArchives) {
+				if (archives.length !== requiredDigests.size || new Set(archives).size !== requiredDigests.size
+					|| !archives.every((digest) => requiredDigests.has(digest))) {
+					throw new Error(`Archive digest mismatch for consumer runtime ${runtime}`);
+				}
+			}
 		}
 		coveredPlatforms.add(consumer.platform);
 	}
@@ -374,7 +403,7 @@ type SourceCandidate = {
 
 type SourceRehearsal = {
 	readonly files: readonly string[];
-	readonly runtimes?: readonly string[];
+	readonly runtimeArchives?: readonly RuntimeArchiveProof[];
 };
 
 function buildCandidateWorker(core: string): string {
@@ -414,7 +443,7 @@ async function prepareSourceReceipt(
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
-		const { files: archiveNames, runtimes } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
+		const { files: archiveNames, runtimeArchives } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
 		const artifacts = await Promise.all(archiveNames.map(async (file) => {
 			const path = join(staged, file);
 			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
@@ -426,7 +455,11 @@ async function prepareSourceReceipt(
 			schemaVersion: 1,
 			...identity,
 			artifacts,
-			consumers: [{ platform: platform.id, archives: consumerArtifacts.map(({ sha256 }) => sha256), ...(runtimes && { runtimes }) }],
+			consumers: [{
+				platform: platform.id,
+				archives: consumerArtifacts.map(({ sha256 }) => sha256),
+				...(runtimeArchives && { runtimeArchives, runtimes: runtimeArchives.map(({ runtime }) => runtime) }),
+			}],
 		});
 		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 		await rename(staged, destination);
@@ -574,7 +607,7 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 	if (!targetFramework.test(project)) throw new Error('NuGet consumer must declare a single .NET target framework');
 	const worker = buildCandidateWorker(core);
 	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
-	const runtimes: string[] = [];
+	const runtimeArchives: RuntimeArchiveProof[] = [];
 	for (const { command, framework } of dotnetConsumers) {
 		const consumer = join(scratch, framework);
 		await mkdir(consumer);
@@ -588,9 +621,10 @@ async function rehearseNuGet({ source, staged, scratch, license, core }: SourceC
 		if (!/^\d+\.\d+\.\d+$/u.test(runtimeVersion) || `net${runtimeVersion.split('.')[0]}.0` !== framework) {
 			throw new Error(`NuGet consumer did not run on ${framework}: ${runtimeVersion}`);
 		}
-		runtimes.push(`.NET ${runtimeVersion}`);
+		const restored = await archivePath(await realpath(packages), join('yampdf', version.toLowerCase(), archive.toLowerCase()));
+		runtimeArchives.push({ runtime: `.NET ${runtimeVersion}`, archives: [await hashFile(restored)] });
 	}
-	return { files: [archive], runtimes };
+	return { files: [archive], runtimeArchives };
 }
 
 async function rehearseMaven({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
@@ -689,7 +723,7 @@ async function rehearseGo({ source, staged, scratch, license, core }: SourceCand
 	if (downloaded.Path !== modulePath || downloaded.Version !== version || origin.Hash !== identity.commit || origin.Ref !== ref) {
 		throw new Error('Go downloaded a module that does not match the candidate tag and commit');
 	}
-	const files = await Promise.all(['Info', 'GoMod', 'Zip'].map(async (field) => {
+	const files = await Promise.all(goArchiveFields.map(async (field) => {
 		const path = stringField(downloaded, field);
 		const file = basename(path);
 		await copyFile(path, join(staged, file));
@@ -700,17 +734,18 @@ async function rehearseGo({ source, staged, scratch, license, core }: SourceCand
 	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
 	const { entrypoint, source: example } = buildMergeBytesExample('go', [fixture, fixture]);
 	const worker = buildCandidateWorker(core);
-	const runtimes: string[] = [];
+	const runtimeArchives: RuntimeArchiveProof[] = [];
 	for (const command of goConsumers) {
 		const runtime = runCandidateCommand(command, ['env', 'GOVERSION'], scratch, environment).toString().trim();
 		if (!/^go\d+\.\d+\.\d+$/u.test(runtime)) throw new Error(`Unexpected Go toolchain version: ${runtime}`);
 		const consumer = join(scratch, runtime);
 		await mkdir(consumer);
 		await writeFile(join(consumer, entrypoint), example);
+		const moduleCache = join(consumer, 'module-cache');
 		const consumerEnvironment = {
 			...environment,
 			GOPROXY: pathToFileURL(join(producerCache, 'cache/download')).href,
-			GOMODCACHE: join(consumer, 'module-cache'), GOVCS: '*:off', YAMPDF_WORKER: worker,
+			GOMODCACHE: moduleCache, GOVCS: '*:off', YAMPDF_WORKER: worker,
 		};
 		runCandidateCommand(command, ['mod', 'init', 'local.yampdf/consumer'], consumer, consumerEnvironment);
 		runCandidateCommand(command, ['get', `${modulePath}@${version}`], consumer, consumerEnvironment);
@@ -718,9 +753,20 @@ async function rehearseGo({ source, staged, scratch, license, core }: SourceCand
 		if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) {
 			throw new Error(`The installed Go SDK did not produce two pages with ${runtime}`);
 		}
-		runtimes.push(runtime);
+		const installed = record(JSON.parse(runCandidateCommand(command, [
+			'mod', 'download', '-json', `${modulePath}@${version}`,
+		], consumer, consumerEnvironment).toString()));
+		if (installed.Path !== modulePath || installed.Version !== version) {
+			throw new Error(`Go consumer ${runtime} did not read the candidate module`);
+		}
+		const cache = await realpath(moduleCache);
+		const archives = await Promise.all(goArchiveFields.map(async (field) => {
+			const path = await archivePath(cache, relative(moduleCache, stringField(installed, field)));
+			return hashFile(path);
+		}));
+		runtimeArchives.push({ runtime, archives });
 	}
-	return { files, runtimes };
+	return { files, runtimeArchives };
 }
 
 type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;

@@ -97,6 +97,37 @@ describe('local registry candidate evidence', () => {
 		await expect(verify({ ...consumer, archives: consumer.archives.slice(1) })).rejects.toThrow('Missing expected runtime proofs');
 	});
 
+	test.each([
+		['go', ['v0.1.9.info', 'v0.1.9.mod', 'v0.1.9.zip'], support.runtimeVersions.go.tested.map((version) => `go${version}`)],
+		['dotnet', ['YamPdf.0.1.9.nupkg'], support.runtimeVersions.dotnet.tested.map((version) => `.NET ${version}`)],
+	] as const)('rejects mismatched %s archive measurements in any clean consumer', async (component, files, runtimes) => {
+		const expected = { ...identity, component, version: '0.1.9' };
+		const artifacts = await Promise.all(files.map(async (file) => {
+			const bytes = Buffer.from(`synthetic archive ${file}`);
+			await writeFile(join(directory, file), bytes);
+			return { file, bytes: bytes.length, sha256: sha256(bytes) };
+		}));
+		const archives = artifacts.map(({ sha256 }) => sha256);
+		const runtimeArchives = runtimes.map((runtime) => ({ runtime, archives }));
+		const candidate = { ...receipt(), ...expected, artifacts };
+		const consumer = { platform: 'linux-x64-glibc', runtimes, archives };
+		const verify = (measurements: typeof runtimeArchives) =>
+			verifyRegistryReceipt(directory, expected, { ...candidate, consumers: [{ ...consumer, runtimeArchives: measurements }] });
+
+		await expect(verify(runtimeArchives)).resolves.toMatchObject({ consumers: [{ ...consumer, runtimeArchives }] });
+		await expect(verifyRegistryReceipt(directory, expected, { ...candidate, consumers: [consumer] }))
+			.resolves.toMatchObject({ consumers: [consumer] });
+		await expect(verify(runtimeArchives.slice(1))).rejects.toThrow('Missing or duplicate runtime archive measurements');
+		await expect(verify([runtimeArchives[1]!, ...runtimeArchives.slice(1)]))
+			.rejects.toThrow('Missing or duplicate runtime archive measurements');
+		for (const runtime of runtimes) {
+			const wrongDigest = runtimeArchives.map((item) => item.runtime === runtime
+				? { ...item, archives: ['9'.repeat(64), ...archives.slice(1)] }
+				: item);
+			await expect(verify(wrongDigest)).rejects.toThrow(`Archive digest mismatch for consumer runtime ${runtime}`);
+		}
+	});
+
 	test('rejects consumer references to archives that are absent from the receipt', async () => {
 		const unrelated = { ...receipt(), consumers: [{ platform: 'linux-x64-gnu', archives: ['9'.repeat(64)] }] };
 		await expect(verifyRegistryReceipt(directory, identity, unrelated)).rejects.toThrow('unlisted archive');
