@@ -2,7 +2,7 @@
 id: x-a3bfbbff
 title: "Verify the npm CLI link in the Node 18 offline release gate"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
