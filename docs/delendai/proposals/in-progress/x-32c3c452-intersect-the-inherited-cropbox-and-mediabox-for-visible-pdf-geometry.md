@@ -2,7 +2,7 @@
 id: x-32c3c452
 title: "Intersect the inherited CropBox and MediaBox for visible PDF geometry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
