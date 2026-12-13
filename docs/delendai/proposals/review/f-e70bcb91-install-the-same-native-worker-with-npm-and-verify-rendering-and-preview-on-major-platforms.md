@@ -114,7 +114,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - review-log: requested_changes by mai-code-2-flash — S5 changes in G12: macOS Intel npm and offline managed-render steps passed, but exact hosted run 48955820789 failed startup cleanup and skipped Preview; default-sandbox Preview evidence is incomplete.; unmet: `bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy. => hosted run 48955820789: macOS Intel local npm and managed-render smoke passed, but `Verify native startup failure cleanup` failed at engine_startup_spec.rs:155 with `Os { code: 35, kind: WouldBlock, message: "Resource temporarily unavailable" }`; the macOS Preview step was skipped.
 
 ### S6 — Qualify native Windows browser ownership
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S5, S1, S2, S3, S4]
 - **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/windows_browser_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`, `.github/workflows/native-consumer.yml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/rust/chrome-toolchain.helper.ts`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/tests/windows_engine_spec.rs`
 - **Gate**: e2e
@@ -125,8 +125,11 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes."
 - ledger: {"activeMs":1880046,"agent":"gpt-6.2-sol","at":"2026-12-12T01:18:50.046Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S6/own-native-windows-browser-tree","wallMs":1880046}
 - shipped-in: `744a69d0c62f`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-549e3f1b
+- review-log: requested_changes by mai-code-2-flash — S6 changes in G12: Windows x64 engine geometry and process-tree cancellation passed in hosted run 48955820789, but npm/ESM-CJS and offline renderer receipts remain unproven by the PowerShell timeout.; unmet: `bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes. => hosted Windows npm smoke failed with `Windows process evidence failed: SystemError: spawnSync powershell.exe ETIMEDOUT`; `Render offline through the certified npm worker` was skipped.
 
 ### S7 — Verify the installed engine through Preview and cancellation on native platforms
 - **Status**: review
