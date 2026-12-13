@@ -2,7 +2,7 @@
 id: x-f42262a6
 title: "Keep the Linux x64 musl worker executable after static linking"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -37,6 +37,8 @@ Hosted rehearsal 49160853245 at develop 5107eb03 built the x64-musl worker with 
 - acceptance:
   - "`node tools/scripts/package/worker-artifacts.script.ts prove linux-x64-musl BINARY OUTPUT` runs a real PDF inspection and verifies static linkage."
   - "The hosted rehearsal succeeds for the linux-x64-musl target, and `bun run validate` passes."
+- ledger: {"activeMs":35252,"agent":"gpt-6-luna","at":"2026-12-13T20:45:55.252Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-f42262a6-S1/fix-x64-musl-static-linker","wallMs":35252}
+- shipped-in: `e53e0c1a86c2`
 
 ## acceptance
 
