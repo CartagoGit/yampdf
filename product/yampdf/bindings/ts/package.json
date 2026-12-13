@@ -33,6 +33,9 @@
 			}
 		}
 	},
+	"bin": {
+		"yampdf": "./dist/worker-provision.js"
+	},
 	"files": [
 		"dist",
 		"package.json",
