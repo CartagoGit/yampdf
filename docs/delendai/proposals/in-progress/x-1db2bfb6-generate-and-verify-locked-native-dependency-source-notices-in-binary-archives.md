@@ -2,7 +2,7 @@
 id: x-1db2bfb6
 title: "Generate and verify locked native dependency source notices in binary archives"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
