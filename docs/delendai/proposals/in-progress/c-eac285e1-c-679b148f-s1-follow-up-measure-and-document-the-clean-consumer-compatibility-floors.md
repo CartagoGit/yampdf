@@ -37,6 +37,7 @@ The review of c-679b148f S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/registry-candidate.script.ts --rehearse` reports the same Go/VCS and NuGet archive checksums for tested oldest and current consumers and records corresponding runtimes. — proven by tools/scripts/package/registry-candidate.spec.ts"
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @653f8b7
 
 ## acceptance
 
