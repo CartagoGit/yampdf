@@ -115,21 +115,40 @@ function env(name: string): string {
 	return value;
 }
 
-export function readCertificationHistory(candidate: string): ICertificationCommit[] {
+function isUnchangedPromotionMerge(candidate: string, parents: readonly string[], cwd: string): boolean {
+	const [base, head] = parents;
+	if (parents.length !== 2 || !base || !head || !SHA.test(base) || !SHA.test(head)) return false;
+	const ancestry = Bun.spawnSync(['git', 'merge-base', '--is-ancestor', base, head], { cwd });
+	if (ancestry.exitCode !== 0) return false;
+
+	const trees = Bun.spawnSync(['git', 'rev-parse', `${candidate}^{tree}`, `${head}^{tree}`], { cwd });
+	if (trees.exitCode !== 0) return false;
+	const [candidateTree, headTree] = trees.stdout.toString().trim().split('\n');
+	return candidateTree !== undefined && SHA.test(candidateTree) && candidateTree === headTree;
+}
+
+export function readCertificationHistory(candidate: string, cwd = process.cwd()): ICertificationCommit[] {
 	if (!SHA.test(candidate)) throw new Error('Invalid candidate Git SHA');
+	// Prefix the parent list so it stays distinct from the record separator for an empty root.
 	// First-parent diffs include merge resolutions, while the log walks every parent.
 	const log = Bun.spawnSync([
-		'git', 'log', '--format=format:%x00%x00%H%x00%P',
+		'git', 'log', '--format=format:%x00%x00%H%x00:%P',
 		'--name-only', '-z', '--no-renames', '--diff-merges=first-parent', '--root', candidate,
-	]);
+	], { cwd });
 	if (log.exitCode !== 0) throw new Error('Unable to read complete certification history');
 	return log.stdout.toString().split(/\0{2,}(?=[a-f0-9]{40}\0)/).filter(Boolean).map((entry) => {
-		const [sha, metadata, ...otherPaths] = entry.split('\0');
-		if (!sha || metadata === undefined) throw new Error('Malformed certification history');
+		const [sha, parentField, ...otherPaths] = entry.split('\0');
+		if (!sha || !parentField?.startsWith(':')) throw new Error('Malformed certification history');
+		const metadata = parentField.slice(1);
 		const delimiter = metadata.indexOf('\n');
-		const parents = delimiter === -1 ? metadata : metadata.slice(0, delimiter);
+		const parents = (delimiter === -1 ? metadata : metadata.slice(0, delimiter)).split(' ').filter(Boolean);
 		const firstPath = delimiter === -1 ? [] : [metadata.slice(delimiter + 1)];
-		return { sha, parents: parents.split(' ').filter(Boolean), changedPaths: [...firstPath, ...otherPaths].filter(Boolean) };
+		// If the candidate only wraps a fast-forward, the head's DAG already
+		// accounts for all source changes without adding a merge-node delta.
+		const changedPaths = sha === candidate && isUnchangedPromotionMerge(candidate, parents, cwd)
+			? []
+			: [...firstPath, ...otherPaths].filter(Boolean);
+		return { sha, parents, changedPaths };
 	});
 }
 
