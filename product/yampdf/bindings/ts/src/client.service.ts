@@ -23,22 +23,28 @@ const workspaceRoot = checkout && basename(productRoot) === 'yampdf' && basename
 export const slimRoot = productLayout && existsSync(join(productRoot, 'core/contract/job.schema.json'))
 	? productRoot : null;
 
-function workerCmd(): { cmd: string; args: string[]; cwd: string } {
-	const explicit = process.env.YAMPDF_WORKER;
-	const target = explicit ? null : nativeTargetForCurrentRuntime();
-	const candidates = explicit ? [resolve(explicit)] : [];
-	if (!explicit && target) {
+function nativeWorkerCandidates(): { target: ReturnType<typeof nativeTargetForCurrentRuntime>; candidates: string[] } {
+	const target = nativeTargetForCurrentRuntime();
+	const candidates: string[] = [];
+	if (target) {
 		try {
 			const nativeManifest = packageRequire.resolve(`${target.packageName}/package.json`);
 			candidates.push(join(dirname(nativeManifest), target.binaryFilename));
 		} catch {
-			// The matching optional platform package may be absent on an old TAR
-			// install. Keep the existing bundled and checkout worker fallbacks.
+			// Slim and workspace layouts also supply the native worker.
 		}
 		candidates.push(join(packageRoot, target.binaryFilename));
 		if (slimRoot) candidates.push(join(slimRoot, target.binaryFilename));
 		if (checkout) candidates.push(join(productRoot, 'core/target/release', target.binaryFilename));
 	}
+	return { target, candidates };
+}
+
+function workerCmd(): { cmd: string; args: string[]; cwd: string } {
+	const explicit = process.env.YAMPDF_WORKER;
+	const { target, candidates } = explicit
+		? { target: null, candidates: [resolve(explicit)] }
+		: nativeWorkerCandidates();
 	const cmd = candidates.find((candidate) => existsSync(candidate));
 	if (cmd) return { cmd, args: [], cwd: checkout ? workspaceRoot : process.cwd() };
 	const guidance = explicit
@@ -118,6 +124,91 @@ function spawnFailure(error: unknown, operation: string): YamPdfBindingError {
         return classifyFailure(message, operation);
 }
 
+const supervisorVersions = new Map<string, boolean>();
+
+function workerTimeout(timeout: number): YamPdfBindingError {
+	return new YamPdfBindingError({
+		code: 'RENDER_TIMEOUT', operation: 'worker', message: `worker exceeded ${timeout}ms`,
+	});
+}
+
+function remainingWorkerTimeout(deadline: number, timeout: number): number {
+	const remaining = Math.ceil(deadline - performance.now());
+	if (remaining <= 0) throw workerTimeout(timeout);
+	return remaining;
+}
+
+function linuxSupervisor(deadline: number, timeout: number): string | undefined {
+	for (const path of nativeWorkerCandidates().candidates) {
+		if (!existsSync(path)) continue;
+		let available = supervisorVersions.get(path);
+		if (available === undefined) {
+			const env = { ...process.env };
+			delete env.YAMPDF_SIGNER_CONFIG;
+			const probe = spawnSync(path, ['--sdk-supervisor-version'], {
+				stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', env, maxBuffer: 64,
+				timeout: Math.min(500, remainingWorkerTimeout(deadline, timeout)), killSignal: 'SIGKILL',
+			});
+			available = probe.status === 0 && probe.stdout === '1\n';
+			if (!probe.error && probe.status !== null) supervisorVersions.set(path, available);
+		}
+		if (available) return path;
+	}
+	return undefined;
+}
+
+function synchronousWorker(input: string, opts: ClientOptions, operation: string, workingDirectory?: string): Buffer {
+	const timeout = opts.timeoutMs ?? 120000;
+	const deadline = process.platform === 'linux' && !process.versions.bun
+		&& Number.isInteger(timeout) && timeout > 0 && timeout <= 0x7fffffff
+		? performance.now() + timeout : undefined;
+	const worker = workerCmd();
+	const options = {
+		input, cwd: workingDirectory ?? worker.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
+		env: workerEnv(opts, workingDirectory),
+	};
+	const supervisor = deadline === undefined ? undefined : linuxSupervisor(deadline, timeout);
+	const remaining = deadline === undefined ? timeout : remainingWorkerTimeout(deadline, timeout);
+	if (supervisor) {
+		// The outer watchdog shares the remaining caller budget. Its SIGTERM
+		// requests bounded group cleanup from the supervisor before Node returns.
+		const response = spawnSync(supervisor, ['--sdk-supervise-v1', String(remaining), worker.cmd], {
+			...options, timeout: remaining, stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+		});
+		const errorCode = (response.error as NodeJS.ErrnoException | undefined)?.code;
+		if (errorCode === 'ETIMEDOUT') throw workerTimeout(timeout);
+		if (response.error && errorCode !== 'EPIPE') throw spawnFailure(response.error, operation);
+		// Closing an unread worker input may make Node report EPIPE even when
+		// the owner delivered a valid timeout or startup diagnostic.
+		let status: { exit?: number | null; code?: string; message?: string } | null = null;
+		try { status = JSON.parse(response.output[3]?.toString() ?? ''); } catch { /* handled below */ }
+		if (status?.code === 'RENDER_TIMEOUT') throw workerTimeout(timeout);
+		if ((status?.code === 'ENGINE_UNAVAILABLE' || status?.code === 'IO_ERROR') && typeof status.message === 'string') {
+			throw new YamPdfBindingError({ code: status.code, operation, message: status.message.slice(0, 300) });
+		}
+		if (response.status === 0 && status?.exit === 0) {
+			if (response.error) throw spawnFailure(response.error, operation);
+			return response.stdout;
+		}
+		if (response.status !== 0) throw workerExitFailure(response.status, response.stderr, operation);
+		if (typeof status?.exit === 'number' || status?.exit === null) {
+			throw workerExitFailure(status.exit, response.stderr, operation);
+		}
+		throw new YamPdfBindingError({ code: 'IO_ERROR', operation, message: 'invalid native supervisor status' });
+	}
+	// An older installation can still opt into a custom worker without a
+	// current native supervisor. Keep its direct transport compatible.
+	const response = spawnSync(worker.cmd, worker.args, { ...options, timeout: remaining });
+	if (response.error) throw spawnFailure(response.error, operation);
+	if (response.status !== 0) throw workerExitFailure(response.status, response.stderr, operation);
+	return response.stdout;
+}
+
+function workerExitFailure(status: number | null, stderr: Buffer | null, operation: string): YamPdfBindingError {
+	const detail = operation === 'split' ? '' : `: ${stderr?.toString().slice(0, 300) ?? ''}`;
+	return new YamPdfBindingError({ code: 'IO_ERROR', operation, message: `worker exit ${status}${detail}` });
+}
+
 /** Send jobs, receive one result per job (Buffer for pdf, parsed JSON for json).
  * split returns multiple pdf frames for one job — use callSplit. */
 export function callWorker(
@@ -126,16 +217,8 @@ export function callWorker(
 	results = jobs.length,
 	workingDirectory?: string,
 ): (Buffer | unknown)[] {
-        const w = workerCmd();
-        const r = spawnSync(w.cmd, w.args, {
-                input: jobs.map((j) => JSON.stringify(j)).join('\n'),
-                cwd: workingDirectory ?? w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
-                timeout: opts.timeoutMs ?? 120000,
-                env: workerEnv(opts, workingDirectory),
-        });
-        if (r.error) throw spawnFailure(r.error, 'worker');
-        if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
-        return parseFrames(r.stdout, results);
+	const input = jobs.map((job) => JSON.stringify(job)).join('\n');
+	return parseFrames(synchronousWorker(input, opts, 'worker', workingDirectory), results);
 }
 
 /** Async counterpart for Promise-based consumers that need to cancel owned worker work. */
@@ -350,14 +433,6 @@ export async function mergeEncodedWithInspectionAsync(
 
 /** split emits one pdf frame per range; collect them all. */
 export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}, workingDirectory?: string): Buffer[] {
-        const w = workerCmd();
-        const r = spawnSync(w.cmd, w.args, {
-                input: JSON.stringify(job), cwd: workingDirectory ?? w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
-                timeout: opts.timeoutMs ?? 120000,
-                env: workerEnv(opts, workingDirectory),
-        });
-        if (r.error) throw spawnFailure(r.error, 'split');
-	if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'split', message: `worker exit ${r.status}` });
-	const out = parseFrames(r.stdout, ranges);
-	return out as Buffer[];
+	const output = synchronousWorker(JSON.stringify(job), opts, 'split', workingDirectory);
+	return parseFrames(output, ranges) as Buffer[];
 }
