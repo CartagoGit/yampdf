@@ -11,6 +11,7 @@ createdAt: 2026-12-09T21:04:14.464Z
 shipped-in:
   - "3b9086146302"
   - "4d4b64550059d71f393c61a110f1a0bf827e1035"
+  - "af99da0601ec170672f596d48cfd514f7f05623d"
 ---
 
 # x-ee977e75 — Make PDF image optimization explicit, bounded and whole-output safe
@@ -91,7 +92,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - review-attribution: gpt-6.2-sol from commit 4d4b64550059 names refs/heads/wip/implement/gpt-6.2-sol/x-ee977e75-S2-G2/keep-original-when-image-validation-expires (4d4b64550059d71f393c61a110f1a0bf827e1035), opened by mai-code-2-flash
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `new:fixtures/image-corpus/manifest.json`, `new:fixtures/image-corpus/README.md`, `new:fixtures/image-corpus/sources/icc/sRGB_v4_ICC_preference.icc`, `new:tools/scripts/fixtures/image-corpus.script.ts`, `new:product/yampdf/core/tests/image_corpus_spec.rs`, `package.json`, `.github/workflows/pr.yml`, `.github/workflows/release.yml`, `tools/scripts/rust/parity.script.ts`
 - **Gate**: e2e
@@ -102,6 +103,11 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
   - "`bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals."
 - shipped-in: `af99da0601ec`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at af99da0601ec, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 4/4: (1) Ran once; exit 0, verified corpus at G12 .cache/yampdf/image-corpus/v1. (2) Ran once; 5 passed, 0 failed. The 5 tests covered profile/mask/color fidelity, no-safe-candidate byte identity, deterministic JPEG export, real corpus versions… (3) Same single run was used; 5/5 passed, including accepted-corpus reencoding fidelity, mask/ICC byte identity, and sharp-high-contrast symbol retention. (4) Ran once; validate: PASS, exit 0. — Approved S3 at candidate af99da0601ec. Corpus verification passed and the image_corpus_spec ran once with 5/5 passing; validate passed.
+- review-attribution: gpt-6.2-sol from commit af99da0601ec names refs/heads/wip/implement/gpt-6.2-sol/x-ee977e75-S3/shared-deterministic-image-corpus (af99da0601ec170672f596d48cfd514f7f05623d), opened by mai-code-2-flash
 
 ### S4 — Expose adjustable image optimization in Preview and preserve library defaults
 - **Status**: pending
