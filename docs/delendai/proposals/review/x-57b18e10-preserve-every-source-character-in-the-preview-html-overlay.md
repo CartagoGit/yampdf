@@ -2,7 +2,7 @@
 id: x-57b18e10
 title: "Preserve every source character in the Preview HTML overlay"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -30,13 +30,16 @@ The real highlightHtml drops four benign escaped text cases at the plain-text ad
 - global_gate: none
 
 ### S1 — Keep literal angle brackets visible in the escaped overlay
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/highlight.ui.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Advance past literal non-tag angle brackets and include them in the escaped text segment. Preserve tag token styles, HTML entity text, partial input and all use of escaping. Add exact decoded overlay comparisons rather than loose substring matches.
 - acceptance:
   - "`bun test apps/preview/tests/editor.spec.ts --bail` proves exact visible text for literal less-than, adjacent and trailing delimiters, normal tags and entity-looking input."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- shipped-in: `c77357313617`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -46,4 +49,4 @@ The real highlightHtml drops four benign escaped text cases at the plain-text ad
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-13T15:05:40.571Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-57b18e10-all/preserve-preview-editor-angle-brackets"}
+- ledger: {"activeMs":3123775,"agent":"gpt-6-luna","at":"2026-12-13T15:05:40.571Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-57b18e10-all/preserve-preview-editor-angle-brackets","wallMs":8645775}
