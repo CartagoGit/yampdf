@@ -1,0 +1,26 @@
+# YamPdf benchmark methodology
+
+The benchmark contract defines workloads and validates comparison eligibility. The runner, automated refresh and Benchmarks Studio are separate slices. This document contains no measured timings or library rankings.
+
+## Workloads and fixture provenance
+
+The [workload registry](../../libs/benchmark-contract/workloads.registry.ts) defines the IDs, revisions, input modes and expected output. It resolves SDK operation IDs against the product capability catalog. Adapters use the binding catalog to determine which SDKs expose a matching entrypoint. A feature absent from a binding remains unsupported for that binding, even when the core has it.
+
+- HTML workloads exercise invoice tables, a fixed-size SVG and raster label, a three-page report with grid and columns, and selectable multilingual text with Arabic direction and Japanese fallback fonts. All HTML and image assets are synthetic. Record the installed font inventory with the result. A missing glyph, changed page count or equivalent layout that the selected oracle cannot verify excludes the output from comparison.
+- Merge workloads use 10, 1,000 or 150,000 inputs for both file and memory APIs. The distinct cohort uses genuine PDF bytes with different visible document ordinals and a repeating distribution of four page sizes, rotations and crop boxes. A deterministic subset has internal links and form widgets. The repeated cohort uses the very same source bytes for every input and keeps the ordered document names distinct. It exercises deduplication and is measured separately.
+- The same generator produces multipage inputs for selection, arrangement, inspection, splitting and repetition. Compose declares fixed paper and slot geometry. The large repeat workload creates 400,000 pages by repeating a two-page source. A viewer workload uses an already verified publication of that repeat and measures loading its first visible page via byte ranges. Measured PDF creation and measured viewer load remain separate.
+- Signature verification uses the existing checked-in synthetic dual-signed PDF and its two public trust roots. The signing workload starts from a separate unsigned synthetic PDF. The runner provisions an ephemeral test identity outside the timed interval. These workflows verify the configured synthetic chain and never use production keys or certificates.
+
+A receipt binds the fixture recipe, workload version, ordered file names, byte counts and per-file SHA-256 digests to one corpus digest. `describeCorpus` visits one member at a time. Materialize the generated files in scratch storage before timed runs and make the inputs read-only. Report setup time and storage separately. The extended distinct workload is a corpus of 150,000 documents. A timeout, storage limit or partial run is visible as such in evidence. Change the workload revision when input bytes, ordering or expected semantics change.
+
+## Comparing observations
+
+Each adapter reports its language, exact library version, runtime and engine, package or Git origin, archive digest, install commands, public API example, license and measured installed size. A registry release, a Git-only release and a local candidate have distinct origins. A package version in the repository ledger does not establish that the package is available from a registry.
+
+A timing pair requires the same workload revision, complete corpus receipt, semantic settings and environment profile. Keep cold start, initialization, warm work, batch work, file-cache policy, storage, concurrency, timeout and memory limits explicit. Paired samples share trial numbers and distinct order positions. The runner owns randomization and resource isolation. Compare the same unit of work with the same output semantics and keep raw samples, including failures. Do not equate exact PDF bytes across products with semantic correctness. Preserve differences in compression, output size and PDF dialect as observations when independent validation confirms equivalence. Record raster/text fidelity, page geometry and annotation or signature evidence as applicable. Maintain a distinct result for missing evidence, unsupported work, work not run, partial execution, timeout and invalid output. An unavailable measurement has no numeric substitute.
+
+The contract checks every compared trial for the required oracle evidence and finite positive wall time. It keeps incompatible or incomplete trials out of timing comparisons. Independent inspection must validate actual artifacts in the runner. The contract does not infer a benchmark winner from capability descriptions, sample hashes, warmup runs or fixture generation. The same receipt format can be consumed by the runner, CI and Studio without maintaining a second capability or result catalog.
+
+## Validate the contract locally
+
+From the repository root, run `bun test libs/benchmark-contract/tests/workloads.spec.ts --bail`. It exercises the real catalog, deterministic fixture bytes, all 150,000 distinct PDF inputs, repeated controls, declared assets, exact comparison profiles and unavailable outputs. `bun run typecheck` and `bun run validate` check the project gate. Runner-level oracle execution, installed comparator APIs and published benchmark evidence are outside this contract test.
