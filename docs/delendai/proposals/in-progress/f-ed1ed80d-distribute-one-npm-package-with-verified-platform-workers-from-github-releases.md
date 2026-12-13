@@ -38,6 +38,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - acceptance:
   - "`bun test libs/native/worker-assets.spec.ts --bail` proves deterministic output, exact target coverage, platform names, digest and size validation, candidate identity and one canonical URL per target."
   - "`bun tools/scripts/package/worker-assets.script.ts --help`, `bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass libs/native/worker-assets.spec.ts @26ecb86
 
 ### S2 — Provision the matching worker on first operation with offline and explicit paths
 - **Status**: pending
