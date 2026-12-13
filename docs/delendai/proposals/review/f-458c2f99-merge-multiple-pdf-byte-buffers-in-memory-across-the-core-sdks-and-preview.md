@@ -109,7 +109,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`, `product/yampdf/bindings/ts/tsconfig.build.json`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
@@ -120,6 +120,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test product/yampdf/bindings/ts --bail` exits 0 and all existing TypeScript binding tests pass with the native worker only."
   - "`bunx tsc --noEmit` exits 0 and the README documents the exact binary types and the absence of a browser SDK."
 - shipped-in: `6170640481c5`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 90/90 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree: 25 pass, 0 fail, 153 expect() calls, exit 0 (32.5s) — the Buffer/Uint8Array/ArrayBuffer equivalence rows (same … (2) Green in the same declared run (executed once, covering both criteria): the Blob/File-like, non-view array, detached buffer and over-limit rows assert INVALID_… (3) Ran exactly as declared: 65 pass, 0 fail, 345 expect() calls, exit 0 (22.8s) across 10 files — every existing TS binding suite green with the native worker (th… (4) bunx tsc --noEmit exit 0. README (product/yampdf/bindings/ts/README.md) documents the exact binary types at line 21 ("Uint8Array, or ArrayBuffer. The inputs ar… — All four S3 gates executed in the review worktree at the current tree containing re-delivery ea45a362d1 (contract.test 25 + TS dir 65 = 90 countable tests). The TS-dir run initially bailed twice on native.contract.test.ts' internal cargo build blocking on the cargo lock held by MY OWN concurrent full-native-suite gate (auto-contention, "Blocking waiting for file lock on build directory", 300s timeout) — after the suite finished the same command passed 65/65; no product defect. Non-goals hold: bindings stay forwarding-only, no browser SDK added.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S4 — Expose Python merge_bytes for bytes and bytearray
 - **Status**: pending
