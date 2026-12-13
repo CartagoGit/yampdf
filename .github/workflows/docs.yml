@@ -25,6 +25,8 @@ jobs:
         with:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
+      - name: Test the static Docs Playground and verified output handling
+        run: bun test apps/docs/tests/ tools/scripts/docs/playground-output.spec.ts --bail
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
