@@ -63,6 +63,16 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker."
   - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
 
+### S4 — Certify the eight release workers from their native build targets
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `new:.github/workflows/worker-artifacts.yml`, `new:tools/scripts/package/worker-artifacts.script.ts`, `docs/distribution.md`
+- **Gate**: type
+- **Decisions**: Produce only expiring Actions artifacts. Verify the exact annotated project tag and certified TypeScript promotion first. Build on native CPU runners for Linux x64 and arm64 with glibc and musl, macOS x64 and arm64, and Windows x64 and arm64. Execute each built worker on matching OS and CPU and measure real PDF inspect output. Establish the Linux musl static-link and documented glibc ABI baseline explicitly. Assemble only complete, consistent receipts and use the existing immutable worker asset manifest staging. Keep licensed third-party notices and exact hashes with the certified artifacts. Asset attachment and npm stage approval are separate owner actions.
+- acceptance:
+  - "`bun tools/scripts/package/worker-artifacts.script.ts --help` and `bun run typecheck` exit 0."
+  - "The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts."
+
 ## acceptance
 
 - `bun test libs/native/worker-assets.spec.ts --bail` proves deterministic output, exact target coverage, platform names, digest and size validation, candidate identity and one canonical URL per target.
@@ -71,6 +81,8 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - `bun run typecheck` and `bun run validate` exit 0.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker.
 - `bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix.
+- `bun tools/scripts/package/worker-artifacts.script.ts --help` and `bun run typecheck` exit 0.
+- The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts.
 
 ## Ledger
 
