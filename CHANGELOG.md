@@ -6,6 +6,37 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-13
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.10.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.10. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.10. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.7. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.1. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Changed
+
+- Preserve declared CSS file origins in private render snapshots
+- Verify registry archive digests in each Go and NuGet consumer
+- Verify served Go module metadata separately from cached JSON bytes
+
+### Fixed
+
+- Preserve scoped PDF links in each repeated copy
+- Bound managed browser provisioning downloads
+- Distinguish PDF generation from viewer load timing
+- Preserve published byte size in timing status
+- Bundle and verify locked native source notices
+- Reap ordinary worker descendants after synchronous Linux timeouts
+- Keep the mobile viewer steady when status wraps
+- Wait for the current Chromium document
+
 ## [0.19.0] - 2026-12-13
 
 Lifecycle stage: pre-alpha.

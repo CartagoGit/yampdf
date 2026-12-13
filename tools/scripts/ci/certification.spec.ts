@@ -1,6 +1,9 @@
 import { expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, extractAuditArchive, reusableSurfaceBases, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -158,6 +161,57 @@ function record(
 	};
 }
 
+test('a fast-forward-equivalent promotion introduces no extra changes and needs real ancestor coverage', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-ci-promotion-'));
+	const git = (...args: string[]) => {
+		const result = Bun.spawnSync(['git', ...args], { cwd: root });
+		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+		return result.stdout.toString().trim();
+	};
+	try {
+		git('init', '-b', 'main');
+		git('config', 'user.name', 'CI fixture');
+		git('config', 'user.email', 'fixture@example.invalid');
+		git('config', 'core.hooksPath', '/dev/null');
+		git('config', 'commit.gpgsign', 'false');
+		git('commit', '--allow-empty', '-m', 'Initial main');
+		const base = git('rev-parse', 'HEAD');
+		mkdirSync(join(root, 'core'));
+		writeFileSync(join(root, 'core/worker.rs'), '// tested source\n');
+		git('add', 'core/worker.rs');
+		git('commit', '-m', 'Develop source change');
+		const head = git('rev-parse', 'HEAD');
+		const headTree = git('rev-parse', `${head}^{tree}`);
+		const candidate = git('commit-tree', headTree, '-p', base, '-p', head, '-m', 'Protected promotion');
+		const commits = readCertificationHistory(candidate, root);
+		expect(commits.find(({ sha }) => sha === candidate)).toMatchObject({ parents: [base, head], changedPaths: [] });
+		expect(commits.find(({ sha }) => sha === head)?.changedPaths).toEqual(['core/worker.rs']);
+
+		const input = { candidateSha: candidate, sourceRun: 'promotion-run', commits, surfaces: [CORE_SURFACE], jobResults: [] };
+		const inherited = evaluateCumulativeCertification({
+			...input, retainedRecords: [record(CORE_SURFACE, head, 'success', [base, head])],
+		});
+		expect(inherited).toMatchObject({ candidateSha: candidate, covered: true, advancedRecords: [] });
+		expect(inherited.surfaces[0]).toMatchObject({ selected: false, retainedSha: head });
+		const missing = evaluateCumulativeCertification({
+			...input, retainedRecords: [record(CORE_SURFACE, base)],
+		});
+		expect(missing.covered).toBeFalse();
+		expect(missing.surfaces[0]).toMatchObject({ selected: true, changedPaths: ['core/worker.rs'] });
+
+		writeFileSync(join(root, 'core/worker.rs'), '// new code in the merge result\n');
+		git('add', 'core/worker.rs');
+		const edited = git('commit-tree', git('write-tree'), '-p', base, '-p', head, '-m', 'Edited merge');
+		expect(readCertificationHistory(edited, root).find(({ sha }) => sha === edited)?.changedPaths).toEqual(['core/worker.rs']);
+
+		const divergent = git('commit-tree', git('rev-parse', `${base}^{tree}`), '-p', base, '-m', 'Independent main commit');
+		const realMerge = git('commit-tree', headTree, '-p', divergent, '-p', head, '-m', 'Merge of diverged parents');
+		expect(readCertificationHistory(realMerge, root).find(({ sha }) => sha === realMerge)?.changedPaths).toEqual(['core/worker.rs']);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
+
 test('a docs-only descendant retains a cancelled functional selection', () => {
 	const result = evaluateCumulativeCertification({
 		candidateSha: 'docs-sha',
@@ -181,6 +235,72 @@ test('a docs-only descendant retains a cancelled functional selection', () => {
 	expect(core?.reasons).toContain('candidate-job-not-success:core-suite:skipped');
 	expect(result.covered).toBeFalse();
 	expect(result.advancedRecords).toEqual([]);
+});
+
+test('a proposal-only merge excludes unpublished review paths but retains full ancestry', () => {
+	const commits: ICertificationCommit[] = [
+		{ sha: 'baseline', parents: [], changedPaths: [] },
+		{ sha: 'review', parents: ['baseline'], changedPaths: ['core/draft.rs'] },
+		{ sha: 'integrated', parents: ['baseline', 'review'], changedPaths: ['docs/delendai/proposals/review/change.md'] },
+		{ sha: 'promotion', parents: ['baseline', 'integrated'], changedPaths: [] },
+	];
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'promotion', sourceRun: 'promotion-run', commits, surfaces: [CORE_SURFACE], jobResults: [],
+		retainedRecords: [record(CORE_SURFACE, 'baseline')],
+	});
+
+	expect(result).toMatchObject({ candidateSha: 'promotion', covered: true, advancedRecords: [] });
+	expect(result.surfaces[0]).toMatchObject({
+		selected: false, retainedSha: 'baseline',
+		changedCommits: ['review', 'integrated', 'promotion'],
+		changedPaths: ['docs/delendai/proposals/review/change.md'],
+	});
+});
+
+test('later product integration and first-parent reversions still select functional CI', () => {
+	const commits: ICertificationCommit[] = [
+		{ sha: 'baseline', parents: [], changedPaths: [] },
+		{ sha: 'review', parents: ['baseline'], changedPaths: ['core/draft.rs'] },
+		{ sha: 'integrated', parents: ['baseline', 'review'], changedPaths: ['docs/delendai/proposals/review/change.md'] },
+		{ sha: 'followup', parents: ['review'], changedPaths: ['apps/preview/feature.ts'] },
+		{ sha: 'product', parents: ['integrated', 'followup'], changedPaths: ['apps/preview/feature.ts'] },
+		{ sha: 'change', parents: ['integrated'], changedPaths: ['core/worker.rs'] },
+		{ sha: 'revert', parents: ['change'], changedPaths: ['core/worker.rs'] },
+	];
+	for (const [candidateSha, path] of [['product', 'core/draft.rs'], ['revert', 'core/worker.rs']] as const) {
+		const result = evaluateCumulativeCertification({
+			candidateSha, sourceRun: 'candidate-run', commits, surfaces: [CORE_SURFACE], jobResults: [],
+			retainedRecords: [record(CORE_SURFACE, 'baseline')],
+		});
+		expect(result.covered).toBeFalse();
+		expect(result.surfaces[0]?.selected).toBeTrue();
+		expect(result.surfaces[0]?.changedPaths).toContain(path);
+	}
+});
+
+test('does not prune uncertain merges or a retained baseline on a review side branch', () => {
+	const prefix: ICertificationCommit[] = [
+		{ sha: 'root', parents: [], changedPaths: [] },
+		{ sha: 'main', parents: ['root'], changedPaths: [] },
+		{ sha: 'side-base', parents: ['root'], changedPaths: [] },
+		{ sha: 'side-code', parents: ['side-base'], changedPaths: ['core/draft.rs'] },
+	];
+	for (const [retainedSha, changedPaths] of [
+		['side-base', ['docs/delendai/proposals/review/change.md']],
+		['main', []],
+		['main', ['docs/delendai/proposals/review/helper.js']],
+		['main', ['docs/delendai/proposals/review/change.md', 'apps/preview/setup.ts']],
+	] as const) {
+		const result = evaluateCumulativeCertification({
+			candidateSha: 'merge', sourceRun: 'candidate-run',
+			commits: [...prefix, { sha: 'merge', parents: ['main', 'side-code'], changedPaths }],
+			surfaces: [CORE_SURFACE], jobResults: [],
+			retainedRecords: [record(CORE_SURFACE, retainedSha, 'success', ['root', retainedSha])],
+		});
+		expect(result.covered).toBeFalse();
+		expect(result.surfaces[0]).toMatchObject({ selected: true, retainedSha });
+		expect(result.surfaces[0]?.changedPaths).toContain('core/draft.rs');
+	}
 });
 
 const PLATFORM_RUN_SHA = 'd'.repeat(40);

@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on pypi);
 nothing here is typed by hand.
 
+## 0.11.1 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.1.
+
+### Fixed
+
+- Reap ordinary worker descendants after synchronous Linux timeouts
+
 ## 0.11.0 - 2026-12-13
 
 ### Compatibility

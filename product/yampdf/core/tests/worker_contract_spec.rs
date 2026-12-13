@@ -510,6 +510,41 @@ fn real_worker_file_repeat_returns_one_json_receipt_and_default_repeat_returns_p
 }
 
 #[test]
+fn worker_repeat_keeps_chromium_named_links_inside_each_copy() {
+    let directory = repeat_test_directory();
+    let output = directory.0.join("repeat-links.pdf");
+    let mut job = two_page_file_repeat(&output, 2);
+    job["html"] = json!("<main><a href=\"#details\">Details</a></main><main id=\"details\">Details</main>");
+
+    let receipt: Value = serde_json::from_slice(&one_repeat_worker_request(job.clone(), "json")).unwrap();
+    assert_eq!(receipt["pages"], 4);
+    let file = std::fs::read(&output).unwrap();
+    job["repeat"] = json!({"count": 2});
+    job.as_object_mut().unwrap().remove("outputPath");
+    let buffered = one_repeat_worker_request(job, "pdf");
+
+    for bytes in [file, buffered] {
+        let pdf = lopdf::Document::load_mem(&bytes).unwrap();
+        let pages: Vec<_> = pdf.get_pages().into_values().collect();
+        assert_eq!(pages.len(), 4);
+        let mut link_ids = Vec::new();
+        for pair in pages.chunks_exact(2) {
+            let page = pdf.get_object(pair[0]).unwrap().as_dict().unwrap();
+            let links = page.get(b"Annots").unwrap().as_array().unwrap();
+            assert_eq!(links.len(), 1);
+            let id = links[0].as_reference().unwrap();
+            let link = pdf.get_object(id).unwrap().as_dict().unwrap();
+            assert_eq!(link.get(b"P").unwrap().as_reference().unwrap(), pair[0]);
+            let destination = link.get(b"Dest").unwrap().as_array().unwrap();
+            assert_eq!(destination[0].as_reference().unwrap(), pair[1]);
+            assert_eq!(destination[1].as_name().unwrap(), b"XYZ");
+            link_ids.push(id);
+        }
+        assert_ne!(link_ids[0], link_ids[1]);
+    }
+}
+
+#[test]
 #[ignore = "opt-in pinned-engine native worker stress and toolbox qpdf proof"]
 fn worker_repeat_large_file_exact_count() {
     let directory = repeat_test_directory();
@@ -858,4 +893,63 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     drop(stdout);
     assert!(child.0.wait().unwrap().success(), "the worker exits cleanly after stdin closes");
     assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_worker_supervisor_times_out_its_owned_group() {
+    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::{Duration, Instant}};
+
+    let dir = repeat_test_directory();
+    let worker = dir.0.join("fixture");
+    let identities = dir.0.join("identities");
+    let status_file = dir.0.join("status");
+    fs::write(&worker, r#"#!/bin/sh
+sleep 3 &
+child=$!
+cat "/proc/$$/stat" "/proc/$child/stat" > "$YAMPDF_TEST_WORKER_IDENTITIES"
+wait "$child"
+"#).unwrap();
+    fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut control = WorkerChild(Command::new("sleep").arg("4").spawn().unwrap());
+    let started = Instant::now();
+    let status = Command::new("/bin/sh")
+        .args(["-c", r#"exec timeout --kill-after=1s 4s "$@" 3>"$YAMPDF_TEST_WORKER_STATUS""#, "supervisor-fixture"])
+        .arg(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .args(["--sdk-supervise-v1", "500"])
+        .arg(worker)
+        .env("YAMPDF_TEST_WORKER_IDENTITIES", &identities)
+        .env("YAMPDF_TEST_WORKER_STATUS", &status_file)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().unwrap();
+    assert!(status.success());
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let reply: Value = serde_json::from_slice(&fs::read(status_file).unwrap()).unwrap();
+    assert_eq!(reply["code"], "RENDER_TIMEOUT");
+    let recorded = fs::read_to_string(identities).unwrap();
+    let rows = recorded.lines().map(|line| {
+        let (prefix, rest) = line.rsplit_once(") ").unwrap();
+        let pid = prefix.split_whitespace().next().unwrap();
+        let fields = rest.split_whitespace().collect::<Vec<_>>();
+        (pid, fields[2], fields[19])
+    }).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].0, rows[0].1);
+    assert_eq!(rows[0].1, rows[1].1);
+    let deadline = Instant::now() + Duration::from_millis(200);
+    loop {
+        let unreaped = rows.iter().enumerate().any(|(index, (pid, _, started))| {
+            fs::read_to_string(PathBuf::from(format!("/proc/{pid}/stat"))).ok()
+                .and_then(|line| {
+                    let fields = line.rsplit_once(") ")?.1.split_whitespace().collect::<Vec<_>>();
+                    Some(fields[19] == *started && (index == 0 || fields[0] != "Z"))
+                }).unwrap_or(false)
+        });
+        if !unreaped {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the native owner left its leader unreaped or a descendant running");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(control.0.try_wait().unwrap().is_none());
 }

@@ -2,7 +2,7 @@
 id: c-42f43d79
 title: "Export governance evidence and reconcile landed proposal status"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: governance
 date: 2026-12-09
@@ -45,7 +45,7 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - global_gate: e2e
 
 ### S1 — Export verified work totals and per-surface certification evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/governance/evidence.model.ts`, `new:tools/scripts/governance/evidence-export.script.ts`, `new:tools/scripts/governance/governance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Read stable aggregate unit counts from documented work status JSON and exact local/remote-tracking work refs from Git. Report those as separate kinds of evidence. Read an optional explicit CI receipt and preserve verified per-surface SHA, the candidate SHA and overall covered status without a duplicate certification engine. The installed work progress command is reported separately in Delendai x-cb8ac47b; unavailable detailed live rows do not prevent an advisory export.
@@ -55,9 +55,13 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun run typecheck` and `bun run validate` exit zero."
 - criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
 - ledger: {"activeMs":307187,"agent":"gpt-6.2-sol","at":"2026-12-12T10:29:54.187Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S1/export-governance-evidence-and-reconcile-landed","wallMs":307187}
+- shipped-in: `4956bec5dab3`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/governance/governance.spec.ts @3743344
 
 ### S2 — Detect proposal status drift from merge and shipped evidence
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/governance/proposal-reconcile.script.ts`, `new:tools/scripts/governance/proposal-reconcile.spec.ts`
 - **Gate**: e2e
@@ -67,6 +71,16 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and unrelated commits, message-only claims, unlanded WIP refs and ambiguous shared-file changes produce no transition recommendation."
   - "`bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and a stale in-review/done/ready mismatch is exported as a machine-readable advisory without mutating or transitioning the proposal."
   - "`bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` exits 0."
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- ledger: {"activeMs":361160,"agent":"gpt-6.2-sol","at":"2026-12-13T11:20:07.160Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S2/export-governance-evidence-and-reconcile-landed","wallMs":361160}
+- shipped-in: `fffe71326883`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 2 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
+- criterion-evidence: 3 fail tools/scripts/governance/proposal-reconcile.spec.ts @3f14b03
 
 ### S3 — Block local work claims when configured review debt is over limit
 - **Status**: retired
@@ -80,9 +94,11 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
   - "`bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and debt one unit above the review limit exits non-zero without invoking work enter and names the oldest blocking proposal/slice."
   - "`bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and malformed policy, unavailable evidence and stale certified SHA fail closed with stable machine-readable diagnostics."
   - "`bun run work:enter -- --help` exits 0 and exposes the wrapper without starting a unit or mutating refs."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S4 — Document the read-only governance reports
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2]
 - **Files**: `docs/quality.md`
 - **Gate**: e2e
@@ -90,6 +106,10 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 - acceptance:
   - "`bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit zero using the read-only commands documented in the quality guide."
   - "`bun run validate` and `bun run typecheck` exit zero. The guide distinguishes unavailable evidence from an empty queue and points to canonical DelendAI lifecycle operations."
+- ledger: {"activeMs":342714,"agent":"gpt-6.2-sol","at":"2026-12-13T11:27:52.714Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-42f43d79-S4/export-governance-evidence-and-reconcile-landed","wallMs":342714}
+- shipped-in: `8e9139af8edd`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## dependency graph
 

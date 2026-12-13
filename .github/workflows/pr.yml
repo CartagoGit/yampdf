@@ -67,6 +67,9 @@ jobs:
         run: bun test tools/scripts/capabilities/ libs/capabilities/ libs/native/java-toolchain.helper.spec.ts --bail
       - name: Release Engine tests (versioning rules are mechanical)
         run: bun test tools/scripts/release/engine/tests/ --timeout 60000
+      - name: Registry candidate verification tests
+        # The optional Java signing rehearsal remains a separate toolbox exercise.
+        run: bun test tools/scripts/package/registry-candidate.spec.ts --test-name-pattern '^(?!.*Maven rehearsal bundle)' --bail
 
   # Core/ABI/tools change → full Rust suite + neutral fixtures (engine cached).
   core-suite:
@@ -151,6 +154,8 @@ jobs:
           node tools/scripts/package/node18-smoke.script.mjs
       - name: Python binding contract suite (host python3, stdlib only)
         run: python3 product/yampdf/bindings/python/tests/test_contract.py
+      - name: Python binding error and timeout ownership suite
+        run: python3 product/yampdf/bindings/python/tests/test_errors.py
       - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
         run: node tools/scripts/bindings/node-smoke.script.mjs
       - name: Worker parity gate (TS/Python/PHP via toolbox)

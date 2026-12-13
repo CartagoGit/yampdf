@@ -27,6 +27,11 @@ const PLATFORM_TARGETS: readonly NativePlatformTarget[] = [
 ];
 
 const RELEASE_VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
+export const NATIVE_NOTICE_PATHS = {
+	readme: 'THIRD-PARTY-NATIVE.md',
+	inventory: 'THIRD-PARTY-NATIVE.json',
+	directory: 'licenses/native',
+} as const;
 
 export function nativePlatformTargets(): readonly NativePlatformTarget[] {
 	return PLATFORM_TARGETS;
@@ -67,6 +72,6 @@ export function nativeWorkerPackageManifest(target: NativePlatformTarget, coreVe
 		os: [target.npmOs],
 		cpu: [target.cpu],
 		...(target.libc ? { libc: [target.libc] } : {}),
-		files: [target.binaryFilename],
+		files: [target.binaryFilename, ...Object.values(NATIVE_NOTICE_PATHS)],
 	};
 }

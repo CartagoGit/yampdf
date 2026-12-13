@@ -113,6 +113,7 @@ for (const width of [1440, 390]) {
 			locale, operation: 'render', language: 'ts', theme: 'dark', example: 'render-label', execution: 'python',
 		}, catalog)!;
 		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
+		const stylesheet = width === 1440 ? capturePreviewStylesheet() : null;
 		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(new URL(query, server.url).href, width, 900);
@@ -148,6 +149,7 @@ for (const width of [1440, 390]) {
 			const first = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
 			expect(first.generation.execution.language).toBe('python');
 			const currentLabel = locale === 'es' ? 'Revisión final exacta' : 'Exact final revision';
+			const previousLabel = locale === 'es' ? 'Revisión final anterior' : 'Previous final revision';
 			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toContain(currentLabel);
 			const details = await browser.client.evaluate(`document.getElementById('finalExecutionDetails').textContent`);
 			for (const value of [
@@ -155,12 +157,54 @@ for (const width of [1440, 390]) {
 				first.generation.execution.system, first.generation.execution.architecture,
 				first.generation.execution.worker.version, first.generation.execution.engine.version,
 			]) expect(details).toContain(value);
+
+			const { client } = browser;
+			const readRestored = async (trigger: () => unknown) => {
+				const beforeReload = client.navigation.snapshot();
+				if (!beforeReload) throw new Error('Owned page navigation was not initialized');
+				await trigger();
+				const reloaded = await waitForNextOwnedNavigation(client, beforeReload);
+				return await evaluateAtOwnedNavigation(client, reloaded, `(async () => {
+					const byId = (id) => document.getElementById(id);
+					const publication = document.documentElement.dataset.committedPublicationId;
+					const status = byId('finalExecutionStatus')?.textContent;
+					const exports = [byId('openPdf'), byId('downloadPdf')];
+					if (!publication || !status?.includes('Python') || byId('pages')?.dataset.renderedPublicationId !== publication
+						|| exports.some((link) => !link?.href.startsWith('blob:') || link.classList.contains('disabled'))) return null;
+					const digests = await Promise.all(exports.map(async (link) => {
+						const bytes = await fetch(link.href).then((response) => response.arrayBuffer());
+						return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+							.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+					}));
+					return {
+						publication, status, details: byId('finalExecutionDetails').textContent, digests,
+						sourceChanged: !byId('html').value.includes('Selected SDK browser receipt'),
+					};
+				})()`, 30_000);
+			};
+			const expected = {
+				publication: first.generation.publicationId, details,
+				digests: [first.generation.pdfSha256, first.generation.pdfSha256],
+			};
+			if (stylesheet) {
+				expect(await readRestored(() => stylesheet.change())).toEqual({
+					...expected, status: `${currentLabel} · Python`, sourceChanged: false,
+				});
+			}
+			expect(await readRestored(() => client.send('Page.reload'))).toEqual({
+				...expected, status: `${previousLabel} · Python`, sourceChanged: true,
+			});
+			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
 			await browser.client.evaluate(`(() => {
-				const execution = document.getElementById('sdkExecution');
+				const byId = (id) => document.getElementById(id);
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Selected SDK browser receipt</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				const execution = byId('sdkExecution');
 				execution.value = 'js';
 				execution.dispatchEvent(new Event('change', { bubbles: true }));
 			})()`);
-			const previousLabel = locale === 'es' ? 'Revisión final anterior' : 'Previous final revision';
 			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toBe(`${previousLabel} · Python`);
 			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
 			await browser.client.evaluate(`document.getElementById('render').click()`);
@@ -171,6 +215,7 @@ for (const width of [1440, 390]) {
 		} finally {
 			await browser?.close();
 			await server.stop();
+			stylesheet?.restore();
 		}
 	}, 120_000);
 }
@@ -722,6 +767,7 @@ const INITIAL_SCENARIO = `
   const initialHeader = rect(document.querySelector('.app-bar'));
   const initialRender = rect(byId('render'));
   const initialViewer = rect(byId('viewer'));
+  const initialViewerFlow = { scroll: [scrollX, scrollY], statusHeight: byId('status').getBoundingClientRect().height };
   const studioTabIds = [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => tab.id);
   const studioTabOrder = JSON.stringify(studioTabIds) === JSON.stringify(['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']);
   const primaryLast = byId('editorTabData').getBoundingClientRect();
@@ -991,7 +1037,8 @@ const INITIAL_SCENARIO = `
   const finalNonBlank = nonBlank(finalCanvas);
   const finalHeaderStable = sameRect(initialHeader, rect(document.querySelector('.app-bar')));
   const finalRenderStable = sameRect(initialRender, rect(byId('render')));
-  const finalViewerStable = sameRect(initialViewer, rect(byId('viewer')));
+  const finalViewer = rect(byId('viewer'));
+  const finalViewerStable = sameRect(initialViewer, finalViewer);
   return {
     studioTabOrder,
     studioTabsSeparated,
@@ -1048,6 +1095,10 @@ const INITIAL_SCENARIO = `
     finalHeaderStable,
     finalRenderStable,
     finalViewerStable,
+    ...(!finalViewerStable && { viewerLayout: {
+      initial: { rect: initialViewer, ...initialViewerFlow },
+      final: { rect: finalViewer, scroll: [scrollX, scrollY], statusHeight: byId('status').getBoundingClientRect().height },
+    } }),
     revision: finalSession.revision,
     pages: finalSession.info.pages,
   };
@@ -1973,6 +2024,46 @@ test('lost commit acknowledgement keeps visible final exports on the acknowledge
 		server.stop();
 	}
 }, 90_000);
+
+test('stacked Preview keeps the PDF viewer steady when generation details wrap', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844);
+		const result = await evaluateEventually(browser.client, `(() => {
+			const status = document.getElementById('status');
+			const viewer = document.getElementById('viewer');
+			if (document.readyState !== 'complete' || document.fonts.status !== 'loaded' || !status || !viewer) return null;
+			const originalChildren = [...status.childNodes];
+			const measure = (...lines) => {
+				const nodes = [];
+				for (const line of lines) {
+					if (nodes.length) nodes.push(document.createElement('br'));
+					nodes.push(document.createTextNode(line));
+				}
+				status.replaceChildren(...nodes);
+				const { left, top, width, height } = viewer.getBoundingClientRect();
+				return { viewer: [left, top, width, height], statusHeight: status.getBoundingClientRect().height };
+			};
+			try {
+				const single = measure('Rendered · 635 ms');
+				const wrapped = measure('Rendered · 363.3 KB', 'Generation 487 ms · viewer 119 ms');
+				const longer = measure('Rendered · 363.3 KB', 'Generation 487 ms', 'Viewer 119 ms');
+				return {
+					single, wrapped, longer,
+					steady: single.viewer.every((pixels, index) => Math.abs(pixels - wrapped.viewer[index]) < 0.75),
+					longerDetailsFit: longer.statusHeight > wrapped.statusHeight,
+				};
+			} finally {
+				status.replaceChildren(...originalChildren);
+			}
+		})()`);
+		expect(result).toMatchObject({ steady: true, longerDetailsFit: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 30_000);
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
@@ -3234,14 +3325,17 @@ test('local images show partial import results and survive a page reload', async
 		expect(status).toMatch(/added|añadidas/i);
 		expect(status).toMatch(/invalid|no válidas/i);
 		expect(await browser.client.evaluate(`document.getElementById('mediaCapacity').value > 0`)).toBe(true);
-		const before = await browser.client.evaluate(`({ epoch: performance.timeOrigin, source: document.querySelector('#mediaAssets img').src })`) as { epoch: number; source: string };
-		await browser.client.send('Page.navigate', { url: server.url });
-		const restored = await evaluateEventually(browser.client, `(async () => {
-			if (performance.timeOrigin <= ${before.epoch} || !document.getElementById('html')?.value.includes('<main')) return null;
-			await new Promise((resolve) => setTimeout(resolve, 200));
+		const before = await browser.client.evaluate(`document.querySelector('#mediaAssets img').src`);
+		const previous = browser.client.navigation.snapshot();
+		if (!previous) throw new Error('Owned page navigation was not initialized before reloading local images');
+		await browser.client.send('Page.reload');
+		const reloaded = await waitForNextOwnedNavigation(browser.client, previous);
+		expect(reloaded.loaderId).not.toBe(previous.loaderId);
+		const restored = await evaluateAtOwnedNavigation(browser.client, reloaded, `(() => {
+			if (!document.getElementById('html')?.value.includes('<main')) return null;
 			return document.querySelector('#mediaAssets img')?.src ?? null;
 		})()`);
-		expect(restored).toBe(before.source);
+		expect(restored).toBe(before);
 		const quota = await browser.client.evaluate(`(async () => {
 			const stash = Storage.prototype.setItem;
 			const mediaKey = 'yampdf-media';
@@ -3330,13 +3424,18 @@ test('concurrent image imports from two tabs merge the newest shared archive', a
 		expect(new Set(persisted.assets?.map((asset) => asset.alias)).size).toBe(2);
 		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
 			`document.getElementById('mediaFile')?.disabled === false`, 15_000)));
-		await left!.send('Page.navigate', { url: server.url });
-		const restored = await evaluateEventually(left!, `(async () => {
+		const previous = left!.navigation.snapshot();
+		if (!previous) throw new Error('Owned page navigation was not initialized before reloading the shared image archive');
+		await left!.send('Page.reload');
+		const reloaded = await waitForNextOwnedNavigation(left!, previous);
+		expect(reloaded.loaderId).not.toBe(previous.loaderId);
+		const sharedArchiveNames = `(() => {
 			if (!document.getElementById('html')?.value.includes('<main')) return null;
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			return JSON.parse(localStorage.getItem('yampdf-media') || '{}').assets?.map((asset) => asset.name).sort();
-		})()`);
+			return JSON.parse(localStorage.getItem('yampdf-media') || '{}').assets?.map((asset) => asset.name).sort() ?? null;
+		})()`;
+		const restored = await evaluateAtOwnedNavigation(left!, reloaded, sharedArchiveNames);
 		expect(restored).toEqual(['tab-left.png', 'tab-right.png']);
+		expect(await right!.evaluate(sharedArchiveNames)).toEqual(restored);
 	} finally {
 		await browser?.close();
 		server.stop();
