@@ -34,6 +34,8 @@ Lifecycle stage: pre-alpha.
 - Preserve published byte size in timing status
 - Bundle and verify locked native source notices
 - Reap ordinary worker descendants after synchronous Linux timeouts
+- Keep the mobile viewer steady when status wraps
+- Wait for the current Chromium document
 
 ## [0.19.0] - 2026-12-13
 
