@@ -10,6 +10,7 @@ delendai-version: 0.4.22
 createdAt: 2026-12-13T20:00:18.670Z
 shipped-in:
   - "6555bfde0f0e"
+  - "a8d3be9e3edf212ae07a9814096203154c9fdb42"
 ---
 
 # f-ed1ed80d — Distribute one npm package with verified platform workers from GitHub Releases
@@ -51,7 +52,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - review-attribution: gpt-6-luna from commit 6555bfde0f0e names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S1/pin-native-worker-assets (6555bfde0f0e0b4abbe726f557b7d6048f7b0347), opened by gpt-5.6-luna
 
 ### S2 — Provision the matching worker on first operation with offline and explicit paths
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/src/worker-download.service.ts`, `new:product/yampdf/bindings/ts/src/worker-provision.script.ts`, `new:product/yampdf/bindings/ts/test/worker-provision.spec.ts`, `product/yampdf/bindings/ts/package.json`, `tools/scripts/package/build-ts-binding.script.ts`
 - **Gate**: type
@@ -62,6 +63,12 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - criterion-evidence: 1 pass product/yampdf/bindings/ts/test/worker-provision.spec.ts @75d61ab
 - ledger: {"activeMs":43530,"agent":"gpt-6-luna","at":"2026-12-13T20:16:41.530Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S2/provision-matching-worker-on-first-use","wallMs":43530}
 - shipped-in: `20ea9c470daf`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/worker-provision.spec.ts @75d61ab
+- review-log: approved by gpt-5.6-luna — verified at a8d3be9e3edf, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 2/2: (1) bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail passed 7/7 (35 assertions): canonical URL, stream length/SHA verification, constrained… (2) bun run typecheck and bun run validate both exited 0 in the owned review worktree. — Independent GPT-5.6 Luna review of shipped S2 at a8d3be9e3edf (the final delivery merge containing S2); no blockers.
+- review-attribution: gpt-6-luna from commit a8d3be9e3edf names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package (a8d3be9e3edf212ae07a9814096203154c9fdb42), opened by gpt-5.6-luna
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
 - **Status**: pending
