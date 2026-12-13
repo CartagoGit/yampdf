@@ -894,3 +894,62 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     assert!(child.0.wait().unwrap().success(), "the worker exits cleanly after stdin closes");
     assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn sync_worker_supervisor_times_out_its_owned_group() {
+    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, time::{Duration, Instant}};
+
+    let dir = repeat_test_directory();
+    let worker = dir.0.join("fixture");
+    let identities = dir.0.join("identities");
+    let status_file = dir.0.join("status");
+    fs::write(&worker, r#"#!/bin/sh
+sleep 3 &
+child=$!
+cat "/proc/$$/stat" "/proc/$child/stat" > "$YAMPDF_TEST_WORKER_IDENTITIES"
+wait "$child"
+"#).unwrap();
+    fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
+    let mut control = WorkerChild(Command::new("sleep").arg("4").spawn().unwrap());
+    let started = Instant::now();
+    let status = Command::new("/bin/sh")
+        .args(["-c", r#"exec timeout --kill-after=1s 4s "$@" 3>"$YAMPDF_TEST_WORKER_STATUS""#, "supervisor-fixture"])
+        .arg(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .args(["--sdk-supervise-v1", "500"])
+        .arg(worker)
+        .env("YAMPDF_TEST_WORKER_IDENTITIES", &identities)
+        .env("YAMPDF_TEST_WORKER_STATUS", &status_file)
+        .stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
+        .status().unwrap();
+    assert!(status.success());
+    assert!(started.elapsed() < Duration::from_secs(2));
+    let reply: Value = serde_json::from_slice(&fs::read(status_file).unwrap()).unwrap();
+    assert_eq!(reply["code"], "RENDER_TIMEOUT");
+    let recorded = fs::read_to_string(identities).unwrap();
+    let rows = recorded.lines().map(|line| {
+        let (prefix, rest) = line.rsplit_once(") ").unwrap();
+        let pid = prefix.split_whitespace().next().unwrap();
+        let fields = rest.split_whitespace().collect::<Vec<_>>();
+        (pid, fields[2], fields[19])
+    }).collect::<Vec<_>>();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].0, rows[0].1);
+    assert_eq!(rows[0].1, rows[1].1);
+    let deadline = Instant::now() + Duration::from_millis(200);
+    loop {
+        let unreaped = rows.iter().enumerate().any(|(index, (pid, _, started))| {
+            fs::read_to_string(PathBuf::from(format!("/proc/{pid}/stat"))).ok()
+                .and_then(|line| {
+                    let fields = line.rsplit_once(") ")?.1.split_whitespace().collect::<Vec<_>>();
+                    Some(fields[19] == *started && (index == 0 || fields[0] != "Z"))
+                }).unwrap_or(false)
+        });
+        if !unreaped {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the native owner left its leader unreaped or a descendant running");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(control.0.try_wait().unwrap().is_none());
+}
