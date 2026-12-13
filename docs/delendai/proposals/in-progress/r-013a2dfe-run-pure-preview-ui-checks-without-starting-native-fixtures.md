@@ -37,6 +37,8 @@ The file-level hook in preview.spec.ts provisions Chromium and starts a real Pre
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts --bail` passes all 22 cases without a managed engine, native artifacts, Docker or acquisition commands."
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts --test-name-pattern 'app validates empty HTML before fetch and separates transport from viewer failures' --bail` verifies the same ordering assertions without triggering the integration hooks."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/preview-ui.unit.spec.ts @0bcf43c
+- criterion-evidence: 2 fail apps/preview/tests/preview-ui.unit.spec.ts @0bcf43c
 
 ## acceptance
 
