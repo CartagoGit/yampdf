@@ -316,7 +316,21 @@ function ancestorSet(commits: ReadonlyMap<string, ICommitNode>, sha: string): Se
 	return ancestors;
 }
 
-function classifyRange(graph: IGraph, retainedSha: string | null): {
+function firstParentContains(graph: IGraph, sha: string, ancestor: string): boolean {
+	for (let current: string | undefined = sha; current !== undefined; current = graph.commits.get(current)?.parents[0]) {
+		if (current === ancestor) return true;
+	}
+	return false;
+}
+
+function isProposalOnlyMerge(commit: ICommitNode, graph: IGraph, retainedSha: string): boolean {
+	const [firstParent] = commit.parents;
+	return commit.parents.length === 2 && firstParent !== undefined && commit.changedPaths.length > 0
+		&& commit.changedPaths.every((path) => path.startsWith('docs/delendai/proposals/') && path.endsWith('.md'))
+		&& firstParentContains(graph, firstParent, retainedSha);
+}
+
+function classifyRange(graph: IGraph, candidateSha: string, retainedSha: string | null): {
 	readonly commits: readonly string[];
 	readonly paths: readonly string[];
 } {
@@ -327,8 +341,20 @@ function classifyRange(graph: IGraph, retainedSha: string | null): {
 	const changed = new Set([...candidateAncestors].filter((sha) => !retainedAncestors.has(sha)));
 	const commits = sortedRange(graph.commits, changed);
 	const paths = new Set<string>();
-	for (const sha of commits) {
-		for (const path of graph.commits.get(sha)?.changedPaths ?? []) paths.add(path);
+	const visited = new Set<string>();
+	const pending = [candidateSha];
+	while (pending.length > 0) {
+		const sha = pending.pop()!;
+		if (!changed.has(sha) || visited.has(sha)) continue;
+		visited.add(sha);
+		const commit = graph.commits.get(sha)!;
+		for (const path of commit.changedPaths) paths.add(path);
+		// The merge's first-parent delta is the only content a proposal-only publication
+		// brought into integration. Keep its full ancestry in the audit.
+		const parents = retainedSha !== null && isProposalOnlyMerge(commit, graph, retainedSha)
+			? commit.parents.slice(0, 1)
+			: commit.parents;
+		pending.push(...parents);
 	}
 	return { commits, paths: [...paths].sort() };
 }
@@ -545,7 +571,7 @@ export function evaluateCumulativeCertification(
 			)
 			: null;
 		const retained = nearest.parsed?.record ?? inheritedBaseline?.parsed?.record ?? null;
-		const range = classifyRange(graph, retained?.sha ?? null);
+		const range = classifyRange(graph, input.candidateSha, retained?.sha ?? null);
 		const selected = !retained || range.paths.some((path) => pathMatchesSurface(path, surface));
 		const reasons = [...nearest.reasons];
 		if (!nearest.parsed && inheritedBaseline?.parsed) reasons.push(`inherited-baseline:${surface.inheritFromSurface}`);
