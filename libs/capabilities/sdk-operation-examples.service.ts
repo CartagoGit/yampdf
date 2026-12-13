@@ -1,5 +1,6 @@
 import type { CompiledCapabilityCatalog } from './capability.model.ts';
-import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY } from './sdk-source.registry.ts';
+import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, SDK_SOURCE_REGISTRY, type NeutralJob, type SdkLanguage } from './sdk-source.registry.ts';
+import { selectSdkExecution } from './sdk-execution.model.ts';
 
 export interface SdkOperationExample {
 	language: string;
@@ -11,6 +12,25 @@ export interface SdkOperationExample {
 }
 
 const operationExampleLanguages = new Set(['ts', 'js', 'python', 'php', ...SDK_EXAMPLE_ONLY_LANGUAGES]);
+const sampleDocument = { contractVersion: 0, operation: 'render', html: '<main><h1>Shipping label</h1><p>Parcel 01</p></main>', size: 'A6' } as const;
+const renderExamples: Record<NeutralJob['operation'], NeutralJob> = {
+	render: sampleDocument,
+	repeat: { ...sampleDocument, operation: 'repeat', repeat: { count: 3 } },
+	renderBatch: {
+		contractVersion: 0,
+		operation: 'renderBatch',
+		documents: [sampleDocument, { ...sampleDocument, html: '<main><h1>Packing slip</h1><p>Parcel 01</p></main>' }],
+	},
+};
+
+function renderExample(catalog: CompiledCapabilityCatalog, language: string, operationId: string): SdkOperationExample | null {
+	if (!selectSdkExecution(catalog, language, operationId).ok
+		|| !SDK_LANGUAGES.includes(language as SdkLanguage)
+		|| !Object.hasOwn(renderExamples, operationId)) return null;
+	const operation = operationId as NeutralJob['operation'];
+	const example = buildSdkSourceSet(language as SdkLanguage, 'inline', renderExamples[operation]);
+	return { language, operationId, entrypoint: example.entrypoint, setup: example.setup, resultKind: 'pdf', source: example.files[0]!.content };
+}
 const pageSelection = [
 	{ sourceIndex: 0, from: 1 },
 	{ sourceIndex: 1, from: 1, reverse: true, rotation: 90 },
@@ -86,6 +106,7 @@ export function buildSdkOperationExample(
 	const method = descriptor?.operations[operationId];
 	if (!operation || operation.available === false || !descriptor || !method
 		|| capability?.operations[operationId] !== method) return null;
+	if (operation.resultKind === 'pdf' && Object.hasOwn(renderExamples, operationId)) return renderExample(catalog, language, operationId);
 	const expectedKinds: Record<string, SdkOperationExample['resultKind']> = {
 		merge: 'pdf', mergeFiles: 'json', split: 'pdf-list', arrangePages: 'pdf', inspect: 'json', compose: 'pdf', save: 'json',
 	};

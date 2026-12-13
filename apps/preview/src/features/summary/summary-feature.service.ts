@@ -1,8 +1,8 @@
-import { t, type Lang } from '../../client/i18n.ui.ts';
+import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCss, highlightHtml, highlightJson, highlightSdk, type SdkHighlightLanguage } from '../../client/highlight.ui.ts';
 import { uiIcon } from '../../client/icons.ui.ts';
-import type { DocumentStateStore } from '../../client/document-state.model.ts';
+import type { DocumentStateStore, FinalDocumentSnapshot } from '../../client/document-state.model.ts';
 import type { SdkLanguage } from '../../client/sdk-examples.ui.ts';
 import { associateAuthorStyleSource } from '../../../../../libs/capabilities/sdk-source.registry.ts';
 import { sdkSourceSet, type NeutralJob, type SdkAuthorStyleSource, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from '../../client/sdk-files.ui.ts';
@@ -10,6 +10,7 @@ import { sdkSourceSet, type NeutralJob, type SdkAuthorStyleSource, type SdkSourc
 export interface SummaryFeatureDependencies {
 	readonly documentState: DocumentStateStore;
 	readonly language: () => Lang;
+	readonly executionLanguageTitle: (id: string) => string;
 	readonly downloadSource: (source: string | Blob, filename: string, mimeType: string) => void;
 }
 
@@ -26,6 +27,8 @@ export class SummaryFeatureService {
 	private readonly copyStatus: HTMLElement;
 	private readonly projectButton: HTMLButtonElement;
 	private readonly downloadStatus: HTMLElement;
+	private readonly executionStatus: HTMLElement;
+	private readonly executionDetails: HTMLDListElement;
 	private downloadingProject = false;
 	private currentSet: SdkSourceSet | null = null;
 	private selectedPath = '';
@@ -43,6 +46,8 @@ export class SummaryFeatureService {
 		this.copyStatus = this.element('summaryCopyStatus');
 		this.projectButton = this.element('downloadSummaryProject');
 		this.downloadStatus = this.element('summaryDownloadStatus');
+		this.executionStatus = this.element('finalExecutionStatus');
+		this.executionDetails = this.element('finalExecutionDetails');
 		this.projectButton.addEventListener('click', () => void this.downloadProject());
 		this.language.addEventListener('change', () => this.render());
 		this.mode.addEventListener('change', () => this.render());
@@ -66,6 +71,7 @@ export class SummaryFeatureService {
 	render(): void {
 		const publication = this.dependencies.documentState.readFinal();
 		if (!publication || !this.isNeutralJob(publication.neutralJob)) {
+			this.renderExecution(null);
 			this.currentSet = null;
 			this.updateProjectButton();
 			this.selectedPath = '';
@@ -79,6 +85,7 @@ export class SummaryFeatureService {
 			this.copyStatus.textContent = '';
 			return;
 		}
+		this.renderExecution(publication);
 		const { neutralJob: job, selectedStyleSource } = publication;
 		const authorStyles = selectedStyleSource ? [associateAuthorStyleSource(job, { type: selectedStyleSource.language, content: selectedStyleSource.content })] : [];
 		const sourceSet = sdkSourceSet(
@@ -104,6 +111,29 @@ export class SummaryFeatureService {
 		);
 		this.copyButton.disabled = false;
 		this.copyStatus.textContent = '';
+	}
+
+	private renderExecution(publication: Readonly<FinalDocumentSnapshot> | null): void {
+		const locale = this.dependencies.language();
+		const receipt = publication?.execution;
+		const revisionStatus = publication?.revision === this.dependencies.documentState.version ? 'summaryCurrent' : 'summaryPrevious';
+		const executionTitle = receipt ? this.dependencies.executionLanguageTitle(receipt.language) : t('sdkExecutionNative', locale);
+		const status = publication ? [t(revisionStatus, locale), executionTitle].join(' · ') : t('sdkExecutionNone', locale);
+		if (this.executionStatus.textContent !== status) this.executionStatus.textContent = status;
+		const fields: readonly (readonly [StringKey, string])[] = receipt ? [
+			['sdkExecutionSdkVersion', `${receipt.sdkVersion} · ${t(receipt.source === 'package' ? 'sdkExecutionPackage' : 'sdkExecutionWorkspace', locale)}`],
+			['sdkExecutionRuntime', `${receipt.runtime} ${receipt.runtimeVersion}`],
+			['sdkExecutionPlatform', `${receipt.system} · ${receipt.architecture}`],
+			['sdkExecutionWorker', receipt.worker.version],
+			['sdkExecutionEngine', receipt.engine.version],
+		] : [];
+		this.executionDetails.replaceChildren(...fields.flatMap(([label, value]) => {
+			const term = document.createElement('dt');
+			term.textContent = t(label, locale);
+			const detail = document.createElement('dd');
+			detail.textContent = value;
+			return [term, detail];
+		}));
 	}
 
 	private updateProjectButton(): void {

@@ -12,6 +12,7 @@ import { compileCapabilityCatalog } from "../../../../libs/capabilities/capabili
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
+import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
 import { PlaygroundPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
 
 const appRoot = resolve(import.meta.dir, "../..");
@@ -65,6 +66,9 @@ export async function buildDocs(
   const playgroundExamples: PlaygroundExample[] = [];
   for (const operation of catalog.operations) {
     if (operation.available === false) continue;
+    const executionTargets = catalog.languages
+      .filter(({ id }) => selectSdkExecution(catalog, id, operation.id).ok)
+      .map(({ id, title }) => ({ id, title }));
     for (const language of catalog.languages) {
       const generated = buildSdkOperationExample(catalog, language.id, operation.id);
       if (!generated) continue;
@@ -98,6 +102,7 @@ export async function buildDocs(
           setup: generated.setup,
           source: generated.source,
           previewQuery,
+          executionTargets,
           result,
         });
       }

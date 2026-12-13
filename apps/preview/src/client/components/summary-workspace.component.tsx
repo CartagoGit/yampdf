@@ -9,9 +9,24 @@ export function SummaryWorkspaceComponent() {
 					<p data-i18n="summaryHint">Copy or download the exact source for the current final PDF.</p>
 				</div>
 			</div>
+			<div className="summary-workspace__execution">
+				<label className="field">
+					<span className="field-label" data-i18n="sdkExecutionLabel">Execute the final PDF with</span>
+					<select id="sdkExecution" aria-describedby="sdkExecutionHint sdkExecutionStatus">
+						<option value="" data-i18n="sdkExecutionNative">YamPdf native renderer</option>
+					</select>
+				</label>
+				<p id="sdkExecutionHint" data-i18n="sdkExecutionHint">Applies when you choose Render PDF. Projection code and export examples have separate controls.</p>
+				<p id="sdkExecutionStatus" role="status" />
+			</div>
+			<div className="summary-workspace__provenance" aria-labelledby="finalExecutionHeading">
+				<h4 id="finalExecutionHeading" data-i18n="sdkExecutionFinal">Published PDF execution</h4>
+				<p id="finalExecutionStatus" role="status" />
+				<dl id="finalExecutionDetails" />
+			</div>
 			<div className="summary-toolbar summary-workspace__toolbar">
 				<label className="field summary-language-field">
-					<span className="field-label" data-i18n="sdkLanguageLabel">Runtime</span>
+					<span className="field-label" data-i18n="summarySourceLanguage">Export language</span>
 					<select id="summaryLanguage" disabled>
 						<optgroup id="summaryBackendGroup" label="Server SDKs" />
 						<optgroup id="summaryBrowserGroup" label="Client / local HTTP preview" />
