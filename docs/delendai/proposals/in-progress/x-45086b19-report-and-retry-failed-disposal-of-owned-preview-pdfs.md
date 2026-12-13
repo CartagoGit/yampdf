@@ -39,6 +39,8 @@ At exact develop 36c996900, an unprivileged Linux probe rendered an owned two-pa
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves release waits for active streams, closes on cancellation, coalesces concurrent callers, rejects a denied cleanup without an unhandled rejection, and completes a single release call when permissions are restored during its bounded retry. The same setup without the bounded retry must fail."
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves the exact current Preview publication still serves its own body and ranges while prior files retire and that render failures keep the existing session."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @4e3ee80
+- criterion-evidence: 2 fail apps/preview/tests/file-publication.spec.ts @4e3ee80
 
 ## acceptance
 
