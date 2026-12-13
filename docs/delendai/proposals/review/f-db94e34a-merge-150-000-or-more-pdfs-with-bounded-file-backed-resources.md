@@ -48,7 +48,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - review-attribution: gpt-6.2-sol from commit 173ef6f589cd names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S2/bounded-file-backed-merge (173ef6f589cd7094402127c9b76bfdf2b2403526), opened by gpt-5.6-luna
 
 ### S2 — Stream ordered inputs to an atomic bounded native destination
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `docs/quality.md`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/save_service.rs`, `product/yampdf/core/src/pdf/image_dedup_service.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bounded_pdf_writer_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`
 - **Gate**: e2e
@@ -57,6 +57,11 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --lib pdf::pdf_service -- --test-threads=1` verifies ordering, inherited geometry and image parity, cancellation/deadline, resource caps, late invalid inputs, complete atomic publication and cleanup."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_regular_files -- --ignored --nocapture` runs the seeded 160,000-file benchmark and independent qpdf validation."
 - shipped-in: `173ef6f589cd`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 173ef6f589cd, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 2/2: (1) 27 passed 0 failed (4.55s) exit 0 (2) 1 passed 0 failed (172.65s): bulk_file_merge_profile seed=0x59414d5044460001 count=160000 input=96,960,000B output=69,058,059B elapsed=165287ms peak_rss=67,528… — Both criteria verified in the review worktree: the bounded file-backed merge keeps ordering/geometry/image parity with cancellation, caps, late-invalid and atomic publication covered by 27 lib tests, and the seeded 160k regular-file benchmark passes with independent qpdf validation at a 67MB peak RSS
+- review-attribution: gpt-6.2-sol from commit 173ef6f589cd names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S2/bounded-file-backed-merge (173ef6f589cd7094402127c9b76bfdf2b2403526), opened by gpt-5.6-luna
 
 ### S3 — Expose ordered file-backed merge on the native worker
 - **Status**: pending
