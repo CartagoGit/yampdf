@@ -2,7 +2,7 @@
 id: x-d5056446
 title: "Exercise real stylesheet hot reload in Chromium acceptance tests"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
