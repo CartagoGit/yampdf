@@ -2,7 +2,7 @@
 id: x-28bc3eef
 title: "Reap the Preview design browser after a bailed test"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -30,7 +30,7 @@ The controlled x-27b3e86e design assertion failed as intended but left headless 
 - global_gate: none
 
 ### S1 — Clean up each design case and retain the suite fallback
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the existing owned process group and profile cleanup. Run it at test scope, retain idempotent suite teardown, and clear handles only after capturing resources. Preserve server reuse only where no child process can outlive a bailed test. Avoid new dependencies.
@@ -38,6 +38,12 @@ The controlled x-27b3e86e design assertion failed as intended but left headless 
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` proves all existing three viewports still pass."
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern '1280px template/data studio is operable' --timeout 120000 --bail` with the historical 150px minimum reintroduced in the isolated 160px pressure block fails at templateToolbarUnderPressure and leaves zero browser processes or profiles owned by the invocation; verify the native test can run afterward."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @356383d
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @356383d
+- ledger: {"activeMs":106087,"agent":"gpt-6.2-sol","at":"2026-12-13T12:13:01.087Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-28bc3eef-S1-G3/reap-the-preview-design-browser-after-a-bailed","wallMs":106087}
+- shipped-in: `dbd18ff9e4e5`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @356383d
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @356383d
 
