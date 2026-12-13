@@ -2,7 +2,7 @@
 id: x-28bc3eef
 title: "Reap the Preview design browser after a bailed test"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
