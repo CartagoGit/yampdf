@@ -6,6 +6,7 @@ import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, 
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
@@ -40,6 +41,14 @@ interface ConsumerReceipt {
 interface RuntimeArchiveProof {
 	readonly runtime: string;
 	readonly archives: readonly string[];
+	readonly goModuleInfo?: GoModuleInfoProof;
+}
+
+interface GoModuleInfoProof {
+	readonly version: string;
+	readonly time: string;
+	readonly servedSha256: string;
+	readonly storedSha256: string;
 }
 
 interface CandidateReceipt extends CandidateIdentity {
@@ -61,7 +70,8 @@ const mavenRehearsalKey = 'rehearsal-signing-key.gpg';
 const mavenChecksumAlgorithms = ['md5', 'sha1'] as const;
 const compatibilityToolchains = '/opt/yampdf/toolchains';
 const goConsumers = [join(compatibilityToolchains, 'go-legacy/bin/go'), 'go'];
-const goArchiveFields = ['Info', 'GoMod', 'Zip'] as const;
+const goPayloadArchiveFields = ['GoMod', 'Zip'] as const;
+const goArchiveFields = ['Info', ...goPayloadArchiveFields] as const;
 const dotnetConsumers = [
 	{ command: join(compatibilityToolchains, 'dotnet-legacy/dotnet'), framework: 'net8.0' },
 	{ command: 'dotnet', framework: 'net10.0' },
@@ -122,6 +132,24 @@ function parseConsumerArchives(value: unknown, platform: string): readonly strin
 	});
 }
 
+function parseGoModuleInfoProof(value: unknown): GoModuleInfoProof {
+	const proof = record(value);
+	const servedSha256 = stringField(proof, 'servedSha256');
+	const storedSha256 = stringField(proof, 'storedSha256');
+	if (!sha256Pattern.test(servedSha256) || !sha256Pattern.test(storedSha256)) throw new Error('Invalid Go module info digest');
+	return { version: stringField(proof, 'version'), time: stringField(proof, 'time'), servedSha256, storedSha256 };
+}
+
+async function readGoModuleInfo(path: string) {
+	const file = Bun.file(path);
+	if (file.size > receiptByteLimit) throw new Error('Go module info exceeds byte limit');
+	const bytes = Buffer.from(await file.arrayBuffer());
+	const content = record(JSON.parse(bytes.toString('utf8')));
+	const time = stringField(content, 'Time');
+	if (!Number.isFinite(Date.parse(time))) throw new Error('Go module info has an invalid time');
+	return { content, version: stringField(content, 'Version'), time, sha256: createHash('sha256').update(bytes).digest('hex') };
+}
+
 function parseReceipt(value: unknown): CandidateReceipt {
 	const receipt = record(value);
 	if (receipt.schemaVersion !== 1) throw new Error('Unsupported registry receipt version');
@@ -149,7 +177,11 @@ function parseReceipt(value: unknown): CandidateReceipt {
 			});
 			const runtimeArchives = consumer.runtimeArchives === undefined ? undefined : entries(consumer.runtimeArchives).map((item) => {
 				const measurement = record(item);
-				return { runtime: stringField(measurement, 'runtime'), archives: parseConsumerArchives(measurement.archives, platform) };
+				return {
+					runtime: stringField(measurement, 'runtime'),
+					archives: parseConsumerArchives(measurement.archives, platform),
+					...(measurement.goModuleInfo === undefined ? {} : { goModuleInfo: parseGoModuleInfoProof(measurement.goModuleInfo) }),
+				};
 			});
 			return { platform, archives, ...(runtimes && { runtimes }), ...(runtimeArchives && { runtimeArchives }) };
 		}),
@@ -194,6 +226,17 @@ export async function verifyRegistryReceipt(
 		? new Set(mavenBundleLayout(expected.version).consumerFiles)
 		: new Set(receipt.artifacts.map(({ file }) => file));
 	const requiredDigests = new Set(receipt.artifacts.filter(({ file }) => consumerArtifacts.has(file)).map(({ sha256 }) => sha256));
+	const runtimeDigests = new Set(requiredDigests);
+	let servedGoInfo: Awaited<ReturnType<typeof readGoModuleInfo>> | undefined;
+	if (expected.component === 'go' && receipt.consumers.some(({ runtimeArchives }) => runtimeArchives !== undefined)) {
+		const info = receipt.artifacts.find(({ file }) => file === `v${expected.version}.info`);
+		if (!info) throw new Error('Go runtime evidence requires staged module info');
+		servedGoInfo = await readGoModuleInfo(await archivePath(root, info.file));
+		if (servedGoInfo.version !== `v${expected.version}` || servedGoInfo.sha256 !== info.sha256) {
+			throw new Error('Staged Go module info does not match the candidate version and digest');
+		}
+		runtimeDigests.delete(info.sha256);
+	}
 	const expectedRuntimes = expectedConsumerRuntimes.get(expected.component);
 	const coveredArchives = new Set<string>();
 	const coveredPlatforms = new Set<string>();
@@ -216,11 +259,16 @@ export async function verifyRegistryReceipt(
 				|| ![...measured].every((runtime) => runtimes.includes(runtime))) {
 				throw new Error(`Missing or duplicate runtime archive measurements for ${consumer.platform}`);
 			}
-			for (const { runtime, archives } of consumer.runtimeArchives) {
-				if (archives.length !== requiredDigests.size || new Set(archives).size !== requiredDigests.size
-					|| !archives.every((digest) => requiredDigests.has(digest))) {
+			for (const { runtime, archives, goModuleInfo } of consumer.runtimeArchives) {
+				if (archives.length !== runtimeDigests.size || new Set(archives).size !== runtimeDigests.size
+					|| !archives.every((digest) => runtimeDigests.has(digest))) {
 					throw new Error(`Archive digest mismatch for consumer runtime ${runtime}`);
 				}
+				if (servedGoInfo && (goModuleInfo?.servedSha256 !== servedGoInfo.sha256 || goModuleInfo.version !== servedGoInfo.version
+					|| goModuleInfo.time !== servedGoInfo.time)) {
+					throw new Error(`Go module info proof mismatch for consumer runtime ${runtime}`);
+				}
+				if (!servedGoInfo && goModuleInfo) throw new Error(`Unexpected Go module info proof for ${expected.component}`);
 			}
 		}
 		coveredPlatforms.add(consumer.platform);
@@ -760,11 +808,24 @@ async function rehearseGo({ source, staged, scratch, license, core }: SourceCand
 			throw new Error(`Go consumer ${runtime} did not read the candidate module`);
 		}
 		const cache = await realpath(moduleCache);
-		const archives = await Promise.all(goArchiveFields.map(async (field) => {
-			const path = await archivePath(cache, relative(moduleCache, stringField(installed, field)));
-			return hashFile(path);
-		}));
-		runtimeArchives.push({ runtime, archives });
+		const installedPath = (field: typeof goArchiveFields[number]) =>
+			archivePath(cache, relative(moduleCache, stringField(installed, field)));
+		const [served, stored, archives] = await Promise.all([
+			readGoModuleInfo(stringField(downloaded, 'Info')),
+			installedPath('Info').then(readGoModuleInfo),
+			Promise.all(goPayloadArchiveFields.map((field) => installedPath(field).then(hashFile))),
+		]);
+		// Go writes metadata in its own field order. The module and zip bytes
+		// must match exactly, and the complete info object must stay equivalent.
+		if (!isDeepStrictEqual(served.content, stored.content)) {
+			throw new Error(`Go module info changed for consumer runtime ${runtime}`);
+		}
+		runtimeArchives.push({
+			runtime, archives,
+			goModuleInfo: {
+				version: stored.version, time: stored.time, servedSha256: served.sha256, storedSha256: stored.sha256,
+			},
+		});
 	}
 	return { files, runtimeArchives };
 }

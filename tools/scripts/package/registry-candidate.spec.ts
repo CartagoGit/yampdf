@@ -102,13 +102,23 @@ describe('local registry candidate evidence', () => {
 		['dotnet', ['YamPdf.0.1.9.nupkg'], support.runtimeVersions.dotnet.tested.map((version) => `.NET ${version}`)],
 	] as const)('rejects mismatched %s archive measurements in any clean consumer', async (component, files, runtimes) => {
 		const expected = { ...identity, component, version: '0.1.9' };
+		const version = `v${expected.version}`;
+		const time = '2026-12-13T09:28:49Z';
+		const ref = `refs/tags/product/yampdf/bindings/go/${version}`;
+		const info = { Version: version, Time: time, Origin: { Hash: identity.commit, Ref: ref } };
+		const infoBytes = Buffer.from(JSON.stringify(info));
+		const storedInfo = Buffer.from(JSON.stringify({ ...info, Origin: { Ref: ref, Hash: identity.commit } }));
 		const artifacts = await Promise.all(files.map(async (file) => {
-			const bytes = Buffer.from(`synthetic archive ${file}`);
+			const bytes = file.endsWith('.info') ? infoBytes : Buffer.from(`synthetic archive ${file}`);
 			await writeFile(join(directory, file), bytes);
 			return { file, bytes: bytes.length, sha256: sha256(bytes) };
 		}));
 		const archives = artifacts.map(({ sha256 }) => sha256);
-		const runtimeArchives = runtimes.map((runtime) => ({ runtime, archives }));
+		const payloads = artifacts.filter(({ file }) => !file.endsWith('.info')).map(({ sha256 }) => sha256);
+		const goModuleInfo = { version, time, servedSha256: sha256(infoBytes), storedSha256: sha256(storedInfo) };
+		const runtimeArchives = runtimes.map((runtime) => ({
+			runtime, archives: payloads, ...(component === 'go' && { goModuleInfo }),
+		}));
 		const candidate = { ...receipt(), ...expected, artifacts };
 		const consumer = { platform: 'linux-x64-glibc', runtimes, archives };
 		const verify = (measurements: typeof runtimeArchives) =>
@@ -122,9 +132,20 @@ describe('local registry candidate evidence', () => {
 			.rejects.toThrow('Missing or duplicate runtime archive measurements');
 		for (const runtime of runtimes) {
 			const wrongDigest = runtimeArchives.map((item) => item.runtime === runtime
-				? { ...item, archives: ['9'.repeat(64), ...archives.slice(1)] }
+				? { ...item, archives: ['9'.repeat(64), ...payloads.slice(1)] }
 				: item);
 			await expect(verify(wrongDigest)).rejects.toThrow(`Archive digest mismatch for consumer runtime ${runtime}`);
+		}
+		if (component === 'go') {
+			const [first, ...others] = runtimeArchives;
+			expect(goModuleInfo.storedSha256).not.toBe(goModuleInfo.servedSha256);
+			for (const badInfo of [
+				{ ...goModuleInfo, servedSha256: '9'.repeat(64) },
+				{ ...goModuleInfo, version: 'v0.1.8' },
+				{ ...goModuleInfo, time: '2026-12-14T09:28:49Z' },
+			]) {
+				await expect(verify([{ ...first!, goModuleInfo: badInfo }, ...others])).rejects.toThrow('Go module info proof mismatch');
+			}
 		}
 	});
 
