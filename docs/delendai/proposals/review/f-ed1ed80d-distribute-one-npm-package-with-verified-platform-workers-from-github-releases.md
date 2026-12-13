@@ -11,6 +11,7 @@ createdAt: 2026-12-13T20:00:18.670Z
 shipped-in:
   - "6555bfde0f0e"
   - "a8d3be9e3edf212ae07a9814096203154c9fdb42"
+  - "5107eb033421cfb7ef00122041be1a8a232f0e5e"
 ---
 
 # f-ed1ed80d — Distribute one npm package with verified platform workers from GitHub Releases
@@ -71,7 +72,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - review-attribution: gpt-6-luna from commit a8d3be9e3edf names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package (a8d3be9e3edf212ae07a9814096203154c9fdb42), opened by gpt-5.6-luna
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `.github/workflows/native-consumer.yml`, `docs/distribution.md`, `bun.lock`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/package/consumer-runtime-profiles.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `product/yampdf/bindings/ts/package.json`, `.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/npm-worker-input.service.ts`, `package.json`, `product/yampdf/bindings/ts/README.md`
 - **Gate**: type
@@ -81,6 +82,11 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
 - ledger: {"activeMs":622323,"agent":"gpt-6-luna","at":"2026-12-13T20:28:57.323Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package","wallMs":622323}
 - shipped-in: `a8d3be9e3edf`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 5107eb033421, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 2/2: (1) Independent focused distribution/async suite passed 7/7 (51 assertions), and the supplied hosted native-consumer evidence for exact S3 workflow 49159900037 suc… (2) bun run typecheck and bun run validate both exited 0 in the owned review worktree; package identity test passed with no platform optional dependencies, and S3 … — Independent GPT-5.6 Luna review of shipped S3 at 5107eb033421cfb7ef00122041be1a8a232f0e5e; S4 deliberately not reviewed while eight-target certification remains ongoing.
+- review-attribution: gpt-6-luna from commit 5107eb033421 names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S4/certify-native-worker-matrix (5107eb033421cfb7ef00122041be1a8a232f0e5e), opened by gpt-5.6-luna
 
 ### S4 — Certify the eight release workers from their native build targets
 - **Status**: pending
