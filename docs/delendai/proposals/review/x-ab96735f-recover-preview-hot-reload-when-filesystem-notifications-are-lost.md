@@ -32,7 +32,7 @@ Exact 1d65b772 source under the pinned Bun 1.4.3 reproduced a missing-sibling SS
 - global_gate: none
 
 ### S1 — Reconcile watched input state and coalesce Preview rebuilds
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/client-reload.service.ts`, `apps/preview/tests/hot-reload.spec.ts`, `new:apps/preview/tests/client-reload.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep fs.watch as the low-latency hint. Maintain a bounded snapshot of the exact selected input identity fields and nearest watched recovery ancestors. Compare identities by equality so a lower timestamp is still a change. Reconcile only with a live SSE subscriber, check on first subscription, stop when the last subscriber leaves, and clear timers and watches on server stop. Trigger existing compile commands only for a new snapshot or an explicit public-asset event. Keep one rebuild in flight and at most one pending newer input state, with changes to already-known inputs during rebuild retained for the next pass. After an unsuccessful attempt preserve the last good CSS, JS and chunk generations and update the selected recovery watch set. Suppress duplicate notifications for unchanged successful output while preserving explicit public change reload and recovery from an earlier error. Test deliberately absent watcher callbacks without requiring a platform clock shim in CI. Keep the platform reproduction as supporting evidence. Record source count, scans, cumulative/p95 scan time, and build count in a real idle Preview with and without a consumer rather than setting a hardware-dependent CI limit. Independent Luna draft review found a missed edit in a newly discovered import after its first build read. Confirm newly discovered named inputs once after a successful build, so the second pass has their pre-build identities. Leave failed-build recovery markers outside this confirmation, and suppress duplicate reloads when the artifact identities are unchanged.
@@ -44,10 +44,17 @@ Exact 1d65b772 source under the pinned Bun 1.4.3 reproduced a missing-sibling SS
 - criterion-evidence: 2 fail apps/preview/tests/hot-reload.spec.ts @e38a29d
 - ledger: {"activeMs":163143,"agent":"gpt-6.2-sol","at":"2026-12-13T08:59:43.143Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ab96735f-S1/recover-preview-hot-reload-when-filesystem","wallMs":163143}
 - shipped-in: `d94167c04544`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/client-reload.spec.ts @e38a29d
 - criterion-evidence: 2 fail apps/preview/tests/hot-reload.spec.ts @e38a29d
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: x-7047dab8
+- criterion-evidence: 1 fail apps/preview/tests/client-reload.spec.ts @e38a29d
+- criterion-evidence: 2 fail apps/preview/tests/hot-reload.spec.ts @e38a29d
+- criterion-evidence: 1 fail apps/preview/tests/client-reload.spec.ts @e38a29d
+- criterion-evidence: 2 fail apps/preview/tests/hot-reload.spec.ts @e38a29d
+- review-log: requested_changes by mai-code-2-flash — The two named Bun acceptance specs passed, and typecheck/validate passed, but the third criterion is unmet because no full required idle-cost metrics were implemented or recorded.; unmet: `bun run typecheck` and `bun run validate` exit 0. Record the full Preview idle-cost sample with the pinned runtime and repeat the controlled filesystem-loss comparison on both currently available tested Bun versions. => bun run typecheck exited 0 and bun run validate returned validate: PASS. Controlled lost-hint coverage passed under Bun 1.4.5 (client-reload 3/3) and pinned Bun 1.4.3 (hot-reload 5/5). A real pinned-Bun idle sample returned app/style 200 and stable 165-167 MiB RSS with/without SSE, but it did not measure or expose the required source count, reconciliation scan count, cumulative/p95 scan time, or build count; apps/preview/src/server/client-reload.service.ts:134-149 returns lifecycle controls only and has no idle-cost evidence fields.
 
 ## acceptance
 
