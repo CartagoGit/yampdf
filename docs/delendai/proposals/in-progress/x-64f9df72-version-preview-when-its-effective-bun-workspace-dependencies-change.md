@@ -2,7 +2,7 @@
 id: x-64f9df72
 title: "Version Preview when its effective Bun workspace dependencies change"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-12
