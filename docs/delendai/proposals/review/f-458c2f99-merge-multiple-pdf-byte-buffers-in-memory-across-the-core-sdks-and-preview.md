@@ -8,6 +8,8 @@ track: pdf
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T19:20:36.795Z
+shipped-in:
+  - "ea45a362d18b"
 ---
 
 # f-458c2f99 — Merge multiple PDF byte buffers in memory across the core, SDKs and preview
@@ -134,7 +136,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - shipped-in: `8a7e1b8e129b`
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S1, S2]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/merge-session.spec.ts`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `new:apps/preview/src/server/pdf-merge.service.ts`, `new:apps/preview/src/server/request-json.service.ts`, `new:apps/preview/tests/synthetic-pdf.helper.ts`
 - **Gate**: e2e
@@ -145,6 +147,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` exits 0 and proves malformed, encrypted, invalid-origin and over-limit requests preserve the previous PDF bytes, page metadata and editor-neutral session job while returning the stable diagnostic."
   - "`bunx tsc --noEmit` exits 0."
 - shipped-in: `a003527db237`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d18b, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 4/4: (1) merge-session 5/5 passed (2) merge-session suite passed the TMPDIR/cleanup path (3) merge-session suite passed refusal and publication-preservation cases (4) bunx tsc --noEmit exited 0 — S6 independently reviewed in G13: merge-session 5/5, 37 assertions, and tsc exit 0; evidence recorded at latest delivery ea45a362d18b.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S7 — Add accessible ordered multi-PDF upload and drop to the preview
 - **Status**: pending
