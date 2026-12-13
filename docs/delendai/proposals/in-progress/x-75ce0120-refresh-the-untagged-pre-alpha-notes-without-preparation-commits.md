@@ -2,7 +2,7 @@
 id: x-75ce0120
 title: "Refresh the untagged pre-alpha notes without preparation commits"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
