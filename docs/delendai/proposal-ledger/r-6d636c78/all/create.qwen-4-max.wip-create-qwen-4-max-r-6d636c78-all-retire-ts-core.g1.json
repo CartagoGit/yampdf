@@ -1,0 +1,15 @@
+{
+	"proposalId": "r-6d636c78",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/r-6d636c78-all/retire-ts-core",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T16:41:13.717Z"
+}
