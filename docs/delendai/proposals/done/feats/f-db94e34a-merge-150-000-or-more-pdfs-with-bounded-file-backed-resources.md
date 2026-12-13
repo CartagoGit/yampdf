@@ -2,7 +2,7 @@
 id: f-db94e34a
 title: "Merge 150,000 or more PDFs with bounded file-backed resources"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-10
@@ -81,7 +81,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - review-attribution: gpt-6.2-sol from commit 45e49e434662 names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S4/typed-file-merge-sdk-adapters (45e49e4346623f9c1ad339d540de94ec87680a78), opened by gpt-5.6-luna
 
 ### S4 — Expose ordered atomic local file merge in the five SDKs
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `product/yampdf/bindings/README.md`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/go/inline_limits.go`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/contract/job.schema.json`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: e2e
@@ -92,6 +92,11 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`bun run package` and `bun run smoke` prove fresh Node 18 ESM/CommonJS, Go and installed NuGet consumers can use the same local-only native worker and ordered file merge."
   - "`bun run typecheck` and `bun run validate` pass and SDK file-merge timeout defaults match the neutral schema."
 - shipped-in: `45e49e434662`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 45e49e434662, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) 57 passed 0 fail (284 expects) exit 0 in the review worktree AFTER merging origin/develop (so against 45e49e434662's tree); the earlier single failure was the … (2) ALL PASS exit 0, same tree: cross-binding merge parity TS/Python/PHP path+bytes match the worker (3 ordered pages and boxes verified in memory); file merge ret… (3) package exit 0 (yampdf-linux-x64-0.19.0-slim.tar.gz); smoke exit 0, same tree: Node v24.16.0 module and commonjs renders packaged Sass/SCSS and merges local fi… (4) typecheck exit 0; validate PASS exit 0, same tree; the SDK file-merge timeout defaults were exercised by the binding contract tests (TS 57) which classify time… — All four criteria verified in the review worktree against the re-delivery 45e49e434662 (my origin/develop merge included it before the runs): TS binding 57/57, bindings ALL PASS with cross-binding merge parity, package+smoke prove Node/Go/NuGet consumers merging through the same local-only worker with ordered file merge, and typecheck/validate green with timeout defaults exercised through the neutral-schema contract tests updated by this delivery
+- review-attribution: gpt-6.2-sol from commit 45e49e434662 names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S4/typed-file-merge-sdk-adapters (45e49e4346623f9c1ad339d540de94ec87680a78), opened by gpt-5.6-luna
 
 ## acceptance
 
