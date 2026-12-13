@@ -126,19 +126,102 @@ test('ignores a message-only claim, an unrelated stamp, and an unlanded work ref
 		commit(git, `claims to ship ${id} S1`);
 		git('update-ref', integrationRef, 'HEAD');
 		expect(reconcileProposals(root).advisories).toEqual([]);
+		expect(reconcileProposals(root).issues).toEqual([`PROPOSAL_STAMP_UNVERIFIED:${id}:S1`]);
 	}
+}));
+
+test('resolves a source stamp to the first integration that preserves its attributed change', () => repository((root, git, write) => {
+	const path = proposalPath('in-progress');
+	write(path, document('in-progress', [{ id: 'S1' }]));
+	commit(git, 'Create proposal');
+	const before = git('rev-parse', 'HEAD');
+	const merge = deliver(git, () => {
+		write(code, '// original implementation\n');
+		commit(git, 'Write source change before recording the ledger');
+		const stamp = git('rev-parse', 'HEAD').slice(0, 12);
+		write(path, document('in-progress', [{ id: 'S1', delivered: true, shipped: stamp }]));
+	});
+	write(code, '// subsequent independent edits do not change the first integration\n');
+	commit(git, 'Edit the same file after delivery');
+	git('update-ref', integrationRef, 'HEAD');
+	const refs = git('show-ref');
+	const status = git('status', '--porcelain');
+	const report = reconcileProposals(root);
+	expect(report.advisories).toHaveLength(1);
+	expect(report.advisories[0]?.evidence).toEqual({ sha: merge, firstParent: before, paths: [code], confidence: 'exact' });
+	expect(report.issues).toEqual([]);
+	expect(git('show-ref')).toBe(refs);
+	expect(git('status', '--porcelain')).toBe(status);
+}));
+
+test('does not attribute source changes overwritten before the first merge', () => repository((root, git, write) => {
+	const path = proposalPath('in-progress');
+	write(path, document('in-progress', [{ id: 'S1' }]));
+	commit(git, 'Create proposal');
+	deliver(git, () => {
+		write(code, '// stamped source version\n');
+		commit(git, 'Write source change');
+		const stamp = git('rev-parse', 'HEAD');
+		write(code, '// different code entered integration\n');
+		write(path, document('in-progress', [{ id: 'S1', delivered: true, shipped: stamp }]));
+	});
+	git('update-ref', integrationRef, 'HEAD');
+	const report = reconcileProposals(root);
+	expect(report.advisories).toEqual([]);
+	expect(report.issues).toEqual([`PROPOSAL_STAMP_UNVERIFIED:${id}:S1`]);
+}));
+
+test('does not infer delivery from an accepted ledger added in a later merge', () => repository((root, git, write) => {
+	const path = proposalPath('in-progress');
+	write(path, document('in-progress', [{ id: 'S1' }]));
+	commit(git, 'Create proposal');
+	const first = deliver(git, () => write(code, '// initially landed without accepted attribution\n'));
+	const stamp = git('rev-parse', `${first}^2`);
+	git('branch', '-d', 'fixture-work');
+	deliver(git, () => {
+		write(code, '// a later independent change\n');
+		write(path, document('in-progress', [{ id: 'S1', delivered: true, shipped: stamp }]));
+	});
+	git('update-ref', integrationRef, 'HEAD');
+	const report = reconcileProposals(root);
+	expect(report.advisories).toEqual([]);
+	expect(report.issues).toEqual([`PROPOSAL_STAMP_UNVERIFIED:${id}:S1`]);
+}));
+
+test('accepts a direct linear stamp with matching code and a new implementation ledger', () => repository((root, git, write) => {
+	const path = proposalPath('in-progress');
+	write(path, document('in-progress', [{ id: 'S1' }]));
+	commit(git, 'Create proposal');
+	const before = git('rev-parse', 'HEAD');
+	write(code, '// linear change\n');
+	write(path, document('in-progress', [{ id: 'S1', delivered: true }]));
+	commit(git, 'Integrate scoped source and implementation ledger');
+	const stamp = git('rev-parse', 'HEAD');
+	write(path, document('in-progress', [{ id: 'S1', delivered: true, shipped: stamp }]));
+	commit(git, 'Record the integration commit');
+	git('update-ref', integrationRef, 'HEAD');
+	const report = reconcileProposals(root);
+	expect(report.advisories).toHaveLength(1);
+	expect(report.advisories[0]?.evidence).toEqual({ sha: stamp, firstParent: before, paths: [code], confidence: 'exact' });
+	expect(report.issues).toEqual([]);
 }));
 
 test('ignores a shared path that cannot be attributed to either delivered slice', () => repository((root, git, write) => {
 	const path = proposalPath('in-progress');
 	write(path, document('in-progress', [{ id: 'S1' }, { id: 'S2' }]));
 	commit(git, 'Create proposal');
-	deliver(git, () => {
+	const shipped = deliver(git, () => {
 		write(path, document('in-progress', [{ id: 'S1', delivered: true }, { id: 'S2', delivered: true }]));
 		write(code, '// both slices declare the same changed file\n');
 	});
+	write(path, document('in-progress', [
+		{ id: 'S1', delivered: true, shipped }, { id: 'S2', delivered: true, shipped },
+	]));
+	commit(git, 'Record ambiguous attribution');
 	git('update-ref', integrationRef, 'HEAD');
-	expect(reconcileProposals(root).advisories).toEqual([]);
+	const report = reconcileProposals(root);
+	expect(report.advisories).toEqual([]);
+	expect(report.issues).toEqual([`PROPOSAL_STAMP_UNVERIFIED:${id}:S1`, `PROPOSAL_STAMP_UNVERIFIED:${id}:S2`]);
 }));
 
 test('keeps release records outside code ancestry', () => repository((root, git, write) => {
