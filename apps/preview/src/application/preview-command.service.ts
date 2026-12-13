@@ -208,11 +208,11 @@ export class PreviewCommandService {
 						? receipt.info
 						: { ...receipt.info, repeatGeometry: generation.repeat };
 					const source = createPdfRangeSource(`/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`, generation.byteLength, `"${generation.pdfSha256}"`);
-					this.dependencies.pdfViewer.setRangeSource(source, info, generation.publicationId);
 					const viewerStarted = performance.now();
+					this.dependencies.pdfViewer.setRangeSource(source, info, generation.publicationId);
 					if (!await this.dependencies.pdfViewer.render()) throw new Error(t('previewBlocked', this.dependencies.language()));
 					if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
-					const viewerLoadDurationMs = Math.max(0, Math.round(performance.now() - viewerStarted));
+					const viewerLoadDurationMs = performance.now() - viewerStarted;
 					const publication = this.dependencies.documentState.publishFinal(token, {
 						neutralJob: job,
 						selectedStyleSource: generation.selectedStyleSource,
@@ -233,8 +233,7 @@ export class PreviewCommandService {
 					this.displayedMerge = false;
 					this.dependencies.pdfViewer.setEnabled(true, true);
 					this.dependencies.setCodeState('previewApplied', 'ok');
-					const lang = this.dependencies.language();
-					this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)} · ${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)})`);
+					this.reportRendered(generation, viewerLoadDurationMs);
 					this.dependencies.publishMeasurements(info, null);
 					this.dependencies.renderSummary();
 					return;
@@ -265,12 +264,14 @@ export class PreviewCommandService {
 			const isCurrent = () => this.finalController === controller && !controller.signal.aborted
 				&& this.dependencies.documentState.isCurrent(token)
 				&& this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity());
+			const viewerStarted = performance.now();
 			const stagedViewer = await this.prepareFinalViewer({
 				pdf: renderedPdf,
 				info: finalInfo,
 				publicationId: `stage:${stagedToken}`,
 			}, isCurrent);
 			if (!stagedViewer || !isCurrent()) return;
+			const viewerPreparationMs = performance.now() - viewerStarted;
 
 			const sourceSha256 = await editorSourceSha256(token);
 			if (!isCurrent()) return;
@@ -285,6 +286,7 @@ export class PreviewCommandService {
 			this.cancelPendingProjection();
 			const publicationId = committed.generation.publicationId;
 			const verifiedPdfSha256 = committed.generation.pdfSha256;
+			const viewerPublishStarted = performance.now();
 			if (!this.dependencies.pdfViewer.publish({ ...stagedViewer, pdf: committedPdf, publicationId, contentSha256: verifiedPdfSha256 })) {
 				// Resizing can invalidate a raster while the server verifies the
 				// staged bytes. Repaint this same generation at the current size.
@@ -299,6 +301,7 @@ export class PreviewCommandService {
 					throw new Error(t('previewBlocked', this.dependencies.language()));
 				}
 			}
+			const viewerLoadDurationMs = viewerPreparationMs + (performance.now() - viewerPublishStarted);
 			this.finalReady = true;
 			const imageEvidence = imageEvidenceForPublication(committed.imageEvidence, committed.generation.publicationId);
 			const publication = this.dependencies.documentState.publishFinal(token, {
@@ -324,11 +327,7 @@ export class PreviewCommandService {
 			this.dependencies.pdfViewer.setFinalPdf(committedPdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			this.dependencies.setCodeState('previewApplied', 'ok');
-			this.dependencies.setStatus(
-				'rendered',
-				'ok',
-				` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`,
-			);
+			this.reportRendered(committed.generation, viewerLoadDurationMs);
 			this.dependencies.publishMeasurements(committed.info, imageEvidence);
 			this.dependencies.renderSummary();
 		} catch (error) {
@@ -352,6 +351,13 @@ export class PreviewCommandService {
 				this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
 			}
 		}
+	}
+
+	private reportRendered(generation: SessionGeneration, viewerLoadDurationMs: number): void {
+		const lang = this.dependencies.language();
+		const generationTiming = `${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)}`;
+		const viewerTiming = `${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)}`;
+		this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${generationTiming} · ${viewerTiming})`);
 	}
 
 	async bootstrapFinalSession(): Promise<void> {
