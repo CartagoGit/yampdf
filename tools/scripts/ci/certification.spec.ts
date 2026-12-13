@@ -237,6 +237,72 @@ test('a docs-only descendant retains a cancelled functional selection', () => {
 	expect(result.advancedRecords).toEqual([]);
 });
 
+test('a proposal-only merge excludes unpublished review paths but retains full ancestry', () => {
+	const commits: ICertificationCommit[] = [
+		{ sha: 'baseline', parents: [], changedPaths: [] },
+		{ sha: 'review', parents: ['baseline'], changedPaths: ['core/draft.rs'] },
+		{ sha: 'integrated', parents: ['baseline', 'review'], changedPaths: ['docs/delendai/proposals/review/change.md'] },
+		{ sha: 'promotion', parents: ['baseline', 'integrated'], changedPaths: [] },
+	];
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'promotion', sourceRun: 'promotion-run', commits, surfaces: [CORE_SURFACE], jobResults: [],
+		retainedRecords: [record(CORE_SURFACE, 'baseline')],
+	});
+
+	expect(result).toMatchObject({ candidateSha: 'promotion', covered: true, advancedRecords: [] });
+	expect(result.surfaces[0]).toMatchObject({
+		selected: false, retainedSha: 'baseline',
+		changedCommits: ['review', 'integrated', 'promotion'],
+		changedPaths: ['docs/delendai/proposals/review/change.md'],
+	});
+});
+
+test('later product integration and first-parent reversions still select functional CI', () => {
+	const commits: ICertificationCommit[] = [
+		{ sha: 'baseline', parents: [], changedPaths: [] },
+		{ sha: 'review', parents: ['baseline'], changedPaths: ['core/draft.rs'] },
+		{ sha: 'integrated', parents: ['baseline', 'review'], changedPaths: ['docs/delendai/proposals/review/change.md'] },
+		{ sha: 'followup', parents: ['review'], changedPaths: ['apps/preview/feature.ts'] },
+		{ sha: 'product', parents: ['integrated', 'followup'], changedPaths: ['apps/preview/feature.ts'] },
+		{ sha: 'change', parents: ['integrated'], changedPaths: ['core/worker.rs'] },
+		{ sha: 'revert', parents: ['change'], changedPaths: ['core/worker.rs'] },
+	];
+	for (const [candidateSha, path] of [['product', 'core/draft.rs'], ['revert', 'core/worker.rs']] as const) {
+		const result = evaluateCumulativeCertification({
+			candidateSha, sourceRun: 'candidate-run', commits, surfaces: [CORE_SURFACE], jobResults: [],
+			retainedRecords: [record(CORE_SURFACE, 'baseline')],
+		});
+		expect(result.covered).toBeFalse();
+		expect(result.surfaces[0]?.selected).toBeTrue();
+		expect(result.surfaces[0]?.changedPaths).toContain(path);
+	}
+});
+
+test('does not prune uncertain merges or a retained baseline on a review side branch', () => {
+	const prefix: ICertificationCommit[] = [
+		{ sha: 'root', parents: [], changedPaths: [] },
+		{ sha: 'main', parents: ['root'], changedPaths: [] },
+		{ sha: 'side-base', parents: ['root'], changedPaths: [] },
+		{ sha: 'side-code', parents: ['side-base'], changedPaths: ['core/draft.rs'] },
+	];
+	for (const [retainedSha, changedPaths] of [
+		['side-base', ['docs/delendai/proposals/review/change.md']],
+		['main', []],
+		['main', ['docs/delendai/proposals/review/helper.js']],
+		['main', ['docs/delendai/proposals/review/change.md', 'apps/preview/setup.ts']],
+	] as const) {
+		const result = evaluateCumulativeCertification({
+			candidateSha: 'merge', sourceRun: 'candidate-run',
+			commits: [...prefix, { sha: 'merge', parents: ['main', 'side-code'], changedPaths }],
+			surfaces: [CORE_SURFACE], jobResults: [],
+			retainedRecords: [record(CORE_SURFACE, retainedSha, 'success', ['root', retainedSha])],
+		});
+		expect(result.covered).toBeFalse();
+		expect(result.surfaces[0]).toMatchObject({ selected: true, retainedSha });
+		expect(result.surfaces[0]?.changedPaths).toContain('core/draft.rs');
+	}
+});
+
 const PLATFORM_RUN_SHA = 'd'.repeat(40);
 const PLATFORM_CANDIDATE_SHA = 'e'.repeat(40);
 const PLATFORM_RUN = {
