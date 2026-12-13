@@ -338,9 +338,7 @@ fn ordered_external_styles_load_their_images_imports_and_a_local_font() {
     eprintln!("H01 external stylesheet render with {}", engine.display());
     let pdf = execute(&input, &PlannerOptions::default()).expect("real stylesheet render");
     let output = lopdf::Document::load_mem(&pdf).unwrap();
-    let images = output.objects.values().filter_map(|object| object.as_stream().ok())
-        .filter(|stream| stream.dict.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Image"));
-    let pixels = images.filter_map(|stream| stream.decompressed_content().ok()).collect::<Vec<_>>();
+    let pixels = embedded_image_pixels(&output);
     for color in [vec![255, 0, 0], vec![0, 0, 255], vec![0, 255, 0]] {
         assert!(pixels.contains(&color), "missing distinct CSS source color {color:?}: {pixels:?}");
     }
@@ -348,4 +346,79 @@ fn ordered_external_styles_load_their_images_imports_and_a_local_font() {
         dict.get(b"FontName").and_then(lopdf::Object::as_name).is_ok_and(|name| name.ends_with(b"H01OriginProof-Regular"))
             && dict.get(b"FontFile2").and_then(|object| output.dereference(object)).is_ok_and(|(_, object)| object.as_stream().is_ok())
     }), "the nested stylesheet's physical font must be embedded");
+}
+
+
+fn embedded_image_pixels(document: &lopdf::Document) -> Vec<Vec<u8>> {
+    document.objects.values()
+        .filter_map(|object| object.as_stream().ok())
+        .filter(|stream| stream.dict.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Image"))
+        .filter_map(|stream| stream.decompressed_content().ok())
+        .collect()
+}
+
+#[test]
+fn custom_property_resources_resolve_against_the_consuming_stylesheet() {
+    let Some(engine) = yampdf::engine_service::resolve_engine() else {
+        eprintln!("SKIP: no approved engine provisioned");
+        return;
+    };
+    let root = TempDir::create(&std::env::temp_dir(), "yampdf-css-variable-spec-").unwrap();
+    for (directory, image) in [("declaration", RED_PNG), ("document", BLUE_PNG), ("consumer", GREEN_PNG)] {
+        let origin = root.path().join(directory);
+        fs::create_dir(&origin).unwrap();
+        fs::write(origin.join("logo.png"), base64::engine::general_purpose::STANDARD.decode(image).unwrap()).unwrap();
+    }
+    fs::write(
+        root.path().join("declaration/style.css"),
+        ":root{--logo:url(logo.png)}.same{background-image:var(--logo)}",
+    ).unwrap();
+    fs::write(root.path().join("consumer/style.css"), ".external{background-image:var(--logo)}").unwrap();
+    fs::write(
+        root.path().join("declaration/image-set.css"),
+        r#":root{--logo:image-set("logo.png" 1x)}"#,
+    ).unwrap();
+    fs::write(
+        root.path().join("declaration/registered.css"),
+        r#"@property --logo{syntax:"<url>";inherits:true;initial-value:url("logo.png")}:root{--logo:url("logo.png")}"#,
+    ).unwrap();
+    // Give each consumer its own document so Chromium evaluates the variable
+    // in isolation. A shared document can reuse the first computed URL.
+    let cases = [
+        ("same", "same", "style", [255, 0, 0]),
+        ("inline", "inline", "style", [0, 0, 255]),
+        ("external", "external", "style", [0, 255, 0]),
+        ("image-set", "inline", "image-set", [0, 0, 255]),
+        ("registered", "inline", "registered", [255, 0, 0]),
+    ];
+    let documents = cases.map(|(name, consumer, sheet, _)| {
+        let document = root.path().join("document").join(format!("{name}.html"));
+        fs::write(&document, format!("<div class='{consumer}'></div>")).unwrap();
+        serde_json::json!({
+            "htmlFile": document, "baseDir": root.path(), "size": ["40mm", "32mm"], "network": false,
+            "imageOptimization": {"mode": "none"},
+            "styles": [
+                {"type": "css", "file": format!("declaration/{sheet}.css")},
+                {"type": "css", "file": "consumer/style.css"},
+                {"type": "css", "content": "body{margin:0}div{width:24px;height:24px;background-size:cover}.inline{background-image:var(--logo)}"}
+            ],
+        })
+    });
+    let input = serde_json::json!({"contractVersion": 0, "operation": "renderBatch", "documents": documents});
+    eprintln!("CSS custom property origins with {}", engine.display());
+    let pdf = execute(&input, &PlannerOptions::default()).expect("render CSS variable resources");
+    let output = lopdf::Document::load_mem(&pdf).unwrap();
+    let pages = output.get_pages();
+    assert_eq!(pages.len(), cases.len());
+    for (page_id, (name, _, _, expected)) in pages.into_values().zip(cases) {
+        let (direct, ids) = output.get_page_resources(page_id).unwrap();
+        let resources = direct.or_else(|| ids.first().and_then(|id| output.get_dictionary(*id).ok())).unwrap();
+        let objects = resources.get_deref(b"XObject", &output).unwrap().as_dict().unwrap();
+        let pixels = objects.iter()
+            .filter_map(|(_, object)| output.dereference(object).ok()?.1.as_stream().ok())
+            .filter(|stream| stream.dict.get(b"Subtype").and_then(lopdf::Object::as_name).ok() == Some(b"Image"))
+            .map(|stream| stream.decompressed_content().unwrap())
+            .collect::<Vec<_>>();
+        assert_eq!(pixels, [expected.to_vec()], "wrong stylesheet origin for {name}");
+    }
 }
