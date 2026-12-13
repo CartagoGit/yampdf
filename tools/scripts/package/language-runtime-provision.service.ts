@@ -4,11 +4,14 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { basename, join } from 'node:path';
 
 type Language = 'java' | 'php' | 'python';
-type Pin = {
+export interface RuntimeArchivePin {
+	readonly url: string;
+	readonly sha256: string;
+}
+
+type Pin = RuntimeArchivePin & {
 	language: Language;
 	version: string;
-	url: string;
-	sha256: string;
 	executable: string;
 };
 
@@ -56,13 +59,14 @@ function sha256(file: string): string {
 	return createHash('sha256').update(readFileSync(file)).digest('hex');
 }
 
-function cachedArchive(cache: string, pin: Pin): string {
+export function cachedRuntimeArchive(cache: string, pin: RuntimeArchivePin, offline = false): string {
 	const archive = join(cache, decodeURIComponent(basename(pin.url)));
 	if (existsSync(archive) && sha256(archive) === pin.sha256) return archive;
+	if (offline) throw new Error(`Missing or invalid pinned runtime archive in offline cache: ${archive}`);
 	const pending = `${archive}.${process.pid}.tmp`;
 	try {
 		run('curl', ['-fsSL', '--retry', '2', '--connect-timeout', '15', '--max-time', '90', pin.url, '-o', pending], cache, 360_000);
-		if (sha256(pending) !== pin.sha256) throw new Error(`${pin.language} ${pin.version} archive SHA-256 mismatch`);
+		if (sha256(pending) !== pin.sha256) throw new Error(`Runtime archive SHA-256 mismatch: ${pin.url}`);
 		renameSync(pending, archive);
 		return archive;
 	} finally {
@@ -77,7 +81,7 @@ export function provisionLanguageRuntimeProfiles(scratch: string, cache: string)
 	const toolbox = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
 	const matrix: Record<Language, { command: string; version: string }[]> = { java: [], php: [], python: [] };
 	for (const pin of pinnedRuntimes) {
-		const archive = cachedArchive(cache, pin);
+		const archive = cachedRuntimeArchive(cache, pin);
 		const home = join(toolchains, `${pin.language}-${pin.version}`);
 		mkdirSync(home);
 		run('tar', ['-xf', archive, '--strip-components=1', '-C', home], toolchains);
