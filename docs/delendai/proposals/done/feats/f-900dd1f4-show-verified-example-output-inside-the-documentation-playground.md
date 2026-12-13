@@ -2,7 +2,7 @@
 id: f-900dd1f4
 title: "Show verified example output inside the documentation playground"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
@@ -53,7 +53,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
 - review-log: approved by gpt-6-luna — verified at 96d998dd1219, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) Ran in canonical G32 review worktree at the final integrated tree: 4 pass, 0 fail, 16 assertions. Covers all six catalog coordinates and rejects stale/substitu… (2) Hosted docs run 49030513884 succeeded at exact S1 shipped-in 5f540428438025379dbd206b2652626fee9f0624 and its logs show the exact offline command with --revisi… — S1 independently approved: exact S1 hosted docs workflow and six offline SDK outputs verified at 5f540428; focused output verifier passes 4/4 in the canonical review worktree and final combined tree passes bun run validate. S2 is excluded from this verdict because its implementation ledger lists gpt-6-luna as a subagent.
 
 ### S2 — Display the selected result and preserve the local Preview handoff
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: e2e
@@ -62,10 +62,13 @@ The Pages playground currently contains generated code and opens a loopback URL 
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves both locales and a Pages base path update example output, code and local handoff for the same coordinates, including an explicit missing-result state."
   - "`bun run validate` passes, and a recorded desktop and mobile browser check proves keyboard navigation, theme persistence, no page overflow and no PDF request before an open or download action."
 - shipped-in: `f7db80921ed7`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @40c8b02
 - ledger: {"activeMs":713000,"agent":"gpt-6.2-sol","at":"2026-12-12T21:57:08.488Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-900dd1f4-S2/show-verified-example-output-inside-the","wallMs":713000}
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @40c8b02
+- review-log: approved by mai-code-2 — verified at 96d998dd1219, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 2/2: (1) 4/4 tests passed with 163 assertions: both locales, generated catalog-valid links, local Preview handoff, selected result/source/report mapping and missing-res… (2) validate PASS. CDP checks at 1440x900 EN and 390x844 ES passed: no document overflow, Tab reached a visible button/control, dark theme persisted after reload, … — Verified S2 at candidate 96d998dd. The playground spec passed 4/4 (163 assertions), covering both locales, generated examples/deep links and local Preview handoff. bun run typecheck and validate pass. CDP desktop 1440x900 and mobile Spanish 390x844 checks passed: document scroll width stayed 1425/375 vs viewports, theme dark persisted after reload, Tab reached a visible button/control, and zero PDF resources/network requests occurred before open/download actions.
 
 ## acceptance
 
