@@ -23,6 +23,7 @@ export interface PlaygroundExample {
   setup: readonly string[];
   source: string;
   previewQuery: string;
+  executionTargets: readonly { id: string; title: string }[];
   result?: PlaygroundResult;
 }
 
@@ -68,6 +69,7 @@ export function PlaygroundPage({
   initialQuery.set("locale", locale);
   const operations = [...new Map(examples.map((example) => [example.operation, title(example.operation, example.operationTitle)])).entries()];
   const languages = [...new Map(examples.map((example) => [example.language, example.languageTitle])).entries()];
+  const executionTitles = [...new Map(examples.flatMap(({ executionTargets }) => executionTargets.map(({ id, title }) => [id, title] as const))).entries()];
   const selectedExamples = examples.filter((example) => example.operation === initial.operation && example.language === initial.language);
 
   return (
@@ -126,14 +128,24 @@ export function PlaygroundPage({
             data-entrypoint={example.entrypoint}
             data-setup={example.setup.join(" · ")}
             data-preview-query={example.previewQuery}
+            data-execution-targets={example.executionTargets.map(({ id }) => id).join(" ")}
           >
             <code data-playground-record-source>{example.source}</code>
             <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
           </template>
         ))}
         <p class="playground__truth">{t.playgroundNotExecuted}</p>
-        <p><a class="button" data-playground-preview href={`http://127.0.0.1:4780/?${initialQuery.toString()}`} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a></p>
-        <p class="playground__hint">{t.playgroundPreviewHint}</p>
+        <div class="playground__handoff">
+          <label hidden data-playground-execution-field>
+            <span>{t.playgroundExecution}</span>
+            <select data-playground-execution aria-describedby="playgroundPreviewHint">
+              <option value="">{t.playgroundExecutionDefault}</option>
+              {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
+            </select>
+          </label>
+          <a class="button" data-playground-preview href={`http://127.0.0.1:4780/?${initialQuery.toString()}`} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a>
+        </div>
+        <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
       </section>
     </SiteLayout>
   );

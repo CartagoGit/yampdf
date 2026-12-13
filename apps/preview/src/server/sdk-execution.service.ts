@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { CompiledCapabilityCatalog, SdkExecutionRuntime } from '../../../../libs/capabilities/capability.model.ts';
 import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
-import { selectSdkExecution } from '../domain/sdk-execution.model.ts';
+import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import type { SdkExecutionObservation } from '../domain/document-publication.model.ts';
 import { PROJECTION_BOUNDARY_POLICY, type ProjectionServerRuntime } from './projection-boundary.model.ts';
 import type { ProjectionDeadline } from './projection-boundary.model.ts';

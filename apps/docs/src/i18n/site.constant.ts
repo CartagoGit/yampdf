@@ -63,7 +63,9 @@ export const copy = {
     playgroundCopied: "Code copied.",
     playgroundCopyFailed: "Copy failed. Select and copy the code manually.",
     playgroundOpenPreview: "Open local Preview",
-    playgroundPreviewHint: "Preview must already be running on this device. The link carries only catalog identifiers and display settings.",
+    playgroundExecution: "SDK for local Preview",
+    playgroundExecutionDefault: "Use the native renderer",
+    playgroundPreviewHint: "Start Preview on this device first. The link sets the example and optional SDK. SDK execution requires a local installation and an explicit Render in Preview.",
   },
   es: {
     navHome: "Inicio",
@@ -128,12 +130,20 @@ export const copy = {
     playgroundCopied: "Código copiado.",
     playgroundCopyFailed: "No se pudo copiar. Selecciona y copia el código manualmente.",
     playgroundOpenPreview: "Abrir Preview local",
-    playgroundPreviewHint: "Preview debe estar ejecutándose en este dispositivo. El enlace solo lleva identificadores del catálogo y ajustes de visualización.",
+    playgroundExecution: "SDK para Preview local",
+    playgroundExecutionDefault: "Usar el motor nativo",
+    playgroundPreviewHint: "Inicia Preview en este dispositivo primero. El enlace selecciona el ejemplo y, si lo eliges, un SDK. Para ejecutarlo debes tenerlo instalado y pulsar Generar en Preview.",
   },
 } as const satisfies Record<Locale, Record<string, string>>;
 
 // English titles come from the capability catalog. This map supplies the Spanish UI labels.
 export const playgroundTitlesEs: Readonly<Record<string, string>> = {
+  render: "Generar un PDF",
+  "render-label": "Etiqueta imprimible",
+  renderBatch: "Generar un PDF por lotes",
+  "batch-documents": "Combinar documentos distintos en un PDF",
+  repeat: "Repetir un documento",
+  "repeat-count": "Crear varias copias de un documento",
   merge: "Unir PDF",
   "merge-documents": "Combinar documentos en orden",
   mergeFiles: "Unir archivos PDF",

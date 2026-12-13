@@ -31,6 +31,16 @@ describe('shared SDK operation examples', () => {
 		expect(buildSdkOperationExample(catalog, 'python', 'split')?.resultKind).toBe('pdf-list');
 	});
 
+	test('builds standalone examples for the same SDK render operations that Preview can execute', () => {
+		for (const language of ['ts', 'js', 'python', 'php']) {
+			for (const operationId of ['render', 'repeat', 'renderBatch']) {
+				const example = buildSdkOperationExample(catalog, language, operationId);
+				expect(example).toMatchObject({ language, operationId, resultKind: 'pdf' });
+				expect(example?.source).toContain('Shipping label');
+			}
+		}
+	});
+
 	test('collates the same front and back scans from each server SDK', () => {
 		for (const language of ['ts', 'js', 'python', 'php']) {
 			const example = buildSdkOperationExample(catalog, language, 'arrangePages');
