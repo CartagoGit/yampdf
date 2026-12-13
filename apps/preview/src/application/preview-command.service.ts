@@ -233,7 +233,7 @@ export class PreviewCommandService {
 					this.displayedMerge = false;
 					this.dependencies.pdfViewer.setEnabled(true, true);
 					this.dependencies.setCodeState('previewApplied', 'ok');
-					this.reportRendered(generation, viewerLoadDurationMs);
+					this.reportRendered(publication.generation.humanByteLength, publication.generation.renderDurationMs, viewerLoadDurationMs);
 					this.dependencies.publishMeasurements(info, null);
 					this.dependencies.renderSummary();
 					return;
@@ -327,7 +327,7 @@ export class PreviewCommandService {
 			this.dependencies.pdfViewer.setFinalPdf(committedPdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			this.dependencies.setCodeState('previewApplied', 'ok');
-			this.reportRendered(committed.generation, viewerLoadDurationMs);
+			this.reportRendered(publication.generation.humanByteLength, publication.generation.renderDurationMs, viewerLoadDurationMs);
 			this.dependencies.publishMeasurements(committed.info, imageEvidence);
 			this.dependencies.renderSummary();
 		} catch (error) {
@@ -353,11 +353,11 @@ export class PreviewCommandService {
 		}
 	}
 
-	private reportRendered(generation: SessionGeneration, viewerLoadDurationMs: number): void {
+	private reportRendered(humanByteLength: string, renderDurationMs: number, viewerLoadDurationMs: number): void {
 		const lang = this.dependencies.language();
-		const generationTiming = `${t('generationTiming', lang)} ${formatRenderDuration(generation.renderDurationMs)}`;
+		const generationTiming = `${t('generationTiming', lang)} ${formatRenderDuration(renderDurationMs)}`;
 		const viewerTiming = `${t('viewerTiming', lang)} ${formatRenderDuration(viewerLoadDurationMs)}`;
-		this.dependencies.setStatus('rendered', 'ok', ` (${formatByteSize(generation.byteLength)} · ${generationTiming} · ${viewerTiming})`);
+		this.dependencies.setStatus('rendered', 'ok', ` (${humanByteLength} · ${generationTiming} · ${viewerTiming})`);
 	}
 
 	async bootstrapFinalSession(): Promise<void> {
