@@ -76,7 +76,7 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - review-attribution: gpt-6.2-sol from commit 93a56683e5c3 names refs/heads/wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected (93a56683e5c38fada93d4f8ad4c7fada22e2aed4), opened by mai-code-2-flash
 
 ### S3 — Show actual execution and keep the static documentation handoff honest
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_summary.scss`, `apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/src/server/sdk-execution-config.service.ts`, `apps/preview/src/server/sdk-execution.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `libs/capabilities/preview-link.model.ts`, `new:libs/capabilities/sdk-execution.model.ts`, `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: e2e
@@ -89,6 +89,14 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - criterion-evidence: 2 fail apps/docs/tests/playground.spec.ts @bfc4da5
 - ledger: {"activeMs":1200530,"agent":"gpt-6.2-sol","at":"2026-12-13T07:30:54.530Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected","wallMs":1200530}
 - shipped-in: `02e500cd4efb`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-e10042aa
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @bfc4da5
+- criterion-evidence: 2 fail apps/docs/tests/playground.spec.ts @bfc4da5
+- review-log: requested_changes by mai-code-2-flash — S3 changes in G15: docs playground 5/5 and validate pass; browser selected-SDK desktop/mobile/provenance checks are skipped by the missing preview-publication.json manifest.; unmet: `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'selected SDK|documentation links' --timeout 120000 --bail` proves desktop and mobile EN/ES label the actual final execution, supported and unavailable selections remain distinguishable, dark/reduced-motion controls remain usable, stale previous provenance cannot be silently replaced and explicit Render is required after handoff. => documentation-link tests 2/2 passed; selected-SDK tests 2 skipped because preview-publication.json is missing, so viewport/provenance acceptance did not execute
+- review-attribution: gpt-6.2-sol from commit 93a56683e5c3 names refs/heads/wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected (93a56683e5c38fada93d4f8ad4c7fada22e2aed4), opened by mai-code-2-flash
 
 ## acceptance
 
