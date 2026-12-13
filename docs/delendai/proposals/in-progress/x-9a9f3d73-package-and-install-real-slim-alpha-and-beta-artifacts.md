@@ -39,6 +39,7 @@ The audit identifies two numeric-only Java/core guards in tools/scripts/package/
   - "`bun test tools/scripts/package/release-metadata.spec.ts --bail` verifies accepted canonical alpha/beta versions and rejected malformed/mismatched values."
   - "`bun run package` and `bun run smoke` pass for separately prepared alpha and beta candidates in isolated checkouts, preserving numeric package behavior."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/release-metadata.spec.ts @88fa3da
 
 ## acceptance
 
