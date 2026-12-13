@@ -2,7 +2,7 @@
 id: c-222078ef
 title: "Apply the current Rust security fix and validate the Dependabot backlog"
 kind: chore
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-10
@@ -42,6 +42,12 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0."
   - "`bun run test:worker` exits 0 with the existing neutral/framing tests and outputs unchanged."
 - shipped-in: `887db4f64c4f`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: c-97a0a9a6
+- review-log: requested_changes by mai-code-2-flash — S1 changes in G20: serde_json 1.0.157 verified on the real manifest, cargo check and worker parity pass; acceptance commands and declared Files still reference the renamed core/Cargo.toml path and must be amended.; unmet: `cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157. => the literal command fails with `manifest path core/Cargo.toml does not exist`; the manifest was renamed to product/yampdf/core/Cargo.toml. The equivalent real-path run resolves only serde_json v1.0.157, so the upgrade itself holds but the acceptance path is stale; unmet: `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0. => the literal command fails on the same removed core/Cargo.toml path; cargo check --locked --all-targets on product/yampdf/core/Cargo.toml exited 0
+- review-attribution: gpt-6.2-sol from merge: land refs/heads/wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh on develop (refs/heads/wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh) (887db4f64c4f168dfe728100c70a5eb39bc9f2db), opened by mai-code-2-flash
 
 ### S2 — Align nightly and release artifact uploads with v7
 - **Status**: done
