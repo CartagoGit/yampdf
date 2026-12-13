@@ -2,7 +2,7 @@
 id: f-3918e099
 title: "Render Preview finals through the selected public SDK"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -43,6 +43,7 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - criterion-evidence: 1 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
 - criterion-evidence: 2 fail apps/preview/tests/sdk-execution.spec.ts @f363c72
 - ledger: {"activeMs":1368934,"agent":"gpt-6.2-sol","at":"2026-12-12T23:03:56.934Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3918e099-S1/render-preview-finals-through-the-selected","wallMs":1368934}
+- shipped-in: `65cb2af89aa6`
 
 ### S2 — Bind the selected SDK and its execution evidence to final publication
 - **Status**: pending
@@ -56,6 +57,7 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
 - criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @f2107d0
 - criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @f2107d0
 - ledger: {"activeMs":575141,"agent":"gpt-6.2-sol","at":"2026-12-12T23:27:42.141Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3918e099-S2/render-preview-finals-through-the-selected","wallMs":1187141}
+- shipped-in: `3a2e795dfa90`
 
 ### S3 — Show actual execution and keep the static documentation handoff honest
 - **Status**: pending
@@ -69,6 +71,8 @@ The capability work in f-70be4c88 and x-7dbae91f covers the shared catalog and e
   - "`bun run validate` passes and the integrated Preview certification verifies the current candidate before documenting its supported combinations."
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @bfc4da5
 - criterion-evidence: 2 fail apps/docs/tests/playground.spec.ts @bfc4da5
+- ledger: {"activeMs":1200530,"agent":"gpt-6.2-sol","at":"2026-12-13T07:30:54.530Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3918e099-S3/render-preview-finals-through-the-selected","wallMs":1200530}
+- shipped-in: `02e500cd4efb`
 
 ## acceptance
 
