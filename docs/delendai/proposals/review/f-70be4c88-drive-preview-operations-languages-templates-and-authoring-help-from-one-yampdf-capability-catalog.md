@@ -50,7 +50,7 @@ A versioned capability catalog built from the core contract plus binding package
 - shipped-in: `3f584702fe6f`
 
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:product/yampdf/bindings/capability.schema.json`, `new:product/yampdf/bindings/c/capability.json`, `new:product/yampdf/bindings/ts/capability.json`, `new:product/yampdf/bindings/python/capability.json`, `new:product/yampdf/bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `product/yampdf/bindings/README.md`, `bindings/README.md`, `bindings/c/capability.json`, `bindings/capability.schema.json`, `bindings/php/capability.json`, `bindings/python/capability.json`, `bindings/ts/capability.json`
 - **Gate**: e2e
@@ -64,6 +64,14 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - ledger: {"activeMs":470626,"agent":"mai-code-2","at":"2026-12-10T14:12:12.626Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S2/binding-capability-compilation","wallMs":470626}
 - shipped-in: `598e13cab32e`
+- review-state: delegated
+- review-implementer: mai-code-2
+- review-reviewer: mai-code-2-flash
+- follow-up: f-7ce50c5f
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
+- criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
+- review-log: requested_changes by mai-code-2-flash — S2 implementation passed, but its candidate snapshot is stale and cannot be approved until proposal Files are amended.; unmet: `bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 and compiles core operations plus every binding capability descriptor in bindings/ into one deterministic catalog. => The command passes on current G15 (12 operations, 10 languages, deterministic catalog), but candidate 598e13ca declares renamed bindings/ paths and is therefore a stale snapshot; approval evidence cannot remain verifiable for the declared file set.
+- review-attribution: mai-code-2 from commit 598e13cab32e names refs/heads/wip/implement/mai-code-2/f-70be4c88-S2/binding-capability-compilation (598e13cab32ee7476994b56048600b2435681690), opened by mai-code-2-flash
 
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: done
