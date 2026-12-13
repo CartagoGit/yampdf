@@ -38,6 +38,8 @@ Independent review confirmed existing offline assertions for provenance, tamperi
   - "With the verified local package manifest supplied through `YAMPDF_PREVIEW_SDK_TEST_MANIFEST`, the focused `apps/preview/tests/browser.spec.ts` selected SDK cases prove exact provenance, publication identity, correct labels, and unchanged open/download SHA across desktop and mobile reload."
   - "The real selected SDK overlap case in `apps/preview/tests/preview.spec.ts` claims the older SDK worker before starting a newer SDK final, reports STALE_RENDER for the old operation, removes its owned files/container and exports only the newer final digest."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @7810746
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @7810746
 
 ## acceptance
 
