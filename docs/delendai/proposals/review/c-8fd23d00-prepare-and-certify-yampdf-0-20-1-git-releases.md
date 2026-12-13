@@ -39,7 +39,7 @@ The tagged v0.20.0 baseline now has fixes for Preview source visibility, inspect
   - "`bun run package` and `bun run smoke` qualify the exact generated slim archive and installed-worker output. Exact hosted certification is required for the candidate and the protected promotion PR before any Git-only release."
 - ledger: {"activeMs":303763,"agent":"gpt-6-luna","at":"2026-12-13T18:52:38.763Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-8fd23d00-S1/prepare-prealpha-0-20-1","wallMs":303763}
 - shipped-in: `a69083ea10a4`
-- criterion-evidence: 2 pass tools/scripts/package/release-metadata.spec.ts @e196379
+- criterion-evidence: 2 pass tools/scripts/package/release-metadata.spec.ts @dc6ed33
 
 ## acceptance
 
