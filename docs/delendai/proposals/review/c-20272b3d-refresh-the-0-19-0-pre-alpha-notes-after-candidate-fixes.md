@@ -2,7 +2,7 @@
 id: c-20272b3d
 title: "Refresh the 0.19.0 pre-alpha notes after candidate fixes"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -31,7 +31,7 @@ The first generated 0.19.0 notes were validated before the selected SDK Preview 
 - global_gate: none
 
 ### S1 — Regenerate and validate exact pre-alpha notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`
 - **Gate**: e2e
 - **Decisions**: Use the existing idempotent preparation on the final candidate HEAD. Determine the exact generated path scope from a clean provisional run and amend the slice if required before committing. Keep current versions and the registry publication ledger unchanged. Build every candidate release body offline before the normal exact CI promotion gate. Keep generated-only commits under the conventional release scope.
@@ -40,6 +40,10 @@ The first generated 0.19.0 notes were validated before the selected SDK Preview 
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` generates exact release notes and produces identical file bytes on the second run, with unchanged component versions and registry publication state."
   - "`bun test tools/scripts/release/engine/tests --bail` proves deterministic preparation, annotation and note links, and the exact offline candidate opens eleven release bodies containing a source link and reciprocal project and component links."
   - "`bun run validate` exits 0 before the canonical delivery."
+- ledger: {"activeMs":161900,"agent":"gpt-6.2-sol","at":"2026-12-13T09:44:59.900Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-20272b3d-S1/refresh-the-0-19-0-pre-alpha-notes-after","wallMs":161900}
+- shipped-in: `dc57b52e1745`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
