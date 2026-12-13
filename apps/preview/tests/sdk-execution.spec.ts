@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
-import { selectSdkExecution } from '../src/domain/sdk-execution.model.ts';
+import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import { authorizeSdkRenderJob, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 

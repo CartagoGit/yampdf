@@ -29,6 +29,8 @@ if (playground) {
   const entrypoint = playground.querySelector<HTMLElement>("[data-playground-entrypoint]");
   const setup = playground.querySelector<HTMLElement>("[data-playground-setup]");
   const previewLink = playground.querySelector<HTMLAnchorElement>("[data-playground-preview]");
+  const executionSelect = playground.querySelector<HTMLSelectElement>("[data-playground-execution]");
+  const executionField = playground.querySelector<HTMLElement>("[data-playground-execution-field]");
   const records = [...playground.querySelectorAll<HTMLTemplateElement>("template[data-playground-record]")];
   const output = playground.querySelector<HTMLElement>("[data-playground-output]");
   const copyButton = playground.querySelector<HTMLButtonElement>("[data-playground-copy]");
@@ -54,6 +56,7 @@ if (playground) {
 
   if (operationSelect && languageSelect && exampleSelect && code && entrypoint && setup && previewLink && records.length > 0) {
     const languageTitles = new Map([...languageSelect.options].map((option) => [option.value, option.textContent ?? option.value]));
+    const executionTitles = new Map([...executionSelect?.options ?? []].map((option) => [option.value, option.textContent ?? option.value]));
     const selectOptions = (select: HTMLSelectElement, values: readonly string[], titles: ReadonlyMap<string, string>, selected: string): void => {
       select.replaceChildren(...values.map((value) => {
         const option = document.createElement("option");
@@ -88,6 +91,16 @@ if (playground) {
       const theme = root.dataset.theme;
       params.set("locale", locale);
       params.set("theme", isPreviewTheme(theme) ? theme : "brand");
+      if (executionSelect && executionField) {
+        const targets = (record.dataset.executionTargets ?? "").split(" ").filter(Boolean);
+        const selection = targets.includes(executionSelect.value) ? executionSelect.value : "";
+        if (record.dataset.operation !== executionSelect.dataset.operation) {
+          selectOptions(executionSelect, ["", ...targets], executionTitles, selection);
+          executionSelect.dataset.operation = record.dataset.operation;
+        }
+        executionField.hidden = targets.length === 0;
+        if (selection) params.set("execution", selection);
+      }
       const origin = playground.dataset.previewOrigin;
       if (origin === "http://127.0.0.1:4780/") previewLink.href = `${origin}?${params.toString()}`;
     };
@@ -109,6 +122,7 @@ if (playground) {
     operationSelect.addEventListener("change", refreshChoices);
     languageSelect.addEventListener("change", refreshChoices);
     exampleSelect.addEventListener("change", refreshPlaygroundLink);
+    executionSelect?.addEventListener("change", refreshPlaygroundLink);
     refreshChoices();
   }
 }
