@@ -2,7 +2,7 @@
 id: f-ed1ed80d
 title: "Distribute one npm package with verified platform workers from GitHub Releases"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -40,6 +40,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "`bun tools/scripts/package/worker-assets.script.ts --help`, `bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass libs/native/worker-assets.spec.ts @26ecb86
 - ledger: {"activeMs":64285,"agent":"gpt-6-luna","at":"2026-12-13T20:05:57.285Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S1/pin-native-worker-assets","wallMs":64285}
+- shipped-in: `6555bfde0f0e`
 
 ### S2 — Provision the matching worker on first operation with offline and explicit paths
 - **Status**: pending
@@ -52,6 +53,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "`bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass product/yampdf/bindings/ts/test/worker-provision.spec.ts @75d61ab
 - ledger: {"activeMs":43530,"agent":"gpt-6-luna","at":"2026-12-13T20:16:41.530Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S2/provision-matching-worker-on-first-use","wallMs":43530}
+- shipped-in: `20ea9c470daf`
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
 - **Status**: pending
@@ -63,6 +65,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies the installed SDK has a single registry identity, uses one correct asset, remains operable offline after provisioning and generates a valid PDF with the matching worker."
   - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
 - ledger: {"activeMs":622323,"agent":"gpt-6-luna","at":"2026-12-13T20:28:57.323Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package","wallMs":622323}
+- shipped-in: `a8d3be9e3edf`
 
 ### S4 — Certify the eight release workers from their native build targets
 - **Status**: pending
@@ -73,6 +76,8 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - acceptance:
   - "`bun tools/scripts/package/worker-artifacts.script.ts --help` and `bun run typecheck` exit 0."
   - "The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts."
+- ledger: {"activeMs":62771,"agent":"gpt-6-luna","at":"2026-12-13T20:34:45.771Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S4/certify-native-worker-matrix","wallMs":62771}
+- shipped-in: `5dea0f4794ad`
 
 ## acceptance
 
