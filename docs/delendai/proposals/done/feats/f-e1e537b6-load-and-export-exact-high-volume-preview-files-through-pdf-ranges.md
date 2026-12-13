@@ -2,12 +2,14 @@
 id: f-e1e537b6
 title: "Load and export exact high-volume Preview files through PDF ranges"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T16:25:05.869Z
+shipped-in:
+  - "213e56191630"
 ---
 
 # f-e1e537b6 — Load and export exact high-volume Preview files through PDF ranges
@@ -31,7 +33,7 @@ The exact range response and file-backed worker publication are separate server 
 - global_gate: none
 
 ### S1 — Show and export the complete file through the bounded viewer
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/tests/file-publication.spec.ts`, `apps/preview/src/server/local-repeat-worker.service.ts`, `new:apps/preview/src/client/pdf-range-source.ui.ts`
 - **Gate**: e2e
 - **Decisions**: Use a persistent PDFDataRangeTransport over the same-origin immutable publication URL with streaming and automatic prefetch disabled; require 206, strong ETag, exact Content-Range and body length, abort ranges on replacement/parser failure, preserve byte-backed ordinary paths, and expose separate worker/viewer timing. Add explicit compact receipt mode committing the same publication under final-intent CAS; use the same immutable URL for viewer/open/download and retain compact exact geometry. Make file release awaitable after EOF/cancel and report cleanup errors without breaking active downloads.
@@ -41,12 +43,17 @@ The exact range response and file-backed worker publication are separate server 
   - "`bun run typecheck` and `bun run validate` pass."
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves retired files remain readable until their last reader closes, completed or cancelled streams release exactly once, and awaited disposal removes the directory deterministically."
 - shipped-in: `1d140106d66a`
-- review-state: in_review
-- review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @ad870b3
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @ad870b3
 - criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @ad870b3
 - ledger: {"activeMs":4816000,"agent":"gpt-5.6-luna","at":"2026-12-12T17:46:00.940Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-e1e537b6-S1/load-and-export-exact-high-volume-preview-files","wallMs":4816000}
+- review-state: done
+- review-implementer: gpt-5.6-luna
+- review-reviewer: glm-5.3-flash
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @ad870b3
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @ad870b3
+- criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @ad870b3
+- review-log: approved by glm-5.3-flash — verified at 213e56191630, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in this review unit at its current HEAD, which contains the re-delivery 213e56191630 (the integration merge of the same implementing un… (2) Ran exactly as declared: 1 pass, 0 fail, 33 expect() calls, exit 0 (31.76s) — exact 400,000-page publication with first/middle/last pageJump navigation, bounde… (3) bun run typecheck exit 0; bun run validate PASS exit 0 in this review unit (4) Green in the same file-publication run: retired-file readability through last-reader close, exactly-once release for completed/cancelled streams and determinis… — Independent reviewer (implementer gpt-5.6-luna). The re-delivery 213e56191630 is the integration merge of the same implementing unit; my HEAD contains it and every gate run above executed against that tree. The delivery loads and exports exact high-volume Preview files through PDF ranges: receipt mode (compact JSON, no PDF body) with legacy byte responses compatible, one immutable publication serving ranges, explicit opt-in and stale-generation refusal, and the file lifetime contract (readable until last reader closes, exactly-once release, deterministic disposal). The 400,000-page browser scenario passes end to end with navigation, viewport-only rasterization and separated metrics. Non-goals hold: no arbitrary browser destinations, no disk-path exposure, ordinary byte transport intact (proven by the sibling x-3efca097 run in this same unit earlier).
 
 ## acceptance
 
