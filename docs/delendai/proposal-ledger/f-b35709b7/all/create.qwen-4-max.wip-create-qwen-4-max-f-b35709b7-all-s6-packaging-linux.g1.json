@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-b35709b7",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-b35709b7-all/s6-packaging-linux",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T06:35:14.720Z"
+}
