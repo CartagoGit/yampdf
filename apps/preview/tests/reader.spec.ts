@@ -13,6 +13,11 @@ import { BUILTIN_EXAMPLES, allExamples, loadUserExamples, saveUserExample, type 
 import { DocumentStateStore } from '../src/client/document-state.model.ts';
 import { TemplateFeatureService } from '../src/features/templates/template-feature.service.ts';
 import {
+	PDF_VIEWER_MAX_TRACK_HEIGHT,
+	PdfViewerLayout,
+	PdfViewerScrollTrack,
+} from '../src/client/components/pdf-viewer-layout.helper.ts';
+import {
 	BoundedLruPageCache,
 	MAX_CACHED_PDF_PAGES,
 	MAX_PDF_RASTER_PIXELS_PER_PAGE,
@@ -268,6 +273,43 @@ describe('bounded PDF virtualization', () => {
 });
 
 describe('truthful PDF scale model', () => {
+	test('document fit includes one label per page, inter-page gaps, and one-pixel surfaces', () => {
+		const fallback = { width: 612, height: 792 };
+		const spacing = { labelHeight: 18, gap: 16 };
+		const viewport = { width: 816, height: 600 };
+		const single = new PdfViewerLayout({ pageCount: 1, fallback, ...spacing, pixelsPerPoint: 1 });
+		expect(single.fitPixelsPerPoint(viewport, 0.0001, 8)).toBeCloseTo((600 - 18) / 792, 9);
+
+		const mixed = {
+			pageCount: 3, fallback, ...spacing,
+			measurements: [
+				{ page: 2, width: 1000, height: 1 },
+				{ page: 3, width: 520, height: 740 },
+			],
+		};
+		const layout = new PdfViewerLayout({ ...mixed, pixelsPerPoint: 1 });
+		const fit = layout.fitPixelsPerPoint(viewport, 0.0001, 8);
+		const fitted = new PdfViewerLayout({ ...mixed, pixelsPerPoint: fit });
+		expect(fit).toBeCloseTo((600 - 3 * 18 - 2 * 16 - 1) / (792 + 740), 9);
+		expect(fitted.height).toBeCloseTo(viewport.height, 8);
+		expect(fitted.surfaceSize(2).height).toBe(1);
+		expect(layout.fitPixelsPerPoint({ ...viewport, width: 200 }, 0.0001, 8)).toBe(0.2);
+	});
+
+	test('a document that cannot fit stays at minimum scale and retains a reachable last page', () => {
+		const viewport = { width: 816, height: 600 };
+		const options = { pageCount: 400_000, fallback: { width: 612, height: 792 }, labelHeight: 18, gap: 16 };
+		const layout = new PdfViewerLayout({ ...options, pixelsPerPoint: 1 });
+		const minimum = 0.0001 * NATIVE_PDF_CSS_SCALE;
+		const fit = layout.fitPixelsPerPoint(viewport, minimum, 8);
+		expect(fit).toBe(minimum);
+
+		const fitted = new PdfViewerLayout({ ...options, pixelsPerPoint: fit });
+		const track = new PdfViewerScrollTrack(fitted.height, viewport.height);
+		expect(track.height).toBe(PDF_VIEWER_MAX_TRACK_HEIGHT);
+		expect(fitted.visibleRange(track.toLogical(track.physicalMaximum), viewport.height)?.last).toBe(options.pageCount);
+	});
+
 	const page = { width: 612, height: 792 };
 
 	test('100 percent uses real 96 DPI CSS pixels, independent of fit mode', () => {

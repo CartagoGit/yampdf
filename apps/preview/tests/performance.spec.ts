@@ -17,6 +17,7 @@ import {
 	MAX_PDF_RASTER_PIXELS_PER_PAGE,
 	MAX_PDF_RASTER_PIXELS_TOTAL,
 	NATIVE_PDF_CSS_SCALE,
+	PDF_ZOOM_MIN,
 	boundPdfRasterScales,
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
@@ -1800,6 +1801,88 @@ describe('2000-page preview performance truth', () => {
 		}
 	}, 120_000);
 
+	test('Fit Document shows every mixed-format sheet and leaves manual zoom and scroll available', async () => {
+		server = await createPreviewServer({ port: 0 });
+		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
+		try {
+			browser = await openPerformanceBrowser(server.url);
+			const previousPublication = await browser.client.evaluate(`(() => {
+				const select = document.getElementById('examples');
+				const previous = document.documentElement.dataset.committedPublicationId ?? '';
+				select.value = 'mixed';
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+				return previous;
+			})()`);
+			const publication = await waitFor(async () => {
+				const result = await browser!.client.evaluate(`(() => {
+					const root = document.documentElement;
+					const pages = document.getElementById('pages');
+					const id = pages.dataset.renderedPublicationId;
+					return root.dataset.committedTemplateId === 'mixed' && id && id !== ${JSON.stringify(previousPublication)}
+						&& id === root.dataset.committedPublicationId && pages.querySelector('canvas')
+						? { id, pageCount: Number(document.getElementById('pageJumpTotal').textContent) }
+						: null;
+				})()`);
+				return result as { id: string; pageCount: number } | null;
+			}, 45_000);
+			expect(publication.pageCount).toBeGreaterThanOrEqual(3);
+			const fitted = await browser.client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				const viewer = byId('viewer');
+				const pages = byId('pages');
+				const zoom = byId('zoomLevel');
+				zoom.value = '125%';
+				zoom.dispatchEvent(new Event('change', { bubbles: true }));
+				const initialOverflow = viewer.scrollHeight - viewer.clientHeight;
+				byId('fitAllPages').click();
+				const style = getComputedStyle(viewer);
+				const bounds = viewer.getBoundingClientRect();
+				const top = bounds.top + viewer.clientTop + parseFloat(style.paddingTop);
+				const bottom = bounds.top + viewer.clientTop + viewer.clientHeight - parseFloat(style.paddingBottom);
+				const sheets = [...pages.querySelectorAll('.pdf-sheet')];
+				return {
+					initialOverflow,
+					fitZoom: Number(pages.dataset.zoomRatio),
+					verticalOverflow: viewer.scrollHeight - viewer.clientHeight,
+					horizontalOverflow: viewer.scrollWidth - viewer.clientWidth,
+					sheetNumbers: sheets.map((sheet) => sheet.dataset.page),
+					sheetWidths: sheets.map((sheet) => sheet.querySelector('.pdf-page').getBoundingClientRect().width),
+					sheetsInside: sheets.every((sheet) => {
+						const bounds = sheet.getBoundingClientRect();
+						return bounds.top >= top - 1 && bounds.bottom <= bottom + 1;
+					}),
+				};
+			})()`) as { initialOverflow: number; fitZoom: number; verticalOverflow: number; horizontalOverflow: number;
+				sheetNumbers: string[]; sheetWidths: number[]; sheetsInside: boolean };
+			expect(fitted.initialOverflow).toBeGreaterThan(0);
+			expect(fitted.verticalOverflow).toBeLessThanOrEqual(1);
+			expect(fitted.horizontalOverflow).toBeLessThanOrEqual(1);
+			expect(fitted.sheetNumbers).toEqual(Array.from({ length: publication.pageCount }, (_, index) => String(index + 1)));
+			expect(new Set(fitted.sheetWidths).size).toBe(3);
+			expect(fitted.sheetsInside).toBe(true);
+
+			await browser.client.evaluate(`(() => {
+				document.getElementById('zoomIn').click();
+				const viewer = document.getElementById('viewer');
+				viewer.scrollTop = viewer.scrollHeight;
+			})()`);
+			const manualZoom = await waitFor(async () => {
+				const result = await browser!.client.evaluate(`(() => {
+					const viewer = document.getElementById('viewer');
+					const pages = document.getElementById('pages');
+					const zoom = Number(pages.dataset.zoomRatio);
+					return viewer.scrollTop > 1
+						&& pages.querySelector('.pdf-sheet[data-page="${publication.pageCount}"] canvas')
+						&& pages.dataset.renderedPublicationId === ${JSON.stringify(publication.id)} && zoom;
+				})()`);
+				return typeof result === 'number' ? result : null;
+			}, 15_000);
+			expect(manualZoom).toBeCloseTo(fitted.fitZoom * 1.25, 10);
+		} finally {
+			if (browser) await closePerformanceBrowser(browser);
+		}
+	}, 90_000);
+
 	test('2000-page viewer mounts a bounded scroll window and rasterizes at most nine canvases', async () => {
 		server = await createPreviewServer({ port: 0 });
 		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
@@ -1869,6 +1952,9 @@ describe('2000-page preview performance truth', () => {
 				const jumpedPage = byId('pageJump').value;
 				byId('fitAllPages').click();
 				const fitRatio = Number(byId('pages').dataset.zoomRatio);
+				const fitScrollRange = byId('viewer').scrollHeight - byId('viewer').clientHeight;
+				const fitPage = byId('pageJump').value;
+				const atZoomFloor = byId('zoomOut').disabled;
 				byId('zoomIn').click();
 				const zoomRatio = Number(byId('pages').dataset.zoomRatio);
 				byId('zoomLevel').value = '800%';
@@ -1887,6 +1973,9 @@ describe('2000-page preview performance truth', () => {
 					finalCanvasCount: document.querySelectorAll('#pages canvas').length,
 					renderedPages,
 					jumpedPage,
+						fitPage,
+						fitScrollRange,
+						atZoomFloor,
 					activePage: byId('pageJump').value,
 					fitRatio,
 					zoomRatio,
@@ -1905,7 +1994,11 @@ describe('2000-page preview performance truth', () => {
 				if (scenario?.state === 'error') throw new Error(scenario.message ?? '2000-page browser scenario failed');
 				return scenario?.state === 'done' ? scenario.result ?? null : null;
 			}, 90_000);
-			expect(resolved).toMatchObject({ deepPageInitiallyMounted: false, jumpedPage: '1500', percent: '100%' });
+			expect(resolved).toMatchObject({
+				deepPageInitiallyMounted: false, jumpedPage: '1500', fitPage: '1500', atZoomFloor: true, percent: '100%',
+			});
+			expect(Number(resolved.fitRatio)).toBe(PDF_ZOOM_MIN);
+			expect(Number(resolved.fitScrollRange)).toBeGreaterThan(0);
 			expect(Number(resolved.mountedSheets)).toBeLessThan(128);
 			expect(Number(resolved.initialCanvasCount)).toBeLessThanOrEqual(9);
 			expect(Number(resolved.finalCanvasCount)).toBeLessThanOrEqual(9);

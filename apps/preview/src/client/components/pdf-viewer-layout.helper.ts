@@ -32,6 +32,10 @@ function clamp(value: number, maximum: number): number {
 	return Math.min(Math.max(value, 0), maximum);
 }
 
+function surfacePixels(points: number, pixelsPerPoint: number): number {
+	return Math.max(1, points * pixelsPerPoint);
+}
+
 function requireNonnegative(value: number, name: string): void {
 	if (!Number.isFinite(value) || value < 0) throw new RangeError(`Invalid PDF viewer ${name}`);
 }
@@ -78,7 +82,7 @@ export class PdfViewerLayout {
 		this.labelHeight = labelHeight;
 		this.gap = gap;
 		this.fallback = copyBounds(fallback);
-		this.fallbackHeight = this.scale(this.fallback.height);
+		this.fallbackHeight = surfacePixels(this.fallback.height, pixelsPerPoint);
 		for (const measurement of measurements ?? []) {
 			this.requirePage(measurement.page);
 			const bounds = copyBounds(measurement);
@@ -91,7 +95,7 @@ export class PdfViewerLayout {
 		this.measuredPages = [...this.measurements.keys()].sort((a, b) => a - b);
 		let correction = 0;
 		for (const page of this.measuredPages) {
-			correction += this.scale(this.measurements.get(page)!.height) - this.fallbackHeight;
+			correction += surfacePixels(this.measurements.get(page)!.height, pixelsPerPoint) - this.fallbackHeight;
 			this.heightCorrections.push(correction);
 		}
 		this.height = pageCount === 0 ? 0 : this.offsetBefore(pageCount) - gap;
@@ -108,7 +112,38 @@ export class PdfViewerLayout {
 	surfaceSize(page: number): PdfViewerPageBounds {
 		this.requirePage(page);
 		const bounds = this.measurements.get(page) ?? this.fallback;
-		return { width: this.scale(bounds.width), height: this.scale(bounds.height) };
+		return {
+			width: surfacePixels(bounds.width, this.pixelsPerPoint),
+			height: surfacePixels(bounds.height, this.pixelsPerPoint),
+		};
+	}
+
+	fitPixelsPerPoint(viewport: PdfViewerPageBounds, minimum: number, maximum: number): number {
+		if (!this.pageCount) return maximum;
+		const fixedHeight = this.spacingBefore(this.pageCount) - this.gap;
+		if (viewport.width < 1 || fixedHeight + this.pageCount > viewport.height) return minimum;
+
+		const fallbackCount = this.pageCount - this.measurements.size;
+		let widest = fallbackCount ? this.fallback.width : 0;
+		for (const { width } of this.measurements.values()) widest = Math.max(widest, width);
+
+		const fitsHeight = (scale: number): boolean => {
+			let height = fixedHeight + fallbackCount * surfacePixels(this.fallback.height, scale);
+			for (const measured of this.measurements.values()) height += surfacePixels(measured.height, scale);
+			return height <= viewport.height;
+		};
+		let upper = Math.min(maximum, viewport.width / widest);
+		if (upper <= minimum || !fitsHeight(minimum)) return minimum;
+		if (fitsHeight(upper)) return upper;
+
+		// Surface heights are monotone, with a different one-pixel threshold for each page size.
+		let lower = minimum;
+		for (let step = 0; step < 40; step++) {
+			const middle = (lower + upper) / 2;
+			if (fitsHeight(middle)) lower = middle;
+			else upper = middle;
+		}
+		return lower;
 	}
 
 	pageAt(offset: number): number | null {
@@ -160,13 +195,13 @@ export class PdfViewerLayout {
 		}
 	}
 
-	private scale(points: number): number {
-		return Math.max(1, points * this.pixelsPerPoint);
+	private spacingBefore(pageCount: number): number {
+		return pageCount * (this.labelHeight + this.gap);
 	}
 
 	private offsetBefore(pageCount: number): number {
 		const count = lowerBound(this.measuredPages.length, (index) => this.measuredPages[index]! <= pageCount);
-		return pageCount * (this.fallbackHeight + this.labelHeight + this.gap) + this.heightCorrections[count]!;
+		return pageCount * this.fallbackHeight + this.spacingBefore(pageCount) + this.heightCorrections[count]!;
 	}
 }
 
