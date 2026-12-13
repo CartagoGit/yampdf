@@ -21,7 +21,6 @@ import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts'
 import { applyBump, formatManifestVersion, formatPep440Version, formatVersion, parseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
-import { nativeWorkerOptionalDependencies } from '../../../../libs/native/platform-package.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -126,10 +125,7 @@ function prepareProject(): void {
 	if (projectManifestAfter !== projectManifestBefore) writeFileSync(projectManifestPath, projectManifestAfter);
 }
 
-const coreVersion = plan.components.find((c) => c.component === 'core')?.nextVersion;
-// Compute every candidate manifest value before writing any file. This catches
-// unsupported ecosystem projections/ranges before a partial prerelease prepare.
-if (coreVersion) nativeWorkerOptionalDependencies(coreVersion);
+const coreVersion = plan.components.find((component) => component.component === 'core')?.nextVersion;
 const prepared = plan.components.filter((component) => component.publish).map((component) => {
 	const def = registry.components[component.component]!;
 	const path = def.manifest && def.versionField ? join(ROOT, def.manifest) : null;

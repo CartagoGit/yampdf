@@ -2,12 +2,14 @@
 id: x-3f15ca56
 title: "Reap owned worker descendants on synchronous Linux SDK timeouts"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T12:19:29.308Z
+shipped-in:
+  - "c9033fd4ee1a"
 ---
 
 # x-3f15ca56 — Reap owned worker descendants on synchronous Linux SDK timeouts
@@ -33,7 +35,7 @@ Public Python render and synchronous TypeScript still supervise the direct proce
 - global_gate: none
 
 ### S1 — Supervise ordinary Linux descendants in synchronous Node and Python calls
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/test/errors.spec.ts`, `product/yampdf/bindings/python/tests/test_errors.py`, `product/yampdf/core/src/bin/yampdf_worker/main.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/worker_supervisor_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `.github/workflows/pr.yml`
 - **Gate**: type
 - **Decisions**: Reuse the one-shot native ProcessGuard for the Linux ordinary group. Keep worker resolution and explicit YAMPDF_WORKER compatibility, and preserve the worker protocol and transport limits. One monotonic execution deadline covers input and output, with a finite cleanup allowance. The owner establishes group identity at launch and signals it before reaping the leader. Preserve code and operation, including Python chaining subprocess.TimeoutExpired for a timeout the supervisor actually observed. Preserve startup and worker failure diagnostics. Keep the fixture's independent control alive while proving that only recorded owned PIDs exited. A separate proposal must qualify detached sessions. A monotonic caller deadline covers plain Node discovery, guarded worker execution, and any direct legacy fallback. The discovery probe is killed at its deadline and a timeout does not cache a negative capability. The native owner receives a bounded cleanup opportunity after the execution watchdog sends SIGTERM. Bun and non-Linux behavior remains direct. Linux Python owns timeout cleanup and preserves the original subprocess.TimeoutExpired. Ownership on Python success and explicitly detached descendants stays outside S1.
@@ -45,9 +47,13 @@ Public Python render and synchronous TypeScript still supervise the direct proce
 - criterion-evidence: 2 fail product/yampdf/bindings/ts/test/errors.spec.ts @4bca319
 - ledger: {"activeMs":90971,"agent":"gpt-6.2-sol","at":"2026-12-13T12:22:56.971Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f15ca56-S1/reap-owned-worker-descendants-on-synchronous","wallMs":90971}
 - shipped-in: `c9033fd4ee1a`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 2 fail product/yampdf/bindings/ts/test/errors.spec.ts @4bca319
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 2 fail product/yampdf/bindings/ts/test/errors.spec.ts @4bca319
+- criterion-evidence: 2 fail product/yampdf/bindings/ts/test/errors.spec.ts @4bca319
+- review-log: approved by mai-code-2-flash — verified at c9033fd4ee1a, validate exit 0 and tests 61/61 claimed, no recorded run cited; acceptance 4/4: (1) validate PASS and bun run typecheck exited 0 (2) 6/6 passed including plain Node synchronous render and split reap only owned Linux workers (2.5s) after building the required yampdf-worker binary (3) test_errors.py 8/8 OK; bindings script python 30 tests OK and bindings ALL PASS; pr.yml contains the named step Python binding error and timeout ownership suit… (4) 17 passed/1 ignored including sync_worker_supervisor_times_out_its_owned_group — S1 independently reviewed in G24: validate/typecheck pass, TS errors 6/6, Python errors 8/8 plus bindings ALL PASS with the named pr.yml step, worker contract 17/17. Note: the plain-Node test skips until product/yampdf/core/target/release/yampdf-worker exists; it was built with cargo build --release --locked --bin yampdf-worker before the passing run.
 
 ## acceptance
 

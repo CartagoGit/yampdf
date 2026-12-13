@@ -1,6 +1,28 @@
 name: Registry candidate
 
 on:
+  workflow_call:
+    inputs:
+      component:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      promotion:
+        required: true
+        type: string
+      release_orchestrated:
+        description: Permit the certified main-branch call from the release flow
+        required: true
+        type: boolean
+    outputs:
+      certified_commit:
+        description: Certified source revision for the candidate archive
+        value: ${{ jobs.stage-candidate.outputs.commit }}
+      artifact_name:
+        description: Exact same-run Actions artifact containing candidate archives and receipt
+        value: ${{ jobs.stage-candidate.outputs.artifact_name }}
   workflow_dispatch:
     inputs:
       component:
@@ -24,8 +46,11 @@ permissions:
 
 jobs:
   stage-candidate:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: (inputs.release_orchestrated == true && github.ref == 'refs/heads/main') || (inputs.release_orchestrated != true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.provenance.outputs.commit }}
+      artifact_name: ${{ steps.artifact-name.outputs.value }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -35,6 +60,7 @@ jobs:
         with:
           bun-version: 1.4.3
       - name: Verify the release promotion
+        id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
           CANDIDATE_COMPONENT: ${{ inputs.component }}
@@ -45,7 +71,10 @@ jobs:
           bun tools/scripts/package/registry-candidate-provenance.script.ts \
             "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
             > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
+          echo "commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")" >> "$GITHUB_OUTPUT"
       - name: Build and verify the exact registry candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           staged="$RUNNER_TEMP/yampdf-registry-artifact"
           commit=$(jq -er '.commit' "$staged/provenance.json")
@@ -71,6 +100,19 @@ jobs:
                 --file product/yampdf/bindings/java/pom.xml install
             fi
           ' seed "$component"
+          if [[ "$component" == ts ]]; then
+            mapfile -t project_tags < <(git tag --points-at "$commit" --list 'v[0-9]*')
+            if [[ "${#project_tags[@]}" != 1 ]]; then
+              echo 'Expected exactly one project release tag on the certified promotion' >&2
+              exit 1
+            fi
+            tag="${project_tags[0]}"
+            gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx false
+            worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
+            mkdir -p "$worker_inputs"
+            gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'
+            docker_args+=(-e YAMPDF_RELEASE_WORKER_DIR=/release-worker-assets -v "$worker_inputs:/release-worker-assets:ro")
+          fi
           docker run "${docker_args[@]}" --network none yampdf-toolbox \
             bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
           docker run "${docker_args[@]}" --network none yampdf-toolbox \
@@ -84,9 +126,12 @@ jobs:
             (cd "$staged" && printf '%s  %s\n' "$digest" "$archive" | sha256sum --check -)
           done
           (cd "$staged" && sha256sum -- * > SHA256SUMS)
+      - name: Set exact candidate artifact name
+        id: artifact-name
+        run: echo "value=registry-candidate-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: registry-candidate-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ steps.artifact-name.outputs.value }}
           path: ${{ runner.temp }}/yampdf-registry-artifact/
           if-no-files-found: error
           retention-days: 30

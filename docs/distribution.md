@@ -25,7 +25,7 @@ For Java, also pass `-e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven` an
 | Component | Prepare flag | Candidate files | Consumer evidence |
 | --- | --- | --- | --- |
 | Rust | `--prepare-crate` | `.crate` | Worker built from the extracted archive and used to inspect a PDF |
-| TypeScript and JavaScript | `--prepare-npm` | SDK and platform worker `.tgz` files | Plain Node installs the exact SDK and matching worker |
+| TypeScript and JavaScript | `--prepare-npm` | One `yampdf` SDK `.tgz` | Plain Node and Bun install the SDK. It provisions the matching release worker on first use |
 | Python | `--prepare-python` | Wheel and sdist | An external consumer installs the wheel and calls a real worker |
 | PHP | `--prepare-composer` | Composer ZIP | Composer installs from a local feed and invokes a real worker |
 | Go | `--prepare-go` | Module `.info`, `.mod` and `.zip` | A new Go project resolves the nested tag through a local proxy and calls the worker |
@@ -46,17 +46,31 @@ Open **Actions → Registry candidate → Run workflow** on the default branch. 
 
 Download the staged archive from the successful run before its 30-day expiration. It contains the promotion provenance, the platform receipt, the certified package files and `SHA256SUMS`. Run `sha256sum --check SHA256SUMS` from the extracted directory before reviewing or submitting the artifacts. Keep the provenance and receipt with the exact archives.
 
-## Configure GitHub for owner-authorized publishing
+## Configure the authorized npm publisher
 
-Package publication is a separate owner decision. The candidate workflow stages expiring GitHub Actions artifacts and requires read access to release provenance. It has no registry write credentials.
+The registry-candidate workflow stages expiring GitHub Actions artifacts and has no registry write credentials. The owner has authorized one direct npm publication path: the guarded Git release flow dispatches `publish-npm.yml` on `main` for an exact new TypeScript component tag. That workflow verifies the promotion and package receipt, then publishes only `yampdf` with GitHub Actions OIDC through the `publish-npm` environment. No npm token or other OIDC token secret is stored in GitHub, and future certified releases require no per-release approval.
 
-When a publishing workflow is approved and exists, open **Settings → Environments**. Create one environment for each approved write destination, attach any required review and ref restrictions, and place a scoped secret there only if the destination needs one. Configure an OIDC trust relationship in the destination where supported. Match the GitHub owner, repository, workflow filename and environment when the registry exposes that field. Grant the publishing job `id-token: write` only for an approved OIDC exchange. The Docker toolbox handles builds and offline smoke tests without these credentials. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+The worker-artifacts workflow automatically attaches the eight verified worker files, `worker-assets.json`, `worker-builds.json`, worker notices and `SHA256SUMS` to the exact project GitHub Release. It verifies the certified promotion, manifest and checksums before writing release assets. The release script only dispatches the workflow; it does not run npm or another registry command.
 
 ### npm
 
-1. Check access to `yampdf` and the platform packages listed in the [SDK manifest](../product/yampdf/bindings/ts/package.json). Make the worker archives available before the SDK that depends on their exact version.
-2. For an approved first release, sign in with 2FA and stage each verified tarball using `npm stage publish ./PACKAGE.tgz --tag alpha`. Review the staged content and approve each stage through npm's **Staged Packages** page or `npm stage approve <stage-id>`. Keep the existing default channel for stable installs.
-3. For automation, configure the GitHub trusted publisher in the package settings and grant it staging permission. Approve staged updates with 2FA. Prove a fresh `npm install --save-exact yampdf@alpha` selects the expected native package and generates a PDF. [Staged publishing](https://docs.npmjs.com/staged-publishing/) · [Trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+1. Reserve the npm name `yampdf`. The SDK chooses the worker based on OS, CPU and, for Linux, libc. The worker comes from the exact project GitHub Release. Chromium for HTML rendering has its own provisioning policy.
+2. The release automatically runs **Native worker artifacts** after the exact project release is published. It records eight successful native PDF inspections and attaches the verified worker manifest and assets to that release. To qualify the platform matrix before promotion, use the workflow's rehearsal mode; rehearsal checks its dispatch revision and keeps the per-platform receipts as workflow artifacts.
+3. For the one-time npm bootstrap, wait for the first certified `publish-npm.yml` run to produce its exact `yampdf-VERSION.tgz` artifact. Check `npm whoami --registry=https://registry.npmjs.org`, then run `npm stage publish ./yampdf-VERSION.tgz --tag prealpha` with that exact file. Open npm's **Staged Packages** page, inspect the package, and approve this first stage with 2FA (`npm stage approve <stage-id>`). This one-time step establishes the public npm identity; later releases do not use staging or manual approval.
+4. Configure npm's **Trusted Publisher** for `yampdf` when the next certified TypeScript release is ready. Select publisher **GitHub Actions**, organization `CartagoGit`, repository `yampdf`, workflow `publish-npm.yml`, and environment `publish-npm`; explicitly allow direct publishing. The first successful OIDC publish must complete within two days of creating the setting, or npm expires that configuration. If the release is not ready in that window, delete the expired setting and create a fresh one when it is. Use Node 22.14+ and npm CLI 11.5.1+ for the publisher. Do not add an npm token or OIDC token secret to GitHub. [Staged publishing](https://docs.npmjs.com/staged-publishing/) · [Trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+5. After bootstrap, the guarded release flow dispatches `publish-npm.yml` with the exact project tag, new annotated TypeScript tag and promotion number. Stable releases publish on `latest`; pre-alpha, alpha and beta releases use their matching `prealpha`, `alpha` and `beta` dist-tags and never replace `latest`. The workflow accepts only the exact main promotion and matching TypeScript release. A failed dispatch can be retried after the tag and release-note steps; those steps preserve existing verified tags and notes.
+6. In a clean project, run `npm install --save-exact yampdf@prealpha` for the bootstrap channel, then `npx --no-install yampdf setup` to verify provisioning without creating a PDF. Normal SDK calls provision automatically. For an offline consumer, carry the verified cache or set `YAMPDF_WORKER` to a verified executable. Setting `YAMPDF_OFFLINE=1` disables the SDK worker download.
+
+The Linux worker build receipts report the newest required glibc ABI (at most
+2.35) or a static musl binary. Chromium availability and HTML rendering are
+qualified separately from the native PDF operations.
+
+To reproduce the candidate preparation locally after verifying and downloading the release assets, run:
+
+```sh
+YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
+  bun run release:registry-candidate --prepare-component=ts
+```
 
 ### PyPI
 
