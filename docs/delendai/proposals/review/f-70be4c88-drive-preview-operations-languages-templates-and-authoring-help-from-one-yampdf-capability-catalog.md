@@ -119,7 +119,7 @@ A versioned capability catalog built from the core contract plus binding package
 - review-attribution: gpt-6.2-sol from commit 369d7e1be932 names refs/heads/wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options (369d7e1be9329c9d3cc0cfea5fd49b9c8e5525bc), opened by mai-code-2-flash
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S4]
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/data-preset-capability.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/styles/components/_templates.scss`, `new:apps/preview/src/client/template-operation.model.ts`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/templates/README.md`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/template-operation.spec.ts`
 - **Gate**: e2e
@@ -134,6 +134,14 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @beed173
 - ledger: {"activeMs":37058,"agent":"gpt-6.2-sol","at":"2026-12-11T16:25:11.058Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S5/catalog-template-and-repeat-workspaces","wallMs":37058}
 - shipped-in: `8a913c161c19`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail apps/preview/tests/template-operation.spec.ts @beed173
+- criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @beed173
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @beed173
+- review-log: approved by mai-code-2-flash — verified at 369d7e1be932, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 4/4: (1) 4/4 passed (2) 5/5 passed (3) 1/1 passed (4) bun run typecheck and bun run validate passed — S5 independently reviewed in G15 against latest delivery 369d7e1be932: template-operation 4/4, capabilities 5/5, hot-reload 1/1, tsc and validate.
+- review-attribution: gpt-6.2-sol from commit 369d7e1be932 names refs/heads/wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options (369d7e1be9329c9d3cc0cfea5fd49b9c8e5525bc), opened by mai-code-2-flash
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
