@@ -68,12 +68,34 @@ test("every available generated example has a catalog-valid link and appears in 
   expect(operations.has("arrangePages")).toBe(true);
 });
 
+test("the optional execution target is independent from the displayed SDK example", () => {
+  const operation = catalog.operations.find(({ id }) => id === "render")!;
+  const selection = {
+    locale: "es" as const, theme: "dark" as const,
+    operation: operation.id, language: "js", example: operation.examples[0]!.id,
+    execution: "python",
+  };
+  const query = createPreviewLinkQuery(selection, catalog)!;
+  expect(parsePreviewLinkQuery(query, catalog)).toEqual(selection);
+  expect(parsePreviewLinkQuery(query.replace("&execution=python", ""), catalog)).not.toHaveProperty("execution");
+  expect(parsePreviewLinkQuery(`${query}&execution=php`, catalog)).toBeNull();
+  for (const unavailable of ["", "c", "go", "web-js", "../python", "Python"]) {
+    expect(createPreviewLinkQuery({ ...selection, execution: unavailable }, catalog)).toBeNull();
+    expect(parsePreviewLinkQuery(query.replace("execution=python", `execution=${encodeURIComponent(unavailable)}`), catalog)).toBeNull();
+  }
+  const merge = catalog.operations.find(({ id }) => id === "merge")!;
+  expect(createPreviewLinkQuery({ ...selection, operation: merge.id, example: merge.examples[0]!.id }, catalog)).toBeNull();
+});
+
 test("static playground routes carry generated samples and link only to local Preview", () => {
   for (const route of ["playground", "es/playground"]) {
     const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
     expect(html).toContain("data-playground-record");
     expect(html).toContain("http://127.0.0.1:4780/");
     expect(html).toContain("/yampdf/assets/site.css");
+    expect(html).toContain("data-playground-execution");
+    expect(html).toContain('data-execution-targets="');
+    expect(html).not.toContain("&amp;execution=");
     expect(html).not.toContain("fetch(\"http://127.0.0.1");
   }
   const english = readFileSync(resolve(dist, "playground/index.html"), "utf8");
@@ -98,6 +120,7 @@ test("maps verified result fragments, source and local handoff to the same selec
     example: "merge-documents", exampleTitle: "Combine ordered PDFs", entrypoint: "yampdf",
     setup: [], source: "merge(['first.pdf', 'second.pdf']);",
     previewQuery: "?operation=merge&language=ts&example=merge-documents&theme=brand",
+    executionTargets: [],
     result: { kind: "pdf", sdkVersion: "1.2.3", runtime: "Bun 1.4.3", pdf, thumbnail: pdf.replace(/\.pdf$/, ".png") },
   };
   const inspect: PlaygroundExample = {
