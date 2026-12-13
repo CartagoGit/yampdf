@@ -30,19 +30,17 @@ The exact v0.19.0 hosted candidate 3b361cff failed at viewer-window.spec.ts:78 w
 
 ### S1 — Commit page counters and owned navigation before first raster
 - **Status**: pending
-- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/viewer-window.spec.ts`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/viewer-window.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the existing page summary renderer at the first synchronous geometry transition, including switching to a new buffered or range-backed PDF. Avoid extra work at resize/scroll time by updating only at existing state boundaries. Preserve count reset, keyboard focus, active page, lazy mounted windows and raster cancellation. Extend the existing synthetic geometry browser test to sample immediately after the setter in the same JavaScript turn, retaining every current window and range performance assertion.
 - acceptance:
-  - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves immediate totals and active page in the same JavaScript turn for byte, range and empty publications, plus existing 400,000-page viewport navigation and bounded mounts."
+  - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves immediate totals/active page in the same JavaScript turn for byte, range and empty publications, plus existing 400,000-page viewport navigation and bounded mounts."
   - "`bun run validate` and `bun run typecheck` exit 0."
-  - "`bun tools/scripts/release/engine/prepare.script.ts --json` regenerates only the root and Preview changelogs for the untagged 0.19.0 pre-alpha candidate. A repeat is idempotent and the release plan reports zero blockers."
 
 ## acceptance
 
-- `bun test apps/preview/tests/viewer-window.spec.ts --bail` proves immediate totals and active page in the same JavaScript turn for byte, range and empty publications, plus existing 400,000-page viewport navigation and bounded mounts.
+- `bun test apps/preview/tests/viewer-window.spec.ts --bail` proves immediate totals/active page in the same JavaScript turn for byte, range and empty publications, plus existing 400,000-page viewport navigation and bounded mounts.
 - `bun run validate` and `bun run typecheck` exit 0.
-- `bun tools/scripts/release/engine/prepare.script.ts --json` regenerates only the root and Preview changelogs for the untagged 0.19.0 pre-alpha candidate. A repeat is idempotent and the release plan reports zero blockers.
 
 ## Ledger
 
