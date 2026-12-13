@@ -68,6 +68,23 @@ The existing **Registry candidate** workflow needs no registry credentials. It v
 3. For an OIDC destination, use the repository owner `CartagoGit`, repository `yampdf`, workflow filename and environment name exactly as declared by the job. The registry delegates a short-lived credential to that job. The job needs `id-token: write` for OIDC. You do not need a long-lived secret for that destination.
 4. If the registry requires an uploaded secret, open the relevant **Environment → Environment secrets → Add secret**. Set **Name** to the variable consumed by the approved workflow, paste the secret into **Value**, and select **Add secret**. Store public values such as a username in **Environment variables** if the workflow supports them. Let the operator know the secret name is configured. For approved terminal publishing, credentials can be supplied through your private `{{shellEnvs}}`. Keep credential files, commands that print credentials and credential-bearing logs outside Git and public artifacts. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments) · [Environment secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 
+### Planned GitHub Actions names and inputs
+
+The proposed publisher is `registry-publish.yml`. Create trusted publisher policies and add secrets only after the actual workflow and its environments have landed. The following names define the proposed setup. Public account names and repository URLs can be shared for configuration review.
+
+| Destination | Proposed GitHub environment | Credentials and inputs |
+| --- | --- | --- |
+| npm | `publish-npm` | GitHub OIDC scoped to staging. npm maintainer with 2FA approves each staged package. No long-lived npm token for the workflow. |
+| PyPI | `publish-pypi` | GitHub OIDC. Project name `yampdf`, with an independent registration for TestPyPI if used. Manual `TWINE_PASSWORD` belongs in `{{shellEnvs}}` only when that route is explicitly approved. |
+| Packagist | `publish-packagist` | Approved public Composer export repository URL. The manual Packagist route does not need a token. Any future export automation needs separately scoped access to that repository. |
+| Maven Central | `publish-maven` | Verified namespace `io.yampdf` and the public signing key fingerprint. Proposed `CENTRAL_USERNAME` and `CENTRAL_PASSWORD` environment secrets apply only if the approved workflow uses the Portal API. The browser route needs neither secret in GitHub. |
+| crates.io | `publish-crates` | First approved terminal publish uses `CARGO_REGISTRY_TOKEN` in `{{shellEnvs}}`. Later GitHub OIDC uses the crate's trusted publisher. |
+| NuGet | `publish-nuget` | GitHub OIDC and public nuget.org username for the approved package owner. `NuGet/login` exchanges the identity for a short-lived push key. |
+| Go modules | Git release route | Certified nested Git tag. No separate environment or registry credential. |
+| GitHub Release copies | `mirror-release-assets` | Separate owner approval and narrowly scoped GitHub `contents: write` for that job. No registry secrets. |
+
+For live publication we plan `bun run distribution -- publish --component=ID --tag=TAG --promotion=PR --candidate-run=RUN --execute`. This action is not available yet. `RUN` is the successful verified **Registry candidate** Actions run, not the release PR or its checks. The command should verify that artifact's provenance and use the protected workflow instead of reading registry secrets into the local CLI. The implemented `plan` and `stage` actions above remain available for preparation.
+
 ### npm
 
 1. Sign in at npmjs.com. Open your avatar menu and **Account Settings** to configure **Two-Factor Authentication**. Under **Packages**, confirm access to `yampdf` and the platform packages declared in the [SDK manifest](../product/yampdf/bindings/ts/package.json). Bootstrap only the exact names approved for the release.
