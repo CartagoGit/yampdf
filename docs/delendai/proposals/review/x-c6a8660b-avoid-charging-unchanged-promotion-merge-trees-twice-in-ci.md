@@ -2,7 +2,7 @@
 id: x-c6a8660b
 title: "Avoid charging unchanged promotion merge trees twice in CI"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -31,13 +31,16 @@ GitHub PR #45 merge 5378dd40 has an exact tree match with its develop parent 63b
 - global_gate: none
 
 ### S1 — Avoid counting a promotion wrapper as an additional source change
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: type
 - **Decisions**: For the exact candidate only, treat a two-parent merge node with first parent ancestral to its second parent and with the exact tree of that second parent as introducing no new paths. Continue walking all real ancestor commits. Preserve the existing first-parent changed paths in every other case, including incomplete Git evidence. Keep existing retained evidence validation and exact gate and ci certification unchanged.
 - acceptance:
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` proves exact promotion tree equivalence avoids redundant paths, an uncertified side still triggers the relevant surface, diverged parents and edited merge trees keep their paths, and an exact candidate still requires coverage."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- shipped-in: `221375b21ddd`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -47,4 +50,4 @@ GitHub PR #45 merge 5378dd40 has an exact tree match with its develop parent 63b
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-13T15:38:51.341Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-c6a8660b-all/certify-unchanged-synthetic-promotion-trees"}
+- ledger: {"activeMs":171094,"agent":"gpt-6-luna","at":"2026-12-13T15:38:51.341Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-c6a8660b-all/certify-unchanged-synthetic-promotion-trees","wallMs":1858094}
