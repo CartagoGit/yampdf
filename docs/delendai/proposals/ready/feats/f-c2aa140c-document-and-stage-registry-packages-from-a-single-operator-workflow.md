@@ -1,0 +1,50 @@
+---
+id: f-c2aa140c
+title: "Document and stage registry packages from a single operator workflow"
+kind: feat
+status: ready
+type: proposal
+track: release
+date: 2026-12-13
+delendai-version: 0.4.20
+createdAt: 2026-12-13T14:40:07.728Z
+---
+
+# f-c2aa140c — Document and stage registry packages from a single operator workflow
+
+## goal
+
+Make the per-registry configuration and the exact offline staging route operable from GitHub Actions and the terminal.
+
+## why
+
+The owner is preparing registry access. Existing release tooling is Git-only and current registry-candidate Actions can build and verify artifacts, but lack a sourced operator runbook for every destination, a package.json dispatch command and a separately authorized publisher. GitHub Releases and package registries have distinct provenance and permission boundaries.
+
+## non-goals
+
+- Use real registry credentials or perform a production publication in this proposal
+- Add published archives or secrets to Git history
+- Make registry pushes or release-asset uploads part of the ordinary Git tag command
+
+## slices
+
+- global_gate: none
+
+### S1 — Provide an exact setup guide and terminal staging command
+- **Status**: pending
+- **Files**: `docs/distribution.md`, `package.json`, `new:tools/scripts/package/distribution-operator.script.ts`, `new:tools/scripts/package/distribution-operator.spec.ts`
+- **Gate**: type
+- **Decisions**: Document verified click paths for npm and its worker packages, PyPI, Packagist, Maven Central, crates.io, Go and NuGet, GitHub environments, planned vs existing workflows and shellEnvs placeholders. Cover access, first use, ongoing publishing, authentication method, safe account details to share, exact archive checks and a no-upload terminal preparation route. Read real component IDs, tag prefixes and formats from existing release catalogs. A plan writes nothing to the forge; an explicit terminal dispatch invokes the existing read-only registry-candidate workflow with its actual inputs.
+- acceptance:
+  - "`bun test tools/scripts/package/distribution-operator.spec.ts --bail` verifies plan-only default, valid staging parameters, unsupported component and version rejection, and no credentials or write workflow in the staging route."
+  - "`bun run distribution -- --help`, `bun run typecheck` and `bun run validate` exit 0."
+
+## acceptance
+
+- `bun test tools/scripts/package/distribution-operator.spec.ts --bail` verifies plan-only default, valid staging parameters, unsupported component and version rejection, and no credentials or write workflow in the staging route.
+- `bun run distribution -- --help`, `bun run typecheck` and `bun run validate` exit 0.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-13T14:40:13.155Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-c2aa140c-all/work"}

@@ -58,6 +58,24 @@ export function assertCertification(raw: string, expectedSha: string): Certifica
 
 export interface CheckRecord { readonly name: string; readonly state: string }
 
+function conditionalCertificationCheckNames(): ReadonlySet<string> {
+	const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/pr.yml'), 'utf8')) as {
+		readonly jobs: Readonly<Record<string, { readonly if?: string; readonly name?: string }>>;
+	};
+	const names = new Set<string>();
+	for (const surface of SURFACES) {
+		for (const jobId of surface.requiredJobNames) {
+			const job = workflow.jobs[jobId];
+			if (!job?.if) continue;
+			names.add(job.name ?? jobId);
+			if ('workflowJobNames' in surface) {
+				for (const name of surface.workflowJobNames) names.add(name);
+			}
+		}
+	}
+	return names;
+}
+
 export function assertGreenChecks(checks: readonly CheckRecord[]): void {
 	if (!Array.isArray(checks) || checks.length === 0) throw new Error('Release PR has no check results');
 	const normalized = checks.map((check) => ({ name: check.name, state: check.state.toUpperCase() }));
@@ -66,7 +84,7 @@ export function assertGreenChecks(checks: readonly CheckRecord[]): void {
 			throw new Error(`Release PR requires a successful ${name} check`);
 		}
 	}
-	const allowedSkipped = new Set(['core-suite', 'bindings-tier1', 'preview-suite']);
+	const allowedSkipped = conditionalCertificationCheckNames();
 	for (const check of normalized) {
 		if (check.state === 'SUCCESS') continue;
 		if (['SKIPPING', 'SKIPPED'].includes(check.state) && allowedSkipped.has(check.name)) continue;

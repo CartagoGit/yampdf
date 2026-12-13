@@ -2,7 +2,7 @@
 id: f-c731a815
 title: "Certify the same SDK artifact across consumer runtime and compiler versions"
 kind: feat
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-11
@@ -44,6 +44,12 @@ The published compatibility manifests identify one version per adapter. Current 
 - criterion-evidence: 1 fail tools/scripts/package/consumer-runtime-smoke.spec.ts @6aedfca
 - ledger: {"activeMs":588000,"agent":"gpt-6.2-sol","at":"2026-12-11T20:43:29.125Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S1/prove-identical-sdk-across-consumer-runtimes","wallMs":3396000}
 - shipped-in: `12cde3c2a8ac`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail tools/scripts/package/consumer-runtime-smoke.spec.ts @6aedfca
+- review-log: approved by mai-code-2-flash — verified at 8446f3944ab0, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) ran once in the review worktree AFTER merging origin/develop (so against 8446f3944ab0's tree): 1 passed 0 failed (7 expects) exit 0 (2) ran once against the re-delivered tree: built the binding (dist with .d.ts/.d.cts), npm packed yampdf-0.11.1.tgz once, packed the native worker 0.10.1, and ran… — Ran each acceptance command once in the review worktree (nice -n 19), with the origin/develop merge bringing in the re-delivery 8446f3944ab0 before the runs: the spec proves deterministic artifact bytes and explicit supported-runtime selection; the real smoke packed one npm artifact and one native archive and exercised both module formats plus offline worker operations across Node 22 and 24 with both strict TypeScript resolution profiles, receipt recording the exact archive SHA-256 and toolchain versions
+- review-attribution: gpt-6.2-sol from commit 8446f3944ab0 names refs/heads/wip/implement/gpt-6.2-sol/f-c731a815-S2/certify-polyglot-runtime-archives-in-nightly (8446f3944ab0fa5868cc96de2c2d51dce99ccb1e), opened by mai-code-2-flash
 
 ### S2 — Verify one Java, Python and PHP adapter on multiple versions
 - **Status**: done
