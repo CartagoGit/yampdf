@@ -3,17 +3,18 @@ name: Native worker artifacts
 on:
   workflow_dispatch:
     inputs:
+      rehearsal:
+        description: Test all targets at the dispatch commit without producing a release bundle
+        default: false
+        type: boolean
       project_tag:
         description: Exact project release tag on the certified promotion
-        required: true
         type: string
       ts_tag:
         description: Exact TypeScript component tag on the certified promotion
-        required: true
         type: string
       promotion:
         description: Merged develop-to-main promotion PR number
-        required: true
         type: string
 
 permissions:
@@ -52,7 +53,12 @@ jobs:
           PROJECT_TAG: ${{ inputs.project_tag }}
           TS_TAG: ${{ inputs.ts_tag }}
           PROMOTION: ${{ inputs.promotion }}
+          REHEARSAL: ${{ inputs.rehearsal }}
         run: |
+          if [[ "$REHEARSAL" == true ]]; then
+            echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           if [[ ! "$PROMOTION" =~ ^[1-9][0-9]*$ ]]; then
             echo 'Promotion must be a positive pull request number' >&2
             exit 1
@@ -135,6 +141,7 @@ jobs:
           retention-days: 7
 
   assemble-artifacts:
+    if: ${{ !inputs.rehearsal }}
     needs: [certify-source, build-worker]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
