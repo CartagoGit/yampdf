@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -356,6 +356,83 @@ describe('preview server (localhost only, real core)', () => {
 			configured.stop();
 		}
 	}, 120_000);
+
+	test.skipIf(sdkManifestPath === undefined)('newer selected SDK final cancels the running owner and publishes only its PDF', async () => {
+		const configured = await createPreviewServer({ port: 0, sdkManifestPath });
+		const request = new AbortController();
+		const signal = AbortSignal.any([request.signal, AbortSignal.timeout(30_000)]);
+		const read = (path: string) => fetch(configured.url + path, { signal, cache: 'no-store' });
+		const post = (path: string, body: unknown) => fetch(configured.url + path, {
+			method: 'POST',
+			headers: { origin: configured.url, 'content-type': 'application/json' },
+			body: JSON.stringify(body),
+			signal,
+		});
+		const runDirectories = () => readdirSync(tmpdir(), { withFileTypes: true })
+			.filter((entry) => entry.isDirectory() && entry.name.startsWith('yampdf-projection-'))
+			.map((entry) => join(tmpdir(), entry.name));
+		const job = (html: string) => ({ contractVersion: 0, operation: 'render', html, size: ['100mm', '50mm'] });
+		const marker = crypto.randomUUID();
+		const staged = '/api/render?staged=1';
+		const seen = new Set(runDirectories());
+		const first = post(staged, {
+			job: { contractVersion: 0, operation: 'renderBatch', documents: Array.from({ length: 8 }, (_, index) =>
+				job(`<main>Superseded ${marker} page ${index}</main>`)) },
+			sdkExecution: 'python',
+		}).then((response) => response, (error: unknown) => error);
+		let settled = false;
+		void first.then(() => { settled = true; });
+		try {
+			// The older inline-only job uses a real SDK. Wait for its owned Docker
+			// run to start instead of relying on request ordering or a fixed delay.
+			const ownedCidPrefix = `container-yampdf-projection-${process.pid}-`;
+			let olderRun: { directory: string; container: string } | undefined;
+			while (!olderRun && !settled) {
+				signal.throwIfAborted();
+				for (const candidate of runDirectories()) {
+					if (seen.has(candidate)) continue;
+					try {
+						const cid = readdirSync(candidate).find((name) => name.startsWith(ownedCidPrefix) && name.endsWith('.id'));
+						if (!cid || !readFileSync(join(candidate, 'input.json'), 'utf8').includes(marker)) continue;
+						const container = readFileSync(join(candidate, cid), 'utf8').trim();
+						if (!/^[a-f0-9]{64}$/u.test(container)) continue;
+						const processes = spawnSync('/usr/bin/docker', ['top', container, '-eo', 'pid,comm'], { encoding: 'utf8', timeout: 1_000 });
+						if (processes.status === 0 && /\byampdf-worker\s*$/mu.test(processes.stdout)) {
+							olderRun = { directory: candidate, container };
+							break;
+						}
+					} catch (error) {
+						if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+					}
+				}
+				if (!olderRun) await Bun.sleep(15);
+			}
+			expect(olderRun).toBeDefined();
+			expect(settled).toBe(false);
+			const latest = await post(staged, { job: job('<main>Latest JavaScript SDK final</main>'), sdkExecution: 'js' });
+			expect(latest.status, latest.ok ? '' : await latest.text()).toBe(200);
+			const older = await first;
+			if (!(older instanceof Response)) throw new Error('Older SDK render did not return HTTP', { cause: older });
+			expect(older.status).toBe(409);
+			expect(await older.json()).toMatchObject({ code: 'STALE_RENDER' });
+			if (!olderRun) throw new Error('Older SDK render never started an owned container');
+			expect(existsSync(olderRun.directory)).toBe(false);
+			const inspect = spawnSync('/usr/bin/docker', ['container', 'inspect', olderRun.container], { encoding: 'utf8', timeout: 1_000 });
+			expect(inspect.status).toBe(1);
+			expect(inspect.stderr).toMatch(/No such (?:container|object)/u);
+			expect(await read('/api/session').then((response) => response.json())).toMatchObject({ hasPdf: false, generation: null });
+			const pdfSha256 = createHash('sha256').update(Buffer.from(await latest.arrayBuffer())).digest('hex');
+			const commit = await post('/api/session/commit', { token: latest.headers.get('x-yampdf-staged-token') });
+			expect(commit.status).toBe(200);
+			const { generation } = await commit.json() as { generation: SessionGeneration };
+			expect(generation).toMatchObject({ finalPageCount: 1, pdfSha256, execution: { language: 'js', pdfSha256 } });
+			expect(await read('/api/session').then((response) => response.json())).toMatchObject({ generation });
+		} finally {
+			request.abort();
+			await first;
+			await configured.stop();
+		}
+	}, 45_000);
 
 	test('file-backed repeat cannot write through raw Preview HTTP', async () => {
 		const destination = join(dir, 'retained-repeat.pdf');

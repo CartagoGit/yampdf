@@ -279,6 +279,35 @@ and ARM64, and the Windows x64 sandboxed managed-browser job.
 - No benchmark validated as a guarantee; numbers are evidence on the
   described machine (S8-RESULTS).
 
+### Governance evidence and review
+
+Use the evidence export to inspect `origin/develop`, committed work refs and
+DelendAI unit totals. Pass an existing CI certification artifact to include its
+candidate SHA and the recorded SHA for each covered surface.
+
+```bash
+bun tools/scripts/governance/evidence-export.script.ts
+bun tools/scripts/governance/evidence-export.script.ts --certification=path/to/yampdf-certification.json
+bun tools/scripts/governance/proposal-reconcile.script.ts
+bun tools/scripts/governance/proposal-reconcile.script.ts --proposal=c-42f43d79
+```
+
+A missing, invalid or stale input appears in `issues`. An unavailable unit count
+has no measured value. Git work refs identify commit tips. DelendAI unit totals describe live
+ownership and status. Use `--fixture` with either command
+to inspect the JSON format using deterministic synthetic data.
+
+The reconciliation report considers exact first-parent merges with accepted
+implementation ledger evidence and scoped file changes. Its `confidence` field
+describes merge and file attribution. An implementation advisory requires scoped changes beyond release metadata
+and version-only manifest edits. For a release
+preparation slice, an advisory can point to generated artifacts in its declared
+scope. Registry publication requires its own receipt.
+
+Keep the review queue and any lifecycle action in DelendAI. An advisory offers
+a manual `nextAction.argv`. DelendAI checks the current state and may require a
+live work unit to finish first. The reports operate read-only.
+
 ### In-memory merge and Preview publication
 
 The shared image corpus drives both native graph measurements and real
