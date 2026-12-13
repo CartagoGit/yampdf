@@ -2,7 +2,7 @@
 id: f-2892adac
 title: "Expose the native YamPdf worker through Go and .NET SDKs"
 kind: feat
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -100,7 +100,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - review-attribution: gpt-6.2-sol from commit 4e3ac404dcf4 names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S4/track-go-and-dotnet-public-api-snapshots (4e3ac404dcf4e8029011df359d9544c4fe07192a), opened by mai-code-2-flash
 
 ### S5 — Version Go and .NET through the shared Git release engine
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S4, S3]
 - **Files**: `docs/packaging.md`, `releases/compatibility.json`, `releases/components.json`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: e2e
@@ -111,6 +111,11 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun run package` and `bun run smoke` verify a clean offline Go and .NET consumer with the prepared component versions."
 - ledger: {"activeMs":92656,"agent":"gpt-6.2-sol","at":"2026-12-11T08:22:11.656Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S5/version-go-and-dotnet-source-sdk-releases","wallMs":92656}
 - shipped-in: `6e15dd075227`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 0fc63985a4fa, validate exit 0 and tests 146/146 claimed, no recorded run cited; acceptance 3/3: (1) Ran it once in the review worktree: exit 0, 146 tests across 11 files, 0 fail, 903 expect() calls (24.83s). (2) Ran it once in the review worktree: exit 0; plan emits component "go" (YamPdf Go SDK, source distribution candidate) and component "dotnet" both with baselineT… (3) Ran bun run package once (exit 0; built dist/yampdf-linux-x64-0.20.0-slim.tar.gz, slim engine NOT bundled) and bun run smoke once (exit 0, 26 ok checks includi… — engine tests 146/146; plan deterministic go/.net Git tags; package+smoke green offline
+- review-attribution: gpt-6.2-sol from commit 0fc63985a4fa names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S5/version-go-and-dotnet-source-sdk-releases (0fc63985a4fa4132ed1c7b94ade9496f8355d563), opened by mai-code-2-flash
 
 ## acceptance
 
