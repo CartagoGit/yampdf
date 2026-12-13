@@ -127,7 +127,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S4 — Expose Python merge_bytes for bytes and bytearray
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`, `tools/scripts/validate/validate.script.ts`, `new:tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `new:product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`
 - **Gate**: e2e
@@ -137,6 +137,11 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p 'test_contract.py'` exits 0 and proves memoryview, list[int], str, malformed PDF and encrypted PDF cases receive the stable documented code rather than a raw Python exception."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing Python package and import contract remain green."
 - shipped-in: `25f839e0bd97`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ea45a362d1, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree: 30 tests OK (116.4s, exit 0) — the bytes/bytearray in-order merge rows asserting the same geometry as path merg… (2) Green in the same declared run (executed once, covering both criteria): the memoryview/list[int]/str/malformed/encrypted rows assert the stable documented code… (3) Ran exactly as declared: exit 0 with the script's final verdict "bindings: ALL PASS" in the review worktree — Python package and import-contract rows included … — All three S4 gates executed in the review worktree at the current tree containing re-delivery ea45a362d1. Non-goals hold: Python bindings stay forwarding-only, no Python SDK added.
+- review-attribution: gpt-6.2-sol from commit ea45a362d18b names refs/heads/wip/implement/gpt-6.2-sol/f-458c2f99-S8/shared-corpus-merge-parity-and-work-metrics (ea45a362d18bf512487e5fc5b46c3a79c0c299f0), opened by mai-code-2-flash
 
 ### S5 — Expose PHP mergeBytes for binary strings
 - **Status**: pending
