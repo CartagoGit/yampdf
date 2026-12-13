@@ -2,7 +2,7 @@
 id: x-5c3caeaf
 title: "Reject release preparation version drift before changing files"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
