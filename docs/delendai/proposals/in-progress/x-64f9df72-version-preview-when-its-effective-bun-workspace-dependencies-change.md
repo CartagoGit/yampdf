@@ -39,6 +39,7 @@ The audited regression was reproduced on the current checkout with the supplied 
   - "`bun test tools/scripts/release/engine/tests/fingerprint.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves effective root catalog-only, lock-only and relevant transitive changes are detected, unrelated workspace changes do not bump Preview, and older baselines remain comparable."
   - "`bun test tools/scripts/release/engine/tests/ --bail` verifies planner bump, changelog, and repeat preparation without new versions on identical inputs."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/fingerprint.spec.ts @911b964
 
 ## acceptance
 
