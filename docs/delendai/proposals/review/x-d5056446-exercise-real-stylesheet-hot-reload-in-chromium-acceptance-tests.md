@@ -2,7 +2,7 @@
 id: x-d5056446
 title: "Exercise real stylesheet hot reload in Chromium acceptance tests"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-13
@@ -31,7 +31,7 @@ After x-ab96735f landed at 456722bb, acceptance still expected page navigation a
 - global_gate: none
 
 ### S1 — Change stylesheet output and restore fixture bytes in browser cases
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/preview-stylesheet.fixture.ts`
 - **Gate**: e2e
 - **Decisions**: Share one test-only fixture which captures the original stylesheet bytes and timestamps before the first change. Each call writes distinct emitted CSS by changing a harmless custom property. Restore exact bytes and timestamps in finally. Keep existing browser ownership, navigation, PDF, editor and preset assertions. Verify that both viewports apply the newly published CSS value. A timestamp-only update may rebuild but keeps unchanged output and should not request client reload.
@@ -39,6 +39,10 @@ After x-ab96735f landed at 456722bb, acceptance still expected page navigation a
   - "Run `bun test apps/preview/tests/ --test-name-pattern "owned page reload and stylesheet reload" --timeout 60000 --bail` on pinned Chromium. Both design viewport sizes apply the emitted marker and preserve the editor draft and controls with their effective deadlines unchanged."
   - "Run `bun test apps/preview/tests/ --test-name-pattern "hot reload restores image quality|hot reload restores current finals|remains nonblank through tabs, templates, reload and hot reload|CSS hot reload preserves repeat preset identity" --timeout 60000 --bail`. The Browser suite retains empty-editor image settings, current and newer drafts, prior final bytes, viewport canvas, selected preset identity and legacy custom presets after genuine stylesheet rebuilds."
   - "Run the existing hosted Preview command `bun test apps/preview/tests/ --timeout 60000` with the pinned Bun and Chrome toolchain. The stylesheet bytes after tests match the checked-in source and the shared checkout remains clean."
+- ledger: {"activeMs":127004,"agent":"gpt-6.2-sol","at":"2026-12-13T09:34:30.004Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d5056446-S1/exercise-real-stylesheet-hot-reload-in-chromium","wallMs":127004}
+- shipped-in: `fe6c8989b617`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
