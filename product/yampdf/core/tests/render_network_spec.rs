@@ -19,7 +19,8 @@ use std::thread;
 use std::time::Duration;
 
 use serde_json::json;
-use yampdf::contract::job_contract::{validate_job, Job, RenderJob};
+use yampdf::contract::job_contract::{validate_job, Job, RenderJob, StyleSpec};
+use yampdf::io::process_guard::TempDir;
 use yampdf::render::render_service::{render_options, stage_html, RenderSession};
 
 /// A listener that COUNTS the connections it receives.
@@ -107,6 +108,36 @@ fn a_job_that_authorizes_the_network_reaches_it() {
         hits > 0,
         "a job that authorizes the network must really reach it: the option would be a lie"
     );
+}
+
+#[test]
+fn a_staged_stylesheet_cannot_reach_the_network_without_opt_in() {
+    if yampdf::engine_service::resolve_engine().is_none() {
+        eprintln!("SKIP: no approved engine provisioned");
+        return;
+    }
+
+    let (port, hits) = a_server_that_counts();
+    let source = TempDir::create(&std::env::temp_dir(), "yampdf-css-network-source-").unwrap();
+    let staging = TempDir::create(&std::env::temp_dir(), "yampdf-css-network-stage-").unwrap();
+    let css = source.path().join("sheet.css");
+    std::fs::write(&css, format!("@import 'http://127.0.0.1:{port}/probe.css';")).unwrap();
+    let mut job = a_render_job("<p>Stylesheet network policy</p>".into(), false);
+    job.styles.push(StyleSpec {
+        kind: "css".into(),
+        content: None,
+        file: Some(css.to_str().unwrap().into()),
+    });
+    let path = stage_html(&job, &staging.path().to_path_buf()).unwrap();
+
+    let mut session = RenderSession::start(None, 30_000).unwrap();
+    session.render(&path, &render_options(&job).unwrap()).unwrap();
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+    job.network = true;
+    session.render(&path, &render_options(&job).unwrap()).unwrap();
+    session.close();
+    assert!(hits.load(Ordering::SeqCst) > 0, "the allow control must reach the listener");
 }
 
 #[test]

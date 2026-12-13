@@ -24,6 +24,7 @@ use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
 use crate::io::process_guard::{create_private_file, TempDir};
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
+use crate::styles::styles_service::{prepare_render_stylesheet, RenderStylesheet};
 
 type Ws = WebSocket<std::net::TcpStream>;
 
@@ -961,21 +962,20 @@ fn find_element_end(lower: &str, from: usize) -> Option<usize> {
 /// a head with attributes and a head with a space before the bracket all get
 /// the styles, and a document that declares its html is never wrapped in
 /// another one.
-fn inject_style(src: &str, css: &str) -> String {
-    let style = format!("<style>{css}</style>");
+fn inject_styles(src: &str, styles: &str) -> String {
     if let Some((_, end)) = opening_tag(src, "head") {
-        return format!("{}{}{}", &src[..end], style, &src[end..]);
+        return format!("{}{styles}{}", &src[..end], &src[end..]);
     }
     if let Some((_, end)) = opening_tag(src, "html") {
-        return format!("{}<head>{style}</head>{}", &src[..end], &src[end..]);
+        return format!("{}<head>{styles}</head>{}", &src[..end], &src[end..]);
     }
     if let Some((start, _)) = opening_tag(src, "body") {
         // The document declares its own body: the head goes BEFORE it, so
         // the structure the caller wrote is kept.
-        return format!("{}<head>{style}</head>{}", &src[..start], &src[start..]);
+        return format!("{}<head>{styles}</head>{}", &src[..start], &src[start..]);
     }
     // No structure at all: the document is wrapped in one.
-    format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+    format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\">{styles}</head><body>{src}</body></html>")
 }
 
 /// Insert the base tag as the FIRST thing in the document's head, so it
@@ -995,32 +995,57 @@ fn inject_base(html: &str, base: &str) -> String {
     format!("{tag}\n{html}")
 }
 
-/// Stage a validated render job's HTML (+ inline CSS styles) to a temp file.
-/// scss/sass styles are compiled by the styles service before staging; this
-/// function accepts css content only (COMPILE_FAILED otherwise) — never
-/// hand-interpreted CSS.
-pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError> {
-    let mut css = String::new();
-    for s in &job.styles {
-        match s.kind.as_str() {
-            "css" => {
-                if let Some(c) = &s.content { css.push_str(c); css.push('\n'); }
-                else if let Some(f) = &s.file {
-                    let p = resolve_relative(job.base_dir.as_deref(), f);
-                    let content = std::fs::read_to_string(&p)
-                        .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "render", format!("style file not found: {f}")))?;
-                    css.push_str(&content); css.push('\n');
-                }
+fn flush_inline_styles(markup: &mut String, inline: &mut String) {
+    if inline.is_empty() { return; }
+    markup.push_str("<style>");
+    markup.push_str(inline);
+    markup.push_str("</style>");
+    inline.clear();
+}
+
+fn stage_styles(job: &RenderJob, staging: &Path) -> Result<(String, Option<TempDir>), YamPdfError> {
+    let staging_error = |error| YamPdfError::new(IO_ERROR, "render", format!("stage stylesheet: {error}"));
+    let mut markup = String::new();
+    let mut inline = String::new();
+    let mut snapshots = None;
+    for (index, style) in job.styles.iter().enumerate() {
+        match prepare_render_stylesheet(style, job.base_dir.as_deref())? {
+            RenderStylesheet::Inline(css) => {
+                inline.push_str(&css);
+                inline.push('\n');
             }
-            other => {
-                return Err(YamPdfError::new(
-                    crate::contract::errors_constant::COMPILE_FAILED,
-                    "render",
-                    format!("{other} styles must be compiled by the styles service (Dart Sass) before staging"),
-                ));
+            RenderStylesheet::Snapshot(css) => {
+                flush_inline_styles(&mut markup, &mut inline);
+                let directory = if let Some(directory) = &snapshots {
+                    directory
+                } else {
+                    snapshots.insert(TempDir::create(staging, "yampdf-css-").map_err(staging_error)?)
+                };
+                let path = directory.path().join(format!("sheet-{index}.css"));
+                let mut file = create_private_file(&path).map_err(staging_error)?;
+                // The input was already decoded as UTF-8. Keep that encoding
+                // when Chromium opens the independent snapshot.
+                if !css.starts_with('\u{feff}') {
+                    file.write_all("\u{feff}".as_bytes()).map_err(staging_error)?;
+                }
+                file.write_all(css.as_bytes()).map_err(staging_error)?;
+                let absolute = std::path::absolute(path).map_err(staging_error)?;
+                let url = url::Url::from_file_path(absolute)
+                    .map_err(|_| YamPdfError::new(IO_ERROR, "render", "staged stylesheet path has no file URL"))?;
+                markup.push_str("<link rel=\"stylesheet\" href=\"");
+                markup.push_str(&url.as_str().replace('&', "&amp;").replace('"', "&quot;"));
+                markup.push_str("\">");
             }
         }
     }
+    flush_inline_styles(&mut markup, &mut inline);
+    Ok((markup, snapshots))
+}
+
+/// Stage a validated render job's HTML and styles before starting the browser.
+/// The caller controls the lifetime of the returned file and staging directory.
+pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError> {
+    let (styles, snapshots) = stage_styles(job, staging)?;
     let (src, source_path) = if let Some(f) = &job.html_file {
         let p = resolve_relative(job.base_dir.as_deref(), f);
         let text = std::fs::read_to_string(&p)
@@ -1032,14 +1057,14 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
     // The document's own directory, so its relative resources resolve
     // against it and not against the temporary directory it is staged in.
     let base = document_base_url(job, source_path.as_ref());
-    let html = if css.is_empty() {
+    let html = if styles.is_empty() {
         src
     } else {
         // The styles reach the document wherever its head is: a head in
         // capitals, a head with attributes and a head with a space before
         // the bracket are all heads. A document that declares its own
         // structure keeps it: it is never wrapped in another one.
-        inject_style(&src, &css)
+        inject_styles(&src, &styles)
     };
     let html = match &base {
         Some(base) => inject_base(&html, base),
@@ -1058,8 +1083,10 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
         Some(rule) => format!("{html}{rule}"),
         None => html,
     };
-    write_staged_document(staging, html.as_bytes())
-        .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("stage write: {error}")))
+    let path = write_staged_document(staging, html.as_bytes())
+        .map_err(|error| YamPdfError::new(IO_ERROR, "render", format!("stage write: {error}")))?;
+    if let Some(snapshots) = snapshots { snapshots.release(); }
+    Ok(path)
 }
 
 fn write_staged_document(staging: &Path, html: &[u8]) -> io::Result<PathBuf> {
