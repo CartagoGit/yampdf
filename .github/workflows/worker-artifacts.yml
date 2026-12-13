@@ -1,6 +1,28 @@
 name: Native worker artifacts
 
 on:
+  workflow_call:
+    inputs:
+      project_tag:
+        required: true
+        type: string
+      ts_tag:
+        required: true
+        type: string
+      promotion:
+        required: true
+        type: string
+      release_orchestrated:
+        description: Permit the certified main-branch call from the release flow
+        required: true
+        type: boolean
+    outputs:
+      certified_commit:
+        description: Certified source revision used for every worker build
+        value: ${{ jobs.certify-source.outputs.commit }}
+      artifact_name:
+        description: Exact same-run Actions artifact containing the assembled worker bundle
+        value: ${{ jobs.assemble-artifacts.outputs.artifact_name }}
   workflow_dispatch:
     inputs:
       rehearsal:
@@ -33,7 +55,7 @@ concurrency:
 
 jobs:
   certify-source:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: (inputs.release_orchestrated == true && github.ref == 'refs/heads/main') || (inputs.release_orchestrated != true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     runs-on: ubuntu-24.04
     outputs:
       commit: ${{ steps.provenance.outputs.commit }}
@@ -146,6 +168,8 @@ jobs:
     needs: [certify-source, build-worker]
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    outputs:
+      artifact_name: ${{ steps.assemble.outputs.artifact_name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,6 +188,7 @@ jobs:
           path: ${{ runner.temp }}/worker-input
           merge-multiple: false
       - name: Assemble and verify all certified target artifacts
+        id: assemble
         env:
           PROJECT_TAG: ${{ inputs.project_tag }}
           OUTPUT_DIRECTORY: ${{ runner.temp }}/certified-workers
@@ -171,9 +196,10 @@ jobs:
         run: |
           bun tools/scripts/package/worker-artifacts.script.ts assemble "$PROJECT_TAG" "$INPUT_DIRECTORY" "$OUTPUT_DIRECTORY"
           (cd "$OUTPUT_DIRECTORY" && sha256sum --check SHA256SUMS)
+          echo "artifact_name=certified-workers-${PROJECT_TAG}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v7
         with:
-          name: certified-workers-${{ inputs.project_tag }}-${{ github.run_id }}-${{ github.run_attempt }}
+          name: ${{ steps.assemble.outputs.artifact_name }}
           path: ${{ runner.temp }}/certified-workers/
           if-no-files-found: error
           retention-days: 30

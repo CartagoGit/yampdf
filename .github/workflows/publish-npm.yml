@@ -1,0 +1,192 @@
+name: Publish certified npm SDK
+
+on:
+  workflow_dispatch:
+    inputs:
+      project_tag:
+        description: Exact project release tag on the certified promotion
+        required: true
+        type: string
+      ts_tag:
+        description: Exact TypeScript component tag on the certified promotion
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR number
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: publish-npm-${{ github.ref }}-${{ inputs.ts_tag }}
+  cancel-in-progress: false
+
+jobs:
+  build-worker-artifacts:
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      ts_tag: ${{ inputs.ts_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
+  attach-worker-assets:
+    needs: build-worker-artifacts
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Require the workflow revision to match the certified source
+        env:
+          CERTIFIED_COMMIT: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+        run: |
+          if [[ "$GITHUB_SHA" != "$CERTIFIED_COMMIT" ]]; then
+            echo 'Run this workflow at the certified main revision' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.build-worker-artifacts.outputs.artifact_name }}
+          path: ${{ runner.temp }}/certified-workers
+      - name: Attach the certified worker assets to the existing release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_TAG: ${{ inputs.project_tag }}
+          CERTIFIED_COMMIT: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          WORKER_DIRECTORY: ${{ runner.temp }}/certified-workers
+        run: bun tools/scripts/package/npm-release.script.ts attach "$PROJECT_TAG" "$CERTIFIED_COMMIT" "$WORKER_DIRECTORY"
+
+  registry-candidate:
+    needs: [build-worker-artifacts, attach-worker-assets]
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/registry-candidate.yml
+    with:
+      component: ts
+      tag: ${{ inputs.ts_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
+  plan-npm-release:
+    needs: [build-worker-artifacts, registry-candidate]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      action: ${{ steps.plan.outputs.action }}
+      filename: ${{ steps.plan.outputs.filename }}
+      channel: ${{ steps.plan.outputs.channel }}
+      version: ${{ steps.plan.outputs.version }}
+      integrity: ${{ steps.plan.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.registry-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-candidate
+      - name: Plan npm registry action without credentials
+        id: plan
+        env:
+          TS_TAG: ${{ inputs.ts_tag }}
+          CERTIFIED_COMMIT: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
+          CANDIDATE_DIRECTORY: ${{ runner.temp }}/npm-candidate
+          CANDIDATE_ARTIFACT: ${{ needs.registry-candidate.outputs.artifact_name }}
+        run: |
+          bun tools/scripts/package/npm-release.script.ts plan "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" > "$RUNNER_TEMP/npm-plan.json"
+          action=$(jq -er '.action | select(. == "bootstrap" or . == "publish" or . == "existing")' "$RUNNER_TEMP/npm-plan.json")
+          filename=$(jq -er '.filename | select(type == "string" and test("^[^/\\\\]+\\.tgz$"))' "$RUNNER_TEMP/npm-plan.json")
+          channel=$(jq -er '.channel | select(type == "string" and test("^[a-z0-9][a-z0-9._-]*$"))' "$RUNNER_TEMP/npm-plan.json")
+          version=$(jq -er '.version | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+"))' "$RUNNER_TEMP/npm-plan.json")
+          integrity=$(jq -er '.integrity | select(type == "string" and test("^sha512-[A-Za-z0-9+/]{86}==$"))' "$RUNNER_TEMP/npm-plan.json")
+          printf 'action=%s\nfilename=%s\nchannel=%s\nversion=%s\nintegrity=%s\n' "$action" "$filename" "$channel" "$version" "$integrity" >> "$GITHUB_OUTPUT"
+          if [[ "$action" == bootstrap ]]; then
+            {
+              echo '## npm bootstrap required'
+              echo
+              echo "The certified candidate is available as Actions artifact \`$CANDIDATE_ARTIFACT\` ($filename, version $version). No OIDC token was requested and no package was published."
+              echo 'Complete the one-time package bootstrap manually, then rerun this workflow to publish through trusted publishing.'
+            } >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$action" == existing ]]; then
+            {
+              echo '## npm version already exists'
+              echo
+              echo "Plan identified YamPdf $version as already published; no package was published."
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            {
+              echo '## npm publication planned'
+              echo
+              echo "YamPdf $version is ready for the protected publish-npm environment on channel \`$channel\`."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  publish-npm:
+    needs: [build-worker-artifacts, registry-candidate, plan-npm-release]
+    if: github.ref == 'refs/heads/main' && github.sha == needs.build-worker-artifacts.outputs.certified_commit && needs.plan-npm-release.outputs.action == 'publish'
+    runs-on: ubuntu-24.04
+    environment: publish-npm
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26.5.1
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.registry-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-candidate
+      - name: Publish the exact certified archive through npm trusted publishing
+        env:
+          PUBLISH_FILENAME: ${{ needs.plan-npm-release.outputs.filename }}
+          PUBLISH_CHANNEL: ${{ needs.plan-npm-release.outputs.channel }}
+          EXPECTED_INTEGRITY: ${{ needs.plan-npm-release.outputs.integrity }}
+        run: |
+          node --input-type=commonjs -e '
+            const { createHash } = require("node:crypto");
+            const { readFileSync } = require("node:fs");
+            const { basename, join } = require("node:path");
+            const filename = process.env.PUBLISH_FILENAME;
+            if (basename(filename) !== filename) throw new Error("Invalid certified npm archive filename");
+            const actual = `sha512-${createHash("sha512").update(readFileSync(join(process.env.RUNNER_TEMP, "npm-candidate", filename))).digest("base64")}`;
+            if (actual !== process.env.EXPECTED_INTEGRITY) throw new Error("Certified npm archive integrity mismatch");
+          '
+          npm publish "$RUNNER_TEMP/npm-candidate/$PUBLISH_FILENAME" --tag "$PUBLISH_CHANNEL" --ignore-scripts
