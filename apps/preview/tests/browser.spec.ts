@@ -3279,14 +3279,17 @@ test('local images show partial import results and survive a page reload', async
 		expect(status).toMatch(/added|añadidas/i);
 		expect(status).toMatch(/invalid|no válidas/i);
 		expect(await browser.client.evaluate(`document.getElementById('mediaCapacity').value > 0`)).toBe(true);
-		const before = await browser.client.evaluate(`({ epoch: performance.timeOrigin, source: document.querySelector('#mediaAssets img').src })`) as { epoch: number; source: string };
-		await browser.client.send('Page.navigate', { url: server.url });
-		const restored = await evaluateEventually(browser.client, `(async () => {
-			if (performance.timeOrigin <= ${before.epoch} || !document.getElementById('html')?.value.includes('<main')) return null;
-			await new Promise((resolve) => setTimeout(resolve, 200));
+		const before = await browser.client.evaluate(`document.querySelector('#mediaAssets img').src`);
+		const previous = browser.client.navigation.snapshot();
+		if (!previous) throw new Error('Owned page navigation was not initialized before reloading local images');
+		await browser.client.send('Page.reload');
+		const reloaded = await waitForNextOwnedNavigation(browser.client, previous);
+		expect(reloaded.loaderId).not.toBe(previous.loaderId);
+		const restored = await evaluateAtOwnedNavigation(browser.client, reloaded, `(() => {
+			if (!document.getElementById('html')?.value.includes('<main')) return null;
 			return document.querySelector('#mediaAssets img')?.src ?? null;
 		})()`);
-		expect(restored).toBe(before.source);
+		expect(restored).toBe(before);
 		const quota = await browser.client.evaluate(`(async () => {
 			const stash = Storage.prototype.setItem;
 			const mediaKey = 'yampdf-media';
@@ -3375,13 +3378,18 @@ test('concurrent image imports from two tabs merge the newest shared archive', a
 		expect(new Set(persisted.assets?.map((asset) => asset.alias)).size).toBe(2);
 		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
 			`document.getElementById('mediaFile')?.disabled === false`, 15_000)));
-		await left!.send('Page.navigate', { url: server.url });
-		const restored = await evaluateEventually(left!, `(async () => {
+		const previous = left!.navigation.snapshot();
+		if (!previous) throw new Error('Owned page navigation was not initialized before reloading the shared image archive');
+		await left!.send('Page.reload');
+		const reloaded = await waitForNextOwnedNavigation(left!, previous);
+		expect(reloaded.loaderId).not.toBe(previous.loaderId);
+		const sharedArchiveNames = `(() => {
 			if (!document.getElementById('html')?.value.includes('<main')) return null;
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			return JSON.parse(localStorage.getItem('yampdf-media') || '{}').assets?.map((asset) => asset.name).sort();
-		})()`);
+			return JSON.parse(localStorage.getItem('yampdf-media') || '{}').assets?.map((asset) => asset.name).sort() ?? null;
+		})()`;
+		const restored = await evaluateAtOwnedNavigation(left!, reloaded, sharedArchiveNames);
 		expect(restored).toEqual(['tab-left.png', 'tab-right.png']);
+		expect(await right!.evaluate(sharedArchiveNames)).toEqual(restored);
 	} finally {
 		await browser?.close();
 		server.stop();
