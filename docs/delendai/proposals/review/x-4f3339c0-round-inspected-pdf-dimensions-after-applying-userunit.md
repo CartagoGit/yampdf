@@ -2,7 +2,7 @@
 id: x-4f3339c0
 title: "Round inspected PDF dimensions after applying UserUnit"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: pdf
 date: 2026-12-13
@@ -37,6 +37,8 @@ An exact native worker replay of a rotated 1 by 2 point PDF with UserUnit 1000 r
 - acceptance:
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test inspect_geometry_spec` fails at the old reported dimensions and passes after the change, including the fractional independent oracle, rotation and clipped box cases."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib` and `bun run validate` preserve inherited and indirect geometry support."
+- ledger: {"activeMs":108327,"agent":"gpt-6-luna","at":"2026-12-13T17:55:15.327Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-4f3339c0-S1/round-physical-pdf-dimensions-once","wallMs":108327}
+- shipped-in: `30f80308fc78`
 
 ## acceptance
 
