@@ -11,6 +11,7 @@ createdAt: 2026-12-11T03:07:33.284Z
 shipped-in:
   - "324d9e0ab2c6"
   - "0fc63985a4fa"
+  - "4e3ac404dcf4"
 ---
 
 # f-2892adac — Expose the native YamPdf worker through Go and .NET SDKs
@@ -79,7 +80,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - review-attribution: gpt-6.2-sol from commit 0fc63985a4fa names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S5/version-go-and-dotnet-source-sdk-releases (0fc63985a4fa4132ed1c7b94ade9496f8355d563), opened by mai-code-2-flash
 
 ### S4 — Capture deterministic public Go and .NET API snapshots
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `.github/workflows/pr.yml`, `package.json`, `new:product/yampdf/bindings/dotnet/api.snapshot.json`, `new:product/yampdf/bindings/go/api.snapshot.json`, `new:tools/dotnet/api-snapshot/ApiSnapshot.csproj`, `new:tools/dotnet/api-snapshot/Program.cs`, `new:tools/go/api-snapshot/README.md`, `new:tools/go/api-snapshot/cmd/apisnap/main.go`, `new:tools/go/api-snapshot/go.mod`, `new:tools/go/api-snapshot/snapshot.go`, `new:tools/go/api-snapshot/snapshot_test.go`, `new:tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `new:tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`
 - **Gate**: e2e
@@ -91,6 +92,12 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts @d910643
 - ledger: {"activeMs":454453,"agent":"gpt-6.2-sol","at":"2026-12-11T08:19:05.453Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S4/track-go-and-dotnet-public-api-snapshots","wallMs":454453}
 - shipped-in: `4e3ac404dcf4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts @d910643
+- review-log: approved by mai-code-2-flash — verified at 4e3ac404dcf4, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Ran it once in the review worktree: exit 0. First attempt failed with CS0579 duplicate assembly attributes caused by leftover obj/bin that my own earlier S2 do… (2) Ran it once in the review worktree: exit 0, 3 tests passed, 0 fail, 10 expect() calls (273ms). (3) Ran it once in the review worktree after the snapshot check: exit 0, validate PASS. — snapshot --check exit 0 (clean rerun after clearing my own obj/bin pollution), spec 3/3, validate PASS
+- review-attribution: gpt-6.2-sol from commit 4e3ac404dcf4 names refs/heads/wip/implement/gpt-6.2-sol/f-2892adac-S4/track-go-and-dotnet-public-api-snapshots (4e3ac404dcf4e8029011df359d9544c4fe07192a), opened by mai-code-2-flash
 
 ### S5 — Version Go and .NET through the shared Git release engine
 - **Status**: pending
