@@ -1,15 +1,19 @@
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import catalog from '../../../releases/components.json';
+import distribution from '../../../releases/distribution.json';
 import state from '../../../releases/state.json';
+import { git, ROOT } from '../release/engine/git.helper.ts';
+import { CANONICAL_RELEASE_REPOSITORY } from '../../../libs/package-downloads/downloads.registry.ts';
 import { releaseAssetChecksum, releaseAssetLimit } from './release-asset-plan.service.ts';
 import { planRegistryReleaseAssets } from './registry-candidate.script.ts';
 
 const usage = 'Usage: bun tools/scripts/package/release-download-plan.script.ts --component=<id> --candidate=<verified-candidate-directory>\n'
 	+ 'Plans checksum and provenance companions for the exact release recorded in releases/state.json. Offline only; it never uploads assets.';
 
-type Component = keyof typeof catalog.components;
+type Component = keyof typeof distribution.candidateFormats;
 interface Provenance {
 	readonly schemaVersion: 1;
 	readonly component: string;
@@ -43,16 +47,51 @@ function digest(content: string): string {
 	return createHash('sha256').update(content).digest('hex');
 }
 
-export async function planReleaseDownloads(componentValue: string, candidateDirectory: string) {
-	if (!Object.hasOwn(catalog.components, componentValue)) throw new Error(`Unknown release component: ${componentValue}`);
+export function resolveReleaseRegistry(component: Component) {
+	const definition = catalog.components[component];
+	const plannedRegistry = (distribution.candidateFormats[component] as { plannedRegistry?: string }).plannedRegistry;
+	const registry = definition.registry ?? plannedRegistry;
+	if (!registry) throw new Error(`Component ${component} has no declared registry`);
+	return { registry, planned: definition.registry === null };
+}
+
+export function verifyLocalComponentRelease(tag: string, commit: string, root = ROOT): void {
+	const ref = `refs/tags/${tag}`;
+	let type: string;
+	try {
+		type = git(['cat-file', '-t', ref], root).trim();
+	} catch {
+		throw new Error(`Current checkout does not contain annotated component tag ${tag}`);
+	}
+	if (type !== 'tag') throw new Error(`Component release tag ${tag} must be annotated`);
+	if (git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim() !== commit) {
+		throw new Error(`Component tag ${tag} does not resolve to the recorded release commit`);
+	}
+	try {
+		git(['merge-base', '--is-ancestor', commit, 'HEAD'], root);
+	} catch {
+		throw new Error(`Recorded component release commit ${commit} is not in the current checkout`);
+	}
+}
+
+export function assertReleaseAssetCount(count: number, limit = releaseAssetLimit): void {
+	if (!Number.isSafeInteger(count) || count < 0 || count > limit) {
+		throw new Error(`GitHub Releases allow at most ${limit} assets per release`);
+	}
+}
+
+export async function planReleaseDownloads(componentValue: string, candidateDirectory: string, root = ROOT) {
+	if (!Object.hasOwn(distribution.candidateFormats, componentValue)) throw new Error(`Unknown release component: ${componentValue}`);
 	const component = componentValue as Component;
 	const definition = catalog.components[component];
 	const identity = state.components[component];
-	if (!definition.publishable || !definition.registry || !identity?.releasedVersion || !identity.releasedCommit) {
+	const registry = resolveReleaseRegistry(component);
+	if (!identity?.releasedVersion || !identity.releasedCommit) {
 		throw new Error(`Component ${component} has no released registry package`);
 	}
-	const provenance = parseProvenance(JSON.parse(await readFile(`${candidateDirectory}/provenance.json`, 'utf8')));
+	const provenance = parseProvenance(JSON.parse(await readFile(join(candidateDirectory, 'provenance.json'), 'utf8')));
 	const tag = `${definition.tagPrefix}${identity.releasedVersion}`;
+	verifyLocalComponentRelease(tag, identity.releasedCommit, root);
 	if (provenance.component !== component || provenance.version !== identity.releasedVersion
 		|| provenance.commit !== identity.releasedCommit || provenance.tag !== tag) {
 		throw new Error('Candidate provenance does not match the recorded component release');
@@ -67,7 +106,8 @@ export async function planReleaseDownloads(componentValue: string, candidateDire
 		schemaVersion: 1,
 		component,
 		version: identity.releasedVersion,
-		registry: definition.registry,
+		registry: registry.registry,
+		plannedRegistry: registry.planned,
 		registryStatus: identity.publishedVersion === identity.releasedVersion ? 'published' : 'candidate-unpublished',
 		componentTag: tag,
 		commit: identity.releasedCommit,
@@ -89,16 +129,18 @@ export async function planReleaseDownloads(componentValue: string, candidateDire
 		if (names.has(key)) throw new Error(`Conflicting release asset name: ${asset.name}`);
 		names.add(key);
 	}
-	if (assets.length > releaseAssetLimit) throw new Error(`GitHub Releases allow at most ${releaseAssetLimit} assets per release`);
+	assertReleaseAssetCount(assets.length);
 	return {
 		action: 'offline-release-download-plan' as const,
 		status: 'awaiting-owner-authorized-release-upload' as const,
-		repository: 'CartagoGit/yampdf',
+		repository: CANONICAL_RELEASE_REPOSITORY,
 		component,
 		componentTag: tag,
 		componentCommit: identity.releasedCommit,
+		promotionPullRequest: provenance.pullRequest,
 		registryReleaseReference: {
-			registry: definition.registry,
+			registry: registry.registry,
+			planned: registry.planned,
 			component,
 			version: identity.releasedVersion,
 			status: identity.publishedVersion === identity.releasedVersion ? 'published' as const : 'candidate-unpublished' as const,

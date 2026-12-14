@@ -42,7 +42,7 @@ Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.
 
 ## Plan downloadable component assets
 
-For a component whose exact release is already recorded in `releases/state.json`, the offline planner verifies the local candidate's provenance, receipt, archive names, byte counts and SHA-256 values before producing a deterministic asset plan. It binds the plan to the component tag and commit, includes a `.sha256` companion for every archive and for its provenance JSON companion, and reports the registry component/version reference with its published or candidate-unpublished state. The candidate must match the released version and commit in the current checkout. The planner makes no network request and cannot attach or publish files.
+For a component whose exact release is already recorded in `releases/state.json`, the offline planner verifies the local candidate's provenance, receipt, archive names, byte counts and SHA-256 values before producing a deterministic asset plan. It binds the plan to the annotated component tag and commit, which must be present in and reachable from the current checkout. The plan includes a `.sha256` companion for every archive and for its provenance JSON companion, and reports the registry component/version reference with its published or candidate-unpublished state. A `plannedRegistry` destination is descriptive only and does not authorize publishing there. The planner makes no network request and cannot attach or publish files.
 
 ```sh
 bun tools/scripts/package/release-download-plan.script.ts --help

@@ -1,11 +1,14 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import catalog from '../../../releases/components.json';
 import state from '../../../releases/state.json';
-import { planReleaseDownloads } from './release-download-plan.script.ts';
+import {
+	assertReleaseAssetCount, planReleaseDownloads, resolveReleaseRegistry, verifyLocalComponentRelease,
+} from './release-download-plan.script.ts';
 
 const component = 'php';
 const release = state.components[component];
@@ -43,9 +46,20 @@ test('creates a deterministic offline plan bound to the recorded release and ver
 		expect(first).toMatchObject({
 			action: 'offline-release-download-plan', status: 'awaiting-owner-authorized-release-upload',
 			componentTag: tag, componentCommit: release.releasedCommit,
-			registryReleaseReference: { registry: 'packagist', component, version: release.releasedVersion, status: 'candidate-unpublished' },
+			promotionPullRequest: 52,
+			certifiedCandidate: 'b'.repeat(40),
+			registryReleaseReference: {
+				registry: 'packagist', component, version: release.releasedVersion,
+				planned: false, status: 'candidate-unpublished',
+			},
 			assetCount: 4,
 		});
+		const manifest = first.assets.find(({ kind }) => kind === 'provenance');
+		if (manifest?.kind !== 'provenance') throw new Error('Missing provenance asset');
+		expect(JSON.parse(manifest.text)).toMatchObject({ promotionPullRequest: 52, certifiedCandidate: 'b'.repeat(40) });
+		const manifestChecksum = first.assets.find(({ kind, name }) => kind === 'checksum' && name === `${manifest.name}.sha256`);
+		if (manifestChecksum?.kind !== 'checksum') throw new Error('Missing provenance checksum');
+		expect(manifestChecksum.text).toBe(`${manifest.sha256}  ${manifest.name}\n`);
 		expect(first.assets.map(({ kind, name }) => [kind, name])).toEqual([
 			['archive', 'yampdf-composer.zip'],
 			['checksum', 'yampdf-composer.zip.sha256'],
@@ -54,6 +68,60 @@ test('creates a deterministic offline plan bound to the recorded release and ver
 		]);
 		expect(first.assets.every((asset) => asset.sha256.length === 64)).toBe(true);
 	});
+});
+
+test('allows only declared future registries and counts every companion at the 1000 asset boundary', () => {
+	expect(resolveReleaseRegistry('go')).toEqual({ registry: 'go-modules', planned: true });
+	expect(resolveReleaseRegistry('dotnet')).toEqual({ registry: 'nuget.org', planned: true });
+	expect(resolveReleaseRegistry('java')).toEqual({ registry: 'maven-central', planned: true });
+	expect(assertReleaseAssetCount(1000)).toBeUndefined();
+	expect(() => assertReleaseAssetCount(1001)).toThrow('at most 1000 assets');
+});
+
+test('plans locally without HTTP or a forge client', async () => {
+	const originalFetch = globalThis.fetch;
+	let requests = 0;
+	globalThis.fetch = Object.assign(async () => {
+		requests += 1;
+		throw new Error('Unexpected network request');
+	}, { preconnect: originalFetch.preconnect });
+	try {
+		await withCandidate(async (directory) => {
+			await planReleaseDownloads(component, directory);
+		expect(requests).toBe(0);
+	});
+	} finally {
+		globalThis.fetch = originalFetch;
+	}
+});
+
+test('requires the annotated component release tag to resolve exactly and reach current HEAD', async () => {
+	const repository = await mkdtemp(join(tmpdir(), 'yampdf-release-tag-'));
+	const git = (...args: string[]) => execFileSync('git', args, { cwd: repository, encoding: 'utf8' }).trim();
+	try {
+		git('init', '-q');
+		git('config', 'user.name', 'YamPdf test');
+		git('config', 'user.email', 'test@example.invalid');
+		await writeFile(join(repository, 'file.txt'), 'release');
+		git('add', 'file.txt');
+		git('commit', '-qm', 'release');
+		const commit = git('rev-parse', 'HEAD');
+		git('tag', '-a', tag, '-m', 'component release');
+		verifyLocalComponentRelease(tag, commit, repository);
+		await writeFile(join(repository, 'file.txt'), 'descendant');
+		git('commit', '-qam', 'descendant');
+		verifyLocalComponentRelease(tag, commit, repository);
+		expect(() => verifyLocalComponentRelease(tag, 'c'.repeat(40), repository))
+			.toThrow('does not resolve to the recorded release commit');
+		git('checkout', '--orphan', 'unrelated');
+		await writeFile(join(repository, 'file.txt'), 'unrelated');
+		git('add', 'file.txt');
+		git('commit', '-qm', 'unrelated');
+		expect(() => verifyLocalComponentRelease(tag, commit, repository))
+			.toThrow('not in the current checkout');
+	} finally {
+		await rm(repository, { recursive: true, force: true });
+	}
 });
 
 test('rejects candidate provenance for a different version, tag, or commit', async () => {
