@@ -2,7 +2,7 @@
 id: c-2a83e16b
 title: "Record the certified YamPdf 0.21.1 Git release"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -37,6 +37,8 @@ Protected promotion PR 48 merged certified candidate 1ed6ac1a into main at 5c652
   - "`git merge-base --is-ancestor 5c6526ad932e0bb0ad0beba79cd000773b83c244 HEAD` proves that the recording unit includes the promoted revision."
   - "`bun tools/scripts/release/engine/record.script.ts --revision=5c6526ad932e0bb0ad0beba79cd000773b83c244 --tag=v0.21.1` is idempotent and preserves the published registry map."
   - "`bun run validate` succeeds after recording the exact tag."
+- ledger: {"activeMs":202270,"agent":"gpt-6-luna","at":"2026-12-14T01:59:19.270Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-2a83e16b-S1/record-v0211-git-release","wallMs":202270}
+- shipped-in: `920f5f7a29e8`
 
 ## acceptance
 
