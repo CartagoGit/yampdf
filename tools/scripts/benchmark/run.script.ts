@@ -6,7 +6,7 @@ import { chmod, copyFile, mkdir, readFile, realpath, writeFile } from 'node:fs/p
 import { basename, dirname, join, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
-import { sha256, smokeWorkload, verifyOutputEvidence, writeInputs } from './benchmark.service.ts';
+import { selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -23,6 +23,7 @@ const RESOURCE_POLICY = {
 
 interface Args {
 	profile: string;
+	workload: string;
 	wheel: string;
 	wheelReceipt: string;
 	worker: string;
@@ -33,6 +34,7 @@ interface CandidateReceipt { schemaVersion: number; component: string; commit: s
 interface WorkerManifest { releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; sha256: string }> }
 interface Invocation {
 	participant: 'yampdf' | 'pypdf';
+	workloadId: string;
 	pair: number;
 	order: number;
 	wallMs: number;
@@ -59,6 +61,7 @@ function parseArgs(argv: string[]): Args {
 	}
 	const result: Args = {
 		profile: values.get('profile') ?? '',
+		workload: values.get('workload') ?? 'merge-10-ordered-file',
 		wheel: values.get('wheel') ?? process.env.YAMPDF_BENCHMARK_WHEEL ?? '',
 		wheelReceipt: values.get('wheel-receipt') ?? process.env.YAMPDF_BENCHMARK_WHEEL_RECEIPT ?? '',
 		worker: values.get('worker') ?? process.env.YAMPDF_BENCHMARK_WORKER ?? '',
@@ -126,12 +129,13 @@ async function verifyInputs(args: Args) {
 	if (pypdfRuntime.status !== 0 || pypdfRuntime.stdout.trim() !== PYPDF_VERSION || pinnedVersion !== PYPDF_VERSION || pinnedDigest !== PYPDF_WHEEL_SHA256) {
 		throw new Error('Installed pypdf does not match the source-pinned official wheel version and SHA-256.');
 	}
-	if (dockerVersion.status !== 0) throw new Error(`qpdf version could not be observed: ${dockerVersion.stderr}`);
+	const qpdfVersion = dockerVersion.stdout.trim().split('\n')[0];
+	if (dockerVersion.status !== 0 || !qpdfVersion) throw new Error(`qpdf version could not be observed: ${dockerVersion.stderr}`);
 	return {
 		wheelPath, receiptPath, workerPath, workerManifestPath, receipt, manifest,
 		wheel: { ...wheel, version: receipt.version, revision: receipt.commit },
 		worker: { ...worker, version: manifest.coreVersion, revision: manifest.revision, target: workerAsset.target, releaseTag: manifest.releaseTag },
-		toolbox: { image: TOOLBOX, imageId: TOOLBOX_ID, qpdfVersion: dockerVersion.stdout.trim().split('\n')[0] },
+		toolbox: { image: TOOLBOX, imageId: TOOLBOX_ID, qpdfVersion },
 		pypdf: { version: PYPDF_VERSION, wheelSha256: PYPDF_WHEEL_SHA256, runtimeVersionOutput: pypdfRuntime.stdout.trim() },
 	};
 }
@@ -166,7 +170,7 @@ async function installWheel(wheel: string, runDir: string, uid: number, gid: num
 	}
 }
 
-async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: number, runId: string, outputName: string, qpdfVersion: string) {
+async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: number, runId: string, outputName: string, qpdfVersion: string, workload: typeof smokeWorkload) {
 	const outputDir = dirname(outputPath);
 	const mountPath = `/output/${basename(outputPath)}`;
 	const checkName = `yampdf-bench-qcheck-${runId}`;
@@ -179,7 +183,7 @@ async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: 
 		'run', '--name', jsonName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64', '--user', `${uid}:${gid}`,
 		'-v', `${outputDir}:/output:ro`, TOOLBOX, 'qpdf', '--json', '--json-stream-data=inline', mountPath,
 	], { timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
-	const evidence = check.status === 0 && json.status === 0 ? verifyOutputEvidence(json.stdout) : { passed: false, reason: 'qpdf --check or --json invocation failed.' };
+	const evidence = check.status === 0 && json.status === 0 ? verifyOutputEvidence(json.stdout, workload) : { passed: false, reason: 'qpdf --check or --json invocation failed.' };
 	const receipt = {
 		oracle: 'qpdf', version: qpdfVersion, independentOf: ['YamPdf Python binding', 'pypdf'],
 		check: { exitCode: check.status, signal: check.signal ?? null, stdout: check.stdout, stderr: check.stderr },
@@ -192,8 +196,8 @@ async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: 
 	return { ...receipt, receiptPath: qpdfReceiptPath, receiptDigest: evidenceDigest(receipt), passed: evidence.passed };
 }
 
-async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, order: number, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, installDir: string, uid: number, gid: number, runId: string): Promise<Invocation> {
-	const sampleName = `${participant}-${String(pair).padStart(2, '0')}`;
+async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, order: number, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, installDir: string, uid: number, gid: number, runId: string, workload: typeof smokeWorkload): Promise<Invocation> {
+	const sampleName = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
 	const outputDir = join(runDir, 'outputs');
 	const scratchDir = join(runDir, 'scratch', sampleName);
 	await Promise.all([mkdir(outputDir, { recursive: true }), mkdir(join(scratchDir, 'tmp'), { recursive: true })]);
@@ -229,12 +233,12 @@ async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, 
 	let oracle: Record<string, unknown> | null = null;
 	let valid: boolean | null = null;
 	if (result.status === 0 && outputBytes !== null) {
-		const oracleResult = await qpdfOracle(outputPath, runDir, uid, gid, runId, sampleName, state.toolbox.qpdfVersion);
+		const oracleResult = await qpdfOracle(outputPath, runDir, uid, gid, runId, sampleName, state.toolbox.qpdfVersion, workload);
 		oracle = oracleResult;
 		valid = oracleResult.passed;
 	}
 	const invocation: Invocation = {
-		participant, pair, order, wallMs: result.wallMs, exitCode: result.status, signal: result.signal ?? null,
+		participant, workloadId: workload.id, pair, order, wallMs: result.wallMs, exitCode: result.status, signal: result.signal ?? null,
 		timedOut: Boolean(result.error?.message.toLowerCase().includes('timed out')), stdout: result.stdout, stderr: result.stderr,
 		sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, valid,
 	};
@@ -257,7 +261,7 @@ function environment(toolboxId: string) {
 	};
 }
 
-function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], state: Awaited<ReturnType<typeof verifyInputs>>, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>): { evidence: BenchmarkEvidence; stats: Record<string, unknown> } {
+function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], state: Awaited<ReturnType<typeof verifyInputs>>, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: typeof smokeWorkload): { evidence: BenchmarkEvidence; stats: Record<string, unknown> } {
 	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.sampler !== null && attempt.valid === true && attempt.outputBytes !== null && attempt.outputDigest !== null);
 	const invalid = attempts.find((attempt) => attempt.exitCode === 0 && attempt.valid === false);
 	const failedAttempts = attempts.length - good.length;
@@ -265,7 +269,7 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 	const packageDigest = participant === 'yampdf' ? state.wheel.sha256 : state.pypdf.wheelSha256;
 	const evidence: BenchmarkEvidence = {
 		schemaVersion: 1,
-		identity: { ...identity, inputDigest, profile: smokeWorkload.profile, environment: environmentRecord },
+		identity: { ...identity, inputDigest, profile: workload.profile, environment: environmentRecord },
 		participant: {
 			language: 'python', library: participant === 'yampdf' ? 'yampdf' : 'pypdf', version,
 			packageDigest: `sha256:${packageDigest}`,
@@ -304,6 +308,7 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 
 async function main() {
 	const args = parseArgs(Bun.argv.slice(2));
+	const workload = selectWorkload(args.workload);
 	const state = await verifyInputs(args);
 	const runId = randomUUID();
 	const runDir = resolve(args.output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-${runId}`));
@@ -314,7 +319,7 @@ async function main() {
 	await copyFile(state.workerPath, workerStage);
 	await chmod(workerStage, 0o755);
 	state.workerPath = workerStage;
-	const { manifest, digest: inputDigest } = await writeInputs(join(runDir, 'inputs'));
+	const { manifest, digest: inputDigest } = await writeInputs(join(runDir, 'inputs'), workload);
 	await writeFile(join(runDir, 'inputs/manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 	const uid = process.getuid?.() ?? 1000;
 	const gid = process.getgid?.() ?? 1000;
@@ -325,18 +330,18 @@ async function main() {
 	for (const pair of order) {
 		for (const participant of pair.participants) {
 			sequence += 1;
-			attemptRecords.push(await invokeParticipant(participant, pair.pair, sequence, state, runDir, installDir, uid, gid, runId));
+			attemptRecords.push(await invokeParticipant(participant, pair.pair, sequence, state, runDir, installDir, uid, gid, runId, workload));
 		}
 	}
-	const workloadIdentityRecord = workloadIdentity(smokeWorkload);
+	const workloadIdentityRecord = workloadIdentity(workload);
 	const env = environment(TOOLBOX_ID);
-	const yampdf = evidenceFor('yampdf', attemptRecords.filter(({ participant }) => participant === 'yampdf'), state, workloadIdentityRecord, inputDigest, env);
-	const pypdf = evidenceFor('pypdf', attemptRecords.filter(({ participant }) => participant === 'pypdf'), state, workloadIdentityRecord, inputDigest, env);
+	const yampdf = evidenceFor('yampdf', attemptRecords.filter(({ participant }) => participant === 'yampdf'), state, workloadIdentityRecord, inputDigest, env, workload);
+	const pypdf = evidenceFor('pypdf', attemptRecords.filter(({ participant }) => participant === 'pypdf'), state, workloadIdentityRecord, inputDigest, env, workload);
 	const receipt = {
 		schemaVersion: 1,
 		runId,
 		createdAt: new Date().toISOString(),
-		workload: { id: smokeWorkload.id, version: smokeWorkload.version, operation: smokeWorkload.operation, profile: smokeWorkload.profile, corpus: smokeWorkload.corpus, semantics: smokeWorkload.semantics },
+		workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics },
 		identity: { ...workloadIdentityRecord, inputDigest, environment: env },
 		participants: {
 			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats, package: state.wheel, worker: state.worker },
@@ -346,7 +351,7 @@ async function main() {
 		attempts: attemptRecords,
 		toolbox: state.toolbox,
 		resourcePolicy: RESOURCE_POLICY,
-		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: smokeWorkload.semantics.outputPageCount, checked: attemptRecords.length },
+		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attemptRecords.length },
 		limitations: [
 			'PDF file-backed merge only; the render pair and other SDK/library comparators are not implemented in this slice.',
 			'Ten deterministic single-page PDFs exercise page geometry, source order, and unique text markers; links, forms, raster fidelity, and large-scale workloads remain uncovered.',

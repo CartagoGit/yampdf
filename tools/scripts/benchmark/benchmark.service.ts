@@ -3,9 +3,14 @@ import { writeFile } from 'node:fs/promises';
 import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 
-const selectedWorkload = BENCHMARK_WORKLOADS.find(({ id }) => id === 'merge-10-ordered-file');
-if (!selectedWorkload) throw new Error('The benchmark contract is missing merge-10-ordered-file');
-export const smokeWorkload: BenchmarkWorkload = selectedWorkload;
+export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory');
+if (smokeWorkloads.length !== 2) throw new Error('The benchmark contract is missing a bounded merge smoke workload');
+export const smokeWorkload = smokeWorkloads.find(({ id }) => id === 'merge-10-ordered-file')!;
+export function selectWorkload(id: string): BenchmarkWorkload {
+	const workload = smokeWorkloads.find((entry) => entry.id === id);
+	if (!workload) throw new Error(`Unknown smoke workload: ${id}`);
+	return workload;
+}
 
 export function pdfPageFixture(pageIndex: number): Uint8Array {
 	if (!Number.isSafeInteger(pageIndex) || pageIndex < 0 || pageIndex >= smokeWorkload.corpus.sourceCount) {
@@ -36,8 +41,8 @@ export function pdfPageFixture(pageIndex: number): Uint8Array {
 	return Buffer.from(chunks.join(''), 'ascii');
 }
 
-export function expectedPageBoxes(): number[][] {
-	return Array.from({ length: smokeWorkload.corpus.sourceCount }, (_, index) => [0, 0, 100 + index * 7, 150 + index * 11]);
+export function expectedPageBoxes(workload: BenchmarkWorkload = smokeWorkload): number[][] {
+	return Array.from({ length: workload.corpus.sourceCount }, (_, index) => [0, 0, 100 + index * 7, 150 + index * 11]);
 }
 
 export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; markers: string[] } {
@@ -79,33 +84,50 @@ export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; ma
 	return { boxes, markers };
 }
 
-export function verifyOutputEvidence(jsonText: string): { passed: boolean; actual: { boxes: number[][]; markers: string[] }; expected: { boxes: number[][]; markers: string[] }; reason?: string } {
+export function verifyOutputEvidence(jsonText: string, workload: BenchmarkWorkload = smokeWorkload): { passed: boolean; actual: { boxes: number[][]; markers: string[] }; expected: { boxes: number[][]; markers: string[] }; reason?: string } {
 	const actual = parseQpdfPageEvidence(jsonText);
 	const expected = {
-		boxes: expectedPageBoxes(),
-		markers: Array.from({ length: smokeWorkload.corpus.sourceCount }, (_, index) => `YAMPDF_BENCH_PAGE_${String(index + 1).padStart(2, '0')}`),
+		boxes: expectedPageBoxes(workload),
+		markers: Array.from({ length: workload.corpus.sourceCount }, (_, index) => `YAMPDF_BENCH_PAGE_${String(index + 1).padStart(2, '0')}`),
 	};
 	const passed = JSON.stringify(actual) === JSON.stringify(expected);
 	return { passed, actual, expected, ...(passed ? {} : { reason: 'Independent qpdf page geometry, order, or text evidence differs from the declared fixture.' }) };
 }
 
-export async function writeInputs(directory: string): Promise<{ paths: string[]; digest: string; manifest: { workloadId: string; workloadVersion: number; seed: number; sourcePaths: string[]; sourceDigests: string[] } }> {
+export interface BenchmarkInputManifest {
+	workloadId: string;
+	workloadVersion: number;
+	seed: number;
+	inputMode: 'file' | 'memory';
+	sourcePaths?: string[];
+	sourcesBase64?: string[];
+	sourceDigests: string[];
+}
+
+export async function writeInputs(directory: string, workload: BenchmarkWorkload = smokeWorkload): Promise<{ paths: string[]; digest: string; manifest: BenchmarkInputManifest }> {
 	const paths: string[] = [];
 	const sourceDigests: string[] = [];
-	for (let index = 0; index < smokeWorkload.corpus.sourceCount; index += 1) {
+	const sourcesBase64: string[] = [];
+	for (let index = 0; index < workload.corpus.sourceCount; index += 1) {
 		const bytes = pdfPageFixture(index);
-		const path = `${directory}/source-${String(index + 1).padStart(2, '0')}.pdf`;
-		await writeFile(path, bytes, { flag: 'wx' });
-		paths.push(path);
+		if (workload.profile.input === 'file') {
+			const path = `${directory}/source-${String(index + 1).padStart(2, '0')}.pdf`;
+			await writeFile(path, bytes, { flag: 'wx' });
+			paths.push(path);
+		} else {
+			sourcesBase64.push(Buffer.from(bytes).toString('base64'));
+		}
 		sourceDigests.push(createHash('sha256').update(bytes).digest('hex'));
 	}
-	const identity = workloadIdentity(smokeWorkload);
-	const manifest = {
-		workloadId: smokeWorkload.id, workloadVersion: smokeWorkload.version,
-		seed: smokeWorkload.corpus.seed, sourcePaths: paths.map((_, index) => `/input/source-${String(index + 1).padStart(2, '0')}.pdf`),
+	const identity = workloadIdentity(workload);
+	const manifest: BenchmarkInputManifest = {
+		workloadId: workload.id, workloadVersion: workload.version, seed: workload.corpus.seed,
+		inputMode: workload.profile.input,
+		...(workload.profile.input === 'file' && { sourcePaths: paths.map((_, index) => `/input/source-${String(index + 1).padStart(2, '0')}.pdf`) }),
+		...(workload.profile.input === 'memory' && { sourcesBase64 }),
 		sourceDigests,
 	};
-	return { paths, digest: evidenceDigest({ identity, profile: smokeWorkload.profile, semantics: smokeWorkload.semantics, sourceDigests }), manifest };
+	return { paths, digest: evidenceDigest({ identity, profile: workload.profile, semantics: workload.semantics, sourceDigests }), manifest };
 }
 
 export function sha256(bytes: Uint8Array): string {

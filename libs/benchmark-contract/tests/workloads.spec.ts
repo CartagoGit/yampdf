@@ -27,6 +27,11 @@ test('workload identities are deterministic and disclose scale, transport and re
 		corpus: { sourceCount: 10, uniqueSources: true, pdfTraits: ['mixed-boxes'] },
 		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 },
 	});
+	expect(workload('merge-10-ordered-memory')).toMatchObject({
+		operation: 'merge', profile: { input: 'memory', boundary: 'cold-process', concurrency: 1 },
+		corpus: { sourceCount: 10, uniqueSources: true, pdfTraits: ['mixed-boxes'] },
+		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 },
+	});
 	expect(workload('repeat-label-400000').semantics.outputPageCount).toBe(400000);
 	expect(workload('view-page-400000')).toMatchObject({
 		profile: { boundary: 'visible-page' }, semantics: { pages: [400000] },

@@ -50,16 +50,35 @@ def main():
         raise SystemExit(f'unsupported participant: {participant}')
 
     manifest = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
-    inputs = manifest['sourcePaths']
-    if participant == 'yampdf':
-        yampdf.merge_files(inputs, output_path, overwrite=True, deadline_ms=60_000, timeout=65.0)
-    else:
-        writer = PdfWriter()
-        for source in inputs:
-            writer.append(source)
-        with open(output_path, 'wb') as output:
+    if manifest['inputMode'] == 'memory':
+        import base64
+        from io import BytesIO
+        input_bytes = [base64.b64decode(value, validate=True) for value in manifest['sourcesBase64']]
+        if participant == 'yampdf':
+            Path(output_path).write_bytes(yampdf.merge_bytes(input_bytes, timeout=65.0))
+        else:
+            writer = PdfWriter()
+            for source in input_bytes:
+                writer.append(BytesIO(source))
+            output = BytesIO()
             writer.write(output)
-        writer.close()
+            writer.close()
+            Path(output_path).write_bytes(output.getvalue())
+        operation = 'merge_bytes' if participant == 'yampdf' else 'PdfWriter.append+write(BytesIO)'
+    elif manifest['inputMode'] == 'file':
+        inputs = manifest['sourcePaths']
+        if participant == 'yampdf':
+            yampdf.merge_files(inputs, output_path, overwrite=True, deadline_ms=60_000, timeout=65.0)
+        else:
+            writer = PdfWriter()
+            for source in inputs:
+                writer.append(source)
+            with open(output_path, 'wb') as output:
+                writer.write(output)
+            writer.close()
+        operation = 'merge_files' if participant == 'yampdf' else 'PdfWriter.append+write(paths)'
+    else:
+        raise SystemExit('unsupported input mode')
 
     ended_ns = time.monotonic_ns()
     cpu_end = cgroup_cpu_usec()
@@ -75,7 +94,7 @@ def main():
         'processTreeCpuMs': (cpu_end - cpu_start) / 1000 if cpu_start is not None and cpu_end is not None else None,
         'peakProcessTreeBytes': cgroup_memory_peak_bytes(),
         'outputBytes': output.stat().st_size,
-        'operation': 'mergeFiles' if participant == 'yampdf' else 'PdfWriter.append+write',
+        'operation': operation,
     }, sort_keys=True))
 
 
