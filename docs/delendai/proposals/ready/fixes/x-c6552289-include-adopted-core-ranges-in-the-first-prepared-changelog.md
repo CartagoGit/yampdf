@@ -31,9 +31,9 @@ YamPdf 0.24.0 initial preparation at 71436a437 inferred and wrote the new core r
 
 ### S1 — Use the resolved planned core range when generating compatibility notes
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
+- **Files**: `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: type
-- **Decisions**: Pass the core requirement adoption result from manifest preparation into the existing changelog decision or expose an equivalent shared projection. Detect actual requirement change from parsed manifest content, keeping package version separate from dependency requirements. Preserve the notes schema and historic release entries.
+- **Decisions**: Reuse the core requirement parser for the component manifest at the released baseline and the prepared manifest on disk. Include a difference in the existing dependency-change note, preserving committed dependency fingerprints, the notes format and historical entries. Use the component baseline selected by the release plan and the baseline registry path when available.
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` covers threshold-crossing core adoption, unchanged compatible ranges and byte-stable notes across first prepare, commit and a fresh prepare."
   - "`bun run validate` and `bun run typecheck` pass."
