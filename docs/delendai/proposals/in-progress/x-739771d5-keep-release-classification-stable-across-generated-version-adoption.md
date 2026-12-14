@@ -37,6 +37,7 @@ After dependency adoption, prepare rewrites generated binding constants and repl
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/fingerprint.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves generated version literals are normalized only for implementation/package classification, buildInputHash remains sensitive, and prepare/replay preserves dependency-adoption classification."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/fingerprint.spec.ts @39a4924
 
 ## acceptance
 
