@@ -2,7 +2,7 @@
 id: f-6da5194d
 title: "Retain independent benchmark comparisons across SDKs and providers"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: benchmarks
 date: 2026-12-14
@@ -41,6 +41,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
   - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` accepts an actual newly built Python/pypdf artifact alongside the previously certified JavaScript/pdf-lib artifact and rejects relabelled source, substituted wheel or mismatched individual samples."
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
 - ledger: {"activeMs":399196,"agent":"gpt-6-luna","at":"2026-12-14T16:16:26.196Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S1/benchmark-comparison-slots","wallMs":2804196}
+- shipped-in: `adc52c70f27a`
 
 ### S2 — Refresh verified comparisons independently and surface their real provenance
 - **Status**: pending
@@ -52,6 +53,8 @@ The current manifest stores exactly one current plan per workload ID. The persis
   - "`bun test apps/docs/tests/benchmarks.spec.ts --bail` verifies independent real JS and Python selection, truthful provenance, canonical links and readable localized controls at EN1440 and ES390. The first measured summary is visible in each initial viewport and neither has horizontal overflow."
   - "`bun run benchmarks -- --check` verifies the same multi-slot snapshot as the hosted Docs site and preserves independent last-known-verified comparisons for failed refreshes."
 - criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
+- ledger: {"activeMs":172832,"agent":"gpt-6-luna","at":"2026-12-14T18:04:37.832Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S2/benchmark-studio-localized-lanes","wallMs":6143832}
+- shipped-in: `d32a1aba263e`
 
 ## acceptance
 
