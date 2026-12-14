@@ -46,18 +46,22 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
 ### S2 — Apply the same contract to other SDK worker launches
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/Client.php`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`
+- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `new:product/yampdf/bindings/python/src/yampdf/worker_environment_constant.py`, `product/yampdf/bindings/python/tests/test_signature_signing.py`, `product/yampdf/bindings/php/src/Client.php`, `new:product/yampdf/bindings/php/src/WorkerEnvironmentConstant.php`, `product/yampdf/bindings/php/tests/signature-signing.php`, `product/yampdf/bindings/ts/src/worker-environment.service.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/core/toolchain/worker-environment.json`, `new:tools/scripts/bindings/worker-environment.script.ts`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`, `docs/planning/05-runtime-security.md`
 - **Gate**: type
 - **Decisions**: Use one documented policy for per-purpose runtime keys with only necessary adapter implementation. Audit other SDK and native subprocess calls and preserve their platform and explicit operator cases. Never assume a projection sandbox allowlist alone covers the public SDKs.
 - acceptance:
-  - "`bun tools/scripts/package/portable-language-runtime-smoke.script.ts` verifies the applicable installed packaged bindings and explicit platform controls, with synthetic markers proving the environment restrictions."
+  - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` verify synthetic worker environment isolation and explicit signing configuration."
+  - "`bun tools/scripts/package/portable-language-runtime-smoke.script.ts` verifies applicable installed packaged bindings and explicit platform controls with synthetic markers."
+  - "`bun run typecheck` and `bun run validate` exit 0 and verify the generated policy projections."
 
 ## acceptance
 
 - `bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves both imports stay inert, child environment boundaries omit unrelated synthetic markers, and offline, explicit worker and supported controls still work.
 - `bun run typecheck` and `bun run validate` exit 0.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` passes without relying on general child-process inheritance, and its offline cases still verify the selected native binary.
-- `bun tools/scripts/package/portable-language-runtime-smoke.script.ts` verifies the applicable installed packaged bindings and explicit platform controls, with synthetic markers proving the environment restrictions.
+- `python3 -m unittest discover -s product/yampdf/bindings/python/tests -p test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` verify synthetic worker environment isolation and explicit signing configuration.
+- `bun tools/scripts/package/portable-language-runtime-smoke.script.ts` verifies applicable installed packaged bindings and explicit platform controls with synthetic markers.
+- `bun run typecheck` and `bun run validate` exit 0 and verify the generated policy projections.
 
 ## Ledger
 
