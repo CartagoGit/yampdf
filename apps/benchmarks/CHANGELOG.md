@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.2 - 2026-12-14
+
+### Changed
+
+- S2 localized Studio, independent lane receipts and exact-candidate Python refresh workflow; focused suites and real local two-lane Docs proof pass.
+- Address independent S2 review: keep JavaScript as default and bind Python worker admission to exact released tag and SHA256SUMS.
+
 ## 0.1.1 - 2026-12-14
 
 ### Added
