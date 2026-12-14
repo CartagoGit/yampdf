@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { BenchmarkEvidence } from '../benchmark.model.ts';
 import { comparisonStatus } from '../comparison.service.ts';
-import { createDocument, evidenceDigest, workloadIdentity } from '../corpus.service.ts';
+import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../corpus.service.ts';
 import { BENCHMARK_PROFILES, BENCHMARK_WORKLOADS } from '../workload.registry.ts';
 
 function workload(id: string) {
@@ -32,6 +32,13 @@ test('workload identities are deterministic and disclose scale, transport and re
 		corpus: { sourceCount: 10, uniqueSources: true, pdfTraits: ['mixed-boxes'] },
 		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 },
 	});
+	const coldMemory = workload('merge-10-ordered-memory');
+	const warmMemory = workload('merge-10-ordered-memory-warm');
+	expect(warmMemory).toMatchObject({
+		operation: 'merge', profile: { input: 'memory', boundary: 'warm-session', concurrency: 1 },
+		corpus: coldMemory.corpus, semantics: coldMemory.semantics,
+	});
+	expect(workloadIdentity(warmMemory).workloadDigest).not.toBe(workloadIdentity(coldMemory).workloadDigest);
 	expect(workload('repeat-label-400000').semantics.outputPageCount).toBe(400000);
 	expect(workload('view-page-400000')).toMatchObject({
 		profile: { boundary: 'visible-page' }, semantics: { pages: [400000] },
@@ -51,6 +58,24 @@ test('HTML fixtures include page-specific geometry, language and self-contained 
 		evidenceDigest({ format: { height: 60, width: 100 }, page: 1 }),
 	);
 	expect(evidenceDigest([1, 2])).not.toBe(evidenceDigest([2, 1]));
+});
+
+test('invoice render workload declares its single-page semantics and reproducible text oracle', () => {
+	const invoice = workload('render-invoice');
+	const document = createDocument(invoice, 0);
+	const expectedText = createDocumentExpectedText(invoice, 0);
+	expect(invoice).toMatchObject({
+		operation: 'render', profile: { input: 'memory', boundary: 'cold-process', concurrency: 1 },
+		semantics: {
+			oracles: ['page-geometry', 'raster', 'text'], outputPageCount: 1,
+			rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 },
+		},
+	});
+	expect(expectedText).toContain('Invoice');
+	expect(expectedText).toContain('Item');
+	expect(expectedText).toContain('163901-1-12');
+	expect(document.css).toContain('@page {size:210mm 297mm');
+	expect(expectedText.length).toBe(40);
 });
 
 const hash = (value: string) => evidenceDigest(value);
