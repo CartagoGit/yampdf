@@ -2,7 +2,7 @@
 id: f-e10042aa
 title: "f-3918e099 S3 follow-up: Show actual execution and keep the static documentation handoff honest"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
