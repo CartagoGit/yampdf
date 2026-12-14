@@ -58,7 +58,7 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 ### S2 — Remove avoidable work from the measured critical path
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/server/preview.script.ts`
+- **Files**: `libs/native/native.helper.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Select the smallest optimization justified by S1. Keep final and draft isolation, lazy editor tools, page windowing, full downloads and truthful timing. Use the existing document state and verified asset manifest. Measure before and after against the same controlled cold and warm fixtures. Use ordered requests and verified byte/work budgets as regression gates.
 - acceptance:
