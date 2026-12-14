@@ -8,6 +8,7 @@ import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/ar
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
 import { resolveCertifiedPythonInputs } from '../provenance.service.ts';
+import { parseArgs, updateLaneIndex } from '../refresh.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
 
@@ -16,6 +17,16 @@ describe('offline verifier arguments', () => {
 		expect(parseVerifyArgs(['--profile=smoke'])).toEqual({
 			profile: 'smoke', artifact: join(import.meta.dir, '../../../..', '.cache/yampdf/benchmark-refresh-local'), attempt: null, lastGoodArtifact: null,
 		});
+	});
+});
+
+describe('hosted Python refresh arguments', () => {
+	test('requires the exact selected project release tag with local candidate inputs', () => {
+		const base = ['--profile=smoke', '--output=/tmp/python-refresh', '--language=python', '--wheel=/tmp/yampdf.whl',
+			'--wheel-receipt=/tmp/receipt.json', '--worker=/tmp/yampdf-worker', '--worker-manifest=/tmp/worker-assets.json'];
+		expect(() => parseArgs(base)).toThrow('--worker-tag');
+		expect(parseArgs([...base, '--worker-tag=v0.22.0']).workerTag).toBe('v0.22.0');
+		expect(() => parseArgs(['--profile=smoke', '--output=/tmp/js-refresh', '--language=javascript', '--worker-tag=v0.22.0'])).toThrow('require --language=python');
 	});
 });
 
@@ -34,13 +45,29 @@ describe('offline Python artifact admission', () => {
 			const workerDigest = sha256(workerBytes).slice('sha256:'.length);
 			await writeFile(receiptPath, JSON.stringify({ schemaVersion: 1, component: 'python', commit: 'a'.repeat(40), version: '0.11.2', artifacts: [{ file: 'yampdf-0.11.2-py3-none-any.whl', bytes: wheelBytes.byteLength, sha256: wheelDigest }], consumers: [{ platform: 'linux-x64-glibc', archives: [wheelDigest] }] }));
 			await writeFile(manifestPath, JSON.stringify({ schemaVersion: 1, releaseTag: 'v0.22.0', revision: 'a'.repeat(40), coreVersion: '0.10.2', assets: [{ target: 'linux-x64-glibc', filename: 'yampdf-worker-linux-x64-glibc', bytes: workerBytes.byteLength, sha256: workerDigest }] }));
-			const admitted = await resolveCertifiedPythonInputs(wheel, receiptPath, worker, manifestPath);
+			const admitted = await resolveCertifiedPythonInputs(wheel, receiptPath, worker, manifestPath, 'v0.22.0');
 			expect(admitted.packageIdentity).toMatchObject({ id: 'yampdf', language: 'python', version: '0.11.2', source: 'certified-candidate', sha256: `sha256:${wheelDigest}` });
 			expect(admitted.comparatorIdentity).toMatchObject({ id: 'pypdf', language: 'python', version: '7.3.1', source: 'public-release', sha256: 'sha256:2068a8b29c28e498eb1c1fe531c53ef8f9be323252cb42fb9b3d1d3190ea91c3' });
+			await expect(resolveCertifiedPythonInputs(wheel, receiptPath, worker, manifestPath, 'v0.23.0')).rejects.toThrow('selected release tag');
 			const alias = join(root, 'wheel-alias.whl');
 			await symlink(wheel, alias);
-			await expect(resolveCertifiedPythonInputs(alias, receiptPath, worker, manifestPath)).rejects.toThrow('regular files without symlink paths');
+			await expect(resolveCertifiedPythonInputs(alias, receiptPath, worker, manifestPath, 'v0.22.0')).rejects.toThrow('regular files without symlink paths');
 		} finally { await rm(root, { recursive: true, force: true }); }
+	});
+});
+
+describe('independent benchmark lane status', () => {
+	test('records an unavailable refresh without replacing the exact prior lane receipt', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'benchmark-lane-status-'));
+		try {
+			const prior = { language: 'python' as const, receipt: { attemptSha256: digest('a'), manifestSha256: digest('b') } };
+			await writeFile(join(root, 'lane-status.json'), JSON.stringify({ schemaVersion: 1, lanes: [prior] }));
+			await updateLaneIndex(root, { language: 'python', unavailable: { status: 'awaiting-verification', attemptedAt: '2026-12-14T00:00:00.000Z',
+				candidateVersion: '0.11.7', currentVersion: '0.11.2', reason: 'Exact candidate staging has expired.' } });
+			const updated = JSON.parse(await readFile(join(root, 'lane-status.json'), 'utf8')) as { lanes: unknown[] };
+			expect(updated.lanes).toEqual([{ language: 'python', receipt: prior.receipt, unavailable: { status: 'awaiting-verification',
+				attemptedAt: '2026-12-14T00:00:00.000Z', candidateVersion: '0.11.7', currentVersion: '0.11.2', reason: 'Exact candidate staging has expired.' } }]);
+		} finally { await rm(root, { force: true, recursive: true }); }
 	});
 });
 

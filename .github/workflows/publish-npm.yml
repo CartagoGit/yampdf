@@ -96,6 +96,20 @@ jobs:
       checks: read
       pull-requests: read
 
+  packaged-preview-proof:
+    needs: [attach-worker-assets, registry-candidate]
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/preview-sdk-proof.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      promotion: ${{ inputs.promotion }}
+      npm_candidate_artifact: ${{ needs.registry-candidate.outputs.artifact_name }}
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
   plan-npm-release:
     needs: [build-worker-artifacts, registry-candidate]
     if: github.ref == 'refs/heads/main'
@@ -156,7 +170,7 @@ jobs:
           fi
 
   publish-npm:
-    needs: [build-worker-artifacts, registry-candidate, plan-npm-release]
+    needs: [build-worker-artifacts, registry-candidate, packaged-preview-proof, plan-npm-release]
     if: github.ref == 'refs/heads/main' && github.sha == needs.build-worker-artifacts.outputs.certified_commit && needs.plan-npm-release.outputs.action != 'bootstrap'
     runs-on: ubuntu-24.04
     environment: publish-npm
