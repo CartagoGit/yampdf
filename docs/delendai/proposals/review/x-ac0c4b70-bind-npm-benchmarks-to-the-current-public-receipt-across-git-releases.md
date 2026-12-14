@@ -2,7 +2,7 @@
 id: x-ac0c4b70
 title: "Bind npm benchmarks to the current public receipt across Git releases"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: benchmarks
 date: 2026-12-14
@@ -30,13 +30,16 @@ Hosted benchmark refresh 49339445948 rejects public yampdf 0.11.6 because the ne
 - global_gate: none
 
 ### S1 — Reuse exact public release identity in benchmark acquisition and execution
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/benchmarks.yml`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/package/npm-worker-input.service.ts`, `new:tools/scripts/benchmark-artifacts/public-npm-identity.spec.ts`, `CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Validate current npm identity against the publication ledger and its actual annotated project and component tags. Read the core and TypeScript versions recorded by the exact published Git revision. Use the same verifier before downloading and before executing an installed archive. Keep digest, size, GitHub workflow receipt and worker manifest checks. Fetch project tags in the hosted checkout.
 - acceptance:
   - "`bun test tools/scripts/benchmark-artifacts/public-npm-identity.spec.ts` proves that a newer Git release does not invalidate a still-current published receipt, while swapped tags, commits, versions and workflow identities fail."
   - "`bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke` resolves the actual public v0.11.6 receipt with v0.24.0 already recorded locally, and `bun run validate` and `bun run typecheck` pass."
+- shipped-in: `22fdf5840551`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Hosted benchmark refresh 49339445948 rejects public yampdf 0.11.6 because the ne
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T17:13:43.839Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-ac0c4b70-all-G2/public-npm-benchmark-identity"}
+- ledger: {"activeMs":254867,"agent":"gpt-6-luna","at":"2026-12-14T17:13:43.839Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-ac0c4b70-all-G2/public-npm-benchmark-identity","wallMs":254867}
