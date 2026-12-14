@@ -3630,3 +3630,44 @@ test('server-down state remains an optional preview-host error and recovers with
 		server.stop();
 	}
 }, 120_000);
+
+test('empty viewer placeholder clears AA contrast in every theme', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		await evaluateEventually(browser.client, `document.getElementById('frameEmpty') ? true : null`);
+		const measurements = await browser.client.evaluate(`(() => {
+			const luminance = (value) => {
+				const channels = value.match(/\\d+/g).slice(0, 3).map((channel) => Number(channel) / 255)
+					.map((channel) => channel <= .03928 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4);
+				return .2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2];
+			};
+			const ratio = (foreground, background) => {
+				const values = [luminance(foreground), luminance(background)].sort((a, b) => b - a);
+				return (values[0] + .05) / (values[1] + .05);
+			};
+			return (async () => {
+				const results = [];
+				for (const theme of ['brand', 'light', 'dark']) {
+				document.documentElement.dataset.theme = theme;
+				document.body.dataset.theme = theme;
+				await new Promise((resolve) => setTimeout(resolve, 500));
+				const empty = document.getElementById('frameEmpty');
+				const style = getComputedStyle(empty);
+				const viewer = getComputedStyle(document.getElementById('viewer'));
+				results.push({ theme, color: style.color, background: viewer.backgroundColor, contrast: ratio(style.color, viewer.backgroundColor) });
+				}
+				return results;
+			})()
+		})()`);
+		expect(measurements).toHaveLength(3);
+		for (const measurement of measurements as Array<{ theme: string; color: string; background: string; contrast: number }>) {
+			expect(measurement.color).not.toBe('rgb(178, 192, 216)');
+			expect(measurement.contrast, `${measurement.theme} empty viewer contrast`).toBeGreaterThanOrEqual(4.5);
+		}
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
