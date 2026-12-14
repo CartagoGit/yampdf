@@ -11,6 +11,8 @@ export interface ICertificationCommit {
 export interface ICertificationSurface {
 	readonly name: string;
 	readonly pathPatterns: readonly string[];
+	/** Exceptions to broad path patterns. Explicit production inputs still select the surface. */
+	readonly excludedPathPatterns?: readonly string[];
 	/** Component source paths that share the release engine's production filter. */
 	readonly productionInputs?: readonly string[];
 	readonly requiredJobNames: readonly string[];
@@ -221,6 +223,10 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 			diagnostics.push(`surface:${index}:malformed`);
 			continue;
 		}
+		if (raw.excludedPathPatterns !== undefined && !isStringArray(raw.excludedPathPatterns)) {
+			diagnostics.push(`surface:${raw.name}:invalid-excluded-path-patterns`);
+			continue;
+		}
 		if (raw.productionInputs !== undefined && !isStringArray(raw.productionInputs)) {
 			diagnostics.push(`surface:${raw.name}:invalid-production-inputs`);
 			continue;
@@ -242,6 +248,7 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 			continue;
 		}
 		if (new Set(raw.pathPatterns).size !== raw.pathPatterns.length
+			|| new Set(raw.excludedPathPatterns).size !== (raw.excludedPathPatterns?.length ?? 0)
 			|| new Set(raw.requiredJobNames).size !== raw.requiredJobNames.length) {
 			diagnostics.push(`surface:${raw.name}:duplicate-entry`);
 			continue;
@@ -250,6 +257,7 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 		surfaces.push({
 			name: raw.name,
 			pathPatterns: [...raw.pathPatterns],
+			...(raw.excludedPathPatterns === undefined ? {} : { excludedPathPatterns: [...raw.excludedPathPatterns] }),
 			...(raw.productionInputs === undefined ? {} : { productionInputs: [...raw.productionInputs] }),
 			requiredJobNames: [...raw.requiredJobNames],
 			...(raw.inheritFromSurface === undefined ? {} : { inheritFromSurface: raw.inheritFromSurface }),
@@ -299,8 +307,9 @@ function globPattern(pattern: string): RegExp {
 }
 
 function pathMatchesSurface(path: string, surface: ICertificationSurface): boolean {
-	return (surface.productionInputs?.some((input) => matchesProductionInput(input, path)) ?? false)
-		|| surface.pathPatterns.some((pattern) => globPattern(pattern).test(path));
+	if (surface.productionInputs?.some((input) => matchesProductionInput(input, path))) return true;
+	return !surface.excludedPathPatterns?.some((pattern) => globPattern(pattern).test(path))
+		&& surface.pathPatterns.some((pattern) => globPattern(pattern).test(path));
 }
 
 function ancestorSet(commits: ReadonlyMap<string, ICommitNode>, sha: string): Set<string> {
