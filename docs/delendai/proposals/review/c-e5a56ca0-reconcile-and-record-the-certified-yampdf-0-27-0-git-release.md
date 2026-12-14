@@ -2,7 +2,7 @@
 id: c-e5a56ca0
 title: "Reconcile and record the certified YamPdf 0.27.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -37,9 +37,15 @@ Protected PR 54 merged certified candidate de0c3f1b26323702bc8372ba7a20ef0724525
   - "`git merge-base --is-ancestor 52749228fe0a12b0c3b67c461e74ae1e8b159efd HEAD` proves that the recording unit includes the promoted revision."
   - "`bun tools/scripts/release/engine/record.script.ts --revision=52749228fe0a12b0c3b67c461e74ae1e8b159efd --tag=v0.27.0` is idempotent and preserves the published registry map."
   - "`bun run validate` succeeds after recording the tag."
+- shipped-in: `514e5d36bc90`
 
 ## acceptance
 
 - `git merge-base --is-ancestor 52749228fe0a12b0c3b67c461e74ae1e8b159efd HEAD` proves that the recording unit includes the promoted revision.
 - `bun tools/scripts/release/engine/record.script.ts --revision=52749228fe0a12b0c3b67c461e74ae1e8b159efd --tag=v0.27.0` is idempotent and preserves the published registry map.
 - `bun run validate` succeeds after recording the tag.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"activeMs":500547,"agent":"gpt-6-luna","at":"2026-12-14T22:25:12.547Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/c-e5a56ca0-all-G2/record-0-27-0-release","wallMs":500547}
