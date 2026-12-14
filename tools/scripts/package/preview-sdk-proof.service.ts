@@ -9,14 +9,19 @@ import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.help
 import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+import {
+	previewSdkComponents as components,
+	verifyPreviewProjectRehearsal,
+	type PreviewProjectRehearsal,
+	type PreviewProjectRelease,
+	type PreviewSdkComponent as Component,
+} from './preview-project-rehearsal.service.ts';
 
 const digestPattern = /^[a-f0-9]{64}$/u;
 const revisionPattern = /^[a-f0-9]{40}$/u;
 const receiptLimit = 64 * 1024;
 const archiveLimit = 64 * 1024 * 1024;
 const fileLimit = 16 * 1024 * 1024;
-const components = ['ts', 'python', 'php'] as const;
-type Component = typeof components[number];
 
 interface ArchiveReceipt {
 	readonly file: string;
@@ -83,12 +88,14 @@ export interface SdkProofInput {
 	readonly enginePath: string;
 	readonly output: string;
 	readonly repositoryRoot: string;
+	readonly projectRelease?: PreviewProjectRelease;
 }
 export interface SdkProofServices {
 	readonly verifyEngine: (path: string) => { readonly version: string; readonly sha256: string };
 	readonly observeRuntimes: () => SdkProofManifests['preview']['observedRuntimes'];
 	/** Test seams for deterministic synthetic fixtures. The CLI never accepts these overrides. */
 	readonly verifyCandidateReceipt?: typeof verifyRegistryReceipt;
+	readonly verifyProjectRelease?: typeof verifyPreviewProjectRehearsal;
 	readonly verifyTaggedProvenance?: (provenance: CandidateProvenance, root: string) => void;
 	readonly verifyManifestIdentity?: (manifest: WorkerAssetManifest, revision: string) => void;
 }
@@ -167,27 +174,34 @@ function verifyProvenanceIdentity(value: unknown, component: Component): Candida
 		|| !revisionPattern.test(provenance.certifiedCandidate)) throw new Error(`Invalid ${component} registry candidate provenance`);
 	return provenance as unknown as CandidateProvenance;
 }
-async function verifyReceipt(directory: string, component: Component, services: SdkProofServices, repositoryRoot: string): Promise<{ receipt: CandidateReceipt; archive: string; artifact: ArchiveReceipt; provenance: CandidateProvenance }> {
+async function verifyReceipt(directory: string, component: Component, services: SdkProofServices, repositoryRoot: string, rehearsal?: PreviewProjectRehearsal): Promise<{ receipt: CandidateReceipt; archive: string; artifact: ArchiveReceipt; provenance?: CandidateProvenance }> {
 	const root = resolve(directory);
 	const value = record(await readJson(join(root, 'receipt.json'), receiptLimit, `${component} receipt`), `${component} receipt`);
 	if (value.schemaVersion !== 1 || value.component !== component || typeof value.commit !== 'string'
 		|| !revisionPattern.test(value.commit) || typeof value.version !== 'string' || !Array.isArray(value.artifacts)
 		|| value.artifacts.length < 1 || value.artifacts.length > 8) throw new Error(`Invalid ${component} registry receipt identity`);
 	const receipt = value as unknown as CandidateReceipt;
-	const provenance = verifyProvenanceIdentity(await readJson(join(root, 'provenance.json'), receiptLimit, `${component} candidate provenance`), component);
-	if (provenance.commit !== receipt.commit || provenance.version !== receipt.version) {
-		throw new Error(`${component} registry receipt differs from its certified candidate provenance`);
+	let provenance: CandidateProvenance | undefined;
+	if (rehearsal) {
+		if (receipt.commit !== rehearsal.commit || receipt.version !== rehearsal.versions[component]) {
+			throw new Error(`${component} receipt differs from the certified project rehearsal revision or ledger version`);
+		}
+	} else {
+		provenance = verifyProvenanceIdentity(await readJson(join(root, 'provenance.json'), receiptLimit, `${component} candidate provenance`), component);
+		if (provenance.commit !== receipt.commit || provenance.version !== receipt.version) {
+			throw new Error(`${component} registry receipt differs from its certified candidate provenance`);
+		}
+		const prefix = `${component}/v`;
+		if (provenance.tag !== `${prefix}${receipt.version}`) throw new Error(`${component} provenance tag disagrees with its candidate version`);
+		(services.verifyTaggedProvenance ?? verifyTaggedProvenance)(provenance, repositoryRoot);
 	}
-	const prefix = { ts: 'ts/v', python: 'python/v', php: 'php/v' }[component];
-	if (provenance.tag !== `${prefix}${receipt.version}`) throw new Error(`${component} provenance tag disagrees with its candidate version`);
-	(services.verifyTaggedProvenance ?? verifyTaggedProvenance)(provenance, repositoryRoot);
 	const expected = { component, commit: receipt.commit, version: receipt.version };
-	const verified = await (services.verifyCandidateReceipt ?? verifyRegistryReceipt)(root, expected, value);
+	const verified = await (services.verifyCandidateReceipt ?? verifyRegistryReceipt)(root, expected, value, rehearsal ? ['linux-x64-glibc'] : []);
 	const eligible = verified.artifacts.filter(({ file }) => component === 'ts' ? file.endsWith('.tgz')
 		: component === 'python' ? file.endsWith('.whl') : file.endsWith('.zip'));
 	if (eligible.length !== 1) throw new Error(`Expected one installable ${component} archive in its verified receipt`);
 	const artifact = eligible[0]!;
-	return { receipt: verified as CandidateReceipt, archive: safeChild(root, artifact.file), artifact, provenance };
+	return { receipt: verified as CandidateReceipt, archive: safeChild(root, artifact.file), artifact, ...(provenance && { provenance }) };
 }
 function verifyBuildReceipts(value: unknown, manifest: WorkerAssetManifest): void {
 	if (!Array.isArray(value) || value.length !== manifest.assets.length) throw new Error('Worker build evidence does not cover the manifest');
@@ -391,14 +405,17 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 	const enginePath = resolve(input.enginePath);
 	const repositoryRoot = resolve(input.repositoryRoot);
 	if (![receiptsRoot, workerRoot, output, enginePath, repositoryRoot].every(isAbsolute)) throw new Error('Proof paths must be absolute');
+	const rehearsal = input.projectRelease
+		? (services.verifyProjectRelease ?? verifyPreviewProjectRehearsal)(input.projectRelease, repositoryRoot)
+		: undefined;
 	const prepared = Object.fromEntries(await Promise.all(components.map(async (component) =>
-		[component, await verifyReceipt(join(receiptsRoot, component), component, services, repositoryRoot)] as const))) as Record<Component, Awaited<ReturnType<typeof verifyReceipt>>>;
+		[component, await verifyReceipt(join(receiptsRoot, component), component, services, repositoryRoot, rehearsal)] as const))) as Record<Component, Awaited<ReturnType<typeof verifyReceipt>>>;
 	const commits = new Set(components.map((component) => prepared[component].receipt.commit));
 	if (commits.size !== 1) throw new Error('TypeScript, Python and PHP receipts must share one candidate revision');
-	if (new Set(components.map((component) => prepared[component].provenance.certifiedCandidate)).size !== 1) {
+	if (!rehearsal && new Set(components.map((component) => prepared[component].provenance?.certifiedCandidate)).size !== 1) {
 		throw new Error('TypeScript, Python and PHP candidate receipts must share one certified promotion');
 	}
-	if (new Set(components.map((component) => prepared[component].provenance.pullRequest)).size !== 1) {
+	if (!rehearsal && new Set(components.map((component) => prepared[component].provenance?.pullRequest)).size !== 1) {
 		throw new Error('TypeScript, Python and PHP candidate receipts must share one promotion PR');
 	}
 	const commit = [...commits][0]!;
@@ -410,6 +427,7 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 	if (npmManifest.coreVersion !== coreVersion) throw new Error('The npm worker manifest has a different core version from its source revision');
 	(services.verifyManifestIdentity ?? ((manifest, revision) => verifyNpmWorkerManifestIdentity(manifest, revision, coreVersion)))(npmManifest, commit);
 	const release = await verifyWorkerBundle(workerRoot, npmManifest, commit);
+	if (rehearsal && release.manifest.releaseTag !== rehearsal.tag) throw new Error('The worker bundle does not belong to the certified project rehearsal tag');
 	const target = nativeTargetForCurrentRuntime();
 	if (!target || target.id !== 'linux-x64-glibc') throw new Error('The pinned Preview proof is qualified for Linux x64 glibc only');
 	const selectedAsset = release.assets.find((asset) => asset.target === target.id);
@@ -463,15 +481,23 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		}])) as SdkProofManifests['plan']['installations'];
 		const observedRuntimes = services.observeRuntimes();
 		validateRuntimeObservations(observedRuntimes, target);
+		if (rehearsal) {
+			await writeFile(join(temporary, 'project-rehearsal.json'), `${JSON.stringify({
+				...rehearsal, worker, engine: preparedEngine, installations: planInstallations, observedRuntimes,
+			}, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+		}
 		const manifests: SdkProofManifests = {
 			plan: { worker, engine: preparedEngine, installations: planInstallations, observedRuntimes },
 			preview: { worker, engine: preparedEngine, installations: previewInstallations, observedRuntimes },
 		};
 		for (const component of components) {
-			const provenanceDirectory = join(temporary, 'provenance', component);
-			await mkdir(provenanceDirectory, { recursive: true, mode: 0o700 });
-			await copyFile(join(receiptsRoot, component, 'receipt.json'), join(provenanceDirectory, 'receipt.json'));
-			await copyFile(join(receiptsRoot, component, 'provenance.json'), join(provenanceDirectory, 'provenance.json'));
+			const directory = join(temporary, rehearsal ? 'rehearsal-receipts' : 'provenance', component);
+			const { receipt, provenance } = prepared[component];
+			await mkdir(directory, { recursive: true, mode: 0o700 });
+			await writeFile(join(directory, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+			if (provenance) {
+				await writeFile(join(directory, 'provenance.json'), `${JSON.stringify(provenance, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+			}
 		}
 		await writeFile(join(temporary, 'plan.json'), `${JSON.stringify(manifests.plan, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
 		await writeFile(join(temporary, 'preview-publication.json'), `${JSON.stringify(manifests.preview, null, 2)}\n`, { flag: 'wx', mode: 0o600 });

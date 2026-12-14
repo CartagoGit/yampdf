@@ -202,3 +202,29 @@ test('refuses idempotent overwrite and stale or partial output directories', asy
 	await mkdir(join(fixtureRoot, '.fresh-output.partial-stale'));
 	await expect(buildSdkProof(input(next), syntheticServices())).rejects.toThrow('Proof output or a stale partial output already exists');
 });
+
+test('stages a project rehearsal without registry-publishing provenance', async () => {
+	const request = { ...input(), projectRelease: { tag: 'v0.1.0', pullRequest: 1 } };
+	const services: SdkProofServices = {
+		...syntheticServices(),
+		verifyProjectRelease: (project) => ({ ...project, kind: 'preview-project-rehearsal',
+			commit, certifiedCandidate: 'a'.repeat(40), versions: { ts: '0.1.0', python: '0.1.0', php: '0.1.0' } }),
+		verifyTaggedProvenance: () => { throw new Error('Registry provenance must not be used in a project rehearsal'); },
+	};
+	const file = join(receipts, 'php/receipt.json');
+	const original = await readFile(file, 'utf8');
+	await rm(join(receipts, 'php/provenance.json'));
+	await expect(buildSdkProof(input(), services)).rejects.toThrow();
+	await writeFile(file, JSON.stringify({ ...JSON.parse(original), commit: 'b'.repeat(40) }));
+	await expect(buildSdkProof(request, services)).rejects.toThrow('certified project rehearsal revision or ledger version');
+	await writeFile(file, JSON.stringify({ ...JSON.parse(original), version: '0.1.1' }));
+	await expect(buildSdkProof(request, services)).rejects.toThrow('certified project rehearsal revision or ledger version');
+	await writeFile(file, original);
+	const result = await buildSdkProof(request, services);
+	const evidence = await readFile(join(output, 'project-rehearsal.json'), 'utf8').then(JSON.parse);
+	expect(evidence.kind).toBe('preview-project-rehearsal');
+	expect(evidence.installations).toEqual(result.plan.installations);
+	expect(evidence.worker).toEqual(result.plan.worker);
+	expect(await Bun.file(join(output, 'rehearsal-receipts/php/receipt.json')).exists()).toBe(true);
+	expect(await Bun.file(join(output, 'provenance/php/provenance.json')).exists()).toBe(false);
+});
