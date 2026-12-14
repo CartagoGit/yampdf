@@ -38,6 +38,8 @@ Hosted push 49224772880 at 311212da found that two Preview language file transpo
   - "`bun test apps/preview/tests/sdk-language-files.spec.ts --bail` proves both real language consumers without an undocumented worker environment key."
   - "`bun test product/yampdf/bindings/ts/test/errors.spec.ts --bail` with the native worker built proves the owned process lifecycle and exact timeout diagnostics."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-language-files.spec.ts @e50ef98
+- criterion-evidence: 2 pass product/yampdf/bindings/ts/test/errors.spec.ts @e50ef98
 
 ## acceptance
 
