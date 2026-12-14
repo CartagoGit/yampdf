@@ -45,7 +45,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
 ### S2 — Refresh verified comparisons independently and surface their real provenance
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.spec.ts`
+- **Files**: `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/tests/studio.spec.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Refresh each measured SDK lane from its installed artifacts with independent success, unavailable and last-known-verified states. Keep workflow evidence immutable and registry/deployment permissions read-only. In Studio, use concise localized workload and profile display labels while preserving canonical IDs, comparison keys, versions and source in the link and evidence. Keep measurement cards reachable from the first view by compacting the intro and selector header. Retain the shared app theme, keyboard access and reduced-motion behavior.
 - acceptance:
