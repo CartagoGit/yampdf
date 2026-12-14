@@ -1,0 +1,49 @@
+---
+id: x-c6552289
+title: "Include adopted core ranges in the first prepared changelog"
+kind: fix
+status: ready
+type: proposal
+track: release
+date: 2026-12-14
+delendai-version: 0.4.25
+createdAt: 2026-12-14T15:36:52.360Z
+---
+
+# x-c6552289 — Include adopted core ranges in the first prepared changelog
+
+## goal
+
+Generate SDK compatibility notes on the first preparation when the planned core version requires changing the supported range.
+
+## why
+
+YamPdf 0.24.0 initial preparation at 71436a437 inferred and wrote the new core range for TypeScript, Python and PHP. Repeating while uncommitted was byte-identical. After the generated manifests were committed, another prepare added three compatibility lines because the dependency fingerprint initially came from committed input HEAD and now sees the generated range. Versions were stable. The release notes should describe the same planned compatibility requirements before and after the preparation commit.
+
+## non-goals
+
+- Suppressing real dependency or range changes.
+- Changing release stage, supported range rules, registry permissions, or published artifacts.
+
+## slices
+
+- global_gate: none
+
+### S1 — Use the resolved planned core range when generating compatibility notes
+- **Status**: pending
+- **Files**: `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
+- **Gate**: type
+- **Decisions**: Pass the core requirement adoption result from manifest preparation into the existing changelog decision or expose an equivalent shared projection. Detect actual requirement change from parsed manifest content, keeping package version separate from dependency requirements. Preserve the notes schema and historic release entries.
+- acceptance:
+  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` covers threshold-crossing core adoption, unchanged compatible ranges and byte-stable notes across first prepare, commit and a fresh prepare."
+  - "`bun run validate` and `bun run typecheck` pass."
+
+## acceptance
+
+- `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` covers threshold-crossing core adoption, unchanged compatible ranges and byte-stable notes across first prepare, commit and a fresh prepare.
+- `bun run validate` and `bun run typecheck` pass.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T15:36:57.202Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-c6552289-all-G2/initial-core-adoption-notes"}
