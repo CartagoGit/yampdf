@@ -8,7 +8,7 @@ import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -26,7 +26,7 @@ const RENDER_RESOURCE_POLICY = {
 	pidsLimit: 256, tmpfsBytes: 128 * 1024 * 1024,
 };
 const RESOURCE_POLICY = PDF_OPERATION_RESOURCE_POLICY;
-type Participant = 'yampdf' | 'pypdf' | 'weasyprint';
+type Participant = 'yampdf' | 'pypdf' | 'weasyprint' | 'pdf-lib';
 type RenderParticipant = 'yampdf' | 'weasyprint';
 type RenderRasterReceipt = Record<string, unknown> & { status: 'validated' | 'invalid-output' | 'failed' | 'timed-out'; receiptPath?: string; receiptDigest?: string };
 interface RenderInvocation extends Invocation { participant: RenderParticipant; pairOracle: RenderRasterReceipt | null; }
@@ -38,10 +38,13 @@ function resourcePolicy(workload: BenchmarkWorkload) {
 interface Args {
 	profile: string;
 	workload: string;
+	language: 'python' | 'javascript';
 	wheel: string;
 	wheelReceipt: string;
 	worker: string;
 	workerManifest: string;
+	npmTarball?: string;
+	npmPackageArchives?: string;
 	engine?: string;
 	weasyprintWheelhouse?: string;
 	output?: string;
@@ -51,6 +54,20 @@ interface WorkerManifest { schemaVersion: number; releaseTag: string; revision: 
 interface EngineManifest { version: string; targets: Record<string, { url: string; sha256: string; archiveRoot: string; executable: string }> }
 interface WeasyWheel { name: string; version: string; filename: string; url: string; sha256: string; license: string }
 interface WeasyWheelLock { schemaVersion: number; comparator: string; version: string; target: string; source: string; wheels: WeasyWheel[] }
+interface NpmPackagePin { name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string; license: string }
+interface NpmPackageLock { schemaVersion: number; comparator: string; version: string; source: string; registry: string; resolvedAt: string; packages: NpmPackagePin[] }
+interface NpmPublicationReceipt { registry: string; package: string; version: string; commit: string; projectTag: string; componentTag: string; file: string; bytes: number; sha256: string; integrity: string; tarball: string; workflow: { repository?: string; path?: string; run?: number; attempt?: number; artifactId?: number; artifactDigest?: string } }
+interface NpmReleaseState { published: Record<string, string>; lastRelease: { tag: string; revision: string; versions: Record<string, string> }; components: Record<string, { releasedVersion: string; releasedCommit: string; publishedVersion: string | null; adoptedCoreVersion?: string }>; publicationReceipts: Record<string, NpmPublicationReceipt> }
+interface JavaScriptBenchmarkState {
+	npmTarballPath: string;
+	npmPackage: { version: string; commit: string; projectTag: string; componentTag: string; bytes: number; sha256: string; integrity: string; tarball: string; workflow: unknown };
+	workerPath: string;
+	workerManifest: WorkerManifest;
+	worker: { bytes: number; sha256: string; version: string; revision: string; target: string; releaseTag: string };
+	npmPackageLock: NpmPackageLock;
+	npmPackageArchivePaths: string[];
+	toolbox: { image: string; imageId: string; imageIdentity: ReturnType<typeof parseToolboxImageInspection>; qpdfVersion: string; nodeVersion: string; npmVersion: string; buildEvidence: Record<string, unknown> };
+}
 interface Invocation {
 	participant: Participant;
 	workloadId: string;
@@ -113,19 +130,24 @@ function parseArgs(argv: string[]): Args {
 	const result: Args = {
 		profile: values.get('profile') ?? '',
 		workload: values.get('workload') ?? 'merge-10-ordered-file',
+		language: (values.get('language') ?? 'python') as Args['language'],
 		wheel: values.get('wheel') ?? process.env.YAMPDF_BENCHMARK_WHEEL ?? '',
 		wheelReceipt: values.get('wheel-receipt') ?? process.env.YAMPDF_BENCHMARK_WHEEL_RECEIPT ?? '',
 		worker: values.get('worker') ?? process.env.YAMPDF_BENCHMARK_WORKER ?? '',
 		workerManifest: values.get('worker-manifest') ?? process.env.YAMPDF_BENCHMARK_WORKER_MANIFEST ?? '',
+		npmTarball: values.get('npm-tarball') ?? process.env.YAMPDF_BENCHMARK_NPM_TARBALL,
+		npmPackageArchives: values.get('npm-package-archives') ?? process.env.YAMPDF_BENCHMARK_NPM_PACKAGE_ARCHIVES,
 		engine: values.get('engine') ?? process.env.YAMPDF_BENCHMARK_ENGINE,
 		weasyprintWheelhouse: values.get('weasyprint-wheelhouse') ?? process.env.YAMPDF_BENCHMARK_WEASYPRINT_WHEELHOUSE,
 		output: values.get('output') ?? process.env.YAMPDF_BENCHMARK_OUTPUT,
 	};
 	if (result.profile !== 'smoke') throw new Error('Only --profile=smoke is implemented in this slice.');
+	if (result.language !== 'python' && result.language !== 'javascript') throw new Error('Only the Python and JavaScript package profiles are implemented in this slice.');
 	if (result.workload === 'render-invoice' && (!result.engine || !result.weasyprintWheelhouse)) throw new Error('render-invoice requires --engine and --weasyprint-wheelhouse.');
-	for (const key of ['wheel', 'wheelReceipt', 'worker', 'workerManifest'] as const) {
+	for (const key of (result.language === 'python' ? ['wheel', 'wheelReceipt', 'worker', 'workerManifest'] as const : ['worker', 'workerManifest'] as const)) {
 		if (!result[key]) throw new Error(`Missing --${key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)} input (or its YAMPDF_BENCHMARK_* environment variable).`);
 	}
+	if (result.language === 'javascript' && (!result.npmTarball || !result.npmPackageArchives)) throw new Error('The JavaScript profile requires --npm-tarball and --npm-package-archives.');
 	return result;
 }
 
@@ -269,6 +291,102 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 	};
 }
 
+async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): Promise<JavaScriptBenchmarkState> {
+	if (workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
+		throw new Error('JavaScript participants currently support the declared cold memory-merge workload only.');
+	}
+	if (!args.npmTarball || !args.npmPackageArchives || !args.worker || !args.workerManifest) throw new Error('JavaScript npm, worker, and package-lock inputs are required.');
+	const releaseState = parseJson<NpmReleaseState>(await readFile(join(ROOT, 'releases/state.json'), 'utf8'), 'Release ledger');
+	const publication = releaseState.publicationReceipts.ts;
+	const typescriptComponent = releaseState.components.ts;
+	const packagePath = await realpath(args.npmTarball);
+	const packageHash = await hashFile(packagePath);
+	const packageBytes = await readFile(packagePath);
+	if (!publication || publication.registry !== 'npm' || publication.package !== 'yampdf'
+		|| publication.version !== releaseState.published.ts || publication.version !== typescriptComponent?.publishedVersion
+		|| publication.componentTag !== `ts/v${publication.version}` || publication.commit !== typescriptComponent.releasedCommit
+		|| publication.projectTag !== releaseState.lastRelease.tag || releaseState.lastRelease.revision !== publication.commit
+		|| publication.tarball !== `https://registry.npmjs.org/yampdf/-/yampdf-${publication.version}.tgz`
+		|| publication.file !== `yampdf-${publication.version}.tgz` || publication.workflow.repository !== 'CartagoGit/yampdf'
+		|| publication.workflow.path !== '.github/workflows/publish-npm.yml' || !Number.isSafeInteger(publication.workflow.run) || !Number.isSafeInteger(publication.workflow.attempt)
+		|| typeof publication.workflow.artifactDigest !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(publication.workflow.artifactDigest)
+		|| basename(packagePath) !== publication.file
+		|| packageHash.bytes !== publication.bytes || packageHash.sha256 !== publication.sha256
+		|| !npmPackageIntegrityMatches(packageBytes, publication.integrity)) {
+		throw new Error('The passed YamPdf npm tarball does not match the current certified public publication receipt.');
+	}
+	const npmLock = parseJson<NpmPackageLock>(await readFile(join(ROOT, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'npm comparator package lock');
+	if (npmLock.schemaVersion !== 1 || npmLock.comparator !== 'pdf-lib' || npmLock.version !== '1.17.1'
+		|| npmLock.registry !== 'https://registry.npmjs.org' || npmLock.packages.length !== 5
+		|| new Set(npmLock.packages.map(({ name }) => name)).size !== npmLock.packages.length
+		|| npmLock.packages.find(({ name }) => name === 'pdf-lib')?.version !== npmLock.version) {
+		throw new Error('The offline npm comparator lock is invalid or incomplete.');
+	}
+	const archivesDirectory = await realpath(args.npmPackageArchives);
+	const npmPackageArchivePaths = await Promise.all(npmLock.packages.map(async (entry) => {
+		const url = new URL(entry.tarball);
+		if (url.origin !== npmLock.registry || !url.pathname.endsWith(`-${entry.version}.tgz`) || !/^[a-f0-9]{64}$/u.test(entry.sha256)
+			|| !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(entry.integrity)) throw new Error(`Invalid npm package pin for ${entry.name}@${entry.version}.`);
+		const archivePath = await realpath(join(archivesDirectory, entry.filename));
+		const archiveBytes = await readFile(archivePath);
+		if (dirname(archivePath) !== archivesDirectory || (await hashFile(archivePath)).sha256 !== entry.sha256
+			|| !npmPackageIntegrityMatches(archiveBytes, entry.integrity)) throw new Error(`Npm comparator archive failed integrity verification: ${entry.filename}`);
+		return archivePath;
+	}));
+	const workerPath = await realpath(args.worker);
+	const workerManifestText = await readFile(await realpath(args.workerManifest), 'utf8');
+	const workerManifest = parseJson<WorkerManifest>(workerManifestText, 'YamPdf worker manifest');
+	const workerHash = await hashFile(workerPath);
+	const workerAsset = workerManifest.assets.filter(({ target, filename }) => target === 'linux-x64-glibc' && filename === basename(workerPath));
+	if (workerManifest.schemaVersion !== 1 || workerManifest.releaseTag !== releaseState.lastRelease.tag
+		|| workerManifest.revision !== publication.commit || workerManifest.coreVersion !== typescriptComponent.adoptedCoreVersion
+		|| workerAsset.length !== 1 || workerAsset[0]?.sha256 !== workerHash.sha256 || workerAsset[0]?.bytes !== workerHash.bytes) {
+		throw new Error('The staged Linux worker does not match the public npm release and its adopted core identity.');
+	}
+	const packagedWorkerManifest = run('tar', ['-xOf', packagePath, 'package/dist/worker-assets.json'], { timeout: 10_000, maxBuffer: 128 * 1024 });
+	if (packagedWorkerManifest.status !== 0 || evidenceDigest(parseJson<WorkerManifest>(packagedWorkerManifest.stdout, 'Packaged npm worker manifest')) !== evidenceDigest(workerManifest)) {
+		throw new Error('The public npm tarball worker manifest differs from the staged worker release manifest.');
+	}
+	const dockerfile = await readFile(join(ROOT, 'docker/toolbox/Dockerfile'), 'utf8');
+	const pins = parseToolboxPins(dockerfile);
+	const nodeVersion = dockerfile.match(/^ARG NODE_VERSION=([^\r\n]+)$/mu)?.[1];
+	const npmVersion = dockerfile.match(/^ARG NPM_VERSION=([^\r\n]+)$/mu)?.[1];
+	if (!nodeVersion || !npmVersion) throw new Error('The toolbox Dockerfile does not pin Node and npm versions.');
+	const dockerfileSha256 = sha256(Buffer.from(dockerfile, 'utf8'));
+	const dockerfileWorkingBlob = run('git', ['hash-object', '--', 'docker/toolbox/Dockerfile']);
+	const dockerfileCommittedBlob = run('git', ['rev-parse', 'HEAD:docker/toolbox/Dockerfile']);
+	const inspect = run('/usr/bin/docker', ['image', 'inspect', TOOLBOX], { maxBuffer: 8 * 1024 * 1024 });
+	if (inspect.status !== 0) throw new Error(`Toolbox image is unavailable: ${inspect.stderr || inspect.stdout}`);
+	const image = parseToolboxImageInspection(inspect.stdout);
+	const probe = async (label: string, command: string, commandArgs: string[]) => {
+		const name = `yampdf-bench-js-probe-${label}-${randomUUID()}`;
+		return runNamedContainer(name, ['run', '--name', name, '--rm', '--network', 'none', '--read-only', '--pids-limit=64',
+			'--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '-e', 'HOME=/tmp', image.id, command, ...commandArgs], { timeout: 20_000 });
+	};
+	const [nodeProbe, npmProbe, qpdfProbe] = await Promise.all([
+		probe('node', 'node', ['--version']), probe('npm', 'npm', ['--version']), probe('qpdf', 'qpdf', ['--version']),
+	]);
+	const qpdfVersion = qpdfProbe.stdout.trim().split('\n')[0];
+	if (nodeProbe.status !== 0 || nodeProbe.stdout.trim() !== `v${nodeVersion}` || !nodeProbe.cleanup.ok
+		|| npmProbe.status !== 0 || npmProbe.stdout.trim() !== npmVersion || !npmProbe.cleanup.ok
+		|| qpdfProbe.status !== 0 || !qpdfVersion || !qpdfProbe.cleanup.ok) {
+		throw new Error('The toolbox Node/npm/qpdf runtime does not match the pinned image identity or could not be observed.');
+	}
+	return {
+		npmTarballPath: packagePath,
+		npmPackage: { version: publication.version, commit: publication.commit, projectTag: publication.projectTag, componentTag: publication.componentTag,
+			bytes: publication.bytes, sha256: publication.sha256, integrity: publication.integrity, tarball: publication.tarball, workflow: publication.workflow },
+		workerPath, workerManifest,
+		worker: { bytes: workerHash.bytes, sha256: workerHash.sha256, version: workerManifest.coreVersion, revision: workerManifest.revision, target: workerAsset[0]!.target, releaseTag: workerManifest.releaseTag },
+		npmPackageLock: npmLock, npmPackageArchivePaths,
+		toolbox: { image: TOOLBOX, imageId: image.id, imageIdentity: image, qpdfVersion, nodeVersion, npmVersion,
+			buildEvidence: { dockerfileSha256, dockerfileWorkingGitBlob: dockerfileWorkingBlob.status === 0 ? dockerfileWorkingBlob.stdout.trim() : null,
+				dockerfileCommittedGitBlob: dockerfileCommittedBlob.status === 0 ? dockerfileCommittedBlob.stdout.trim() : null,
+				dockerfileMatchesCommitted: dockerfileWorkingBlob.status === 0 && dockerfileCommittedBlob.status === 0 && dockerfileWorkingBlob.stdout.trim() === dockerfileCommittedBlob.stdout.trim(),
+				baseImage: pins.baseImage, observed: { nodeVersion: nodeProbe.stdout.trim(), npmVersion: npmProbe.stdout.trim(), qpdfVersion } } },
+	};
+}
+
 function seededOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'pypdf'> }> {
 	let state = 0x5eed2026;
 	const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state; };
@@ -293,6 +411,34 @@ async function installWheel(wheel: string, wheelFilename: string, imageId: strin
 	], { timeout: 30_000 });
 	if (result.status !== 0 || !result.cleanup.ok) throw new Error(`Offline wheel staging failed: ${result.stderr || result.stdout || result.cleanup.stderr}`);
 	return installDir;
+}
+
+async function installJavaScriptPackages(state: JavaScriptBenchmarkState, runDir: string, uid: number, gid: number, runId: string) {
+	const installDir = join(runDir, 'npm-install');
+	const helperDir = join(installDir, 'benchmark');
+	await mkdir(helperDir, { recursive: true });
+	await writeFile(join(installDir, 'package.json'), `${JSON.stringify({ private: true, name: 'yampdf-benchmark-install' })}\n`);
+	await copyFile(join(ROOT, 'tools/scripts/benchmark/js-participant-helper.script.mjs'), join(helperDir, 'participant.mjs'));
+	const archiveDirectory = dirname(state.npmPackageArchivePaths[0]!);
+	const installName = `yampdf-bench-npm-install-${runId}`;
+	const npmArgs = ['run', '--name', installName, '--rm', '--network', 'none', '--read-only', '--memory=512m', '--memory-swap=512m', '--cpus=1', '--pids-limit=64',
+		'--tmpfs', '/tmp:rw,noexec,nosuid,size=64m', '--user', `${uid}:${gid}`, '-e', 'HOME=/tmp', '-e', 'npm_config_cache=/tmp/npm-cache',
+		'-v', `${state.npmTarballPath}:/artifact/${basename(state.npmTarballPath)}:ro`, '-v', `${archiveDirectory}:/npm-archives:ro`, '-v', `${installDir}:/install:rw`,
+		state.toolbox.imageId, 'npm', 'install', '--offline', '--ignore-scripts', '--no-audit', '--no-fund', '--package-lock=false', '--no-save', '--prefix', '/install',
+		`/artifact/${basename(state.npmTarballPath)}`,
+		...state.npmPackageLock.packages.map(({ filename }) => `/npm-archives/${filename}`)];
+	const installed = runNamedContainer(installName, npmArgs, { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+	if (installed.status !== 0 || !installed.cleanup.ok) throw new Error(`Offline npm package staging failed: ${installed.stderr || installed.stdout || installed.cleanup.stderr}`);
+	const probeName = `yampdf-bench-npm-probe-${runId}`;
+	const probe = runNamedContainer(probeName, ['run', '--name', probeName, '--rm', '--network', 'none', '--read-only', '--pids-limit=64',
+		'-v', `${installDir}:/install:ro`, state.toolbox.imageId, 'node', '/install/benchmark/participant.mjs', '--probe'], { timeout: 20_000 });
+	const versions = parseJson<Record<string, unknown>>(probe.stdout.trim(), 'Installed npm package probe');
+	if (probe.status !== 0 || !probe.cleanup.ok || versions.nodeVersion !== `v${state.toolbox.nodeVersion}`
+		|| versions.yampdfVersion !== state.npmPackage.version || versions.pdfLibVersion !== state.npmPackageLock.version
+		|| versions.yampdfMergeBytes !== 'function' || versions.pdfLibDocument !== 'function') {
+		throw new Error(`Installed offline npm packages do not match their receipts or expose the expected APIs: ${probe.stderr || probe.stdout}`);
+	}
+	return { target: installDir, probe: versions, install: { exitCode: installed.status, stdout: installed.stdout, stderr: installed.stderr, cleanup: installed.cleanup } };
 }
 
 async function installWeasyComparator(render: NonNullable<Awaited<ReturnType<typeof verifyInputs>>['render']>, imageId: string, installDir: string, uid: number, gid: number, runId: string) {
@@ -545,7 +691,7 @@ async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: 
 		cleanupOk: check.cleanup.ok && json.cleanup.ok, semanticsPassed,
 	});
 	const receipt = {
-		oracle: 'qpdf', version: qpdfVersion, independentOf: ['YamPdf Python binding', 'pypdf'], status,
+		oracle: 'qpdf', version: qpdfVersion, independentOf: 'all measured participant packages', status,
 		check: { exitCode: check.status, signal: check.signal ?? null, stdout: check.stdout, stderr: check.stderr, cleanup: check.cleanup },
 		json: { exitCode: json.status, signal: json.signal ?? null, stdout: json.stdout, stderr: json.stderr, cleanup: json.cleanup },
 		evidence,
@@ -634,6 +780,65 @@ async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, 
 		participant, workloadId: workload.id, pair, order, wallMs: result.wallMs, exitCode: result.status, signal: result.signal ?? null,
 		timedOut: result.timedOut, stdout: result.stdout, stderr: preparationError ? `${result.stderr}\n${preparationError}`.trim() : result.stderr,
 		containerCleanup: result.cleanup, sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus, pairOracle: null, pairOracleStatus: null, valid,
+	};
+	await writeFile(join(runDir, 'attempts', `${String(order).padStart(2, '0')}-${sampleName}.json`), `${JSON.stringify(invocation, null, 2)}\n`);
+	return invocation;
+}
+
+async function invokeJavaScriptParticipant(participant: 'yampdf' | 'pdf-lib', pair: number, order: number, state: JavaScriptBenchmarkState, install: Awaited<ReturnType<typeof installJavaScriptPackages>>, runDir: string, uid: number, gid: number, runId: string, workload: typeof smokeWorkload): Promise<Invocation> {
+	const sampleName = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
+	const outputDir = join(runDir, 'outputs');
+	const scratchDir = join(runDir, 'scratch', sampleName);
+	await Promise.all([mkdir(outputDir, { recursive: true }), mkdir(join(scratchDir, 'tmp'), { recursive: true })]);
+	const outputPath = join(outputDir, `${sampleName}.pdf`);
+	const containerName = `yampdf-bench-js-${runId}-${participant}-${String(pair).padStart(2, '0')}`;
+	const helperPath = '/install/benchmark/participant.mjs';
+	const policy = PDF_OPERATION_RESOURCE_POLICY;
+	const runResult = runNamedContainer(containerName, [
+		'run', '--name', containerName, '--rm', '--network', 'none', '--read-only',
+		`--memory=${Math.floor(policy.memoryBytes / 1024 / 1024)}m`, `--memory-swap=${Math.floor(policy.memorySwapBytes / 1024 / 1024)}m`, `--cpus=${policy.cpuCount}`, `--pids-limit=${policy.pidsLimit}`, '--ulimit', `nofile=${policy.nofile}:${policy.nofile}`,
+		'--user', `${uid}:${gid}`, '--tmpfs', `/tmp:rw,noexec,nosuid,size=${Math.floor(policy.tmpfsBytes / 1024 / 1024)}m`,
+		'-v', `${join(runDir, 'inputs')}:/input:ro`, '-v', `${outputDir}:/output:rw`, '-v', `${scratchDir}:/scratch:rw`,
+		'-v', `${install.target}:/install:ro`, '-v', `${state.workerPath}:/worker/yampdf-worker:ro`,
+		'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', '-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_WORKER_CACHE=/tmp/yampdf-worker-cache',
+		'-e', 'TMPDIR=/scratch/tmp', state.toolbox.imageId, 'node', helperPath, participant,
+		'/input/manifest.json', `/output/${basename(outputPath)}`,
+	], { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
+	let sampler: Record<string, unknown> | null = null;
+	try {
+		const parsed = parseJson<Record<string, unknown>>(runResult.stdout.trim(), `${participant} sampler receipt`);
+		const expectedVersion = participant === 'yampdf' ? state.npmPackage.version : state.npmPackageLock.version;
+		if (parsed.schemaVersion !== 1 || parsed.participant !== participant || parsed.version !== expectedVersion || parsed.runtime !== `v${state.toolbox.nodeVersion}`) {
+			throw new Error('JavaScript participant or runtime identity does not match the admitted package and toolbox.');
+		}
+		sampler = parsed;
+	} catch { /* raw child streams below preserve missing or invalid sampler evidence */ }
+	let outputBytes: number | null = null;
+	let outputDigest: string | null = null;
+	try { const output = await hashFile(outputPath); outputBytes = output.bytes; outputDigest = output.sha256; }
+	catch { /* missing output is an attributable failed attempt */ }
+	let oracle: Record<string, unknown> | null = null;
+	let oracleStatus: Invocation['oracleStatus'] = null;
+	if (runResult.status === 0 && outputBytes !== null && outputDigest !== null) {
+		try {
+			oracle = await qpdfOracle(outputPath, runDir, uid, gid, runId, sampleName, state.toolbox.imageId, state.toolbox.qpdfVersion, workload);
+			oracleStatus = oracle.status as Invocation['oracleStatus'];
+		} catch (error) {
+			oracleStatus = 'failed';
+			const failure = qpdfExecutionFailureReceipt({ version: state.toolbox.qpdfVersion, workloadId: workload.id, pair, participant, outputPath, outputBytes, outputDigest,
+				error: error instanceof Error ? error.message : String(error) });
+			const receiptPath = join(runDir, 'oracles', `${sampleName}.qpdf.json`);
+			let receiptWriteError: string | null = null;
+			try { await writeFile(receiptPath, `${JSON.stringify(failure, null, 2)}\n`); }
+			catch (writeError) { receiptWriteError = writeError instanceof Error ? writeError.message : String(writeError); }
+			oracle = { ...failure, receiptPath: receiptWriteError ? null : receiptPath, receiptWriteError };
+		}
+	}
+	const invocation: Invocation = {
+		participant, workloadId: workload.id, pair, order, wallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
+		timedOut: runResult.timedOut, stdout: runResult.stdout, stderr: runResult.stderr, containerCleanup: runResult.cleanup,
+		sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus,
+		pairOracle: null, pairOracleStatus: null, valid: oracleStatus === 'validated' && runResult.cleanup.ok,
 	};
 	await writeFile(join(runDir, 'attempts', `${String(order).padStart(2, '0')}-${sampleName}.json`), `${JSON.stringify(invocation, null, 2)}\n`);
 	return invocation;
@@ -900,9 +1105,121 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 	};
 }
 
+function seededJavaScriptOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'pdf-lib'> }> {
+	let state = 0x4a535041;
+	const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state; };
+	return Array.from({ length: SAMPLE_COUNT }, (_, pair) => ({
+		pair: pair + 1,
+		participants: next() & 1 ? ['yampdf', 'pdf-lib'] : ['pdf-lib', 'yampdf'],
+	}));
+}
+
+function evidenceForJavaScript(participant: 'yampdf' | 'pdf-lib', attempts: Invocation[], state: JavaScriptBenchmarkState, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: BenchmarkWorkload) {
+	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true
+		&& attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null);
+	const invalid = attempts.find((attempt) => attempt.oracleStatus === 'invalid-output');
+	const timedOut = attempts.some((attempt) => attempt.timedOut || attempt.oracleStatus === 'timed-out');
+	const failedAttempts = attempts.length - good.length;
+	const isYampdf = participant === 'yampdf';
+	const version = isYampdf ? state.npmPackage.version : state.npmPackageLock.version;
+	const packageDigest = isYampdf ? state.npmPackage.sha256 : evidenceDigest(state.npmPackageLock.packages.map(({ filename, sha256 }) => ({ filename, sha256 })));
+	const result: BenchmarkEvidence['result'] = invalid ? {
+		status: 'invalid-output', reason: `qpdf rejected or mismatched output in pair ${invalid.pair}.`,
+		oracleReceiptDigest: String((invalid.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
+	} : timedOut ? { status: 'timed-out', reason: 'A JavaScript participant or qpdf child exceeded its bounded timeout.' }
+		: failedAttempts > 0 ? { status: 'failed', reason: `${failedAttempts} of ${attempts.length} JavaScript child invocations, cleanups, or qpdf checks failed.` }
+		: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({
+			sample: {
+				wallMs: attempt.wallMs,
+				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
+				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
+				scratchBytes: null, outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`, pair: attempt.pair,
+			} satisfies BenchmarkSample,
+			oracleReceiptDigest: String((attempt.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
+		})) };
+	const walls = good.map(({ wallMs }) => wallMs);
+	return {
+		evidence: {
+			schemaVersion: 1,
+			identity: { ...identity, inputDigest, profile: workload.profile, environment: environmentRecord },
+			participant: {
+				language: 'javascript', library: isYampdf ? 'yampdf' : 'pdf-lib', version,
+				packageDigest: isYampdf ? `sha256:${packageDigest}` : packageDigest, runtime: `Node ${state.toolbox.nodeVersion}`, engine: null, source: 'public-release',
+			},
+			result,
+		},
+		stats: {
+			measuredSamples: good.length, failedAttempts, medianWallMs: walls.length ? median(walls) : null,
+			minWallMs: walls.length ? Math.min(...walls) : null, maxWallMs: walls.length ? Math.max(...walls) : null,
+			spread: 'sample min/max across three paired cold-process operations; not a confidence interval',
+			throughputOperationsPerSecond: walls.length && walls.reduce((sum, value) => sum + value, 0) > 0
+				? walls.length * 1000 / walls.reduce((sum, value) => sum + value, 0) : null,
+		},
+	};
+}
+
+async function runJavaScriptWorkload(args: Args, workload: BenchmarkWorkload) {
+	const state = await verifyJavaScriptInputs(args, workload);
+	const runId = randomUUID();
+	const runDir = resolve(args.output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-${runId}`));
+	await mkdir(runDir, { recursive: true });
+	await Promise.all(['inputs', 'outputs', 'scratch', 'attempts', 'oracles'].map((name) => mkdir(join(runDir, name), { recursive: true })));
+	const { manifest, digest: inputDigest } = await writeInputs(join(runDir, 'inputs'), workload);
+	await writeFile(join(runDir, 'inputs/manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+	const stagedWorker = join(runDir, 'worker/yampdf-worker');
+	await mkdir(dirname(stagedWorker), { recursive: true });
+	await copyFile(state.workerPath, stagedWorker);
+	await chmod(stagedWorker, 0o755);
+	state.workerPath = stagedWorker;
+	const uid = process.getuid?.() ?? 1000;
+	const gid = process.getgid?.() ?? 1000;
+	const install = await installJavaScriptPackages(state, runDir, uid, gid, runId);
+	const order = seededJavaScriptOrder();
+	const attempts: Invocation[] = [];
+	let sequence = 0;
+	for (const pair of order) {
+		for (const participant of pair.participants) {
+			sequence += 1;
+			const attempt = await invokeJavaScriptParticipant(participant, pair.pair, sequence, state, install, runDir, uid, gid, runId, workload as typeof smokeWorkload);
+			attempts.push(attempt);
+		}
+	}
+	const identity = workloadIdentity(workload);
+	const env = environment(state.toolbox.imageId, workload);
+	const yampdf = evidenceForJavaScript('yampdf', attempts.filter(({ participant }) => participant === 'yampdf'), state, identity, inputDigest, env, workload);
+	const pdfLib = evidenceForJavaScript('pdf-lib', attempts.filter(({ participant }) => participant === 'pdf-lib'), state, identity, inputDigest, env, workload);
+	const receipt = {
+		schemaVersion: 1, runId, createdAt: new Date().toISOString(),
+		workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics },
+		identity: { ...identity, inputDigest, environment: env },
+		participants: {
+			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats, package: state.npmPackage, worker: state.worker },
+			'pdf-lib': { evidence: pdfLib.evidence, stats: pdfLib.stats, comparator: state.npmPackageLock, packageArchives: state.npmPackageLock.packages, installation: install },
+		},
+		pairing: { seed: '0x4a535041', order, sampleCount: SAMPLE_COUNT, warmups: 0,
+			boundary: 'fresh Node process and fresh constrained offline container per participant operation',
+			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
+		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
+		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
+		limitations: [
+			'This is a cold Node memory-merge pair between the public YamPdf npm package and pdf-lib; it does not measure JavaScript HTML/Playwright rendering.',
+			'Each participant receives the same ten deterministic single-page PDFs as memory buffers. qpdf independently checks every output page geometry, source order, and text marker.',
+			'YamPdf uses the worker asset tied to its exact public npm publication receipt; the worker starts once per operation inside the timed container invocation.',
+			'Packages are staged from registry-SRI-verified archives and all measured containers have network disabled. No browser, HTML pipeline, or device aggregation is included.',
+			'Host filesystem cache state is uncontrolled; the cold boundary means a fresh Node process and constrained container per operation.',
+		],
+	};
+	const summaryPath = join(runDir, 'summary.json');
+	await writeFile(summaryPath, `${JSON.stringify(receipt, null, 2)}\n`);
+	const statuses = [yampdf.evidence.result.status, pdfLib.evidence.result.status];
+	console.log(JSON.stringify({ runId, runDir, summaryPath, status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: SAMPLE_COUNT, qpdfVersion: state.toolbox.qpdfVersion }, null, 2));
+	if (!statuses.every((status) => status === 'measured')) process.exitCode = 1;
+}
+
 async function main() {
 	const args = parseArgs(Bun.argv.slice(2));
 	const workload = selectWorkload(args.workload);
+	if (args.language === 'javascript') { await runJavaScriptWorkload(args, workload); return; }
 	const state = await verifyInputs(args, workload);
 	const runId = randomUUID();
 	const runDir = resolve(args.output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-${runId}`));

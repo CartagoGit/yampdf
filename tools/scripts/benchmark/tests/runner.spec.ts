@@ -2,8 +2,9 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
+import { createHash } from 'node:crypto';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -35,6 +36,32 @@ test('warm merge workload is a separate profile with the same input semantics as
 	expect(smokeWorkloads.some(({ id }) => id === warm.id)).toBe(true);
 	expect(warm).toMatchObject({ operation: 'merge', profile: { input: 'memory', boundary: 'warm-session', concurrency: 1 }, corpus: cold.corpus, semantics: cold.semantics });
 	expect(workloadIdentity(warm).workloadDigest).not.toBe(workloadIdentity(cold).workloadDigest);
+});
+
+test('npm archive admission compares bytes with official SHA-512 SRI and rejects mismatch', () => {
+	const bytes = Buffer.from('published tarball fixture');
+	const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+	expect(npmPackageIntegrityMatches(bytes, integrity)).toBe(true);
+	expect(npmPackageIntegrityMatches(Buffer.from('different tarball'), integrity)).toBe(false);
+	expect(npmPackageIntegrityMatches(bytes, 'sha256-1234')).toBe(false);
+});
+
+test('JavaScript comparator lock pins the exact official npm dependency closure', async () => {
+	const root = new URL('../../../..', import.meta.url).pathname;
+	const lock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8')) as {
+		comparator: string; version: string; source: string; registry: string; packages: Array<{ name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string }>;
+	};
+	expect(lock).toMatchObject({ comparator: 'pdf-lib', version: '1.17.1', registry: 'https://registry.npmjs.org', source: 'https://www.npmjs.com/package/pdf-lib' });
+	expect(new Set(lock.packages.map(({ name }) => name)).size).toBe(5);
+	expect(lock.packages.find(({ name }) => name === 'pdf-lib')).toMatchObject({ version: '1.17.1', filename: 'pdf-lib-1.17.1.tgz' });
+	expect(lock.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
+		'pdf-lib@1.17.1', '@pdf-lib/standard-fonts@1.0.0', '@pdf-lib/upng@1.0.1', 'pako@1.0.11', 'tslib@1.14.1',
+	]);
+	for (const item of lock.packages) {
+		expect(new URL(item.tarball).origin).toBe(lock.registry);
+		expect(item.integrity).toMatch(/^sha512-[A-Za-z0-9+/]+={0,2}$/u);
+		expect(item.sha256).toMatch(/^[a-f0-9]{64}$/u);
+	}
 });
 
 test('synthetic PDF inputs are deterministic, bounded, and distinguish page order by geometry and text', () => {

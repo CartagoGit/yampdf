@@ -20,6 +20,20 @@ The comparison implements the documented pypdf `PdfWriter.append` and `write` me
 
 This is scoped operation evidence, not a speed claim. The separate render smoke is documented below; links/forms, large workloads, other render documents and other language SDKs remain unimplemented.
 
+## Public JavaScript memory-merge pair
+
+Use the same `merge-10-ordered-memory` workload and resource policy to measure the public YamPdf npm package against `pdf-lib`:
+
+```text
+bun tools/scripts/benchmark/run.script.ts --profile=smoke --language=javascript --workload=merge-10-ordered-memory \
+  --npm-tarball=/path/to/yampdf-0.11.5.tgz \
+  --npm-package-archives=/path/to/verified-npm-archives \
+  --worker=/path/to/yampdf-worker-linux-x64-glibc \
+  --worker-manifest=/path/to/worker-assets.json
+```
+
+The YamPdf tarball must match its public npm SHA-256/SHA-512 receipt in `releases/state.json`; the worker must match that package's embedded manifest. The exact `pdf-lib` package closure is pinned in `npm-packages.registry.json`, with each archive checked against registry SHA-512 SRI and SHA-256 before offline installation. Both packages run from the same pinned Node/npm/qpdf toolbox with network disabled. The comparator follows the official [`PDFDocument.load`, `copyPages`, `addPage`, and `save` API](https://pdf-lib.js.org/docs/api/classes/pdfdocument). This measures only cold in-memory PDF merging; HTML/Playwright rendering, browser startup and broader JavaScript coverage remain unmeasured.
+
 ## Offline HTML rendering pair
 
 `--workload=render-invoice` measures YamPdf's public Python `render_job` entrypoint against the WeasyPrint version recorded in the wheel lock, using its documented `HTML(...).write_pdf(..., stylesheets=[CSS(...)])` API. Both receive the same canonical HTML/CSS manifest. The runner requires `--engine` to name an executable under an extracted Chrome-for-Testing directory with its verified adjacent `engine.lock.json`; the same managed-engine verifier used by Preview checks the path and archive receipt against `product/yampdf/core/toolchain/chrome-headless-shell.json`, then the runner records the executable digest. It requires `--weasyprint-wheelhouse` to contain every exact CPython 3.11 Linux x64 wheel in `weasyprint-wheels.registry.json`, and verifies each hash before an offline installation. It stages the comparator into the same toolbox and checks its installed version. Engine admission calls `verifyPinnedPreviewTestBrowser`, the same managed pin and archive receipt proof used by Preview; it rejects explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` overrides. When the verified managed engine belongs to another checkout, set `YAMPDF_HOME` to that project root so the shared engine manager resolves the matching cache.

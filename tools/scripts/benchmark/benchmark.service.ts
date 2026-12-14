@@ -258,6 +258,11 @@ export function sha256(bytes: Uint8Array): string {
 	return createHash('sha256').update(bytes).digest('hex');
 }
 
+export function npmPackageIntegrityMatches(bytes: Uint8Array, integrity: string): boolean {
+	if (!/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(integrity)) return false;
+	return `sha512-${createHash('sha512').update(bytes).digest('base64')}` === integrity;
+}
+
 export interface ToolboxPinEvidence {
 	baseImage: string;
 	pypdfVersion: string;
@@ -323,7 +328,7 @@ export function qpdfExecutionFailureReceipt(input: {
 	version: string;
 	workloadId: string;
 	pair: number;
-	participant: 'yampdf' | 'pypdf';
+	participant: 'yampdf' | 'pypdf' | 'pdf-lib';
 	outputPath: string;
 	outputBytes: number;
 	outputDigest: string;
