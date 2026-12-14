@@ -2,7 +2,7 @@
 id: x-ac0c4b70
 title: "Bind npm benchmarks to the current public receipt across Git releases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: benchmarks
 date: 2026-12-14
