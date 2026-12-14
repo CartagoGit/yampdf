@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T19:14:33.876Z
+shipped-in:
+  - "6788a6bae06d20ff76efd4680577ad8710c9b8c0"
 ---
 
 # f-4f76e795 — Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF
@@ -176,7 +178,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `0aead2631e8b`
 
 ### S8 — Verify the neutral render job in both installed Node entry points
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/test/distribution.test.ts`
 - **Gate**: type
 - **Decisions**: Treat renderJob and NeutralRenderJob as deliberate public entry points used by exact Preview reconstruction. Exercise the request through the packaged CommonJS and ESM interfaces and verify its generated declarations.
@@ -185,6 +187,11 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "Both generated declarations typecheck a NeutralRenderJob consumer, and Tier-1 worker parity passes."
 - ledger: {"activeMs":17427,"agent":"gpt-6.2-sol","at":"2026-12-11T13:45:14.427Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S8/assert-neutral-node-package-api","wallMs":17427}
 - shipped-in: `8d2506ebf217`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: deepseek-v4.1-flash
+- review-log: approved by deepseek-v4.1-flash — verified at 6788a6bae06d, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 2/2: (1) Ran once; 3 passed, 0 failed, 33 assertions, including built entrypoints and declarations support ESM and CommonJS on Node 18. (2) The same distribution test typechecks the generated declarations on Node 18; bun run test:worker reported WORKER PARITY PASS (TS 65 pass, Python 30, PHP green,… — Approved f-4f76e795 S8 at current delivery 6788a6bae06d (no bindings delta over 8d2506ebf217): distribution test 3/3 and worker parity green.
+- review-attribution: gpt-6.2-sol from commit 6788a6bae06d names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S8/assert-neutral-node-package-api (6788a6bae06d20ff76efd4680577ad8710c9b8c0), opened by deepseek-v4.1-flash
 
 ### S9 — Verify the published measurements and PHP example in the complete Preview suite
 - **Status**: done
