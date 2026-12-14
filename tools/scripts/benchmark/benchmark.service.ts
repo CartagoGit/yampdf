@@ -141,6 +141,53 @@ export function verifyRenderOutputEvidence(qpdfJson: string, extractedText: stri
 	return { pageCount: boxes.length, boxes, textFound, missingText, passed: boxesMatch && missingText.length === 0 };
 }
 
+export interface RenderSemanticOracleReceiptInput {
+	participant: 'yampdf' | 'weasyprint';
+	pair: number;
+	status: 'validated' | 'invalid-output' | 'failed' | 'timed-out';
+	output: { path: string; bytes: number; sha256: string };
+	qpdfVersion: string;
+	exitCode: number | null;
+	cleanupOk: boolean;
+	evidence: RenderOutputEvidence | null;
+	rawEvidence: { qpdfJson: string; extractedText: string; stdout: string; stderr: string };
+	error?: string;
+}
+
+export function createRenderSemanticOracleReceipt(input: RenderSemanticOracleReceiptInput) {
+	const receipt = { schemaVersion: 1, oracle: ['qpdf', 'pdftotext'], version: input.qpdfVersion, participant: input.participant, pair: input.pair, status: input.status,
+		output: input.output, exitCode: input.exitCode, cleanupOk: input.cleanupOk, evidence: input.evidence, rawEvidence: input.rawEvidence,
+		...(input.error ? { error: input.error } : {}) };
+	return { receipt, receiptDigest: evidenceDigest(receipt) };
+}
+
+export function rasterOracleIdentityMatches(input: {
+	expectedToolboxId: string;
+	expectedPillowVersion: string;
+	expectedPillowWheelSha256: string;
+	expectedPopplerVersion: string;
+	observed: Record<string, unknown>;
+}): boolean {
+	const pillow = input.observed.pillow;
+	const poppler = input.observed.poppler;
+	if (!pillow || typeof pillow !== 'object' || Array.isArray(pillow) || !poppler || typeof poppler !== 'object' || Array.isArray(poppler)) return false;
+	const pillowEvidence = pillow as Record<string, unknown>;
+	const popplerEvidence = poppler as Record<string, unknown>;
+	return input.observed.toolboxId === input.expectedToolboxId
+		&& pillowEvidence.expectedVersion === input.expectedPillowVersion
+		&& pillowEvidence.expectedWheelSha256 === input.expectedPillowWheelSha256
+		&& pillowEvidence.observedVersion === input.expectedPillowVersion
+		&& popplerEvidence.expectedVersion === input.expectedPopplerVersion
+		&& popplerEvidence.observedVersion === input.expectedPopplerVersion;
+}
+
+export function renderOracleHasExpectedPageCount(oracle: Record<string, unknown>, expectedPageCount: number): boolean {
+	const evidence = oracle.semantic;
+	if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return false;
+	const semantic = evidence as Record<string, unknown>;
+	return semantic.passed === true && semantic.pageCount === expectedPageCount;
+}
+
 export function classifyRasterOutcome(input: {
 	width: number;
 	height: number;

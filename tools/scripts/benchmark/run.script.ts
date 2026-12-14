@@ -8,7 +8,7 @@ import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from './benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -325,21 +325,37 @@ async function invokeRenderParticipant(participant: RenderParticipant, pair: num
 		const pdf = `/output/${basename(outputPath)}`;
 		const oracleName = `yampdf-bench-render-oracle-${runId}-${sampleName}`;
 		const oracleResult = runNamedContainer(oracleName, ['run', '--name', oracleName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64',
-			'-v', `${outputDir}:/output:ro`, state.toolbox.imageId, 'sh', '-c', `qpdf --check '${pdf}' >/dev/null 2>&1 && qpdf --json --json-stream-data=inline '${pdf}' && printf '\n__YAMPDF_BENCH_TEXT__\n' && pdftotext -enc UTF-8 -layout '${pdf}' -`], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
-		try {
-			const marker = '\n__YAMPDF_BENCH_TEXT__\n';
-			const at = oracleResult.stdout.indexOf(marker);
-			if (oracleResult.status !== 0 || !oracleResult.cleanup.ok || at < 0) throw new Error(oracleResult.stderr || 'qpdf/text oracle did not return both payloads');
-			const jsonText = oracleResult.stdout.slice(0, at);
-			const text = oracleResult.stdout.slice(at + marker.length);
-			const renderInput = JSON.parse(await readFile(manifestPath, 'utf8')).renderInput;
-			const semantic = verifyRenderOutputEvidence(jsonText, text, renderInput, workload);
-			oracleStatus = semantic.passed ? 'validated' : 'invalid-output';
-			oracle = { oracle: ['qpdf', 'pdftotext'], version: state.toolbox.qpdfVersion, exitCode: oracleResult.status, cleanup: oracleResult.cleanup, semantic, stdout: oracleResult.stdout, stderr: oracleResult.stderr };
-		} catch (error) {
-			oracleStatus = oracleResult.timedOut ? 'timed-out' : 'failed';
-			oracle = { oracle: ['qpdf', 'pdftotext'], version: state.toolbox.qpdfVersion, exitCode: oracleResult.status, cleanup: oracleResult.cleanup, error: error instanceof Error ? error.message : String(error), stdout: oracleResult.stdout, stderr: oracleResult.stderr };
-		}
+			'-v', `${outputDir}:/output:ro`, state.toolbox.imageId, 'sh', '-c', `qpdf --check '${pdf}' >&2 && qpdf --json --json-stream-data=inline '${pdf}' && printf '\n__YAMPDF_BENCH_TEXT__\n' && pdftotext -enc UTF-8 -layout '${pdf}' -`], { timeout: 30_000, maxBuffer: 8 * 1024 * 1024 });
+		const marker = '\n__YAMPDF_BENCH_TEXT__\n';
+		const at = oracleResult.stdout.indexOf(marker);
+		let qpdfJson = '';
+		let extractedText = '';
+		let semantic: ReturnType<typeof verifyRenderOutputEvidence> | null = null;
+		let errorMessage: string | undefined;
+		if (oracleResult.status === 0 && oracleResult.cleanup.ok && at >= 0) {
+			try {
+				qpdfJson = oracleResult.stdout.slice(0, at);
+				extractedText = oracleResult.stdout.slice(at + marker.length);
+				const renderInput = JSON.parse(await readFile(manifestPath, 'utf8')).renderInput;
+				semantic = verifyRenderOutputEvidence(qpdfJson, extractedText, renderInput, workload);
+			} catch (error) { errorMessage = error instanceof Error ? error.message : String(error); }
+		} else errorMessage = oracleResult.stderr || 'qpdf/text oracle did not return both payloads';
+		oracleStatus = oracleResult.timedOut ? 'timed-out'
+			: oracleResult.status !== 0 ? 'invalid-output'
+			: !oracleResult.cleanup.ok || errorMessage ? 'failed'
+			: semantic?.passed ? 'validated' : 'invalid-output';
+		const rawReceipt = createRenderSemanticOracleReceipt({
+			participant, pair, status: oracleStatus, output: { path: outputPath, bytes: output.bytes, sha256: output.sha256 },
+			qpdfVersion: state.toolbox.qpdfVersion, exitCode: oracleResult.status, cleanupOk: oracleResult.cleanup.ok,
+			evidence: semantic, rawEvidence: { qpdfJson, extractedText, stdout: oracleResult.stdout, stderr: oracleResult.stderr },
+			...(errorMessage && { error: errorMessage }),
+		});
+		const oraclePath = join(runDir, 'oracles', `${sampleName}.semantic.json`);
+		let receiptWriteError: string | null = null;
+		try { await writeFile(oraclePath, `${JSON.stringify(rawReceipt.receipt, null, 2)}\n`); }
+		catch (error) { receiptWriteError = error instanceof Error ? error.message : String(error); oracleStatus = 'failed'; }
+		oracle = { ...rawReceipt.receipt, receiptPath: receiptWriteError ? null : oraclePath, receiptDigest: receiptWriteError ? null : rawReceipt.receiptDigest, receiptWriteError };
+
 	}
 	const invocation = { participant, workloadId: workload.id, pair, order, wallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
 		timedOut: runResult.timedOut, stdout: runResult.stdout, stderr: runResult.stderr, containerCleanup: runResult.cleanup,
@@ -349,19 +365,23 @@ async function invokeRenderParticipant(participant: RenderParticipant, pair: num
 	return invocation;
 }
 
-async function rasterPairOracle(yampdf: RenderInvocation & { outputPath: string }, weasyprint: RenderInvocation & { outputPath: string }, pair: number, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, runId: string) {
+async function rasterPairOracle(yampdf: RenderInvocation & { outputPath: string }, weasyprint: RenderInvocation & { outputPath: string }, pair: number, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, runId: string, expectedPageCount: number, qpdfPageCounts: { yampdf: number; comparator: number }) {
 	const outputDir = join(runDir, 'outputs');
 	const name = `yampdf-bench-raster-${runId}-${String(pair).padStart(2, '0')}`;
 	const helper = join(ROOT, 'tools/scripts/benchmark/raster_oracle_helper.py');
 	const tolerance = renderSmokeWorkload.semantics.rasterTolerance!;
+	const pillow = state.render!.wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'pillow');
+	if (!pillow) throw new Error('Locked comparator closure lacks Pillow for the raster oracle.');
 	const args = ['run', '--name', name, '--rm', '--network', 'none', '--read-only', '--memory=768m', '--memory-swap=768m', '--cpus=1', '--pids-limit=256', '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m',
 		'-v', `${outputDir}:/output:rw`, '-v', `${install.target}:/install:ro`, '-v', `${helper}:/raster_oracle.py:ro`, '-e', 'PYTHONPATH=/install', state.toolbox.imageId,
-		'python3', '/raster_oracle.py', '--yampdf-pdf', `/output/${basename(yampdf.outputPath)}`, '--comparator-pdf', `/output/${basename(weasyprint.outputPath)}`, '--output-dir', '/output', '--pair', String(pair), '--dpi', String(tolerance.dpi), '--max-mean-luma-difference', String(tolerance.maxMeanLumaDifference), '--max-pixels-over-16-ratio', String(tolerance.maxPixelsOver16Ratio)];
+		'python3', '/raster_oracle.py', '--yampdf-pdf', `/output/${basename(yampdf.outputPath)}`, '--comparator-pdf', `/output/${basename(weasyprint.outputPath)}`, '--output-dir', '/output', '--pair', String(pair), '--expected-page-count', String(expectedPageCount), '--yampdf-qpdf-page-count', String(qpdfPageCounts.yampdf), '--comparator-qpdf-page-count', String(qpdfPageCounts.comparator), '--pillow-version', pillow.version, '--pillow-sha256', pillow.sha256, '--poppler-version', state.toolbox.buildEvidence.observed.popplerVersion, '--toolbox-id', state.toolbox.imageId, '--dpi', String(tolerance.dpi), '--max-mean-luma-difference', String(tolerance.maxMeanLumaDifference), '--max-pixels-over-16-ratio', String(tolerance.maxPixelsOver16Ratio)];
 	const result = runNamedContainer(name, args, { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
 	let parsed: Record<string, unknown> = { status: result.timedOut ? 'timed-out' : 'failed', error: result.stderr || result.stdout };
 	try { parsed = parseJson<Record<string, unknown>>(result.stdout.trim(), 'Raster oracle receipt'); } catch { /* raw output retained */ }
-	const status: RenderRasterReceipt['status'] = result.status === 0 && result.cleanup.ok && parsed.status === 'validated' ? 'validated' : parsed.status === 'invalid-output' ? 'invalid-output' : result.timedOut ? 'timed-out' : 'failed';
-	const receipt = { oracle: 'Poppler raster + Pillow', status, version: state.toolbox.buildEvidence.observed.popplerVersion ?? 'not observed', exitCode: result.status, stdout: result.stdout, stderr: result.stderr, cleanup: result.cleanup, result: parsed };
+	const identityValidated = rasterOracleIdentityMatches({ expectedToolboxId: state.toolbox.imageId, expectedPillowVersion: pillow.version, expectedPillowWheelSha256: pillow.sha256,
+		expectedPopplerVersion: state.toolbox.buildEvidence.observed.popplerVersion, observed: parsed });
+	const status: RenderRasterReceipt['status'] = result.status === 0 && result.cleanup.ok && parsed.status === 'validated' && identityValidated ? 'validated' : parsed.status === 'invalid-output' ? 'invalid-output' : result.timedOut ? 'timed-out' : 'failed';
+	const receipt = { oracle: 'Poppler raster + Pillow', status, version: state.toolbox.buildEvidence.observed.popplerVersion ?? 'not observed', toolboxId: state.toolbox.imageId, pillow: { expectedVersion: pillow.version, expectedWheelSha256: pillow.sha256, observedVersion: (parsed.pillow as { observedVersion?: unknown } | undefined)?.observedVersion ?? null }, identityValidated, exitCode: result.status, stdout: result.stdout, stderr: result.stderr, cleanup: result.cleanup, result: parsed };
 	const path = join(runDir, 'oracles', `render-pair-${pair}.raster.json`);
 	await writeFile(path, `${JSON.stringify(receipt, null, 2)}\n`);
 	return { ...receipt, receiptPath: path, receiptDigest: evidenceDigest(receipt), status };
@@ -369,6 +389,13 @@ async function rasterPairOracle(yampdf: RenderInvocation & { outputPath: string 
 
 function hasRenderOutput(attempt: RenderInvocation): attempt is RenderInvocation & { outputPath: string; outputBytes: number; outputDigest: string } {
 	return attempt.outputPath !== null && attempt.outputBytes !== null && attempt.outputDigest !== null;
+}
+
+function qpdfRenderPageCount(attempt: RenderInvocation): number | null {
+	const semantic = attempt.oracle?.semantic;
+	if (!semantic || typeof semantic !== 'object' || Array.isArray(semantic)) return null;
+	const count = (semantic as Record<string, unknown>).pageCount;
+	return typeof count === 'number' && Number.isSafeInteger(count) ? count : null;
 }
 
 async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, runId: string) {
@@ -393,7 +420,29 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 		const yampdf = pairAttempts.find((entry) => entry.participant === 'yampdf');
 		const weasy = pairAttempts.find((entry) => entry.participant === 'weasyprint');
 		let pairOracle: RenderRasterReceipt = { status: 'failed', error: 'One or both participant outputs were unavailable.' };
-		if (yampdf && weasy && hasRenderOutput(yampdf) && hasRenderOutput(weasy) && yampdf.oracleStatus === 'validated' && weasy.oracleStatus === 'validated') pairOracle = await rasterPairOracle(yampdf, weasy, pair.pair, state, comparatorInstall, runDir, runId);
+		if (yampdf && weasy && hasRenderOutput(yampdf) && hasRenderOutput(weasy)) {
+			const expectedPages = workload.semantics.outputPageCount;
+			const yamPageCountPassed = yampdf.oracle !== null && renderOracleHasExpectedPageCount(yampdf.oracle, expectedPages ?? -1);
+			const weasyPageCountPassed = weasy.oracle !== null && renderOracleHasExpectedPageCount(weasy.oracle, expectedPages ?? -1);
+			const yamQpdfPageCount = qpdfRenderPageCount(yampdf);
+			const weasyQpdfPageCount = qpdfRenderPageCount(weasy);
+			if (!yamPageCountPassed || !weasyPageCountPassed) {
+				const yamEvidence = yampdf.oracle?.evidence as { passed?: unknown } | null | undefined;
+				const weasyEvidence = weasy.oracle?.evidence as { passed?: unknown } | null | undefined;
+				const knownInvalid = yamEvidence?.passed === false || weasyEvidence?.passed === false
+					|| (expectedPages !== undefined && yamQpdfPageCount !== null && yamQpdfPageCount !== expectedPages)
+					|| (expectedPages !== undefined && weasyQpdfPageCount !== null && weasyQpdfPageCount !== expectedPages);
+				const receipt: Record<string, unknown> & { status: RenderRasterReceipt['status'] } = { oracle: 'render-pair handoff', status: knownInvalid ? 'invalid-output' : 'failed', expectedPageCount: expectedPages ?? null,
+					participants: { yampdf: { pageCount: yamQpdfPageCount, oracleReceiptDigest: typeof yampdf.oracle?.receiptDigest === 'string' ? yampdf.oracle.receiptDigest : null, oracleReceipt: yampdf.oracle },
+						weasyprint: { pageCount: weasyQpdfPageCount, oracleReceiptDigest: typeof weasy.oracle?.receiptDigest === 'string' ? weasy.oracle.receiptDigest : null, oracleReceipt: weasy.oracle } },
+					error: 'Both independent qpdf/text oracles must confirm the declared page count before rasterization.' };
+				const receiptPath = join(runDir, 'oracles', `render-pair-${pair.pair}.handoff.json`);
+				await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+				pairOracle = { ...receipt, receiptPath, receiptDigest: evidenceDigest(receipt) };
+			} else if (yampdf.oracleStatus === 'validated' && weasy.oracleStatus === 'validated') {
+				pairOracle = await rasterPairOracle(yampdf, weasy, pair.pair, state, comparatorInstall, runDir, runId, expectedPages!, { yampdf: yamQpdfPageCount!, comparator: weasyQpdfPageCount! });
+			}
+		}
 		for (const attempt of pairAttempts) {
 			attempt.pairOracle = pairOracle; attempt.pairOracleStatus = pairOracle.status;
 			attempt.valid = attempt.valid === true && pairOracle.status === 'validated';
@@ -414,7 +463,8 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 		const participantRecord = { language: 'python', library: participant === 'yampdf' ? 'yampdf' : 'weasyprint', version, packageDigest: `sha256:${digest}`,
 			runtime: String(good[0]?.sampler?.runtime ?? 'Python runtime unavailable'), engine: participant === 'yampdf' ? `${state.render!.engineVersion} sha256:${state.render!.engineSha256}` : null,
 			source: participant === 'yampdf' ? 'unreleased-candidate' as const : 'public-release' as const };
-		const result: BenchmarkEvidence['result'] = invalid ? { status: 'invalid-output', reason: `Geometry, text, or raster oracle failed for pair ${invalid.pair}.`, oracleReceiptDigest: String(invalid.pairOracle?.receiptDigest ?? invalid.oracle?.receiptDigest ?? 'unavailable') }
+		const invalidReceiptDigest = invalid?.pairOracle?.receiptDigest ?? invalid?.oracle?.receiptDigest;
+		const result: BenchmarkEvidence['result'] = invalid && typeof invalidReceiptDigest === 'string' ? { status: 'invalid-output', reason: `Geometry, text, or raster oracle failed for pair ${invalid.pair}.`, oracleReceiptDigest: invalidReceiptDigest }
 			: selected.some((attempt) => attempt.timedOut || attempt.pairOracleStatus === 'timed-out') ? { status: 'timed-out', reason: 'A participant or bounded oracle child timed out.' }
 			: failed > 0 ? { status: 'failed', reason: `${failed} of ${selected.length} render invocations did not pass all independent oracles and cleanup.` }
 			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { wallMs: attempt.wallMs,

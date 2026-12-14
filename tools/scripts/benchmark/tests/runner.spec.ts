@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, renderSmokeWorkload, selectWorkload, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from '../benchmark.service.ts';
+import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -81,8 +82,21 @@ test('render fidelity oracle checks qpdf geometry, Poppler text, and declared ra
 	const qpdf = JSON.stringify({
 		pages: [{ object: '2 0 R' }], qpdf: [{}, { 'obj:2 0 R': { value: { '/MediaBox': [0, 0, 210 * 72 / 25.4, 297 * 72 / 25.4] } } }],
 	});
-	expect(verifyRenderOutputEvidence(qpdf, 'Invoice\n163901-1-1', input).passed).toBe(true);
+	const validEvidence = verifyRenderOutputEvidence(qpdf, 'Invoice\n163901-1-1', input);
+	expect(validEvidence.passed).toBe(true);
+	expect(renderOracleHasExpectedPageCount({ semantic: validEvidence }, 1)).toBe(true);
 	expect(verifyRenderOutputEvidence(qpdf, 'Invoice', input).missingText).toEqual(['163901-1-1']);
+	const twoPageRoot = JSON.parse(qpdf) as { pages: Array<{ object: string }>; qpdf: Array<Record<string, unknown>> };
+	twoPageRoot.pages.push({ object: '3 0 R' });
+	(twoPageRoot.qpdf[1] as Record<string, unknown>)['obj:3 0 R'] = { value: { '/MediaBox': [0, 0, 210 * 72 / 25.4, 297 * 72 / 25.4] } };
+	const extraPageEvidence = verifyRenderOutputEvidence(JSON.stringify(twoPageRoot), 'Invoice\n163901-1-1', input);
+	expect(extraPageEvidence.pageCount).toBe(2);
+	expect(extraPageEvidence.passed).toBe(false);
+	expect(renderOracleHasExpectedPageCount({ semantic: extraPageEvidence }, 1)).toBe(false);
+	const invalidReceipt = createRenderSemanticOracleReceipt({ participant: 'yampdf', pair: 1, status: 'invalid-output', output: { path: '/out.pdf', bytes: 42, sha256: 'a'.repeat(64) }, qpdfVersion: 'qpdf test', exitCode: 0, cleanupOk: true, evidence: extraPageEvidence, rawEvidence: { qpdfJson: JSON.stringify(twoPageRoot), extractedText: 'Invoice\n163901-1-1', stdout: 'raw stdout', stderr: '' } });
+	expect(invalidReceipt.receipt.status).toBe('invalid-output');
+	expect(invalidReceipt.receiptDigest).toBe(evidenceDigest(invalidReceipt.receipt));
+	expect(invalidReceipt.receiptDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
 	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 4.2, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('validated');
 	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 5.1, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('invalid-output');
 });
@@ -104,6 +118,13 @@ test('render comparator wheels and Chrome archive identity come from canonical l
 	expect(comparator?.version).toBe(wheelLock.version);
 	expect(wheelLock.wheels.length).toBeGreaterThan(0);
 	expect(new Set(wheelLock.wheels.map(({ filename }) => filename)).size).toBe(wheelLock.wheels.length);
+	const pillow = wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'pillow');
+	if (!pillow) throw new Error('Locked Pillow wheel is missing');
+	const toolboxId = `sha256:${'a'.repeat(64)}`;
+	const oracleIdentity = { toolboxId, pillow: { expectedVersion: pillow.version, expectedWheelSha256: pillow.sha256, observedVersion: pillow.version }, poppler: { expectedVersion: 'pdftoppm version 1', observedVersion: 'pdftoppm version 1' } };
+	const expectedOracleIdentity = { expectedToolboxId: toolboxId, expectedPillowVersion: pillow.version, expectedPillowWheelSha256: pillow.sha256, expectedPopplerVersion: 'pdftoppm version 1' };
+	expect(rasterOracleIdentityMatches({ ...expectedOracleIdentity, observed: oracleIdentity })).toBe(true);
+	expect(rasterOracleIdentityMatches({ ...expectedOracleIdentity, observed: { ...oracleIdentity, pillow: { ...oracleIdentity.pillow, observedVersion: 'wrong' } } })).toBe(false);
 	expect(wheelLock.wheels.every(({ url, sha256 }) => new URL(url).origin === 'https://files.pythonhosted.org' && /^[a-f0-9]{64}$/u.test(sha256))).toBe(true);
 	expect(linux).toMatchObject({ url: expect.stringContaining(chromeLock.version), archiveRoot: 'chrome-headless-shell-linux64', executable: 'chrome-headless-shell' });
 	expect(linux.sha256).toMatch(/^[a-f0-9]{64}$/u);
