@@ -2,7 +2,7 @@
 id: x-d904f211
 title: "Honor the configured Sass cache and bound activation metadata"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
