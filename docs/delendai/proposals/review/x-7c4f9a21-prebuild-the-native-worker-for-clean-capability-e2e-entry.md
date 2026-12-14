@@ -39,14 +39,12 @@ A fresh capability E2E worktree has no native worker; createPreviewServer cold-b
   - "bun test apps/preview/tests/capabilities.spec.ts --bail passes from a clean entry with the worker absent and passes again with the worker already present"
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` records worker preparation separately from browser hook/assertion phases and leaves no owned browser process"
   - "`bunx tsc --noEmit` and `bun run validate` pass"
-- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @a61d7da
-- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @a61d7da
 - ledger: {"activeMs":388643,"agent":"gpt-5.6-luna","at":"2026-12-14T10:16:26.643Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-7c4f9a21-all/capability-worker-fixture","wallMs":388643}
 - shipped-in: `b0a53df64b0a`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @a61d7da
-- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @a61d7da
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @5e5cbf8
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @5e5cbf8
 
 ## acceptance
 
