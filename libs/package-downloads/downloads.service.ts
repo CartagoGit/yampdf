@@ -92,12 +92,8 @@ async function readJson(response: Response): Promise<JsonResponse> {
 	return { value: JSON.parse(bytes.toString('utf8')) as unknown, digest: createHash('sha256').update(bytes).digest('hex'), etag: response.headers.get('etag'), notModified: false };
 }
 
-function cachedProviderObservations(previous: DownloadSnapshot | null | undefined, url: string, observedAt: string, etag: string | null): DownloadObservation[] {
-	return (previous?.observations ?? []).filter((item) => item.provenance?.url === url).map((item) => ({
-		...item,
-		observedAt,
-		provenance: item.provenance ? { ...item.provenance, retrievedAt: observedAt, etag: etag ?? item.provenance.etag ?? null } : null,
-	}));
+function cachedProviderObservations(previous: DownloadSnapshot | null | undefined, url: string): DownloadObservation[] {
+	return (previous?.observations ?? []).filter((item) => item.provenance?.url === url);
 }
 
 function etagForUrl(previous: DownloadSnapshot | null | undefined, url: string): string | null {
@@ -137,7 +133,7 @@ async function collectNpmVersionObservations(identity: PackageIdentity, fetcher:
 	try {
 		const response = await readJson(await fetchBounded(fetcher, url, { accept: 'application/json' }, etagForUrl(previous, url)));
 		if (response.notModified) {
-			const cached = cachedProviderObservations(previous, url, observedAt, response.etag);
+			const cached = cachedProviderObservations(previous, url);
 			if (cached.length === 0) throw new Error('npm returned 304 without cached observations');
 			return cached;
 		}
@@ -204,7 +200,7 @@ export async function collectDownloadSnapshot(
 			try {
 				const response = await readJson(await fetchBounded(fetcher, rangeUrl, { accept: 'application/json' }, etagForUrl(options.previous, rangeUrl)));
 				if (response.notModified) {
-					const cached = cachedProviderObservations(options.previous, rangeUrl, generatedAt, response.etag);
+					const cached = cachedProviderObservations(options.previous, rangeUrl);
 					if (cached.length === 0) throw new Error('npm returned 304 without cached observations');
 					observations.push(...cached);
 				} else {
@@ -282,14 +278,8 @@ export async function collectDownloadSnapshot(
 				const assetNames = new Set<string>();
 				for (let page = 1; page <= 10; page++) {
 					const assetsUrl = githubReleaseAssetsUrl(release.id as number, page);
-					const response = await readJson(await fetchBounded(fetcher, assetsUrl, headers, etagForUrl(options.previous, assetsUrl)));
-					if (response.notModified) {
-						const cached = cachedProviderObservations(options.previous, assetsUrl, generatedAt, response.etag);
-						if (cached.length === 0) throw new Error('GitHub returned 304 without cached observations');
-						observations.push(...cached);
-						if (page === 10) break;
-						continue;
-					}
+					const response = await readJson(await fetchBounded(fetcher, assetsUrl, headers));
+					if (response.notModified) throw new Error('GitHub returned 304 for an unconditional asset-page request');
 					if (!Array.isArray(response.value)) throw new Error('GitHub release asset page is not an array');
 					for (const entry of response.value) {
 						const asset = record(entry);

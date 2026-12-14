@@ -87,6 +87,21 @@ test('keeps bounded last-good observations stale when the latest provider result
 	expect(mergeDownloadSnapshots(merged, current, new Date(generatedAt)).observations).toHaveLength(merged.observations.length);
 });
 
+test('retains individual source observations only within the configured history window', () => {
+	const old = observation({
+		status: 'stale', downloads: 41, level: 'native-asset', registry: 'github', interval: 'cumulative',
+		componentId: 'project', packageName: null, assetName: 'yampdf-worker-linux-x64-glibc', sourceReleaseTag: 'v1.2.3',
+		observedAt: '2025-11-01T12:00:00.000Z',
+	});
+	const recentNpm = observation({ downloads: 12, status: 'measured', observedAt: '2026-03-03T12:00:00.000Z' });
+	const freshNpm = observation({ downloads: 4, status: 'measured', observedAt: generatedAt, start: '2026-03-03', end: '2026-03-03' });
+	const previous: DownloadSnapshot = { ...snapshot, observations: [old, recentNpm] };
+	const current: DownloadSnapshot = { ...snapshot, observations: [freshNpm] };
+	const merged = mergeDownloadSnapshots(previous, current, new Date(generatedAt), 90);
+	expect(merged.observations).toHaveLength(1);
+	expect(merged.observations).toMatchObject([{ registry: 'npm', downloads: 4, status: 'measured' }]);
+});
+
 test('collector retries Retry-After and reuses bounded provider ETags from the previous snapshot', async () => {
 	const window = { start: '2026-03-01', end: '2026-03-03' };
 	const rangeUrl = npmRangeUrl('yampdf', window.start, window.end);
@@ -117,11 +132,44 @@ test('collector retries Retry-After and reuses bounded provider ETags from the p
 	expect(rateLimited).toBe(true);
 	expect(calls.filter(({ url }) => url === rangeUrl)).toHaveLength(2);
 	cachedPhase = true;
-	const second = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date(generatedAt), projectReleaseIdentity: identity, previous: first });
+	const secondAt = '2026-03-05T12:00:00.000Z';
+	const second = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date(secondAt), projectReleaseIdentity: identity, previous: first });
 	expect(calls.find(({ url, etag }) => url === rangeUrl && etag === '"range-v1"')).toBeDefined();
 	expect(calls.find(({ url, etag }) => url === versionsUrl && etag === '"versions-v1"')).toBeDefined();
-	expect(second.observations.filter(({ registry, interval, status }) => registry === 'npm' && interval === 'daily' && status === 'measured')).toMatchObject([{ downloads: 5, status: 'measured', provenance: { etag: '"range-v1"' } }]);
-	expect(second.observations.filter(({ registry, interval }) => registry === 'npm' && interval === 'seven-day-version')).toMatchObject([{ downloads: 2, provenance: { etag: '"versions-v1"' } }]);
+	expect(second.observations.filter(({ registry, interval, status }) => registry === 'npm' && interval === 'daily' && status === 'measured')).toMatchObject([{ downloads: 5, observedAt: generatedAt, provenance: { etag: '"range-v1"', retrievedAt: generatedAt } }]);
+	expect(second.observations.filter(({ registry, interval }) => registry === 'npm' && interval === 'seven-day-version')).toMatchObject([{ downloads: 2, observedAt: generatedAt, provenance: { etag: '"versions-v1"', retrievedAt: generatedAt } }]);
+});
+
+test('GitHub asset pages are fetched unconditionally and a duplicate across pages invalidates the whole scan', async () => {
+	const window = { start: '2026-03-01', end: '2026-03-03' };
+	const releaseUrl = githubReleaseUrl('v1.2.3');
+	const firstPageUrl = githubReleaseAssetsUrl(11, 1);
+	const secondPageUrl = githubReleaseAssetsUrl(11, 2);
+	const worker = { id: 1, name: 'yampdf-worker-linux-x64-glibc', download_count: 2 };
+	const firstPage = [worker, ...Array.from({ length: 99 }, (_, index) => ({ id: index + 2, name: `asset-${index + 2}`, download_count: 0 }))];
+	let duplicateAcrossPages = false;
+	let unrequested304 = false;
+	const calls: { url: string; etag: string | null }[] = [];
+	const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+		const url = String(input);
+		calls.push({ url, etag: new Headers(init?.headers).get('if-none-match') });
+		if (url === releaseUrl) return Response.json({ id: 11, tag_name: 'v1.2.3', html_url: 'https://github.com/CartagoGit/yampdf/releases/tag/v1.2.3', draft: false, prerelease: false, published_at: '2026-03-03T00:00:00Z' });
+		if (url === firstPageUrl) return unrequested304 ? new Response(null, { status: 304, headers: { etag: '"assets-page-1"' } }) : Response.json(firstPage, { headers: { etag: '"assets-page-1"' } });
+		if (url === secondPageUrl) return Response.json(duplicateAcrossPages ? [worker] : [{ id: 101, name: 'asset-101', download_count: 3 }], { headers: { etag: '"assets-page-2"' } });
+		return new Response('unexpected URL', { status: 500 });
+	};
+	const identity = { tag: 'v1.2.3', commit: 'a'.repeat(40), source: 'verified-npm-publication' as const };
+	const first = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date(generatedAt), projectReleaseIdentity: identity });
+	expect(first.observations.find(({ registry, assetName }) => registry === 'github' && assetName === worker.name)).toMatchObject({ status: 'measured', downloads: 2, provenance: { url: firstPageUrl } });
+	duplicateAcrossPages = true;
+	const second = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date('2026-03-05T12:00:00.000Z'), projectReleaseIdentity: identity, previous: first });
+	const github = second.observations.filter(({ registry }) => registry === 'github');
+	expect(github).toHaveLength(1);
+	expect(github[0]).toMatchObject({ status: 'unavailable', downloads: null });
+	unrequested304 = true;
+	const third = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date('2026-03-06T12:00:00.000Z'), projectReleaseIdentity: identity, previous: first });
+	expect(third.observations.filter(({ registry }) => registry === 'github')).toMatchObject([{ status: 'unavailable', downloads: null }]);
+	expect(calls.filter(({ url, etag }) => (url === firstPageUrl || url === secondPageUrl) && etag === null)).toHaveLength(5);
 });
 
 test('filters package, source, daily days and version without adding levels or sources', async () => {
@@ -145,6 +193,7 @@ test('human and JSON output describe the same filtered observations and source r
 	expect(human.stdout).toContain('Requested UTC window: 2026-03-01 to 2026-03-03');
 	expect(human.stdout).toContain('0 downloads (reportable-zero)');
 	expect(human.stdout).toContain('2 downloads (measured)');
+	expect(human.stdout).toContain(`observed ${generatedAt}`);
 	expect(human.stdout).toContain('counts are not added');
 	expect(report.observations).toHaveLength(2);
 });

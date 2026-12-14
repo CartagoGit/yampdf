@@ -181,7 +181,7 @@ function formatHuman(value: DownloadsCliReport): string {
 		const version = item.version ?? item.sourceReleaseTag;
 		const dates = item.interval === 'cumulative' ? 'lifetime' : item.start === null ? 'no date range' : `${item.start}${item.end && item.end !== item.start ? ` to ${item.end}` : ''}`;
 		const count = item.downloads === null ? item.status : `${item.downloads} downloads (${item.status})`;
-		lines.push(`- ${identity}${version ? ` ${version}` : ''} | ${item.level} | ${item.registry ?? 'no provider'} | ${dates} | ${count}`);
+		lines.push(`- ${identity}${version ? ` ${version}` : ''} | ${item.level} | ${item.registry ?? 'no provider'} | ${dates} | ${count} | observed ${item.observedAt}`);
 		if (item.note) lines.push(`  ${item.note}`);
 	}
 	return lines.join('\n');
