@@ -2,7 +2,7 @@
 id: f-d320f715
 title: "f-6375732e S4 follow-up: Integrate the studio workspaces and exact Summary source exports"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
