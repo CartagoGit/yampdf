@@ -529,7 +529,7 @@ impl RenderSession {
         let socket: SocketAddr = addr.parse().map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp address unavailable"))?;
         let remaining = deadline.saturating_duration_since(Instant::now());
         let stream = std::net::TcpStream::connect_timeout(&socket, remaining)
-            .map_err(|e| if Instant::now() >= deadline {
+            .map_err(|_e| if Instant::now() >= deadline {
                 YamPdfError::new(RENDER_TIMEOUT, "render", "cdp connect deadline")
             } else {
                 YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp connect failed")
@@ -539,7 +539,7 @@ impl RenderSession {
         stream.set_write_timeout(Some(remaining)).ok();
         let url = format!("ws://{hostport}/{path}");
         let (ws, _resp) = tungstenite::client(url, stream)
-            .map_err(|e| if Instant::now() >= deadline {
+            .map_err(|_e| if Instant::now() >= deadline {
                 YamPdfError::new(RENDER_TIMEOUT, "render", "cdp handshake deadline")
             } else {
                 YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp handshake failed")
