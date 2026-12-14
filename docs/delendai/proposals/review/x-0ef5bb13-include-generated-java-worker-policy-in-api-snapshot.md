@@ -2,7 +2,7 @@
 id: x-0ef5bb13
 title: "Include generated Java worker policy in API snapshot"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -30,12 +30,15 @@ The snapshot javac command omits WorkerEnvironmentConstant.java although WorkerT
 - global_gate: none
 
 ### S1 — Complete Java snapshot source closure
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/sdk-api-snapshot.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` passes in the pinned offline toolbox with the generated Java worker policy source included."
+- shipped-in: `76f602da3e8d`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
@@ -44,4 +47,4 @@ The snapshot javac command omits WorkerEnvironmentConstant.java although WorkerT
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-14T14:32:38.200Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-5.6-luna/x-0ef5bb13-all/java-snapshot-closure"}
+- ledger: {"activeMs":149000,"agent":"gpt-5.6-luna","at":"2026-12-14T14:32:38.200Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-0ef5bb13-all/java-snapshot-closure","wallMs":149000}
