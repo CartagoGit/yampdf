@@ -52,6 +52,7 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
 - **Decisions**: Reuse the same proof preparer in CI and locally. Add an explicitly local project release rehearsal path that verifies the annotated project tag, merged promotion tree, hosted certification, project ledger, exact worker bundle and archive receipts for npm, Python and Composer. Allow unchanged component versions rehearsed from the exact project tree without minting component tags or registry provenance. Keep the existing registry candidate path and its publication gate unchanged. Verify real runtime identity and exact outputs from explicitly selected SDKs with fallback disabled. Publish test evidence only. Link evidence to f-0a6ce284, f-60715921, x-b30494fa and f-e10042aa.
 - acceptance:
   - "`bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/browser.spec.ts --bail` exercises explicit package-selected cases with both prepared manifests and retains an attributable receipt for every selected SDK."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
 
 ## acceptance
 
