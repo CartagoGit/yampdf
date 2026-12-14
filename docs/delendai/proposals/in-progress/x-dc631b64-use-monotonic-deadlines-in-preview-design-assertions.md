@@ -36,6 +36,7 @@ On exact develop 45644f95c the standalone 1280px design scenario passed 160 asse
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` proves the complete design suite, including 1280px projection diagnostics."
   - "`bun run typecheck` exits 0."
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @57d87f0
 
 ## acceptance
 
