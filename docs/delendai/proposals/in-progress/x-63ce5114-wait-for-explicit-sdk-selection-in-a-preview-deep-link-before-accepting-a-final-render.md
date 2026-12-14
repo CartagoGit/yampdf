@@ -2,7 +2,7 @@
 id: x-63ce5114
 title: "Wait for explicit SDK selection in a Preview deep link before accepting a final render"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
