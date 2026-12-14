@@ -1,0 +1,213 @@
+import { afterEach, expect, test } from 'bun:test';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { recordNpmPublication } from '../record-npm.script.ts';
+
+const roots: string[] = [];
+afterEach(() => {
+	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+const request = { projectTag: 'v0.2.0', tsTag: 'ts/v0.1.3', run: 27, attempt: 2 };
+const version = '0.1.3';
+const repository = 'CartagoGit/yampdf';
+const registry = 'https://registry.npmjs.org';
+const name = `yampdf-${version}.tgz`;
+const tarball = `${registry}/yampdf/-/${name}`;
+const archive = 'synthetic certified SDK bytes';
+const artifactHash = createHash('sha256').update(archive).digest('hex');
+const integrity = `sha512-${createHash('sha512').update(archive).digest('base64')}`;
+
+function fixture() {
+	const root = mkdtempSync(join(tmpdir(), 'record-npm-spec-'));
+	roots.push(root);
+	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Release Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
+	git('init', '-q');
+	mkdirSync(join(root, 'releases'));
+	const statePath = join(root, 'releases/state.json');
+	writeFileSync(statePath, JSON.stringify({ versions: { ts: version } }));
+	git('add', 'releases/state.json');
+	git('commit', '-qm', 'Fixture source');
+	const commit = git('rev-parse', 'HEAD');
+	git('update-ref', 'refs/remotes/origin/main', commit);
+	for (const tag of [request.projectTag, request.tsTag]) git('tag', '-a', tag, '-m', tag);
+
+	const otherReceipt = { package: 'yampdf', sha256: 'python proof' };
+	const ledger = {
+		versions: { ts: version, python: '0.8.0' },
+		lastRelease: { tag: request.projectTag, revision: commit, versions: { ts: version, python: '0.8.0' } },
+		published: { python: '0.7.0' } as Record<string, string>,
+		publishedAt: 'previous time', publishedBy: 'previous publisher',
+		components: {
+			ts: { releasedVersion: version, releasedCommit: commit, publishedVersion: null, adoptedCoreVersion: '0.8.1' },
+			python: { releasedVersion: '0.8.0', releasedCommit: commit, publishedVersion: '0.7.0' },
+		},
+		publicationReceipts: { python: otherReceipt },
+	};
+	const save = () => writeFileSync(statePath, `${JSON.stringify(ledger, null, 2)}\n`);
+	const state = () => readFileSync(statePath, 'utf8');
+	save();
+
+	const candidate = join(root, 'candidate');
+	mkdirSync(candidate);
+	const identity = { schemaVersion: 1, component: 'ts', commit, version };
+	const members = {
+		'provenance.json': JSON.stringify({ ...identity, tag: request.tsTag, pullRequest: 3, certifiedCandidate: 'a'.repeat(40) }),
+		'receipt.json': JSON.stringify({ ...identity, artifacts: [{ file: name, bytes: archive.length, sha256: artifactHash }],
+			consumers: [{ platform: 'linux-x64-glibc', archives: [artifactHash] }] }),
+		[name]: archive,
+	};
+	for (const [file, contents] of Object.entries(members)) writeFileSync(join(candidate, file), contents);
+	writeFileSync(join(candidate, 'SHA256SUMS'), Object.entries(members).map(([file, contents]) =>
+		`${createHash('sha256').update(contents).digest('hex')}  ${file}\n`).join(''));
+	const zip = execFileSync('zip', ['-q', '-', ...Object.keys(members), 'SHA256SUMS'], { cwd: candidate });
+	const attemptPath = `actions/runs/${request.run}/attempts/${request.attempt}`;
+	const workflow = {
+		id: request.run, run_attempt: request.attempt, event: 'workflow_dispatch', status: 'completed', conclusion: 'success',
+		path: '.github/workflows/publish-npm.yml', head_branch: 'main', head_sha: commit,
+		repository: { full_name: repository }, head_repository: { full_name: repository },
+	};
+	const step = {
+		name: 'Publish the exact certified archive through npm trusted publishing', status: 'completed', conclusion: 'success',
+		completed_at: '2026-07-14T12:34:56Z',
+	};
+	const artifact = {
+		id: 44, name: `registry-candidate-${request.run}-${request.attempt}`, expired: false,
+		digest: `sha256:${createHash('sha256').update(zip).digest('hex')}`,
+		workflow_run: { id: request.run, head_branch: 'main', head_sha: commit },
+	};
+	const read = (path: string) => {
+		switch (path) {
+			case attemptPath: return Buffer.from(JSON.stringify(workflow));
+			case `${attemptPath}/jobs?per_page=100`:
+				return Buffer.from(JSON.stringify({ jobs: [{ name: 'publish-npm', status: 'completed', conclusion: 'success', steps: [step] }] }));
+			case `actions/runs/${request.run}/artifacts?per_page=100`:
+				return Buffer.from(JSON.stringify({ artifacts: [artifact] }));
+			case `actions/artifacts/${artifact.id}/zip`: return zip;
+			default: throw new Error(`Unexpected GitHub request for ${path}`);
+		}
+	};
+
+	const metadata = { name: 'yampdf', version, dist: { tarball, integrity } };
+	const tags: Record<string, string> = { prealpha: version, latest: version };
+	const publicArchive = { contents: archive, status: 200, canonicalNotFound: false };
+	const fetchRegistry = async (url: string, options: RequestInit) => {
+		expect(options).toMatchObject({ method: 'GET', cache: 'no-store', redirect: 'error' });
+		if (url === `${registry}/yampdf/${version}`) return Response.json(metadata);
+		if (url === `${registry}/-/package/yampdf/dist-tags`) return Response.json(tags);
+		if (url === tarball && publicArchive.canonicalNotFound) return new Response(null, { status: 404 });
+		if (url === tarball || url.startsWith(`${tarball}?yampdf-verification=`)) {
+			return new Response(publicArchive.contents, { status: publicArchive.status });
+		}
+		throw new Error(`Unexpected registry request for ${url}`);
+	};
+	const record = (input = request) => recordNpmPublication(input, { root, read, fetchRegistry });
+	return { record, ledger, save, state, statePath, root, metadata, tags, publicArchive, workflow, step, artifact, git };
+}
+
+async function rejectsWithoutWriting(setup: ReturnType<typeof fixture>, message: string) {
+	const before = setup.state();
+	await expect(setup.record()).rejects.toThrow(message);
+	expect(setup.state()).toBe(before);
+}
+
+test('records only the exact public SDK and preserves prior release evidence on retry', async () => {
+	const setup = fixture();
+	setup.publicArchive.canonicalNotFound = true;
+	setup.tags.stable = '1.0.0';
+	setup.tags.latest = '1.0.0';
+	expect(await setup.record()).toBe(true);
+	const before = setup.state();
+	const ledger = JSON.parse(before);
+	expect(ledger).toMatchObject({
+		...setup.ledger, published: { python: '0.7.0', ts: version },
+		components: { ...setup.ledger.components, ts: { ...setup.ledger.components.ts, publishedVersion: version } },
+		publicationReceipts: {
+			...setup.ledger.publicationReceipts,
+			ts: { version, integrity, tarball, file: name, sha256: artifactHash, channel: 'prealpha', channelVersion: version,
+				latest: '1.0.0', workflow: { run: request.run, attempt: request.attempt, artifactId: setup.artifact.id } },
+		},
+	});
+	const inode = statSync(setup.statePath).ino;
+	expect(await setup.record()).toBe(false);
+	expect(setup.state()).toBe(before);
+	expect(statSync(setup.statePath).ino).toBe(inode);
+});
+
+test('rejects a downgrade even if the exact older archive is publicly available', async () => {
+	const setup = fixture();
+	setup.ledger.published.ts = '0.1.4';
+	setup.save();
+	await rejectsWithoutWriting(setup, 'downgrade');
+});
+
+test.each(['name', 'version', 'integrity', 'tarball'] as const)('rejects mismatched npm %s', async (field) => {
+	const setup = fixture();
+	const target = field === 'name' || field === 'version' ? setup.metadata : setup.metadata.dist;
+	Object.assign(target, { [field]: 'mismatch' });
+	await rejectsWithoutWriting(setup, 'Public npm metadata differs');
+});
+
+test.each(['corrupt', 'truncated', 'unavailable'] as const)('preserves established evidence when the public archive is %s', async (failure) => {
+	const setup = fixture();
+	await setup.record();
+	if (failure === 'unavailable') {
+		setup.publicArchive.canonicalNotFound = true;
+		setup.publicArchive.status = 404;
+	} else {
+		setup.publicArchive.contents = failure === 'corrupt' ? 'x'.repeat(archive.length) : archive.slice(0, -1);
+	}
+	await rejectsWithoutWriting(setup, failure === 'unavailable' ? 'HTTP 404' : 'Public npm tarball');
+});
+
+test('rejects a stale lifecycle or default tag independently', async () => {
+	const setup = fixture();
+	setup.tags.prealpha = '0.1.2';
+	await rejectsWithoutWriting(setup, 'prealpha tag');
+	setup.tags.prealpha = version;
+	setup.tags.latest = '0.1.2';
+	await rejectsWithoutWriting(setup, 'latest tag');
+});
+
+test('rejects a successful workflow from a different commit and a skipped publication step', async () => {
+	const setup = fixture();
+	const original = setup.workflow.head_sha;
+	setup.workflow.head_sha = 'b'.repeat(40);
+	await rejectsWithoutWriting(setup, 'tagged main commit');
+	setup.workflow.head_sha = original;
+	setup.step.conclusion = 'skipped';
+	await rejectsWithoutWriting(setup, 'successfully published');
+});
+
+test('rejects an artifact from a different attempt and mismatched ZIP digest', async () => {
+	const setup = fixture();
+	const original = setup.artifact.name;
+	setup.artifact.name = `registry-candidate-${request.run}-1`;
+	await rejectsWithoutWriting(setup, 'exact npm workflow attempt');
+	setup.artifact.name = original;
+	setup.artifact.digest = `sha256:${'0'.repeat(64)}`;
+	await rejectsWithoutWriting(setup, 'ZIP digest mismatch');
+});
+
+test('requires an annotated tag at the certified main commit', async () => {
+	const setup = fixture();
+	setup.git('tag', '-f', request.tsTag);
+	await rejectsWithoutWriting(setup, 'Expected annotated tag');
+});
+
+test('refuses a concurrent ledger update and can retry when the lock is released', async () => {
+	const setup = fixture();
+	const directory = join(setup.root, '.cache', 'yampdf', 'locks');
+	mkdirSync(directory, { recursive: true });
+	const lock = join(directory, 'record-npm.lock');
+	const owner = `${process.pid}\n`;
+	writeFileSync(lock, owner, { flag: 'wx' });
+	await rejectsWithoutWriting(setup, 'The npm ledger lock is held');
+	expect(readFileSync(lock, 'utf8')).toBe(owner);
+	rmSync(lock);
+	expect(await setup.record()).toBe(true);
+	expect(() => readFileSync(lock)).toThrow('ENOENT');
+});
