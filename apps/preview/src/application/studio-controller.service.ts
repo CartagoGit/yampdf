@@ -1,7 +1,7 @@
 // YamPdf preview UI (TS per tools convention §3.1; Bun.build bundles it).
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
-import { STRINGS, LANGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
+import { STRINGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '../client/highlight.ui.ts';
 import { authoringFields, projectionSuggestions } from '../client/authoring-assistance.service.ts';
 import { bindCapabilityCompletion } from '../client/capability-completion.ui.ts';
@@ -21,7 +21,8 @@ import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
-import { parsePreviewLinkQuery, PREVIEW_LINK_THEMES } from '../../../../libs/capabilities/preview-link.model.ts';
+import { parsePreviewLinkQuery, PREVIEW_LINK_LOCALES } from '../../../../libs/capabilities/preview-link.model.ts';
+import { isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
@@ -117,10 +118,8 @@ function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
 }
 setExpectedPublicationIdentity(expectedPublicationIdentity);
 
-let lang: Lang = (localStorage.getItem('yampdf-lang') as Lang) || (navigator.language.startsWith('es') ? 'es' : 'en');
-if (!LANGS.includes(lang)) lang = 'en';
-let theme = localStorage.getItem('yampdf-theme') || 'brand';
-if (!PREVIEW_LINK_THEMES.includes(theme as typeof PREVIEW_LINK_THEMES[number])) theme = 'brand';
+let lang: Lang = readAppLocale(navigator.language.startsWith('es') ? 'es' : 'en');
+let theme = readAppTheme();
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
@@ -361,8 +360,8 @@ async function installPreviewCapabilities(): Promise<void> {
 			lang = deepLink.locale;
 			theme = deepLink.theme;
 			sdkExecutionLanguage = deepLink.execution ?? '';
-			localStorage.setItem('yampdf-lang', lang);
-			localStorage.setItem('yampdf-theme', theme);
+			saveAppLocale(lang);
+			saveAppTheme(theme);
 			localStorage.setItem('yampdf-operation', deepLink.operation);
 		}
 		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
@@ -472,13 +471,16 @@ function friendlyError(e: unknown): string {
 
 langSel.value = lang;
 langSel.addEventListener('change', () => {
-	lang = langSel.value as Lang;
-	localStorage.setItem('yampdf-lang', lang);
+	const selected = PREVIEW_LINK_LOCALES.find((locale) => locale === langSel.value);
+	if (!selected) return;
+	lang = selected;
+	saveAppLocale(lang);
 	applyI18n();
 });
 themeSel.addEventListener('change', () => {
+	if (!isAppTheme(themeSel.value)) return;
 	theme = themeSel.value;
-	localStorage.setItem('yampdf-theme', theme);
+	saveAppTheme(theme);
 	applyTheme(true);
 	syncDropdowns();
 });

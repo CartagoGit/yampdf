@@ -2,6 +2,9 @@
 import { h } from "preact";
 import type { ComponentChildren } from "preact";
 import { copy, type Locale } from "../i18n/site.constant";
+import { AppHeader } from "../../../../libs/app-shell/app-header.component.tsx";
+import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
+import { PREVIEW_LINK_THEMES } from "../../../../libs/capabilities/preview-link.model.ts";
 
 export type SiteProps = {
   locale: Locale;
@@ -19,13 +22,13 @@ export function SiteLayout({
   children,
 }: SiteProps) {
   const t = copy[locale];
-  const prefix = locale === "en" ? base : `${base}es/`;
-  const alternatePath =
-    locale === "en" ? `es/${routePath}` : routePath.replace(/^es\/?/, "");
-  const alternateTarget = `${base}${alternatePath}`;
-  const alternateHref = alternateTarget.endsWith("/")
-    ? alternateTarget
-    : `${alternateTarget}/`;
+  const alternateHref = docsLocaleSwitch(base, locale, routePath);
+  const themes = { brand: t.themeBrand, light: t.themeLight, dark: t.themeDark };
+  const items = docsNavigation(base, locale, routePath, {
+    distribution: t.navDistribution,
+    playground: t.navPlayground,
+    downloads: t.navDownloads,
+  });
   return (
     <html lang={locale} data-theme="brand">
       <head>
@@ -36,34 +39,30 @@ export function SiteLayout({
         <link rel="stylesheet" href={`${base}assets/site.css`} />
       </head>
       <body>
-        <header class="site-header">
-          <a class="wordmark" href={prefix}>
-            Yam<span>Pdf</span>
-          </a>
-          <nav aria-label={t.navHome}>
-            <a href={`${prefix}distribution/`}>{t.navDistribution}</a>
-            <a href={`${prefix}playground/`}>{t.navPlayground}</a>
-            <a href={`${prefix}downloads/`}>{t.navDownloads}</a>
-          </nav>
-          <div class="site-controls">
-            <a class="site-controls__locale" href={alternateHref}>
-              {locale === "en" ? "ES" : "EN"}
-            </a>
-            <button type="button" data-theme="light">
-              {t.themeLight}
-            </button>
-            <button type="button" data-theme="dark">
-              {t.themeDark}
-            </button>
-            <button type="button" data-theme="brand">
-              {t.themeBrand}
-            </button>
-          </div>
-        </header>
-        <main>{children}</main>
+        <a class="site-skip" href="#site-content">{t.skipToContent}</a>
+        <AppHeader
+          className="site-header"
+          identity={<a class="wordmark" href={docsHref(base, locale)} aria-label={`YamPdf · ${t.navHome}`}>Yam<span>Pdf</span></a>}
+          navigation={{ items, label: t.navLabel, className: "site-header__navigation" }}
+          controls={
+            <div class="site-controls">
+              <a class="site-controls__locale" href={alternateHref} hreflang={locale === "en" ? "es" : "en"} lang={locale === "en" ? "es" : "en"} aria-label={t.switchLanguage}>
+                {locale === "en" ? "ES" : "EN"}
+              </a>
+              <div class="site-controls__themes" role="group" aria-label={t.themeLabel}>
+                {PREVIEW_LINK_THEMES.map((theme) => (
+                  <button key={theme} type="button" data-theme={theme} aria-pressed={theme === "brand"}>
+                    {themes[theme]}
+                  </button>
+                ))}
+              </div>
+            </div>
+          }
+        />
+        <main id="site-content" tabIndex={-1}>{children}</main>
         <footer>
-          YamPdf · source-led documentation ·{" "}
-          <a href={`${prefix}distribution/`}>{t.navDistribution}</a> ·{" "}
+          YamPdf · {t.footerDescription} ·{" "}
+          <a href={docsHref(base, locale, DOCS_PAGES.distribution)}>{t.navDistribution}</a> ·{" "}
           <a href="https://github.com/CartagoGit/yampdf">{t.navRepository}</a>
         </footer>
         <script src={`${base}assets/site-controls.ui.js`} defer />
