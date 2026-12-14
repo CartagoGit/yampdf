@@ -1,22 +1,36 @@
 import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
-import { isAppTheme, readAppTheme, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
-import type { PreviewLinkTheme } from "../../../../libs/capabilities/preview-link.model.ts";
+import { enhanceDropdown } from "../../../../libs/app-shell/dropdown.ui.ts";
+import { applyAppTheme, isAppTheme, readAppTheme, saveAppLocale, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
+import { PREVIEW_LINK_LOCALES } from "../../../../libs/capabilities/preview-link.model.ts";
 
 const root = document.documentElement;
-const themeButtons = document.querySelectorAll<HTMLButtonElement>(".site-controls__themes button[data-theme]");
-function applyTheme(theme: PreviewLinkTheme): void {
-  root.dataset.theme = theme;
-  for (const button of themeButtons) button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
-}
-applyTheme(readAppTheme());
+const themeSelect = document.querySelector<HTMLSelectElement>("#theme");
+const localeSelect = document.querySelector<HTMLSelectElement>("#lang");
+const theme = readAppTheme();
+applyAppTheme(root, theme);
 let refreshPlaygroundLink = (): void => {};
-for (const button of themeButtons) {
-  button.addEventListener("click", () => {
-    const theme = button.dataset.theme;
-    if (!isAppTheme(theme)) return;
-    applyTheme(theme);
-    saveAppTheme(theme);
+if (themeSelect) {
+  themeSelect.value = theme;
+  enhanceDropdown(themeSelect);
+  themeSelect.addEventListener("change", () => {
+    const chosenTheme = themeSelect.value;
+    if (!isAppTheme(chosenTheme)) return;
+    applyAppTheme(root, chosenTheme, true);
+    saveAppTheme(chosenTheme);
     refreshPlaygroundLink();
+  });
+}
+if (localeSelect) {
+  enhanceDropdown(localeSelect);
+  localeSelect.addEventListener("change", () => {
+    const target = localeSelect.selectedOptions[0]?.dataset.href;
+    const locale = PREVIEW_LINK_LOCALES.find((value) => value === localeSelect.value);
+    if (!target || !locale || locale === root.lang) return;
+    const url = new URL(target, location.href);
+    url.search = location.search;
+    url.hash = location.hash;
+    saveAppLocale(locale);
+    location.assign(url);
   });
 }
 
