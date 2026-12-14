@@ -5,9 +5,9 @@ YamPdf's [component catalog](../releases/components.json) declares release ident
 ## Rehearse a candidate locally
 
 1. Check out the exact candidate commit in a clean clone. Run the package commands from the repository root.
-2. Build the cumulative image with `bun run toolbox build`. Install workspace dependencies with `bun install --frozen-lockfile` before building the npm archives. The tools and runtime pins come from [the toolbox](../docker/toolbox/README.md). Dart Sass archive and member pins are owned by `product/yampdf/core/toolchain/dart-sass.json`; the current slim TAR projects its verified Linux x64 glibc entry without adding Sass assets to YamPdf releases.
+2. Build the cumulative image with `bun run toolbox build`. The tools and runtime pins come from [the toolbox](../docker/toolbox/README.md). Dart Sass archive and member pins are owned by `product/yampdf/core/toolchain/dart-sass.json`; the current slim TAR projects its verified Linux x64 glibc entry without adding Sass assets to YamPdf releases.
 3. Prime a separate dependency cache before the isolated run. Populate its Cargo home with `cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml`. For Maven, point `YAMPDF_MAVEN_LOCAL_REPOSITORY` to a local repository populated by Maven install against the checked-out Java POM. The rehearsal checks the pinned Jackson archive digest before use.
-4. Run each required preparer shown below with networking disabled. Mount the checkout, the primed Cargo home and, for Java, the Maven repository into the one toolbox container. Keep registry credentials out of the container.
+4. Run the non-npm preparers shown below with networking disabled. Verify every receipt in the same isolated toolbox. Mount the checkout, the primed Cargo home and, for Java, the Maven repository into the one toolbox container. Keep registry credentials out of the container.
 
 ```bash
 candidate_root="$PWD"
@@ -20,12 +20,12 @@ docker run --rm --network none --user "$(id -u):$(id -g)" \
   yampdf-toolbox bun tools/scripts/package/registry-candidate.script.ts --prepare-go
 ```
 
-For Java, also pass `-e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven` and populate that directory first. The same container command accepts the other component flags.
+For Java, also pass `-e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven` and populate that directory first. The same container command accepts the other non-npm flags. Prepare the npm candidate on a supported native host using the pinned tools and the command in the npm section.
 
 | Component | Prepare flag | Candidate files | Consumer evidence |
 | --- | --- | --- | --- |
 | Rust | `--prepare-crate` | `.crate` | Worker built from the extracted archive and used to inspect a PDF |
-| TypeScript and JavaScript | `--prepare-npm` | One `yampdf` SDK `.tgz` | Plain Node and Bun install the SDK. It provisions the matching release worker on first use |
+| TypeScript and JavaScript | [Native npm preparer](#npm) | One `yampdf` SDK `.tgz` | Plain Node and Bun install the SDK. It provisions the matching release worker on first use |
 | Python | `--prepare-python` | Wheel and sdist | An external consumer installs the wheel and calls a real worker |
 | PHP | `--prepare-composer` | Composer ZIP | Composer installs from a local feed and invokes a real worker |
 | Go | `--prepare-go` | Module `.info`, `.mod` and `.zip` | A new Go project resolves the nested tag through a local proxy and calls the worker |
@@ -87,11 +87,11 @@ the project tag's peeled commit. Each target's filename, byte count and hash
 must agree across the manifest and build receipts. The `inspectionPages` field
 records the one-page fixture inspection performed on that target's native runner.
 
-To reproduce the candidate preparation locally after verifying and downloading the release assets, run:
+To reproduce the npm candidate on Linux x64 glibc, use the exact release checkout and verified worker bundle. The native preparer installs locked dependencies, builds the engine manager, and provisions the pinned browser. It then installs the SDK in clean Node and Bun consumers and exercises worker inspection, CSS, SCSS and Sass rendering. Preparation requires network access for the pinned browser and the cold Sass download. The workflow verifies the resulting archive and receipt in the network-disabled toolbox.
 
 ```sh
 YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
-  bun run release:registry-candidate --prepare-component=ts
+  bun tools/scripts/package/prepare-npm-candidate.script.ts
 ```
 
 ### PyPI
