@@ -37,6 +37,7 @@ The review of f-70be4c88 S3 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes. — proven by apps/preview/tests/capabilities.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @2bc6245
 
 ## acceptance
 
