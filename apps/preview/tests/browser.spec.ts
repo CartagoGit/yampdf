@@ -66,6 +66,132 @@ test('validated documentation links restore the operation SDK example, locale, a
 	}
 }, 60_000);
 
+const sdkDeepLinkCases = [
+	{ name: 'native control', execution: undefined, catalogFailure: false },
+	{ name: 'Python', execution: 'python', catalogFailure: false },
+	{ name: 'Python with a failed catalog', execution: 'python', catalogFailure: true },
+] as const;
+
+for (const { name, execution, catalogFailure } of sdkDeepLinkCases) {
+	test(`SDK deep link: ${name} keeps the final action truthful during delayed capabilities`, async () => {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const query = createPreviewLinkQuery({
+			locale: 'en', operation: 'render', language: 'ts', theme: 'brand', example: 'render-label', execution,
+		}, catalog);
+		if (!query) throw new Error('SDK deep link fixture is missing from the capability catalog');
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(execution ? new URL(query, server.url).href : server.url, 1440, 900);
+			const { client } = browser;
+			await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+				const fetchFromBrowser = window.fetch;
+				const capabilities = new Promise(resolve => { window.releaseSdkCapabilities = resolve; });
+				window.finalRenderTargets = [];
+				window.finalRenderStatuses = [];
+				window.fetch = async (...args) => {
+					const path = new URL(String(args[0]), location.href).pathname;
+					if (path === '/api/capabilities') {
+						window.sdkCapabilitiesWaiting = true;
+						await capabilities;
+						if (${catalogFailure}) return new Response(null, { status: 503 });
+					}
+					if (path !== '/api/render') return fetchFromBrowser(...args);
+					window.finalRenderTargets.push(JSON.parse(args[1].body).sdkExecution ?? null);
+					const response = await fetchFromBrowser(...args);
+					window.finalRenderStatuses.push(response.status);
+					return response;
+				};
+			})()` });
+			await client.send('Page.reload', { ignoreCache: true });
+			await evaluateEventually(client, `Boolean(window.sdkCapabilitiesWaiting && document.getElementById('render'))`);
+			expect(await client.evaluate(`document.getElementById('sdkExecution').disabled`)).toBe(execution !== undefined);
+			const wasDisabled = await client.evaluate(`(() => {
+				const set = (id, value, event = 'input') => {
+					const control = document.getElementById(id);
+					if (typeof value === 'boolean') control.checked = value;
+					else control.value = value;
+					control.dispatchEvent(new Event(event, { bubbles: true }));
+				};
+				set('livePreview', false, 'change');
+				set('size', 'css', 'change');
+				set('html', '<main>SDK deep link render</main>');
+				set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}');
+				if (${!execution || catalogFailure}) {
+					set('repeatEnabled', true, 'change');
+					set('repeatCount', '1');
+					set('allowLargeOutput', true, 'change');
+				}
+				const render = document.getElementById('render');
+				const disabled = render.disabled;
+				if (disabled) render.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+				else render.click();
+				return disabled;
+			})()`);
+			expect(wasDisabled).toBe(execution !== undefined);
+			if (execution) {
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([]);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: false });
+			} else {
+				await evaluateEventually(client, 'window.finalRenderTargets.length === 1');
+			}
+			await client.evaluate('window.releaseSdkCapabilities()');
+			if (catalogFailure) {
+				await evaluateEventually(client, `document.getElementById('sdkExecution').selectedIndex === -1
+					&& document.getElementById('render').disabled
+					&& document.getElementById('sdkExecutionStatus').textContent.includes('Choose an engine in Summary')`);
+				await client.evaluate(`document.getElementById('render').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([]);
+				await client.evaluate(`(() => {
+					document.getElementById('editorTabSummary').click();
+					const execution = document.getElementById('sdkExecution');
+					execution.value = '';
+					execution.dispatchEvent(new Event('change', { bubbles: true }));
+				})()`);
+				await evaluateEventually(client, `!document.getElementById('render').disabled`);
+				await client.evaluate(`document.getElementById('render').click()`);
+			}
+			if (execution && !catalogFailure) {
+				await evaluateEventually(client, `document.getElementById('sdkExecution').value === 'python' && !document.getElementById('render').disabled`);
+				await client.evaluate(`document.getElementById('render').click()`);
+				await evaluateEventually(client, `window.finalRenderTargets.length === 1`);
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual(['python']);
+				await evaluateEventually(client, `document.getElementById('status').classList.contains('error') && !document.getElementById('render').disabled`);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: false });
+			} else {
+				try {
+					await evaluateEventually(client, `Boolean(document.querySelector('#pages canvas')) && document.getElementById('status').classList.contains('ok')`, 12_000);
+				} catch (error) {
+					const state = await client.evaluate(`({
+						targets: window.finalRenderTargets, responses: window.finalRenderStatuses,
+						status: document.getElementById('status').textContent,
+						selection: document.getElementById('sdkExecution').value,
+						repeat: document.getElementById('repeatEnabled').checked,
+						pages: document.querySelectorAll('#pages canvas').length,
+					})`);
+					throw new Error(`SDK deep link viewer did not publish: ${JSON.stringify(state)}`, { cause: error });
+				}
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([null]);
+				if (catalogFailure) {
+					expect(await client.evaluate(`({
+						exportStatus: document.getElementById('summaryState').textContent,
+						canCopy: !document.getElementById('copySummary').disabled,
+						execution: document.getElementById('finalExecutionStatus').textContent,
+					})`)).toEqual({
+						exportStatus: 'The export language is unavailable.',
+						canCopy: false,
+						execution: 'Exact final revision · YamPdf native renderer',
+					});
+				}
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: true });
+			}
+		} finally {
+			await browser?.close();
+			await server.stop();
+		}
+	}, 90_000);
+}
+
 test('documentation links distinguish an unavailable selected SDK without submitting a job', async () => {
 	const catalog = await compileCapabilityCatalog(ROOT);
 	const query = createPreviewLinkQuery({
