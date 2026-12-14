@@ -36,10 +36,10 @@ The hosted package restored successfully, but the smoke fixture reflected the ob
 - **Decisions**: none
 - acceptance:
   - "`dotnet pack` and the Windows native-consumer installed .NET environment step pass with the packaged YamPdf version and explicit synthetic worker."
-- ledger: {"activeMs":47491,"agent":"gpt-5.6-luna","at":"2026-12-14T13:18:28.491Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-476ccab6-S1/dotnet-fixture-repair","wallMs":47491}
 - shipped-in: `9ceaf5832739`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":230509,"agent":"gpt-5.6-luna","at":"2026-12-14T13:18:28.491Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-476ccab6-S1/dotnet-fixture-repair","wallMs":1544509}
 
 ## acceptance
 
