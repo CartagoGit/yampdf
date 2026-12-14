@@ -1,0 +1,20 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2012/06/nuspec.xsd">
+  <metadata>
+    <id>YamPdf</id>
+    <version>0.1.12</version>
+    <authors>YamPdf</authors>
+    <license type="expression">BSD-3-Clause</license>
+    <licenseUrl>https://licenses.nuget.org/BSD-3-Clause</licenseUrl>
+    <readme>README.md</readme>
+    <description>.NET client for the YamPdf native PDF worker</description>
+    <repository type="git" url="https://github.com/CartagoGit/yampdf" commit="68adb4e16326dafdfdf94161b898d70f66f74339" />
+    <dependencies>
+      <group targetFramework="net8.0" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/bin/Release/net8.0/YamPdf.dll" target="lib/net8.0/YamPdf.dll" />
+    <file src="/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/README.md" target="/README.md" />
+  </files>
+</package>

@@ -1,0 +1,12 @@
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/bin/Release/net8.0/YamPdf.deps.json
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/bin/Release/net8.0/YamPdf.dll
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/bin/Release/net8.0/YamPdf.pdb
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.GeneratedMSBuildEditorConfig.editorconfig
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.AssemblyInfoInputs.cache
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.AssemblyInfo.cs
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.csproj.CoreCompileInputs.cache
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.sourcelink.json
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.dll
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/refint/YamPdf.dll
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/YamPdf.pdb
+/home/cartago/_projects/yampdf/product/yampdf/bindings/dotnet/src/obj/Release/net8.0/ref/YamPdf.dll
