@@ -2,7 +2,7 @@
 id: x-f9c43dce
 title: "Reuse native npm staging in the packaged Preview SDK proof"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
