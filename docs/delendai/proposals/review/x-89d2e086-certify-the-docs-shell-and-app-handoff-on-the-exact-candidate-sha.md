@@ -8,6 +8,8 @@ track: ci
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T13:26:45.545Z
+shipped-in:
+  - "d1acbd28fbd7"
 ---
 
 # x-89d2e086 — Certify the Docs shell and app handoff on the exact candidate SHA
@@ -31,7 +33,7 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
 - global_gate: none
 
 ### S1 — Prove the explicit Docs-to-Preview browser handoff
-- **Status**: review
+- **Status**: done
 - **Files**: `new:apps/docs/tests/shell-handoff.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing built Docs and Preview browser harnesses and managed pinned engine. A real user click from a localized Docs route must open the explicitly configured local Preview and preserve locale, theme, operation, SDK language, and example selection. Assert that static Docs load and navigation make no loopback Preview request before the user chooses the handoff. Keep Docs and Preview build servers bounded and close them on all paths. This test is a single cross-app browser scenario; it does not replace the existing independent routing tests.
@@ -41,9 +43,13 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
 - criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
 - ledger: {"activeMs":107366,"agent":"gpt-6-luna","at":"2026-12-14T13:35:22.366Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-89d2e086-S1/certify-the-docs-shell-and-app-handoff-on-the","wallMs":107366}
 - shipped-in: `d1acbd28fbd7`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
+- criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
+- review-log: approved by mai-code-2-flash — verified at d1acbd28fbd7, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Ran the exact named command in G65 at shipped-in:1 pass /0 fail, exit0 (78.6s,5 expect() calls) — "an explicit Docs browser handoff opens Preview with the sele… (2) bun run typecheck exit0 AND bun run validate PASS exit0 in G65 at shipped-in d1acbd28fbd7; the new shell-handoff.spec.ts is inside apps/docs/tests which valida… — Gate e2e satisfied:1/1 browser test green (real Docs-to-Preview click handoff, no premature Preview request) plus zero-exit typecheck and validate. Candidate d1acbd28fbd7 verified ancestor of G65 HEAD. The handoff test runs the real browser through both locales and asserts the selected app state (locale, theme, operation, SDK language, example) survives into Preview.
 
 ### S2 — Include Docs in exact-SHA cumulative CI certification
 - **Status**: review
