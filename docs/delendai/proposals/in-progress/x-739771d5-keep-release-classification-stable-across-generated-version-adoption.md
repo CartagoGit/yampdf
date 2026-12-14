@@ -2,7 +2,7 @@
 id: x-739771d5
 title: "keep release classification stable across generated version adoption"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-14
