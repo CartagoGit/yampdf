@@ -2,7 +2,7 @@
 id: f-764baa15
 title: "Attach the exact published packages to their GitHub component releases"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -29,7 +29,7 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - global_gate: none
 
 ### S1 — Attach the certified npm tarball after confirming its registry integrity
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/publish-npm.yml`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`, `docs/distribution.md`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: type
 - **Decisions**: Record the owner-requested narrow component archive attachment in the release policy before activating the attachment job. Reuse the existing registry candidate receipt and one tarball. Verify planned SHA-512 against public npm dist.integrity and the certified receipt, then attach those bytes and a component-specific checksum file to the exact ts/v tag. Reuse the worker manifest upload's existing asset digest comparison and no-overwrite behavior, with a paginated asset count check for the documented allowance. Place contents:write only in a dedicated attachment job with no id-token; preserve the separately protected npm OIDC job and skip bootstrap before the package is published. Resolve exact tagged commit and release identity before writes, keep matching assets on retry, fail on conflicts or when a required upload exceeds GitHub's limits, and check the returned asset digests. The project release already links its component releases. Never create a second archive for the same package version.
@@ -39,9 +39,12 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
 - ledger: {"activeMs":287817,"agent":"gpt-6.2-sol","at":"2026-12-14T02:27:00.817Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-764baa15-S1/attach-the-exact-published-packages-to-their","wallMs":962817}
 - shipped-in: `7bf6f51ec858`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
 
 ### S2 — Reuse the same release asset checks for future registry publishers
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `tools/scripts/package/distribution-operator.script.ts`, `tools/scripts/package/distribution-operator.spec.ts`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-worker-input.service.ts`, `tools/scripts/package/release-asset-plan.service.ts`, `docs/versioning.md`
 - **Gate**: type
@@ -49,6 +52,11 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - acceptance:
   - "`bun test tools/scripts/package/distribution-operator.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail` proves that only receipt-backed archives are eligible, and that unconfigured publishers stop after preparing an offline plan."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @92016b5
+- ledger: {"activeMs":552282,"agent":"gpt-6-luna","at":"2026-12-14T10:17:59.282Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-764baa15-S2/attach-the-exact-published-packages-to-their","wallMs":552282}
+- shipped-in: `5729ef8e9c71`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @92016b5
 
 ## acceptance
