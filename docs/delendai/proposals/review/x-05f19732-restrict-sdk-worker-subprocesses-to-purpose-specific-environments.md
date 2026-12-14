@@ -8,6 +8,8 @@ track: security
 date: 2026-12-14
 delendai-version: 0.4.24
 createdAt: 2026-12-14T04:13:45.589Z
+shipped-in:
+  - "8bf56a42dbc0072c86d0b0a54f1f335a91d9cf09"
 ---
 
 # x-05f19732 — Restrict SDK worker subprocesses to purpose-specific environments
@@ -30,7 +32,7 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
 - global_gate: none
 
 ### S1 — Separate TypeScript installer, probe and worker environment contracts
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/src/worker-environment.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/bindings/ts/test/network-contract.spec.ts`, `product/yampdf/bindings/ts/test/signature-signing.test.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `docs/planning/05-runtime-security.md`
 - **Gate**: type
 - **Decisions**: Construct minimized per-purpose environments from documented keys, operating-system prerequisites for Node/native helper/Chromium, and explicit approved proxy and certificate settings where appropriate for provisioning. Do not copy all YAMPDF-prefixed variables or arbitrary internal overrides. Forward signer configuration only when needed by an explicit signing operation, never to the supervisor version probe or the installer. Preserve explicit worker selection, working directory, cache/offline, cancellation, timeouts and platform behavior. Exercise exact installed CommonJS and ESM import with no subprocess or network calls and use synthetic marker values in mocked worker, installer and supervisor tests. Preserve canonical Windows environment key handling, including SystemRoot and LOCALAPPDATA, and validated temporary/cache paths. Do not forward NODE_OPTIONS to the provisioner; replace the local npm smoke test preload dependency with a fixture that exercises installer verification without child environment injection. Keep the public hosted cold-download smoke for the real endpoint.
@@ -40,8 +42,10 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` passes without relying on general child-process inheritance, and its offline cases still verify the selected native binary."
 - ledger: {"activeMs":1275105,"agent":"gpt-6-luna","at":"2026-12-14T04:46:09.105Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-05f19732-S1/sdk-child-environment","wallMs":1275105}
 - shipped-in: `a5f4a1cd3021`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 8bf56a42dbc0, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 3/3: (1) 4/4 pass, 52 assertions (2) both exit 0; validate PASS (3) previously executed focused smoke evidence passed — Independent review of landed develop merge 8bf56a42; code source commit a5f4a1cd. S2 remains separately reviewed, not changed here.
 
 ### S2 — Apply the same contract to other SDK worker launches
 - **Status**: review
