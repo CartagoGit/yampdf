@@ -2,11 +2,13 @@
 id: f-067a8d11
 title: "f-6375732e S5 follow-up: Apply the product visual system, aligned headers and complete motion states"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-13
 follows: f-6375732e S5
+shipped-in:
+  - "1224fb64d7cc"
 ---
 
 # f-067a8d11 — f-6375732e S5 follow-up: Apply the product visual system, aligned headers and complete motion states
@@ -36,7 +38,7 @@ The review of f-6375732e S5 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Apply the product visual system, aligned headers and complete motion states
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -55,6 +57,17 @@ The review of f-6375732e S5 delegated these criteria here (follow-up), so the re
 - criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @f620e22
 - criterion-evidence: 5 fail apps/preview/tests/design.spec.ts @f620e22
 - criterion-evidence: 6 fail apps/preview/tests/design.spec.ts @f620e22
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 5 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 6 fail apps/preview/tests/design.spec.ts @f620e22
+- review-log: approved by mai-code-2-flash — verified at 1224fb64d7cc, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 6/6: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g31, worker+engine provisioned): exit 0 with 23 pass, 0 fail, 750 expect() calls (30… (2) Green in the same declared run: "browser acceptance at 1440px and 390px > 1280px template/data studio is operable and preserves real measurements" (the real 12… (3) Green in the same run: "themes are token-based (tanit aesthetic, logo palette) > brand is the PRIMARY theme with canonical roots and softened active derivative… (4) Green in the same run: "transitions on interactive states + reduced-motion override", "menu opens/closes with opacity+transform transition and caret rotation",… (5) Green in the same run: "themes are token-based > transitions on interactive states + reduced-motion override" is the explicit prefers-reduced-motion scenario r… (6) Green in the same run: "workbench rows align while empty chrome collapses and loading stays calm" (perimeter thickness, reserved-frame positioning without layo… — The first attempt failed only on the pinned-browser verification step (fetch-engine verify's internal cargo build blocked >45s on the build-directory lock held by a concurrent agent's cargo — "Blocking waiting for file lock on build directory", load 26-40) — a documented load artifact, not a slice defect; the immediate retry ran the identical command green (23/23). All six acceptance lines share the same command, executed once successfully on the delivery tree (1224fb64d7cc, ancestor of HEAD). Non-goals hold: motion states stay CSS-only, no new layout containers, proofing guides never paint behind the PDF.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-067a8d11-S1/keep-final-render-perimeter on develop (refs/heads/wip/implement/gpt-6-luna/f-067a8d11-S1/keep-final-render-perimeter) (1224fb64d7cc3d62fadba16679d085d0abe9b9e4), opened by mai-code-2-flash
 
 ## acceptance
 
