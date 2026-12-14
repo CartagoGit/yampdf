@@ -77,7 +77,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - shipped-in: `3d6310515461`
 
 ### S3 — Refresh, verify and retain benchmarks automatically
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `new:.github/workflows/benchmarks.yml`, `new:tools/scripts/benchmark-artifacts`
 - **Gate**: e2e
@@ -89,9 +89,13 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
 - ledger: {"activeMs":608521,"agent":"gpt-6-luna","at":"2026-12-14T12:00:46.521Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S3/build-reproducible-cross-sdk-pdf-benchmarks-and","wallMs":608521}
 - shipped-in: `5353e614ab39`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
+- review-log: approved by mai-code-2-flash — verified at 24601e17a7b8, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 3/3: (1) Ran the exact named command in G59 at the re-delivered tree (24601e17a7b8 verified ancestor of G59 HEAD before the run):11 pass /0 fail, exit0 (36 expect() cal… (2) Ran the exact named command in G59: exit0 — after building the manifest with the local explicit run (refresh.script.ts --profile=smoke --output=.cache/yampdf/b… (3) bun run validate PASS exit0 AND bun run typecheck exit0 in G59 (after bun install --frozen-lockfile refreshed the unit for the new apps/benchmarks workspace — … — Gate e2e satisfied at the re-delivered commit24601e17a7b8 (the review tool reported the earlier5353e614ab39 was superseded by this delivery changing the same files; verified it is an ancestor of G59 HEAD BEFORE running the acceptance commands, so all evidence above is at the current delivery).11/11 refresh spec, offline smoke verify exit0, validate + typecheck green. The first verify attempt failed only because I passed the manifest FILE path as --output (the script treats --output as the artifact root) — rebuilt at the correct root and it passed; no slice defect. Competing suites0 at start.
 
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
 - **Status**: pending
