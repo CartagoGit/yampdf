@@ -477,6 +477,13 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 		|| workflowArtifact.workflow_run.head_sha !== workflow.headSha || workflowArtifact.workflow_run.head_branch !== workflow.headBranch) {
 		throw new Error('The downloaded PHP candidate artifact is not the exact non-expired artifact from the successful workflow run.');
 	}
+	const artifactMembersResult = run('python3', ['-c', 'import hashlib,json,sys,zipfile; z=zipfile.ZipFile(sys.argv[1]); print(json.dumps({n:hashlib.sha256(z.read(n)).hexdigest() for n in z.namelist()}))', candidateArtifactZipPath], { timeout: 10_000, maxBuffer: 1024 * 1024 });
+	if (artifactMembersResult.status !== 0) throw new Error('Could not inspect the downloaded PHP workflow artifact archive.');
+	const artifactMembers = parseJson<Record<string, string>>(artifactMembersResult.stdout.trim(), 'PHP workflow artifact members');
+	if (Object.keys(artifactMembers).sort().join(',') !== requiredFiles.join(',')
+		|| Object.entries(artifactMembers).some(([file, digest]) => (file === 'SHA256SUMS' ? sha256(Buffer.from(sumsText)) : checksumEntries.get(file)) !== digest)) {
+		throw new Error('The extracted PHP candidate directory does not match the exact downloaded GitHub workflow artifact archive.');
+	}
 	const releaseResult = run('gh', ['release', 'view', 'v0.23.0', '--repo', 'CartagoGit/yampdf', '--json', 'tagName,isDraft,publishedAt'], { timeout: 20_000, maxBuffer: 256 * 1024 });
 	if (releaseResult.status !== 0) throw new Error(`Could not verify the public project release for the PHP candidate: ${releaseResult.stderr || releaseResult.stdout}`);
 	const publicRelease = parseJson<{ tagName: string; isDraft: boolean; publishedAt: string }>(releaseResult.stdout, 'Public PHP project release');
@@ -1574,7 +1581,7 @@ function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], 
 			identity: { ...identity, inputDigest, profile: workload.profile, environment: environmentRecord },
 			participant: {
 				language: 'php', library: isYampdf ? 'yampdf' : 'setasign/fpdi + setasign/fpdf', version,
-				packageDigest: `sha256:${packageDigest}`, runtime: `PHP ${state.toolbox.phpVersion}`, engine: null,
+				packageDigest: isYampdf ? `sha256:${packageDigest}` : packageDigest, runtime: `PHP ${state.toolbox.phpVersion}`, engine: null,
 				source: isYampdf ? 'unreleased-candidate' : 'public-release',
 			},
 			result,
@@ -1631,7 +1638,7 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 		identity: { ...identity, inputDigest, environment: env },
 		participants: {
 			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats, candidate: state.candidate, candidateReceipt: state.candidateReceipt,
-				provenance: state.candidateProvenance, worker: state.worker, installation: install.candidateInstall },
+				provenance: state.candidateProvenance, worker: state.worker, workerManifest: state.workerManifest, installation: install.candidateInstall },
 			fpdi: { evidence: fpdi.evidence, stats: fpdi.stats, comparator: state.packageLock, packageArchives: state.packageLock.packages,
 				platformException: state.packageLock.packages.find(({ name }) => name === 'setasign/fpdf')?.measuredCorpusExtensionException,
 				installation: install.comparatorInstall, installedPackages: install.comparatorProbe },

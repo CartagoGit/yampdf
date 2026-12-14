@@ -1,8 +1,8 @@
 # Offline benchmark smoke profile
 
-This slice runs reproducible file-backed and memory-input PDF merge comparisons: the locally staged YamPdf Python wheel and matching Linux x64 glibc worker named by their adjacent receipts against the pypdf version pinned in the single toolbox. It creates ten small, deterministic, one-page PDFs; records three seeded pairs of fresh child invocations; limits each invocation to one CPU, 256 MiB memory, 64 processes, a 32 MiB temporary filesystem and no network; then checks each output independently with qpdf.
+This slice runs reproducible PDF operation comparisons through installed Python, JavaScript and PHP APIs in the same pinned toolbox. It uses ten small, deterministic, one-page PDFs and three seeded pairs of fresh child invocations. Each invocation gets one CPU, 256 MiB memory, 64 processes, a 32 MiB temporary filesystem and no network; qpdf checks each output independently.
 
-The selected `--workload` is `merge-10-ordered-file` by default or `merge-10-ordered-memory`; both use the same ten input PDFs and independent semantics, with transfer mode declared by the canonical contract. The qpdf oracle resolves page object references and verifies page count, ordered unique media boxes and ordered text markers in decoded content streams. Raw invocation, qpdf and summary receipts are retained under `.cache/yampdf/benchmarks/`. The report records whole-container CPU and peak memory only when the container cgroup exposes them; unavailable values remain null. Filesystem cache state is not controlled, and scratch high-water is not measured.
+The selected `--workload` is `merge-10-ordered-file` by default or `merge-10-ordered-memory`; both use the same ten input PDFs and independent semantics, with transfer mode declared by the canonical contract. The qpdf oracle resolves page object references and invoked Form XObjects, then verifies page count, ordered unique media boxes and ordered text markers. Raw invocation, qpdf and summary receipts are retained under `.cache/yampdf/benchmarks/`. The report records whole-container CPU and peak memory only when the container cgroup exposes them; unavailable values remain null. Filesystem cache state is not controlled, and scratch high-water is not measured.
 
 Run from the repository root with the exact staged rehearsal artifacts and adjacent provenance files:
 
@@ -33,6 +33,26 @@ bun tools/scripts/benchmark/run.script.ts --profile=smoke --language=javascript 
 ```
 
 The YamPdf tarball must match its public npm SHA-256/SHA-512 receipt in `releases/state.json`; the worker must match that package's embedded manifest. The exact `pdf-lib` package closure is pinned in `npm-packages.registry.json`, with each archive checked against registry SHA-512 SRI and SHA-256 before offline installation. Both packages run from the same pinned Node/npm/qpdf toolbox with network disabled. The comparator follows the official [`PDFDocument.load`, `copyPages`, `addPage`, and `save` API](https://pdf-lib.js.org/docs/api/classes/pdfdocument). This measures only cold in-memory PDF merging; HTML/Playwright rendering, browser startup and broader JavaScript coverage remain unmeasured.
+
+## PHP cold memory-merge pair
+
+Use the same `merge-10-ordered-memory` inputs to measure the certified PHP candidate against FPDI with its official FPDF writer:
+
+```text
+bun tools/scripts/benchmark/run.script.ts --profile=smoke --language=php --workload=merge-10-ordered-memory \
+  --php-candidate-dir=/path/to/downloaded-candidate-artifact \
+  --php-candidate-artifact-zip=/path/to/downloaded-workflow-artifact.zip \
+  --php-candidate-run=49257115762 \
+  --php-package-archives=/path/to/sha256-verified-composer-source-archives \
+  --worker=/path/to/v0.23.0-yampdf-worker-linux-x64-glibc \
+  --worker-manifest=/path/to/v0.23.0-worker-assets.json
+```
+
+The candidate directory must contain the receipt, provenance, SHA256SUMS and Composer archive downloaded from one successful GitHub `Registry candidate` run. The runner verifies the read-only run and artifact metadata with `gh`, checks the downloaded artifact ZIP digest, admission sidecars, PR #50 candidate provenance and exact candidate archive, then matches the Linux worker to that source revision and public `v0.23.0` release. The artifact remains an unpublished candidate; the measurement does not imply a Composer feed release. PHP runtime and Composer versions are observed inside the existing toolbox.
+
+`php-packages.registry.json` pins Packagist-linked FPDI 2.6.11 and FPDF 1.9.0 source revisions and SHA-256 digests. The runner verifies and stages those archives with local Composer path repositories, scripts and plugins disabled, packagist disabled, and network off. FPDF declares `ext-gd`, absent from this toolbox; only Composer's GD platform check is bypassed for these image-free text fixtures. FPDF's image API is never called. This exception is included in each report.
+
+YamPdf runs the candidate's in-memory `YamPdf\mergeBytes` API, which starts a fresh worker per operation. FPDI reads the same PDF byte strings with `StreamReader::createByString`, imports each page into an FPDF template and writes the result in memory. qpdf validates every output's page count, geometry, page order and text; its text oracle follows invoked Form XObjects created by FPDI. This compares cold PHP processes and includes PHP startup and YamPdf worker startup. It does not claim links, forms, annotations, signatures, encrypted documents, images, HTML rendering, or identical internal PDF structure. See the [official FPDI memory-source documentation](https://manuals.setasign.com/fpdi-manual/v2/the-fpdi-class/), [Packagist FPDI metadata](https://packagist.org/packages/setasign/fpdi), and [Packagist FPDF metadata](https://packagist.org/packages/setasign/fpdf).
 
 ## Offline HTML rendering pair
 
