@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { DownloadObservation, DownloadSnapshot, DownloadWindow, PackageIdentity } from './downloads.model.ts';
-import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from './downloads.registry.ts';
+import { approvedProjectReleaseIdentity, CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from './downloads.registry.ts';
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -8,6 +8,12 @@ const MAX_DAYS = 90;
 const COMPLETE_AFTER_MS = 48 * 60 * 60 * 1000;
 
 type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+class SourceHttpError extends Error {
+	constructor(readonly status: number) {
+		super(`Source returned HTTP ${status}`);
+	}
+}
 
 async function fetchBounded(fetcher: Fetcher, url: string, headers: HeadersInit): Promise<Response> {
 	return fetcher(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15_000) });
@@ -31,7 +37,7 @@ function dateRange(window: DownloadWindow): string[] {
 async function readJson(response: Response): Promise<{ value: unknown; digest: string }> {
 	if (!response.ok) {
 		await response.body?.cancel();
-		throw new Error(`Source returned HTTP ${response.status}`);
+		throw new SourceHttpError(response.status);
 	}
 	if (!response.body) throw new Error('Source response has no body');
 	const reader = response.body.getReader();
@@ -59,6 +65,16 @@ function record(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
+function parsePublicTimestamp(value: unknown): number {
+	if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) return Number.NaN;
+	const date = value.slice(0, 10);
+	const parts = date.split('-').map(Number);
+	if (parts.length !== 3 || parts.some((part) => !Number.isSafeInteger(part))) return Number.NaN;
+	const [year, month, day] = parts as [number, number, number];
+	if (new Date(Date.UTC(year, month - 1, day)).toISOString().slice(0, 10) !== date) return Number.NaN;
+	return Date.parse(value);
+}
+
 function observation(base: Omit<DownloadObservation, 'unit' | 'confirmedCompleteDays' | 'provenance'>, provenance: DownloadObservation['provenance'] = null, confirmedCompleteDays: readonly string[] = []): DownloadObservation {
 	return { ...base, unit: 'downloads', confirmedCompleteDays, provenance };
 }
@@ -71,10 +87,54 @@ function unavailable(identity: PackageIdentity, observedAt: string, registry: 'n
 	});
 }
 
+async function collectNpmVersionObservations(identity: PackageIdentity, fetcher: Fetcher, observedAt: string): Promise<DownloadObservation[]> {
+	if (!identity.packageName || !identity.currentVersion || !identity.published) return [];
+	const observations: DownloadObservation[] = [];
+	const url = npmVersionsUrl(identity.packageName);
+	try {
+		const { value, digest } = await readJson(await fetchBounded(fetcher, url, { accept: 'application/json' }));
+		const payload = record(value);
+		const reported = record(payload?.downloads);
+		if (!payload || payload.package !== identity.packageName || !reported) throw new Error('npm version response identity is invalid');
+		const counts = new Map<string, number>();
+		for (const [version, count] of Object.entries(reported)) {
+			if (!version || !Number.isSafeInteger(count) || (count as number) < 0) throw new Error('npm version response contains invalid data');
+			counts.set(version, count as number);
+		}
+		const provenance = { source: 'npm' as const, url, responseSha256: digest, retrievedAt: observedAt };
+		const expected = identity.knownVersions.length ? identity.knownVersions : [identity.currentVersion];
+		const missing = expected.filter((version) => !counts.has(version));
+		const coverage = missing.length ? `partial; ${counts.size} returned, ${missing.length} expected published versions absent from seven-day window` : 'reported versions within npm seven-day window; older history unavailable';
+		for (const [version, count] of counts) observations.push(observation({
+			componentId: identity.componentId, packageName: identity.packageName, version,
+			level: 'version', assetName: null, registry: 'npm',
+			status: count === 0 ? 'reportable-zero' : missing.length ? 'partial' : 'measured',
+			downloads: count, interval: 'seven-day-version', start: null, end: null,
+			observedAt, completeThrough: null, coverage,
+			note: 'npm provides per-version counts for a rolling seven-day window only; these version counts are a breakdown and are not additive to package daily totals.',
+		}, provenance));
+		for (const version of missing) observations.push(observation({
+			componentId: identity.componentId, packageName: identity.packageName, version,
+			level: 'version', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
+			interval: 'seven-day-version', start: null, end: null, observedAt,
+			completeThrough: null, coverage,
+			note: 'Version is known as published but npm did not report it in its seven-day version window.',
+		}, provenance));
+	} catch (error) {
+		observations.push(observation({
+			componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+			level: 'version', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
+			interval: 'seven-day-version', start: null, end: null, observedAt,
+			completeThrough: null, coverage: 'unavailable', note: error instanceof Error ? error.message : String(error),
+		}));
+	}
+	return observations;
+}
+
 export async function collectDownloadSnapshot(
 	packages: readonly PackageIdentity[],
 	window: DownloadWindow,
-	options: { fetch?: Fetcher; now?: () => Date; releaseRepository?: string; releaseTag?: string | null } = {},
+	options: { fetch?: Fetcher; now?: () => Date } = {},
 ): Promise<DownloadSnapshot> {
 	const fetcher = options.fetch ?? fetch;
 	const generatedAt = (options.now?.() ?? new Date()).toISOString();
@@ -122,73 +182,50 @@ export async function collectDownloadSnapshot(
 						note: count === undefined ? 'npm did not return this day; absence is not zero.' : complete ? null : 'Recent day is provisional until the aggregation window has elapsed.',
 					}, provenance, complete ? [day] : []));
 				}
-				const versionsUrl = npmVersionsUrl(identity.packageName);
-				try {
-					const { value: versionValue, digest: versionDigest } = await readJson(await fetchBounded(fetcher, versionsUrl, { accept: 'application/json' }));
-					const versionPayload = record(versionValue);
-					const reported = record(versionPayload?.downloads);
-					if (!versionPayload || versionPayload.package !== identity.packageName || !reported) throw new Error('npm version response identity is invalid');
-					const versionCounts = new Map<string, number>();
-					for (const [version, count] of Object.entries(reported)) {
-						if (!version || !Number.isSafeInteger(count) || (count as number) < 0) throw new Error('npm version response contains invalid data');
-						versionCounts.set(version, count as number);
-					}
-					const versionRetrieved = { source: 'npm' as const, url: versionsUrl, responseSha256: versionDigest, retrievedAt: generatedAt };
-					const expectedVersions = identity.knownVersions.length ? identity.knownVersions : [identity.currentVersion];
-					const missing = expectedVersions.filter((version): version is string => Boolean(version) && !versionCounts.has(version));
-					const versionCoverage = missing.length ? `partial; ${versionCounts.size} returned, ${missing.length} expected published versions absent from seven-day window` : 'reported versions within npm seven-day window; older history unavailable';
-					for (const [version, count] of versionCounts) {
-						observations.push(observation({
-							componentId: identity.componentId, packageName: identity.packageName, version,
-							level: 'version', assetName: null, registry: 'npm',
-							status: count === 0 ? 'reportable-zero' : missing.length ? 'partial' : 'measured',
-							downloads: count, interval: 'seven-day-version', start: null, end: null,
-							observedAt: generatedAt, completeThrough: null, coverage: versionCoverage,
-							note: 'npm provides per-version counts for a rolling seven-day window only; these version counts are a breakdown and are not additive to package daily totals.',
-						}, versionRetrieved));
-					}
-					for (const version of missing) observations.push(observation({
-						componentId: identity.componentId, packageName: identity.packageName, version,
-						level: 'version', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
-						interval: 'seven-day-version', start: null, end: null,
-						observedAt: generatedAt, completeThrough: null, coverage: versionCoverage,
-						note: 'Version is known as published but npm did not report it in its seven-day version window.',
-					}, versionRetrieved));
-				} catch (error) {
-					observations.push(observation({
-						componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
-						level: 'version', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
-						interval: 'seven-day-version', start: null, end: null, observedAt: generatedAt,
-						completeThrough: null, coverage: 'unavailable', note: error instanceof Error ? error.message : String(error),
-					}));
-				}
 			} catch (error) {
-				observations.push(unavailable(identity, generatedAt, 'npm', error instanceof Error ? error.message : String(error)));
+				if (error instanceof SourceHttpError && error.status === 404) {
+					for (const day of days) observations.push(observation({
+						componentId: identity.componentId, packageName: identity.packageName, version: null,
+						level: 'package', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
+						interval: 'daily', start: day, end: day, observedAt: generatedAt,
+						completeThrough: null, coverage: 'npm statistics endpoint returned 404',
+						note: 'The ledger verifies a published package, but npm has no report for this statistics window; this is not zero downloads.',
+					}));
+				} else observations.push(unavailable(identity, generatedAt, 'npm', error instanceof Error ? error.message : String(error)));
 			}
+			observations.push(...await collectNpmVersionObservations(identity, fetcher, generatedAt));
 		}
 		if (identity.componentId === 'ts') {
-			const repository = options.releaseRepository ?? identity.releaseRepository;
-			const tag = options.releaseTag === undefined ? identity.releaseTag : options.releaseTag;
-			if (!identity.published || !tag) {
+			const approvedRelease = approvedProjectReleaseIdentity();
+			const tag = identity.projectReleaseTag;
+			if (!approvedRelease || !tag || tag !== approvedRelease.tag
+				|| identity.projectReleaseCommit !== approvedRelease.commit
+				|| identity.projectReleaseIdentitySource !== approvedRelease.source) {
 				observations.push(observation({
-					componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+					componentId: 'project', packageName: null, version: null,
 					level: 'native-asset', assetName: null, registry: 'github', status: 'not-yet-published', downloads: null,
 					interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
-					completeThrough: null, coverage: 'none', note: 'No verified release asset set is recorded.',
+					completeThrough: null, coverage: 'none', note: 'No approved project release identity is available.',
 				}));
 				continue;
 			}
-			const url = githubReleaseUrl(repository, tag);
+			const url = githubReleaseUrl(tag);
 			try {
 				const headers = { accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
 				const { value, digest } = await readJson(await fetchBounded(fetcher, url, headers));
 				const release = record(value);
-				if (!release || release.tag_name !== tag || !Number.isSafeInteger(release.id) || (release.id as number) < 1) throw new Error('GitHub release response identity is invalid');
+				const publishedAt = parsePublicTimestamp(release?.published_at);
+				const canonicalHtmlUrl = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/${tag}`;
+				if (!release || release.tag_name !== tag || release.html_url !== canonicalHtmlUrl || release.draft !== false
+					|| typeof release.prerelease !== 'boolean' || !Number.isSafeInteger(release.id) || (release.id as number) < 1
+					|| !Number.isFinite(publishedAt) || publishedAt > Date.parse(generatedAt)) {
+					throw new Error('GitHub release is not a published release for the approved canonical tag');
+				}
 				const assets: { asset: Record<string, unknown>; url: string; digest: string }[] = [];
 				const assetIds = new Set<number>();
 				const assetNames = new Set<string>();
 				for (let page = 1; page <= 10; page++) {
-					const assetsUrl = githubReleaseAssetsUrl(repository, release.id as number, page);
+					const assetsUrl = githubReleaseAssetsUrl(release.id as number, page);
 					const response = await readJson(await fetchBounded(fetcher, assetsUrl, headers));
 					if (!Array.isArray(response.value)) throw new Error('GitHub release asset page is not an array');
 					for (const entry of response.value) {
@@ -211,7 +248,7 @@ export async function collectDownloadSnapshot(
 					if (!isNativeWorker) continue;
 					const count = asset.download_count as number;
 					observations.push(observation({
-						componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+						componentId: 'project', packageName: null, version: null,
 						level: 'native-asset', assetName: name, sourceReleaseTag: tag, registry: 'github',
 						status: count === 0 ? 'reportable-zero' : 'measured', downloads: count,
 						interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
@@ -219,16 +256,21 @@ export async function collectDownloadSnapshot(
 						note: 'GitHub reports a cumulative asset counter; it is not a daily interval and must not be added to registry package downloads.',
 					}, { source: 'github', url: assetsUrl, responseSha256: assetsDigest, retrievedAt: generatedAt }));
 				}
-				if (!observations.some((item) => item.componentId === identity.componentId && item.registry === 'github' && item.level === 'native-asset')) {
+				if (!observations.some((item) => item.componentId === 'project' && item.registry === 'github' && item.level === 'native-asset')) {
 					observations.push(observation({
-						componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+						componentId: 'project', packageName: null, version: null,
 						level: 'native-asset', assetName: null, registry: 'github', status: 'unreported', downloads: null,
 						interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
 						completeThrough: null, coverage: 'no matching native release assets', note: 'No eligible assets were returned; this is not zero downloads.',
 					}, { source: 'github', url, responseSha256: digest, retrievedAt: generatedAt }));
 				}
 			} catch (error) {
-				observations.push(unavailable(identity, generatedAt, 'github', error instanceof Error ? error.message : String(error), 'native-asset'));
+				observations.push(observation({
+					componentId: 'project', packageName: null, version: null, level: 'native-asset', assetName: null,
+					registry: 'github', status: 'unavailable', downloads: null, interval: 'cumulative', start: null, end: null,
+					observedAt: generatedAt, completeThrough: null, coverage: 'none',
+					note: error instanceof Error ? error.message : String(error),
+				}));
 			}
 		} else if (identity.registry !== 'npm') {
 			observations.push(observation({

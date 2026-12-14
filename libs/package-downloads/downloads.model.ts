@@ -19,11 +19,13 @@ export interface PackageIdentity {
 	readonly registry: PackageRegistry | null;
 	readonly packageName: string | null;
 	readonly currentVersion: string | null;
+	readonly releasedVersion: string | null;
 	readonly knownVersions: readonly string[];
 	readonly published: boolean;
 	readonly registryUrl: string | null;
-	readonly releaseRepository: string;
-	readonly releaseTag: string | null;
+	readonly projectReleaseTag: string | null;
+	readonly projectReleaseCommit: string | null;
+	readonly projectReleaseIdentitySource: 'verified-npm-publication' | 'latest-git-release' | null;
 	readonly releaseUrl: string | null;
 }
 
