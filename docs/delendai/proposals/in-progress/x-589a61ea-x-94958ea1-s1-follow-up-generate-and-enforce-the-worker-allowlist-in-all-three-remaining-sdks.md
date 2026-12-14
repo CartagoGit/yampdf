@@ -2,7 +2,7 @@
 id: x-589a61ea
 title: "x-94958ea1 S1 follow-up: Generate and enforce the worker allowlist in all three remaining SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
