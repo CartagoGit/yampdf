@@ -6,6 +6,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { parseWorkerAssetManifest, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { prepareProjectionEngine } from '../../../apps/preview/src/server/projection-engine.service.ts';
 import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
@@ -61,10 +62,13 @@ interface PreparedWorker {
 	readonly manifestPath: string;
 	readonly manifestSha256: string;
 }
-interface PreparedEngine {
-	readonly path: string;
+interface VerifiedEngine {
 	readonly version: string;
 	readonly sha256: string;
+	readonly archiveSha256?: string;
+}
+interface PreparedEngine extends VerifiedEngine {
+	readonly path: string;
 }
 export interface SdkProofManifests {
 	readonly plan: {
@@ -74,6 +78,7 @@ export interface SdkProofManifests {
 		readonly observedRuntimes: Record<'node' | 'python' | 'php', { readonly runtimeVersion: string; readonly architecture: string; readonly system: string }>;
 	};
 	readonly preview: {
+		readonly schema: 1;
 		readonly worker: PreparedWorker;
 		readonly engine: PreparedEngine;
 		readonly installations: Record<Component, PreparedInstall>;
@@ -91,7 +96,7 @@ export interface SdkProofInput {
 	readonly projectRelease?: PreviewProjectRelease;
 }
 export interface SdkProofServices {
-	readonly verifyEngine: (path: string) => { readonly version: string; readonly sha256: string };
+	readonly verifyEngine: (path: string) => VerifiedEngine | Promise<VerifiedEngine>;
 	readonly observeRuntimes: () => SdkProofManifests['preview']['observedRuntimes'];
 	/** Test seams for deterministic synthetic fixtures. The CLI never accepts these overrides. */
 	readonly verifyCandidateReceipt?: typeof verifyRegistryReceipt;
@@ -283,8 +288,13 @@ function validateRuntimeObservations(observations: SdkProofManifests['preview'][
 		}
 	}
 }
+const engineByteLimit = 512 * 1024 * 1024;
 const defaultServices: SdkProofServices = {
-	verifyEngine: (path) => verifyPinnedPreviewTestBrowser(path),
+	verifyEngine: async (path) => {
+		const executable = await hashFile(path, engineByteLimit);
+		const archive = verifyPinnedPreviewTestBrowser(path);
+		return { version: archive.version, sha256: executable.sha256, archiveSha256: archive.sha256 };
+	},
 	observeRuntimes: runtimeObservations,
 };
 
@@ -432,8 +442,9 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 	if (!target || target.id !== 'linux-x64-glibc') throw new Error('The pinned Preview proof is qualified for Linux x64 glibc only');
 	const selectedAsset = release.assets.find((asset) => asset.target === target.id);
 	if (!selectedAsset) throw new Error('The exact project release lacks the current Preview worker');
-	const engine = services.verifyEngine(enginePath);
-	if (!digestPattern.test(engine.sha256) || !/^\d+\.\d+\.\d+(?:\.\d+)?$/u.test(engine.version)) throw new Error('The managed Preview engine lacks verified pin metadata');
+	const engine = await services.verifyEngine(enginePath);
+	if ((engine.archiveSha256 !== undefined && !digestPattern.test(engine.archiveSha256))
+		|| !digestPattern.test(engine.sha256) || !/^\d+\.\d+\.\d+(?:\.\d+)?$/u.test(engine.version)) throw new Error('The managed Preview engine lacks verified pin metadata');
 	const parent = dirname(output);
 	await mkdir(parent, { recursive: true, mode: 0o700 });
 	const base = basename(output);
@@ -453,22 +464,35 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 			installationEntries[component] = await installReceipt(component, prepared[component],
 				join(stageRoot, component), join(archives, component), commit) as SdkProofManifests['plan']['installations'][Component];
 		}
-		const finalWorkerPath = join(output, 'worker-release', selectedAsset.filename);
+		const nativeTarget = nativePlatformTargets().find(({ id }) => id === target.id);
+		if (!nativeTarget) throw new Error('Current Preview worker target is absent from the native package catalog');
+		const workerExecutable = join(workers, nativeTarget.binaryFilename);
+		await copyFile(join(workers, selectedAsset.filename), workerExecutable);
+		await chmod(workerExecutable, 0o700);
+		const installedWorker = await hashFile(workerExecutable);
+		if (installedWorker.sha256 !== selectedAsset.sha256 || installedWorker.bytes !== selectedAsset.bytes) {
+			throw new Error('Installed Preview worker differs from the verified release asset');
+		}
+		const finalWorkerPath = join(output, 'worker-release', nativeTarget.binaryFilename);
 		const finalWorkerManifest = join(output, 'worker-release/worker-assets.json');
 		const worker: PreparedWorker = {
 			path: finalWorkerPath, version: release.manifest.coreVersion, revision: commit, sha256: selectedAsset.sha256,
 			origin: 'package', releaseTag: release.manifest.releaseTag, manifestPath: finalWorkerManifest,
 			manifestSha256: (await hashFile(join(workers, 'worker-assets.json'), 128 * 1024)).sha256,
 		};
-		const nativeTarget = nativePlatformTargets().find(({ id }) => id === target.id);
-		if (!nativeTarget) throw new Error('Current Preview worker target is absent from the native package catalog');
 		await writeFile(join(workers, 'package.json'), `${JSON.stringify({ name: nativeTarget.packageName, version: release.manifest.coreVersion, private: true }, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-		await chmod(join(workers, selectedAsset.filename), 0o700);
 		const finalEngine = join(output, 'engine', basename(enginePath));
-		await mkdir(join(temporary, 'engine'), { mode: 0o700 });
-		await copyFile(enginePath, join(temporary, 'engine', basename(enginePath)));
-		await chmod(join(temporary, 'engine', basename(enginePath)), 0o700);
-		const engineCopy = await hashFile(join(temporary, 'engine', basename(enginePath)), 512 * 1024 * 1024);
+		const engineDirectory = join(temporary, 'engine');
+		const stagedEngine = join(engineDirectory, basename(enginePath));
+		if (engine.archiveSha256) {
+			const bundle = prepareProjectionEngine(undefined, await realpath(enginePath), temporary);
+			await rename(bundle.hostPath, engineDirectory);
+		} else {
+			await mkdir(engineDirectory, { mode: 0o700 });
+			await copyFile(enginePath, stagedEngine);
+			await chmod(stagedEngine, 0o700);
+		}
+		const engineCopy = await hashFile(stagedEngine, engineByteLimit);
 		if (engineCopy.sha256 !== engine.sha256) throw new Error('Copied managed Preview engine differs from its verified pin');
 		const preparedEngine: PreparedEngine = { path: finalEngine, ...engine };
 		const previewInstallations = Object.fromEntries(components.map((component) => {
@@ -488,7 +512,7 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		}
 		const manifests: SdkProofManifests = {
 			plan: { worker, engine: preparedEngine, installations: planInstallations, observedRuntimes },
-			preview: { worker, engine: preparedEngine, installations: previewInstallations, observedRuntimes },
+			preview: { schema: 1, worker, engine: preparedEngine, installations: previewInstallations, observedRuntimes },
 		};
 		for (const component of components) {
 			const directory = join(temporary, rehearsal ? 'rehearsal-receipts' : 'provenance', component);

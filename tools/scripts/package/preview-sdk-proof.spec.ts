@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
+import { previewSdkExecution } from '../../../apps/preview/src/server/sdk-execution-config.service.ts';
 import { buildSdkProof, type SdkProofServices } from './preview-sdk-proof.service.ts';
 
 const root = join(import.meta.dir, '../../..');
@@ -136,6 +137,7 @@ test('builds package and Preview proof manifests from one verified, mutually con
 	expect(result.preview.observedRuntimes.node.runtimeVersion).toBe('24.0.0');
 	const savedPlan = JSON.parse(await readFile(join(output, 'plan.json'), 'utf8')) as typeof result.plan;
 	const savedPreview = JSON.parse(await readFile(join(output, 'preview-publication.json'), 'utf8')) as typeof result.preview;
+	await previewSdkExecution(root, join(output, 'preview-publication.json'));
 	expect(savedPlan.worker).toEqual(savedPreview.worker);
 	expect(savedPlan.engine).toEqual(savedPreview.engine);
 	expect(savedPlan.observedRuntimes).toEqual(savedPreview.observedRuntimes);
@@ -227,4 +229,27 @@ test('stages a project rehearsal without registry-publishing provenance', async 
 	expect(evidence.worker).toEqual(result.plan.worker);
 	expect(await Bun.file(join(output, 'rehearsal-receipts/php/receipt.json')).exists()).toBe(true);
 	expect(await Bun.file(join(output, 'provenance/php/provenance.json')).exists()).toBe(false);
+});
+
+test('keeps the managed Chromium support files and distinguishes archive and executable hashes', async () => {
+	const directory = join(fixtureRoot, 'chromium');
+	const browserPath = join(directory, 'chrome-headless-shell');
+	const executable = Buffer.from('synthetic pinned browser executable');
+	const archiveSha256 = 'f'.repeat(64);
+	await mkdir(directory);
+	await writeFile(browserPath, executable, { mode: 0o700 });
+	for (const file of ['headless_command_resources.pak', 'headless_lib_data.pak', 'headless_lib_strings.pak', 'icudtl.dat', 'v8_context_snapshot.bin']) {
+		await writeFile(join(directory, file), 'synthetic browser companion');
+	}
+	for (const file of ['hyphen-data/en.hyb', 'locales/en-US.pak']) {
+		await mkdir(join(directory, file.split('/')[0]!), { recursive: true });
+		await writeFile(join(directory, file), 'synthetic browser companion');
+	}
+	const services: SdkProofServices = {
+		...syntheticServices(),
+		verifyEngine: () => ({ version: '1.2.3', sha256: hash(executable), archiveSha256 }),
+	};
+	const result = await buildSdkProof({ ...input(), enginePath: browserPath }, services);
+	expect(result.plan.engine).toMatchObject({ sha256: hash(executable), archiveSha256 });
+	expect(await readFile(join(output, 'engine/icudtl.dat'), 'utf8')).toBe('synthetic browser companion');
 });
