@@ -2,7 +2,7 @@
 id: c-97a0a9a6
 title: "c-222078ef S1 follow-up: Upgrade serde_json to the RustSec patched release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-13
@@ -39,6 +39,8 @@ The review of c-222078ef S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157."
   - "`cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0."
+- ledger: {"activeMs":179942,"agent":"gpt-6-luna","at":"2026-12-14T02:08:25.942Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-97a0a9a6-S1/serde-json-evidence","wallMs":2243942}
+- shipped-in: `ed5e4afa2e05`
 
 ## acceptance
 
