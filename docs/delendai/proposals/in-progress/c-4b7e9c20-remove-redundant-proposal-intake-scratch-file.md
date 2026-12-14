@@ -45,6 +45,8 @@ proposal-input.json was generated intake data with no repository consumer; the c
 - `test ! -e proposal-input.json` proves the redundant intake file is absent
 - `test ! -e cleanup-input.json` proves the temporary proposal request file is absent
 - `test -f docs/delendai/proposals/done/fixes/x-7c4f9a21-prebuild-the-native-worker-for-clean-capability-e2e-entry.md` proves the canonical proposal remains
+- `test -f docs/delendai/proposals/done/fixes/x-58cdde55-the-core-reads-what-it-is-given-and-leaves-nothing-behind.md` proves the prior canonical proposal remains
+- `test -f docs/delendai/proposals/review/x-7c4f9a21-prebuild-the-native-worker-for-clean-capability-e2e-entry.md` proves the shipped x-7c4f9a21 record remains
 - `test -f docs/delendai/proposals/in-progress/c-4b7e9c20-remove-redundant-proposal-intake-scratch-file.md` proves this cleanup record remains
 - `bun run validate` passes
 
