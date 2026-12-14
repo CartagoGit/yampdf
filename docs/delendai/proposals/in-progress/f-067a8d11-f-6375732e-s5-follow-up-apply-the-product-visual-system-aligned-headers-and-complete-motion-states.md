@@ -2,7 +2,7 @@
 id: f-067a8d11
 title: "f-6375732e S5 follow-up: Apply the product visual system, aligned headers and complete motion states"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
