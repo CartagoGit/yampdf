@@ -32,7 +32,7 @@ The first root adapter proof used fixed component version/range expectations and
 
 ### S1 — S1
 - **Status**: pending
-- **Files**: `tools/scripts/package/composer-root-compatibility.spec.ts`, `docs/distribution.md`
+- **Files**: `tools/scripts/package/composer-root-compatibility.spec.ts`, `docs/distribution.md`, `README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
