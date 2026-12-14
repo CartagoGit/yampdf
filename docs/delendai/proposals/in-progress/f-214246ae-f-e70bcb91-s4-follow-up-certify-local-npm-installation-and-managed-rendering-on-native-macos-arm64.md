@@ -2,7 +2,7 @@
 id: f-214246ae
 title: "f-e70bcb91 S4 follow-up: Certify local npm installation and managed rendering on native macOS ARM64"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-13
