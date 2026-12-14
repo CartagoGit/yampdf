@@ -82,6 +82,22 @@ const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|bet
 const SHA = /^[a-f0-9]{40}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 
+function compareRegistryVersions(left: string, right: string): number {
+	const parse = (version: string) => {
+		const match = version.match(/^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta)\.(\d+))?$/u);
+		if (!match) throw new Error(`Invalid Packagist registry version ${version}`);
+		const channel: 'alpha' | 'beta' | null = match[4] === 'alpha' ? 'alpha' : match[4] === 'beta' ? 'beta' : null;
+		return { major: BigInt(match[1]!), minor: BigInt(match[2]!), patch: BigInt(match[3]!), channel, sequence: BigInt(match[5] ?? '0') };
+	};
+	const a = parse(left);
+	const b = parse(right);
+	for (const part of ['major', 'minor', 'patch'] as const) if (a[part] !== b[part]) return a[part] > b[part] ? 1 : -1;
+	if (a.channel === null || b.channel === null) return a.channel === b.channel ? 0 : a.channel === null ? 1 : -1;
+	const rank = { alpha: 0, beta: 1 } as const;
+	if (rank[a.channel] !== rank[b.channel]) return rank[a.channel]! > rank[b.channel]! ? 1 : -1;
+	return a.sequence === b.sequence ? 0 : a.sequence > b.sequence ? 1 : -1;
+}
+
 function verifiedPackagistVersion(value: unknown, key?: string): value is PackagistVersionReceipt {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
 	const receipt = value as Partial<PackagistVersionReceipt>;
@@ -115,13 +131,15 @@ export function verifiedPackagistPublicationReceipt(
 	topLevelPublishedVersion: string | undefined,
 ): PackagistPublicationReceipt | null {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-	const receipt = value as Partial<PackagistPublicationReceipt>;
-	console.log('gate-debug', verifiedPackagistVersion(receipt), componentPublishedVersion, receipt.componentVersion, topLevelPublishedVersion, receipt.versions);
-	if (!verifiedPackagistVersion(receipt) || !componentPublishedVersion
+	if (!verifiedPackagistVersion(value)) return null;
+	const receipt = value as PackagistPublicationReceipt;
+	if (!componentPublishedVersion
 		|| componentPublishedVersion !== receipt.componentVersion || topLevelPublishedVersion !== receipt.componentVersion
 		|| !receipt.versions || typeof receipt.versions !== 'object' || Array.isArray(receipt.versions)) return null;
 	const history = Object.entries(receipt.versions);
 	if (!history.length || history.some(([version, item]) => !verifiedPackagistVersion(item, version))) return null;
+	const latest = history.map(([, item]) => item).sort((left, right) => compareRegistryVersions(left.version, right.version)).at(-1);
+	if (!latest || latest.version !== receipt.version) return null;
 	const current = receipt.versions[receipt.version];
 	if (!current || !verifiedPackagistVersion(current, receipt.version)
 		|| !samePackagistVersion(current, receipt as PackagistVersionReceipt)) return null;
@@ -222,7 +240,6 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 				? componentId === 'php' && Boolean(packagistReceipt)
 			: Boolean(publishedVersion);
 		const published = Boolean(candidate && registry && packageName && publishedVersion && verifiedPublication);
-		if (componentId === 'php') console.log('debug-packagist', Boolean(candidate), registry, packageName, publishedVersion, inputs.state.published.php, verifiedPublication, Boolean(packagistReceipt), receipt, componentState);
 		const releaseTag = projectReleaseIdentity(inputs.state);
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
@@ -234,7 +251,7 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 			packageName,
 			currentVersion: published ? packagistReceipt?.version ?? publishedVersion : null,
 			releasedVersion: componentState?.releasedVersion ?? null,
-			knownVersions: published && packagistReceipt ? Object.keys(packagistReceipt.versions)
+			knownVersions: published && packagistReceipt ? Object.keys(packagistReceipt.versions).sort(compareRegistryVersions)
 				: published && publishedVersion ? [publishedVersion] : [],
 			published,
 			registryUrl: registryUrl(registry, packageName),

@@ -151,7 +151,7 @@ test('records digest-bound registry versions separately from PHP versions and pr
 	expect(after).not.toBe(before);
 	const ledger = JSON.parse(after) as FixtureLedger;
 	expect(ledger.published).toEqual({ ts: '0.11.8', php: '0.10.5' });
-	expect(ledger.components.php.publishedVersion).toBe('0.10.5');
+	expect(ledger.components.php?.publishedVersion).toBe('0.10.5');
 	expect(ledger.publicationReceipts.ts).toMatchObject({ registry: 'npm', package: 'yampdf', version: '0.11.8' });
 	const packagistReceipt = ledger.publicationReceipts.php as Record<string, unknown>;
 	expect(verifiedPackagistPublicationReceipt(packagistReceipt, ledger.components.php?.publishedVersion, ledger.published.php)).not.toBeNull();
@@ -160,8 +160,9 @@ test('records digest-bound registry versions separately from PHP versions and pr
 		componentVersion: '0.10.5', componentTag: phpTag, coreVersion: '0.11.1',
 		commit: setup.expected.projectCommit, componentCommit: setup.expected.phpCommit,
 		sourceReference: setup.expected.projectCommit, distReference: setup.expected.projectCommit,
-		metadataSha256: expect.any(String), endpoint: 'https://packagist.org/packages/yampdf/yampdf.json',
+		endpoint: 'https://packagist.org/packages/yampdf/yampdf.json',
 	});
+	expect(packagistReceipt.metadataSha256).toMatch(/^[a-f0-9]{64}$/u);
 	expect((packagistReceipt.versions as Record<string, { version: string }>)['0.27.0']!.version).toBe('0.27.0');
 
 	const identities = resolvePackageIdentities(setup.root, {
@@ -173,7 +174,6 @@ test('records digest-bound registry versions separately from PHP versions and pr
 			'product/yampdf/bindings/php/composer.json': { name: packageName },
 		},
 	});
-	console.log({ published: ledger.published, php: ledger.components.php, identity: identities.find(({ componentId }) => componentId === 'php') });
 	expect(identities.find(({ componentId }) => componentId === 'php')).toMatchObject({
 		currentVersion: '0.27.0', releasedVersion: '0.10.5', knownVersions: ['0.27.0'], published: true,
 	});
@@ -187,12 +187,24 @@ test('does not make a PHP package appear published from a version string without
 	const setup = fixture();
 	const ledger = JSON.parse(readFileSync(setup.statePath, 'utf8')) as FixtureLedger;
 	ledger.published.php = '0.10.5';
-	ledger.components.php.publishedVersion = '0.10.5';
+	ledger.components.php!.publishedVersion = '0.10.5';
 	const identities = resolvePackageIdentities(setup.root, {
 		components,
 		distribution,
 		state: ledger as unknown as DistributionInputs['state'],
-		manifests: { 'product/yampdf/bindings/php/composer.json': { name: packageName } },
+		manifests: {
+			'product/yampdf/bindings/ts/package.json': { name: 'yampdf', repository: { url: 'https://github.com/CartagoGit/yampdf.git' } },
+			'product/yampdf/bindings/php/composer.json': { name: packageName },
+		},
 	});
 	expect(identities.find(({ componentId }) => componentId === 'php')).toMatchObject({ currentVersion: null, published: false, knownVersions: [] });
+});
+
+test('rejects a stale Packagist current pointer when the receipt history contains a newer version', async () => {
+	const setup = fixture();
+	await recordPackagistPublication(projectTag, phpTag, { root: setup.root, fetchRegistry: await setup.read(setup.metadata) });
+	const ledger = JSON.parse(readFileSync(setup.statePath, 'utf8')) as FixtureLedger;
+	const receipt = ledger.publicationReceipts.php as { versions: Record<string, Record<string, unknown>> };
+	receipt.versions['0.28.0'] = { ...receipt.versions['0.27.0'], version: '0.28.0', projectTag: 'v0.28.0' };
+	expect(verifiedPackagistPublicationReceipt(receipt, ledger.components.php?.publishedVersion, ledger.published.php)).toBeNull();
 });

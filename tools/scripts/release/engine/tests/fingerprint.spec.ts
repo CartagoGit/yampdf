@@ -161,6 +161,31 @@ test('the artifact fingerprint includes what the source fingerprint leaves out',
 	expect(packageHash(fx.target, core(), fx.root)).toBe(artifact);
 });
 
+test('the PHP build fingerprint includes the root Composer distribution adapter', () => {
+	const fixture = createFixture();
+	try {
+		const php = {
+			...fixture.registry.components.lib!,
+			path: 'bindings/php',
+			kind: 'php',
+			manifest: 'bindings/php/composer.json',
+			versionField: 'version',
+			productionInputs: ['composer.json'],
+		};
+		const before = commit(fixture.root, {
+			'composer.json': '{"name":"yampdf/yampdf","description":"monorepo root adapter"}\n',
+			'bindings/php/composer.json': '{"name":"yampdf/yampdf","version":"0.1.0","extra":{"yampdf-core":">=0.1.0 <0.2.0"}}\n',
+			'bindings/php/src/Client.php': '<?php class Client {}\n',
+		}, 'fixture: create root Composer adapter');
+		const next = commit(fixture.root, {
+			'composer.json': '{"name":"yampdf/yampdf","description":"updated monorepo root adapter"}\n',
+		}, 'fixture: change root Composer adapter');
+		expect(buildInputHash(next, php, fixture.root)).not.toBe(buildInputHash(before, php, fixture.root));
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('the fingerprints are stable for a given revision', () => {
 	for (const def of [core(), lib()]) {
 		expect(implementationHash(fx.target, def, fx.root)).toBe(implementationHash(fx.target, def, fx.root));

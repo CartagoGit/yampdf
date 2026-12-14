@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { git, newestComponentTag, readFile, ROOT } from './git.helper.ts';
 import { loadRegistryAt } from './registry.helper.ts';
@@ -140,7 +140,8 @@ export function calculatePackagistEvidence(
 		|| entry.dist.url !== expectedDistUrl || distReference !== expected.projectCommit) {
 		throw new Error('Packagist source or distribution reference does not match the exact project tag commit');
 	}
-	if (!observation || !SHA256.test(observation.metadataSha256) || !Number.isFinite(Date.parse(observation.observedAt))) {
+	if (!observation || !SHA256.test(observation.metadataSha256) || !Number.isFinite(Date.parse(observation.observedAt))
+		|| (observation.lastModified !== null && !Number.isFinite(Date.parse(observation.lastModified)))) {
 		throw new Error('Verified Packagist evidence requires a digest-bound metadata observation');
 	}
 	return {
@@ -255,14 +256,13 @@ function updateLedger(path: string, receipt: PackagistVersionReceipt): boolean {
 	ledger.publicationReceipts = { ...ledger.publicationReceipts, php: nextReceipt };
 	const after = `${JSON.stringify(ledger, null, 2)}\n`;
 	if (after === before) return false;
-	const pending = join(dirname(path), '.record-packagist-pending');
-	mkdirSync(pending, { recursive: true });
-	const temporaryPath = join(pending, `state-${process.pid}-${Date.now()}.json`);
+	const pending = mkdtempSync(join(dirname(path), '.record-packagist-'));
+	const temporaryPath = join(pending, 'state.json');
 	try {
-		writeFileSync(temporaryPath, after, { flag: 'wx' });
+		writeFileSync(temporaryPath, after);
 		renameSync(temporaryPath, path);
 	} finally {
-		rmSync(temporaryPath, { force: true });
+		rmSync(pending, { recursive: true, force: true });
 	}
 	return true;
 }
