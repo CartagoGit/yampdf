@@ -4,6 +4,13 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseWorkerAssetManifest, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { git } from '../release/engine/git.helper.ts';
+import { githubReleaseRevisionPattern } from './release-asset-plan.service.ts';
+
+export function npmCoreVersionAt(commit: string): string {
+	if (!githubReleaseRevisionPattern.test(commit)) throw new Error('Expected the certified commit SHA');
+	const state = JSON.parse(git(['show', `${commit}:releases/state.json`])) as { versions: { core: string } };
+	return state.versions.core;
+}
 
 export async function readNpmWorkerManifest(directory: string, revision: string, coreVersion: string): Promise<WorkerAssetManifest> {
 	const file = join(directory, 'worker-assets.json');
