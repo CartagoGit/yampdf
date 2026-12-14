@@ -36,6 +36,7 @@ After recording npm 0.11.5 in 32d3e9741, the Downloads spec failed at the live-l
 - acceptance:
   - "`bun test tools/scripts/package/downloads-collect.spec.ts --bail` passes against the new public receipt and an explicit historical fixture."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
 
 ## acceptance
 
