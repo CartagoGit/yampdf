@@ -30,10 +30,16 @@ func TestMain(m *testing.M) {
 		if runtime.GOOS == "windows" && os.Getenv("YAMPDF_HOME") == "__yampdf_dotnet_windows_casing__" {
 			systemRoot := false
 			for _, entry := range os.Environ() {
-				if strings.HasPrefix(entry, "SystemRoot=") { systemRoot = true }
-				if strings.HasPrefix(entry, "SYSTEMROOT=") || strings.HasPrefix(entry, "systemroot=") { os.Exit(23) }
+				if strings.HasPrefix(entry, "SystemRoot=") {
+					systemRoot = true
+				}
+				if strings.HasPrefix(entry, "SYSTEMROOT=") || strings.HasPrefix(entry, "systemroot=") {
+					os.Exit(23)
+				}
 			}
-			if !systemRoot { os.Exit(24) }
+			if !systemRoot {
+				os.Exit(24)
+			}
 		}
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		if _, err := os.Stdout.Write(frame(`{"ok":true,"kind":"pdf","payloadLength":0}`, nil)); err != nil {
