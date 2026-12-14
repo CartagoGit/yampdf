@@ -118,23 +118,22 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. Keep the package source in `product/yampdf/bindings/php` and stage the static Composer feed for the YamPdf Pages site. Packagist.org reads the manifest at the Git repository root and derives package versions from ordinary SemVer-compatible tags. A root manifest would couple package versions to project tags and make VCS installs archive the entire repository. The static feed reads the SDK manifest from its certified ZIP and lets the PHP component release independently. Find `components.php.releasedVersion` in the [release ledger](../releases/state.json) and use it in the `php/vVERSION` tag. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
+YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. The repository-root `composer.json` is a minimal Packagist adapter: it exposes the PHP source under `product/yampdf/bindings/php` through the same public `YamPdf\\` namespace and functions file, but deliberately has no explicit version. After the project is indexed, ordinary consumers can use the project tag selected by Packagist:
+
+```sh
+composer require yampdf/yampdf
+```
+
+The binding's own `product/yampdf/bindings/php/composer.json` remains the internal component manifest and keeps its `yampdf-core` compatibility metadata and `php/vVERSION` release tag. To register the public project after its release and Packagist review, submit the repository URL `https://github.com/CartagoGit/yampdf` at [Packagist package submission](https://packagist.org/packages/submit); only after that registration should consumers run `composer require yampdf/yampdf`. The root adapter does not claim that registration or a public release has happened yet. Keep the source archive whole; the Composer adapter only remaps autoload paths and does not globally filter GitHub archives. The static feed remains an operator-only rehearsal before Packagist indexing. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
 
 1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
-2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Pass the HTTPS URL where the site's `composer/` directory will be served.
+2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Keep this as an operator artifact until a publication host is authorized, then check the generated checksums. The [Composer feed test](../tools/scripts/package/composer-feed.spec.ts) exercises a loopback serving fixture for URL verification.
 
    ```sh
    bun tools/scripts/package/composer-feed.script.ts \
-     .cache/composer-feed https://cartagogit.github.io/yampdf/composer/ \
+     .cache/composer-feed https://operator.invalid/yampdf/composer/ \
      /path/to/verified-php-candidate
    (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
-   ```
-
-3. After the site serves the staged feed, configure this source once in the consuming project. PHP, Symfony and Laravel use the same commands and the same package.
-
-   ```sh
-   composer config repositories.yampdf composer https://cartagogit.github.io/yampdf/composer/
-   composer require 'yampdf/yampdf:VERSION'
    ```
 
 Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.
