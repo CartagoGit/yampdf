@@ -2,7 +2,7 @@
 id: x-5ebc6650
 title: "Honor explicit offline and enterprise transport policy during runtime provisioning"
 kind: fix
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-14
@@ -10,6 +10,7 @@ delendai-version: 0.4.25
 createdAt: 2026-12-14T11:09:01.674Z
 shipped-in:
   - "9be0723c16a4"
+  - "958e69fb6b44"
 ---
 
 # x-5ebc6650 — Honor explicit offline and enterprise transport policy during runtime provisioning
@@ -33,7 +34,7 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
 - global_gate: none
 
 ### S1 — Normalize offline mode at every provisioning boundary
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/worker-provision.script.ts`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/bindings/ts/README.md`
 - **Gate**: e2e
 - **Decisions**: none
@@ -42,8 +43,10 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml offline` proves the same cases for native runtime provisioners, with the established default when the setting is absent."
 - ledger: {"activeMs":92051,"agent":"gpt-5.6-luna","at":"2026-12-14T11:15:15.051Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-5ebc6650-S1/honor-explicit-offline-and-enterprise-transport","wallMs":92051}
 - shipped-in: `958e69fb6b44`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 958e69fb6b44, validate exit 0 and tests 69/69 claimed, no recorded run cited; acceptance 2/2: (1) Ran the exact command in G58:67 pass /0 fail, exit0 (370 expect() calls across10 files) — the TS binding suite including the worker-provision tests for synchro… (2) Ran the exact command: exit0 with2 passed /0 failed (102 filtered out in the lib target, remaining targets zero-match as expected) — the native offline provisi… — Candidate958e69fb6b44 verified ancestor of G58 HEAD. Gate e2e satisfied by69/69 green across the two declared commands. Engine/worker already present in-unit from the previous claim. Stale criterion-evidence none in payload.
 
 ### S2 — Apply scoped proxy and additional trust to verified runtime downloads
 - **Status**: done

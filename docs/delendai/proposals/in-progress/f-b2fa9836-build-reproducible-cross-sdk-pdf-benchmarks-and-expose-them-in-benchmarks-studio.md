@@ -89,8 +89,8 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`
+- **DependsOn**: [S3, S7]
+- **Files**: `libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`
 - **Gate**: e2e
 - **Decisions**: Extract only the reusable Preact layout, semantic app navigation, theme tokens, locale/theme preference and validated handoff from existing apps. Use a single application graph with Docs home/dashboard, Docs sections, Benchmarks and an explicit local Preview handoff. Preserve repository Pages base paths, existing deep links, locale counts and theme choices across links, and avoid access to the local server from static Pages until the user chooses the handoff. Use accessible focus, contrast and reduced motion and reserve viewer-specific styling for Preview. Compile the existing Docs stylesheet from its own file so Sass can resolve the shared token module. Apply contrast to semantic accent foreground/background pairs. Create @yampdf/benchmarks in Preact/Sass with nested BEM &__ and &--. Give it a dedicated Docs route and local CLI, sharing the verified report schema and app shell. Expose language first, then eligible alternative and workload, with a copyable selection link and metadata showing source, exact versions, platform, corpus and timestamp. Use YamPdf left and selected peer right, stacking paired metrics and visual comparisons on narrow screens. Provide accessible tables and charts from identical raw evidence, lazy-load paired page images on demand, show fidelity/equivalence limitations and empty/failed/newer-version states, and preserve theme, locale, keyboard focus and reduced-motion behavior. Static site serves precomputed immutable evidence. Local run is opt-in in the runner, not triggered by browsing the dashboard. Include per-run downloads and reproduction commands. Register Benchmarks in the release component matrix and changelog flow so published app changes are traceable. Use equivalent accessible labels and panel ordering in both locale routes, allow viewing both rendered pages with synchronized page selection and reversible overlay when geometry permits, and keep structured metrics usable without charts.
 - acceptance:
@@ -124,21 +124,39 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
 
+### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
+- **Status**: review
+- **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `apps/preview/src/application/studio-controller.service.ts`, `new:libs/app-shell/tests/navigation.spec.ts`, `new:apps/docs/tests/site-shell.spec.ts`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`, `tools/scripts/ci/certification.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Build a reusable Preact shell and semantic navigation/theme foundation for Docs and Preview only. Resolve repository Pages base paths and preserve locale/theme preferences through links; preserve Preview query state; expose local Preview handoff only after an explicit user action. Generate and validate the loopback Preview handoff through one safe shared helper used by site controls and the Playground page, rather than duplicating a hardcoded origin. Compile Docs Sass from its source file so shared tokens resolve. The shell may reserve a future Benchmarks route internally, but must render no Benchmarks link until S4 provides a working route. Keep this slice independent of benchmark reports, workers and S3. Use canonical brand tokens and semantic foreground/background pairs that meet WCAG AA for text and controls; do not use white text on turquoise for CTA copy. Use the existing managed browser and Rust build/cache in Docs CI, provisioning them before browser-backed tests.
+- acceptance:
+  - "`bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository-base routing, Docs and Preview locale/theme state preservation, Preview query-state preservation, explicit local Preview handoff through one validated helper, and that no broken Benchmarks link is rendered before the route exists."
+  - "`bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/site-shell.spec.ts --bail` proves file-based Sass compilation resolves shared tokens and semantic Docs navigation/keyboard behavior meets WCAG AA contrast for documented text and control pairs in each supported theme."
+  - "`bun run validate` and `bun run typecheck` exit 0."
+  - "The Docs workflow provisions the repository-managed browser before browser-backed site-shell tests and reuses its existing Rust build/cache; it does not rely on a host browser or hidden network setup."
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+- ledger: {"activeMs":332984,"agent":"gpt-6-luna","at":"2026-12-14T13:14:51.984Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S7/shared-app-shell","wallMs":332984}
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+
 ## acceptance
 
 - `bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output.
+- `bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository-base routing, Docs and Preview locale/theme state preservation, Preview query-state preservation, explicit local Preview handoff through one validated helper, and that no broken Benchmarks link is rendered before the route exists.
+- `bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/site-shell.spec.ts --bail` proves file-based Sass compilation resolves shared tokens and semantic Docs navigation/keyboard behavior meets WCAG AA contrast for documented text and control pairs in each supported theme.
 - `bun run validate` and `bun run typecheck` exit 0.
+- The Docs workflow provisions the repository-managed browser before browser-backed site-shell tests and reuses its existing Rust build/cache; it does not rely on a host browser or hidden network setup.
 - `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves cold/warm boundaries, equivalent settings, resource attribution, honest unsupported and invalid states, process cleanup and cancellation.
 - `bun tools/scripts/benchmark/run.script.ts --profile=smoke --workload=render-invoice` with a receipt-matched wheel, worker, verified engine and locked offline comparator wheelhouse records three paired render samples, validates geometry/text/raster, and retains per-attempt plus pair receipts; the default smoke command independently runs the PDF-operation pair.
-- `bun run validate` and `bun run typecheck` exit 0.
 - `bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts --bail` proves version changes trigger real execution, reruns are idempotent and a failure never advances the current verified manifest.
 - `bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` validates exact versions, digests, raw sample provenance, stale markers and selected comparison compatibility offline.
-- `bun run validate` and `bun run typecheck` exit 0.
 - `bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository base-path routing and state across Docs, Preview and Benchmarks plus localized keyboard actions.
 - `bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/playground.spec.ts --bail` proves the existing locale routes and examples still build and round-trip.
 - `bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts --bail` proves language-first selection, matching real artifact records, missing/incompatible states, desktop/mobile order, keyboard use, locale/theme/route preservation and lazy comparison.
 - `bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route.
-- `bun run validate` and `bun run typecheck` exit 0.
 - workflow env uses runner.temp only from supported step-level contexts; actionlint or equivalent workflow validation passes
 - bun run validate exits 0
 - a pushed fix starts the benchmark refresh job instead of failing before job allocation

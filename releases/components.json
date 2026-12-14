@@ -180,6 +180,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "libs/app-shell",
         "libs/capabilities",
         "libs/native/image-evidence.model.ts",
         "libs/native/platform-package.service.ts",
