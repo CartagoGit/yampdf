@@ -2,7 +2,7 @@
 id: x-94958ea1
 title: "Apply the common worker environment to the Go, Java and .NET SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
