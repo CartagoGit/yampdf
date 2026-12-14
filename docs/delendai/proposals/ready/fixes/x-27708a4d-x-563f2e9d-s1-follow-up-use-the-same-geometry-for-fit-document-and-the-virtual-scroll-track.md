@@ -37,6 +37,7 @@ The review of x-563f2e9d S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'Fit Document shows every mixed-format sheet' --bail` proves a pinned browser renders one small mixed-size publication and clicks Fit Document from a zoom that initially overflows. Once the same publication's layout settles, all numbered sheets in the mixed gallery publication fit with at most one CSS pixel of rounding, including their labels and gaps, and the viewer has neither vertical nor horizontal scroll overflow. Subsequent manual zoom in and scrolling take effect without the fit reapplying; the same PDF remains published. — proven by apps/preview/tests/reader.spec.ts, apps/preview/tests/performance.spec.ts"
+- shipped-in: `c356c180c983`
 
 ## acceptance
 
