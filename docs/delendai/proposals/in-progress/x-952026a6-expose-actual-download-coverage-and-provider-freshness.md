@@ -2,7 +2,7 @@
 id: x-952026a6
 title: "Expose actual download coverage and provider freshness"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-14
