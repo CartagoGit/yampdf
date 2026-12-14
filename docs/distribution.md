@@ -40,6 +40,21 @@ Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.
 2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below.
 3. Review the exact archive SHA-256, license and clean-consumer receipt for each target platform. A ZIP regenerated from equivalent files can differ due to packaging timestamps. Preserve the verified archives for approval and upload.
 
+## Plan downloadable component assets
+
+For a component whose exact release is already recorded in `releases/state.json`, the offline planner verifies the local candidate's provenance, receipt, archive names, byte counts and SHA-256 values before producing a deterministic asset plan. It binds the plan to the annotated component tag and commit, which must be present in and reachable from the current checkout. The plan includes a `.sha256` companion for every archive and for its provenance JSON companion, and reports the registry component/version reference with its published or candidate-unpublished state. A `plannedRegistry` destination is descriptive only and does not authorize publishing there. The planner makes no network request and cannot attach or publish files.
+
+```sh
+bun tools/scripts/package/release-download-plan.script.ts --help
+bun tools/scripts/package/release-download-plan.script.ts \
+  --component=php \
+  --candidate=/path/to/verified-registry-candidate
+```
+
+The output is a plan for owner review, not a release upload. Downloadable binaries are separate from GitHub's automatic source archives. GitHub allows at most 1000 assets per release, and every asset must be under 2 GiB; GitHub documents no aggregate release-size limit. The planner counts each archive and its checksum, plus the provenance manifest and its checksum, against that per-release asset cap and rejects filename collisions or an oversized archive. [GitHub release limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases) · [Managing releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
+
+For an immutable release, prepare the draft and verify its notes, tag, plan and checksums before publishing it. Publishing or attaching assets requires a separate owner-authorized workflow. Do not copy signing keys, temporary intermediates or files that are not in the verified registry receipt into the release assets.
+
 ## Stage the verified artifacts in GitHub Actions
 
 Run the operator without `--stage` to print the workflow, component tag, archive format and promotion number. Supply the component version and the pull request that merged that component's release into `main`.
