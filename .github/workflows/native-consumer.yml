@@ -108,6 +108,8 @@ jobs:
       - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
       - run: bun run fetch-engine
       - name: Install one SDK and provision the matching worker
+        env:
+          YAMPDF_EXPECTED_TARGET: ${{ matrix.target }}
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
@@ -167,6 +169,8 @@ jobs:
           YAMPDF_NO_SANDBOX: '0'
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored --nocapture
       - name: Install one SDK and provision the matching worker
+        env:
+          YAMPDF_EXPECTED_TARGET: windows-x64
         run: |
           $bin = (Get-Command node.exe).Source
           $env:YAMPDF_NPM_RUNTIME = $bin

@@ -18,6 +18,10 @@ if (process.argv.length > 2 && !retainArchives) throw new Error('Usage: npm-nati
 const product = productPaths(root);
 const target = nativeTargetForCurrentRuntime();
 if (!target) throw new Error(`no npm worker target for ${process.platform}/${process.arch} and detected libc`);
+const expectedTarget = process.env.YAMPDF_EXPECTED_TARGET;
+if (expectedTarget && expectedTarget !== target.id) {
+	throw new Error(`native consumer runner target ${target.id} differs from expected matrix target ${expectedTarget}`);
+}
 const sassManifest = JSON.parse(readFileSync(join(product.core, 'toolchain/dart-sass.json'), 'utf8')) as {
 	version: string;
 	targets: Record<string, { archiveSha256: string; runtimeSha256: string; snapshotSha256: string; licenseSha256: string }>;
@@ -291,6 +295,7 @@ try {
 			HOME: home,
 			USERPROFILE: home,
 			LOCALAPPDATA: join(home, 'Local AppData'),
+			XDG_CACHE_HOME: join(home, '.cache'),
 			TMPDIR: consumer,
 			TMP: consumer,
 			TEMP: consumer,

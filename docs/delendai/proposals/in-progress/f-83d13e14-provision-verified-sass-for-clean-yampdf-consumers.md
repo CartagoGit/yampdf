@@ -46,14 +46,14 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
-  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves clean external-workspace CSS plus SCSS and Sass on independently verified targets, checks extracted content and rendered style, exercises invalid syntax, and uses the verified warm compiler offline."
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves clean external-workspace CSS plus SCSS and Sass on the five declared hosted targets (Linux x64/arm64 glibc, macOS x64/arm64, and Windows x64), checks extracted content and rendered style, exercises invalid syntax, and uses the verified warm compiler offline."
 
 ## acceptance
 
 - `cargo test --offline --manifest-path product/yampdf/core/Cargo.toml --lib archive_tests -- --test-threads=1` proves synthetic ZIP and tar.gz member verification, path/type/size/entry bounds, atomic activation and cache reuse, corruption rejection, one download across concurrent callers, and zero downloader calls on offline cache miss.
 - `cargo test --offline --manifest-path product/yampdf/core/Cargo.toml --lib explicit_job_policy_and_core_environment_fallback_are_offline -- --test-threads=1` plus the Sass service/package specs prove explicit job offline policy, core YAMPDF_OFFLINE fallback, plain CSS independence, explicit compiler override, and legacy Linux slim bundle behavior.
 - `bun run typecheck`, `bun run validate`, and package/runtime smoke unit checks pass; all eight pinned manifest targets remain exact projections of reviewed upstream evidence.
-- `bun tools/scripts/package/npm-native-smoke.script.ts` proves clean external-workspace CSS plus SCSS and Sass on independently verified targets, checks extracted content and rendered style, exercises invalid syntax, and uses the verified warm compiler offline.
+- `bun tools/scripts/package/npm-native-smoke.script.ts` proves clean external-workspace CSS plus SCSS and Sass on the five declared hosted targets (Linux x64/arm64 glibc, macOS x64/arm64, and Windows x64), checks extracted content and rendered style, exercises invalid syntax, and uses the verified warm compiler offline.
 
 ## Ledger
 
