@@ -32,10 +32,11 @@ def cgroup_memory_peak_bytes():
 
 
 def main():
-    if len(sys.argv) != 4:
-        raise SystemExit('usage: participant_helper.py <yampdf|pypdf|weasyprint> <input-manifest.json> <output.pdf>')
-    participant, manifest_path, output_path = sys.argv[1:]
-    started_ns = time.monotonic_ns()
+    if len(sys.argv) not in (4, 8):
+        raise SystemExit('usage: participant_helper.py <yampdf|pypdf|weasyprint> <input-manifest.json> <output.pdf> | <output-dir> --warm-session <measured-operations> <warmup-operations> <prefix>')
+    participant, manifest_path, output_target = sys.argv[1:4]
+    warm_session = len(sys.argv) == 8
+    started_ns = time.perf_counter_ns()
     cpu_start = cgroup_cpu_usec()
     version = None
     if participant == 'yampdf':
@@ -55,6 +56,83 @@ def main():
 
     manifest = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
     render_input = manifest.get('renderInput')
+    if warm_session:
+        if sys.argv[4] != '--warm-session':
+            raise SystemExit('warm-session mode requires --warm-session')
+        measured_count = int(sys.argv[5])
+        warmup_count = int(sys.argv[6])
+        prefix = sys.argv[7]
+        if not 1 <= measured_count <= 20 or not 1 <= warmup_count <= 3 or not prefix.isascii() or not prefix.replace('-', '').isalnum():
+            raise SystemExit('warm-session counts or output prefix are outside the declared bounds')
+        if participant not in ('yampdf', 'pypdf') or render_input is not None or manifest.get('inputMode') != 'memory':
+            raise SystemExit('warm-session currently supports installed yampdf/pypdf memory merge only')
+
+        import base64
+        from io import BytesIO
+
+        input_bytes = [base64.b64decode(value, validate=True) for value in manifest['sourcesBase64']]
+        output_dir = Path(output_target)
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        def merge_to(path):
+            if participant == 'yampdf':
+                path.write_bytes(yampdf.merge_bytes(input_bytes, timeout=65.0))
+            else:
+                writer = PdfWriter()
+                for source in input_bytes:
+                    writer.append(BytesIO(source))
+                output = BytesIO()
+                writer.write(output)
+                writer.close()
+                path.write_bytes(output.getvalue())
+
+        initialized_ns = time.perf_counter_ns()
+        warmups = []
+        observations = []
+        for index in range(warmup_count):
+            path = output_dir / f'{prefix}-warmup-{index + 1:02d}.pdf'
+            before_cpu = cgroup_cpu_usec()
+            operation_started = time.perf_counter_ns()
+            merge_to(path)
+            operation_ended = time.perf_counter_ns()
+            after_cpu = cgroup_cpu_usec()
+            warmups.append({
+                'outputPath': path.name,
+                'apiWallMs': (operation_ended - operation_started) / 1_000_000,
+                'processTreeCpuMs': (after_cpu - before_cpu) / 1000 if before_cpu is not None and after_cpu is not None else None,
+                'outputBytes': path.stat().st_size,
+            })
+        for index in range(measured_count):
+            path = output_dir / f'{prefix}-sample-{index + 1:02d}.pdf'
+            before_cpu = cgroup_cpu_usec()
+            operation_started = time.perf_counter_ns()
+            merge_to(path)
+            operation_ended = time.perf_counter_ns()
+            after_cpu = cgroup_cpu_usec()
+            observations.append({
+                'index': index + 1,
+                'outputPath': path.name,
+                'apiWallMs': (operation_ended - operation_started) / 1_000_000,
+                'processTreeCpuMs': (after_cpu - before_cpu) / 1000 if before_cpu is not None and after_cpu is not None else None,
+                'outputBytes': path.stat().st_size,
+            })
+        print(json.dumps({
+            'schemaVersion': 1,
+            'participant': participant,
+            'version': version,
+            'runtime': sys.version.split()[0],
+            'platform': sys.platform,
+            'architecture': platform.machine(),
+            'boundary': 'one Python process with imported SDK reused across operations',
+            'startupMs': (initialized_ns - started_ns) / 1_000_000,
+            'workerBoundary': 'YamPdf starts a fresh native worker for each merge_bytes call' if participant == 'yampdf' else 'pypdf operates in the reused Python process',
+            'warmups': warmups,
+            'observations': observations,
+            'sessionPeakProcessTreeBytes': cgroup_memory_peak_bytes(),
+        }, sort_keys=True))
+        return
+
+    output_path = output_target
     if render_input is not None:
         if participant == 'yampdf':
             job = {
@@ -104,7 +182,7 @@ def main():
     else:
         raise SystemExit('unsupported input mode')
 
-    ended_ns = time.monotonic_ns()
+    ended_ns = time.perf_counter_ns()
     cpu_end = cgroup_cpu_usec()
     output = Path(output_path)
     print(json.dumps({

@@ -45,6 +45,8 @@ export interface BenchmarkSample {
 	scratchBytes: number | null;
 	outputBytes: number;
 	outputDigest: string;
+	pair?: number;
+	repetition?: number;
 }
 
 interface BenchmarkObservation {

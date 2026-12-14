@@ -4,8 +4,8 @@ import { basename } from 'node:path';
 import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 
-export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory' || id === 'render-invoice');
-if (smokeWorkloads.length !== 3) throw new Error('The benchmark contract is missing a bounded render or merge smoke workload');
+export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory' || id === 'merge-10-ordered-memory-warm' || id === 'render-invoice');
+if (smokeWorkloads.length !== 4) throw new Error('The benchmark contract is missing a bounded cold, warm, or render smoke workload');
 export const smokeWorkload = smokeWorkloads.find(({ id }) => id === 'merge-10-ordered-file')!;
 export const renderSmokeWorkload = smokeWorkloads.find(({ id }) => id === 'render-invoice')!;
 export function selectWorkload(id: string): BenchmarkWorkload {

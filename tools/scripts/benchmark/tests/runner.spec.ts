@@ -2,8 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
-import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -27,6 +27,14 @@ test('benchmark contract declares the exact bounded merge workload', () => {
 		corpus: { sourceCount: 10, uniqueSources: true },
 		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 },
 	});
+});
+
+test('warm merge workload is a separate profile with the same input semantics as cold memory merge', () => {
+	const cold = selectWorkload('merge-10-ordered-memory');
+	const warm = selectWorkload('merge-10-ordered-memory-warm');
+	expect(smokeWorkloads.some(({ id }) => id === warm.id)).toBe(true);
+	expect(warm).toMatchObject({ operation: 'merge', profile: { input: 'memory', boundary: 'warm-session', concurrency: 1 }, corpus: cold.corpus, semantics: cold.semantics });
+	expect(workloadIdentity(warm).workloadDigest).not.toBe(workloadIdentity(cold).workloadDigest);
 });
 
 test('synthetic PDF inputs are deterministic, bounded, and distinguish page order by geometry and text', () => {

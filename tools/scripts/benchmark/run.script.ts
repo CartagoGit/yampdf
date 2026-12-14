@@ -14,6 +14,7 @@ const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
 const DEFAULT_TIMEOUT_MS = 90_000;
 const SAMPLE_COUNT = 3;
+const WARM_SESSION_PLAN = { sessionCount: 3, warmupOperations: 1, measuredOperations: 3 } as const;
 const PDF_OPERATION_RESOURCE_POLICY = {
 	network: 'none', readOnlyRootFilesystem: true, memoryBytes: 256 * 1024 * 1024,
 	memorySwapBytes: 256 * 1024 * 1024, cpuCount: 1, pidsLimit: 64,
@@ -71,6 +72,34 @@ interface Invocation {
 	pairOracleStatus: 'validated' | 'invalid-output' | 'failed' | 'timed-out' | null;
 	containerCleanup: { exitCode: number | null; stdout: string; stderr: string; ok: boolean };
 	valid: boolean | null;
+}
+interface WarmOutputAttempt {
+	kind: 'warmup' | 'measured';
+	repetition: number;
+	outputPath: string;
+	outputBytes: number | null;
+	outputDigest: string | null;
+	apiWallMs: number | null;
+	processTreeCpuMs: number | null;
+	oracle: Record<string, unknown> | null;
+	status: 'validated' | 'invalid-output' | 'failed';
+}
+interface WarmSessionAttempt {
+	participant: 'yampdf' | 'pypdf';
+	pair: number;
+	order: number;
+	exitCode: number | null;
+	signal: string | null;
+	timedOut: boolean;
+	stdout: string;
+	stderr: string;
+	containerCleanup: { exitCode: number | null; stdout: string; stderr: string; ok: boolean };
+	sampler: Record<string, unknown> | null;
+	sessionPeakProcessTreeBytes: number | null;
+	workerBoundary: string | null;
+	startupMs: number | null;
+	outputs: WarmOutputAttempt[];
+	status: 'validated' | 'invalid-output' | 'failed' | 'timed-out';
 }
 
 function parseArgs(argv: string[]): Args {
@@ -610,6 +639,204 @@ async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, 
 	return invocation;
 }
 
+function warmSessionOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'pypdf'> }> {
+	let state = 0x5741524d;
+	const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state; };
+	return Array.from({ length: WARM_SESSION_PLAN.sessionCount }, (_, index) => ({
+		pair: index + 1,
+		participants: next() & 1 ? ['yampdf', 'pypdf'] : ['pypdf', 'yampdf'],
+	}));
+}
+
+function finiteNumber(value: unknown): number | null {
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+async function invokeWarmSession(participant: 'yampdf' | 'pypdf', pair: number, order: number, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, installDir: string, uid: number, gid: number, runId: string, workload: typeof smokeWorkload): Promise<WarmSessionAttempt> {
+	const outputDir = join(runDir, 'outputs');
+	const sessionLabel = `${workload.id}-${participant}-session-${String(pair).padStart(2, '0')}`;
+	const prefix = sessionLabel;
+	const containerName = `yampdf-bench-warm-${runId}-${participant}-${String(pair).padStart(2, '0')}`;
+	const helper = join(ROOT, 'tools/scripts/benchmark/participant_helper.py');
+	const policy = PDF_OPERATION_RESOURCE_POLICY;
+	const installPath = installDir;
+	const pythonPath = '/install/product/yampdf/bindings/python/src';
+	let execution: ReturnType<typeof runNamedContainer> | undefined;
+	let preparationError: string | null = null;
+	try {
+		await mkdir(outputDir, { recursive: true });
+		execution = runNamedContainer(containerName, [
+			'run', '--name', containerName, '--rm', '--network', 'none', '--read-only',
+			`--memory=${Math.floor(policy.memoryBytes / 1024 / 1024)}m`, `--memory-swap=${Math.floor(policy.memorySwapBytes / 1024 / 1024)}m`, `--cpus=${policy.cpuCount}`, `--pids-limit=${policy.pidsLimit}`, '--ulimit', `nofile=${policy.nofile}:${policy.nofile}`,
+			'--user', `${uid}:${gid}`, '--tmpfs', `/tmp:rw,noexec,nosuid,size=${Math.floor(policy.tmpfsBytes / 1024 / 1024)}m`,
+			'-v', `${join(runDir, 'inputs')}:/input:ro`, '-v', `${outputDir}:/output:rw`, '-v', `${join(runDir, 'scratch')}:/scratch:rw`,
+			'-v', `${installPath}:/install:ro`, '-v', `${state.workerPath}:/worker/yampdf-worker:ro`, '-v', `${helper}:/participant.py:ro`,
+			'-e', `PYTHONPATH=${pythonPath}`, '-e', 'PYTHONDONTWRITEBYTECODE=1', '-e', 'PYTHONUNBUFFERED=1', '-e', 'TMPDIR=/scratch',
+			'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', state.toolbox.imageId, 'python3', '/participant.py', participant,
+			'/input/manifest.json', '/output', '--warm-session', String(WARM_SESSION_PLAN.measuredOperations), String(WARM_SESSION_PLAN.warmupOperations), prefix,
+		], { timeout: DEFAULT_TIMEOUT_MS * (WARM_SESSION_PLAN.measuredOperations + WARM_SESSION_PLAN.warmupOperations), maxBuffer: 8 * 1024 * 1024 });
+	} catch (error) { preparationError = error instanceof Error ? error.message : String(error); }
+	const result = execution ?? {
+		status: null, signal: null, stdout: '', stderr: preparationError ?? 'Warm participant container did not start.', wallMs: 0,
+		cleanup: { exitCode: null, stdout: '', stderr: 'No container cleanup result was produced.', ok: false }, timedOut: false,
+	} as ReturnType<typeof runNamedContainer>;
+	let sampler: Record<string, unknown> | null = null;
+	let samplerError: string | null = null;
+	try {
+		const parsed = parseJson<Record<string, unknown>>(result.stdout.trim(), `${participant} warm-session sampler receipt`);
+		const expectedVersion = participant === 'yampdf' ? state.receipt.version : state.pypdf.version;
+		const expectedWorkerBoundary = participant === 'yampdf' ? 'YamPdf starts a fresh native worker for each merge_bytes call' : 'pypdf operates in the reused Python process';
+		const observedWarmups = Array.isArray(parsed.warmups) ? parsed.warmups.length : -1;
+		const observedSamples = Array.isArray(parsed.observations) ? parsed.observations.length : -1;
+		if (parsed.schemaVersion !== 1 || parsed.participant !== participant || parsed.version !== expectedVersion
+			|| parsed.boundary !== 'one Python process with imported SDK reused across operations'
+			|| parsed.workerBoundary !== expectedWorkerBoundary
+			|| observedWarmups !== WARM_SESSION_PLAN.warmupOperations || observedSamples !== WARM_SESSION_PLAN.measuredOperations) {
+			throw new Error('Warm-session participant identity, boundary, or repetition count differs from the declared plan.');
+		}
+		sampler = parsed;
+	} catch (error) { samplerError = error instanceof Error ? error.message : String(error); }
+	const rawWarmups = Array.isArray(sampler?.warmups) ? sampler.warmups as Array<Record<string, unknown>> : [];
+	const rawObservations = Array.isArray(sampler?.observations) ? sampler.observations as Array<Record<string, unknown>> : [];
+	const planned: Array<{ kind: 'warmup' | 'measured'; repetition: number; path: string; receipt: Record<string, unknown> | undefined }> = [
+		...Array.from({ length: WARM_SESSION_PLAN.warmupOperations }, (_, index) => ({ kind: 'warmup' as const, repetition: index + 1, path: `${prefix}-warmup-${String(index + 1).padStart(2, '0')}.pdf`, receipt: rawWarmups[index] })),
+		...Array.from({ length: WARM_SESSION_PLAN.measuredOperations }, (_, index) => ({ kind: 'measured' as const, repetition: index + 1, path: `${prefix}-sample-${String(index + 1).padStart(2, '0')}.pdf`, receipt: rawObservations[index] })),
+	];
+	const outputs: WarmOutputAttempt[] = [];
+	for (const item of planned) {
+		const outputPath = join(outputDir, item.path);
+		const reportedPath = item.receipt?.outputPath;
+		const safeReportedPath = typeof reportedPath === 'string' && basename(reportedPath) === reportedPath && reportedPath === item.path;
+		let outputBytes: number | null = null;
+		let outputDigest: string | null = null;
+		try { const file = await hashFile(outputPath); outputBytes = file.bytes; outputDigest = file.sha256; }
+		catch { /* Missing outputs remain explicit failures in this session. */ }
+		let oracle: Record<string, unknown> | null = null;
+		let status: WarmOutputAttempt['status'] = 'failed';
+		if (outputBytes !== null && outputDigest !== null) {
+			const oracleName = `${sessionLabel}-${item.kind}-${String(item.repetition).padStart(2, '0')}`;
+			try {
+				oracle = await qpdfOracle(outputPath, runDir, uid, gid, runId, oracleName, state.toolbox.imageId, state.toolbox.qpdfVersion, workload);
+				status = oracle.status === 'validated' && oracle.passed === true ? 'validated' : oracle.status === 'invalid-output' ? 'invalid-output' : 'failed';
+			} catch (error) {
+				const failure = qpdfExecutionFailureReceipt({ version: state.toolbox.qpdfVersion, workloadId: workload.id, pair, participant, outputPath, outputBytes, outputDigest,
+					error: error instanceof Error ? error.message : String(error) });
+				const receiptPath = join(runDir, 'oracles', `${oracleName}.qpdf.json`);
+				let receiptWriteError: string | null = null;
+				try { await writeFile(receiptPath, `${JSON.stringify(failure, null, 2)}\n`); }
+				catch (writeError) { receiptWriteError = writeError instanceof Error ? writeError.message : String(writeError); }
+				oracle = { ...failure, receiptPath: receiptWriteError ? null : receiptPath, receiptWriteError, receiptDigest: evidenceDigest(failure) };
+			}
+		}
+		const reportedWallMs = finiteNumber(item.receipt?.apiWallMs);
+		const reportedCpuMs = finiteNumber(item.receipt?.processTreeCpuMs);
+		const receiptMatches = safeReportedPath && finiteNumber(item.receipt?.outputBytes) === outputBytes && reportedWallMs !== null;
+		if (!receiptMatches && status === 'validated') status = 'failed';
+		outputs.push({ kind: item.kind, repetition: item.repetition, outputPath, outputBytes, outputDigest,
+			apiWallMs: reportedWallMs, processTreeCpuMs: reportedCpuMs, oracle, status });
+	}
+	const invalidOutput = outputs.some(({ status }) => status === 'invalid-output');
+	const allOutputsValid = outputs.length === planned.length && outputs.every(({ status }) => status === 'validated');
+	const sessionStatus: WarmSessionAttempt['status'] = result.timedOut ? 'timed-out'
+		: invalidOutput ? 'invalid-output'
+		: result.status === 0 && result.cleanup.ok && sampler !== null && allOutputsValid ? 'validated' : 'failed';
+	return {
+		participant, pair, order, exitCode: result.status, signal: result.signal ?? null, timedOut: result.timedOut,
+		stdout: result.stdout, stderr: [result.stderr, preparationError, samplerError].filter(Boolean).join('\n'), containerCleanup: result.cleanup,
+		sampler, sessionPeakProcessTreeBytes: finiteNumber(sampler?.sessionPeakProcessTreeBytes),
+		workerBoundary: typeof sampler?.workerBoundary === 'string' ? sampler.workerBoundary : null,
+		startupMs: finiteNumber(sampler?.startupMs), outputs, status: sessionStatus,
+	};
+}
+
+function warmEvidenceFor(participant: 'yampdf' | 'pypdf', attempts: WarmSessionAttempt[], state: Awaited<ReturnType<typeof verifyInputs>>, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: typeof smokeWorkload) {
+	const selected = attempts.filter((attempt) => attempt.participant === participant);
+	const samples = selected.flatMap((session) => session.outputs.filter((output) => output.kind === 'measured').map((output) => ({ session, output })));
+	const good = samples.filter(({ session, output }) => session.status === 'validated' && output.status === 'validated' && output.outputBytes !== null && output.outputDigest !== null && output.apiWallMs !== null);
+	const invalid = selected.flatMap((session) => session.outputs.map((output) => ({ session, output }))).find(({ output }) => output.status === 'invalid-output');
+	const expectedOperationAttempts = WARM_SESSION_PLAN.sessionCount * (WARM_SESSION_PLAN.warmupOperations + WARM_SESSION_PLAN.measuredOperations);
+	const failedAttempts = selected.reduce((count, session) => count + session.outputs.filter(({ status }) => status !== 'validated').length, 0)
+		+ selected.filter((session) => session.status !== 'validated' && !session.outputs.some(({ status: outputStatus }) => outputStatus !== 'validated')).length;
+	const version = participant === 'yampdf' ? state.receipt.version : state.pypdf.version;
+	const packageDigest = participant === 'yampdf' ? state.wheel.sha256 : state.pypdf.wheelSha256;
+	const identityRecord = { ...identity, inputDigest, profile: workload.profile, environment: environmentRecord };
+	const oracleDigest = (value: Record<string, unknown> | null) => typeof value?.receiptDigest === 'string' ? value.receiptDigest : 'unavailable';
+	const result: BenchmarkEvidence['result'] = invalid ? { status: 'invalid-output', reason: `qpdf rejected a warm output in paired session ${invalid.session.pair}.`, oracleReceiptDigest: oracleDigest(invalid.output.oracle) }
+		: selected.length !== WARM_SESSION_PLAN.sessionCount || selected.some(({ status }) => status === 'timed-out') ? { status: 'timed-out', reason: 'A warm session exceeded its bounded timeout.' }
+		: selected.some(({ status }) => status !== 'validated') || good.length !== WARM_SESSION_PLAN.sessionCount * WARM_SESSION_PLAN.measuredOperations
+			? { status: 'failed', reason: `${failedAttempts || expectedOperationAttempts - good.length} of ${expectedOperationAttempts} warm-up or measured merge outputs did not pass execution, cleanup, and qpdf validation.` }
+		: {
+			status: 'measured', failedAttempts: 0,
+			observations: good.map(({ session, output }) => ({ sample: {
+				wallMs: output.apiWallMs!, cpuMs: output.processTreeCpuMs, peakProcessTreeBytes: null, scratchBytes: null,
+				outputBytes: output.outputBytes!, outputDigest: `sha256:${output.outputDigest}`, pair: session.pair, repetition: output.repetition,
+			} satisfies BenchmarkSample, oracleReceiptDigest: oracleDigest(output.oracle) })),
+		};
+	const walls = good.map(({ output }) => output.apiWallMs!);
+	const totalWallMs = walls.reduce((sum, value) => sum + value, 0);
+	const peaks = selected.map(({ sessionPeakProcessTreeBytes }) => sessionPeakProcessTreeBytes).filter((value): value is number => value !== null);
+	return {
+		evidence: { schemaVersion: 1 as const, identity: identityRecord, participant: {
+			language: 'python', library: participant === 'yampdf' ? 'yampdf' : 'pypdf', version, packageDigest: `sha256:${packageDigest}`,
+			runtime: String(selected.find(({ sampler }) => typeof sampler?.runtime === 'string')?.sampler?.runtime ?? 'Python runtime unavailable'), engine: null,
+			source: participant === 'yampdf' ? 'unreleased-candidate' as const : 'public-release' as const,
+		}, result },
+		stats: {
+			sessionCount: selected.length, warmupOperationsPerSession: WARM_SESSION_PLAN.warmupOperations, measuredOperationsPerSession: WARM_SESSION_PLAN.measuredOperations,
+			measuredSamples: good.length, failedAttempts, medianWallMs: walls.length ? median(walls) : null,
+			minWallMs: walls.length ? Math.min(...walls) : null, maxWallMs: walls.length ? Math.max(...walls) : null,
+			spread: 'sample min/max across paired warm operations; no confidence interval is inferred',
+			throughputOperationsPerSecond: totalWallMs > 0 ? good.length * 1000 / totalWallMs : null,
+			sessionPeakProcessTreeBytes: peaks.length ? Math.max(...peaks) : null,
+			processTreeMemoryScope: 'one high-water mark per whole warm session; not attributed to individual operations',
+		},
+	};
+}
+
+async function runWarmMemoryWorkload(workload: typeof smokeWorkload, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, runId: string, installDir: string, inputDigest: string, uid: number, gid: number) {
+	const order = warmSessionOrder();
+	const attempts: WarmSessionAttempt[] = [];
+	let sequence = 0;
+	for (const pair of order) {
+		for (const participant of pair.participants) {
+			sequence += 1;
+			const attempt = await invokeWarmSession(participant, pair.pair, sequence, state, runDir, installDir, uid, gid, runId, workload);
+			attempts.push(attempt);
+			await writeFile(join(runDir, 'attempts', `${String(sequence).padStart(2, '0')}-${workload.id}-${participant}-session-${String(pair.pair).padStart(2, '0')}.json`), `${JSON.stringify(attempt, null, 2)}\n`);
+		}
+	}
+	const identity = workloadIdentity(workload);
+	const env = environment(state.toolbox.imageId, workload);
+	const yampdf = warmEvidenceFor('yampdf', attempts, state, identity, inputDigest, env, workload);
+	const pypdf = warmEvidenceFor('pypdf', attempts, state, identity, inputDigest, env, workload);
+	const receipt = {
+		schemaVersion: 1, runId, createdAt: new Date().toISOString(),
+		workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics },
+		identity: { ...identity, inputDigest, environment: env },
+		participants: { yampdf: { ...yampdf, package: state.wheel, worker: state.worker }, pypdf: { ...pypdf, package: state.pypdf } },
+		pairing: { seed: '0x5741524d', order, sampleCount: WARM_SESSION_PLAN.sessionCount * WARM_SESSION_PLAN.measuredOperations,
+			pairedSessions: WARM_SESSION_PLAN.sessionCount, warmupOperationsPerSession: WARM_SESSION_PLAN.warmupOperations,
+			measuredOperationsPerSession: WARM_SESSION_PLAN.measuredOperations,
+			boundary: 'one fresh constrained container and Python process per participant session; each session performs warm-up then repeated operations',
+			operationTiming: 'monotonic perf_counter_ns around public API call plus output write; input decoding and qpdf verification are outside timed intervals',
+			workerBoundary: 'YamPdf reuses its imported Python SDK, but merge_bytes starts a fresh native worker on every operation; worker startup remains inside each timed API call.' },
+		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
+		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.reduce((count, attempt) => count + attempt.outputs.filter(({ status }) => status === 'validated' || status === 'invalid-output').length, 0) },
+		limitations: [
+			'This is a warm Python SDK/session measurement after one untimed warm-up operation; it does not claim a warm or reused YamPdf worker, because each merge_bytes call launches a fresh worker.',
+			'Each operation uses the same ten deterministic single-page PDFs; qpdf validates every warm-up and measured output independently before samples count.',
+			'Input decoding, package installation/import startup, and independent qpdf validation are outside timed API intervals; output creation is inside the measured API call.',
+			'CPU deltas are cgroup usage deltas around each call when available. Memory high-water is reported once per whole session and is not attributed to individual operations.',
+			'Host filesystem cache state is uncontrolled; the warm label refers only to the same Python process and imported SDK package within each session.',
+		],
+	};
+	const summaryPath = join(runDir, 'summary.json');
+	await writeFile(summaryPath, `${JSON.stringify(receipt, null, 2)}\n`);
+	const statuses = [yampdf.evidence.result.status, pypdf.evidence.result.status];
+	console.log(JSON.stringify({ runId, runDir, summaryPath, status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: WARM_SESSION_PLAN.sessionCount * WARM_SESSION_PLAN.measuredOperations, qpdfVersion: state.toolbox.qpdfVersion }, null, 2));
+	if (!statuses.every((status) => status === 'measured')) process.exitCode = 1;
+}
+
 function median(values: number[]) {
 	const ordered = [...values].sort((a, b) => a - b);
 	return ordered[Math.floor(ordered.length / 2)];
@@ -692,6 +919,10 @@ async function main() {
 	const uid = process.getuid?.() ?? 1000;
 	const gid = process.getgid?.() ?? 1000;
 	const installDir = await installWheel(state.wheelPath, state.wheelFilename, state.toolbox.imageId, runDir, uid, gid, runId);
+	if (workload.profile.boundary === 'warm-session') {
+		await runWarmMemoryWorkload(workload, state, runDir, runId, installDir, inputDigest, uid, gid);
+		return;
+	}
 	const order = seededOrder();
 	const attemptRecords: Invocation[] = [];
 	let sequence = 0;

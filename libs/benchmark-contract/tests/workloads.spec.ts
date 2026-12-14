@@ -32,6 +32,13 @@ test('workload identities are deterministic and disclose scale, transport and re
 		corpus: { sourceCount: 10, uniqueSources: true, pdfTraits: ['mixed-boxes'] },
 		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 },
 	});
+	const coldMemory = workload('merge-10-ordered-memory');
+	const warmMemory = workload('merge-10-ordered-memory-warm');
+	expect(warmMemory).toMatchObject({
+		operation: 'merge', profile: { input: 'memory', boundary: 'warm-session', concurrency: 1 },
+		corpus: coldMemory.corpus, semantics: coldMemory.semantics,
+	});
+	expect(workloadIdentity(warmMemory).workloadDigest).not.toBe(workloadIdentity(coldMemory).workloadDigest);
 	expect(workload('repeat-label-400000').semantics.outputPageCount).toBe(400000);
 	expect(workload('view-page-400000')).toMatchObject({
 		profile: { boundary: 'visible-page' }, semantics: { pages: [400000] },

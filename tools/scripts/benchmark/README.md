@@ -39,3 +39,17 @@ bun tools/scripts/benchmark/run.script.ts --profile=smoke --workload=render-invo
 Each participant runs in three seeded cold pairs with network disabled and a 768 MiB memory/swap limit, one CPU, 256 PIDs and 128 MiB temporary filesystem. qpdf validates the PDF and page geometry; Poppler text extraction checks every deterministic source text node. Before rasterization, each qpdf geometry/text receipt must confirm the workload page count, and `pdfinfo` independently confirms the full PDF page count; an extra page blocks the first-page raster comparison. The raster receipt identifies the toolbox image, observed Poppler version, and Pillow version plus the locked wheel SHA-256, and the helper fails closed if either runtime identity differs. Poppler renders the declared page at 96 dpi and Pillow computes the predeclared luminance thresholds from the workload contract. Every timed invocation, cleanup result, qpdf/text payload and pair raster result is retained in the run directory. Only outputs passing all per-output and pair oracles count as measured samples. This is one bounded invoice workload, not whole-tree performance or general HTML/CSS compatibility.
 
 The comparator follows the [official WeasyPrint rendering API](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html); its exact package closure and hashes are pinned in the adjacent lock. WeasyPrint is used only inside the isolated benchmark toolbox and is not included in YamPdf distributions.
+
+## Warm installed-consumer session
+
+The warm memory merge is a separate workload from the cold smoke pair:
+
+```text
+bun tools/scripts/benchmark/run.script.ts --profile=smoke --workload=merge-10-ordered-memory-warm \
+  --wheel=/path/to/yampdf-wheel-listed-in-receipt.whl \
+  --wheel-receipt=/path/to/python-receipt.json \
+  --worker=/path/to/yampdf-worker-linux-x64-glibc \
+  --worker-manifest=/path/to/worker-assets.json
+```
+
+It runs three paired sessions per installed participant. Each fresh constrained session imports the package and decodes the same ten PDFs once, performs one untimed warm-up, then three timed merge operations in the same Python process. `perf_counter_ns` times each public API call plus output write; all warm-up and measured outputs are independently validated by qpdf before timed samples count. The report includes median, min/max spread, aggregate timed throughput, per-operation cgroup CPU deltas when available, and one process-tree memory high-water mark per whole session. Input decoding, import/startup, package staging, and qpdf validation are outside timed intervals. YamPdf's Python package and process are reused, but each `merge_bytes` call launches a fresh native worker, so worker startup remains inside each timed operation. This workload does not share samples or baselines with `merge-10-ordered-memory` (`cold-process`). Host filesystem cache state remains uncontrolled.
