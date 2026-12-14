@@ -2,7 +2,7 @@
 id: f-88bfaa72
 title: "Record verified npm publication in the release ledger"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
