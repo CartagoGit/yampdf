@@ -22,7 +22,7 @@ import { SummaryFeatureService } from '../features/summary/summary-feature.servi
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { parsePreviewLinkQuery, PREVIEW_LINK_LOCALES } from '../../../../libs/capabilities/preview-link.model.ts';
-import { isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
+import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
@@ -128,7 +128,6 @@ let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = 
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
 let lastCssDiagnostic: StyleSourceDiagnostic | null = null;
 let lastCssCompileDiagnosticRevision: number | null = null;
-let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
 let autoPreviewRevision = 0;
@@ -440,17 +439,8 @@ function renderMergeControl(): void {
 	}), mount);
 }
 function applyTheme(animate = false): void {
-	const root = document.documentElement;
-	if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
-	if (animate) root.setAttribute('data-theme-transition', '1');
-	root.setAttribute('data-theme', theme);
+	applyAppTheme(document.documentElement, theme, animate);
 	themeSel.value = theme;
-	if (animate) {
-		themeTransitionTimer = setTimeout(() => {
-			root.removeAttribute('data-theme-transition');
-			themeTransitionTimer = null;
-		}, 460);
-	}
 }
 function renderStatus(): void {
 	status.textContent = t(lastStatus.key, lang) + lastStatus.suffix;
