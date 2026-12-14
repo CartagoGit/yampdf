@@ -5,28 +5,12 @@
 // Keyboard: Enter/Space/Arrows open, Arrows move, Enter picks, Esc closes,
 // Home/End jump, typeahead by first letter.
 import { applyTechnologyIcon } from './icons.ui.ts';
+import { safeControlAsset, type Dropdown, type DropdownOption } from '../../../../libs/app-shell/dropdown.model.ts';
 
-export interface DropdownOption {
-	value: string;
-	label: string;
-	group?: string;
-	iconSrc?: string;
-	iconAlt?: string;
-	swatch?: string;
-	detail?: string;
-}
-
-export interface Dropdown {
-	/** Rebuild the menu from the hidden select's current options. */
-	refresh(): void;
-	/** Current value (mirrors the hidden select). */
-	readonly value: string;
-	setValue(v: string): void;
-	destroy(): void;
-}
+export type { Dropdown, DropdownOption } from '../../../../libs/app-shell/dropdown.model.ts';
 
 export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
-	return value && /^\/assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+	return safeControlAsset(value);
 }
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
 	return value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
