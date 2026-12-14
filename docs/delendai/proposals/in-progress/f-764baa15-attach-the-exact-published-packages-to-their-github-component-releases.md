@@ -49,6 +49,7 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - acceptance:
   - "`bun test tools/scripts/package/distribution-operator.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail` proves that only receipt-backed archives are eligible, and that unconfigured publishers stop after preparing an offline plan."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @92016b5
 
 ## acceptance
 
