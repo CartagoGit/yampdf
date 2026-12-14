@@ -508,10 +508,7 @@ impl RenderSession {
                     let _ = tx.send(Ok(url));
                     break;
                 }
-                if line.is_empty() {
-                        let _ = tx.send(Err("Chromium exited before announcing DevTools".into()));
-                        break;
-                    }
+                if line.is_empty() { continue; }
             }
         });
         let deadline = Instant::now() + timeout;
@@ -561,9 +558,8 @@ impl RenderSession {
             startup_deadline: Some(deadline),
         };
         // Browser version via /json/version is optional; Target.getVersion works over CDP.
-        if let Ok(v) = s.send("Browser.getVersion", json!({}), None) {
-            s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
-        }
+        let v = s.send("Browser.getVersion", json!({}), None)?;
+        s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
         s.startup_deadline = None;
         Ok(s)
     }
@@ -590,7 +586,7 @@ impl RenderSession {
                     // deadline is checked again before the next wait.
                 }
                 Err(e) => {
-                    return Err(classify_engine_failure(&format!("cdp read: {e}"), "render"));
+                    return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp read disconnected"));
                 }
             }
         }
@@ -602,7 +598,7 @@ impl RenderSession {
         let mut msg = json!({"id": id, "method": method, "params": params});
         if let Some(sid) = session_id { msg["sessionId"] = json!(sid); }
         self.ws.send(Message::Text(msg.to_string().into()))
-            .map_err(|e| classify_engine_failure(&format!("cdp send: {e}"), "render"))?;
+            .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp send disconnected"))?;
         Ok(id)
     }
 
