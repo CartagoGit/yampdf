@@ -32,7 +32,7 @@ The core still reads file-backed HTML and a stylesheet path through read_to_stri
 
 ### S1 — Apply one source budget to inline, file-backed, compiled and served content
 - **Status**: pending
-- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/source_reader_service.rs`, `docs/planning/03-api-contract.md`, `docs/planning/05-runtime-security.md`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/source_reader_service.rs`, `product/yampdf/core/tests/render_stage_structural_spec.rs`, `docs/planning/03-api-contract.md`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
