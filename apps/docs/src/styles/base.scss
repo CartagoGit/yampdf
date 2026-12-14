@@ -80,6 +80,7 @@ nav {
   display: flex;
   flex: 1;
   gap: 1.4rem;
+  min-inline-size: 0;
 }
 nav a {
   font-weight: 700;
@@ -429,6 +430,7 @@ td small {
   nav {
     order: 3;
     flex-basis: 100%;
+    flex-wrap: wrap;
   }
   .hero,
   .page-heading {

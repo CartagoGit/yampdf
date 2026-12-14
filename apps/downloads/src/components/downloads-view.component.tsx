@@ -124,7 +124,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 					</label>}
 					<button type="button" class="button" disabled={!interactive} onClick={() => exportReport(report)}>{text.exportReport}</button>
 				</div>
-				<p class="downloads__notice">{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage}</p>
+				<p class="downloads__notice">{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.days} ({report.coverage.observedDailyDays} {text.observed.toLowerCase()})</p>
 				<DownloadChart observations={report.observations} locale={locale} />
 				{report.observations.length === 0 ? <p role="status">{text.empty}</p> :
 					<div class="downloads__table" role="region" aria-label={text.title} tabIndex={0}>
