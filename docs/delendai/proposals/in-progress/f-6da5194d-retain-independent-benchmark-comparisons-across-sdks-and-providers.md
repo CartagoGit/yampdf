@@ -2,7 +2,7 @@
 id: f-6da5194d
 title: "Retain independent benchmark comparisons across SDKs and providers"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: benchmarks
 date: 2026-12-14
