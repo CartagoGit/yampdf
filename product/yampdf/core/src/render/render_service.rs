@@ -354,6 +354,7 @@ pub struct RenderSession {
     pending_events: Vec<Value>,
     stylesheet_fetch: Option<StylesheetFetch>,
     pub engine_version: String,
+    startup_deadline: Option<Instant>,
 }
 
 /// Start the engine, with the parent-death signal set.
@@ -557,11 +558,13 @@ impl RenderSession {
             pending_events: Vec::new(),
             stylesheet_fetch: None,
             engine_version: String::new(),
+            startup_deadline: Some(deadline),
         };
         // Browser version via /json/version is optional; Target.getVersion works over CDP.
         if let Ok(v) = s.send("Browser.getVersion", json!({}), None) {
             s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
         }
+        s.startup_deadline = None;
         Ok(s)
     }
 
@@ -645,7 +648,7 @@ impl RenderSession {
     /// Send a CDP command and wait for its id-matched result.
     fn send(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<Value, YamPdfError> {
         let id = self.write_command(method, params, session_id)?;
-        let deadline = Instant::now() + self.timeout;
+        let deadline = self.startup_deadline.unwrap_or_else(|| Instant::now() + self.timeout);
         loop {
             if Instant::now() > deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", method));
