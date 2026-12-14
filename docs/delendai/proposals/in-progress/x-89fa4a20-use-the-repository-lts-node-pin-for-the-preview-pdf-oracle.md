@@ -2,7 +2,7 @@
 id: x-89fa4a20
 title: "Use the repository LTS Node pin for the Preview PDF oracle"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
