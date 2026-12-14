@@ -27,6 +27,14 @@ func TestMain(m *testing.M) {
 		if runtime.GOOS == "windows" && os.Getenv("SystemRoot") == "" {
 			os.Exit(22)
 		}
+		if runtime.GOOS == "windows" {
+			systemRoot := false
+			for _, entry := range os.Environ() {
+				if strings.HasPrefix(entry, "SystemRoot=") { systemRoot = true }
+				if strings.HasPrefix(entry, "SYSTEMROOT=") || strings.HasPrefix(entry, "systemroot=") { os.Exit(23) }
+			}
+			if !systemRoot { os.Exit(24) }
+		}
 		_, _ = io.Copy(io.Discard, os.Stdin)
 		if _, err := os.Stdout.Write(frame(`{"ok":true,"kind":"pdf","payloadLength":0}`, nil)); err != nil {
 			os.Exit(21)

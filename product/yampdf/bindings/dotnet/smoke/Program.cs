@@ -6,7 +6,16 @@ if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
     if (OperatingSystem.IsWindows())
     {
         if (args.Length != 2) throw new Exception("Windows environment smoke requires the shared synthetic worker executable");
-        await RunEnvironmentWorker(args[1], new byte[] { 1 });
+        var systemRoot = Environment.GetEnvironmentVariable("SystemRoot") ?? throw new Exception("SystemRoot missing");
+        Environment.SetEnvironmentVariable("SystemRoot", null);
+        Environment.SetEnvironmentVariable("SYSTEMROOT", systemRoot);
+        try { await RunEnvironmentWorker(args[1], new byte[] { 1 }); }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SystemRoot", null);
+            Environment.SetEnvironmentVariable("SYSTEMROOT", null);
+            Environment.SetEnvironmentVariable("SystemRoot", systemRoot);
+        }
     }
     else if (args.Length == 2)
         await RunEnvironmentWorker(args[1], new byte[] { 1 });

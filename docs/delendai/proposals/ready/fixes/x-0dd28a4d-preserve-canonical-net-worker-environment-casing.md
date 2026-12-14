@@ -31,15 +31,15 @@ The generated helper currently compares keys case-insensitively on every platfor
 
 ### S1 — Align generated casing projection
 - **Status**: pending
-- **Files**: `tools/scripts/bindings/worker-environment.script.ts`, `product/yampdf/bindings/dotnet/src/WorkerEnvironment.g.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`
+- **Files**: `tools/scripts/bindings/worker-environment.script.ts`, `product/yampdf/bindings/dotnet/src/WorkerEnvironment.g.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `product/yampdf/bindings/go/client_test.go`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
-  - "`bun run typecheck` and `bun run validate` pass, and the declared .NET package smoke verifies strict Unix keys and canonical Windows SystemRoot casing; hosted package validation remains required."
+  - "`bun run typecheck` and `bun run validate` pass, the .NET package smoke verifies strict Unix keys, and the shared Windows child fixture verifies canonical `SystemRoot` casing for the .NET sentinel; hosted package validation remains required."
 
 ## acceptance
 
-- `bun run typecheck` and `bun run validate` pass, and the declared .NET package smoke verifies strict Unix keys and canonical Windows SystemRoot casing; hosted package validation remains required.
+- `bun run typecheck` and `bun run validate` pass, the .NET package smoke verifies strict Unix keys, and the shared Windows child fixture verifies canonical `SystemRoot` casing for the .NET sentinel; hosted package validation remains required.
 
 ## Ledger
 
