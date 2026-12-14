@@ -2,7 +2,7 @@
 id: x-94b10748
 title: "Explain package activity and release asset counts separately in Downloads"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-14
