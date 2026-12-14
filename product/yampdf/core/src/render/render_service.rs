@@ -585,7 +585,7 @@ impl RenderSession {
                     // The socket's own timeout expired: no answer yet. The
                     // deadline is checked again before the next wait.
                 }
-                Err(e) => {
+                Err(_e) => {
                     return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp read disconnected"));
                 }
             }
