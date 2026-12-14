@@ -3,6 +3,8 @@ import { resolve } from 'node:path';
 import { manifestDigest, verifyAttemptEnvelope } from './refresh.service.ts';
 import { verifyBenchmarkArtifact } from './verify.service.ts';
 
+const ROOT = resolve(import.meta.dir, '../../..');
+
 export function parseVerifyArgs(argv: readonly string[]) {
 	const values = new Map<string, string>();
 	for (const token of argv) {
@@ -11,14 +13,14 @@ export function parseVerifyArgs(argv: readonly string[]) {
 		values.set(key!, parts.join('='));
 	}
 	const profile = values.get('profile') ?? '';
-	const artifact = values.get('artifact') ?? (values.has('attempt') ? undefined : '.cache/yampdf/benchmark-refresh-local');
+	const artifact = values.get('artifact') ?? (values.has('attempt') ? undefined : resolve(ROOT, '.cache/yampdf/benchmark-refresh-local'));
 	const attempt = values.get('attempt');
 	const lastGoodArtifact = values.get('last-good-artifact');
 	if (profile !== 'smoke' || (!artifact && !attempt)
 		|| [...values.keys()].some((key) => !['profile', 'artifact', 'attempt', 'last-good-artifact'].includes(key))) {
 		throw new Error('Usage: bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke [--artifact=<verified-artifact-dir> | --attempt=<attempt.json> [--last-good-artifact=<verified-artifact-dir>]]');
 	}
-	return { profile, artifact: artifact ? resolve(artifact) : null, attempt: attempt ? resolve(attempt) : null, lastGoodArtifact: lastGoodArtifact ? resolve(lastGoodArtifact) : null };
+	return { profile, artifact: artifact ? (values.has('artifact') ? resolve(artifact) : artifact) : null, attempt: attempt ? resolve(attempt) : null, lastGoodArtifact: lastGoodArtifact ? resolve(lastGoodArtifact) : null };
 }
 
 async function main() {

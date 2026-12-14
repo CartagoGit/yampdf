@@ -12,7 +12,7 @@ const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
 describe('offline verifier arguments', () => {
 	test('the acceptance command selects the documented local artifact by default', () => {
 		expect(parseVerifyArgs(['--profile=smoke'])).toEqual({
-			profile: 'smoke', artifact: join(process.cwd(), '.cache/yampdf/benchmark-refresh-local'), attempt: null, lastGoodArtifact: null,
+			profile: 'smoke', artifact: join(import.meta.dir, '../../../..', '.cache/yampdf/benchmark-refresh-local'), attempt: null, lastGoodArtifact: null,
 		});
 	});
 });
