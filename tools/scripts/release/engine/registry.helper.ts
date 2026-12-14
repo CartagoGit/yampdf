@@ -74,12 +74,14 @@ export interface Registry {
 }
 
 /**
- * Stable source identity for a repository-only move into product/yampdf.
+ * Stable source identity for repository-only path migrations.
  * Keep this deliberately narrow: unrelated directory renames remain visible
  * to the release engine.
  */
 export function canonicalRepositoryPath(path: string): string {
-	return path.replace(/^product\/yampdf\/(?=(?:core|bindings)(?:\/|$))/, '');
+	return path
+		.replace(/^product\/yampdf\/(?=(?:core|bindings)(?:\/|$))/, '')
+		.replace(/^apps\/runner(?=\/|$)/, 'apps/yampdf');
 }
 
 export function legacyComponentLayout(component: ComponentDef): ComponentDef {

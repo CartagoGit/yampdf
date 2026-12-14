@@ -23,14 +23,14 @@ let legacy = '';
 let moved = '';
 let feature = '';
 
-const git = (args: string[]): string => {
-	const result = spawnSync('git', args, { cwd: root, encoding: 'utf8' });
+const git = (args: string[], directory = root): string => {
+	const result = spawnSync('git', args, { cwd: directory, encoding: 'utf8' });
 	if (result.status !== 0) throw new Error(`git ${args.join(' ')}: ${result.stderr}`);
 	return (result.stdout ?? '').trim();
 };
 
-const write = (path: string, content: string): void => {
-	const absolute = join(root, path);
+const write = (path: string, content: string, directory = root): void => {
+	const absolute = join(directory, path);
 	mkdirSync(dirname(absolute), { recursive: true });
 	writeFileSync(absolute, content);
 };
@@ -151,6 +151,52 @@ test('[<1000ms] the planner can compare revisions from before the component regi
 	}, legacy, legacy, policy, root);
 	expect(plan.blockers).toEqual([]);
 	expect(plan.components.filter((component) => component.publish)).toEqual([]);
+});
+
+test('[<1000ms] moving the runner keeps its release identity and historical baseline', () => {
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-runner-path-'));
+	try {
+		git(['init', '-q', '-b', 'main'], directory);
+		git(['config', 'user.email', 'fixture@yampdf.invalid'], directory);
+		git(['config', 'user.name', 'YamPdf Fixture'], directory);
+		git(['config', 'commit.gpgsign', 'false'], directory);
+		const registry: Registry = {
+			schemaVersion: 1,
+			components: {
+				runner: {
+					title: 'Fixture runner', path: 'apps/yampdf', kind: 'typescript', registry: null,
+					manifest: null, versionField: null, tagPrefix: 'runner/v', dependsOn: [],
+					publishable: false, publicApi: [], validations: [],
+				},
+			},
+		};
+		const oldRunner = registry.components.runner!;
+		write('package.json', '{"version":"0.5.0"}\n', directory);
+		write('releases/components.json', `${JSON.stringify(registry)}\n`, directory);
+		write('apps/yampdf/src/host.service.ts', 'export const operation = "render";\n', directory);
+		git(['add', '-A'], directory);
+		git(['commit', '-q', '-m', 'chore: fixture runner baseline'], directory);
+		const previous = git(['rev-parse', 'HEAD'], directory);
+		git(['tag', '-a', 'v0.5.0', '-m', 'project'], directory);
+		git(['tag', '-a', 'runner/v0.1.0', '-m', 'runner'], directory);
+
+		renameSync(join(directory, 'apps/yampdf'), join(directory, 'apps/runner'));
+		const newRunner = { ...oldRunner, path: 'apps/runner' };
+		registry.components.runner = newRunner;
+		write('releases/components.json', `${JSON.stringify(registry)}\n`, directory);
+		git(['add', '-A'], directory);
+		git(['commit', '-q', '-m', 'refactor: move runner to descriptive directory'], directory);
+		const current = git(['rev-parse', 'HEAD'], directory);
+
+		expect(canonicalRepositoryPath('apps/runner-tools/src/host.service.ts')).toBe('apps/runner-tools/src/host.service.ts');
+		expect(implementationHash(current, newRunner, directory)).toBe(implementationHash(previous, oldRunner, directory));
+		expect(buildInputHash(current, newRunner, directory)).toBe(buildInputHash(previous, oldRunner, directory));
+		expect(packageHash(current, newRunner, directory)).toBe(packageHash(previous, oldRunner, directory));
+		const plan = planRelease(registry, { versions: { runner: '0.1.0' }, adopted: {}, revision: previous, stage: 'alpha' }, previous, current, policy, directory);
+		expect(plan.components[0]).toMatchObject({ baselineTag: 'runner/v0.1.0', nextVersion: '0.1.0', publish: false });
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
 });
 
 test('[<1000ms] a real API feature after the move still classifies as a minor release', () => {
