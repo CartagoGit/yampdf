@@ -39,6 +39,8 @@ The Composer root compatibility fixture proves the public root manifest, PHP com
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` proves a root composer.json change selects bindings and a Composer fixture change still selects the required CI surface."
   - "`bun tools/scripts/ci/workflows.script.ts` verifies bindings-tier1 runs the exact Composer compatibility test after the existing toolbox build, and `bun run validate` passes."
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` passes using the already-built yampdf-toolbox with Docker networking disabled; the test resolves Docker from PATH."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @27ee92f
+- criterion-evidence: 3 pass tools/scripts/package/composer-root-compatibility.spec.ts @27ee92f
 
 ## acceptance
 
