@@ -37,6 +37,7 @@ The review of x-ab96735f S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun run typecheck` and `bun run validate` exit 0. Record the full Preview idle-cost sample with the pinned runtime and repeat the controlled filesystem-loss comparison on both currently available tested Bun versions. — proven by apps/preview/tests/hot-reload.spec.ts, apps/preview/tests/client-reload.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/hot-reload.spec.ts @c24cdc9
 
 ## acceptance
 
