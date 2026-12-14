@@ -37,6 +37,7 @@ YamPdf's read-only packaged Preview qualification 49268648374 passed 75 tests wi
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'selected SDK publication refuses' --bail --reporter=junit --reporter-outfile=/tmp/yampdf-preview-sdk-junit.xml` emits the selected case in the report and includes pass/fail lines when both streams are captured."
   - "`bun run validate` passes, and a controlled failing Bun fixture piped through the same Bash tee pattern retains the failing status and log."
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @0b5f77d
 
 ## acceptance
 
