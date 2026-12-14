@@ -124,6 +124,17 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
 
+### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:libs/app-shell/tests/navigation.spec.ts`, `new:apps/docs/tests/site-shell.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Build a reusable Preact shell and semantic navigation/theme foundation for Docs and Preview only. Resolve repository Pages base paths and preserve locale/theme preferences through links; expose local Preview handoff only after an explicit user action. The shell may reserve a future Benchmarks route internally, but must render no Benchmarks link until S4 provides a working route. Keep this slice independent of benchmark reports, workers and S3. Use canonical brand tokens and semantic foreground/background pairs that meet WCAG AA for text and controls; do not use white text on turquoise for CTA copy.
+- acceptance:
+  - "`bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository-base routing, Docs and Preview locale/theme state preservation, explicit local Preview handoff, and that no broken Benchmarks link is rendered before the route exists."
+  - "`bun test apps/docs/tests/site-shell.spec.ts --bail` proves semantic Docs navigation and accessible keyboard behavior plus WCAG AA contrast for documented text and control pairs in each supported theme."
+  - "`bun run validate` and `bun run typecheck` exit 0."
+
 ## acceptance
 
 - `bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output.
@@ -145,6 +156,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - A paths step emits RUNNER_TEMP evidence/previous paths once; restore, refresh, verify and artifact-retention steps consume those outputs, and no runner.temp is evaluated at job level.
 - bun run validate and YAML workflow structure checks pass.
 - A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts.
+- `bun test libs/app-shell/tests/navigation.spec.ts --bail` proves repository-base routing, Docs and Preview locale/theme state preservation, explicit local Preview handoff, and that no broken Benchmarks link is rendered before the route exists.
+- `bun test apps/docs/tests/site-shell.spec.ts --bail` proves semantic Docs navigation and accessible keyboard behavior plus WCAG AA contrast for documented text and control pairs in each supported theme.
+- `bun run validate` and `bun run typecheck` exit 0.
 
 ## Ledger
 
