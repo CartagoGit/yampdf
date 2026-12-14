@@ -37,6 +37,7 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
   - "`cargo test --offline --manifest-path product/yampdf/core/Cargo.toml --lib archive_tests -- --test-threads=1` proves synthetic ZIP and tar.gz member verification, path/type/size/entry bounds, atomic activation and cache reuse, corruption rejection, one download across concurrent callers, and zero downloader calls on offline cache miss."
   - "`cargo test --offline --manifest-path product/yampdf/core/Cargo.toml --lib explicit_job_policy_and_core_environment_fallback_are_offline -- --test-threads=1` plus the Sass service/package specs prove explicit job offline policy, core YAMPDF_OFFLINE fallback, plain CSS independence, explicit compiler override, and legacy Linux slim bundle behavior."
   - "`bun run typecheck`, `bun run validate`, and package/runtime smoke unit checks pass; all eight pinned manifest targets remain exact projections of reviewed upstream evidence."
+- ledger: {"activeMs":1446461,"agent":"gpt-6-luna","at":"2026-12-14T05:51:48.461Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-83d13e14-S1/provision-verified-sass-for-clean-yampdf","wallMs":3847461}
 
 ### S2 — Qualify an exact slim package with real styled output outside the checkout
 - **Status**: pending
