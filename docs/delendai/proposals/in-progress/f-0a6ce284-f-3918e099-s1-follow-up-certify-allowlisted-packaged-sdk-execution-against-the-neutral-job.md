@@ -37,6 +37,7 @@ The review of f-3918e099 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`YAMPDF_SDK_EXECUTION_PROOF=package YAMPDF_SDK_EXECUTION_TEST_PLAN=.cache/yampdf/sdk-execution-integration/plan.json bun test apps/preview/tests/sdk-execution.spec.ts --bail` exercises actual locally built npm, Python wheel and Composer consumer artifacts through their public entrypoints with the same synthetic render and repeat inputs. Compare shared-core page count, geometry and visible raster content. Verify receipt metadata matches the actual container OS/arch, runtime/version and SDK/package version rather than the label or host Preview process. The test must distinguish an unavailable selected SDK from a successful native execution. — proven by apps/preview/tests/sdk-execution.spec.ts"
+- shipped-in: `6f3c7f5ec2fb`
 
 ## acceptance
 
