@@ -35,7 +35,7 @@ import {
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
 import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
-import { DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { DEFAULT_DOCUMENT_STATE, DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
 import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellComponent } from '../client/components/app-shell.component.tsx';
@@ -294,7 +294,7 @@ function populateCapabilityLanguages(
 	backendGroupId: string,
 	browserGroupId: string,
 ): void {
-	const selected = select.value;
+	const selected = select.value || DEFAULT_DOCUMENT_STATE.projectionRuntime;
 	const backend = document.createElement('optgroup');
 	backend.id = backendGroupId;
 	backend.label = t('sdkBackendGroup', lang);
@@ -316,7 +316,11 @@ function populateCapabilityLanguages(
 	}
 	select.replaceChildren(backend, abi, browser);
 	select.disabled = projectionLanguages.length === 0;
-	select.value = projectionLanguages.some((language) => language.id === selected) ? selected : projectionLanguages[0]?.id ?? '';
+	select.value = projectionLanguages.some((language) => language.id === selected)
+		? selected
+		: projectionLanguages.some((language) => language.id === DEFAULT_DOCUMENT_STATE.projectionRuntime)
+			? DEFAULT_DOCUMENT_STATE.projectionRuntime
+			: projectionLanguages[0]?.id ?? '';
 }
 
 function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {
@@ -877,7 +881,7 @@ function documentStatePatch(): DocumentStatePatch {
 		imageOptimization: imageOptimization.read(),
 		dataJson: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
-		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
+		projectionRuntime: (sdkLangSel.value || DEFAULT_DOCUMENT_STATE.projectionRuntime) as DocumentStatePatch['projectionRuntime'],
 		sdkExecution: sdkExecutionLanguage || null,
 		templateId: examplesSel.value || null,
 		dataPresetId: dataFeature ? dataFeature.selectedRepeatPresetId() : null,
@@ -1039,11 +1043,14 @@ function clearProjectionDiagnostics(): void {
 	renderProjectionDiagnostics();
 }
 
-function scheduleProjectionValidation(dirty = true): void {
+function scheduleProjectionValidation(
+	dirty = true,
+	options: { readonly cancelPending?: boolean; readonly preserveFinalRenderState?: boolean } = {},
+): void {
 	syncDocumentState();
 	renderProjectionConsent();
 	dataFeature.renderDataSummary();
-	previewCommand.cancelPending();
+	if (options.cancelPending !== false) previewCommand.cancelPending();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
 	projectionValidationController?.abort();
 	const revision = ++projectionValidationRevision;
@@ -1051,7 +1058,7 @@ function scheduleProjectionValidation(dirty = true): void {
 	cancelAutoPreview();
 	runProjectionBtn.hidden = true;
 	clearProjectionDiagnostics();
-	setCodeState('previewWaiting', 'idle');
+	if (!(options.preserveFinalRenderState && previewCommand.isFinalRendering)) setCodeState('previewWaiting', 'idle');
 	setProjectionValidation('pending', t('projectionValidationPending', lang));
 	projectionValidationTimer = setTimeout(() => void (async () => {
 		if (revision !== projectionValidationRevision) return;
@@ -1365,6 +1372,7 @@ repeatTemplateTa.addEventListener('scroll', () => positionEditorMarker(repeatTem
 wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
 wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
 dataFeature.fillDataPresets();
+dataFeature.applyRepeatPreset('product-label', false);
 void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
@@ -1411,11 +1419,10 @@ pdfViewer.setEnabled(false);
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
-dataFeature.applyRepeatPreset('product-label', false);
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
 wirePreviewHotReload();
-scheduleProjectionValidation(false);
+scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
 if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
 await previewCommand.bootstrapFinalSession();
