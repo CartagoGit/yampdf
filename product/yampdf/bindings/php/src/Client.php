@@ -46,6 +46,7 @@ final class Client
             && basename(dirname($candidateRoot)) === 'product'
             && is_file($workspace . '/releases/components.json');
         $this->developmentCheckout = $repositoryLayout
+            && !self::isComposerVendorCheckout($workspace)
             && (file_exists($workspace . '/.git') || is_link($workspace . '/.git'));
         $this->root = $repositoryLayout ? $candidateRoot : $this->packageRoot;
         $this->workingDirectory = $this->developmentCheckout ? $workspace : (getcwd() ?: $this->packageRoot);
@@ -79,6 +80,35 @@ final class Client
             }
         }
         $this->compiled = true;
+    }
+
+    private static function isComposerVendorCheckout(string $workspace): bool
+    {
+        if (class_exists('Composer\\InstalledVersions')) {
+            try {
+                if (method_exists('Composer\\InstalledVersions', 'getRootPackage')) {
+                    $rootPackage = \Composer\InstalledVersions::getRootPackage();
+                    if (($rootPackage['name'] ?? null) === 'yampdf/yampdf') return false;
+                }
+                if (method_exists('Composer\\InstalledVersions', 'getInstallPath')) {
+                    $installedPath = \Composer\InstalledVersions::getInstallPath('yampdf/yampdf');
+                    $installedPath = is_string($installedPath) ? realpath($installedPath) : false;
+                    $sourceWorkspace = realpath($workspace);
+                    if ($installedPath !== false && $sourceWorkspace !== false) {
+                        if (PHP_OS_FAMILY === 'Windows') {
+                            return strtolower(rtrim(str_replace('\\', '/', $installedPath), '/'))
+                                === strtolower(rtrim(str_replace('\\', '/', $sourceWorkspace), '/'));
+                        }
+                        return rtrim($installedPath, '/') === rtrim($sourceWorkspace, '/');
+                    }
+                }
+            } catch (\Throwable) {
+                // Composer may omit the package record for a root package or old runtime.
+            }
+        }
+        // Composer 1 and manually included source archives have no InstalledVersions API.
+        $vendorDirectory = dirname(dirname($workspace));
+        return basename($vendorDirectory) === 'vendor' && is_file($vendorDirectory . '/autoload.php');
     }
 
     private static function callerWorkerPath(string $path): string|false

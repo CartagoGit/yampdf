@@ -5,7 +5,8 @@ declare(strict_types=1);
 
 namespace YamPdf;
 
-if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--development-fixture'], true)) {
+if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--composer-custom-vendor-fixture', '--development-fixture'], true)) {
+    if (($argv[1] ?? '') === '--composer-custom-vendor-fixture') require_once $argv[3];
     $sourceDirectory = $argv[2] . '/product/yampdf/bindings/php/src';
     require_once $sourceDirectory . '/Client.php';
     $client = new Client();
@@ -22,7 +23,9 @@ if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--development-fixture'], 
         fwrite(STDERR, "PHP fixture resolved an unexpected worker or environment policy.\n");
         exit(1);
     }
-    echo $isDevelopment ? "ok development checkout keeps its local worker and development environment\n" : "ok Packagist archive uses its pinned offline worker and caller environment\n";
+    if ($isDevelopment) echo "ok development checkout keeps its local worker and development environment\n";
+    elseif (($argv[1] ?? '') === '--composer-custom-vendor-fixture') echo "ok Composer InstalledVersions keeps custom vendor-dir source out of development mode\n";
+    else echo "ok Packagist VCS clone uses its pinned offline worker and caller environment\n";
     exit(0);
 }
 
@@ -119,6 +122,8 @@ $consumerRoot = $root . '/consumer';
 mkdir($sourceRoot, 0700, true);
 mkdir($consumerRoot, 0700, true);
 mkdir($packageRoot . '/releases', 0700, true);
+mkdir($packageRoot . '/.git', 0700, true);
+file_put_contents($root . '/vendor/autoload.php', "<?php // synthetic Composer autoloader\n");
 copy(dirname(__DIR__, 5) . '/composer.json', $packageRoot . '/composer.json');
 copy(dirname(__DIR__, 5) . '/releases/components.json', $packageRoot . '/releases/components.json');
 foreach (['Client.php', 'WorkerProvisionService.php', 'WorkerEnvironmentConstant.php', 'VersionConstant.php'] as $file) {
@@ -146,10 +151,55 @@ if (!is_resource($process)) {
     $stdout = stream_get_contents($pipes[1]); fclose($pipes[1]);
     $stderr = stream_get_contents($pipes[2]); fclose($pipes[2]);
     $exitCode = proc_close($process);
-    check($exitCode === 0, 'ordinary Packagist monorepo source archive provisions from the embedded manifest with no YAMPDF_WORKER');
+    check($exitCode === 0, 'ordinary Packagist monorepo VCS clone provisions from the embedded manifest with no YAMPDF_WORKER');
     if (trim((string)$stdout) !== '') echo trim((string)$stdout) . "\n";
     if ($exitCode !== 0 && trim((string)$stderr) !== '') fwrite(STDERR, trim((string)$stderr) . "\n");
 }
+
+$customComposerRoot = $root . '/custom-composer';
+$customPackageRoot = $customComposerRoot . '/vendor-box/yampdf/yampdf';
+$customSource = $customPackageRoot . '/product/yampdf/bindings/php/src';
+$customConsumer = $customComposerRoot . '/consumer';
+mkdir($customSource, 0700, true);
+mkdir($customPackageRoot . '/releases', 0700, true);
+mkdir($customPackageRoot . '/.git', 0700, true);
+mkdir($customConsumer, 0700, true);
+file_put_contents($customComposerRoot . '/vendor-box/autoload.php', "<?php // custom Composer vendor-dir autoloader\n");
+file_put_contents($customPackageRoot . '/releases/components.json', '{}');
+copy(dirname(__DIR__, 5) . '/composer.json', $customPackageRoot . '/composer.json');
+foreach (['Client.php', 'WorkerProvisionService.php', 'WorkerEnvironmentConstant.php', 'VersionConstant.php'] as $file) {
+    copy(__DIR__ . '/../src/' . $file, $customSource . '/' . $file);
+}
+file_put_contents($customSource . '/worker-assets.json', json_encode($fixtureManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+$installedVersionsStub = $customComposerRoot . '/installed-versions-stub.php';
+$installedVersionsSource = <<<'PHP'
+<?php
+declare(strict_types=1);
+namespace Composer;
+final class InstalledVersions
+{
+    public static function getRootPackage(): array { return ['name' => 'fixture/consumer']; }
+    public static function getInstallPath(string $package): ?string { return getenv('YAMPDF_TEST_COMPOSER_INSTALL_PATH') ?: null; }
+}
+PHP;
+file_put_contents($installedVersionsStub, $installedVersionsSource);
+putenv('YAMPDF_EXPECTED_CACHED_WORKER=' . $fixtureWorker);
+putenv('YAMPDF_EXPECTED_WORKING_DIRECTORY=' . $customConsumer);
+putenv('YAMPDF_TEST_COMPOSER_INSTALL_PATH=' . $customPackageRoot);
+$command = [PHP_BINARY, __FILE__, '--composer-custom-vendor-fixture', $customPackageRoot, $installedVersionsStub];
+$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $customConsumer);
+if (!is_resource($process)) {
+    check(false, 'Composer custom vendor-dir fixture starts');
+} else {
+    fclose($pipes[0]);
+    $stdout = stream_get_contents($pipes[1]); fclose($pipes[1]);
+    $stderr = stream_get_contents($pipes[2]); fclose($pipes[2]);
+    $exitCode = proc_close($process);
+    check($exitCode === 0, 'Composer InstalledVersions identifies a custom vendor-dir VCS clone');
+    if (trim((string)$stdout) !== '') echo trim((string)$stdout) . "\n";
+    if ($exitCode !== 0 && trim((string)$stderr) !== '') fwrite(STDERR, trim((string)$stderr) . "\n");
+}
+putenv('YAMPDF_TEST_COMPOSER_INSTALL_PATH');
 
 $developmentRoot = $root . '/development';
 $developmentSource = $developmentRoot . '/product/yampdf/bindings/php/src';
@@ -194,6 +244,7 @@ putenv('YAMPDF_WORKER_CACHE');
 putenv('YAMPDF_OFFLINE');
 putenv('YAMPDF_EXPECTED_CACHED_WORKER');
 putenv('YAMPDF_EXPECTED_WORKING_DIRECTORY');
+putenv('YAMPDF_TEST_COMPOSER_INSTALL_PATH');
 putenv('YAMPDF_TEST_ENGINE_SCOPE');
 
 function removeTree(string $path): void
