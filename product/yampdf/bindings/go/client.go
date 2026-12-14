@@ -200,7 +200,10 @@ func filteredWorkerEnvironment() []string {
 
 func filteredWorkerEnvironmentFrom(source []string) []string {
 	allowed := make(map[string]struct{}, len(workerEnvironmentKeys))
-	for _, key := range workerEnvironmentKeys { allowed[key] = struct{}{}; allowed[strings.ToLower(key)] = struct{}{} }
+	for _, key := range workerEnvironmentKeys {
+		allowed[key] = struct{}{}
+		if runtime.GOOS == "windows" { allowed[strings.ToLower(key)] = struct{}{} }
+	}
 	result := make([]string, 0, len(allowed))
 	for _, entry := range source {
 		name, _, ok := strings.Cut(entry, "=")

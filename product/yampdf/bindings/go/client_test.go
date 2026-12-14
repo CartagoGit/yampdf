@@ -24,10 +24,10 @@ func frame(header string, data []byte) []byte {
 
 func TestFilteredWorkerEnvironment(t *testing.T) {
 	filtered := filteredWorkerEnvironmentFrom([]string{
-		"YAMPDF_WORKER=/tmp/worker", "YAMPDF_OFFLINE=1", "SystemRoot=C:/Windows", "UNRELATED_SECRET=redacted",
+		"YAMPDF_HOME=/tmp/home", "YAMPDF_OFFLINE=1", "SystemRoot=C:/Windows", "UNRELATED_SECRET=redacted",
 	})
 	joined := strings.Join(filtered, "\n")
-	if strings.Contains(joined, "UNRELATED_SECRET") || !strings.Contains(joined, "YAMPDF_WORKER=/tmp/worker") || !strings.Contains(joined, "YAMPDF_OFFLINE=1") {
+	if strings.Contains(joined, "UNRELATED_SECRET") || !strings.Contains(joined, "YAMPDF_HOME=/tmp/home") || !strings.Contains(joined, "YAMPDF_OFFLINE=1") {
 		t.Fatalf("filtered worker environment lost allowed values or retained a secret: %q", joined)
 	}
 }
@@ -81,8 +81,7 @@ func TestTimeoutUsesStableCode(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "worker")
 	pidFile := filepath.Join(dir, "pid")
-	t.Setenv("YAMPDF_GO_SMOKE_CHILD_PID", pidFile)
-	if err := os.WriteFile(file, []byte("#!/bin/sh\nsleep 30 &\nprintf '%s' \"$!\" > \"$YAMPDF_GO_SMOKE_CHILD_PID\"\nwait\n"), 0700); err != nil {
+	if err := os.WriteFile(file, []byte(fmt.Sprintf("#!/bin/sh\nsleep 30 &\nprintf '%%s' \"$!\" > %q\nwait\n", pidFile)), 0700); err != nil {
 		t.Fatal(err)
 	}
 	client, err := New(Config{WorkerPath: file, Timeout: 200 * time.Millisecond})
