@@ -37,6 +37,7 @@ Composer and Packagist inspect the repository root for ordinary project tags. Th
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` validates ordinary root-tag resolution, PSR-4/files entrypoints, component identity separation, and full-repository archive footprint through a network-disabled Docker toolbox; `bun run validate` passes."
+- criterion-evidence: 1 pass tools/scripts/package/composer-root-compatibility.spec.ts @ad5f2bd
 
 ## acceptance
 
