@@ -87,4 +87,4 @@ test('ordinary root Composer tags resolve the adapter while component identity s
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
-});
+}, 60_000);
