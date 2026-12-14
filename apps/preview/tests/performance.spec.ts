@@ -103,6 +103,9 @@ test('late capability startup preserves an accepted file-backed render', async (
 				repeatData: byId('repeatData').value,
 				repeatTemplate: byId('repeatTemplate').value,
 				allowLargeOutput: byId('allowLargeOutput').checked,
+				canvas: Boolean(document.querySelector('#pages canvas')),
+				open: byId('openPdf').href,
+				download: byId('downloadPdf').href,
 				generation: await fetch('/api/session').then(response => response.json()).then(session => session.generation ?? null),
 			};
 		})()`) as {
@@ -111,7 +114,10 @@ test('late capability startup preserves an accepted file-backed render', async (
 			repeatData: string;
 			repeatTemplate: string;
 			allowLargeOutput: boolean;
-			generation: { finalPageCount?: number; byteLength?: number } | null;
+			canvas: boolean;
+			open: string;
+			download: string;
+			generation: { finalPageCount?: number; byteLength?: number; publicationId?: string; pdfSha256?: string } | null;
 		};
 		expect(result.probe.started).toBe(true);
 		expect(result.probe.aborted).toBe(false);
@@ -123,6 +129,28 @@ test('late capability startup preserves an accepted file-backed render', async (
 		expect(result.allowLargeOutput).toBe(true);
 		expect(result.generation?.finalPageCount).toBe(1);
 		expect(result.generation?.byteLength).toBeGreaterThan(0);
+		expect(result.canvas).toBe(true);
+		const generation = result.generation;
+		if (!generation?.publicationId || !generation.pdfSha256 || !generation.byteLength) {
+			throw new Error('Final session is missing immutable export metadata');
+		}
+		expect(result.open).toContain(encodeURIComponent(generation.publicationId));
+		expect(result.download).toContain(encodeURIComponent(generation.publicationId));
+		expect(await browser.client.evaluate("document.getElementById('summaryState').textContent")).toBe('Exact final revision');
+		const summary = await captureProjectSummary(browser);
+		expect(Object.values(summary.files).some((source) => source.includes('Startup race page'))).toBe(true);
+		const exportDigests = await Promise.all([result.open, result.download].map(async (path) => {
+			const response = await fetch(new URL(path, server!.url));
+			expect(response.ok).toBe(true);
+			const digest = createHash('sha256');
+			const bytes = Buffer.from(await response.arrayBuffer());
+			digest.update(bytes);
+			return { byteLength: bytes.byteLength, sha256: digest.digest('hex') };
+		}));
+		expect(exportDigests).toEqual([
+			{ byteLength: generation.byteLength, sha256: generation.pdfSha256 },
+			{ byteLength: generation.byteLength, sha256: generation.pdfSha256 },
+		]);
 	} finally {
 		await browser.close();
 	}

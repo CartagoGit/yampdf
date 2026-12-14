@@ -35,7 +35,7 @@ import {
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
 import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
-import { DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { DEFAULT_DOCUMENT_STATE, DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
 import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellComponent } from '../client/components/app-shell.component.tsx';
@@ -294,7 +294,7 @@ function populateCapabilityLanguages(
 	backendGroupId: string,
 	browserGroupId: string,
 ): void {
-	const selected = select.value;
+	const selected = select.value || DEFAULT_DOCUMENT_STATE.projectionRuntime;
 	const backend = document.createElement('optgroup');
 	backend.id = backendGroupId;
 	backend.label = t('sdkBackendGroup', lang);
@@ -316,7 +316,11 @@ function populateCapabilityLanguages(
 	}
 	select.replaceChildren(backend, abi, browser);
 	select.disabled = projectionLanguages.length === 0;
-	select.value = projectionLanguages.some((language) => language.id === selected) ? selected : projectionLanguages[0]?.id ?? '';
+	select.value = projectionLanguages.some((language) => language.id === selected)
+		? selected
+		: projectionLanguages.some((language) => language.id === DEFAULT_DOCUMENT_STATE.projectionRuntime)
+			? DEFAULT_DOCUMENT_STATE.projectionRuntime
+			: projectionLanguages[0]?.id ?? '';
 }
 
 function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {
@@ -877,7 +881,7 @@ function documentStatePatch(): DocumentStatePatch {
 		imageOptimization: imageOptimization.read(),
 		dataJson: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
-		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
+		projectionRuntime: (sdkLangSel.value || DEFAULT_DOCUMENT_STATE.projectionRuntime) as DocumentStatePatch['projectionRuntime'],
 		sdkExecution: sdkExecutionLanguage || null,
 		templateId: examplesSel.value || null,
 		dataPresetId: dataFeature ? dataFeature.selectedRepeatPresetId() : null,
