@@ -2,7 +2,7 @@
 id: f-6cd1c701
 title: "f-ed1ed80d S4 follow-up: Certify the eight release workers from their native build targets"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
