@@ -10,7 +10,10 @@ import { readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIden
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const registry = 'https://registry.npmjs.org';
+const repository = 'CartagoGit/yampdf';
 const revisionPattern = /^[a-f0-9]{40}$/u;
+const releaseAssetLimit = 1000;
+const releaseAssetSizeLimit = 2 * 1024 ** 3;
 
 const npmChannels = ['prealpha', 'alpha', 'beta', 'stable'] as const;
 type NpmChannel = (typeof npmChannels)[number];
@@ -100,8 +103,7 @@ async function attachWorkerAssets(projectTag: string, commit: string, directory:
 		if (await hashFile(join(directory, name), 'sha256', 'hex') !== expected.get(name)) throw new Error(`Worker bundle digest mismatch for ${name}`);
 	}
 	expected.set('SHA256SUMS', await hashFile(checksumFile, 'sha256', 'hex'));
-	const repository = process.env.GITHUB_REPOSITORY;
-	if (repository !== 'CartagoGit/yampdf') throw new Error('Worker attachment requires the canonical YamPdf repository');
+	if (process.env.GITHUB_REPOSITORY !== repository) throw new Error('Worker attachment requires the canonical YamPdf repository');
 	const release = (): { draft: boolean; immutable: boolean; assets: ReleaseAsset[] } => JSON.parse(execFileSync('gh', [
 		'api', `repos/${repository}/releases/tags/${encodeURIComponent(projectTag)}`,
 	], { encoding: 'utf8', timeout: 30_000 }));
@@ -117,12 +119,14 @@ async function attachWorkerAssets(projectTag: string, commit: string, directory:
 }
 
 type RegistryAction = 'bootstrap' | 'existing' | 'publish';
+type Request = (url: string, options: RequestInit) => Promise<Response>;
 
-export async function npmRegistryAction(version: string, integrity: string, request: (url: string, options: RequestInit) => Promise<Response> = fetch): Promise<RegistryAction> {
-	const options = { redirect: 'error' as const, signal: AbortSignal.timeout(20_000) };
+export async function npmRegistryAction(version: string, integrity: string, request: Request = fetch): Promise<RegistryAction> {
+	const options = { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000) } as const;
 	const versionResponse = await request(`${registry}/yampdf/${encodeURIComponent(version)}`, options);
 	if (versionResponse.ok) {
-		const record = await versionResponse.json() as { dist?: { integrity?: string } };
+		const record = await versionResponse.json() as { name?: string; version?: string; dist?: { integrity?: string } };
+		if (record.name !== 'yampdf' || record.version !== version) throw new Error('Unexpected public npm package identity');
 		if (record.dist?.integrity !== integrity) throw new Error('The registered yampdf version differs from the certified tarball');
 		return 'existing';
 	}
@@ -135,7 +139,7 @@ export async function npmRegistryAction(version: string, integrity: string, requ
 	throw new Error(`Could not verify the npm package name (HTTP ${nameResponse.status})`);
 }
 
-async function planNpmPublish(tsTag: string, commit: string, directory: string) {
+async function readNpmCandidate(tsTag: string, commit: string, directory: string, sizeLimit = Infinity) {
 	const prefix = 'ts/v';
 	const version = tsTag.startsWith(prefix) ? tsTag.slice(prefix.length) : '';
 	if (!tryParseVersion(version) || !revisionPattern.test(commit)) throw new Error('Expected the certified TypeScript tag and commit');
@@ -144,36 +148,136 @@ async function planNpmPublish(tsTag: string, commit: string, directory: string) 
 	if (provenance.component !== 'ts' || provenance.commit !== commit || provenance.version !== version || provenance.tag !== tsTag) {
 		throw new Error('The registry candidate provenance differs from the TypeScript release');
 	}
+	const archive = join(directory, filename);
+	const info = await lstat(archive);
+	if (!info.isFile()) throw new Error('Expected a regular release file for the certified yampdf tarball');
+	if (info.size >= sizeLimit) throw new Error('A GitHub Release asset must be under 2 GiB');
 	const receipt = await verifyRegistryReceipt(directory, { component: 'ts', commit, version },
 		JSON.parse(await readFile(join(directory, 'receipt.json'), 'utf8')));
-	if (receipt.artifacts.length !== 1 || receipt.artifacts[0]?.file !== filename) throw new Error('Expected the single certified yampdf tarball');
-	const archive = join(directory, filename);
+	const [artifact] = receipt.artifacts;
+	if (receipt.artifacts.length !== 1 || artifact?.file !== filename) throw new Error('Expected the single certified yampdf tarball');
+	const integrity = `sha512-${await hashFile(archive, 'sha512', 'base64')}`;
+	return { archive, filename, version, integrity, sha256: artifact.sha256 };
+}
+
+async function planNpmPublish(tsTag: string, commit: string, directory: string) {
+	const { archive, filename, version, integrity } = await readNpmCandidate(tsTag, commit, directory);
 	const readMember = (name: string) => JSON.parse(execFileSync('tar', ['-xOf', archive, `package/${name}`], {
 		encoding: 'utf8', maxBuffer: 64 * 1024, timeout: 10_000,
 	}));
 	const sdk = readMember('package.json') as { name?: string; version?: string; private?: boolean; repository?: { url?: string } };
 	if (sdk.name !== 'yampdf' || sdk.version !== version || sdk.private
-		|| sdk.repository?.url !== 'git+https://github.com/CartagoGit/yampdf.git') {
+		|| sdk.repository?.url !== `git+https://github.com/${repository}.git`) {
 		throw new Error('Invalid public SDK archive identity or trusted publishing repository');
 	}
 	const manifest = parseWorkerAssetManifest(readMember('dist/worker-assets.json'));
 	verifyNpmWorkerManifestIdentity(manifest, commit, coreAt(commit));
 	const channel = npmChannel(manifest.releaseTag);
-	const integrity = `sha512-${await hashFile(archive, 'sha512', 'base64')}`;
 	const action = await npmRegistryAction(version, integrity);
 	return { action, filename, channel, version, integrity };
+}
+
+export async function attachNpmAssets(
+	tsTag: string, commit: string, directory: string, plannedIntegrity: string, token: string, request: Request = fetch,
+): Promise<void> {
+	const candidate = await readNpmCandidate(tsTag, commit, directory, releaseAssetSizeLimit);
+	if (candidate.integrity !== plannedIntegrity) throw new Error('Certified npm archive differs from the publication plan');
+	if (await npmRegistryAction(candidate.version, candidate.integrity, request) !== 'existing') {
+		throw new Error('The exact npm SDK must be public before release attachment');
+	}
+
+	const repositoryPath = `/repos/${repository}`;
+	const api = `https://api.github.com${repositoryPath}`;
+	const githubJson = async <T>(url: string, body?: Blob): Promise<T> => {
+		const response = await request(url, {
+			method: body ? 'POST' : 'GET',
+			body,
+			headers: {
+				Authorization: `Bearer ${token}`,
+				Accept: 'application/vnd.github+json',
+				...(body && { 'Content-Type': body.type }),
+			},
+			redirect: 'error',
+			signal: AbortSignal.timeout(body ? 300_000 : 30_000),
+		});
+		if (!response.ok) {
+			await response.body?.cancel();
+			throw new Error(`GitHub release request failed (HTTP ${response.status})`);
+		}
+		return await response.json() as T;
+	};
+	const refName = `tags/${tsTag}`;
+	const ref = await githubJson<{ ref: string; object: { type: string; sha: string } }>(
+		`${api}/git/ref/${encodeURIComponent(refName)}`,
+	);
+	if (ref.ref !== `refs/${refName}` || ref.object.type !== 'tag' || !revisionPattern.test(ref.object.sha)) {
+		throw new Error('Expected the exact annotated TypeScript release tag on GitHub');
+	}
+	const annotated = await githubJson<{ sha: string; tag: string; object: { type: string; sha: string } }>(
+		`${api}/git/tags/${ref.object.sha}`,
+	);
+	if (annotated.sha !== ref.object.sha || annotated.tag !== tsTag || annotated.object.type !== 'commit' || annotated.object.sha !== commit) {
+		throw new Error('The TypeScript tag does not point to the certified main commit');
+	}
+
+	const release = await githubJson<{ id: number; tag_name: string; draft: boolean; immutable: boolean }>(
+		`${api}/releases/tags/${encodeURIComponent(tsTag)}`,
+	);
+	if (!Number.isSafeInteger(release.id) || release.id <= 0 || release.tag_name !== tsTag || release.draft !== false) {
+		throw new Error('Expected the certified public TypeScript GitHub release');
+	}
+	const assetPath = `/releases/${release.id}/assets`;
+	const existing: ReleaseAsset[] = [];
+	const pageSize = 100;
+	for (let page = 1; ; page++) {
+		const assets = await githubJson<ReleaseAsset[]>(`${api}${assetPath}?per_page=${pageSize}&page=${page}`);
+		existing.push(...assets);
+		if (existing.length > releaseAssetLimit) throw new Error('GitHub Release asset count exceeds 1000');
+		if (assets.length < pageSize) break;
+	}
+
+	const checksumName = `${candidate.filename}.sha256`;
+	const checksum = `${candidate.sha256}  ${candidate.filename}\n`;
+	const expected = new Map([
+		[candidate.filename, candidate.sha256],
+		[checksumName, createHash('sha256').update(checksum).digest('hex')],
+	]);
+	const missing = missingReleaseAssets(expected, existing);
+	if (missing.length === 0) return;
+	if (release.immutable !== false) throw new Error('The TypeScript release is immutable');
+	if (existing.length + missing.length > releaseAssetLimit) throw new Error('GitHub Release asset count would exceed 1000');
+
+	for (const name of missing) {
+		const body = name === candidate.filename
+			? Bun.file(candidate.archive, { type: 'application/octet-stream' })
+			: new Blob([checksum], { type: 'text/plain' });
+		const published = await githubJson<ReleaseAsset & { state: string; size: number }>(
+			`https://uploads.github.com${repositoryPath}${assetPath}?name=${encodeURIComponent(name)}`, body,
+		);
+		if (published.name !== name || published.digest !== `sha256:${expected.get(name)}`
+			|| published.state !== 'uploaded' || published.size !== body.size) {
+			throw new Error(`GitHub returned an unexpected upload receipt for ${name}`);
+		}
+	}
 }
 
 if (import.meta.main) {
 	const [command, tag, revision, path, ...extra] = process.argv.slice(2);
 	if (command === 'attach' && tag && revision && path && extra.length === 0) {
 		await attachWorkerAssets(tag, revision, resolve(path));
+	} else if (command === 'attach-npm' && tag && revision && path && extra.length === 1 && extra[0]) {
+		const token = process.env.GH_TOKEN;
+		if (process.env.GITHUB_REPOSITORY !== repository || process.env.GITHUB_REF !== 'refs/heads/main'
+			|| process.env.GITHUB_SHA !== revision || !token) {
+			throw new Error('npm attachment requires the exact certified main workflow in the canonical YamPdf repository');
+		}
+		await attachNpmAssets(tag, revision, resolve(path), extra[0], token);
 	} else if (command === 'plan' && tag && revision && path && extra.length === 0) {
 		console.log(JSON.stringify(await planNpmPublish(tag, revision, resolve(path))));
 	} else if (command === 'latest' && tag && revision && !path) {
 		console.log(await npmLatestUpdate(tag, revision));
 	} else if (command === '--help') {
-		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | latest VERSION CHANNEL');
+		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | attach-npm TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY INTEGRITY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | latest VERSION CHANNEL');
 	} else {
 		throw new Error('Pass --help for the certified npm release commands');
 	}

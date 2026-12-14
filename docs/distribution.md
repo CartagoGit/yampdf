@@ -63,6 +63,8 @@ The registry-candidate workflow stages expiring GitHub Actions artifacts and has
 
 The worker-artifacts workflow automatically attaches the eight verified worker files, `worker-assets.json`, `worker-builds.json`, worker notices and `SHA256SUMS` to the exact project GitHub Release. It verifies the certified promotion, manifest and checksums before writing release assets. The release script only dispatches the workflow; it does not run npm or another registry command.
 
+After successful npm publication or reconciliation of an existing version, a separate job archives `yampdf-VERSION.tgz` and `yampdf-VERSION.tgz.sha256` on the TypeScript component release at `ts/vVERSION`. It rechecks the certified candidate receipt and requires the tarball's SHA-512 to match the public npm version's `dist.integrity`. Use `sha256sum -c yampdf-VERSION.tgz.sha256` with both files in the same directory to verify a download. Retries keep matching assets and fail on conflicts. The job skips the one-time bootstrap while npm has yet to publish the version.
+
 ### npm
 
 1. Reserve the npm name `yampdf`. The SDK chooses the worker based on OS, CPU and, for Linux, libc. The worker comes from the exact project GitHub Release. Chromium for HTML rendering has its own provisioning policy.
