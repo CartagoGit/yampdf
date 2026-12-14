@@ -2,7 +2,7 @@
 id: x-927bbdc4
 title: "Publish ordinary PDF saves from private complete staging files"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-14
@@ -30,7 +30,7 @@ The audit identifies the ordinary save fallback that writes directly into a visi
 - global_gate: none
 
 ### S1 — Reuse strict native publication and private staging for ordinary saves
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/io/save_service.rs`, `product/yampdf/core/src/pdf/pdf_signer.rs`, `docs/planning/03-api-contract.md`
 - **Gate**: type
 - **Decisions**: Route ordinary and signed bytes through the existing strict staged publish primitive. Use the existing native private directory and file helpers. Preserve overwrite and existing-target semantics. Return the existing save IO error if the destination cannot publish a complete file exclusively. Record intentional Unix private mode and leave destination ACL ownership to callers.
@@ -38,6 +38,9 @@ The audit identifies the ordinary save fallback that writes directly into a visi
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib save_service -- --test-threads=1` verifies private staging, failed write cleanup and exact whole-file publication."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test save_spec --test worker_save_spec -- --test-threads=1` verifies existing-target refusal, explicit overwrite, absolute resolved paths and installed worker routing."
   - "`bun run validate` passes and the public contract describes the same complete-file publication semantics for installed SDKs."
+- shipped-in: `90b1e4eb4b52`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -48,4 +51,4 @@ The audit identifies the ordinary save fallback that writes directly into a visi
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T19:38:16.836Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-927bbdc4-all-G2/private-atomic-pdf-save"}
+- ledger: {"activeMs":626000,"agent":"gpt-6-luna","at":"2026-12-14T19:38:16.836Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-927bbdc4-all-G2/private-atomic-pdf-save","wallMs":626000}
