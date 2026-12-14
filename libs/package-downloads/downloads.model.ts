@@ -1,0 +1,72 @@
+export type DownloadRegistry = 'npm' | 'github';
+export type PackageRegistry = 'npm' | 'pypi' | 'packagist' | 'crates.io' | 'nuget.org' | 'maven-central' | 'go-modules';
+export type DownloadStatus =
+	| 'measured'
+	| 'reportable-zero'
+	| 'not-yet-published'
+	| 'unreported'
+	| 'stale'
+	| 'unavailable'
+	| 'partial'
+	| 'limited-history'
+	| 'counter-reset';
+export type DownloadLevel = 'package' | 'version' | 'native-asset';
+export type DownloadInterval = 'daily' | 'weekly' | 'seven-day-version' | 'cumulative';
+
+export interface PackageIdentity {
+	readonly componentId: string;
+	readonly title: string;
+	readonly registry: PackageRegistry | null;
+	readonly packageName: string | null;
+	readonly currentVersion: string | null;
+	readonly knownVersions: readonly string[];
+	readonly published: boolean;
+	readonly registryUrl: string | null;
+	readonly releaseRepository: string;
+	readonly releaseTag: string | null;
+	readonly releaseUrl: string | null;
+}
+
+export interface DownloadProvenance {
+	readonly source: DownloadRegistry;
+	readonly url: string;
+	readonly responseSha256: string;
+	readonly retrievedAt: string;
+}
+
+export interface DownloadObservation {
+	readonly componentId: string;
+	readonly packageName: string | null;
+	readonly version: string | null;
+	readonly level: DownloadLevel;
+	readonly assetName: string | null;
+	readonly sourceReleaseTag?: string | null;
+	readonly registry: DownloadRegistry | null;
+	readonly status: DownloadStatus;
+	readonly downloads: number | null;
+	readonly unit: 'downloads';
+	/** The provider's native interval; package, version and asset observations are never additive across levels or sources. */
+	readonly interval: DownloadInterval | null;
+	readonly start: string | null;
+	readonly end: string | null;
+	readonly observedAt: string;
+	readonly completeThrough: string | null;
+	readonly confirmedCompleteDays: readonly string[];
+	readonly coverage: string;
+	readonly provenance: DownloadProvenance | null;
+	readonly note: string | null;
+	readonly counterReset?: { readonly previous: number; readonly current: number };
+}
+
+export interface DownloadSnapshot {
+	readonly schemaVersion: 1;
+	readonly generatedAt: string;
+	readonly requestedWindow: { readonly start: string; readonly end: string };
+	readonly packages: readonly PackageIdentity[];
+	readonly observations: readonly DownloadObservation[];
+}
+
+export interface DownloadWindow {
+	readonly start: string;
+	readonly end: string;
+}

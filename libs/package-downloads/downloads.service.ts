@@ -1,0 +1,273 @@
+import { createHash } from 'node:crypto';
+import type { DownloadObservation, DownloadSnapshot, DownloadWindow, PackageIdentity } from './downloads.model.ts';
+import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from './downloads.registry.ts';
+
+const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const DAY = /^\d{4}-\d{2}-\d{2}$/u;
+const MAX_DAYS = 90;
+const COMPLETE_AFTER_MS = 48 * 60 * 60 * 1000;
+
+type Fetcher = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+
+async function fetchBounded(fetcher: Fetcher, url: string, headers: HeadersInit): Promise<Response> {
+	return fetcher(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+}
+
+function validDay(day: string): boolean {
+	if (!DAY.test(day)) return false;
+	const date = new Date(`${day}T00:00:00.000Z`);
+	return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+function dateRange(window: DownloadWindow): string[] {
+	if (!validDay(window.start) || !validDay(window.end) || window.start > window.end) throw new Error('Invalid UTC download window');
+	const first = Date.parse(`${window.start}T00:00:00Z`);
+	const last = Date.parse(`${window.end}T00:00:00Z`);
+	const count = Math.floor((last - first) / 86_400_000) + 1;
+	if (count > MAX_DAYS) throw new Error(`Download window exceeds ${MAX_DAYS} days`);
+	return Array.from({ length: count }, (_, index) => new Date(first + index * 86_400_000).toISOString().slice(0, 10));
+}
+
+async function readJson(response: Response): Promise<{ value: unknown; digest: string }> {
+	if (!response.ok) {
+		await response.body?.cancel();
+		throw new Error(`Source returned HTTP ${response.status}`);
+	}
+	if (!response.body) throw new Error('Source response has no body');
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	try {
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done) break;
+			size += value.byteLength;
+			if (size > MAX_RESPONSE_BYTES) throw new Error(`Source response exceeds ${MAX_RESPONSE_BYTES} bytes`);
+			chunks.push(value);
+		}
+	} catch (error) {
+		await reader.cancel();
+		throw error;
+	} finally {
+		reader.releaseLock();
+	}
+	const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
+	return { value: JSON.parse(bytes.toString('utf8')) as unknown, digest: createHash('sha256').update(bytes).digest('hex') };
+}
+
+function record(value: unknown): Record<string, unknown> | null {
+	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function observation(base: Omit<DownloadObservation, 'unit' | 'confirmedCompleteDays' | 'provenance'>, provenance: DownloadObservation['provenance'] = null, confirmedCompleteDays: readonly string[] = []): DownloadObservation {
+	return { ...base, unit: 'downloads', confirmedCompleteDays, provenance };
+}
+
+function unavailable(identity: PackageIdentity, observedAt: string, registry: 'npm' | 'github', note: string, level: DownloadObservation['level'] = 'package'): DownloadObservation {
+	return observation({
+		componentId: identity.componentId, packageName: identity.packageName, version: null, level,
+		assetName: null, registry, status: 'unavailable', downloads: null, interval: level === 'native-asset' ? 'cumulative' : null, start: null, end: null,
+		observedAt, completeThrough: null, coverage: 'none', note,
+	});
+}
+
+export async function collectDownloadSnapshot(
+	packages: readonly PackageIdentity[],
+	window: DownloadWindow,
+	options: { fetch?: Fetcher; now?: () => Date; releaseRepository?: string; releaseTag?: string | null } = {},
+): Promise<DownloadSnapshot> {
+	const fetcher = options.fetch ?? fetch;
+	const generatedAt = (options.now?.() ?? new Date()).toISOString();
+	const days = dateRange(window);
+	const observations: DownloadObservation[] = [];
+	for (const identity of packages) {
+		if (identity.registry === 'npm') {
+			if (!identity.published || !identity.packageName || !identity.currentVersion) {
+				observations.push(observation({
+					componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+					level: 'package', assetName: null, registry: 'npm', status: 'not-yet-published', downloads: null,
+					interval: null, start: window.start, end: window.end, observedAt: generatedAt,
+					completeThrough: null, coverage: 'none', note: 'No verified published package version is recorded.',
+				}));
+				continue;
+			}
+			const rangeUrl = npmRangeUrl(identity.packageName, window.start, window.end);
+			try {
+				const { value, digest } = await readJson(await fetchBounded(fetcher, rangeUrl, { accept: 'application/json' }));
+				const payload = record(value);
+				const returned = Array.isArray(payload?.downloads) ? payload.downloads : null;
+				if (!payload || payload.package !== identity.packageName || payload.start !== window.start || payload.end !== window.end || !returned) {
+					throw new Error('npm range response identity or window does not match the request');
+				}
+				const values = new Map<string, number>();
+				for (const entry of returned) {
+					const item = record(entry);
+					if (!item || typeof item.day !== 'string' || !days.includes(item.day) || !Number.isSafeInteger(item.downloads) || (item.downloads as number) < 0 || values.has(item.day)) {
+						throw new Error('npm range response contains invalid or duplicate daily data');
+					}
+					values.set(item.day, item.downloads as number);
+				}
+				const retrievedAt = generatedAt;
+				const provenance = { source: 'npm' as const, url: rangeUrl, responseSha256: digest, retrievedAt };
+				const coverage = values.size === days.length ? 'complete-requested-window' : `${values.size}/${days.length}-requested-days`;
+				for (const day of days) {
+					const count = values.get(day);
+					const complete = count !== undefined && Date.parse(generatedAt) - Date.parse(`${day}T23:59:59Z`) >= COMPLETE_AFTER_MS;
+					observations.push(observation({
+						componentId: identity.componentId, packageName: identity.packageName, version: null,
+						level: 'package', assetName: null, registry: 'npm',
+						status: count === undefined ? 'unreported' : count === 0 ? 'reportable-zero' : 'measured',
+						downloads: count ?? null, interval: 'daily', start: day, end: day, observedAt: generatedAt,
+						completeThrough: complete ? day : null, coverage,
+						note: count === undefined ? 'npm did not return this day; absence is not zero.' : complete ? null : 'Recent day is provisional until the aggregation window has elapsed.',
+					}, provenance, complete ? [day] : []));
+				}
+				const versionsUrl = npmVersionsUrl(identity.packageName);
+				try {
+					const { value: versionValue, digest: versionDigest } = await readJson(await fetchBounded(fetcher, versionsUrl, { accept: 'application/json' }));
+					const versionPayload = record(versionValue);
+					const reported = record(versionPayload?.downloads);
+					if (!versionPayload || versionPayload.package !== identity.packageName || !reported) throw new Error('npm version response identity is invalid');
+					const versionCounts = new Map<string, number>();
+					for (const [version, count] of Object.entries(reported)) {
+						if (!version || !Number.isSafeInteger(count) || (count as number) < 0) throw new Error('npm version response contains invalid data');
+						versionCounts.set(version, count as number);
+					}
+					const versionRetrieved = { source: 'npm' as const, url: versionsUrl, responseSha256: versionDigest, retrievedAt: generatedAt };
+					const expectedVersions = identity.knownVersions.length ? identity.knownVersions : [identity.currentVersion];
+					const missing = expectedVersions.filter((version): version is string => Boolean(version) && !versionCounts.has(version));
+					const versionCoverage = missing.length ? `partial; ${versionCounts.size} returned, ${missing.length} expected published versions absent from seven-day window` : 'reported versions within npm seven-day window; older history unavailable';
+					for (const [version, count] of versionCounts) {
+						observations.push(observation({
+							componentId: identity.componentId, packageName: identity.packageName, version,
+							level: 'version', assetName: null, registry: 'npm',
+							status: count === 0 ? 'reportable-zero' : missing.length ? 'partial' : 'measured',
+							downloads: count, interval: 'seven-day-version', start: null, end: null,
+							observedAt: generatedAt, completeThrough: null, coverage: versionCoverage,
+							note: 'npm provides per-version counts for a rolling seven-day window only; these version counts are a breakdown and are not additive to package daily totals.',
+						}, versionRetrieved));
+					}
+					for (const version of missing) observations.push(observation({
+						componentId: identity.componentId, packageName: identity.packageName, version,
+						level: 'version', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
+						interval: 'seven-day-version', start: null, end: null,
+						observedAt: generatedAt, completeThrough: null, coverage: versionCoverage,
+						note: 'Version is known as published but npm did not report it in its seven-day version window.',
+					}, versionRetrieved));
+				} catch (error) {
+					observations.push(observation({
+						componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+						level: 'version', assetName: null, registry: 'npm', status: 'unreported', downloads: null,
+						interval: 'seven-day-version', start: null, end: null, observedAt: generatedAt,
+						completeThrough: null, coverage: 'unavailable', note: error instanceof Error ? error.message : String(error),
+					}));
+				}
+			} catch (error) {
+				observations.push(unavailable(identity, generatedAt, 'npm', error instanceof Error ? error.message : String(error)));
+			}
+		}
+		if (identity.componentId === 'ts') {
+			const repository = options.releaseRepository ?? identity.releaseRepository;
+			const tag = options.releaseTag === undefined ? identity.releaseTag : options.releaseTag;
+			if (!identity.published || !tag) {
+				observations.push(observation({
+					componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+					level: 'native-asset', assetName: null, registry: 'github', status: 'not-yet-published', downloads: null,
+					interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
+					completeThrough: null, coverage: 'none', note: 'No verified release asset set is recorded.',
+				}));
+				continue;
+			}
+			const url = githubReleaseUrl(repository, tag);
+			try {
+				const headers = { accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
+				const { value, digest } = await readJson(await fetchBounded(fetcher, url, headers));
+				const release = record(value);
+				if (!release || release.tag_name !== tag || !Number.isSafeInteger(release.id) || (release.id as number) < 1) throw new Error('GitHub release response identity is invalid');
+				const assets: { asset: Record<string, unknown>; url: string; digest: string }[] = [];
+				const assetIds = new Set<number>();
+				const assetNames = new Set<string>();
+				for (let page = 1; page <= 10; page++) {
+					const assetsUrl = githubReleaseAssetsUrl(repository, release.id as number, page);
+					const response = await readJson(await fetchBounded(fetcher, assetsUrl, headers));
+					if (!Array.isArray(response.value)) throw new Error('GitHub release asset page is not an array');
+					for (const entry of response.value) {
+						const asset = record(entry);
+						if (!asset || !Number.isSafeInteger(asset.id) || (asset.id as number) < 1
+							|| typeof asset.name !== 'string' || assetIds.has(asset.id as number) || assetNames.has(asset.name)) {
+							throw new Error('GitHub release contains malformed or duplicate assets');
+						}
+						assetIds.add(asset.id as number);
+						assetNames.add(asset.name);
+						assets.push({ asset, url: assetsUrl, digest: response.digest });
+					}
+					if (response.value.length < 100) break;
+					if (page === 10) throw new Error('GitHub release exceeds the bounded 1,000-asset scan');
+				}
+				for (const { asset, url: assetsUrl, digest: assetsDigest } of assets) {
+					if (typeof asset.name !== 'string' || !Number.isSafeInteger(asset.download_count) || (asset.download_count as number) < 0) throw new Error('GitHub release response contains invalid asset counters');
+					const name = asset.name;
+					const isNativeWorker = /^yampdf-worker-(?:linux-(?:x64|arm64)-(?:glibc|musl)|macos-(?:x64|arm64)|windows-(?:x64|arm64))(?:\.exe)?$/u.test(name);
+					if (!isNativeWorker) continue;
+					const count = asset.download_count as number;
+					observations.push(observation({
+						componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+						level: 'native-asset', assetName: name, sourceReleaseTag: tag, registry: 'github',
+						status: count === 0 ? 'reportable-zero' : 'measured', downloads: count,
+						interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
+						completeThrough: null, coverage: 'release-asset-lifetime-counter; history unavailable',
+						note: 'GitHub reports a cumulative asset counter; it is not a daily interval and must not be added to registry package downloads.',
+					}, { source: 'github', url: assetsUrl, responseSha256: assetsDigest, retrievedAt: generatedAt }));
+				}
+				if (!observations.some((item) => item.componentId === identity.componentId && item.registry === 'github' && item.level === 'native-asset')) {
+					observations.push(observation({
+						componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+						level: 'native-asset', assetName: null, registry: 'github', status: 'unreported', downloads: null,
+						interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
+						completeThrough: null, coverage: 'no matching native release assets', note: 'No eligible assets were returned; this is not zero downloads.',
+					}, { source: 'github', url, responseSha256: digest, retrievedAt: generatedAt }));
+				}
+			} catch (error) {
+				observations.push(unavailable(identity, generatedAt, 'github', error instanceof Error ? error.message : String(error), 'native-asset'));
+			}
+		} else if (identity.registry !== 'npm') {
+			observations.push(observation({
+				componentId: identity.componentId, packageName: identity.packageName, version: identity.currentVersion,
+				level: 'package', assetName: null, registry: null,
+				status: identity.published ? 'unreported' : 'not-yet-published', downloads: null,
+				interval: null, start: window.start, end: window.end, observedAt: generatedAt,
+				completeThrough: null, coverage: identity.published ? 'no configured public statistics adapter' : 'none',
+				note: identity.published ? 'Statistics source is not implemented in this collector.' : 'No verified published package version is recorded.',
+			}));
+		}
+	}
+	return { schemaVersion: 1, generatedAt, requestedWindow: window, packages, observations };
+}
+
+export function markSnapshotStale(snapshot: DownloadSnapshot, now: Date, maxAgeMs = 48 * 60 * 60 * 1000): DownloadSnapshot {
+	if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) throw new RangeError('maxAgeMs must be a non-negative integer');
+	const stale = now.getTime() - Date.parse(snapshot.generatedAt) > maxAgeMs;
+	if (!stale) return snapshot;
+	return {
+		...snapshot,
+		observations: snapshot.observations.map((item) => item.downloads === null ? item : { ...item, status: 'stale' }),
+	};
+}
+
+export function detectCumulativeCounterResets(previous: DownloadSnapshot, current: DownloadSnapshot): DownloadSnapshot {
+	const key = (item: DownloadObservation) => [item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName].join('\0');
+	const prior = new Map(previous.observations.filter((item) => item.interval === 'cumulative' && item.downloads !== null).map((item) => [key(item), item]));
+	return {
+		...current,
+		observations: current.observations.map((item) => {
+			const before = prior.get(key(item));
+			if (item.interval !== 'cumulative' || item.downloads === null || before?.downloads === null || before?.downloads === undefined || item.downloads >= before.downloads) return item;
+			return {
+				...item,
+				status: 'counter-reset',
+				counterReset: { previous: before.downloads, current: item.downloads },
+				note: 'The cumulative source counter decreased. Preserve the observed value and do not report a negative delta.',
+			};
+		}),
+	};
+}
