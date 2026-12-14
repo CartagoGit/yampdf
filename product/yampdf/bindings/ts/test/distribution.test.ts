@@ -1,4 +1,5 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { expect, test } from 'bun:test';
 import { chmodSync, cpSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -10,6 +11,7 @@ import {
 	nativeWorkerPackageManifest,
 	NATIVE_NOTICE_PATHS,
 } from '../../../../../libs/native/platform-package.service.ts';
+import { workerAssetFilename } from '../../../../../libs/native/worker-assets.service.ts';
 
 const packageRoot = resolve(import.meta.dir, '..');
 const productRoot = resolve(packageRoot, '../..');
@@ -126,6 +128,42 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 		const diagnostic = JSON.parse(missing.stdout.trim()) as { code: string; message: string };
 		expect(diagnostic.code).toBe('ENGINE_UNAVAILABLE');
 		expect(diagnostic.message).toContain(nativeTargetForCurrentRuntime()?.packageName ?? 'unsupported native target');
+
+		const target = nativeTargetForCurrentRuntime();
+		if (target) {
+			const legacy = join(missingConsumer, 'node_modules', target.packageName);
+			mkdirSync(legacy);
+			writeFileSync(join(legacy, 'package.json'), JSON.stringify({ name: target.packageName, version: '0.0.0' }));
+			const legacyWorker = join(legacy, target.binaryFilename);
+			writeFileSync(legacyWorker, 'synthetic legacy worker', { mode: 0o700 });
+			const cacheDirectory = join(missingConsumer, 'worker-cache');
+			const releaseTag = 'v0.0.1';
+			const worker = Buffer.from('synthetic certified worker');
+			const sha256 = createHash('sha256').update(worker).digest('hex');
+			const cachedWorker = join(cacheDirectory, releaseTag, sha256, workerAssetFilename(target.id));
+			mkdirSync(join(cacheDirectory, releaseTag, sha256), { recursive: true });
+			writeFileSync(cachedWorker, worker, { mode: 0o700 });
+			const setup = (override?: string) => spawnSync(node, [join(missingPackage, 'dist/worker-provision.js'), 'setup'], {
+				cwd: missingConsumer, encoding: 'utf8',
+				env: { ...env, YAMPDF_OFFLINE: '1', YAMPDF_WORKER_CACHE: cacheDirectory, ...(override ? { YAMPDF_WORKER: override } : {}) },
+			});
+			const manifestPath = join(missingPackage, 'dist/worker-assets.json');
+			expect(setup().stdout.trim()).toBe(legacyWorker);
+			writeFileSync(manifestPath, JSON.stringify({
+				schemaVersion: 1, releaseTag, revision: '1'.repeat(40), coreVersion,
+				assets: nativePlatformTargets().map(({ id }) => ({ target: id, filename: workerAssetFilename(id), bytes: worker.length, sha256 })),
+			}));
+			expect(setup().stdout.trim()).toBe(cachedWorker);
+			writeFileSync(cachedWorker, Buffer.alloc(worker.length), { mode: 0o700 });
+			const corrupt = setup();
+			expect(corrupt.status).toBe(1);
+			expect(corrupt.stderr).toMatch(/offline/i);
+			writeFileSync(manifestPath, '{');
+			const malformed = setup();
+			expect(malformed.status).toBe(1);
+			expect(malformed.stderr).toContain('Invalid packaged worker asset manifest');
+			expect(setup(legacyWorker).stdout.trim()).toBe(legacyWorker);
+		}
 	} finally {
 		rmSync(missingConsumer, { recursive: true, force: true });
 	}
