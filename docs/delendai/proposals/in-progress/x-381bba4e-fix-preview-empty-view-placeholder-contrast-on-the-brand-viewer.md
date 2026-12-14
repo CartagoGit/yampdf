@@ -37,6 +37,7 @@ The current Brand empty-view text uses --muted (#B2C0D8) on --viewer-bg (#D8DEDE
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'empty.*contrast'` passes a real browser regression asserting `.frame-empty` uses var(--proof-ink) and at least 4.5:1 contrast for Brand, light and dark themes."
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @73d54f0
 
 ## acceptance
 
