@@ -2,7 +2,7 @@
 id: f-b2fa9836
 title: "Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio"
 kind: feat
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-13
@@ -14,6 +14,7 @@ shipped-in:
   - "cd39754bf0cc"
   - "7688fbb06556"
   - "16ce634b827b"
+  - "864fecc99746"
 ---
 
 # f-b2fa9836 — Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio
@@ -145,7 +146,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-attribution: gpt-6-luna from commit 16ce634b827b names refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context (16ce634b827bcd397b08249e42836210bc10bf53), opened by mai-code-2-flash
 
 ### S6 — Share benchmark temporary paths across refresh, verify and retention steps
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S5]
 - **Files**: `.github/workflows/benchmarks.yml`
 - **Gate**: e2e
@@ -156,6 +157,11 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
 - shipped-in: `16ce634b827b`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 864fecc99746, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 3/3: (1) Verified in .github/workflows/benchmarks.yml at delivery 864fecc99746 (ancestor of HEAD): step "Define benchmark artifact paths" (line51) emits evidence=$RUNNE… (2) bun run validate exit 0 with verdict "validate: PASS"; YAML structure validated by `bun tools/scripts/ci/workflows.script.ts` exit 0 with verdict "CI WORKFLOWS… (3) GitHub Actions run https://github.com/CartagoGit/yampdf/actions/runs/49312802102 (event=push on develop at sha 8e85645c4, git merge-base --is-ancestor confirms… — All three acceptance items executed at the tree containing delivery 864fecc99746 (ancestor of HEAD): workflow structure inspection, validate + CI WORKFLOWS AUDIT PASS, and the hosted push run whose sha contains the fix with the full paths→restore→refresh→verify→retain chain green. Non-goals hold: paths are emitted once at step level, retention only writes on its declared condition, verify stays offline.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context on develop (refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context) (864fecc997461768e848c84b38710485d23189e0), opened by mai-code-2-flash
 
 ### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
 - **Status**: done
