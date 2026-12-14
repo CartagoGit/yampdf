@@ -15,7 +15,7 @@ follows: f-4f76e795 S6
 
 Meet the criteria deepseek-v4.1-flash found unmet in f-4f76e795 S6:
 
-- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves the evidence region shares grid/stacked space, never uses position:absolute, never intersects a PDF canvas and collapse returns the exact prior viewer width within 1 CSS pixel without moving page ownership elsewhere.: The gate passes (23/23 design, 36/36 browser), but the slice declares tools/scripts/rust/native.helper.ts, which no longer exists on develop: it was renamed to libs/native/native.helper.ts by e5989dc190a4. The declared file set is stale and must be amended before approval.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves the evidence region shares grid/stacked space, never uses position:absolute, never intersects a PDF canvas and collapse returns the exact prior viewer width within 1 CSS pixel without moving page ownership elsewhere. The shared helper implementation is `libs/native/native.helper.ts`; its focused spec remains at `tools/scripts/rust/native.helper.spec.ts`. The declaration now names both current paths.
 
 ## why
 
