@@ -185,6 +185,16 @@ if (pr) {
 		|| !gate.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === toolingTests)) {
 		fail('pr.yml: ci must wait for an unconditional gate that runs the shared capability and Java toolchain tests');
 	}
+	const bindingsJob = workflow.jobs['bindings-tier1'];
+	const bindingsSteps = bindingsJob?.steps ?? [];
+	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun run toolbox build' ? [index] : []);
+	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
+	const composerCompatibility = composerCompatibilitySteps[0];
+	if (toolboxBuildIndexes.length !== 1 || composerCompatibilitySteps.length !== 1
+		|| composerCompatibility === undefined || composerCompatibility.index <= toolboxBuildIndexes[0]!
+		|| composerCompatibility.step.if || composerCompatibility.step['continue-on-error']) {
+		fail('pr.yml: bindings-tier1 must run the unconditional Composer root compatibility fixture after building its existing toolbox image exactly once');
+	} else ok('Composer root compatibility runs after the existing bindings toolbox build');
 	for (const { name, requiredJobNames } of SURFACES) {
 		if (workflow.jobs.changes?.outputs?.[name] !== `\${{ steps.certification.outputs.${name} }}`) {
 			fail(`pr.yml: changes must expose the cumulative ${name} selection`);

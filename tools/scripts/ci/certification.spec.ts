@@ -506,6 +506,8 @@ test.each([
 	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
 	['apps/runner/src/host.service.ts', ['bindings']],
 	['apps/runner/tests/host.spec.ts', ['bindings']],
+	['composer.json', ['bindings']],
+	['tools/scripts/package/composer-root-compatibility.spec.ts', ['bindings', 'core', 'preview']],
 	['apps/runner/CHANGELOG.md', []],
 	['apps/external-mcp/src/server.script.ts', ['mcp']],
 	['apps/external-mcp/tests/mcp.spec.ts', ['mcp']],

@@ -139,6 +139,8 @@ jobs:
         run: bun run build
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
         run: bun run toolbox build
+      - name: Composer root package compatibility
+        run: bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail
       - name: Check Go and .NET API snapshots from source
         run: bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check
       - uses: actions/setup-node@v7
