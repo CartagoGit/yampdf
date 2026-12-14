@@ -2,7 +2,7 @@
 id: r-e0edeff8
 title: "r-949e1940 S2 follow-up: Recognize generated dependency residue after app moves"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: architecture
 date: 2026-12-14
