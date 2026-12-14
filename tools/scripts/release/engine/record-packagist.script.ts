@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { git, readFile, ROOT } from './git.helper.ts';
+import { git, newestComponentTag, readFile, ROOT } from './git.helper.ts';
 import { tryParseVersion } from './version.helper.ts';
 
 const repository = 'CartagoGit/yampdf';
@@ -60,7 +60,9 @@ function verifiedTags(projectTag: string, phpTag: string, root: string): Packagi
 	const phpVersion = versionForTag(phpTag, 'php/v');
 	const commitFor = (tag: string) => {
 		const ref = `refs/tags/${tag}`;
-		if (git(['cat-file', '-t', ref], root).trim() !== 'tag') throw new Error(`Expected annotated tag ${tag}`);
+		let type = '';
+		try { type = git(['cat-file', '-t', ref], root).trim(); } catch { /* report missing and lightweight tags consistently */ }
+		if (type !== 'tag') throw new Error(`Expected annotated tag ${tag}`);
 		const commit = git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim();
 		if (!sha.test(commit)) throw new Error(`Invalid tag commit for ${tag}`);
 		return commit;
@@ -69,10 +71,12 @@ function verifiedTags(projectTag: string, phpTag: string, root: string): Packagi
 	const phpCommit = commitFor(phpTag);
 	git(['merge-base', '--is-ancestor', projectCommit, 'refs/remotes/origin/main'], root);
 	git(['merge-base', '--is-ancestor', phpCommit, projectCommit], root);
+	if (newestComponentTag('php', projectCommit, root, true) !== phpTag) throw new Error('PHP tag is not the latest released component tag at the project release');
 	const rootManifest = projectManifest(root, projectCommit, 'composer.json');
 	const phpManifest = projectManifest(root, phpCommit, 'product/yampdf/bindings/php/composer.json');
+	const releasePhpManifest = projectManifest(root, projectCommit, 'product/yampdf/bindings/php/composer.json');
 	if (rootManifest.name !== packageName) throw new Error(`Root Composer manifest must declare ${packageName}`);
-	if (phpManifest.version !== phpVersion) throw new Error(`PHP component manifest does not match ${phpTag}`);
+	if (phpManifest.version !== phpVersion || releasePhpManifest.version !== phpVersion) throw new Error(`PHP component manifest does not match ${phpTag} at the project release`);
 	return { projectTag, projectCommit, projectVersion, phpTag, phpCommit, phpVersion };
 }
 
@@ -88,6 +92,11 @@ function packagistVersion(document: PackagistDocument, expected: PackagistExpect
 }
 
 export function calculatePackagistEvidence(document: PackagistDocument, expected: PackagistExpectation): PackagistEvidence {
+	if (expected.projectVersion !== versionForTag(expected.projectTag, 'v')
+		|| expected.phpVersion !== versionForTag(expected.phpTag, 'php/v')
+		|| !sha.test(expected.projectCommit) || !sha.test(expected.phpCommit)) {
+		throw new Error('Packagist evidence requires valid, exact project and PHP tag identities');
+	}
 	const entry = packagistVersion(document, expected);
 	if (!entry) return {
 		status: 'version-not-listed', package: packageName, projectTag: expected.projectTag,
@@ -95,8 +104,10 @@ export function calculatePackagistEvidence(document: PackagistDocument, expected
 	};
 	const sourceReference = entry.source?.reference;
 	const distReference = entry.dist?.reference;
+	const expectedDistUrl = `https://api.github.com/repos/${repository}/zipball/${expected.projectCommit}`;
 	if (entry.source?.type !== 'git' || normalizedRepository(entry.source.url) !== repository
-		|| sourceReference !== expected.projectCommit || entry.dist?.type !== 'zip' || distReference !== expected.projectCommit) {
+		|| sourceReference !== expected.projectCommit || entry.dist?.type !== 'zip'
+		|| entry.dist.url !== expectedDistUrl || distReference !== expected.projectCommit) {
 		throw new Error('Packagist source or distribution reference does not match the exact project tag commit');
 	}
 	return {
