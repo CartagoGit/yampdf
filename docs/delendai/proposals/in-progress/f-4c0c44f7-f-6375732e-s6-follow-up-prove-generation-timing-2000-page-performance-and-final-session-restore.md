@@ -37,6 +37,7 @@ The review of f-6375732e S6 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and Scenario final PDF publication records generation duration from a monotonic start/end pair and exact byte length from the final bytes, displays the exact numeric human byte value plus duration, and persists the same values through `/api/session` reload/restore without remeasurement or fabrication. — proven by apps/preview/tests/design.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/repeat.spec.ts, apps/preview/tests/sdk-media.spec.ts, apps/preview/tests/performance.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @05bfefe
 
 ## acceptance
 
