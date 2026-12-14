@@ -203,9 +203,17 @@ copyFileSync(join(ROOT, 'apps/yampdf-mcp/README.md'), join(mcpRoot, 'README.md')
 // 4. The one toolbox is the source of the checksum-pinned native Dart Sass
 // runtime. Copy its actual files; consumers never need Bun, Node or Docker to
 // compile Sass. The toolbox pin and files are checked again at runtime.
-const sassPin = JSON.parse(readFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
-	version: string; archiveSha256: string; dartSha256: string; snapshotSha256: string;
+const sassManifest = JSON.parse(readFileSync(join(CORE, 'toolchain/dart-sass.json'), 'utf8')) as {
+	version: string;
+	targets: Record<string, {
+		url: string; archiveSha256: string;
+		runtimePath: string; runtimeBytes: number; runtimeSha256: string;
+		snapshotPath: string; snapshotBytes: number; snapshotSha256: string;
+		licensePath: string; licenseBytes: number; licenseSha256: string;
+	}>;
 };
+const sassPin = sassManifest.targets['linux-x64-glibc'];
+if (!sassPin) throw new Error('Dart Sass manifest has no Linux x64 glibc target');
 const sassRoot = join(STAGE, 'runtime/dart-sass/src');
 mkdirSync(sassRoot, { recursive: true });
 const sassContainer = capture('/usr/bin/docker', ['create', 'yampdf-toolbox']);
@@ -214,11 +222,18 @@ try {
 } finally {
 	run('/usr/bin/docker', ['rm', '-f', sassContainer]);
 }
-verifySha256(join(sassRoot, 'dart'), sassPin.dartSha256, 'Dart runtime');
-verifySha256(join(sassRoot, 'sass.snapshot'), sassPin.snapshotSha256, 'Dart Sass snapshot');
-if (!existsSync(join(sassRoot, 'LICENSE'))) throw new Error('Dart Sass license missing from toolbox image');
+for (const [memberPath, expectedBytes, expectedSha256, label] of [
+	[sassPin.runtimePath, sassPin.runtimeBytes, sassPin.runtimeSha256, 'Dart runtime'],
+	[sassPin.snapshotPath, sassPin.snapshotBytes, sassPin.snapshotSha256, 'Dart Sass snapshot'],
+	[sassPin.licensePath, sassPin.licenseBytes, sassPin.licenseSha256, 'Dart Sass license'],
+] as const) {
+	const file = join(sassRoot, basename(memberPath));
+	const actualBytes = readFileSync(file);
+	if (actualBytes.byteLength !== expectedBytes) throw new Error(`${label} size mismatch: ${actualBytes.byteLength}`);
+	verifySha256(file, expectedSha256, label);
+}
 mkdirSync(join(STAGE, 'core/toolchain'), { recursive: true });
-copyFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core/toolchain/dart-sass-linux-x64.json'));
+copyFileSync(join(CORE, 'toolchain/dart-sass.json'), join(STAGE, 'core/toolchain/dart-sass.json'));
 
 // 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
@@ -276,7 +291,7 @@ This slim distribution contains the pinned Dart Sass compiler runtime and option
 | lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
 | jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
 | jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
-| Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
+| Dart Sass ${sassManifest.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](${sassPin.url}), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass.json |
 ${javaSourceRoot ? `| Jackson Core ${jacksonVersion} | Java worker JSON transport | Apache-2.0 | checksum-pinned in the toolbox Dockerfile; JAR and LICENSE/NOTICE are bundled under bindings/java/lib/ |\n` : ''}${signing ? signingNotices() : ''}| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's

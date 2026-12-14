@@ -14,9 +14,10 @@ const runRoot = mkdtempSync(join(scratch, 'sdk-files-transport-'));
 afterAll(() => rmSync(runRoot, { recursive: true, force: true }));
 
 const fakeWorker = `#!/usr/bin/env python3
-import json, os, struct, sys
+import json, struct, sys
+from pathlib import Path
 raw = sys.stdin.buffer.read()
-with open(os.environ['YAMPDF_CAPTURE'], 'ab') as capture:
+with Path(__file__).with_name('capture.jsonl').open('ab') as capture:
     capture.write(raw + b'\\n')
 for line in raw.splitlines():
     job = json.loads(line)
@@ -44,13 +45,12 @@ function runGenerated(language: 'php' | 'python', directory: string, entrypoint:
 	writeFileSync(workerPath, fakeWorker);
 	chmodSync(workerPath, 0o700);
 	const capturePath = join(directory, 'capture.jsonl');
-	const env = { ...process.env, YAMPDF_WORKER: workerPath, YAMPDF_CAPTURE: capturePath };
+	const env = { ...process.env, YAMPDF_WORKER: workerPath };
 	let result;
 	if (language === 'php') {
 		result = spawnSync('/usr/bin/docker', [
 			'run', '--rm', '--network', 'none', '-v', `${root}:/work`, '-w', `/work/${relativeDirectory}`,
 			'-e', `YAMPDF_WORKER=/work/${relativeDirectory}/fake-worker`,
-			'-e', `YAMPDF_CAPTURE=/work/${relativeDirectory}/capture.jsonl`,
 			'-e', 'YAMPDF_PHP_AUTOLOAD=/work/product/yampdf/bindings/php/src/functions.php',
 			'yampdf-toolbox:latest', 'php', entrypoint,
 		], { cwd: root, encoding: 'utf8' });

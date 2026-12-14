@@ -2,7 +2,7 @@
 id: x-44ea9d0f
 title: "Prepare exact packaged SDK proof for Preview from shared release receipts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -45,13 +45,19 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @9ae7429
 
 ### S2 — Run explicit packaged selected-SDK browser and loopback proof in CI
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
-- **Files**: `new:.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Files**: `new:.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof.spec.ts`, `new:tools/scripts/package/preview-project-rehearsal.service.ts`, `new:tools/scripts/package/preview-project-rehearsal.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Reuse the same proof preparer in CI and locally. Stage npm TGZ, Python wheel and Composer ZIP against admitted exact candidate provenance in the existing toolbox. Verify actual receipt engine, worker, OS, SDK and runtime, exact outputs and disabled fallback. Publish test evidence only, never packages. Link the resulting evidence to f-0a6ce284, f-60715921, x-b30494fa and f-e10042aa.
+- **Decisions**: Reuse the same proof preparer in CI and locally. Add an explicitly local project release rehearsal path that verifies the annotated project tag, merged promotion tree, hosted certification, project ledger, exact worker bundle and archive receipts for npm, Python and Composer. Allow unchanged component versions rehearsed from the exact project tree without minting component tags or registry provenance. Keep the existing registry candidate path and its publication gate unchanged. Verify real runtime identity and exact outputs from explicitly selected SDKs with fallback disabled. Publish test evidence only. Link evidence to f-0a6ce284, f-60715921, x-b30494fa and f-e10042aa.
 - acceptance:
   - "`bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/browser.spec.ts --bail` exercises explicit package-selected cases with both prepared manifests and retains an attributable receipt for every selected SDK."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
+- ledger: {"activeMs":890501,"agent":"gpt-6-luna","at":"2026-12-14T06:04:14.501Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-44ea9d0f-S2/certify-selected-sdk-browser-rehearsal","wallMs":2706501}
+- shipped-in: `d4b1c25d286c`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
 
 ## acceptance
 

@@ -8,11 +8,11 @@ use std::time::{Duration, Instant};
 
 const RETRY_INTERVAL: Duration = Duration::from_millis(100);
 
-pub(super) fn legacy_marker(root: &Path) -> PathBuf {
+pub(crate) fn legacy_marker(root: &Path) -> PathBuf {
     root.join(".lock")
 }
 
-pub(super) struct ProvisionLock {
+pub(crate) struct ProvisionLock {
     marker: PathBuf,
     _file: File,
 }
@@ -24,7 +24,7 @@ impl Drop for ProvisionLock {
     }
 }
 
-pub(super) fn acquire(root: &Path, timeout: Duration) -> io::Result<ProvisionLock> {
+pub(crate) fn acquire(root: &Path, timeout: Duration) -> io::Result<ProvisionLock> {
     fs::create_dir_all(root)?;
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
