@@ -32,7 +32,7 @@ After dependency adoption, prepare rewrites generated binding constants and repl
 
 ### S1 — S1
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/version_files.service.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
+- **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/version_files.service.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
