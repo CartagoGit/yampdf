@@ -2,7 +2,7 @@
 id: f-ed1ed80d
 title: "Distribute one npm package with verified platform workers from GitHub Releases"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
@@ -89,7 +89,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - review-attribution: gpt-6-luna from commit 5107eb033421 names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S4/certify-native-worker-matrix (5107eb033421cfb7ef00122041be1a8a232f0e5e), opened by deepseek-v4.1-flash
 
 ### S4 — Certify the eight release workers from their native build targets
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `new:.github/workflows/worker-artifacts.yml`, `new:tools/scripts/package/worker-artifacts.script.ts`, `docs/distribution.md`
 - **Gate**: type
@@ -99,6 +99,12 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts."
 - ledger: {"activeMs":62771,"agent":"gpt-6-luna","at":"2026-12-13T20:34:45.771Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S4/certify-native-worker-matrix","wallMs":62771}
 - shipped-in: `5dea0f4794ad`
+- review-state: delegated
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- follow-up: f-6cd1c701
+- review-log: requested_changes by deepseek-v4.1-flash — S4 does not satisfy its hosted certification criterion: the eight-target matrix ran but the linux-x64-musl proof failed, so no bundle was assembled or uploaded.; unmet: The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts. => Hosted run 49160853245 at 5107eb033421 concluded failure. certify-source succeeded and 7 of 8 build-worker jobs succeeded, but build-worker (linux-x64-musl, x86_64-unknown-linux-musl) failed at the step Record native worker proof, so assemble-artifacts was skipped and no complete Actions bundle with the canonical manifest, binary hashes and build receipts was produced. A later run at 8782bcee succeeded, but it is not this slice's delivered commit.
+- review-attribution: gpt-6-luna from commit 5107eb033421 names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S4/certify-native-worker-matrix (5107eb033421cfb7ef00122041be1a8a232f0e5e), opened by deepseek-v4.1-flash
 
 ## acceptance
 
