@@ -402,8 +402,10 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
             let content = s.get("content").and_then(Value::as_str);
             if let Some(content) = content {
                 enforce_render_source_bytes(content.len(), limits.stylesheet_bytes, operation, "stylesheet")?;
+                enforce_render_source_bytes(
+                    content.len(), limits.aggregate_stylesheet_bytes - inline_bytes, operation, "inline stylesheets",
+                )?;
                 inline_bytes += content.len();
-                enforce_render_source_bytes(inline_bytes, limits.aggregate_stylesheet_bytes, operation, "inline stylesheets")?;
             }
             styles.push(StyleSpec {
                 kind: kind.to_string(),

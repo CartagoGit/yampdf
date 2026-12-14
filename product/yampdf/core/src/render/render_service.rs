@@ -1196,7 +1196,10 @@ fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Resu
         match prepared {
             RenderStylesheet::Inline(css) => {
                 enforce_render_source_bytes(css.len(), remaining, "render", "compiled stylesheet")?;
-                output_bytes += css.len();
+                enforce_render_source_bytes(
+                    css.len() + 1, limits.aggregate_stylesheet_bytes - output_bytes, "render", "staged inline stylesheet",
+                )?;
+                output_bytes += css.len() + 1;
                 inline.push_str(&css);
                 inline.push('\n');
             }
@@ -1208,7 +1211,12 @@ fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Resu
                 }
                 let css = if preserve_origins { css } else { rebase_stylesheet(css, &url, remaining)? };
                 enforce_render_source_bytes(css.len(), remaining, "render", "stylesheet snapshot")?;
-                output_bytes += css.len();
+                let needs_bom = !preserve_origins && !css.starts_with('\u{feff}');
+                let snapshot_bytes = css.len() + if needs_bom { '\u{feff}'.len_utf8() } else { 0 };
+                enforce_render_source_bytes(
+                    snapshot_bytes, limits.aggregate_stylesheet_bytes - output_bytes, "render", "staged stylesheet snapshot",
+                )?;
+                output_bytes += snapshot_bytes;
                 let directory = if let Some(directory) = &staged.directory {
                     directory
                 } else {
@@ -1218,7 +1226,7 @@ fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Resu
                 let mut file = create_private_file(&path).map_err(staging_error)?;
                 // The input was already decoded as UTF-8. Keep that encoding
                 // when Chromium opens the independent snapshot.
-                if !preserve_origins && !css.starts_with('\u{feff}') {
+                if needs_bom {
                     file.write_all("\u{feff}".as_bytes()).map_err(staging_error)?;
                 }
                 file.write_all(css.as_bytes()).map_err(staging_error)?;

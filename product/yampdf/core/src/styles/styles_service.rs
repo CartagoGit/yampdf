@@ -407,6 +407,10 @@ struct StagingBudget {
 
 impl StagingBudget {
     fn copy(&mut self, source: &Path, destination: &Path) -> io::Result<()> {
+        self.copy_bounded(source, destination, MAX_STAGED_BYTES).map(|_| ())
+    }
+
+    fn copy_bounded(&mut self, source: &Path, destination: &Path, limit: u64) -> io::Result<u64> {
         if self.staged >= MAX_STAGED_ENTRIES {
             return Err(io::Error::other("Sass staging exceeded its entry limit"));
         }
@@ -422,7 +426,7 @@ impl StagingBudget {
         if !metadata.is_file() {
             return Err(io::Error::other("stylesheet is not a regular file"));
         }
-        let remaining = MAX_STAGED_BYTES - self.bytes;
+        let remaining = limit.min(MAX_STAGED_BYTES - self.bytes);
         if metadata.len() > remaining {
             return Err(io::Error::other("Sass staging exceeded its byte limit"));
         }
@@ -434,7 +438,7 @@ impl StagingBudget {
         }
         self.staged += 1;
         self.bytes += copied;
-        Ok(())
+        Ok(copied)
     }
 }
 
@@ -489,7 +493,8 @@ fn stage_modules(
 
 fn stage_stylesheet(
     workspace: &Path, style: &StyleSpec, base_dir: Option<&Path>, source_file: Option<&Path>,
-) -> io::Result<PathBuf> {
+    source_limit: usize,
+) -> io::Result<(PathBuf, usize)> {
     let root = workspace.join("source");
     TempDir::create_private_directory(&root)?;
     let source_base = source_file.map(|file| {
@@ -512,14 +517,14 @@ fn stage_stylesheet(
         let mut entry = root.join(workspace.file_name().unwrap_or_default());
         entry.set_extension(&style.kind);
         create_private_file(&entry)?.write_all(content.as_bytes())?;
-        return Ok(entry);
+        return Ok((entry, content.len()));
     }
     let source = source_file.ok_or_else(|| io::Error::other("missing Sass source"))?;
     let relative = source_base.and_then(|base| source.strip_prefix(base).ok())
         .ok_or_else(|| io::Error::other("stylesheet has no source directory"))?;
     let entry = root.join(relative);
-    budget.copy(source, &entry)?;
-    Ok(entry)
+    let copied = budget.copy_bounded(source, &entry, source_limit as u64)?;
+    Ok((entry, copied as usize))
 }
 
 /// Compile one stylesheet to CSS text (css verbatim; scss/sass via Dart Sass).
@@ -553,29 +558,25 @@ fn compile_style_with_policy(
     if let Some(file) = &source {
         let metadata = fs::metadata(file).ok().filter(|metadata| metadata.is_file())
             .ok_or_else(|| compiler_error("stylesheet is not a regular file"))?;
-        budget.consume(usize::try_from(metadata.len()).unwrap_or(usize::MAX))?;
+        enforce_render_source_bytes(
+            usize::try_from(metadata.len()).unwrap_or(usize::MAX), budget.remaining(), op, "stylesheet source",
+        )?;
         let requested = Path::new(style.file.as_deref().unwrap_or(""));
         if !requested.is_absolute() && base.as_ref().is_some_and(|base| !file.starts_with(base)) {
             return Err(compiler_error("stylesheet is outside the supplied base directory"));
         }
     }
     let Compiler { program, prefix: mut args, stage_root } = compiler(&root, offline)?;
-    let canonical_root = fs::canonicalize(&root).unwrap_or(root);
-    let staging;
-    let (input, load_base) = if let Some(file) = source.as_ref().filter(|file| {
-        file.starts_with(&canonical_root) && base.as_ref().is_none_or(|base| base.starts_with(&canonical_root))
-    }) {
-        let load_base = base.as_deref().or_else(|| file.parent()).unwrap_or(&canonical_root);
-        (file.clone(), load_base.to_path_buf())
-    } else {
-        staging = TempDir::create(&stage_root, "yampdf-sass-")
-            .map_err(|error| compiler_error(format!("stage mkdir: {error}")))?;
-        let workspace = fs::canonicalize(staging.path())
-            .map_err(|error| compiler_error(format!("stage path: {error}")))?;
-        let input = stage_stylesheet(&workspace, style, base.as_deref(), source.as_deref())
-            .map_err(|error| compiler_error(format!("stage stylesheet: {error}")))?;
-        (input, workspace.join("source"))
-    };
+    let staging = TempDir::create(&stage_root, "yampdf-sass-")
+        .map_err(|error| compiler_error(format!("stage mkdir: {error}")))?;
+    let workspace = fs::canonicalize(staging.path())
+        .map_err(|error| compiler_error(format!("stage path: {error}")))?;
+    let (input, source_bytes) = stage_stylesheet(&workspace, style, base.as_deref(), source.as_deref(), budget.remaining())
+        .map_err(|error| compiler_error(format!("stage stylesheet: {error}")))?;
+    if source.is_some() {
+        budget.consume(source_bytes)?;
+    }
+    let load_base = workspace.join("source");
     args.push(sass_argument_path(&input)?);
     args.push("--no-source-map".into());
     args.push(format!("--load-path={}", sass_argument_path(&load_base)?));
@@ -730,6 +731,24 @@ mod source_budget_tests {
         let remaining = limits.aggregate_stylesheet_bytes % limits.stylesheet_bytes;
         budget.consume(remaining).unwrap();
         assert_eq!(budget.consume(1).unwrap_err().code, INVALID_INPUT);
+    }
+
+    #[test]
+    fn render_source_budget_passes_only_the_bounded_sass_snapshot_to_the_compiler() {
+        let temp = std::env::temp_dir();
+        let sources = TempDir::create(&temp, "yampdf-sass-limit-source-").unwrap();
+        let staging = TempDir::create(&temp, "yampdf-sass-limit-stage-").unwrap();
+        let source = sources.path().join("style.scss");
+        let text = "$ink: red;";
+        fs::write(&source, text).unwrap();
+        let style = StyleSpec { kind: "scss".into(), content: None, file: Some("style.scss".into()) };
+        let (snapshot, size) = stage_stylesheet(staging.path(), &style, None, Some(&source), text.len()).unwrap();
+        assert_eq!(size, text.len());
+        fs::write(&source, "$ink: blue;").unwrap();
+        assert_eq!(fs::read_to_string(snapshot).unwrap(), text);
+
+        let next_staging = TempDir::create(&temp, "yampdf-sass-limit-stage-").unwrap();
+        assert!(stage_stylesheet(next_staging.path(), &style, None, Some(&source), text.len()).is_err());
     }
 
     #[test]
