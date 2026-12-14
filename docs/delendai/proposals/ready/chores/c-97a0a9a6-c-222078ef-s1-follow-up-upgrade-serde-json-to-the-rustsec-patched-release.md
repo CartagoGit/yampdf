@@ -42,7 +42,5 @@ The review of c-222078ef S1 delegated these criteria here (follow-up), so the re
 
 ## acceptance
 
-- `cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
-- `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0.
 - `cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
 - `cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0.
