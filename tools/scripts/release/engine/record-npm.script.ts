@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { closeSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
@@ -197,17 +197,24 @@ interface Ledger {
 interface PublicationReceipt { version: string; commit: string; sha256: string; [key: string]: unknown }
 
 function recordReceipt(root: string, receipt: PublicationReceipt): boolean {
-	const directory = join(root, 'releases');
-	// The directory inode survives atomic ledger replacement. The parent keeps
-	// the shared file description open until it has finished reading and writing.
-	const fd = openSync(directory, 'r');
+	const lockDirectory = join(root, '.cache', 'yampdf', 'locks');
+	mkdirSync(lockDirectory, { recursive: true });
+	const lockPath = join(lockDirectory, 'record-npm.lock');
+	let fd: number;
 	try {
-		const lock = spawnSync('flock', ['--nonblock', '--conflict-exit-code', '75', '3'], { stdio: ['ignore', 'ignore', 'ignore', fd] });
-		if (lock.status === 75) throw new Error('Another npm recorder is updating the release ledger');
-		if (lock.status !== 0) throw new Error('Could not lock the release ledger with flock');
-		return updateLedger(join(directory, 'state.json'), receipt);
+		fd = openSync(lockPath, 'wx');
+	} catch (error) {
+		if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+			throw new Error(`The npm ledger lock is held at ${lockPath}`);
+		}
+		throw error;
+	}
+	try {
+		writeFileSync(fd, `${process.pid}\n`);
+		return updateLedger(join(root, 'releases/state.json'), receipt);
 	} finally {
 		closeSync(fd);
+		rmSync(lockPath);
 	}
 }
 

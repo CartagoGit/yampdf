@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { recordNpmPublication } from '../record-npm.script.ts';
 
 const roots: string[] = [];
@@ -105,7 +105,7 @@ function fixture() {
 		throw new Error(`Unexpected registry request for ${url}`);
 	};
 	const record = (input = request) => recordNpmPublication(input, { root, read, fetchRegistry });
-	return { record, ledger, save, state, statePath, metadata, tags, publicArchive, workflow, step, artifact, git };
+	return { record, ledger, save, state, statePath, root, metadata, tags, publicArchive, workflow, step, artifact, git };
 }
 
 async function rejectsWithoutWriting(setup: ReturnType<typeof fixture>, message: string) {
@@ -200,12 +200,14 @@ test('requires an annotated tag at the certified main commit', async () => {
 
 test('refuses a concurrent ledger update and can retry when the lock is released', async () => {
 	const setup = fixture();
-	const fd = openSync(dirname(setup.statePath), 'r');
-	try {
-		execFileSync('flock', ['--nonblock', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] });
-		await rejectsWithoutWriting(setup, 'Another npm recorder is updating the release ledger');
-	} finally {
-		closeSync(fd);
-	}
+	const directory = join(setup.root, '.cache', 'yampdf', 'locks');
+	mkdirSync(directory, { recursive: true });
+	const lock = join(directory, 'record-npm.lock');
+	const owner = `${process.pid}\n`;
+	writeFileSync(lock, owner, { flag: 'wx' });
+	await rejectsWithoutWriting(setup, 'The npm ledger lock is held');
+	expect(readFileSync(lock, 'utf8')).toBe(owner);
+	rmSync(lock);
 	expect(await setup.record()).toBe(true);
+	expect(() => readFileSync(lock)).toThrow('ENOENT');
 });
