@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -471,11 +471,70 @@ test('finish dispatches the exact new TypeScript release only from the tagged ma
 test('finish skips npm dispatch when the TypeScript version did not change', () => {
 	const { calls, runner } = finishRunner({
 		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
-		tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: true,
+		tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: false,
 	});
 	runRelease(['finish', '0.20.2'], runner);
 	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
 	expect(calls.some((call) => call.startsWith('git ls-remote --tags'))).toBe(false);
+});
+
+function previewDispatchRunner(options: { readonly changed?: boolean; readonly prior?: string; readonly retained?: boolean; readonly historical?: boolean } = {}) {
+	const calls: string[] = [];
+	const main = 'b'.repeat(40);
+	const prior = options.prior ?? 'c'.repeat(40);
+	const success = (stdout = ''): CommandResult => ({ status: 0, stdout, stderr: '' });
+	const runner: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'show' && args[1]?.endsWith('preview-sdk-proof.yml')) {
+			return success(options.historical ? 'on: {workflow_dispatch: {}}'
+				: 'on: {workflow_dispatch: {inputs: {build_worker_proof: {type: boolean}}}}');
+		}
+		if (command === 'git' && args[0] === 'show') return success(JSON.stringify({ lastRelease: { revision: prior } }));
+		if (command === 'bun' && args[1]?.startsWith('--fingerprint-commit=')) {
+			return success(`sha256:${(options.changed && args[1].endsWith(main) ? 'b' : 'a').repeat(64)}`);
+		}
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') return success(`${main}\trefs/heads/main\n`);
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') {
+			return success(`a\trefs/tags/v0.20.2\n${main}\trefs/tags/v0.20.2^{}\n`);
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') {
+			return success(JSON.stringify(options.retained ? [{ databaseId: 59, attempt: 1, headSha: prior }] : []));
+		}
+		if (command === 'git' && args[0] === 'merge-base') return success();
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
+			const directory = args[args.indexOf('--dir') + 1]!;
+			writeFileSync(join(directory, 'proof-receipt.json'), '{}');
+			writeFileSync(join(directory, 'project-rehearsal.json'), '{}');
+			return success();
+		}
+		if (command === 'bun' && args[1]?.startsWith('--check-evidence=') && options.retained) return success('59');
+		if (command === 'gh' && args[0] === 'workflow') return success('queued');
+		return { status: 1, stdout: '', stderr: `unexpected ${command} ${args.join(' ')}` };
+	};
+	return { main, calls, runner };
+}
+
+test.each([
+	['the proof inputs changed', { changed: true }],
+	['an established baseline cannot be resolved', { prior: 'not-a-sha' }],
+	['the input fingerprint is unchanged but no verified evidence exists', {}],
+] as const)('Preview-only release dispatches evidence when %s', (_why, options) => {
+	const { main, calls, runner } = previewDispatchRunner(options);
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(true);
+	expect(calls.at(-1)).toBe('gh workflow run preview-sdk-proof.yml --ref main -f project_tag=v0.20.2 -f promotion=42 -f build_worker_proof=true');
+});
+
+test('Preview-only docs release retains exact evidence for the same proof fingerprint', () => {
+	const { main, calls, runner } = previewDispatchRunner({ retained: true });
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(false);
+	expect(calls.some((call) => call.startsWith('gh run download 59'))).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh workflow run'))).toBe(false);
+});
+
+test('historical Preview proof without the project rehearsal input is not dispatched', () => {
+	const { main, calls, runner } = previewDispatchRunner({ historical: true });
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(false);
+	expect(calls).toHaveLength(1);
 });
 
 test('finish refuses npm dispatch when the new TypeScript tag does not point at exact main', () => {

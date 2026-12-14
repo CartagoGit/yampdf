@@ -6,6 +6,22 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Benchmarks Studio 0.1.2. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.2. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Changed
+
+- S2 localized Studio, independent lane receipts and exact-candidate Python refresh workflow; focused suites and real local two-lane Docs proof pass.
+- Address independent S2 review: keep JavaScript as default and bind Python worker admission to exact released tag and SHA256SUMS.
+
+### Fixed
+
+- Show measured daily traffic before filters
+
 ## [0.25.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.

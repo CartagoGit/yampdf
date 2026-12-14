@@ -4,11 +4,13 @@ import { render } from "preact-render-to-string";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { buildDownloadsPages } from "../src/server/build.script.ts";
+import { buildDocs, buildDownloadsPages } from "../src/server/build.script.ts";
 import { resolvePackageIdentities } from "../../../libs/package-downloads/downloads.registry.ts";
 import { selectPackageDownloads } from "../../../libs/package-downloads/downloads-query.service.ts";
 import type { DownloadObservation, DownloadSnapshot } from "../../../libs/package-downloads/downloads.model.ts";
 import { DownloadsView } from "../../downloads/src/components/downloads-view.component.tsx";
+import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const catalog = resolvePackageIdentities(root);
@@ -47,6 +49,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
   try {
     await writeFile(file, JSON.stringify(snapshot));
     const output = join(temp, "site");
+    await buildDocs("/yampdf/", output);
     expect(await buildDownloadsPages(root, output, "/yampdf/", file)).toBeGreaterThan(2);
     const english = await readFile(join(output, "downloads", "index.html"), "utf8");
     const spanish = await readFile(join(output, "es", "downloads", "ts", "index.html"), "utf8");
@@ -78,10 +81,53 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(spanishView).toContain("Cobertura: 2/10 días diarios medidos (4 observados)");
     expect(spanishView).toContain("2 medidos, 1 anteriores, 1 parciales");
     expect(spanishView).toContain('datetime="2026-12-09T01:00:00Z"');
+
+    const server = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (!path.startsWith("/yampdf/")) return new Response(null, { status: 404 });
+        const content = Bun.file(join(output, path.slice("/yampdf/".length), path.endsWith("/") ? "index.html" : ""));
+        return await content.exists() ? new Response(content) : new Response(null, { status: 404 });
+      },
+    });
+    try {
+      const enginePath = ensureTestChrome(root);
+      for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"]] as const) {
+        const browser = await openOwnedPreviewBrowser({
+          root, enginePath, url: new URL(`/yampdf/${route}`, server.url).href, profilePrefix: "docs-downloads-",
+          width, height: 920, noSandbox: process.platform === "linux", defaultEvaluateTimeoutMs: 5_000,
+          evaluateTimeoutMessage: (_expression, milliseconds) => `Downloads evaluation timed out after ${milliseconds} ms`,
+          startupStderr: "capture",
+          startupError: (error, w, h, diagnostics) => `Downloads failed at ${w}x${h}: ${error}\n${diagnostics}`,
+          readyExpression: 'Boolean(document.querySelector(".downloads__filters select:not(:disabled)"))',
+        });
+        try {
+          expect(await browser.client.evaluate(`(() => {
+            const total = document.querySelector('[data-downloads-daily-total]');
+            const box = total?.getBoundingClientRect();
+            return { locale:document.documentElement.lang, total:total?.dataset.downloadsDailyTotal,
+              withinViewport:!!box && box.top >= 0 && box.bottom <= innerHeight,
+              fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+              detailsOpen:document.querySelector('.downloads__coverage').open };
+          })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false });
+          const changeProvider = (provider: string) => browser.client.evaluate(`(async () => {
+            const select = [...document.querySelectorAll('.downloads__filters select')]
+              .find(select => [...select.options].some(option => option.value === 'github'));
+            select.value = ${JSON.stringify(provider)};
+            select.dispatchEvent(new Event('change', { bubbles: true }));
+            await new Promise(requestAnimationFrame);
+            return document.querySelector('[data-downloads-daily-total]')?.dataset.downloadsDailyTotal ?? null;
+          })()`);
+          expect(await changeProvider("github")).toBeNull();
+          expect(await changeProvider("npm")).toBe("17");
+        } finally { await browser.close(); }
+      }
+    } finally { server.stop(true); }
   } finally {
     await rm(temp, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 test("missing download evidence keeps localized package navigation and links usable", async () => {
   const temp = await mkdtemp(join(tmpdir(), "yampdf-docs-no-downloads-"));

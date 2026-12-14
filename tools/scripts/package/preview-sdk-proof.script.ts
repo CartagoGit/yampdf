@@ -1,6 +1,11 @@
 #!/usr/bin/env bun
 import { parseArgs } from 'node:util';
+import { writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { readFile as readRevisionFile } from '../release/engine/git.helper.ts';
+import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { previewSdkComponents } from './preview-project-rehearsal.service.ts';
+import { canRetainPreviewSdkProof, fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
 import { buildSdkProof } from './preview-sdk-proof.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -8,9 +13,103 @@ const usage = 'Usage: bun tools/scripts/package/preview-sdk-proof.script.ts --re
 const { values } = parseArgs({ options: {
 	receipts: { type: 'string' }, workers: { type: 'string' }, engine: { type: 'string' }, output: { type: 'string' }, help: { type: 'boolean' },
 	'project-tag': { type: 'string' }, 'promotion-pr': { type: 'string' },
+	'fingerprint-commit': { type: 'string' }, 'record-junit': { type: 'string' },
+	'check-evidence': { type: 'string' }, 'expected-digest': { type: 'string' },
+	'expected-commit': { type: 'string' }, 'expected-run': { type: 'string' },
+	'expected-rehearsal': { type: 'string' },
 } });
+function proofDirectory(output: string): string {
+	const resolved = resolve(output);
+	const cache = resolve(root, '.cache/yampdf');
+	const child = relative(cache, resolved);
+	if (!child || child === '..' || child.startsWith(`..${sep}`) || isAbsolute(child)) {
+		throw new Error('SDK proof output must be staged inside the ignored .cache/yampdf directory');
+	}
+	return resolved;
+}
+
+async function recordRun(output: string, report: string): Promise<void> {
+	const directory = proofDirectory(output);
+	const proof = await Bun.file(resolve(directory, 'project-rehearsal.json')).json() as PreviewSdkProofInputs & {
+		worker: { sha256: string };
+		installations: Record<string, { archive: { sha256: string } }>;
+	};
+	const junit = Bun.file(report);
+	if (!junit.size || junit.size > 2 * 1024 * 1024) throw new Error('Expected the bounded Bun JUnit report');
+	const xml = await junit.text();
+	const summary = /<testsuites\s+([^>]+)>/u.exec(xml)?.[1] ?? '';
+	const total = (key: string) => Number(new RegExp(`(?:^|\\s)${key}="([0-9]+)"`, 'u').exec(summary)?.[1]);
+	const failed = total('failures');
+	const skipped = total('skipped');
+	const passed = total('tests') - failed - skipped;
+	const receipt: PreviewSdkProofReceipt = {
+		commit: proof.commit,
+		workflowRunId: Number(process.env.GITHUB_RUN_ID),
+		expiresAt: Date.now() + 14 * 24 * 60 * 60 * 1000,
+		result: 'success',
+		inputDigest: fingerprintPreviewSdkProof(proof, root),
+		workerDigest: proof.worker.sha256,
+		archives: {
+			ts: proof.installations.ts!.archive.sha256,
+			python: proof.installations.python!.archive.sha256,
+			php: proof.installations.php!.archive.sha256,
+		},
+		tests: { passed, failed, skipped },
+	};
+	if (!canRetainPreviewSdkProof(receipt, receipt, Date.now())) {
+		throw new Error('Expected successful package-specific JUnit evidence and certified archive identities');
+	}
+	await writeFile(resolve(directory, 'proof-receipt.json'), `${JSON.stringify({
+		...receipt,
+		runner: { os: process.env.ImageOS, imageVersion: process.env.ImageVersion, platform: process.platform, architecture: process.arch },
+	}, null, 2)}\n`, { flag: 'wx' });
+}
+
 if (values.help) {
-	console.log(`${usage}\nThe receipts directory must contain ts/, python/, and php/ subdirectories with receipt.json and its listed archives. Registry-candidate mode also requires each provenance.json.\nThe worker directory must contain the exact project's worker-assets.json, worker-builds.json, SHA256SUMS, notices and native assets.\nThe optional project tag and promotion PR enable local rehearsal from verified receipts prepared on the exact project revision. This mode does not produce registry provenance.\nThe output must be new and live under .cache/yampdf.`);
+	console.log(`${usage}\nThe receipts directory must contain ts/, python/, and php/ subdirectories with receipt.json and its listed archives. Registry-candidate mode also requires each provenance.json.\nThe worker directory must contain the exact project's worker-assets.json, worker-builds.json, SHA256SUMS, notices and native assets.\nThe optional project tag and promotion PR enable local rehearsal from verified receipts prepared on the exact project revision. This mode does not produce registry provenance.\nThe output must be new and live under .cache/yampdf.\nUse --fingerprint-commit=<sha> to identify the relevant inputs without preparing any packages.`);
+} else if (values['check-evidence'] !== undefined) {
+	const receiptFile = Bun.file(values['check-evidence']);
+	if (!receiptFile.size || receiptFile.size > 64 * 1024) throw new Error('Expected a bounded Preview proof receipt');
+	const receipt = await receiptFile.json() as PreviewSdkProofReceipt;
+	const rehearsalPath = values['expected-rehearsal'];
+	if (!rehearsalPath) throw new Error('Checking retained evidence requires the independently recorded project rehearsal');
+	const rehearsalFile = Bun.file(rehearsalPath);
+	if (!rehearsalFile.size || rehearsalFile.size > 64 * 1024) throw new Error('Expected a bounded project rehearsal');
+	const rehearsal = await rehearsalFile.json() as PreviewSdkProofInputs & {
+		worker: { sha256: string };
+		installations: Record<string, { archive: { sha256: string } }>;
+	};
+	const current = {
+		inputDigest: values['expected-digest'] ?? '',
+		workerDigest: rehearsal.worker.sha256,
+		archives: {
+			ts: rehearsal.installations.ts?.archive.sha256 ?? '',
+			python: rehearsal.installations.python?.archive.sha256 ?? '',
+			php: rehearsal.installations.php?.archive.sha256 ?? '',
+		},
+	};
+	if (receipt.commit !== values['expected-commit'] || rehearsal.commit !== values['expected-commit']
+		|| fingerprintPreviewSdkProof(rehearsal, root) !== values['expected-digest']
+		|| receipt.workflowRunId !== Number(values['expected-run'])
+		|| !canRetainPreviewSdkProof(current, receipt, Date.now())) {
+		throw new Error('The previous workflow receipt cannot certify the current Preview proof inputs');
+	}
+	console.log(receipt.workflowRunId);
+} else if (values['record-junit'] !== undefined) {
+	if (!values.output) throw new Error('Recording JUnit requires the prepared --output directory');
+	await recordRun(values.output, values['record-junit']);
+} else if (values['fingerprint-commit'] !== undefined) {
+	const commit = values['fingerprint-commit'];
+	if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('Packaged Preview proof requires a full certified commit SHA');
+	const ledger = JSON.parse(readRevisionFile(commit, 'releases/state.json', root) ?? '{}') as {
+		versions?: Record<string, unknown>;
+	};
+	const versions = Object.fromEntries(previewSdkComponents.map((component) => {
+		const version = ledger.versions?.[component];
+		if (typeof version !== 'string' || !tryParseVersion(version)) throw new Error(`The release ledger lacks an issued version for ${component}`);
+		return [component, version];
+	})) as PreviewSdkProofInputs['versions'];
+	console.log(fingerprintPreviewSdkProof({ commit, versions }, root));
 } else {
 	if (!values.receipts || !values.workers || !values.engine || !values.output) throw new Error(usage);
 	const tag = values['project-tag'];
@@ -18,12 +117,7 @@ if (values.help) {
 	if ((tag === undefined) !== (pullRequest === undefined) || (pullRequest !== undefined && !/^[1-9]\d*$/u.test(pullRequest))) {
 		throw new Error('Project rehearsal requires both --project-tag and a numeric --promotion-pr');
 	}
-	const output = resolve(values.output);
-	const cacheRoot = resolve(root, '.cache/yampdf');
-	const outputRelative = relative(cacheRoot, output);
-	if (output === cacheRoot || outputRelative === '..' || outputRelative.startsWith(`..${sep}`) || isAbsolute(outputRelative)) {
-		throw new Error('SDK proof output must be staged inside the ignored .cache/yampdf directory');
-	}
+	const output = proofDirectory(values.output);
 	const result = await buildSdkProof({
 		receipts: resolve(values.receipts), workerBundle: resolve(values.workers), enginePath: resolve(values.engine),
 		output, repositoryRoot: root,
