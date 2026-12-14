@@ -2,7 +2,7 @@
 id: c-19e8396e
 title: "Record the verified npm 0.11.5 publication receipt"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -29,7 +29,7 @@ Protected OIDC workflow 49210195256 succeeded at the exact v0.22.0 main merge. A
 - global_gate: none
 
 ### S1 — Record the exact public npm receipt and validate its Docs projection
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Invoke the existing public receipt recorder in the owned unit. Preserve the Git release and all other registry fields. Repeat byte-idempotently and validate both Docs locales.
@@ -37,6 +37,9 @@ Protected OIDC workflow 49210195256 succeeded at the exact v0.22.0 main merge. A
   - "`bun tools/scripts/release/engine/record-npm.script.ts v0.22.0 ts/v0.11.5 49210195256 1` records the exact public npm receipt and a second run is byte-identical."
   - "`bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts --bail` proves both locales read the recorded publication evidence."
   - "`bun run validate` succeeds on the recorded ledger."
+- shipped-in: `7bd4ca3bef5a`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
