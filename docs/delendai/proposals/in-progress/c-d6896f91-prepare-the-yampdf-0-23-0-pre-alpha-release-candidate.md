@@ -38,6 +38,7 @@ The release engine calculates YamPdf 0.23.0 pre-alpha from develop 311212da1. Th
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` is idempotent and preserves the previous public registry receipts."
   - "`bun run validate` confirms registry, version ledger, changelog and compatibility alignment after preparation."
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` proves exact candidate gates still apply."
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/release_gates.spec.ts @5caa2d0
 
 ## acceptance
 
