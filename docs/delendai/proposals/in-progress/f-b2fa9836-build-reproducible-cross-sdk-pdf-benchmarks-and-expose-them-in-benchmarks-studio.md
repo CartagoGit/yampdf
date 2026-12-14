@@ -2,7 +2,7 @@
 id: f-b2fa9836
 title: "Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
