@@ -32,7 +32,7 @@ The review of f-458c2f99 S8 delegated these criteria here (follow-up), so the re
 
 ### S1 — Prove cross-language parity, graph-linear performance and document the binary API
 - **Status**: pending
-- **Files**: `docs/quality.md`, `apps/preview/tests/projection.spec.ts`
+- **Files**: `docs/quality.md`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/sdk-language-files.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
