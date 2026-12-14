@@ -39,6 +39,7 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
   - "`bun test apps/docs/tests/shell-handoff.spec.ts --bail` proves a real browser click carries locale, theme, operation, SDK language, and example selection from a localized Docs page to Preview, and proves no local Preview request occurs before that click."
   - "`bun run validate` and `bun run typecheck` exit 0 with the new browser handoff test included in the repository checks."
 - criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
+- ledger: {"activeMs":107366,"agent":"gpt-6-luna","at":"2026-12-14T13:35:22.366Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-89d2e086-S1/certify-the-docs-shell-and-app-handoff-on-the","wallMs":107366}
 
 ### S2 — Include Docs in exact-SHA cumulative CI certification
 - **Status**: pending
