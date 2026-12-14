@@ -33,15 +33,15 @@ A deterministic browser probe delayed `/api/capabilities`, started an opted-in 2
 - **Status**: pending
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
-- **Decisions**: The focused delayed-capabilities regression is the acceptance for this startup race. The original 400,000-page viewer test and its assertions remain unchanged; a later run on exact source passed 1/33 in 10.8 seconds, but does not hold capabilities during startup and is supporting independent evidence only. The earlier CDP timeout was not reproducible in that later run.
+- **Decisions**: The default projection runtime comes from DEFAULT_DOCUMENT_STATE.projectionRuntime. documentStatePatch uses this fallback before capability loading, and catalog population retains it if supported; this avoids a second hard-coded default and avoids changing the document token when the catalog fills an initially empty select. The 400,000-page viewer assertion remains unchanged. Its no-delay baseline passed separately; the delayed-startup 400,000-page probe had exposed server publication without mounted sheets because late sdkLang hydration invalidated the token. The focused regression checks full viewer publication, summary and immutable export on a small actual render, while the delayed 400,000-page scenario remains targeted confirmation.
 - acceptance:
-  - "bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'late capability startup preserves an accepted file-backed render' passes with capabilities held while the user render starts, request signal remains live, user-entered values survive startup, and publication succeeds."
+  - "bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'late capability startup preserves an accepted file-backed render' passes with capabilities held while the user render starts; startup preserves the canonical default runtime and document token; AbortSignal remains live; user values remain unchanged; viewer mounts a canvas; final summary is available; open/download URLs share the publication and both SHA-256 digests match the immutable session receipt."
   - "bun test apps/preview/tests/preview-command-timing.spec.ts apps/preview/tests/preview-ui.unit.spec.ts --bail passes and existing cancellation/source ownership behavior remains intact."
   - "bun run typecheck and bun run validate pass."
 
 ## acceptance
 
-- bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'late capability startup preserves an accepted file-backed render' passes with capabilities held while the user render starts, request signal remains live, user-entered values survive startup, and publication succeeds.
+- bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'late capability startup preserves an accepted file-backed render' passes with capabilities held while the user render starts; startup preserves the canonical default runtime and document token; AbortSignal remains live; user values remain unchanged; viewer mounts a canvas; final summary is available; open/download URLs share the publication and both SHA-256 digests match the immutable session receipt.
 - bun test apps/preview/tests/preview-command-timing.spec.ts apps/preview/tests/preview-ui.unit.spec.ts --bail passes and existing cancellation/source ownership behavior remains intact.
 - bun run typecheck and bun run validate pass.
 
