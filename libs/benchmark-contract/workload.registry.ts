@@ -23,6 +23,7 @@ export interface BenchmarkWorkload {
 		layout?: 'two-up';
 		repeatCount?: number;
 		signatureTrust?: 'fixture-only';
+		rasterTolerance?: { dpi: number; maxMeanLumaDifference: number; maxPixelsOver16Ratio: number };
 	};
 }
 
@@ -53,6 +54,15 @@ const renderWorkloads = Object.keys(documents.documents).map((document) => regis
 	corpus: corpus(document as RenderDocumentId), semantics: { oracles: renderingOracles },
 }));
 
+const renderInvoice = register({
+	id: 'render-invoice', operation: 'render', profile: BENCHMARK_PROFILES.coldMemory,
+	corpus: corpus('invoice'),
+	semantics: {
+		oracles: renderingOracles, outputPageCount: 1,
+		rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 },
+	},
+});
+
 const mergeWorkloads = [10, 1000, 150000].flatMap((sourceCount) =>
 	[true, false].flatMap((uniqueSources) =>
 		[BENCHMARK_PROFILES.warmMemory, BENCHMARK_PROFILES.batchFiles].map((profile) => register({
@@ -70,7 +80,7 @@ const repeatedLabel = {
 };
 
 export const BENCHMARK_WORKLOADS: readonly BenchmarkWorkload[] = [
-	...renderWorkloads,
+	...renderWorkloads.filter(({ id }) => id !== 'render-invoice'), renderInvoice,
 	...mergeWorkloads,
 	register({ id: 'merge-10-ordered-file', operation: 'mergeFiles', profile: BENCHMARK_PROFILES.coldFiles,
 		corpus: { ...corpus('label', 10), pdfTraits: ['mixed-boxes'] },

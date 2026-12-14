@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { BenchmarkEvidence } from '../benchmark.model.ts';
 import { comparisonStatus } from '../comparison.service.ts';
-import { createDocument, evidenceDigest, workloadIdentity } from '../corpus.service.ts';
+import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../corpus.service.ts';
 import { BENCHMARK_PROFILES, BENCHMARK_WORKLOADS } from '../workload.registry.ts';
 
 function workload(id: string) {
@@ -51,6 +51,24 @@ test('HTML fixtures include page-specific geometry, language and self-contained 
 		evidenceDigest({ format: { height: 60, width: 100 }, page: 1 }),
 	);
 	expect(evidenceDigest([1, 2])).not.toBe(evidenceDigest([2, 1]));
+});
+
+test('invoice render workload declares its single-page semantics and reproducible text oracle', () => {
+	const invoice = workload('render-invoice');
+	const document = createDocument(invoice, 0);
+	const expectedText = createDocumentExpectedText(invoice, 0);
+	expect(invoice).toMatchObject({
+		operation: 'render', profile: { input: 'memory', boundary: 'cold-process', concurrency: 1 },
+		semantics: {
+			oracles: ['page-geometry', 'raster', 'text'], outputPageCount: 1,
+			rasterTolerance: { dpi: 96, maxMeanLumaDifference: 5, maxPixelsOver16Ratio: 0.05 },
+		},
+	});
+	expect(expectedText).toContain('Invoice');
+	expect(expectedText).toContain('Item');
+	expect(expectedText).toContain('163901-1-12');
+	expect(document.css).toContain('@page {size:210mm 297mm');
+	expect(expectedText.length).toBe(40);
 });
 
 const hash = (value: string) => evidenceDigest(value);

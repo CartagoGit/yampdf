@@ -2,11 +2,12 @@ import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
-import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 
-export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory');
-if (smokeWorkloads.length !== 2) throw new Error('The benchmark contract is missing a bounded merge smoke workload');
+export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory' || id === 'render-invoice');
+if (smokeWorkloads.length !== 3) throw new Error('The benchmark contract is missing a bounded render or merge smoke workload');
 export const smokeWorkload = smokeWorkloads.find(({ id }) => id === 'merge-10-ordered-file')!;
+export const renderSmokeWorkload = smokeWorkloads.find(({ id }) => id === 'render-invoice')!;
 export function selectWorkload(id: string): BenchmarkWorkload {
 	const workload = smokeWorkloads.find((entry) => entry.id === id);
 	if (!workload) throw new Error(`Unknown smoke workload: ${id}`);
@@ -93,6 +94,65 @@ export function verifyOutputEvidence(jsonText: string, workload: BenchmarkWorklo
 	};
 	const passed = JSON.stringify(actual) === JSON.stringify(expected);
 	return { passed, actual, expected, ...(passed ? {} : { reason: 'Independent qpdf page geometry, order, or text evidence differs from the declared fixture.' }) };
+}
+
+export interface BenchmarkRenderInput {
+	html: string;
+	css: string;
+	widthMm: number;
+	heightMm: number;
+	expectedText: string[];
+}
+
+export interface RenderOutputEvidence {
+	pageCount: number;
+	boxes: number[][];
+	textFound: string[];
+	missingText: string[];
+	passed: boolean;
+}
+
+export function verifyRenderOutputEvidence(qpdfJson: string, extractedText: string, input: BenchmarkRenderInput, workload: BenchmarkWorkload = renderSmokeWorkload): RenderOutputEvidence {
+	const parsed: unknown = JSON.parse(qpdfJson);
+	if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('qpdf render JSON root is invalid');
+	const root = parsed as { pages?: unknown; qpdf?: unknown };
+	if (!Array.isArray(root.pages) || !Array.isArray(root.qpdf) || !root.qpdf[1] || typeof root.qpdf[1] !== 'object') {
+		throw new Error('qpdf render JSON does not contain page and object evidence');
+	}
+	const objectTable = root.qpdf[1] as Record<string, unknown>;
+	const boxes = root.pages.map((rawPage, index) => {
+		if (!rawPage || typeof rawPage !== 'object' || Array.isArray(rawPage) || typeof (rawPage as { object?: unknown }).object !== 'string') {
+			throw new Error(`qpdf render page ${index + 1} lacks an object reference`);
+		}
+		const entry = objectTable[`obj:${(rawPage as { object: string }).object}`];
+		const box = entry && typeof entry === 'object' && 'value' in entry
+			? (entry as { value?: Record<string, unknown> }).value?.['/MediaBox'] : undefined;
+		if (!Array.isArray(box) || box.length !== 4 || box.some((part) => typeof part !== 'number' || !Number.isFinite(part))) {
+			throw new Error(`qpdf render page ${index + 1} has no concrete media box`);
+		}
+		return box as number[];
+	});
+	const expectedBox = [0, 0, input.widthMm * 72 / 25.4, input.heightMm * 72 / 25.4];
+	const boxesMatch = boxes.length === workload.semantics.outputPageCount
+		&& boxes.every((box) => box.every((dimension, index) => Math.abs(dimension - expectedBox[index]!) <= 0.5));
+	const normalizedText = extractedText.normalize('NFKC').replace(/\s+/gu, ' ').toLocaleLowerCase('en');
+	const missingText = input.expectedText.filter((text) => !normalizedText.includes(text.normalize('NFKC').toLocaleLowerCase('en')));
+	const textFound = input.expectedText.filter((text) => !missingText.includes(text));
+	return { pageCount: boxes.length, boxes, textFound, missingText, passed: boxesMatch && missingText.length === 0 };
+}
+
+export function classifyRasterOutcome(input: {
+	width: number;
+	height: number;
+	otherWidth: number;
+	otherHeight: number;
+	meanLumaDifference: number;
+	pixelsOver16Ratio: number;
+}, tolerance: NonNullable<BenchmarkWorkload['semantics']['rasterTolerance']>): 'validated' | 'invalid-output' {
+	return input.width === input.otherWidth && input.height === input.otherHeight
+		&& Number.isFinite(input.meanLumaDifference) && input.meanLumaDifference <= tolerance.maxMeanLumaDifference
+		&& Number.isFinite(input.pixelsOver16Ratio) && input.pixelsOver16Ratio <= tolerance.maxPixelsOver16Ratio
+		? 'validated' : 'invalid-output';
 }
 
 export interface BenchmarkInputManifest {
