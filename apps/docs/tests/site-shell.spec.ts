@@ -79,9 +79,19 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           expect(await browser.client.evaluate('document.activeElement?.id')).toBe("site-content");
 
           expect(await browser.client.evaluate(`getComputedStyle(document.querySelector('header nav a')).transitionProperty`)).toContain("color");
+          const resultAnimation = `(() => {
+            const result = document.createElement('div');
+            result.className = 'playground__verified';
+            document.body.append(result);
+            const name = getComputedStyle(result).animationName;
+            result.remove();
+            return name;
+          })()`;
+          expect(await browser.client.evaluate(resultAnimation)).toBe("playground-result-in");
           await browser.client.send("Emulation.setEmulatedMedia", {
             features: [{ name: "prefers-reduced-motion", value: "reduce" }],
           });
+          expect(await browser.client.evaluate(resultAnimation)).toBe("none");
           const themes = ["brand", "light", "dark"] as const;
           for (const [index, theme] of themes.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
