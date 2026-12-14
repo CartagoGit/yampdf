@@ -6,20 +6,23 @@ declare(strict_types=1);
 namespace YamPdf;
 
 if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--development-fixture'], true)) {
-    require_once $argv[2] . '/src/Client.php';
+    $sourceDirectory = $argv[2] . '/product/yampdf/bindings/php/src';
+    require_once $sourceDirectory . '/Client.php';
     $client = new Client();
     $worker = new \ReflectionProperty(Client::class, 'worker');
     $development = new \ReflectionProperty(Client::class, 'developmentCheckout');
     $environment = new \ReflectionMethod(Client::class, 'workerEnvironment');
     $env = $environment->invoke($client, [], null);
     $isDevelopment = ($argv[1] ?? '') === '--development-fixture';
+    $workingDirectory = new \ReflectionProperty(Client::class, 'workingDirectory');
     if ($worker->getValue($client) !== getenv('YAMPDF_EXPECTED_CACHED_WORKER')
         || $development->getValue($client) !== $isDevelopment
+        || $workingDirectory->getValue($client) !== getenv('YAMPDF_EXPECTED_WORKING_DIRECTORY')
         || array_key_exists('YAMPDF_TEST_ENGINE_SCOPE', $env) === !$isDevelopment) {
         fwrite(STDERR, "PHP fixture resolved an unexpected worker or environment policy.\n");
         exit(1);
     }
-    echo $isDevelopment ? "ok development checkout keeps its local worker and development environment\n" : "ok Composer source uses its pinned offline worker and caller environment\n";
+    echo $isDevelopment ? "ok development checkout keeps its local worker and development environment\n" : "ok Packagist archive uses its pinned offline worker and caller environment\n";
     exit(0);
 }
 
@@ -110,12 +113,19 @@ $approved = $redirect->invoke(null, 'https://release-assets.githubusercontent.co
 check($approved === 'https://release-assets.githubusercontent.com/objects/signed?token=redacted', 'official signed asset redirect is accepted without leaking its URL');
 
 $packageRoot = $root . '/vendor/yampdf/yampdf';
-mkdir($packageRoot . '/src', 0700, true);
+$phpRoot = $packageRoot . '/product/yampdf/bindings/php';
+$sourceRoot = $phpRoot . '/src';
+$consumerRoot = $root . '/consumer';
+mkdir($sourceRoot, 0700, true);
+mkdir($consumerRoot, 0700, true);
+mkdir($packageRoot . '/releases', 0700, true);
+copy(dirname(__DIR__, 5) . '/composer.json', $packageRoot . '/composer.json');
+copy(dirname(__DIR__, 5) . '/releases/components.json', $packageRoot . '/releases/components.json');
 foreach (['Client.php', 'WorkerProvisionService.php', 'WorkerEnvironmentConstant.php', 'VersionConstant.php'] as $file) {
-    copy(__DIR__ . '/../src/' . $file, $packageRoot . '/src/' . $file);
+    copy(__DIR__ . '/../src/' . $file, $sourceRoot . '/' . $file);
 }
 $fixtureManifest = $manifest;
-file_put_contents($packageRoot . '/src/worker-assets.json', json_encode($fixtureManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+file_put_contents($sourceRoot . '/worker-assets.json', json_encode($fixtureManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
 $fixtureCache = $root . '/composer-cache';
 $fixtureWorker = $fixtureCache . '/' . $fixtureManifest['releaseTag'] . '/' . $asset['sha256'] . '/' . $asset['filename'];
 mkdir(dirname($fixtureWorker), 0700, true);
@@ -125,9 +135,10 @@ putenv('YAMPDF_WORKER');
 putenv('YAMPDF_OFFLINE=1');
 putenv('YAMPDF_WORKER_CACHE=' . $fixtureCache);
 putenv('YAMPDF_EXPECTED_CACHED_WORKER=' . $fixtureWorker);
+putenv('YAMPDF_EXPECTED_WORKING_DIRECTORY=' . $consumerRoot);
 putenv('YAMPDF_TEST_ENGINE_SCOPE=must-not-cross-package-boundary');
 $command = [PHP_BINARY, __FILE__, '--composer-fixture', $packageRoot];
-$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, getcwd() ?: null);
+$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $consumerRoot);
 if (!is_resource($process)) {
     check(false, 'Composer source fixture starts');
 } else {
@@ -135,7 +146,7 @@ if (!is_resource($process)) {
     $stdout = stream_get_contents($pipes[1]); fclose($pipes[1]);
     $stderr = stream_get_contents($pipes[2]); fclose($pipes[2]);
     $exitCode = proc_close($process);
-    check($exitCode === 0, 'ordinary Composer source archive provisions from the embedded manifest with no YAMPDF_WORKER');
+    check($exitCode === 0, 'ordinary Packagist monorepo source archive provisions from the embedded manifest with no YAMPDF_WORKER');
     if (trim((string)$stdout) !== '') echo trim((string)$stdout) . "\n";
     if ($exitCode !== 0 && trim((string)$stderr) !== '') fwrite(STDERR, trim((string)$stderr) . "\n");
 }
@@ -155,8 +166,9 @@ foreach (['Client.php', 'WorkerProvisionService.php', 'WorkerEnvironmentConstant
 }
 file_put_contents($developmentSource . '/worker-assets.json', (string)$manifestBytes);
 putenv('YAMPDF_EXPECTED_CACHED_WORKER=' . $developmentWorker);
+putenv('YAMPDF_EXPECTED_WORKING_DIRECTORY=' . $developmentRoot);
 putenv('YAMPDF_WORKER_CACHE=' . $root . '/unused-cache');
-$command = [PHP_BINARY, __FILE__, '--development-fixture', $developmentRoot . '/product/yampdf/bindings/php'];
+$command = [PHP_BINARY, __FILE__, '--development-fixture', $developmentRoot];
 $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, getcwd() ?: null);
 if (!is_resource($process)) {
     check(false, 'development checkout fixture starts');
@@ -181,6 +193,7 @@ putenv('YAMPDF_WORKER');
 putenv('YAMPDF_WORKER_CACHE');
 putenv('YAMPDF_OFFLINE');
 putenv('YAMPDF_EXPECTED_CACHED_WORKER');
+putenv('YAMPDF_EXPECTED_WORKING_DIRECTORY');
 putenv('YAMPDF_TEST_ENGINE_SCOPE');
 
 function removeTree(string $path): void
