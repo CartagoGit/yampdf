@@ -300,7 +300,7 @@ function getMergedPromotion(runner: CommandRunner, version: string): Promotion {
 
 interface ReleaseLedgerAtMain {
 	readonly versions?: Readonly<Record<string, string>>;
-	readonly lastRelease?: { readonly versions?: Readonly<Record<string, string>> };
+	readonly lastRelease?: { readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
 }
 
 function exactRemoteTagTarget(runner: CommandRunner, tag: string, expectedSha: string): void {
@@ -359,6 +359,51 @@ export function dispatchNpmRelease(
 	return true;
 }
 
+const PREVIEW_PROOF_INPUTS = [
+	'.github/.node-lts-version',
+	'.github/workflows/preview-sdk-proof.yml',
+	'.github/workflows/worker-artifacts.yml',
+	'apps/preview/',
+	'bun.lock',
+	'docker/toolbox/',
+	'libs/native/',
+	'product/yampdf/core/src/',
+	'product/yampdf/core/toolchain/',
+	'tools/scripts/engine/',
+	'tools/scripts/package/',
+	'tools/scripts/rust/',
+];
+
+function previewProofInputChanged(runner: CommandRunner, mainSha: string): boolean {
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
+	const previous = ledger.lastRelease?.revision;
+	if (!previous || !SHA.test(previous) || previous === mainSha) return false;
+	const changed = invoke(runner, 'git', ['diff', '--name-only', previous, mainSha]).split('\n').filter(Boolean);
+	return changed.some((path) => PREVIEW_PROOF_INPUTS.some((prefix) => path === prefix || path.startsWith(prefix)));
+}
+
+export function dispatchPreviewProof(
+	runner: CommandRunner,
+	mainSha: string,
+	projectVersion: string,
+	promotionNumber: number,
+): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
+		throw new Error('Preview proof dispatch requires the exact main commit and promotion number');
+	}
+	if (!previewProofInputChanged(runner, mainSha)) return false;
+	const workflow = invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', '.github/workflows/preview-sdk-proof.yml']);
+	if (!workflow.split('\n').includes('.github/workflows/preview-sdk-proof.yml')) return false;
+	const liveMainOutput = invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']);
+	const liveMain = liveMainOutput.split('\n').map((line) => line.split('\t')).find(([, ref]) => ref === 'refs/heads/main')?.[0];
+	if (liveMain !== mainSha) throw new Error(`Preview proof dispatch requires origin/main at exact main commit ${mainSha}`);
+	exactRemoteTagTarget(runner, `v${projectVersion}`, mainSha);
+	invoke(runner, 'gh', ['workflow', 'run', 'preview-sdk-proof.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`, '-f', `promotion=${promotionNumber}`, '-f', 'build_worker_proof=true']);
+	console.log(`Dispatched packaged Preview proof for v${projectVersion} from promotion #${promotionNumber}.`);
+	return true;
+}
+
 export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
 	const checks = parseJson<Array<CheckRecord & { link?: string }>>(invoke(runner, 'gh', ['pr', 'checks', String(pr.number),
 		'--json', 'name,state,link']), `PR #${pr.number} check results`);
@@ -392,7 +437,8 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
-	dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
 
