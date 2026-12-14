@@ -6,6 +6,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,7 +59,11 @@ final class WorkerTransportService {
         long deadline = startedAt + timeoutNanos;
         Process process;
         try {
-            process = new ProcessBuilder(worker).start();
+            ProcessBuilder builder = new ProcessBuilder(worker);
+            Map<String, String> environment = builder.environment();
+            environment.clear();
+            environment.putAll(projectWorkerEnvironment(System.getenv(), isWindows()));
+            process = builder.start();
         } catch (IOException error) {
             throw new YamPdfException("ENGINE_UNAVAILABLE", operation, "native worker could not be started", error);
         }
@@ -107,6 +113,27 @@ final class WorkerTransportService {
                 Thread.currentThread().interrupt();
             }
         }
+    }
+
+    static Map<String, String> projectWorkerEnvironment(Map<String, String> source, boolean windows) {
+        Map<String, String> projected = new LinkedHashMap<>();
+        for (String allowed : WorkerEnvironmentConstant.WORKER_KEYS) {
+            String value = source.get(allowed);
+            if (value == null && windows) {
+                for (Map.Entry<String, String> entry : source.entrySet()) {
+                    if (entry.getKey().equalsIgnoreCase(allowed)) {
+                        value = entry.getValue();
+                        break;
+                    }
+                }
+            }
+            if (value != null) projected.put(allowed, value);
+        }
+        return projected;
+    }
+
+    private static boolean isWindows() {
+        return java.io.File.separatorChar == '\\';
     }
 
     private static void writeRequest(OutputStream stream, RequestWriter writer) throws IOException {

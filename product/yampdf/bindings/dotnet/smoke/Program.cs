@@ -1,8 +1,23 @@
 using System.Text.Json.Nodes;
+using System.Reflection;
 using YamPdf;
+
+if (args.Length == 1 && args[0] == "--environment")
+{
+    VerifyWorkerEnvironmentProjection();
+    if (OperatingSystem.IsLinux())
+    {
+        var fixtureDirectory = Directory.CreateTempSubdirectory("yampdf-dotnet-environment-");
+        try { await RunEnvironmentWorker(fixtureDirectory.FullName, new byte[] { 1 }); }
+        finally { fixtureDirectory.Delete(recursive: true); }
+    }
+    Console.WriteLine(".NET worker environment fixture: projection, filtering and launch passed");
+    return;
+}
 
 var worker = Environment.GetEnvironmentVariable("YAMPDF_DOTNET_TEST_WORKER") ?? throw new Exception("test worker missing");
 var client = new YamPdfClient(worker);
+VerifyWorkerEnvironmentProjection();
 var directory = Directory.CreateTempSubdirectory("yampdf-dotnet-offline-");
 try
 {
@@ -67,10 +82,52 @@ try
             throw new Exception("Deadline did not interrupt the worker");
         }
         catch (YamPdfException error) when (error.Code == "RENDER_TIMEOUT") { }
+
+        await RunEnvironmentWorker(directory.FullName, a);
     }
-    Console.WriteLine(".NET 10 offline installed SDK: render, ordered path and byte merge, inspect, atomic save, validation and timeout passed");
+    Console.WriteLine(".NET offline installed SDK: render, ordered path and byte merge, inspect, atomic save, validation, timeout and worker environment projection passed");
 }
+
 finally
 {
     directory.Delete(recursive: true);
+}
+
+static void VerifyWorkerEnvironmentProjection()
+{
+    var type = typeof(YamPdfClient).Assembly.GetType("YamPdf.WorkerEnvironmentProjection")
+        ?? throw new Exception("worker environment projection was not packaged");
+    var project = type.GetMethod("Project", BindingFlags.Static | BindingFlags.NonPublic)
+        ?? throw new Exception("worker environment projection entrypoint was not packaged");
+    var source = new System.Collections.Hashtable
+    {
+        ["yampdf_offline"] = "1",
+        ["systemroot"] = "C:\\Windows",
+        ["YAMPDF_SIGNER_CONFIG"] = "synthetic-secret",
+        ["YAMPDF_UNRELATED_TEST_MARKER"] = "synthetic-secret",
+    };
+    var windows = (Dictionary<string, string>)(project.Invoke(null, [source, true])
+        ?? throw new Exception("Windows environment projection returned null"));
+    if (windows.GetValueOrDefault("YAMPDF_OFFLINE") != "1" || windows.GetValueOrDefault("SystemRoot") != "C:\\Windows"
+        || windows.ContainsKey("yampdf_offline") || windows.ContainsKey("YAMPDF_SIGNER_CONFIG")
+        || windows.ContainsKey("YAMPDF_UNRELATED_TEST_MARKER"))
+        throw new Exception("Windows environment projection did not canonicalize and filter its environment");
+    var unix = (Dictionary<string, string>)(project.Invoke(null, [source, false])
+        ?? throw new Exception("Unix environment projection returned null"));
+    if (unix.ContainsKey("YAMPDF_OFFLINE") || unix.ContainsKey("SystemRoot") || unix.ContainsKey("YAMPDF_SIGNER_CONFIG"))
+        throw new Exception("Unix environment projection accepted noncanonical or forbidden environment values");
+}
+
+static async Task RunEnvironmentWorker(string directory, ReadOnlyMemory<byte> input)
+{
+    var environmentWorker = Path.Join(directory, "environment-worker");
+    await File.WriteAllTextAsync(environmentWorker,
+        "#!/bin/sh\ncat >/dev/null\n"
+        + "[ \"$YAMPDF_OFFLINE\" = 1 ] || exit 20\n"
+        + "[ -n \"$TMPDIR\" ] || exit 21\n"
+        + "[ -z \"$YAMPDF_SIGNER_CONFIG\" ] || exit 22\n"
+        + "[ -z \"$YAMPDF_UNRELATED_TEST_MARKER\" ] || exit 23\n"
+        + "printf '\\000\\000\\000\\052%s' '{\"ok\":true,\"kind\":\"pdf\",\"payloadLength\":0}'\n");
+    File.SetUnixFileMode(environmentWorker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    await new YamPdfClient(environmentWorker).MergeBytesAsync([input]);
 }

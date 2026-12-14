@@ -6,5 +6,6 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
-  <ItemGroup><PackageReference Include="YamPdf" Version="$(YamPdfReleaseVersion)" /></ItemGroup>
+  <ItemGroup Condition="'$(YamPdfProjectReference)' == ''"><PackageReference Include="YamPdf" Version="$(YamPdfReleaseVersion)" /></ItemGroup>
+  <ItemGroup Condition="'$(YamPdfProjectReference)' != ''"><ProjectReference Include="$(YamPdfProjectReference)" /></ItemGroup>
 </Project>

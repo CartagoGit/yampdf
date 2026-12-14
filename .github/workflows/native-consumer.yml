@@ -35,7 +35,14 @@ on:
       - 'product/yampdf/bindings/ts/src/client.service.ts'
       - 'product/yampdf/bindings/ts/src/worker-download.service.ts'
       - 'product/yampdf/bindings/ts/src/worker-provision.script.ts'
+      - 'product/yampdf/bindings/go/**'
+      - 'product/yampdf/bindings/dotnet/**'
       - 'product/yampdf/bindings/java/**'
+      - 'product/yampdf/core/toolchain/worker-environment.json'
+      - 'tools/scripts/bindings/worker-environment.script.ts'
+      - 'tools/scripts/package/build-package.script.ts'
+      - 'tools/scripts/package/smoke-install.script.ts'
+      - 'tools/scripts/package/java-archive-smoke.script.ts'
       - 'tools/scripts/package/java-sdk-smoke.script.ts'
       - 'libs/native/java-toolchain.helper.ts'
       - 'tools/scripts/package/*native*.script.ts'
@@ -134,7 +141,7 @@ jobs:
   windows-renderer:
     name: Windows x64 sandboxed managed browser
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -181,6 +188,29 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: product/yampdf/bindings/go/go.mod
+      - name: Verify the Go worker environment on Windows
+        shell: pwsh
+        run: |
+          $env:YAMPDF_OFFLINE = '1'
+          $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
+          $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
+          go test -count=1 ./...
+        working-directory: product/yampdf/bindings/go
+      - name: Verify the .NET worker environment on Windows
+        shell: pwsh
+        run: |
+          $env:YAMPDF_OFFLINE = '1'
+          $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
+          $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
+          $feed = Join-Path $env:RUNNER_TEMP 'yampdf-empty-feed'
+          New-Item -ItemType Directory -Force $feed | Out-Null
+          dotnet restore product/yampdf/bindings/dotnet/smoke/Consumer.csproj --source $feed -p:YamPdfProjectReference=../src/YamPdf.csproj
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --no-restore --project product/yampdf/bindings/dotnet/smoke/Consumer.csproj -p:YamPdfProjectReference=../src/YamPdf.csproj -- --environment
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise automatic Java worker resolution
         run: |
           $receipt = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer'

@@ -12,15 +12,18 @@ const SOURCE = join(ROOT, 'product/yampdf/bindings/java');
 const WORKER_FILENAME = process.platform === 'win32' ? 'yampdf-worker.exe' : 'yampdf-worker';
 const worker = resolve(process.env.YAMPDF_WORKER ?? join(ROOT, 'product/yampdf/core/target/release', WORKER_FILENAME));
 const mode = process.argv[2];
-if (process.argv.length !== 3 || (mode !== '--source' && mode !== '--installed')) {
-	console.error('usage: bun tools/scripts/package/java-sdk-smoke.script.ts --source|--installed');
+if (process.argv.length !== 3 || (mode !== '--source' && mode !== '--installed' && mode !== '--environment')) {
+	console.error('usage: bun tools/scripts/package/java-sdk-smoke.script.ts --source|--installed|--environment');
 	process.exit(2);
 }
 
 const scratch = mkdtempSync(join(tmpdir(), 'yampdf-java-sdk-'));
 const classes = join(scratch, 'classes');
+const sdkClasses = join(scratch, 'sdk-classes');
+const sdkJar = join(scratch, 'yampdf-java.jar');
 const output = join(scratch, 'worker-smoke');
 const sdkSources = ['InlinePdfLimitsConstant', 'YamPdfException', 'WorkerTransportService', 'YamPdfClient']
+	.concat(['WorkerEnvironmentConstant'])
 	.map((name) => join(SOURCE, 'src/main/java/io/yampdf', `${name}.java`));
 const consumerSource = join(SOURCE, 'src/test/java/io/yampdf/YamPdfClientTest.java');
 const compilerOptions = ['--release', '17', '-proc:none'];
@@ -35,20 +38,26 @@ function run(command: string, args: string[], label: string, env = process.env):
 	if (result.status !== 0) throw new Error(`${label} failed: ${result.error ?? `exit ${result.status}`}`);
 }
 
-function runSourceSmoke(): void {
+function runSourceSmoke(environmentOnly = false): void {
 	if (process.platform !== 'linux') throw new Error('Java worker source smoke runs in the Linux toolbox');
 	const container = [
 		'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
 		'-v', `${ROOT}:${ROOT}:ro`, '-v', `${scratch}:${scratch}`, '-w', scratch,
 		'-e', `HOME=${scratch}`, '-e', `TMPDIR=${scratch}`, '-e', `YAMPDF_WORKER=${worker}`,
+		'-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_SIGNER_CONFIG=synthetic-signer-secret',
+		'-e', 'YAMPDF_UNRELATED_TEST_MARKER=synthetic-unrelated-secret',
 		IMAGE,
 	];
 	const docker = (args: string[], label: string) => run('/usr/bin/docker', [...container, ...args], label);
 	const jackson = '/opt/yampdf/java/jackson-core.jar';
 	docker(['java', '-version'], 'pinned toolbox Java runtime');
 	docker(['javac', '-version'], 'pinned toolbox Java compiler');
-	docker(['javac', ...compilerOptions, '-cp', jackson, '-d', classes, ...sdkSources, consumerSource], 'Java 17-compatible source compile');
-	docker(['java', '-ea', '-cp', [classes, jackson].join(':'), consumerClass, output], 'offline native worker contract test');
+	docker(['javac', ...compilerOptions, '-cp', jackson, '-d', sdkClasses, ...sdkSources], 'Java 17-compatible source compile');
+	docker(['jar', '--create', '--file', sdkJar, '-C', sdkClasses, '.'], 'package Java SDK JAR with generated worker environment');
+	docker(['javac', ...compilerOptions, '-cp', [sdkJar, jackson].join(':'), '-d', classes, consumerSource], 'Java external consumer compile against packaged JAR');
+	docker(['java', '-ea', '-cp', [classes, sdkJar, jackson].join(':'), consumerClass, '--environment', output], 'Java packaged worker environment fixture');
+	if (environmentOnly) return;
+	docker(['java', '-ea', '-cp', [classes, sdkJar, jackson].join(':'), consumerClass, output], 'offline native worker contract test');
 	console.log('Java worker source smoke: ALL PASS (network disabled)');
 }
 
@@ -86,7 +95,9 @@ function runInstalledSmoke(): void {
 
 try {
 	mkdirSync(classes);
+	mkdirSync(sdkClasses);
 	if (mode === '--source') runSourceSmoke();
+	else if (mode === '--environment') runSourceSmoke(true);
 	else runInstalledSmoke();
 } finally {
 	rmSync(scratch, { recursive: true, force: true });

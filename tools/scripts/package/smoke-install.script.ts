@@ -5,7 +5,7 @@
 // ENGINE_UNAVAILABLE, checksums verify, no repo-root dependency.
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readlinkSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, writeFileSync, copyFileSync, rmSync, existsSync, readFileSync, readlinkSync, symlinkSync } from 'node:fs';
 import { join, dirname, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -99,6 +99,7 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 	mkdirSync(home);
 	const sdkEnvironment = {
 		HOME: home,
+		TMPDIR: tmp,
 		YAMPDF_HOME: packageRoot,
 		YAMPDF_CHROME: '/yampdf-engine/chrome-headless-shell',
 		YAMPDF_NO_SANDBOX: '1',
@@ -109,6 +110,9 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		YAMPDF_GO_TEST_RENDER: '1',
 		YAMPDF_DOTNET_TEST_WORKER: worker,
 		YAMPDF_WORKER: worker,
+		YAMPDF_OFFLINE: '1',
+		YAMPDF_SIGNER_CONFIG: 'synthetic-signer-secret',
+		YAMPDF_UNRELATED_TEST_MARKER: 'synthetic-unrelated-secret',
 		DOTNET_CLI_HOME: home,
 		DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false',
 		DOTNET_CLI_TELEMETRY_OPTOUT: '1',
@@ -162,6 +166,11 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		const classPath = `${join(binding, 'lib/yampdf-java.jar')}:${join(binding, `lib/jackson-core-${jacksonVersion}.jar`)}`;
 		docker(consumer, ['javac', '--release', '17', '-proc:none', '-cp', classPath, '-d', classes, example.entrypoint]);
 		docker(consumer, ['java', '-cp', `${classes}:${classPath}`, 'Example']);
+		const environmentTest = join(consumer, 'YamPdfClientTest.java');
+		copyFileSync(join(ROOT, 'product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java'), environmentTest);
+		docker(consumer, ['javac', '--release', '17', '-proc:none', '-cp', classPath, '-d', classes, environmentTest]);
+		docker(consumer, ['java', '-ea', '-cp', `${classes}:${classPath}`, 'io.yampdf.YamPdfClientTest', '--environment', join(consumer, 'environment-test')]);
+		check(true, 'extracted Java JAR preserves allowlisted worker environment and omits signer/unrelated markers');
 		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'external Java consumer uses archive-local JARs and merges the extracted archive PDFs in order without an engine');
 		check(existsSync(join(binding, 'lib/licenses/jackson-core/LICENSE')) && existsSync(join(binding, 'lib/licenses/jackson-core/NOTICE')), 'Java archive carries Jackson Core license and notice');
 		const manifest = docker(binding, ['unzip', '-p', 'lib/yampdf-java.jar', 'META-INF/MANIFEST.MF']);

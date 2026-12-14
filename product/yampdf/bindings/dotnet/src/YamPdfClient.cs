@@ -149,9 +149,13 @@ public sealed class YamPdfClient
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout ?? operationTimeout ?? TimeSpan.FromMinutes(2));
-        using var process = new Process { StartInfo = new ProcessStartInfo(worker) {
+        var startInfo = new ProcessStartInfo(worker) {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        }};
+        };
+        startInfo.Environment.Clear();
+        foreach (var pair in WorkerEnvironmentProjection.Project(Environment.GetEnvironmentVariables(), OperatingSystem.IsWindows()))
+            startInfo.Environment[pair.Key] = pair.Value;
+        using var process = new Process { StartInfo = startInfo };
         try
         {
             if (!process.Start()) throw new YamPdfException("ENGINE_UNAVAILABLE", operation, "native worker failed to start");
@@ -253,5 +257,33 @@ public sealed class YamPdfClient
         {
             throw new YamPdfException("IO_ERROR", operation, "malformed worker frame", error);
         }
+    }
+}
+
+internal static class WorkerEnvironmentProjection
+{
+    internal static Dictionary<string, string> Project(System.Collections.IDictionary source, bool windows)
+    {
+        var entries = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (System.Collections.DictionaryEntry entry in source)
+            if (entry.Key is string key && entry.Value is string value) entries[key] = value;
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var allowed in WorkerEnvironmentConstant.WorkerKeys)
+        {
+            if (entries.TryGetValue(allowed, out var exact))
+            {
+                result[allowed] = exact;
+                continue;
+            }
+            if (!windows) continue;
+            foreach (var entry in entries)
+            {
+                if (!string.Equals(entry.Key, allowed, StringComparison.OrdinalIgnoreCase)) continue;
+                result[allowed] = entry.Value;
+                break;
+            }
+        }
+        return result;
     }
 }

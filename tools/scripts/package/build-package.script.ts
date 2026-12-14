@@ -166,7 +166,7 @@ if (javaSourceRoot) {
 		'-e', `JACKSON_VERSION=${jacksonPin}`,
 		'yampdf-toolbox', 'bash', '-euc',
 		`printf 'Manifest-Version: 1.0\\nImplementation-Version: %s\\nYamPdf-Core-Version: %s\\n\\n' "$JAVA_VERSION" "$CORE_VERSION" > .build/MANIFEST.MF
-javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d .build/classes src/main/java/io/yampdf/InlinePdfLimitsConstant.java src/main/java/io/yampdf/YamPdfException.java src/main/java/io/yampdf/WorkerTransportService.java src/main/java/io/yampdf/YamPdfClient.java
+javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d .build/classes src/main/java/io/yampdf/InlinePdfLimitsConstant.java src/main/java/io/yampdf/YamPdfException.java src/main/java/io/yampdf/WorkerEnvironmentConstant.java src/main/java/io/yampdf/WorkerTransportService.java src/main/java/io/yampdf/YamPdfClient.java
 jar --create --file lib/yampdf-java.jar --manifest .build/MANIFEST.MF -C .build/classes .
 cp /opt/yampdf/java/jackson-core.jar "lib/jackson-core-$JACKSON_VERSION.jar"
 cp /opt/yampdf/java/licenses/jackson-core/LICENSE lib/licenses/jackson-core/LICENSE

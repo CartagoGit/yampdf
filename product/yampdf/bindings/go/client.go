@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -171,6 +172,7 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.worker)
+	cmd.Env = projectWorkerEnvironment(os.Environ(), runtime.GOOS == "windows")
 	configureCancellation(cmd)
 	cmd.WaitDelay = time.Second
 	cmd.Stdin = bytes.NewReader(request)
@@ -190,6 +192,35 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 		return nil, &Diagnostic{code, operation, fmt.Sprintf("%v: %s", err, stderr.buffer.String())}
 	}
 	return decodeFrame(stdout.buffer.Bytes(), operation, kind)
+}
+
+func projectWorkerEnvironment(source []string, windows bool) []string {
+	values := make(map[string]string, len(source))
+	for _, entry := range source {
+		key, value, found := strings.Cut(entry, "=")
+		if !found || key == "" {
+			continue
+		}
+		canonical := key
+		if windows {
+			for _, allowed := range workerEnvironmentKeys {
+				if strings.EqualFold(key, allowed) {
+					canonical = allowed
+					break
+				}
+			}
+		}
+		if _, exists := values[canonical]; !exists || key == canonical {
+			values[canonical] = value
+		}
+	}
+	result := make([]string, 0, len(workerEnvironmentKeys))
+	for _, key := range workerEnvironmentKeys {
+		if value, exists := values[key]; exists {
+			result = append(result, key+"="+value)
+		}
+	}
+	return result
 }
 
 type boundedOutput struct {

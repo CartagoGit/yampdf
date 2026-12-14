@@ -28,6 +28,8 @@ function docker(cwd: string, args: string[], timeout = 180_000, worker?: string)
 		'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
 		'-v', `${tmp}:${tmp}`, '-v', `${ROOT}:${ROOT}:ro`, '-w', cwd,
 		'-e', `HOME=${tmp}`, '-e', `TMPDIR=${tmp}`,
+		'-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_SIGNER_CONFIG=synthetic-signer-secret',
+		'-e', 'YAMPDF_UNRELATED_TEST_MARKER=synthetic-unrelated-secret',
 		...(worker ? ['-e', `YAMPDF_WORKER=${worker}`] : []),
 		'yampdf-toolbox', ...args,
 	], ROOT, timeout);
