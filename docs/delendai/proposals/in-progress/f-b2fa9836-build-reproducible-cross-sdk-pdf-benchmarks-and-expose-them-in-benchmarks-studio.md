@@ -43,7 +43,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - shipped-in: `3f528f3aa86b`
 
 ### S2 — Implement the real offline runner, adapters, oracles and statistics
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/participant_helper.py`, `new:tools/scripts/benchmark/js-participant-helper.script.mjs`, `tools/scripts/benchmark/raster_oracle_helper.py`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/weasyprint-wheels.registry.json`, `new:tools/scripts/benchmark/npm-packages.registry.json`, `new:tools/scripts/benchmark/php-packages.registry.json`, `new:tools/scripts/benchmark/php-participant-helper.script.php`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `libs/benchmark-contract/corpus.service.ts`, `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/benchmark.model.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `libs/native/native.helper.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `docker/toolbox/Dockerfile`
 - **Gate**: e2e
@@ -57,6 +57,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun run validate` and `bun run typecheck` exit 0."
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 - ledger: {"activeMs":662594,"agent":"gpt-6-luna","at":"2026-12-14T06:51:08.594Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S2/build-reproducible-cross-sdk-pdf-benchmarks-and","wallMs":662594}
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 
 ### S3 — Refresh, verify and retain benchmarks automatically
 - **Status**: pending
