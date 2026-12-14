@@ -17,6 +17,13 @@ function composer(directory: string, ...args: string[]): string {
 	], { encoding: 'utf8' });
 }
 
+function php(directory: string, ...args: string[]): string {
+	return execFileSync('/usr/bin/docker', [
+		'run', '--rm', '--network', 'none', '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
+		'-v', `${directory}:/work`, '-w', '/work', toolbox, 'php', ...args,
+	], { encoding: 'utf8' });
+}
+
 test('root VCS metadata and tags cannot model the PHP subdirectory package', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'yampdf-composer-root-'));
 	try {
@@ -24,9 +31,10 @@ test('root VCS metadata and tags cannot model the PHP subdirectory package', asy
 		await mkdir(join(root, 'consumer'), { recursive: true });
 		await writeFile(join(root, 'repo/composer.json'), JSON.stringify({
 			name: 'yampdf/yampdf', type: 'library', license: 'BSD-3-Clause',
-			autoload: { 'psr-4': { 'YamPdf\\\\': 'product/yampdf/bindings/php/src/' } },
+			autoload: { 'psr-4': { 'YamPdf\\\\': 'product/yampdf/bindings/php/src/' }, files: ['product/yampdf/bindings/php/src/functions.php'] },
 		}));
 		await writeFile(join(root, 'repo/root-only.marker'), 'whole repository archive\n');
+		await writeFile(join(root, 'repo/product/yampdf/bindings/php/src/functions.php'), '<?php function yampdf_fixture_entrypoint(): string { return "ok"; }\n');
 		await writeFile(join(root, 'repo/product/yampdf/bindings/php/composer.json'), JSON.stringify({
 			name: 'yampdf/yampdf', version: '0.10.5', type: 'library', require: { php: '>=8.0' },
 		}));
@@ -48,6 +56,7 @@ test('root VCS metadata and tags cannot model the PHP subdirectory package', asy
 		expect(packageRow?.version).not.toBe('0.10.5');
 		expect(await Bun.file(join(root, 'consumer/vendor/yampdf/yampdf/root-only.marker')).exists()).toBeTrue();
 		expect(await Bun.file(join(root, 'consumer/vendor/yampdf/yampdf/product/yampdf/bindings/php/src/Marker.php')).exists()).toBeTrue();
+		php(root, '-r', 'require "/work/consumer/vendor/autoload.php"; if (yampdf_fixture_entrypoint() !== "ok") exit(17);');
 		const componentConsumer = join(root, 'consumer-component');
 		await mkdir(componentConsumer, { recursive: true });
 		await writeFile(join(componentConsumer, 'composer.json'), JSON.stringify({
