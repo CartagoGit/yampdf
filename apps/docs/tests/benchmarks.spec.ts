@@ -15,14 +15,18 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   try {
     await buildDocs(base, output);
     const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
-    for (const [route, localizedAlternate, alternateLocale] of [
-      ["benchmarks/", "es/benchmarks/", "es"],
-      ["es/benchmarks/", "benchmarks/", "en"],
+    for (const [route, locale, localizedAlternate, alternateLocale] of [
+      ["benchmarks/", "en", "es/benchmarks/", "es"],
+      ["es/benchmarks/", "es", "benchmarks/", "en"],
     ] as const) {
       const page = await Bun.file(join(output, route, "index.html")).text();
       const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
       const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
+      const documentLocales: Array<string | null> = [];
       await new HTMLRewriter()
+        .on("html", {
+          element: (html) => { documentLocales.push(html.getAttribute("lang")); },
+        })
         .on('link[rel="alternate"][hreflang]', {
           element: (link) => { alternateLinks.push({ href: link.getAttribute("href"), locale: link.getAttribute("hreflang") }); },
         })
@@ -30,6 +34,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
           element: (option) => { alternateChoices.push({ href: option.getAttribute("data-href"), locale: option.getAttribute("value") }); },
         })
         .transform(new Response(page)).text();
+      expect(documentLocales).toEqual([locale]);
       const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
       expect(alternateLinks).toEqual(expectedAlternate);
       expect(alternateChoices).toEqual(expectedAlternate);
