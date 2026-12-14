@@ -2,7 +2,7 @@
 id: c-5d374e04
 title: "Prepare the YamPdf 0.25.0 pre-alpha release candidate"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -30,7 +30,7 @@ Develop now contains measured benchmark lanes and the repaired automatic npm can
 - global_gate: none
 
 ### S1 — Generate and validate the prepared candidate with linked changelogs
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/yampdf/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Recompute against the final clean integrated source through the Release Engine. Require identical patches across two runs, preserve previously recorded public registry receipts and leave lifecycle unchanged. The separate canonical promotion requires successful all-surface certification for the exact resulting commit.
@@ -38,6 +38,9 @@ Develop now contains measured benchmark lanes and the repaired automatic npm can
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` produces byte-identical tracked changes when repeated and preserves historical registry receipts."
   - "`bun run validate` and `bun run typecheck` pass against the prepared tree."
   - "`bun test tools/scripts/release/engine/tests --bail` verifies deterministic metadata, exact candidate gates and registry policy."
+- shipped-in: `81e130ddae69`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -48,4 +51,4 @@ Develop now contains measured benchmark lanes and the repaired automatic npm can
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T16:35:42.679Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/c-5d374e04-all-G2/prepare-prealpha-0-25-0"}
+- ledger: {"activeMs":117137,"agent":"gpt-6-luna","at":"2026-12-14T16:35:42.679Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/c-5d374e04-all-G2/prepare-prealpha-0-25-0","wallMs":117137}
