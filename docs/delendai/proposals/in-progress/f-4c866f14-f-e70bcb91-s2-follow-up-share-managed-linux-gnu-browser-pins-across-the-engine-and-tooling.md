@@ -2,7 +2,7 @@
 id: f-4c866f14
 title: "f-e70bcb91 S2 follow-up: Share managed Linux GNU browser pins across the engine and tooling"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-13
