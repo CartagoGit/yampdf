@@ -2,7 +2,7 @@
 id: v-8778ba89
 title: "Reuse native certification for benchmark-only changes"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
