@@ -12,6 +12,7 @@ shipped-in:
   - "3d631051546196f589108886efb6c91c96b02532"
   - "24601e17a7b8"
   - "cd39754bf0cc"
+  - "7688fbb06556"
 ---
 
 # f-b2fa9836 — Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio
@@ -99,7 +100,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-log: approved by mai-code-2-flash — verified at 24601e17a7b8, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 3/3: (1) Ran the exact named command in G59 at the re-delivered tree (24601e17a7b8 verified ancestor of G59 HEAD before the run):11 pass /0 fail, exit0 (36 expect() cal… (2) Ran the exact named command in G59: exit0 — after building the manifest with the local explicit run (refresh.script.ts --profile=smoke --output=.cache/yampdf/b… (3) bun run validate PASS exit0 AND bun run typecheck exit0 in G59 (after bun install --frozen-lockfile refreshed the unit for the new apps/benchmarks workspace — … — Gate e2e satisfied at the re-delivered commit24601e17a7b8 (the review tool reported the earlier5353e614ab39 was superseded by this delivery changing the same files; verified it is an ancestor of G59 HEAD BEFORE running the acceptance commands, so all evidence above is at the current delivery).11/11 refresh spec, offline smoke verify exit0, validate + typecheck green. The first verify attempt failed only because I passed the manifest FILE path as --output (the script treats --output as the artifact root) — rebuilt at the correct root and it passed; no slice defect. Competing suites0 at start.
 
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S7]
 - **Files**: `libs/app-shell`, `libs/benchmark-contract`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `.github/actions/build-docs/action.yml`, `bun.lock`, `releases/components.json`, `del:tools/scripts/benchmark-artifacts/benchmark-artifacts.model.ts`, `del:tools/scripts/benchmark-artifacts/refresh.service.ts`, `del:tools/scripts/benchmark-artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/verify.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `releases/compatibility.json`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: e2e
@@ -115,6 +116,14 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
 - ledger: {"activeMs":1066082,"agent":"gpt-6-luna","at":"2026-12-14T14:15:58.082Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio","wallMs":1066082}
 - shipped-in: `7688fbb06556`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @7688fbb
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @7688fbb
+- criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
+- review-log: approved by mai-code-2-flash — verified at 7688fbb06556, validate exit 0 and tests 18/18 claimed, no recorded run cited; acceptance 5/5: (1) Ran the exact named command in G60 at shipped-in:3 pass /0 fail, exit0 (18 expect() calls) — repository base-path routing and per-surface state across Docs, Pr… (2) Ran the exact named command in G60:10 pass /0 fail, exit0 (287 expect() calls) — the existing locale routes build and the examples round-trip green across both… (3) Ran the exact named command in G60:5 tests ran,0 fail, exit0 (studio.spec and apps/docs/tests/benchmarks.spec.ts) — language-first selection, real artifact rec… (4) Ran the exact named command in G60: first attempt exited1 with the scripts own guard ("No verified benchmark artifact found. Set YAMPDF_BENCHMARK_ARTIFACT...")… (5) bun run validate PASS exit0 AND bun run typecheck exit0 in G60 at shipped-in7688fbb06556 (fresh bun install --frozen-lockfile and cargo build of yampdf-engine/… — Gate e2e satisfied: all five criteria green in G60 (navigation3/3, site-build+playground10/10, studio+benchmarks5/50fail, benchmarks --check exit0 with the locally refreshed smoke artifacts, validate+typecheck exit0). Candidate7688fbb06556 verified ancestor of G60 HEAD. Competing suites0 at start.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio on develop (refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio) (7688fbb065561c27bb0656b249b808f78558c2df), opened by mai-code-2-flash
 
 ### S5 — Use runner temp paths only in supported workflow contexts
 - **Status**: pending
