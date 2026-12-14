@@ -29,7 +29,7 @@ The x-05f19732 worker environment policy prevents unrelated settings from reachi
 - global_gate: none
 
 ### S1 — Generate and enforce the worker allowlist in all three remaining SDKs
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/worker_environment.go`, `product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerEnvironmentConstant.java`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `new:product/yampdf/bindings/dotnet/src/WorkerEnvironment.g.cs`, `tools/scripts/bindings/worker-environment.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`, `.github/workflows/native-consumer.yml`, `docs/planning/05-runtime-security.md`, `tools/scripts/package/java-sdk-smoke.script.ts`
 - **Gate**: type
 - **Decisions**: Generate ordered worker keys from product/yampdf/core/toolchain/worker-environment.json and check those generated files in the existing validator. Pass filtered values through the OS-specific process APIs, using canonical names and preserving Windows case-insensitive lookup. Maintain default worker discovery, explicit path, offline and temporary/cache values, cancellation and exit behavior. Include generated Java constants in the compiled portable JAR. Use harmless sentinel values in controlled subprocess fixtures. Use Linux packaged consumers and Windows workers for platform-dependent behavior. These bindings have no SDK signing API, so signer configuration is outside their worker environment.
@@ -39,9 +39,12 @@ The x-05f19732 worker environment policy prevents unrelated settings from reachi
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and the Go and .NET consumer probes run in the native Windows job and preserve mixed-case platform values, explicit worker selection and unrelated-key filtering."
   - "`bun run typecheck` and `bun run validate` succeed."
 - shipped-in: `95fe2b392e81`
-- review-state: in_review
-- review-implementer: gpt-5.6-luna
 - ledger: {"activeMs":510000,"agent":"gpt-5.6-luna","at":"2026-12-14T12:17:04.928Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-94958ea1-S1/apply-the-common-worker-environment-to-the-go","wallMs":510000}
+- review-state: delegated
+- review-implementer: gpt-5.6-luna
+- review-reviewer: mai-code-2
+- follow-up: x-589a61ea
+- review-log: requested_changes by mai-code-2 — Scoped MAI Code 2 request-changes at exact integration merge 32866f361d2acf7d52e565b7b4c61f2817f2b0de. The generated projections exactly match canonical worker-environment.json and the --check exits 0, but acceptance 3 is unmet. No claim is made for all platforms from Linux; no production files were edited and no other proposal or release was touched.; unmet: `bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and the Go and .NET consumer probes run in the native Windows job and preserve mixed-case platform values, explicit worker selection and unrelated-key filtering. => Exact integration merge 32866f361d2acf7d52e565b7b4c61f2817f2b0de does not add or run Go or .NET consumer probes in the native Windows job (.github/workflows/native-consumer.yml); its Windows Java installed smoke tests worker discovery and merge/inspect only, with no mixed-case platform-variable, unrelated-key filtering, or signer-marker assertion. The exact-SHA run 49287361488 is still in progress, but its declared Windows steps cannot satisfy those missing Go/.NET and filtering checks. Required: execute Windows-native archived/package Go and .NET consumers (plus Java installed mode) with mixed-case allowed platform values, explicit worker selection, and unrelated/signer sentinels asserted absent in the child.
 
 ## acceptance
 
