@@ -37,6 +37,7 @@ export interface PreviewCommandDependencies {
 	readonly syncDocumentState: () => void;
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
 	readonly setCodeState: (key: StringKey, kind: 'idle' | 'busy' | 'ok' | 'error') => void;
+	readonly renderViewerProgress: () => void;
 	readonly setStyleDiagnostic: (diagnostic: StyleSourceDiagnostic | null) => void;
 	readonly cancelAutoPreview: () => void;
 	readonly cancelProjectionValidation: () => void;
@@ -101,6 +102,10 @@ export class PreviewCommandService {
 		return this.finalReady;
 	}
 
+	get isFinalRendering(): boolean {
+		return this.finalController !== null;
+	}
+
 	canShowDraft(token: DocumentStateToken): boolean {
 		const state = this.dependencies.documentState;
 		return !this.displayedMerge && this.finalController === null && state.isCurrent(token) && !state.hasFinalFor(token);
@@ -114,12 +119,18 @@ export class PreviewCommandService {
 
 	cancelPending(): void {
 		this.finalController?.abort();
-		this.finalController = null;
+		this.setFinalController(null);
 		this.cancelPendingProjection();
 		this.dependencies.pdfViewer.cancelPending();
 		this.renderButton.disabled = false;
 		this.renderButton.classList.remove('is-busy');
 		this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
+	}
+
+	private setFinalController(controller: AbortController | null): void {
+		if (this.finalController === controller) return;
+		this.finalController = controller;
+		this.dependencies.renderViewerProgress();
 	}
 
 	async renderFinalDocument(): Promise<void> {
@@ -141,7 +152,7 @@ export class PreviewCommandService {
 			return;
 		}
 		const controller = new AbortController();
-		this.finalController = controller;
+		this.setFinalController(controller);
 		this.renderButton.disabled = true;
 		this.renderButton.classList.add('is-busy');
 		this.renderLabel.textContent = t('rendering', this.dependencies.language());
@@ -345,7 +356,7 @@ export class PreviewCommandService {
 			void this.dependencies.health();
 		} finally {
 			if (this.finalController === controller) {
-				this.finalController = null;
+				this.setFinalController(null);
 				this.renderButton.disabled = false;
 				this.renderButton.classList.remove('is-busy');
 				this.renderLabel.textContent = t('renderBtn', this.dependencies.language());

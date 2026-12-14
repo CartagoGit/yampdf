@@ -176,7 +176,11 @@ function renderCodeState(): void {
 	if (footerStatusMount) {
 		render(h(FooterStatusComponent, { kind: lastCodeState.kind, label: t(lastCodeState.key, lang) }), footerStatusMount);
 	}
-	render(h(ViewerProgressComponent, { kind: lastCodeState.kind }), viewerProgressMount);
+	renderViewerProgress();
+}
+function renderViewerProgress(): void {
+	const kind = previewCommand.isFinalRendering ? 'busy' : lastCodeState.kind;
+	render(h(ViewerProgressComponent, { kind }), viewerProgressMount);
 }
 function renderAppFooter(): void {
 	appFooter.innerHTML = footerHtml(lang);
@@ -912,6 +916,7 @@ const previewCommand = new PreviewCommandService({
 	syncDocumentState,
 	setStatus,
 	setCodeState,
+	renderViewerProgress,
 	setStyleDiagnostic: (diagnostic) => {
 		lastCssDiagnostic = diagnostic;
 		lastCssCompileDiagnosticRevision = diagnostic?.phase === 'compile' ? documentState.version : null;
