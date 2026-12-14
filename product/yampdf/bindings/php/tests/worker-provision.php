@@ -48,8 +48,8 @@ $sourceManifestPath = __DIR__ . '/../src/worker-assets.json';
 $manifestBytes = file_get_contents($sourceManifestPath);
 $manifest = json_decode((string)$manifestBytes, true, 32, JSON_THROW_ON_ERROR);
 $resolveManifest = new \ReflectionMethod(WorkerProvisionService::class, 'resolveManifest');
-check(hash('sha256', (string)$manifestBytes) === '83567a6765d72e58829303928b7fac4999b54b1fe854456e834fcb5c8a9db524', 'PHP manifest is the byte-exact canonical manifest from the certified npm v0.25.0 worker bundle');
-check($manifest['releaseTag'] === 'v0.25.0' && $manifest['revision'] === '853f4acb45f4e64fc26bfac78891f29ff9e47b71'
+check(hash('sha256', (string)$manifestBytes) === '60676d74b08a11c0158184db9118f27de32c81ca1dc3acb9c82ff90bd6f23f9f', 'PHP manifest is the byte-exact canonical manifest from the public v0.27.0 worker release bundle');
+check($manifest['releaseTag'] === 'v0.27.0' && $manifest['revision'] === '52749228fe0a12b0c3b67c461e74ae1e8b159efd'
     && $manifest['coreVersion'] === VersionConstant::CORE_VERSION, 'packaged worker identity matches the exact compatible core');
 
 $targets = [
@@ -111,8 +111,8 @@ $badAsset['assets'][$assetIndex]['filename'] = '../worker';
 check(expectFailure(static fn () => $resolveManifest->invoke(null, $cache, true, $badAsset), 'invalid target or filename'), 'manifest path traversal is rejected');
 
 $redirect = new \ReflectionMethod(WorkerProvisionService::class, 'validateRedirect');
-check(expectFailure(static fn () => $redirect->invoke(null, 'https://example.invalid/worker', 'https://github.com/CartagoGit/yampdf/releases/download/v0.25.0/yampdf-worker'), 'not approved'), 'unapproved HTTPS redirects are rejected');
-$approved = $redirect->invoke(null, 'https://release-assets.githubusercontent.com/objects/signed?token=redacted', 'https://github.com/CartagoGit/yampdf/releases/download/v0.25.0/yampdf-worker');
+check(expectFailure(static fn () => $redirect->invoke(null, 'https://example.invalid/worker', 'https://github.com/CartagoGit/yampdf/releases/download/v0.27.0/yampdf-worker'), 'not approved'), 'unapproved HTTPS redirects are rejected');
+$approved = $redirect->invoke(null, 'https://release-assets.githubusercontent.com/objects/signed?token=redacted', 'https://github.com/CartagoGit/yampdf/releases/download/v0.27.0/yampdf-worker');
 check($approved === 'https://release-assets.githubusercontent.com/objects/signed?token=redacted', 'official signed asset redirect is accepted without leaking its URL');
 
 $packageRoot = $root . '/vendor/yampdf/yampdf';
