@@ -106,6 +106,17 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
 - ledger: {"activeMs":57171,"agent":"gpt-6-luna","at":"2026-12-14T12:13:06.171Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S5/benchmark-workflow-runner-context","wallMs":57171}
 
+### S6 — Share benchmark temporary paths across refresh, verify and retention steps
+- **Status**: pending
+- **DependsOn**: [S5]
+- **Files**: `.github/workflows/benchmarks.yml`
+- **Gate**: e2e
+- **Decisions**: Use a single early paths step with step outputs derived from RUNNER_TEMP, then reference those outputs for all subsequent step env and action inputs. Keep action tags, permissions, workflow triggers, and dataset semantics unchanged.
+- acceptance:
+  - "A paths step emits RUNNER_TEMP evidence/previous paths once; restore, refresh, verify and artifact-retention steps consume those outputs, and no runner.temp is evaluated at job level."
+  - "bun run validate and YAML workflow structure checks pass."
+  - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
+
 ## acceptance
 
 - `bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output.
@@ -124,6 +135,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - workflow env uses runner.temp only from supported step-level contexts; actionlint or equivalent workflow validation passes
 - bun run validate exits 0
 - a pushed fix starts the benchmark refresh job instead of failing before job allocation
+- A paths step emits RUNNER_TEMP evidence/previous paths once; restore, refresh, verify and artifact-retention steps consume those outputs, and no runner.temp is evaluated at job level.
+- bun run validate and YAML workflow structure checks pass.
+- A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts.
 
 ## Ledger
 
