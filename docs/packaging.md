@@ -95,7 +95,10 @@ Lazily provisioned Sass lives in the user's platform cache, independent of the
 package directory: XDG cache or `~/.cache` on Linux, `~/Library/Caches` on
 macOS, and `LOCALAPPDATA` on Windows. The cache key includes the Sass release
 and exact OS/architecture/libc target. The checked-in core manifest remains
-the source of all archive and member pins.
+the source of all archive and member pins. Unix caches owned by the current
+user are tightened to mode `0700`; unsafe ownership or lock symlinks are
+refused. On Windows, ACL entries are not inspected and the cache relies on the
+inherited per-user ACL under `LOCALAPPDATA`.
 
 ## Release notes
 

@@ -106,22 +106,60 @@ fn cache_root(parent: &Path, version: &str, key: &str) -> PathBuf {
     parent.join(version).join(key)
 }
 
-fn ensure_private_directory(path: &Path) -> io::Result<()> {
+fn ensure_directory_chain(path: &Path) -> io::Result<()> {
     match fs::symlink_metadata(path) {
-        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => return Ok(()),
-        Ok(_) => return Err(io::Error::other("Sass cache path is not a private directory")),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
+        Ok(_) => return Err(io::Error::other("path contains a symlink or non-directory component")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let parent = path.parent().ok_or_else(|| io::Error::other("invalid Sass cache path"))?;
+            ensure_directory_chain(parent)?;
+            match TempDir::create_private_directory(path) {
+                Ok(()) => return Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
         Err(error) => return Err(error),
     }
-    let parent = path.parent().ok_or_else(|| io::Error::other("invalid Sass cache path"))?;
-    ensure_private_directory(parent)?;
-    match TempDir::create_private_directory(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => match fs::symlink_metadata(path) {
-            Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => Ok(()),
-            Ok(_) => Err(io::Error::other("Sass cache path is not a private directory")),
-            Err(check) => Err(check),
-        },
+    if let Some(parent) = path.parent().filter(|parent| *parent != path) {
+        ensure_directory_chain(parent)?;
+    }
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err(io::Error::other("path contains a symlink or non-directory component"));
+    }
+    Ok(())
+}
+
+/// Create or repair a cache-owned directory. Only the Sass cache leaf and its
+/// lock directories are restricted; existing ancestors such as XDG_CACHE_HOME
+/// may use their normal user-owned permissions.
+fn ensure_private_directory(path: &Path) -> io::Result<()> {
+    ensure_directory_chain(path)?;
+    let metadata = fs::symlink_metadata(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if metadata.uid() != unsafe { libc::geteuid() } {
+            return Err(io::Error::other("directory is not owned by the current user"));
+        }
+        if metadata.permissions().mode() & 0o777 != 0o700 {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows ACLs are inherited from the per-user cache parent and are
+        // not inspected here. Symlink/reparse-point checks still apply.
+        let _ = metadata;
+    }
+    Ok(())
+}
+
+fn secure_existing_private_directory(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => ensure_private_directory(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
     }
 }
@@ -328,9 +366,27 @@ fn ensure_sass_at(
 ) -> Result<PathBuf, YamPdfError> {
     let root = cache_root(parent, version, key);
     let runtime = root.join(&pin.runtime_path);
+    ensure_private_directory(parent).map_err(|error| YamPdfError::new(
+        IO_ERROR, "styles", format!("Sass cache directory is unsafe; use a user-owned cache or repair its permissions: {error}"),
+    ))?;
+    if let Some(version_root) = root.parent() {
+        secure_existing_private_directory(version_root).map_err(|error| YamPdfError::new(
+            IO_ERROR, "styles", format!("Sass cache directory is unsafe; use a user-owned cache or repair its permissions: {error}"),
+        ))?;
+    }
+    secure_existing_private_directory(&root).map_err(|error| YamPdfError::new(
+        IO_ERROR, "styles", format!("Sass cache directory is unsafe; use a user-owned cache or repair its permissions: {error}"),
+    ))?;
     if verify_tree(&root, version, key, pin).is_ok() { return Ok(runtime); }
-    ensure_private_directory(parent).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass cache directory: {error}")))?;
-    let _lock = crate::engine::engine_manager_service::acquire_provision_lock(&parent.join(".locks/sass"))
+    let lock_directory = parent.join(".locks");
+    ensure_private_directory(&lock_directory).map_err(|error| YamPdfError::new(
+        IO_ERROR, "styles", format!("Sass lock path is unsafe; remove symlinks or use a user-owned cache: {error}"),
+    ))?;
+    let sass_lock_directory = lock_directory.join("sass");
+    ensure_private_directory(&sass_lock_directory).map_err(|error| YamPdfError::new(
+        IO_ERROR, "styles", format!("Sass lock path is unsafe; remove symlinks or use a user-owned cache: {error}"),
+    ))?;
+    let _lock = crate::engine::engine_manager_service::acquire_provision_lock(&sass_lock_directory)
         .map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass provisioning lock: {error}")))?;
     if verify_tree(&root, version, key, pin).is_ok() { return Ok(runtime); }
     if offline { return Err(sass_error("offline policy: no verified Sass compiler is provisioned")); }
@@ -554,6 +610,41 @@ mod archive_tests {
         });
         assert!(result.unwrap_err().message.contains("offline policy"));
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn existing_user_owned_cache_directories_are_repaired_to_private_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = temp();
+        let cache = temp.path().join("existing-cache");
+        fs::create_dir(&cache).unwrap();
+        fs::set_permissions(&cache, fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_directory(&cache).unwrap();
+        assert_eq!(fs::metadata(&cache).unwrap().permissions().mode() & 0o777, 0o700);
+        fs::set_permissions(&cache, fs::Permissions::from_mode(0o000)).unwrap();
+        ensure_private_directory(&cache).unwrap();
+        assert_eq!(fs::metadata(&cache).unwrap().permissions().mode() & 0o777, 0o700);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn symlinked_locks_directory_is_rejected_before_lock_creation() {
+        use std::os::unix::fs::symlink;
+        let (pin, _) = fixture_target();
+        let temp = temp();
+        let parent = temp.path().join("cache/yampdf/sass");
+        ensure_private_directory(&parent).unwrap();
+        let external = temp.path().join("external-lock-target");
+        fs::create_dir(&external).unwrap();
+        symlink(&external, parent.join(".locks")).unwrap();
+
+        let error = ensure_sass_at(&parent, "symlink-lock", "test-version", &pin, true, |_, _| {
+            panic!("a lock path with a symlink must be refused before provisioning")
+        }).unwrap_err();
+        assert!(error.message.contains("Sass lock path is unsafe"), "{}", error.message);
+        assert!(!external.join(".provision.lock").exists());
+        assert!(!external.join(".lock").exists());
     }
 
     #[test]

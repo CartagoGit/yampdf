@@ -26,6 +26,13 @@ approved compiler override, or the existing Linux slim bundle; a cache miss or
 corruption fails without a request. The operator override `YAMPDF_SASS_COMPILER`
 continues to take precedence.
 
+On Unix, the Sass cache, version/target directories and lock directories must
+belong to the current user. Existing user-owned cache directories with broader
+permissions are tightened to mode `0700`; an unowned or symlinked cache or lock
+path fails with an actionable diagnostic before lock acquisition. The Rust
+runtime does not inspect Windows ACL entries; Windows cache directories rely
+on the inherited per-user ACL under `LOCALAPPDATA`.
+
 In the pinned HTTP client, TCP timeout takes precedence during connection setup, including after redirects. TLS negotiation uses socket timeouts, and system DNS resolution can outlast the request budget. YamPdf rejects late results once control returns from the client. [ureq 2.12.1 request timeouts](https://github.com/algesten/ureq/blob/2.12.1/src/agent.rs#L405) · [ureq 2.12.1 TLS setup](https://github.com/algesten/ureq/blob/2.12.1/src/rtls.rs#L89).
 
 Provisioning discards timed-out archives, removes their temporary directories, and releases the lock for a new attempt. The archive size and checksum still gate extraction. Offline provisioning makes no request.
