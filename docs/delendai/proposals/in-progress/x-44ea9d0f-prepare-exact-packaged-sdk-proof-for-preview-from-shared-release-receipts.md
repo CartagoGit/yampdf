@@ -2,7 +2,7 @@
 id: x-44ea9d0f
 title: "Prepare exact packaged SDK proof for Preview from shared release receipts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
