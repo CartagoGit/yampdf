@@ -2,7 +2,7 @@
 id: f-764baa15
 title: "Attach the exact published packages to their GitHub component releases"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
@@ -36,6 +36,8 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - acceptance:
   - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves exact registry and GitHub identities, matching upload bytes, conflicting and immutable release assets, idempotent retry, limits, and no side effects for bootstrap or digest mismatch."
   - "`bun run typecheck` and `bun run validate` exit 0. Review verifies that the attachment and the registry publication jobs keep distinct write permissions."
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
+- ledger: {"activeMs":287817,"agent":"gpt-6.2-sol","at":"2026-12-14T02:27:00.817Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-764baa15-S1/attach-the-exact-published-packages-to-their","wallMs":962817}
 
 ### S2 — Reuse the same release asset checks for future registry publishers
 - **Status**: pending
