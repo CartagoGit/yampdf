@@ -2,7 +2,7 @@
 id: f-067a8d11
 title: "f-6375732e S5 follow-up: Apply the product visual system, aligned headers and complete motion states"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -53,6 +53,8 @@ The review of f-6375732e S5 delegated these criteria here (follow-up), so the re
 - criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @6b449e2
 - criterion-evidence: 5 fail apps/preview/tests/design.spec.ts @6b449e2
 - criterion-evidence: 6 fail apps/preview/tests/design.spec.ts @6b449e2
+- ledger: {"activeMs":594656,"agent":"gpt-6-luna","at":"2026-12-14T02:35:08.656Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-067a8d11-S1/keep-final-render-perimeter","wallMs":2847656}
+- shipped-in: `1224fb64d7cc`
 
 ## acceptance
 
