@@ -5,7 +5,7 @@ YamPdf's [component catalog](../releases/components.json) declares release ident
 ## Rehearse a candidate locally
 
 1. Check out the exact candidate commit in a clean clone. Run the package commands from the repository root.
-2. Build the cumulative image with `bun run toolbox build`. Install workspace dependencies with `bun install --frozen-lockfile` before building the npm archives. The tools and runtime pins come from [the toolbox](../docker/toolbox/README.md).
+2. Build the cumulative image with `bun run toolbox build`. Install workspace dependencies with `bun install --frozen-lockfile` before building the npm archives. The tools and runtime pins come from [the toolbox](../docker/toolbox/README.md). Dart Sass archive and member pins are owned by `product/yampdf/core/toolchain/dart-sass.json`; the current slim TAR projects its verified Linux x64 glibc entry without adding Sass assets to YamPdf releases.
 3. Prime a separate dependency cache before the isolated run. Populate its Cargo home with `cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml`. For Maven, point `YAMPDF_MAVEN_LOCAL_REPOSITORY` to a local repository populated by Maven install against the checked-out Java POM. The rehearsal checks the pinned Jackson archive digest before use.
 4. Run each required preparer shown below with networking disabled. Mount the checkout, the primed Cargo home and, for Java, the Maven repository into the one toolbox container. Keep registry credentials out of the container.
 
@@ -77,6 +77,15 @@ After successful npm publication or reconciliation of an existing version, a sep
 The Linux worker build receipts report the newest required glibc ABI (at most
 2.35) or a static musl binary. Chromium availability and HTML rendering are
 qualified separately from the native PDF operations.
+
+To verify the published worker bundle, download `SHA256SUMS`, `worker-assets.json`,
+`worker-builds.json`, the notices archive, and all worker binaries from the same
+project release into one empty directory. From that directory, run
+`sha256sum --strict --check SHA256SUMS` with GNU coreutils, or
+`shasum -a 256 -c SHA256SUMS` on macOS. Match the revision in both JSON receipts to
+the project tag's peeled commit. Each target's filename, byte count and hash
+must agree across the manifest and build receipts. The `inspectionPages` field
+records the one-page fixture inspection performed on that target's native runner.
 
 To reproduce the candidate preparation locally after verifying and downloading the release assets, run:
 

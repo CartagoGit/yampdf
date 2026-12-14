@@ -27,8 +27,10 @@ The one project toolbox is a build dependency.
   ledger version. The archive builds that JAR with the pinned toolbox and
   includes Jackson Core's license and notice.
 - `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
-  runtime and its MIT license; the toolbox pin is copied to
-  `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
+  runtime and its MIT license; its Linux x64 glibc archive and member pins
+  are projected from the Rust-owned `core/toolchain/dart-sass.json` and the
+  complete manifest is included in the inventory. Only the Linux x64 glibc
+  runtime is bundled in this slim archive today.
 - `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
   The archive also carries the JPEG encoder's MIT, Apache and IJG notices and
   the JPEG decoder's MIT and Apache notices. Their inventory uses locked
@@ -46,8 +48,12 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 - **slim (ships now)**: no HTML runtime bundled. The engine is provisioned
   explicitly (`YAMPDF_ENGINE`, or the pinned fetch script in a repo checkout).
   Pure PDF operations use the native core, including compose imposition.
-  SCSS/Sass uses the checksum-verified package-local Dart Sass runtime.
-  Docker is needed to build the archive and is absent from the consumer path.
+  The archive keeps its checksum-verified Linux x64 glibc Dart Sass runtime;
+  other supported consumer targets provision only their matching verified
+  Dart Sass archive on first SCSS/Sass use. Plain CSS needs no Sass runtime.
+  `enginePolicy: offline` or `YAMPDF_OFFLINE=1` requires a verified cache,
+  package runtime or explicit compiler override. Docker is needed to build the
+  archive and is absent from the consumer path.
 - **full (deferred)**: bundling chrome-headless-shell requires reviewing the
   Chrome for Testing redistribution terms (product doc: "Do not claim Chrome
   for Testing can be redistributed without reviewing the applicable license
@@ -85,6 +91,15 @@ The worker resolves the packaged Sass runtime beside its executable when
 called from an external project. Direct native clients can point
 `YAMPDF_HOME` at the extracted SDK.
 
+Lazily provisioned Sass lives in the user's platform cache, independent of the
+package directory: XDG cache or `~/.cache` on Linux, `~/Library/Caches` on
+macOS, and `LOCALAPPDATA` on Windows. The cache key includes the Sass release
+and exact OS/architecture/libc target. The checked-in core manifest remains
+the source of all archive and member pins. Unix caches owned by the current
+user are tightened to mode `0700`; unsafe ownership or lock symlinks are
+refused. On Windows, ACL entries are not inspected and the cache relies on the
+inherited per-user ACL under `LOCALAPPDATA`.
+
 ## Release notes
 
 A promotion to `main` creates annotated project and component tags and their
@@ -95,14 +110,15 @@ use the exact component history and link the associated project changelog.
 `bun run release reconcile --json` previews the work for tags already on
 origin. `bun run release reconcile --apply` creates missing GitHub Releases
 and fills empty notes while preserving existing tag objects and written notes.
-The GitHub Release entries publish metadata only.
+The [project policy](delendai/PROJECT-POLICY.md#2-releases-always-no-exceptions) defines the certified worker assets and npm tarball attached to their corresponding GitHub Releases.
 
 ## Registry publication
 
-None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
-the owner's explicit approval; Go module publication likewise requires the
-separate nested module tag and an explicit owner-authorized publication step.
-All package builds and consumer smokes remain local/TAR-only. Java's archive JAR is not a Maven publication.
+Use the [distribution guide](distribution.md) for registry status, exact candidate
+archives, consumer checks, and publication steps. The [release ledger](../releases/state.json)
+records verified registry publications. The public npm SDK uses the approved
+Trusted Publishing workflow. Each additional registry follows the authorization
+requirements in the [project policy](delendai/PROJECT-POLICY.md).
 
 ### Optional signing archive
 

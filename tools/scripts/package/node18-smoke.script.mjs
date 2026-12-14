@@ -2,7 +2,7 @@
 // The consumer has no source checkout, Bun, Docker or runtime dependencies.
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, mkdir, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -109,13 +109,13 @@ try {
 
 	// An explicit wrapper marks its invocation and delegates to the real worker.
 	// The package-local worker remains present, so the marker proves priority.
-	const explicitMarker = join(temp, 'explicit-worker.called');
 	const explicitWorker = join(temp, 'explicit-worker');
-	await writeFile(explicitWorker, '#!/bin/sh\nprintf called > "$SMOKE_MARKER"\nexec "$SMOKE_WORKER" "$@"\n',
+	const explicitMarker = `${explicitWorker}.called`;
+	const explicitTarget = `${explicitWorker}.target`;
+	await symlink(await realpath(sourceWorker), explicitTarget);
+	await writeFile(explicitWorker, '#!/bin/sh\nprintf called > "$0.called"\nexec "$0.target" "$@"\n',
 		{ mode: 0o755 });
-	run(process.execPath, ['esm.mjs'], consumer, {
-		...cleanEnv, YAMPDF_WORKER: explicitWorker, SMOKE_MARKER: explicitMarker, SMOKE_WORKER: sourceWorker,
-	});
+	run(process.execPath, ['esm.mjs'], consumer, { ...cleanEnv, YAMPDF_WORKER: explicitWorker });
 	assert.equal(await readFile(explicitMarker, 'utf8'), 'called');
 
 	// A render without an explicitly provisioned engine fails closed with the
@@ -133,12 +133,12 @@ try {
 	const noWorkerTarball = await pack(join(temp, 'pack-without-worker'), { withWorker: false });
 	const noWorkerConsumer = join(temp, 'no-worker-consumer');
 	const noWorkerPackage = await install(noWorkerTarball, noWorkerConsumer);
-	const sentinel = join(temp, 'unexpected-fallback.called');
-	const fake = '#!/bin/sh\nprintf called > "$SMOKE_MARKER"\nexit 0\n';
+	const fake = '#!/bin/sh\nprintf called > "$0.called"\nexit 0\n';
 	const fakePath = join(temp, 'fake-path');
 	const checkoutWorker = join(noWorkerConsumer, 'node_modules/core/target/release/yampdf-worker');
 	const cwdWorker = join(noWorkerConsumer, 'core/target/release/yampdf-worker');
 	const pathWorker = join(fakePath, 'yampdf-worker');
+	const fallbackMarkers = [checkoutWorker, cwdWorker, pathWorker].map((worker) => `${worker}.called`);
 	await mkdir(dirname(checkoutWorker), { recursive: true });
 	await mkdir(dirname(cwdWorker), { recursive: true });
 	await mkdir(fakePath, { recursive: true });
@@ -153,9 +153,10 @@ try {
 	`;
 	run(process.execPath, ['-e', missingProbe], noWorkerConsumer, {
 		PATH: [nodeBin, fakePath].join(delimiter),
-		SMOKE_MARKER: sentinel,
 	});
-	assert.equal(existsSync(sentinel), false, 'neither checkout nor PATH worker fallback may run');
+	for (const marker of fallbackMarkers) {
+		assert.equal(existsSync(marker), false, `fallback worker must remain untouched: ${marker}`);
+	}
 	assert.equal(existsSync(join(noWorkerPackage, 'yampdf-worker')), false);
 	console.log('Node 18 offline npm pack/install: ESM/CJS render, inspect, path merge, byte merge, explicit worker, and fail-closed paths passed');
 } finally {

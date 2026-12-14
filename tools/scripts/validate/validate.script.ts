@@ -735,6 +735,15 @@ function checkReleaseEngine(): void {
 	if (!changelogProblems.length) ok('every released component has its own changelog');
 }
 
+function checkWorkerEnvironment(): void {
+	const result = spawnSync(process.execPath, ['tools/scripts/bindings/worker-environment.script.ts', '--check'], { cwd: root, encoding: 'utf8' });
+	if (result.status !== 0) {
+		fail('worker environment', (result.stderr || result.error?.message || 'could not check generated adapter environments').trim());
+		return;
+	}
+	ok('generated worker environment projections match the core policy');
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -752,6 +761,7 @@ const steps: Record<string, () => void> = {
 	previewGuard: checkPreviewGuardedRoutes,
 	networkOption: checkNetworkOption,
 	inlinePdfContract: checkInlinePdfContract,
+	workerEnvironment: checkWorkerEnvironment,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
 	releaseEngine: checkReleaseEngine,

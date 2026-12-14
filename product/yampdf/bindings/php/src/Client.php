@@ -3,6 +3,8 @@ declare(strict_types=1);
 
 namespace YamPdf;
 
+require_once __DIR__ . '/WorkerEnvironmentConstant.php';
+
 /**
  * Worker transport client — safe proc_open, framed protocol.
  * Loading this file starts NOTHING: no engine, no downloads, no daemon.
@@ -124,6 +126,36 @@ final class Client
         return null;
     }
 
+    /** @param list<array<string,mixed>> $jobs @return array<string,string> */
+    private function workerEnvironment(array $jobs, ?string $workingDirectory): array
+    {
+        $keys = WorkerEnvironmentConstant::WORKER_KEYS;
+        if ($this->workingDirectory !== $this->root) {
+            $keys = array_merge($keys, WorkerEnvironmentConstant::DEVELOPMENT_KEYS);
+        }
+        foreach ($jobs as $job) {
+            if (($job['operation'] ?? null) === WorkerEnvironmentConstant::SIGNING_OPERATION) {
+                $keys[] = WorkerEnvironmentConstant::SIGNING_KEY;
+                break;
+            }
+        }
+
+        $env = [];
+        foreach ($keys as $key) {
+            $value = getenv($key, true);
+            if ($value !== false) {
+                $env[$key] = $value;
+            }
+        }
+        if ($workingDirectory !== null && !array_key_exists('YAMPDF_HOME', $env)) {
+            $env['YAMPDF_HOME'] = $this->workingDirectory;
+        }
+        if ($this->enginePath !== null) {
+            $env['YAMPDF_CHROME'] = $this->enginePath;
+        }
+        return $env;
+    }
+
     /** @param list<array<string,mixed>> $jobs @return list<mixed> */
     public function call(array $jobs, ?int $expected = null, ?string $workingDirectory = null): array
     {
@@ -131,16 +163,7 @@ final class Client
             static fn (array $j): string => json_encode($j, JSON_THROW_ON_ERROR),
             $jobs,
         ));
-        $env = null;
-        if ($this->enginePath !== null) {
-            $env = array_merge(getenv(), ['YAMPDF_CHROME' => $this->enginePath]);
-        }
-        if ($workingDirectory !== null) {
-            $env ??= getenv() ?: [];
-            if (!array_key_exists('YAMPDF_HOME', $env)) {
-                $env['YAMPDF_HOME'] = $this->workingDirectory;
-            }
-        }
+        $env = $this->workerEnvironment($jobs, $workingDirectory);
         // The worker leads its OWN session when setsid is available, so
         // the whole tree it spawns can be killed at the deadline. The
         // command stays an argv array: no shell, no string to escape.
@@ -174,7 +197,7 @@ final class Client
         // that never reads its stdin would block the caller FOREVER if the
         // deadline did not exist yet, so the deadline is armed BEFORE the
         // write and the write itself waits with it.
-        $deadline = microtime(true) + $this->timeout;
+        $deadline = hrtime(true) + $this->timeout * 1_000_000_000;
         stream_set_blocking($pipes[0], false);
         $written = 0;
         $length = strlen($input);
@@ -188,7 +211,7 @@ final class Client
             if ($written >= $length) {
                 break;
             }
-            if (microtime(true) >= $deadline) {
+            if (hrtime(true) >= $deadline) {
                 // The worker AND the tree it spawned are killed: see
                 // killWorker().
                 $this->killWorker($proc);
@@ -229,7 +252,7 @@ final class Client
                 if ($errRest !== false && $errRest !== '') { $stderr .= $errRest; }
                 break;
             }
-            if (microtime(true) >= $deadline) {
+            if (hrtime(true) >= $deadline) {
                 $timedOut = true;
                 // The worker AND the tree it spawned are killed: see
                 // killWorker().

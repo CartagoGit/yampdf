@@ -1534,10 +1534,11 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "yampdf"
-version = "0.10.2"
+version = "0.10.3"
 dependencies = [
  "base64 0.23.1",
  "cssparser",
+ "flate2",
  "foreign-types",
  "jpeg-decoder",
  "jpeg-encoder",

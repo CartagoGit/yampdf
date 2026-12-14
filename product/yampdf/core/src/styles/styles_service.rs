@@ -9,7 +9,6 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use url::Url;
 
@@ -32,7 +31,6 @@ fn compiler_timeout_ms() -> u64 {
 }
 
 const NATIVE_SASS_PATH: &str = "runtime/dart-sass/src";
-const SASS_PIN: &str = include_str!("../../toolchain/dart-sass-linux-x64.json");
 const MAX_NATIVE_FILE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_STAGED_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_STAGED_ENTRIES: usize = 16_384;
@@ -40,13 +38,6 @@ const MAX_SCANNED_ENTRIES: usize = 256 * 1024;
 const MAX_STAGED_DEPTH: usize = 64;
 const MAX_COMPILER_OUTPUT: usize = 16 * 1024 * 1024;
 const MAX_COMPILER_DIAGNOSTICS: usize = 256 * 1024;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SassPin {
-    dart_sha256: String,
-    snapshot_sha256: String,
-}
 
 struct Compiler {
     program: String,
@@ -83,7 +74,7 @@ fn verify_sass_file(path: &Path, expected: &str, name: &str) -> Result<(), YamPd
     Ok(())
 }
 
-fn compiler(root: &Path) -> Result<Compiler, YamPdfError> {
+fn compiler(root: &Path, offline: bool) -> Result<Compiler, YamPdfError> {
     let development = root.join(".git").exists();
     let development_stage = root.join(".cache/yampdf/styles");
     if let Ok(program) = std::env::var("YAMPDF_SASS_COMPILER") {
@@ -101,16 +92,25 @@ fn compiler(root: &Path) -> Result<Compiler, YamPdfError> {
             path.parent().map(|directory| directory.join(NATIVE_SASS_PATH))
         }).filter(|path| path.exists())
     };
-    if let Some(native) = native {
-        if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
-            return Err(compiler_error("the packaged Sass compiler requires Linux x86_64"));
-        }
-        let pin: SassPin = serde_json::from_str(SASS_PIN)
-            .map_err(|_| compiler_error("the packaged Sass integrity record is invalid"))?;
-        let dart = native.join("dart");
-        let snapshot = native.join("sass.snapshot");
-        verify_sass_file(&dart, &pin.dart_sha256, "Dart runtime")?;
+    if let Some(native) = native.filter(|_| {
+        crate::styles::sass_toolchain::host_target_key() == Some("linux-x64-glibc")
+    }) {
+        // The current slim archive still bundles only the Linux x64 glibc
+        // compiler. Its legacy package layout is retained while its pins are
+        // projected from the central multi-target manifest.
+        let pin = crate::styles::sass_toolchain::target("linux-x64-glibc")
+            .expect("the checked-in Sass manifest must retain the slim Linux x64 target");
+        let runtime_name = Path::new(&pin.runtime_path)
+            .file_name()
+            .expect("the Sass runtime path must name a file");
+        let snapshot_name = Path::new(&pin.snapshot_path)
+            .file_name()
+            .expect("the Sass snapshot path must name a file");
+        let dart = native.join(runtime_name);
+        let snapshot = native.join(snapshot_name);
+        verify_sass_file(&dart, &pin.runtime_sha256, "Dart runtime")?;
         verify_sass_file(&snapshot, &pin.snapshot_sha256, "snapshot")?;
+        verify_sass_file(&native.join(Path::new(&pin.license_path).file_name().unwrap()), &pin.license_sha256, "license")?;
         return Ok(Compiler {
             program: dart.to_string_lossy().into_owned(),
             prefix: vec![snapshot.to_string_lossy().into_owned()],
@@ -118,15 +118,35 @@ fn compiler(root: &Path) -> Result<Compiler, YamPdfError> {
         });
     }
 
+    let offline = offline_requested(offline, std::env::var("YAMPDF_OFFLINE").ok().as_deref());
     let wrapper = root.join("tools/scripts/toolbox/sass-docker.script.ts");
-    if !development || !wrapper.is_file() {
-        return Err(compiler_error("packaged Sass is missing; the development toolbox is unavailable here"));
+    if development && !offline && wrapper.is_file() {
+        return Ok(Compiler {
+            program: "bun".into(), prefix: vec![wrapper.to_string_lossy().into_owned()],
+            stage_root: development_stage,
+        });
     }
-    Ok(Compiler {
-        program: "bun".into(),
-        prefix: vec![wrapper.to_string_lossy().into_owned()],
-        stage_root: development_stage,
-    })
+
+    match crate::styles::sass_provision_service::ensure_sass(offline) {
+        Ok(dart) => {
+            let key = crate::styles::sass_toolchain::host_target_key()
+                .expect("Sass provisioning returned a supported target");
+            let pin = crate::styles::sass_toolchain::target(key).unwrap();
+            let snapshot = dart.parent().unwrap().join(Path::new(&pin.snapshot_path).file_name().unwrap());
+            verify_sass_file(&dart, &pin.runtime_sha256, "Dart runtime")?;
+            verify_sass_file(&snapshot, &pin.snapshot_sha256, "snapshot")?;
+            Ok(Compiler {
+                program: dart.to_string_lossy().into_owned(),
+                prefix: vec![snapshot.to_string_lossy().into_owned()],
+                stage_root: std::env::temp_dir(),
+            })
+        }
+        Err(error) => Err(error),
+    }
+}
+
+fn offline_requested(explicit: bool, environment: Option<&str>) -> bool {
+    explicit || environment.is_some_and(|value| matches!(value, "1" | "true" | "yes"))
 }
 
 fn resolve_style(file: &str, base_dir: Option<&str>) -> PathBuf {
@@ -154,9 +174,10 @@ pub(crate) enum RenderStylesheet {
 pub(crate) fn prepare_render_stylesheet(
     style: &StyleSpec,
     base_dir: Option<&str>,
+    engine_policy: &str,
 ) -> Result<RenderStylesheet, YamPdfError> {
     if style.kind != "css" || style.content.is_some() {
-        return compile_style(style, base_dir).map(RenderStylesheet::Inline);
+        return compile_style_with_policy(style, base_dir, engine_policy == "offline").map(RenderStylesheet::Inline);
     }
 
     let (path, css) = read_css_file(style, base_dir)?;
@@ -373,6 +394,10 @@ fn stage_stylesheet(
 
 /// Compile one stylesheet to CSS text (css verbatim; scss/sass via Dart Sass).
 pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String, YamPdfError> {
+    compile_style_with_policy(style, base_dir, false)
+}
+
+fn compile_style_with_policy(style: &StyleSpec, base_dir: Option<&str>, offline: bool) -> Result<String, YamPdfError> {
     let op = "styles";
     let root = package_home();
     if style.kind == "css" {
@@ -382,7 +407,7 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
     if style.kind != "scss" && style.kind != "sass" {
         return Err(YamPdfError::new(UNSUPPORTED_CAPABILITY, op, format!("style type {} needs a registered plugin", style.kind)));
     }
-    let Compiler { program, prefix: mut args, stage_root } = compiler(&root)?;
+    let Compiler { program, prefix: mut args, stage_root } = compiler(&root, offline)?;
     let source = if style.content.is_none() {
         let file = resolve_style(style.file.as_deref().unwrap_or(""), base_dir);
         Some(fs::canonicalize(&file).map_err(|error| {
@@ -449,4 +474,56 @@ pub fn compile_styles(styles: &[StyleSpec], base_dir: Option<&str>) -> Result<St
         out.push('\n');
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod offline_policy_tests {
+    use super::*;
+    use std::ffi::OsString;
+    use std::sync::Mutex;
+
+    static ENV: Mutex<()> = Mutex::new(());
+
+    struct Restore(&'static str, Option<OsString>);
+    impl Restore {
+        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+            let previous = std::env::var_os(key);
+            std::env::set_var(key, value);
+            Self(key, previous)
+        }
+    }
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            if let Some(value) = self.1.as_ref() {
+                std::env::set_var(self.0, value);
+            } else {
+                std::env::remove_var(self.0);
+            }
+        }
+    }
+
+    fn sass() -> StyleSpec {
+        StyleSpec { kind: "scss".into(), content: Some("p { color: red; }".into()), file: None }
+    }
+
+    #[test]
+    fn explicit_job_policy_and_core_environment_fallback_are_offline() {
+        let _guard = ENV.lock().unwrap();
+        let cache = crate::io::process_guard::TempDir::create(&std::env::temp_dir(), "sass-offline-policy-").unwrap();
+        let _cache = Restore::set("YAMPDF_SASS_CACHE_DIR", cache.path());
+        let _compiler = Restore::set("YAMPDF_SASS_COMPILER", "");
+        let style = sass();
+        let explicit = match prepare_render_stylesheet(&style, None, "offline") {
+            Err(error) => error,
+            Ok(_) => panic!("a cold offline Sass cache must fail"),
+        };
+        assert!(explicit.message.contains("offline policy"));
+
+        let _offline = Restore::set("YAMPDF_OFFLINE", "1");
+        let environment = match prepare_render_stylesheet(&style, None, "pinned") {
+            Err(error) => error,
+            Ok(_) => panic!("YAMPDF_OFFLINE must refuse a cold Sass cache"),
+        };
+        assert!(environment.message.contains("offline policy"));
+    }
 }

@@ -10,6 +10,8 @@ import type { InspectResult } from './index.ts';
 import { nativeTargetForCurrentRuntime } from '../../../../../libs/native/platform-package.service.ts';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../../libs/native/worker-assets.service.ts';
 import { cachedWorkerPath, provisionWorker } from './worker-download.service.ts';
+import workerEnvironmentPolicy from '../../../core/toolchain/worker-environment.json';
+import { signingJobs, workerEnvironment } from './worker-environment.service.ts';
 
 const workerDownloadTimeoutMs = 30_000;
 
@@ -117,6 +119,7 @@ function synchronousWorkerCommand(timeoutMs: number): WorkerCommand {
 	const downloadTimeout = Math.max(1, childTimeout - Math.min(500, Math.floor(childTimeout / 10)));
 	const result = spawnSync(process.execPath, [installer, 'setup', String(downloadTimeout)], {
 		encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'], timeout: childTimeout, maxBuffer: 4096, killSignal: 'SIGKILL',
+		env: workerEnvironment('provisioner'),
 	});
 	if ((result.error as NodeJS.ErrnoException | undefined)?.code === 'ETIMEDOUT') throw workerTimeout(timeoutMs);
 	if (result.error || result.status !== 0) {
@@ -130,13 +133,16 @@ function synchronousWorkerCommand(timeoutMs: number): WorkerCommand {
 function workerEnv(
 	opts: ClientOptions & { readonly environmentOverrides?: NodeJS.ProcessEnv },
 	workingDirectory?: string,
+	needsSigner = false,
 ): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = {
-		...process.env,
-		...(opts.environmentOverrides ?? {}),
-		...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}),
-	};
-	if (workingDirectory === '.' && !Object.prototype.hasOwnProperty.call(process.env, 'YAMPDF_HOME')) {
+	const env = workerEnvironment('worker', { overrides: opts.environmentOverrides, needsSigner });
+	if (opts.enginePath) env.YAMPDF_CHROME = opts.enginePath;
+	if (checkout) {
+		for (const key of workerEnvironmentPolicy.development) {
+			if (process.env[key] !== undefined) env[key] = process.env[key];
+		}
+	}
+	if (workingDirectory === '.' && env.YAMPDF_HOME === undefined) {
 		env.YAMPDF_HOME = checkout ? workspaceRoot : productRoot;
 	}
 	return env;
@@ -213,8 +219,7 @@ function linuxSupervisor(deadline: number, timeout: number, worker: WorkerComman
 		if (!existsSync(path)) continue;
 		let available = supervisorVersions.get(path);
 		if (available === undefined) {
-			const env = { ...process.env };
-			delete env.YAMPDF_SIGNER_CONFIG;
+			const env = workerEnvironment('probe');
 			const probe = spawnSync(path, ['--sdk-supervisor-version'], {
 				stdio: ['ignore', 'pipe', 'ignore'], encoding: 'utf8', env, maxBuffer: 64,
 				timeout: Math.min(500, remainingWorkerTimeout(deadline, timeout)), killSignal: 'SIGKILL',
@@ -227,13 +232,13 @@ function linuxSupervisor(deadline: number, timeout: number, worker: WorkerComman
 	return undefined;
 }
 
-function synchronousWorker(input: string, opts: ClientOptions, operation: string, workingDirectory?: string): Buffer {
+function synchronousWorker(input: string, opts: ClientOptions, operation: string, workingDirectory: string | undefined, needsSigner: boolean): Buffer {
 	const timeout = opts.timeoutMs ?? 120000;
 	const deadline = Number.isInteger(timeout) && timeout > 0 && timeout <= 0x7fffffff ? performance.now() + timeout : undefined;
 	const worker = synchronousWorkerCommand(deadline === undefined ? timeout : remainingWorkerTimeout(deadline, timeout));
 	const options = {
 		input, cwd: workingDirectory ?? worker.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
-		env: workerEnv(opts, workingDirectory),
+		env: workerEnv(opts, workingDirectory, needsSigner),
 	};
 	const supervisor = deadline !== undefined && process.platform === 'linux' && !process.versions.bun
 		? linuxSupervisor(deadline, timeout, worker) : undefined;
@@ -287,7 +292,7 @@ export function callWorker(
 	workingDirectory?: string,
 ): (Buffer | unknown)[] {
 	const input = jobs.map((job) => JSON.stringify(job)).join('\n');
-	return parseFrames(synchronousWorker(input, opts, 'worker', workingDirectory), results);
+	return parseFrames(synchronousWorker(input, opts, 'worker', workingDirectory, signingJobs(jobs)), results);
 }
 
 /** Async counterpart for Promise-based consumers that need to cancel owned worker work. */
@@ -336,7 +341,7 @@ export async function callWorkerAsync(
 		try {
 			child = spawnWorker(w.cmd, w.args, {
 				cwd: workingDirectory ?? w.cwd,
-				env: workerEnv(opts, workingDirectory),
+				env: workerEnv(opts, workingDirectory, signingJobs(jobs)),
 				stdio: ['pipe', 'pipe', 'pipe'],
 				...(opts.linuxOwnedProcessGroup && process.platform === 'linux' ? { detached: true } : {}),
 			});
@@ -505,6 +510,6 @@ export async function mergeEncodedWithInspectionAsync(
 
 /** split emits one pdf frame per range; collect them all. */
 export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}, workingDirectory?: string): Buffer[] {
-	const output = synchronousWorker(JSON.stringify(job), opts, 'split', workingDirectory);
+	const output = synchronousWorker(JSON.stringify(job), opts, 'split', workingDirectory, false);
 	return parseFrames(output, ranges) as Buffer[];
 }

@@ -4,6 +4,22 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.10.3 - 2026-12-14
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Centralize verified target manifest
+- Provision verified runtime on first use
+
+### Fixed
+
+- Create private cache before locking
+- Secure existing cache and lock paths
+- Share the restricted worker environment with Python and PHP
+
 ## 0.10.2 - 2026-12-13
 
 ### Fixed

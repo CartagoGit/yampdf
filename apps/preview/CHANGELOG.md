@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.5 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.10.3.
+
+### Fixed
+
+- Restrict worker subprocess environments
+- Share the restricted worker environment with Python and PHP
+
 ## 0.5.4 - 2026-12-14
 
 ### Compatibility

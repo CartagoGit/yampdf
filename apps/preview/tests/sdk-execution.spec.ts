@@ -1,12 +1,16 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { lstat, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import { authorizeSdkRenderJob, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
+import { prepareProjectionEngine } from '../src/server/projection-engine.service.ts';
+import { PROJECTION_MOUNT_POLICY } from '../src/server/projection-boundary.model.ts';
+import { CONTAINER_PROJECTION_INPUT, runProjectionContainer, withProjectionRunDirectory } from '../src/server/projection-resource.service.ts';
 
 const repositoryPath = resolve(import.meta.dir, '../../..');
 const catalog = await compileCapabilityCatalog(repositoryPath);
@@ -62,9 +66,10 @@ const planPath = process.env.YAMPDF_SDK_EXECUTION_TEST_PLAN;
 const proof = process.env.YAMPDF_SDK_EXECUTION_PROOF;
 interface ProofArchive { path: string; sha256: string }
 interface IntegrationPlan {
-	worker: SdkRenderEnvironment['worker'] & { archive?: ProofArchive };
+	worker: SdkRenderEnvironment['worker'] & { releaseTag: string; manifestPath: string; manifestSha256: string; revision: string };
 	engine: SdkRenderEnvironment['engine'];
 	installations: Record<'ts' | 'php' | 'python', SdkRenderEnvironment['installation'] & { archive?: ProofArchive }>;
+	observedRuntimes: Record<'node' | 'python' | 'php', { runtimeVersion: string; architecture: string; system: string }>;
 }
 
 async function verifyArchive(archive: ProofArchive | undefined): Promise<ProofArchive> {
@@ -89,13 +94,42 @@ async function verifyInstalledFile(archive: ProofArchive, member: string, instal
 	}
 }
 
+async function ownedProofPath(value: string, proofRoot: string, kind: 'file' | 'directory'): Promise<void> {
+	if (!isAbsolute(value)) throw new Error('Packaged SDK proof paths must be absolute');
+	const lexical = relative(proofRoot, resolve(value));
+	if (!lexical || lexical === '..' || lexical.startsWith(`..${sep}`) || isAbsolute(lexical)) {
+		throw new Error('Packaged SDK proof path leaves its owned staging directory');
+	}
+	const info = await lstat(value);
+	if (info.isSymbolicLink() || (kind === 'file' ? !info.isFile() : !info.isDirectory())) {
+		throw new Error('Packaged SDK proof path is not a regular staged artifact');
+	}
+	const canonical = await realpath(value);
+	const canonicalRelative = relative(proofRoot, canonical);
+	if (!canonicalRelative || canonicalRelative === '..' || canonicalRelative.startsWith(`..${sep}`) || isAbsolute(canonicalRelative)) {
+		throw new Error('Packaged SDK proof path resolves outside its owned staging directory');
+	}
+}
+
 async function loadExecutionPlan(): Promise<IntegrationPlan> {
 	if (!planPath) throw new Error('Explicit SDK proof requires YAMPDF_SDK_EXECUTION_TEST_PLAN');
-	const plan = await Bun.file(planPath).json() as IntegrationPlan;
+	const absolutePlanPath = resolve(planPath);
+	const proofRoot = await realpath(dirname(absolutePlanPath));
+	const allowedRoot = resolve(repositoryPath, '.cache/yampdf');
+	const relativeProofRoot = relative(allowedRoot, proofRoot);
+	if (basename(absolutePlanPath) !== 'plan.json' || !relativeProofRoot || relativeProofRoot === '..'
+		|| relativeProofRoot.startsWith(`..${sep}`) || isAbsolute(relativeProofRoot)) {
+		throw new Error('Packaged SDK execution plans must come from an owned .cache/yampdf proof directory');
+	}
+	await ownedProofPath(absolutePlanPath, proofRoot, 'file');
+	await ownedProofPath(join(proofRoot, 'preview-publication.json'), proofRoot, 'file');
+	const plan = await Bun.file(absolutePlanPath).json() as IntegrationPlan;
 	if (proof !== 'package' && proof !== 'workspace') throw new Error('Set YAMPDF_SDK_EXECUTION_PROOF=package or workspace');
 	for (const [component, installation] of Object.entries(plan.installations)) {
 		if (installation.origin !== proof) throw new Error(`SDK proof origin differs for ${component}`);
 		if (installation.origin !== 'package') continue;
+		await ownedProofPath(installation.directory, proofRoot, 'directory');
+		await ownedProofPath(installation.archive?.path ?? '', proofRoot, 'file');
 		const archive = await verifyArchive(installation.archive);
 		const directory = component === 'php' ? 'src' : 'yampdf';
 		const members = component === 'ts' ? ['package.json', 'dist/index.cjs']
@@ -108,14 +142,50 @@ async function loadExecutionPlan(): Promise<IntegrationPlan> {
 		}
 	}
 	if (proof === 'package') {
-		const nativeArchive = await verifyArchive(plan.worker.archive);
-		await verifyInstalledFile(nativeArchive, 'package/yampdf-worker', plan.worker.path);
-		await verifyInstalledFile(nativeArchive, 'package/package.json', join(dirname(plan.worker.path), 'package.json'));
+		await ownedProofPath(plan.worker.path, proofRoot, 'file');
+		await ownedProofPath(plan.worker.manifestPath, proofRoot, 'file');
+		await ownedProofPath(plan.engine.path, proofRoot, 'file');
+		const manifestBytes = await readFile(plan.worker.manifestPath);
+		const manifest = JSON.parse(manifestBytes.toString('utf8')) as {
+			releaseTag?: string; revision?: string; coreVersion?: string;
+			assets?: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
+		};
+		const asset = manifest.assets?.find(({ target }) => target === nativeTargetForCurrentRuntime()?.id);
+		const workerBytes = await readFile(plan.worker.path);
+		if (createHash('sha256').update(manifestBytes).digest('hex') !== plan.worker.manifestSha256
+			|| manifest.releaseTag !== plan.worker.releaseTag || manifest.revision !== plan.worker.revision
+			|| manifest.coreVersion !== plan.worker.version || !asset
+			|| asset.bytes !== workerBytes.length || asset.sha256 !== plan.worker.sha256
+			|| createHash('sha256').update(workerBytes).digest('hex') !== asset.sha256) {
+			throw new Error('Packaged worker did not match its exact project release manifest');
+		}
+		const packageManifest = JSON.parse(await readFile(join(dirname(plan.worker.path), 'package.json'), 'utf8')) as { name?: string; version?: string };
+		const target = nativeTargetForCurrentRuntime();
+		if (!target || basename(plan.worker.path) !== target.binaryFilename
+			|| packageManifest.name !== target.packageName || packageManifest.version !== manifest.coreVersion) {
+			throw new Error('Packaged worker proof does not match the current native target identity');
+		}
 	}
 	return plan;
 }
 
-function workerFrame(worker: string, engine: string, job: object): unknown {
+const directWorkerDriver = String.raw`
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const request = fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)});
+const worker = process.env.YAMPDF_WORKER;
+if (worker !== ${JSON.stringify(PROJECTION_MOUNT_POLICY.worker.containerPath)}) throw new Error('The plan worker is not mounted in the toolbox');
+const result = spawnSync(worker, [], {
+  input: request,
+  maxBuffer: 8 * 1024 * 1024,
+  timeout: 20_000,
+});
+if (result.error) throw result.error;
+if (result.status !== 0) throw new Error((result.stderr ?? Buffer.alloc(0)).toString('utf8').slice(0, 4096) || 'The direct worker failed');
+process.stdout.write(result.stdout);
+`;
+
+function inspectFrame(worker: string, engine: string, job: object): unknown {
 	const call = spawnSync(worker, [], {
 		input: `${JSON.stringify(job)}\n`, env: { ...process.env, YAMPDF_CHROME: engine },
 		maxBuffer: 8 * 1024 * 1024, timeout: 20_000,
@@ -123,6 +193,23 @@ function workerFrame(worker: string, engine: string, job: object): unknown {
 	if (call.error || call.status !== 0) throw new Error(call.error?.message ?? call.stderr.toString());
 	const [frame] = parseFrames(call.stdout, 1);
 	return frame;
+}
+
+async function workerFrame(worker: string, engine: string, job: object): Promise<unknown> {
+	return await withProjectionRunDirectory(repositoryPath, async (runDirectory) => {
+		const selectedEngine = prepareProjectionEngine(undefined, engine, runDirectory);
+		const scriptPath = join(runDirectory, 'direct-worker-reference.js');
+		await writeFile(join(runDirectory, 'input.json'), `${JSON.stringify(job)}\n`, { mode: 0o600 });
+		await writeFile(scriptPath, directWorkerDriver, { mode: 0o600 });
+		const result = await runProjectionContainer({
+			runtime: 'server-js', repositoryPath, workerPath: worker,
+			enginePath: selectedEngine.hostPath, engineBundle: selectedEngine.bundle,
+			runDirectory, scriptPath,
+		}, { timeoutMs: 30_000, preserveStdoutBytes: true });
+		if (!result.stdoutBytes) throw new Error('The direct worker reference returned no binary frame');
+		const [frame] = parseFrames(Buffer.from(result.stdoutBytes), 1);
+		return frame;
+	});
 }
 
 const rasterScript = String.raw`
@@ -163,9 +250,9 @@ function rasterHashes(pdf: Buffer): string[] {
 
 async function checkParity(plan: IntegrationPlan, job: object, pages: number, expectedWidthOrder?: readonly number[]): Promise<void> {
 	const { worker, engine, installations } = plan;
-	const native = workerFrame(worker.path, engine.path, job);
+	const native = await workerFrame(worker.path, engine.path, job);
 	expect(native).toBeInstanceOf(Buffer);
-	const inspect = (pdf: Buffer) => workerFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
+	const inspect = (pdf: Buffer) => inspectFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
 	const expected = inspect(native as Buffer) as { pages: number; boxesMm: { w: number; h: number }[] };
 	const expectedRaster = rasterHashes(native as Buffer);
 	expect(expected).toMatchObject({ pages });
@@ -180,7 +267,8 @@ async function checkParity(plan: IntegrationPlan, job: object, pages: number, ex
 		expect(raster).toEqual(expectedRaster);
 		expect(result.execution).toMatchObject({ sdkVersion: installation.version, source: installation.origin, sdkRevision: installation.revision, system: 'linux',
 			worker: { version: worker.version, sha256: worker.sha256 }, engine: { version: engine.version, sha256: engine.sha256 } });
-		expect(result.execution.runtimeVersion).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+/u);
+		const runtime = language === 'php' ? 'php' : language === 'python' ? 'python' : 'node';
+		expect(result.execution).toMatchObject(plan.observedRuntimes[runtime]);
 		console.log(JSON.stringify({ operation: (job as { operation: string }).operation, pages, bytes: result.pdf.byteLength, raster, ...result.execution }));
 	}
 }
