@@ -30,7 +30,7 @@ jobs:
           key: package-downloads-${{ github.ref_name }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: package-downloads-${{ github.ref_name }}-
       - name: Collect bounded public provider statistics
-        run: bun tools/scripts/package/downloads-collect.script.ts --days 30 --output data/package-downloads/latest.json --previous data/package-downloads/latest.json
+        run: bun tools/scripts/package/downloads-collect.script.ts --days 90 --output data/package-downloads/latest.json --previous data/package-downloads/latest.json
       - name: Verify the collector and offline CLI
         run: |
           bun test tools/scripts/package/downloads-collect.spec.ts --bail

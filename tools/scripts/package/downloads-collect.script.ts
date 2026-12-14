@@ -50,7 +50,7 @@ export async function collectFromRepository(args: readonly string[], root = proc
 		days: { type: 'string' }, help: { type: 'boolean' }, output: { type: 'string' }, previous: { type: 'string' },
 	} });
 	if (values.help) return usage;
-	const days = values.days === undefined ? 30 : Number(values.days);
+	const days = values.days === undefined ? 90 : Number(values.days);
 	if (!Number.isSafeInteger(days) || days < 1 || days > 90) throw new RangeError('--days must be an integer from 1 to 90');
 	if (positionals.length || (values.previous !== undefined && values.output === undefined)) throw new Error(usage);
 	const packages = resolvePackageIdentities(root);
