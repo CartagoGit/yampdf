@@ -2,7 +2,7 @@
 id: x-7c630a91
 title: "Recover release checks when a concurrent fetch advances a tracking ref"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
