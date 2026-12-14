@@ -38,6 +38,8 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/performance.spec.ts --bail` yields distinct cold and warm managed-browser receipts with finite ordered timings, exact tested versions and transfer bytes."
   - "`apps/preview/tests/design.spec.ts` proves that first visible canvas, the loading or draft state and the committed final PDF retain their distinct meanings and publication identities."
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 
 ### S2 — Remove avoidable work from the measured critical path
 - **Status**: pending
