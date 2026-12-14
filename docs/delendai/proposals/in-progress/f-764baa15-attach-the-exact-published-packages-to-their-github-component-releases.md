@@ -2,7 +2,7 @@
 id: f-764baa15
 title: "Attach the exact published packages to their GitHub component releases"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
