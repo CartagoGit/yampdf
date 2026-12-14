@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { DownloadObservation, DownloadSnapshot, DownloadWindow, PackageIdentity } from './downloads.model.ts';
-import { approvedProjectReleaseIdentity, CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from './downloads.registry.ts';
+import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, type ProjectReleaseIdentity } from './downloads.registry.ts';
+import { nativePlatformTargets } from '../native/platform-package.service.ts';
+import { workerAssetFilename } from '../native/worker-assets.service.ts';
 
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const DAY = /^\d{4}-\d{2}-\d{2}$/u;
@@ -134,7 +136,7 @@ async function collectNpmVersionObservations(identity: PackageIdentity, fetcher:
 export async function collectDownloadSnapshot(
 	packages: readonly PackageIdentity[],
 	window: DownloadWindow,
-	options: { fetch?: Fetcher; now?: () => Date } = {},
+	options: { fetch?: Fetcher; now?: () => Date; projectReleaseIdentity?: ProjectReleaseIdentity | null } = {},
 ): Promise<DownloadSnapshot> {
 	const fetcher = options.fetch ?? fetch;
 	const generatedAt = (options.now?.() ?? new Date()).toISOString();
@@ -196,7 +198,7 @@ export async function collectDownloadSnapshot(
 			observations.push(...await collectNpmVersionObservations(identity, fetcher, generatedAt));
 		}
 		if (identity.componentId === 'ts') {
-			const approvedRelease = approvedProjectReleaseIdentity();
+			const approvedRelease = options.projectReleaseIdentity ?? null;
 			const tag = identity.projectReleaseTag;
 			if (!approvedRelease || !tag || tag !== approvedRelease.tag
 				|| identity.projectReleaseCommit !== approvedRelease.commit
@@ -244,7 +246,7 @@ export async function collectDownloadSnapshot(
 				for (const { asset, url: assetsUrl, digest: assetsDigest } of assets) {
 					if (typeof asset.name !== 'string' || !Number.isSafeInteger(asset.download_count) || (asset.download_count as number) < 0) throw new Error('GitHub release response contains invalid asset counters');
 					const name = asset.name;
-					const isNativeWorker = /^yampdf-worker-(?:linux-(?:x64|arm64)-(?:glibc|musl)|macos-(?:x64|arm64)|windows-(?:x64|arm64))(?:\.exe)?$/u.test(name);
+					const isNativeWorker = nativePlatformTargets().some(({ id }) => name === workerAssetFilename(id));
 					if (!isNativeWorker) continue;
 					const count = asset.download_count as number;
 					observations.push(observation({

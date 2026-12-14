@@ -18,7 +18,11 @@ export async function collectFromRepository(args: readonly string[], root = proc
 	const days = values.days === undefined ? 30 : Number(values.days);
 	if (!Number.isSafeInteger(days) || days < 1 || days > 90) throw new RangeError('--days must be an integer from 1 to 90');
 	const packages = resolvePackageIdentities(root);
-	return collectDownloadSnapshot(packages, requestedWindow(days, now), { now: () => now });
+	const typescript = packages.find(({ componentId }) => componentId === 'ts');
+	const projectReleaseIdentity = typescript?.projectReleaseTag && typescript.projectReleaseCommit && typescript.projectReleaseIdentitySource
+		? { tag: typescript.projectReleaseTag, commit: typescript.projectReleaseCommit, source: typescript.projectReleaseIdentitySource }
+		: null;
+	return collectDownloadSnapshot(packages, requestedWindow(days, now), { now: () => now, projectReleaseIdentity });
 }
 
 if (import.meta.main) {

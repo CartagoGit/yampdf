@@ -19,6 +19,7 @@ const notPublished: PackageIdentity = {
 };
 const window = { start: '2026-12-10', end: '2026-12-12' };
 const generatedAt = '2026-12-14T12:00:00.000Z';
+const verifiedRelease = { tag: 'v0.21.1', commit: npmIdentity.projectReleaseCommit as string, source: 'verified-npm-publication' as const };
 const sha = (value: string) => createHash('sha256').update(value).digest('hex');
 
 function stubFetch(responses: Readonly<Record<string, unknown | Error>>) {
@@ -97,7 +98,7 @@ test('resolves verified npm publication separately from Git releases and binds c
 	})).toThrow(`repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 });
 
-test('uses the project tag recorded by the published npm receipt when it predates the latest Git release', () => {
+test('uses the project tag recorded by the published npm receipt when it predates the latest Git release', async () => {
 	const receiptCommit = 'a'.repeat(40);
 	const packages = resolvePackageIdentities('/unused', {
 		components: { schemaVersion: 1, components: { ts: {
@@ -116,11 +117,24 @@ test('uses the project tag recorded by the published npm receipt when it predate
 		projectReleaseIdentitySource: 'verified-npm-publication',
 		releaseUrl: 'https://github.com/CartagoGit/yampdf/releases/tag/v0.20.1',
 	});
+	const releaseUrl = githubReleaseUrl('v0.20.1');
+	const stubs = stubFetch({
+		[releaseUrl]: { id: 21, tag_name: 'v0.20.1', html_url: 'https://github.com/CartagoGit/yampdf/releases/tag/v0.20.1', draft: false, prerelease: false, published_at: '2026-12-13T23:59:59Z' },
+		[githubReleaseAssetsUrl(21, 1)]: [],
+	});
+	await collectDownloadSnapshot(packages, window, {
+		fetch: stubs.fetch, now: () => new Date(generatedAt),
+		projectReleaseIdentity: {
+			tag: packages[0]!.projectReleaseTag!, commit: packages[0]!.projectReleaseCommit!, source: packages[0]!.projectReleaseIdentitySource!,
+		},
+	});
+	expect(stubs.calls).toContain(releaseUrl);
+	expect(stubs.calls.some((url) => url.includes('/v0.22.0'))).toBe(false);
 });
 
 test('collects daily npm data with explicit zero, absent days, provenance and separate seven-day version coverage', async () => {
 	const stubs = stubFetch(npmResponses({ versions: [{ version: '0.11.4', downloads: 0 }] }));
-	const snapshot = await collectDownloadSnapshot([npmIdentity], window, { fetch: stubs.fetch, now: () => new Date(generatedAt) });
+	const snapshot = await collectDownloadSnapshot([npmIdentity], window, { fetch: stubs.fetch, now: () => new Date(generatedAt), projectReleaseIdentity: verifiedRelease });
 	const daily = snapshot.observations.filter(({ level, registry }) => level === 'package' && registry === 'npm');
 	expect(daily.map(({ status, downloads, start }) => [start, status, downloads])).toEqual([
 		['2026-12-10', 'measured', 4], ['2026-12-11', 'reportable-zero', 0], ['2026-12-12', 'unreported', null],
@@ -167,6 +181,7 @@ test('keeps registry totals and cumulative native release assets as separate obs
 	const assetsUrl = githubReleaseAssetsUrl(42, 1);
 	const assets = [
 		{ id: 1, name: 'yampdf-worker-linux-x64-glibc', download_count: 7 },
+		{ id: 4, name: 'yampdf-worker-linux-x64-glibc.exe', download_count: 500 },
 		{ id: 2, name: 'yampdf-worker-windows-arm64.exe', download_count: 0 },
 		{ id: 3, name: 'SHA256SUMS', download_count: 99 },
 	];
@@ -178,7 +193,7 @@ test('keeps registry totals and cumulative native release assets as separate obs
 		},
 		[assetsUrl]: assets,
 	});
-	const snapshot = await collectDownloadSnapshot([npmIdentity], window, { fetch: stubs.fetch, now: () => new Date(generatedAt) });
+	const snapshot = await collectDownloadSnapshot([npmIdentity], window, { fetch: stubs.fetch, now: () => new Date(generatedAt), projectReleaseIdentity: verifiedRelease });
 	const native = snapshot.observations.filter(({ level }) => level === 'native-asset');
 	expect(native.every(({ componentId, packageName, version }) => componentId === 'project' && packageName === null && version === null)).toBe(true);
 	expect(native.map(({ assetName, status, downloads, interval, sourceReleaseTag }) => [assetName, status, downloads, interval, sourceReleaseTag])).toEqual([
@@ -209,7 +224,7 @@ test('rejects drafts, invalid public timestamps and nonmatching release identity
 		{ ...expected, html_url: 'https://github.com/attacker/yampdf/releases/tag/v0.21.1' },
 	]) {
 		const stubs = stubFetch({ ...npmResponses(), [releaseUrl]: invalid });
-		const snapshot = await collectDownloadSnapshot([npmIdentity], window, { fetch: stubs.fetch, now: () => new Date(generatedAt) });
+		const snapshot = await collectDownloadSnapshot([npmIdentity], window, { fetch: stubs.fetch, now: () => new Date(generatedAt), projectReleaseIdentity: verifiedRelease });
 		const releaseObservation = snapshot.observations.find(({ componentId, registry, level }) => componentId === 'project' && registry === 'github' && level === 'native-asset');
 		expect(releaseObservation).toMatchObject({ status: 'unavailable', downloads: null });
 		expect(stubs.calls).toContain(releaseUrl);
