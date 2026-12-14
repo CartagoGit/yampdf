@@ -40,6 +40,17 @@ The compiled catalog pairs each published operation and result kind with its bin
 ## Sources and data
 `html` is already-generated text; `htmlFile` reads HTML without interpreting additional syntax. Styles inline (`content`) or file (`file`), not both in the same stylesheet. Explicit `baseDir`, paths relative to the source file for its imports. Initially supported types css/scss/sass; others require a registered plugin. The API may offer a repetition callback, but the callback runs in the host SDK; arbitrary functions are never sent to Rust. Example: `repeat({data: products, template: p => renderLabel(p), styles, size})`. The adapter normalizes the result into render jobs; callback errors cancel the batch and resources are cleaned up. HTML escaping in the host or an explicit utility; do not pretend that concatenating strings is safe. An ORM object is not serialized behind the scenes. The user may use their own template engine or their language, without YamPdf imposing one.
 
+### Render source limits
+
+Render, render-batch and HTML repetition use the byte limits under
+`x-yampdf-render-source-limits` in the [neutral job schema](../../product/yampdf/core/contract/job.schema.json).
+Inline and file-backed HTML share one limit. Stylesheets have an entry limit,
+a per-sheet limit, and separate cumulative checks on explicit source text
+and on the resulting CSS for each document. Limits are measured in UTF-8 bytes.
+A missing source remains `RESOURCE_MISSING` for HTML and plain CSS. Oversized
+or malformed HTML and CSS file sources return `INVALID_INPUT`. Preprocessor
+failures retain the stylesheet compilation diagnostic.
+
 ## Operations and result
 | Operation | Proposed semantics |
 |---|---|

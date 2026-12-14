@@ -20,12 +20,18 @@ use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
 use super::image_evidence_service::unique_direct_rgb_images;
-use crate::contract::job_contract::{image_evidence_limits, ImageEvidenceLimits};
+use crate::contract::job_contract::{
+    enforce_render_source_bytes, enforce_render_stylesheet_count, image_evidence_limits,
+    render_source_limits, ImageEvidenceLimits,
+};
 use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
 use crate::io::process_guard::{create_private_file, TempDir};
+use crate::io::source_reader_service::read_source;
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
-use crate::styles::styles_service::{prepare_render_stylesheet, rebase_stylesheet, RenderStylesheet};
+use crate::styles::styles_service::{
+    prepare_render_stylesheet, rebase_stylesheet, RenderStylesheet, StylesheetSourceBudget,
+};
 
 type Ws = WebSocket<std::net::TcpStream>;
 
@@ -583,13 +589,11 @@ impl RenderSession {
             Some(path) if event["resourceType"].as_str() == Some("Stylesheet")
                 && event["frameId"].as_str() == Some(fetch.frame_id.as_str())
                 && request["method"].as_str() == Some("GET") => {
-                let bytes = std::fs::read(path).map_err(|error| {
-                    YamPdfError::new(IO_ERROR, "render", format!("read private stylesheet snapshot: {error}"))
-                })?;
+                let css = read_stylesheet_snapshot(path)?;
                 ("Fetch.fulfillRequest", json!({
                     "requestId": request_id, "responseCode": 200,
                     "responseHeaders": [{"name": "Content-Type", "value": "text/css; charset=utf-8"}],
-                    "body": base64::engine::general_purpose::STANDARD.encode(bytes),
+                    "body": base64::engine::general_purpose::STANDARD.encode(css),
                 }))
             }
             _ => ("Fetch.continueRequest", json!({"requestId": request_id})),
@@ -1174,13 +1178,25 @@ struct StagedStyles {
     snapshots: StylesheetSnapshots,
 }
 
+fn read_stylesheet_snapshot(path: &Path) -> Result<String, YamPdfError> {
+    read_source(path, render_source_limits().stylesheet_bytes, "render", "private stylesheet snapshot", IO_ERROR)
+}
+
 fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Result<StagedStyles, YamPdfError> {
     let staging_error = |error| YamPdfError::new(IO_ERROR, "render", format!("stage stylesheet: {error}"));
     let mut staged = StagedStyles::default();
     let mut inline = String::new();
+    let mut source_budget = StylesheetSourceBudget::default();
+    let mut output_bytes = 0;
+    let limits = render_source_limits();
+    enforce_render_stylesheet_count(job.styles.len(), "render")?;
     for (index, style) in job.styles.iter().enumerate() {
-        match prepare_render_stylesheet(style, job.base_dir.as_deref(), &job.engine_policy)? {
+        let remaining = limits.stylesheet_bytes.min(limits.aggregate_stylesheet_bytes - output_bytes);
+        let prepared = prepare_render_stylesheet(style, job.base_dir.as_deref(), &job.engine_policy, &mut source_budget)?;
+        match prepared {
             RenderStylesheet::Inline(css) => {
+                enforce_render_source_bytes(css.len(), remaining, "render", "compiled stylesheet")?;
+                output_bytes += css.len();
                 inline.push_str(&css);
                 inline.push('\n');
             }
@@ -1190,7 +1206,9 @@ fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Resu
                     push_stylesheet_link(&mut staged.markup, &url);
                     continue;
                 }
-                let css = if preserve_origins { css } else { rebase_stylesheet(css, &url)? };
+                let css = if preserve_origins { css } else { rebase_stylesheet(css, &url, remaining)? };
+                enforce_render_source_bytes(css.len(), remaining, "render", "stylesheet snapshot")?;
+                output_bytes += css.len();
                 let directory = if let Some(directory) = &staged.directory {
                     directory
                 } else {
@@ -1231,15 +1249,17 @@ pub(crate) fn stage_render(job: &RenderJob, staging: &Path) -> Result<StagedRend
 }
 
 fn stage_document(job: &RenderJob, staging: &Path, preserve_stylesheet_origins: bool) -> Result<StagedRender, YamPdfError> {
-    let styles = stage_styles(job, staging, preserve_stylesheet_origins)?;
+    let limit = render_source_limits().html_bytes;
     let (src, source_path) = if let Some(f) = &job.html_file {
         let p = resolve_relative(job.base_dir.as_deref(), f);
-        let text = std::fs::read_to_string(&p)
-            .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "render", format!("htmlFile not found: {f}")))?;
+        let text = read_source(&p, limit, "render", &format!("htmlFile {f}"), RESOURCE_MISSING)?;
         (text, Some(p))
     } else {
-        (job.html.clone().unwrap_or_default(), None)
+        let html = job.html.as_deref().unwrap_or_default();
+        enforce_render_source_bytes(html.len(), limit, "render", "html")?;
+        (html.to_owned(), None)
     };
+    let styles = stage_styles(job, staging, preserve_stylesheet_origins)?;
     // The document's own directory, so its relative resources resolve
     // against it and not against the temporary directory it is staged in.
     let base = document_base_url(job, source_path.as_ref());
@@ -1347,6 +1367,17 @@ pub fn drain(mut r: impl Read) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stylesheet_snapshot_read_stops_before_encoding_an_oversized_file() {
+        let directory = TempDir::create(&std::env::temp_dir(), "yampdf-snapshot-limit-").unwrap();
+        let path = directory.path().join("sheet.css");
+        std::fs::write(&path, "body { color: red }").unwrap();
+        assert_eq!(read_stylesheet_snapshot(&path).unwrap(), "body { color: red }");
+        let out = std::fs::OpenOptions::new().write(true).open(&path).unwrap();
+        out.set_len(render_source_limits().stylesheet_bytes as u64 + 1).unwrap();
+        assert_eq!(read_stylesheet_snapshot(&path).unwrap_err().code, crate::contract::errors_constant::INVALID_INPUT);
+    }
 
     #[test]
     fn stylesheet_snapshots_are_private_to_each_rendered_document() {

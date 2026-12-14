@@ -14,8 +14,11 @@ use url::Url;
 
 use crate::engine::engine_service::package_home;
 use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, IO_ERROR, RESOURCE_MISSING, UNSUPPORTED_CAPABILITY};
-use crate::contract::job_contract::StyleSpec;
+use crate::contract::job_contract::{
+    enforce_render_source_bytes, enforce_render_stylesheet_count, render_source_limits, StyleSpec,
+};
 use crate::io::process_guard::{create_private_file, run_captured, TempDir};
+use crate::io::source_reader_service::read_source;
 
 /// The compiler's own deadline. A compiler that never answers is refused
 /// instead of holding the caller forever.
@@ -36,7 +39,6 @@ const MAX_STAGED_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_STAGED_ENTRIES: usize = 16_384;
 const MAX_SCANNED_ENTRIES: usize = 256 * 1024;
 const MAX_STAGED_DEPTH: usize = 64;
-const MAX_COMPILER_OUTPUT: usize = 16 * 1024 * 1024;
 const MAX_COMPILER_DIAGNOSTICS: usize = 256 * 1024;
 
 struct Compiler {
@@ -243,11 +245,31 @@ fn resolve_style(file: &str, base_dir: Option<&str>) -> PathBuf {
     }
 }
 
-fn read_css_file(style: &StyleSpec, base_dir: Option<&str>) -> Result<(PathBuf, String), YamPdfError> {
+#[derive(Default)]
+pub(crate) struct StylesheetSourceBudget {
+    used: usize,
+}
+
+impl StylesheetSourceBudget {
+    fn remaining(&self) -> usize {
+        let limits = render_source_limits();
+        limits.stylesheet_bytes.min(limits.aggregate_stylesheet_bytes - self.used)
+    }
+
+    fn consume(&mut self, length: usize) -> Result<(), YamPdfError> {
+        enforce_render_source_bytes(length, self.remaining(), "styles", "stylesheet source")?;
+        self.used += length;
+        Ok(())
+    }
+}
+
+fn read_css_file(
+    style: &StyleSpec, base_dir: Option<&str>, budget: &mut StylesheetSourceBudget,
+) -> Result<(PathBuf, String), YamPdfError> {
     let file = style.file.as_deref().unwrap_or("");
     let path = resolve_style(file, base_dir);
-    let css = fs::read_to_string(&path)
-        .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "styles", format!("stylesheet not found: {file}")))?;
+    let css = read_source(&path, budget.remaining(), "styles", &format!("stylesheet file {file}"), RESOURCE_MISSING)?;
+    budget.consume(css.len())?;
     Ok((path, css))
 }
 
@@ -260,12 +282,13 @@ pub(crate) fn prepare_render_stylesheet(
     style: &StyleSpec,
     base_dir: Option<&str>,
     engine_policy: &str,
+    budget: &mut StylesheetSourceBudget,
 ) -> Result<RenderStylesheet, YamPdfError> {
     if style.kind != "css" || style.content.is_some() {
-        return compile_style_with_policy(style, base_dir, engine_policy == "offline").map(RenderStylesheet::Inline);
+        return compile_style_with_policy(style, base_dir, engine_policy == "offline", budget).map(RenderStylesheet::Inline);
     }
 
-    let (path, css) = read_css_file(style, base_dir)?;
+    let (path, css) = read_css_file(style, base_dir, budget)?;
     let absolute = std::path::absolute(path)
         .map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("stylesheet path: {error}")))?;
     let base = Url::from_file_path(absolute)
@@ -279,6 +302,8 @@ struct CssRebase<'a> {
     base: &'a Url,
     output: String,
     copied_until: usize,
+    limit: usize,
+    exceeded: bool,
 }
 
 impl CssRebase<'_> {
@@ -290,10 +315,17 @@ impl CssRebase<'_> {
             return;
         }
         let Ok(resolved) = self.base.join(reference) else { return };
-        self.output.push_str(&self.source[self.copied_until..start]);
-        if unquoted_url { self.output.push_str("url("); }
-        serialize_string(resolved.as_str(), &mut self.output).expect("String writes cannot fail");
-        if unquoted_url { self.output.push(')'); }
+        let prefix = &self.source[self.copied_until..start];
+        let mut replacement = String::new();
+        if unquoted_url { replacement.push_str("url("); }
+        serialize_string(resolved.as_str(), &mut replacement).expect("String writes cannot fail");
+        if unquoted_url { replacement.push(')'); }
+        if self.output.len() + prefix.len() + replacement.len() > self.limit {
+            self.exceeded = true;
+            return;
+        }
+        self.output.push_str(prefix);
+        self.output.push_str(&replacement);
         self.copied_until = end;
     }
 }
@@ -301,15 +333,27 @@ impl CssRebase<'_> {
 // Bound recursive block traversal independently from stylesheet length.
 const MAX_CSS_REBASE_DEPTH: usize = 128;
 
-pub(crate) fn rebase_stylesheet(css: String, base: &Url) -> Result<String, YamPdfError> {
-    let mut rebase = CssRebase { source: &css, base, output: String::new(), copied_until: 0 };
-    {
+pub(crate) fn rebase_stylesheet(css: String, base: &Url, limit: usize) -> Result<String, YamPdfError> {
+    let mut rebase = CssRebase {
+        source: &css, base, output: String::new(), copied_until: 0, limit, exceeded: false,
+    };
+    let parsed = {
         let mut input = ParserInput::new(&css);
-        rebase_css_tokens(&mut Parser::new(&mut input), &mut rebase, false, 0)
-            .map_err(|_| compiler_error("stylesheet nesting is too deep to preserve local resource origins"))?;
+        rebase_css_tokens(&mut Parser::new(&mut input), &mut rebase, false, 0).is_ok()
+    };
+    if rebase.exceeded {
+        return Err(compiler_error(format!("rebased stylesheet exceeds its {limit}-byte limit")));
     }
-    if rebase.copied_until == 0 { return Ok(css); }
-    rebase.output.push_str(&css[rebase.copied_until..]);
+    if !parsed {
+        return Err(compiler_error("stylesheet nesting is too deep to preserve local resource origins"));
+    }
+    if rebase.copied_until == 0 {
+        enforce_render_source_bytes(css.len(), limit, "styles", "stylesheet snapshot")?;
+        return Ok(css);
+    }
+    let tail = &css[rebase.copied_until..];
+    enforce_render_source_bytes(rebase.output.len() + tail.len(), limit, "styles", "stylesheet snapshot")?;
+    rebase.output.push_str(tail);
     Ok(rebase.output)
 }
 
@@ -342,6 +386,7 @@ fn rebase_css_tokens<'i>(
             }
             _ => {}
         }
+        if rebase.exceeded { return Err(input.new_custom_error(())); }
     }
 }
 
@@ -479,20 +524,22 @@ fn stage_stylesheet(
 
 /// Compile one stylesheet to CSS text (css verbatim; scss/sass via Dart Sass).
 pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String, YamPdfError> {
-    compile_style_with_policy(style, base_dir, false)
+    compile_style_with_policy(style, base_dir, false, &mut StylesheetSourceBudget::default())
 }
 
-fn compile_style_with_policy(style: &StyleSpec, base_dir: Option<&str>, offline: bool) -> Result<String, YamPdfError> {
+fn compile_style_with_policy(
+    style: &StyleSpec, base_dir: Option<&str>, offline: bool, budget: &mut StylesheetSourceBudget,
+) -> Result<String, YamPdfError> {
     let op = "styles";
-    let root = package_home();
+    if let Some(content) = &style.content { budget.consume(content.len())?; }
     if style.kind == "css" {
-        if let Some(c) = &style.content { return Ok(c.clone()); }
-        return read_css_file(style, base_dir).map(|(_, css)| css);
+        if let Some(content) = &style.content { return Ok(content.clone()); }
+        return read_css_file(style, base_dir, budget).map(|(_, css)| css);
     }
     if style.kind != "scss" && style.kind != "sass" {
         return Err(YamPdfError::new(UNSUPPORTED_CAPABILITY, op, format!("style type {} needs a registered plugin", style.kind)));
     }
-    let Compiler { program, prefix: mut args, stage_root } = compiler(&root, offline)?;
+    let root = package_home();
     let source = if style.content.is_none() {
         let file = resolve_style(style.file.as_deref().unwrap_or(""), base_dir);
         Some(fs::canonicalize(&file).map_err(|error| {
@@ -504,14 +551,15 @@ fn compile_style_with_policy(style: &StyleSpec, base_dir: Option<&str>, offline:
     let base = base_dir.map(fs::canonicalize).transpose()
         .map_err(|error| compiler_error(format!("stylesheet base directory: {error}")))?;
     if let Some(file) = &source {
-        if !fs::metadata(file).is_ok_and(|metadata| metadata.is_file()) {
-            return Err(compiler_error("stylesheet is not a regular file"));
-        }
+        let metadata = fs::metadata(file).ok().filter(|metadata| metadata.is_file())
+            .ok_or_else(|| compiler_error("stylesheet is not a regular file"))?;
+        budget.consume(usize::try_from(metadata.len()).unwrap_or(usize::MAX))?;
         let requested = Path::new(style.file.as_deref().unwrap_or(""));
         if !requested.is_absolute() && base.as_ref().is_some_and(|base| !file.starts_with(base)) {
             return Err(compiler_error("stylesheet is outside the supplied base directory"));
         }
     }
+    let Compiler { program, prefix: mut args, stage_root } = compiler(&root, offline)?;
     let canonical_root = fs::canonicalize(&root).unwrap_or(root);
     let staging;
     let (input, load_base) = if let Some(file) = source.as_ref().filter(|file| {
@@ -535,7 +583,7 @@ fn compile_style_with_policy(style: &StyleSpec, base_dir: Option<&str>, offline:
     let timeout = compiler_timeout_ms();
     let output = run_captured(
         &program, &args, Duration::from_millis(timeout),
-        MAX_COMPILER_OUTPUT, MAX_COMPILER_DIAGNOSTICS,
+        render_source_limits().stylesheet_bytes, MAX_COMPILER_DIAGNOSTICS,
     ).map_err(|error| {
         if error.kind() == io::ErrorKind::TimedOut {
             compiler_error(format!("sass compiler did not answer within {timeout}ms (timeout)"))
@@ -548,14 +596,19 @@ fn compile_style_with_policy(style: &StyleSpec, base_dir: Option<&str>, offline:
         let detail: String = detail.lines().take(4).collect::<Vec<_>>().join(" ").chars().take(300).collect();
         return Err(compiler_error(detail));
     }
-    Ok(String::from_utf8_lossy(&output.stdout).into_owned())
+    String::from_utf8(output.stdout).map_err(|_| compiler_error("compiler output is not valid UTF-8"))
 }
 
 /// Compile ordered sheets and concatenate (order preserved per contract).
 pub fn compile_styles(styles: &[StyleSpec], base_dir: Option<&str>) -> Result<String, YamPdfError> {
     let mut out = String::new();
-    for s in styles {
-        out.push_str(&compile_style(s, base_dir)?);
+    let mut budget = StylesheetSourceBudget::default();
+    let limits = render_source_limits();
+    enforce_render_stylesheet_count(styles.len(), "styles")?;
+    for style in styles {
+        let css = compile_style_with_policy(style, base_dir, false, &mut budget)?;
+        enforce_render_source_bytes(out.len() + css.len() + 1, limits.aggregate_stylesheet_bytes, "styles", "compiled stylesheets")?;
+        out.push_str(&css);
         out.push('\n');
     }
     Ok(out)
@@ -598,14 +651,14 @@ mod offline_policy_tests {
         let _cache = Restore::set("YAMPDF_SASS_CACHE_DIR", cache.path());
         let _compiler = Restore::set("YAMPDF_SASS_COMPILER", "");
         let style = sass();
-        let explicit = match prepare_render_stylesheet(&style, None, "offline") {
+        let explicit = match prepare_render_stylesheet(&style, None, "offline", &mut StylesheetSourceBudget::default()) {
             Err(error) => error,
             Ok(_) => panic!("a cold offline Sass cache must fail"),
         };
         assert!(explicit.message.contains("offline policy"));
 
         let _offline = Restore::set("YAMPDF_OFFLINE", "1");
-        let environment = match prepare_render_stylesheet(&style, None, "pinned") {
+        let environment = match prepare_render_stylesheet(&style, None, "pinned", &mut StylesheetSourceBudget::default()) {
             Err(error) => error,
             Ok(_) => panic!("YAMPDF_OFFLINE must refuse a cold Sass cache"),
         };
@@ -659,5 +712,32 @@ mod dart_argument_path_tests {
         ] {
             assert!(normalize_dart_argument_path(path).is_err(), "accepted {path:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod source_budget_tests {
+    use super::*;
+    use crate::contract::errors_constant::INVALID_INPUT;
+
+    #[test]
+    fn render_source_budget_charges_each_sheet_before_the_next_source_is_read() {
+        let limits = render_source_limits();
+        let mut budget = StylesheetSourceBudget::default();
+        for _ in 0..limits.aggregate_stylesheet_bytes / limits.stylesheet_bytes {
+            budget.consume(limits.stylesheet_bytes).unwrap();
+        }
+        let remaining = limits.aggregate_stylesheet_bytes % limits.stylesheet_bytes;
+        budget.consume(remaining).unwrap();
+        assert_eq!(budget.consume(1).unwrap_err().code, INVALID_INPUT);
+    }
+
+    #[test]
+    fn stylesheet_snapshot_rebase_rejects_expansion_past_the_output_budget() {
+        let base = Url::parse("file:///document/assets/theme.css").unwrap();
+        let source = "body { background: url(x.png) }";
+        let expected = "body { background: url(\"file:///document/assets/x.png\") }";
+        assert_eq!(rebase_stylesheet(source.to_owned(), &base, expected.len()).unwrap(), expected);
+        assert!(rebase_stylesheet(source.to_owned(), &base, expected.len() - 3).is_err());
     }
 }
