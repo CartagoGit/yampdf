@@ -33,14 +33,16 @@ The review of c-222078ef S1 delegated these criteria here (follow-up), so the re
 
 ### S1 — Upgrade serde_json to the RustSec patched release
 - **Status**: pending
-- **Files**: `core/Cargo.toml`, `core/Cargo.lock`
+- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
-  - "`cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157. — proven by a spec `delendai work deliver` runs"
-  - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0. — proven by a spec `delendai work deliver` runs"
+  - "`cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157."
+  - "`cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0."
 
 ## acceptance
 
 - `cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
 - `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0.
+- `cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
+- `cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0.
