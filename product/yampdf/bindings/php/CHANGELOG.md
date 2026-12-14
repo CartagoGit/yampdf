@@ -12,6 +12,7 @@ nothing here is typed by hand.
 ### Fixed
 
 - Share the restricted worker environment with Python and PHP
+- Use monotonic worker deadlines
 
 ## 0.10.2 - 2026-12-13
 
