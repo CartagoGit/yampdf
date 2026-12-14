@@ -76,6 +76,7 @@ interface PhpPackageLock { schemaVersion: number; comparator: string; source: st
 interface PhpCandidateReceipt { schemaVersion: number; component: string; commit: string; version: string; artifacts: Array<{ file: string; bytes: number; sha256: string }> }
 interface PhpCandidateProvenance { schemaVersion: number; component: string; tag: string; pullRequest: number; commit: string; version: string; certifiedCandidate: string }
 interface GitHubRunEvidence { databaseId: number; headSha: string; headBranch: string; workflowName: string; event: string; status: string; conclusion: string; url: string }
+interface GitHubRunAttemptEvidence { id: number; run_attempt: number; head_sha: string; status: string; conclusion: string }
 interface GitHubArtifactEvidence { id: number; name: string; size_in_bytes: number; expired: boolean; digest: string; workflow_run: { id: number; head_branch: string; head_sha: string; repository_id: number } }
 interface PhpBenchmarkState {
  candidateArchivePath: string; candidateDir: string; candidateArtifactZipPath: string; candidateReceipt: PhpCandidateReceipt; candidateProvenance: PhpCandidateProvenance; candidate: { version: string; commit: string; projectTag: string; promotionPullRequest: number; bytes: number; sha256: string; workflow: GitHubRunEvidence; artifact: GitHubArtifactEvidence; workflowArtifactSha256: string };
@@ -448,7 +449,8 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 		|| receipt.artifacts.length !== 1 || receipt.artifacts[0]?.file !== 'yampdf-composer.zip'
 		|| receipt.artifacts[0]?.bytes !== candidateHash.bytes || receipt.artifacts[0]?.sha256 !== candidateHash.sha256
 		|| provenance.schemaVersion !== 1 || provenance.component !== 'php' || provenance.commit !== receipt.commit
-		|| provenance.version !== receipt.version || provenance.tag !== `php/v${receipt.version}` || provenance.pullRequest !== 50
+		|| provenance.version !== receipt.version || provenance.tag !== `php/v${receipt.version}`
+		|| !Number.isSafeInteger(provenance.pullRequest) || provenance.pullRequest < 1
 		|| !/^[a-f0-9]{40}$/u.test(provenance.certifiedCandidate)) {
 		throw new Error('PHP candidate receipt and promotion provenance do not identify the same certified PHP package.');
 	}
@@ -466,13 +468,21 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 		|| !/^[a-f0-9]{40}$/u.test(workflow.headSha)) {
 		throw new Error('The PHP registry candidate did not come from the exact successful read-only Registry candidate workflow run.');
 	}
+	const runAttemptResult = run('gh', ['api', `repos/CartagoGit/yampdf/actions/runs/${args.phpCandidateRun}`], { timeout: 20_000, maxBuffer: 1024 * 1024 });
+	if (runAttemptResult.status !== 0) throw new Error(`Could not verify the exact PHP workflow attempt: ${runAttemptResult.stderr || runAttemptResult.stdout}`);
+	const runAttempt = parseJson<GitHubRunAttemptEvidence>(runAttemptResult.stdout, 'PHP candidate workflow attempt');
+	if (runAttempt.id !== workflowRunId || !Number.isSafeInteger(runAttempt.run_attempt) || runAttempt.run_attempt < 1
+		|| runAttempt.status !== 'completed' || runAttempt.conclusion !== 'success' || runAttempt.head_sha !== workflow.headSha) {
+		throw new Error('The PHP candidate workflow attempt does not match the successful selected run.');
+	}
 	const artifactsResult = run('gh', ['api', `repos/CartagoGit/yampdf/actions/runs/${args.phpCandidateRun}/artifacts`], { timeout: 20_000, maxBuffer: 2 * 1024 * 1024 });
 	if (artifactsResult.status !== 0) throw new Error(`Could not verify the PHP candidate workflow artifact: ${artifactsResult.stderr || artifactsResult.stdout}`);
 	const artifactsPayload = parseJson<{ artifacts: GitHubArtifactEvidence[] }>(artifactsResult.stdout, 'PHP candidate workflow artifacts');
-	const artifacts = artifactsPayload.artifacts.filter((artifact) => artifact.name.startsWith(`registry-candidate-${workflowRunId}-`));
-	if (artifacts.length !== 1) throw new Error('The candidate workflow run does not have exactly one canonical registry-candidate artifact.');
+	const expectedArtifactName = `registry-candidate-${workflowRunId}-${runAttempt.run_attempt}`;
+	const artifacts = artifactsPayload.artifacts.filter((artifact) => artifact.name === expectedArtifactName);
+	if (artifacts.length !== 1) throw new Error('The selected workflow attempt does not have exactly one canonical registry-candidate artifact.');
 	const workflowArtifact = artifacts[0]!;
-	if (workflowArtifact.expired || workflowArtifact.name !== `registry-candidate-${workflowRunId}-1`
+	if (workflowArtifact.expired
 		|| workflowArtifact.digest !== `sha256:${artifactZipHash.sha256}` || workflowArtifact.workflow_run.id !== workflowRunId
 		|| workflowArtifact.workflow_run.head_sha !== workflow.headSha || workflowArtifact.workflow_run.head_branch !== workflow.headBranch) {
 		throw new Error('The downloaded PHP candidate artifact is not the exact non-expired artifact from the successful workflow run.');
@@ -484,15 +494,18 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 		|| Object.entries(artifactMembers).some(([file, digest]) => (file === 'SHA256SUMS' ? sha256(Buffer.from(sumsText)) : checksumEntries.get(file)) !== digest)) {
 		throw new Error('The extracted PHP candidate directory does not match the exact downloaded GitHub workflow artifact archive.');
 	}
-	const releaseResult = run('gh', ['release', 'view', 'v0.23.0', '--repo', 'CartagoGit/yampdf', '--json', 'tagName,isDraft,publishedAt'], { timeout: 20_000, maxBuffer: 256 * 1024 });
-	if (releaseResult.status !== 0) throw new Error(`Could not verify the public project release for the PHP candidate: ${releaseResult.stderr || releaseResult.stdout}`);
-	const publicRelease = parseJson<{ tagName: string; isDraft: boolean; publishedAt: string }>(releaseResult.stdout, 'Public PHP project release');
-	if (publicRelease.tagName !== 'v0.23.0' || publicRelease.isDraft !== false || !Number.isFinite(Date.parse(publicRelease.publishedAt))) {
-		throw new Error('The PHP candidate does not match the expected public project release.');
-	}
 	const workerPath = await realpath(args.worker);
 	const workerManifestText = await readFile(await realpath(args.workerManifest), 'utf8');
 	const workerManifest = parseJson<WorkerManifest>(workerManifestText, 'YamPdf worker manifest');
+	if (typeof workerManifest.releaseTag !== 'string' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(workerManifest.releaseTag)) {
+		throw new Error('The PHP candidate worker manifest does not declare a valid project release tag.');
+	}
+	const releaseResult = run('gh', ['release', 'view', workerManifest.releaseTag, '--repo', 'CartagoGit/yampdf', '--json', 'tagName,isDraft,publishedAt'], { timeout: 20_000, maxBuffer: 256 * 1024 });
+	if (releaseResult.status !== 0) throw new Error(`Could not verify the public project release for the PHP candidate: ${releaseResult.stderr || releaseResult.stdout}`);
+	const publicRelease = parseJson<{ tagName: string; isDraft: boolean; publishedAt: string }>(releaseResult.stdout, 'Public PHP project release');
+	if (publicRelease.tagName !== workerManifest.releaseTag || publicRelease.isDraft !== false || !Number.isFinite(Date.parse(publicRelease.publishedAt))) {
+		throw new Error('The PHP candidate does not match its public project release.');
+	}
 	const workerHash = await hashFile(workerPath);
 	const workerAssets = workerManifest.assets.filter(({ target, filename }) => target === 'linux-x64-glibc' && filename === basename(workerPath));
 	if (workerManifest.schemaVersion !== 1 || workerManifest.releaseTag !== publicRelease.tagName || workerManifest.revision !== receipt.commit
