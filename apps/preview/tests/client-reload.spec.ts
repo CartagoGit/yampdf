@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createClientReload, type ClientInputWatches } from '../src/server/client-reload.service.ts';
+import { createClientReload, type ClientInputWatches, type ClientReloadActivity } from '../src/server/client-reload.service.ts';
 
 function signal() {
 	let resolve!: () => void;
@@ -68,8 +68,10 @@ test('reconciles backward input timestamps only while subscribed or when a hint 
 	const recovered = signal();
 	const resubscribed = signal();
 	const received: string[] = [];
+	const activity: ClientReloadActivity[] = [];
 	const reload = createClientReload({
 		watchedInputs: () => inputs,
+		observe: (event) => activity.push(event),
 		async rebuild() {
 			received.push(readFileSync(path, 'utf8'));
 			if (received.length === 1) recovered.resolve();
@@ -87,13 +89,17 @@ test('reconciles backward input timestamps only while subscribed or when a hint 
 		// the idle subscriber lifecycle.
 		await new Promise<void>((complete) => setImmediate(complete));
 		reload.setSubscribed(false);
+		const idleStart = activity.length;
 		writeFileSync(path, 'far');
 		await Bun.sleep(350);
+		expect(activity.slice(idleStart)).toEqual([]);
 		expect(received).toEqual(['new']);
 		reload.setSubscribed(true);
 		await resubscribed.promise;
 		await Bun.sleep(300);
 		expect(received).toEqual(['new', 'far']);
+		expect(activity.filter((event) => event.kind === 'build')).toHaveLength(2);
+		expect(activity.filter((event) => event.kind === 'scan').every(({ sourceCount }) => sourceCount === 1)).toBe(true);
 		reload.stop();
 		writeFileSync(path, 'end');
 		reload.inputHint();
