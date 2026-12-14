@@ -8,6 +8,8 @@ track: distribution
 date: 2026-12-14
 delendai-version: 0.4.24
 createdAt: 2026-12-14T03:18:29.433Z
+shipped-in:
+  - "3ee143541d02286c25a593c8118901b5b1a94dff"
 ---
 
 # f-83d13e14 — Provision verified Sass for clean YamPdf consumers
@@ -43,7 +45,7 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
 - review-implementer: gpt-6-luna
 
 ### S2 — Qualify an exact slim package with real styled output outside the checkout
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `.github/workflows/native-consumer.yml`
 - **Gate**: e2e
@@ -52,8 +54,10 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves clean external-workspace CSS plus SCSS and Sass on the five declared hosted targets (Linux x64/arm64 glibc, macOS x64/arm64, and Windows x64), checks extracted content and rendered style, exercises invalid syntax, and uses the verified warm compiler offline."
 - ledger: {"activeMs":2872435,"agent":"gpt-6-luna","at":"2026-12-14T11:14:36.435Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-83d13e14-S2/qualify-clean-consumer-sass-render","wallMs":17059435}
 - shipped-in: `8208d9ca12ff`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 3ee143541d02, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) Hosted run 49271625444 passed the five declared targets with cold, warm and offline Sass proof plus pinned PDF.js text and fill-color oracle. — Independent Luna review accepts only the five declared hosted targets and exact installed-package evidence; no claim for untested platforms or SDKs.
 
 ## acceptance
 

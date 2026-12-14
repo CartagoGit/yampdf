@@ -136,19 +136,20 @@ describe('generated PHP and Python files transport', () => {
 			{ contractVersion: 0, operation: 'repeat', repeat: { data: [{ empty: {}, numeric: { '0': 'zero', '1': 'one' } }] }, html: '<p>Data</p>' },
 		];
 		const binding = join(root, 'product/yampdf/bindings/ts/src/index.ts');
-		for (const [index, job] of jobs.entries()) {
+		const entryPaths = jobs.map((job, index) => {
 			const directory = join(runRoot, `ts-${index}`);
 			mkdirSync(directory, { recursive: true });
 			const entrypoint = writeBundle(directory, 'ts', job);
 			const entryPath = join(directory, entrypoint);
 			const source = readFileSync(entryPath, 'utf8').replace("from 'yampdf';", `from '${binding}';`);
 			writeFileSync(entryPath, source);
-			const check = spawnSync('bun', [
-				'x', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'ESNext',
-				'--moduleResolution', 'Bundler', '--resolveJsonModule', '--allowImportingTsExtensions',
-				'--skipLibCheck', '--types', 'bun', entryPath,
-			], { cwd: root, encoding: 'utf8' });
-			expect(check.status, check.stderr || check.stdout).toBe(0);
-		}
-	});
+			return entryPath;
+		});
+		const check = spawnSync('bun', [
+			'x', 'tsc', '--noEmit', '--strict', '--target', 'ES2022', '--module', 'ESNext',
+			'--moduleResolution', 'Bundler', '--resolveJsonModule', '--allowImportingTsExtensions',
+			'--skipLibCheck', '--types', 'bun', ...entryPaths,
+		], { cwd: root, encoding: 'utf8', timeout: 15_000 });
+		expect(check.status, check.error?.message || check.stderr || check.stdout).toBe(0);
+	}, 20_000);
 });
