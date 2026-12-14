@@ -40,6 +40,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
   - "`bun run validate` and `bun run typecheck` exit zero."
   - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` accepts an actual newly built Python/pypdf artifact alongside the previously certified JavaScript/pdf-lib artifact and rejects relabelled source, substituted wheel or mismatched individual samples."
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
+- ledger: {"activeMs":399196,"agent":"gpt-6-luna","at":"2026-12-14T16:16:26.196Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S1/benchmark-comparison-slots","wallMs":2804196}
 
 ### S2 — Refresh verified comparisons independently and surface their real provenance
 - **Status**: pending
