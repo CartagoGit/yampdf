@@ -20,14 +20,16 @@ import (
 
 func TestMain(m *testing.M) {
 	if os.Getenv("YAMPDF_OFFLINE") == "__yampdf_environment_fixture__" {
-		if os.Getenv("YAMPDF_HOME") != "synthetic-home" || os.Getenv("TEMP") == "" ||
+		home := os.Getenv("YAMPDF_HOME")
+		dotnetCasing := runtime.GOOS == "windows" && home == "__yampdf_dotnet_windows_casing__"
+		if (home != "synthetic-home" && !dotnetCasing) || os.Getenv("TEMP") == "" ||
 			os.Getenv("YAMPDF_SIGNER_CONFIG") != "" || os.Getenv("YAMPDF_UNRELATED_TEST_MARKER") != "" {
 			os.Exit(20)
 		}
 		if runtime.GOOS == "windows" && os.Getenv("SystemRoot") == "" {
 			os.Exit(22)
 		}
-		if runtime.GOOS == "windows" && os.Getenv("YAMPDF_HOME") == "__yampdf_dotnet_windows_casing__" {
+		if dotnetCasing {
 			systemRoot := false
 			for _, entry := range os.Environ() {
 				if strings.HasPrefix(entry, "SystemRoot=") {

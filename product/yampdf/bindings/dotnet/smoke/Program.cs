@@ -7,10 +7,17 @@ if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
     {
         if (args.Length != 2) throw new Exception("Windows environment smoke requires the shared synthetic worker executable");
         string? systemRoot = null;
+        string? originalSystemRootName = null;
         foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
-            if (entry.Key is string key && key == "SystemRoot") systemRoot = entry.Value as string;
-        if (systemRoot is null) throw new Exception("canonical SystemRoot missing");
+            if (entry.Key is string key && key.Equals("SystemRoot", StringComparison.OrdinalIgnoreCase))
+            {
+                originalSystemRootName = key;
+                systemRoot = entry.Value as string;
+                break;
+            }
+        if (systemRoot is null || originalSystemRootName is null) throw new Exception("SystemRoot missing");
         var previousHome = Environment.GetEnvironmentVariable("YAMPDF_HOME");
+        Environment.SetEnvironmentVariable(originalSystemRootName, null);
         Environment.SetEnvironmentVariable("SystemRoot", null);
         Environment.SetEnvironmentVariable("SYSTEMROOT", systemRoot);
         Environment.SetEnvironmentVariable("YAMPDF_HOME", "__yampdf_dotnet_windows_casing__");
@@ -19,7 +26,7 @@ if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
         {
             Environment.SetEnvironmentVariable("SystemRoot", null);
             Environment.SetEnvironmentVariable("SYSTEMROOT", null);
-            Environment.SetEnvironmentVariable("SystemRoot", systemRoot);
+            Environment.SetEnvironmentVariable(originalSystemRootName, systemRoot);
             Environment.SetEnvironmentVariable("YAMPDF_HOME", previousHome);
         }
     }
