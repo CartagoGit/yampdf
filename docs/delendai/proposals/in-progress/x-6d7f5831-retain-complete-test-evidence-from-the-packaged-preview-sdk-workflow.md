@@ -2,7 +2,7 @@
 id: x-6d7f5831
 title: "Retain complete test evidence from the packaged Preview SDK workflow"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
