@@ -53,6 +53,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun tools/scripts/benchmark/run.script.ts --profile=smoke` runs installed packages for at least one render and one PDF-operation pair and validates both outputs with raw receipts."
   - "`bun run validate` and `bun run typecheck` exit 0."
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
+- ledger: {"activeMs":662594,"agent":"gpt-6-luna","at":"2026-12-14T06:51:08.594Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S2/build-reproducible-cross-sdk-pdf-benchmarks-and","wallMs":662594}
 
 ### S3 — Refresh, verify and retain benchmarks automatically
 - **Status**: pending
