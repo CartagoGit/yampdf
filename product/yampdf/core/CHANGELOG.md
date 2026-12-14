@@ -4,6 +4,24 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
 nothing here is typed by hand.
 
+## 0.11.0 - 2026-12-14
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Honor scoped proxy and custom roots for runtime downloads
+
+### Fixed
+
+- Honor the SDK Sass cache and bound activation metadata
+- Reject activation reparse points on Windows
+- Normalize Windows Sass argv paths
+- Refuse aliased extended Sass paths
+- Bound HTML and stylesheet source staging
+- Account for the Sass input actually staged
+
 ## 0.10.3 - 2026-12-14
 
 ### Compatibility
