@@ -38,7 +38,7 @@ The x-589a61ea workflow removed existing per-platform target and sandbox variabl
 - acceptance:
   - "`gh workflow run native-consumer.yml --ref develop` completes the restored matrix with runtime_target, YAMPDF_EXPECTED_TARGET, YAMPDF_NO_SANDBOX and Sass/proxy trigger paths; its Windows job packs YamPdf into a temporary local NuGet feed and runs versioned installed .NET, Go archive, and Java environment probes with exact logs."
 - ledger: {"activeMs":51074,"agent":"gpt-5.6-luna","at":"2026-12-14T13:02:59.074Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-c0403f6e-S1/native-consumer-repair","wallMs":51074}
-- shipped-in: `7f5f0669608d`
+- shipped-in: `dadf2781e1a8`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
 
