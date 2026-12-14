@@ -25,6 +25,7 @@ function php(directory: string, ...args: string[]): string {
 	], { encoding: 'utf8' });
 }
 
+// The integration fixture starts five offline Toolbox containers.
 test('ordinary root Composer tags resolve the adapter while component identity stays separate', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'yampdf-composer-root-'));
 	try {
