@@ -47,6 +47,23 @@ figure {display:flex;align-items:center;gap:3mm;margin:0 0 2mm}`;
 	return { html, css, widthMm, heightMm };
 }
 
+export function createDocumentExpectedText(workload: BenchmarkWorkload, index: number): string[] {
+	const { document, seed, sourceCount, uniqueSources } = workload.corpus;
+	if (!Number.isSafeInteger(index) || index < 0 || index >= sourceCount) throw new RangeError('Benchmark corpus index is out of range');
+	const template = documents.documents[document];
+	const sourceIndex = uniqueSources ? index : 0;
+	const rows = Array.from({ length: template.rows }, (_, row) => ({
+		id: `${seed}-${sourceIndex + 1}-${row + 1}`,
+		label: template.items[row % template.items.length]!,
+		units: String((seed + sourceIndex * 17 + row * 31) % 97 + 1),
+	}));
+	return [
+		template.title!,
+		...(template.style === 'table' ? ['Item', 'Reference', 'Units'] : []),
+		...rows.flatMap(({ label, id, units }) => [label, id, units]),
+	];
+}
+
 export function workloadIdentity(workload: BenchmarkWorkload) {
 	return {
 		workloadDigest: evidenceDigest({ workload, corpusVersion: documents.version, reference: createDocument(workload, 0) }),
