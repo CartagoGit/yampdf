@@ -2,7 +2,7 @@
 id: x-44e08b54
 title: "Keep the Composer installation guide tied to the release ledger"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-14
