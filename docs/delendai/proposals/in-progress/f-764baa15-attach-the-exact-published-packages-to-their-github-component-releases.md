@@ -36,6 +36,7 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - acceptance:
   - "`bun test tools/scripts/package/npm-release.spec.ts --bail` proves exact registry and GitHub identities, matching upload bytes, conflicting and immutable release assets, idempotent retry, limits, and no side effects for bootstrap or digest mismatch."
   - "`bun run typecheck` and `bun run validate` exit 0. Review verifies that the attachment and the registry publication jobs keep distinct write permissions."
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
 
 ### S2 — Reuse the same release asset checks for future registry publishers
 - **Status**: pending
