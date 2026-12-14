@@ -2,7 +2,7 @@
 id: x-1c6621b4
 title: "x-e38df7dd S3 follow-up: Carry the same projection deadline through HTTP publication"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-13
@@ -31,13 +31,15 @@ The review of x-e38df7dd S3 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Carry the same projection deadline through HTTP publication
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun run typecheck` and `bun run validate` pass. — proven by apps/preview/tests/projection.spec.ts"
 - shipped-in: `9302d0541d03`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
