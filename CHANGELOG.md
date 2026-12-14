@@ -6,6 +6,25 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf TypeScript/JavaScript binding 0.11.5. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Preview 0.5.4. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.5. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Changed
+
+- Measure and coalesce Preview input reconciliation
+- Archive the exact public npm tarball on its component release
+- Wait for public npm visibility before archiving the SDK
+
+### Fixed
+
+- Keep the viewer perimeter active during final rendering
+- Prefer certified workers over legacy native packages
+
 ## [0.21.1] - 2026-12-14
 
 Lifecycle stage: pre-alpha.
