@@ -51,6 +51,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
 - acceptance:
   - "`bun test apps/docs/tests/benchmarks.spec.ts --bail` verifies independent real JS and Python selection, truthful provenance, canonical links and readable localized controls at EN1440 and ES390. The first measured summary is visible in each initial viewport and neither has horizontal overflow."
   - "`bun run benchmarks -- --check` verifies the same multi-slot snapshot as the hosted Docs site and preserves independent last-known-verified comparisons for failed refreshes."
+- criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
 
 ## acceptance
 
