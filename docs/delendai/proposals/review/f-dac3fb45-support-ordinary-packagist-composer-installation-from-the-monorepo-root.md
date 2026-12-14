@@ -2,7 +2,7 @@
 id: f-dac3fb45
 title: "support ordinary Packagist Composer installation from the monorepo root"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-14
@@ -31,12 +31,17 @@ Composer and Packagist inspect the repository root for ordinary project tags. Th
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:composer.json`, `docs/distribution.md`, `README.md`, `tools/scripts/package/composer-root-compatibility.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` validates ordinary root-tag resolution, PSR-4/files entrypoints, component identity separation, and full-repository archive footprint through a network-disabled Docker toolbox; `bun run validate` passes."
+- criterion-evidence: 1 pass tools/scripts/package/composer-root-compatibility.spec.ts @ad5f2bd
+- ledger: {"activeMs":405200,"agent":"gpt-5.6-luna","at":"2026-12-14T19:43:16.200Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/f-dac3fb45-all/composer-public-index","wallMs":405200}
+- shipped-in: `9db68e7bf758`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 - criterion-evidence: 1 pass tools/scripts/package/composer-root-compatibility.spec.ts @ad5f2bd
 
 ## acceptance
