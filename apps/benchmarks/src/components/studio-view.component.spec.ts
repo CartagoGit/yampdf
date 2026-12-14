@@ -37,6 +37,28 @@ test('server view shows language-first paired evidence and translated headings',
   expect(spanish).toContain('Mediciones por pareja');
 });
 
+test('keeps JavaScript as the initial comparison when Python is the only current record', () => {
+  const javascript = { ...comparison(), current: false };
+  const python = { ...comparison(), key: `${comparison().key.slice(0, -1)}0`, language: 'python', current: true };
+  const html = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: {
+    status: 'verified', generatedAt: javascript.createdAt, latestAttempt: null, comparisons: [python, javascript],
+  } }));
+  expect(html).toContain('<option selected value="javascript">JavaScript</option>');
+});
+
+test('shows JavaScript lane status first when its prior comparison is not retained', () => {
+  const python = { ...comparison(), language: 'python', current: true };
+  const html = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: {
+    status: 'verified', generatedAt: python.createdAt, latestAttempt: null, comparisons: [python],
+    laneAttempts: [{ language: 'javascript', status: 'awaiting-verification', attemptedAt: python.createdAt,
+      candidateVersion: '0.11.7', currentVersion: null, reason: 'Exact candidate inputs are unavailable.' }],
+  } }));
+  expect(html).toContain('<option selected value="javascript">JavaScript</option>');
+  expect(html).toContain('JavaScript · Awaiting verification');
+  expect(html).toContain('Candidate version: 0.11.7');
+  expect(html).toContain('Exact candidate inputs are unavailable.');
+});
+
 test('incompatible and missing states explain limits without substituting measurements', () => {
   const incompatible = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: data(comparison('incompatible')) }));
   expect(incompatible).toContain('Not directly comparable');
