@@ -64,11 +64,11 @@ function runSourceSmoke(): void {
 	console.log('Java worker source smoke: ALL PASS (network disabled)');
 }
 
-function runInstalledSmoke(): void {
+function runInstalledSmoke(source: string): void {
 	const jacksonPath = process.env.YAMPDF_JACKSON_CORE;
 	if (!jacksonPath) throw new Error('Set YAMPDF_JACKSON_CORE to the pinned local Jackson Core JAR');
 	const jackson = resolve(jacksonPath);
-	const pin = parseJavaToolchainPin(readFileSync(join(SOURCE, 'pom.xml'), 'utf8'));
+	const pin = parseJavaToolchainPin(readFileSync(join(source, 'pom.xml'), 'utf8'));
 	const observed = createHash('sha256').update(readFileSync(jackson)).digest('hex');
 	if (observed !== pin.jacksonCoreSha256) throw new Error('Local Jackson Core JAR does not match the POM checksum');
 	const env = { ...process.env };
@@ -107,7 +107,7 @@ function runInstalledCases(
 
 try {
 	if (mode === '--source') runSourceSmoke();
-	else runInstalledSmoke();
+	else runInstalledSmoke(SOURCE);
 } finally {
 	rmSync(scratch, { recursive: true, force: true });
 }
