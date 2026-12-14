@@ -52,6 +52,8 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
   - "`bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass and verify that the Docs job runs both browser tests and the static build once through one shared action and supplies its result to cumulative CI."
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/preview-project-rehearsal.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail` rejects incomplete new candidate evidence and preserves historical tagged release verification using the exact candidate workflow, never the received artifact as the surface contract."
   - "`gh run view <run-id> --json conclusion,headSha,jobs` and its `yampdf-certification-v1-<attempt>` artifact prove an integrated hosted run certifies the exact candidate SHA after executing Docs browser tests, including the S1 handoff, offline verified outputs and the static Pages build. Failure, cancellation, skip, missing or mismatched Docs evidence leaves certification uncovered."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @608ffcc
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/release_gates.spec.ts @608ffcc
 
 ## acceptance
 
