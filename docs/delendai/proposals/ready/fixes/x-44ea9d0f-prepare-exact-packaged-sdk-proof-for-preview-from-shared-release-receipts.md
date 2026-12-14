@@ -1,0 +1,59 @@
+---
+id: x-44ea9d0f
+title: "Prepare exact packaged SDK proof for Preview from shared release receipts"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-14
+delendai-version: 0.4.24
+createdAt: 2026-12-14T03:13:46.476Z
+---
+
+# x-44ea9d0f — Prepare exact packaged SDK proof for Preview from shared release receipts
+
+## goal
+
+Generate both package-execution and Preview-publication proof manifests from one verified set of TypeScript, Python, PHP, renderer, and worker artifacts, then exercise the selected SDK without a workspace fallback.
+
+## why
+
+f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.json that no repository tool or CI step currently generates. The package execution proof also requires package/yampdf-worker and package/package.json inside a legacy native npm archive. The current authorized npm flow publishes one yampdf archive and the verified worker separately on the exact GitHub project release. The reproducible proof must consume that model and retain exact artifact provenance for every selected SDK. The narrow, independently passing native Preview suite has different coverage.
+
+## non-goals
+
+- Publishing to any registry or creating any GitHub Release.
+- Using workspace source as evidence of packaged SDK execution, or counting an omitted or skipped SDK as passing.
+
+## slices
+
+- global_gate: none
+
+### S1 — Build both manifests from one verified fixture staging operation
+- **Status**: pending
+- **Files**: `new:tools/scripts/package/preview-sdk-proof.script.ts`, `new:tools/scripts/package/preview-sdk-proof.service.ts`, `new:tools/scripts/package/preview-sdk-proof.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`
+- **Gate**: type
+- **Decisions**: Reuse candidate receipt verification, public archive identities and pinned worker/engine inspection. Stage exact package installs in owned scratch outside the document workspace. Add an exact candidate worker manifest proof for the current single-package distribution; reject missing, mismatched and legacy-incompatible evidence with a bounded message. Use one owned staging root and atomic output. Record actual runtime observations for the two manifest projections. Allow a synthetic verification fixture for unit tests only.
+- acceptance:
+  - "`bun test tools/scripts/package/preview-sdk-proof.spec.ts --bail` verifies manifest consistency, version/architecture/digest mismatches, missing evidence, idempotency and stale or partial output refusal."
+  - "`bun run typecheck` and `bun run validate` exit 0."
+
+### S2 — Run explicit packaged selected-SDK browser and loopback proof in CI
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `new:.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Reuse the same proof preparer in CI and locally. Stage npm TGZ, Python wheel and Composer ZIP against admitted exact candidate provenance in the existing toolbox. Verify actual receipt engine, worker, OS, SDK and runtime, exact outputs and disabled fallback. Publish test evidence only, never packages. Link the resulting evidence to f-0a6ce284, f-60715921, x-b30494fa and f-e10042aa.
+- acceptance:
+  - "`bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/browser.spec.ts --bail` exercises explicit package-selected cases with both prepared manifests and retains an attributable receipt for every selected SDK."
+
+## acceptance
+
+- `bun test tools/scripts/package/preview-sdk-proof.spec.ts --bail` verifies manifest consistency, version/architecture/digest mismatches, missing evidence, idempotency and stale or partial output refusal.
+- `bun run typecheck` and `bun run validate` exit 0.
+- `bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/browser.spec.ts --bail` exercises explicit package-selected cases with both prepared manifests and retains an attributable receipt for every selected SDK.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T03:13:53.047Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-44ea9d0f-all-G2/work"}
