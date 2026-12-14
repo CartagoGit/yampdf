@@ -37,6 +37,7 @@ The review of x-75ce0120 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves genuine changes survive, a historical preparation-only commit is excluded, and a similar subject with production-source edits remains visible. — proven by tools/scripts/release/engine/tests/project-changelog.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
 
 ## acceptance
 
