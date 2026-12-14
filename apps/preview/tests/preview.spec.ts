@@ -3,10 +3,11 @@ import { cpSync, existsSync, readFileSync, mkdirSync, mkdtempSync, readdirSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import { compileAsync } from 'sass';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../libs/native/native.helper.ts';
+import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PREVIEW_VERSION } from '../src/server/version.constant.ts';
 import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
@@ -19,6 +20,8 @@ import { readPreviewViewSource } from './view-source.helper.ts';
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const ENGINE_MANAGER = join(root, 'product/yampdf/core/target/release/yampdf-engine');
+const ENGINE_SCOPE = `preview-server-${process.pid}-${randomUUID()}`;
+let previousEngineScope: string | undefined;
 
 function processIsRunning(pid: number): boolean {
 	try {
@@ -152,6 +155,8 @@ async function evaluatePreviewInBrowser(expression: string): Promise<unknown> {
 }
 
 beforeAll(async () => {
+	previousEngineScope = process.env.YAMPDF_TEST_ENGINE_SCOPE;
+	process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 	if (!existsSync(ENGINE)) {
 		const r = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180000 });
 		if (r.status !== 0) throw new Error('engine fetch failed');
@@ -160,13 +165,15 @@ beforeAll(async () => {
 	dir = mkdtempSync(join(root, '.cache/yampdf/preview-test-'));
 }, 200000);
 
-afterAll(() => {
-	server?.stop();
-	rmSync(dir, { recursive: true, force: true });
-	const r = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
-	const ownEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell');
-	const ownProcesses = (r.stdout ?? '').split('\n').filter((line) => line.includes(ownEngine));
-	expect(ownProcesses).toEqual([]);
+afterAll(async () => {
+	try {
+		server?.stop();
+		if (dir) rmSync(dir, { recursive: true, force: true });
+		await observeScopedEngineExit(ENGINE_SCOPE);
+	} finally {
+		if (previousEngineScope === undefined) delete process.env.YAMPDF_TEST_ENGINE_SCOPE;
+		else process.env.YAMPDF_TEST_ENGINE_SCOPE = previousEngineScope;
+	}
 });
 
 describe('preview server (localhost only, real core)', () => {
