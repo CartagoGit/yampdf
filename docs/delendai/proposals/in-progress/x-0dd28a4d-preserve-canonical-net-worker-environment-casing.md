@@ -2,7 +2,7 @@
 id: x-0dd28a4d
 title: "Preserve canonical .NET worker environment casing"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
