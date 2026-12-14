@@ -28,7 +28,7 @@ const spanishStatuses: Record<DownloadStatus, string> = {
 export const downloadsCopy = {
 	en: {
 		title: 'Downloads', packages: 'Packages', allPackages: 'All packages', allSources: 'All sources',
-		dailyWindow: 'Daily window', days: 'days', provider: 'Source', filterVersion: 'Version or release',
+		dailyWindow: 'Daily window', days: 'days', provider: 'Source', filterVersion: 'Version or release', coverageLabel: 'Coverage',
 		allVersions: 'All versions', updated: 'Snapshot', observed: 'Observed', period: 'Period',
 		packageName: 'Package or asset', total: 'Downloads', state: 'Status', details: 'Registry',
 		release: 'GitHub release', lifetime: 'Lifetime', noDate: 'Unspecified',
@@ -41,7 +41,7 @@ export const downloadsCopy = {
 	},
 	es: {
 		title: 'Descargas', packages: 'Paquetes', allPackages: 'Todos los paquetes', allSources: 'Todas las fuentes',
-		dailyWindow: 'Intervalo diario', days: 'días', provider: 'Fuente', filterVersion: 'Versión o release',
+		dailyWindow: 'Intervalo diario', days: 'días', provider: 'Fuente', filterVersion: 'Versión o release', coverageLabel: 'Cobertura',
 		allVersions: 'Todas las versiones', updated: 'Captura', observed: 'Observado', period: 'Periodo',
 		packageName: 'Paquete o archivo', total: 'Descargas', state: 'Estado', details: 'Registro',
 		release: 'Release de GitHub', lifetime: 'Histórico', noDate: 'Sin fecha',

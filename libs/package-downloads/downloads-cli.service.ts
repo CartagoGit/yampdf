@@ -44,6 +44,7 @@ function formatHuman(value: DownloadsCliReport): string {
 		`Snapshot: ${value.snapshotPath}`,
 		`Generated: ${value.generatedAt} (${ageLabel(value.dataAgeMs)} ago)`,
 		`Requested UTC window: ${value.requestedWindow.start} to ${value.requestedWindow.end}`,
+		`Coverage: ${value.coverage.measuredDailyDays}/${value.coverage.requestedDays} measured daily days (${value.coverage.observedDailyDays} observed; retained stale rows are not fresh)`,
 	];
 	if (value.filters.packages.length) lines.push(`Package filter: ${value.filters.packages.join(', ')}`);
 	if (value.filters.registry) lines.push(`Source filter: ${value.filters.registry}`);

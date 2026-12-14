@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { lstat, readdir, readFile, realpath, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import { authorizeSdkRenderJob, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
+import { prepareProjectionEngine } from '../src/server/projection-engine.service.ts';
+import { PROJECTION_MOUNT_POLICY } from '../src/server/projection-boundary.model.ts';
+import { CONTAINER_PROJECTION_INPUT, runProjectionContainer, withProjectionRunDirectory } from '../src/server/projection-resource.service.ts';
 
 const repositoryPath = resolve(import.meta.dir, '../../..');
 const catalog = await compileCapabilityCatalog(repositoryPath);
@@ -166,7 +169,23 @@ async function loadExecutionPlan(): Promise<IntegrationPlan> {
 	return plan;
 }
 
-function workerFrame(worker: string, engine: string, job: object): unknown {
+const directWorkerDriver = String.raw`
+const fs = require('node:fs');
+const { spawnSync } = require('node:child_process');
+const request = fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)});
+const worker = process.env.YAMPDF_WORKER;
+if (worker !== ${JSON.stringify(PROJECTION_MOUNT_POLICY.worker.containerPath)}) throw new Error('The plan worker is not mounted in the toolbox');
+const result = spawnSync(worker, [], {
+  input: request,
+  maxBuffer: 8 * 1024 * 1024,
+  timeout: 20_000,
+});
+if (result.error) throw result.error;
+if (result.status !== 0) throw new Error((result.stderr ?? Buffer.alloc(0)).toString('utf8').slice(0, 4096) || 'The direct worker failed');
+process.stdout.write(result.stdout);
+`;
+
+function inspectFrame(worker: string, engine: string, job: object): unknown {
 	const call = spawnSync(worker, [], {
 		input: `${JSON.stringify(job)}\n`, env: { ...process.env, YAMPDF_CHROME: engine },
 		maxBuffer: 8 * 1024 * 1024, timeout: 20_000,
@@ -174,6 +193,23 @@ function workerFrame(worker: string, engine: string, job: object): unknown {
 	if (call.error || call.status !== 0) throw new Error(call.error?.message ?? call.stderr.toString());
 	const [frame] = parseFrames(call.stdout, 1);
 	return frame;
+}
+
+async function workerFrame(worker: string, engine: string, job: object): Promise<unknown> {
+	return await withProjectionRunDirectory(repositoryPath, async (runDirectory) => {
+		const selectedEngine = prepareProjectionEngine(undefined, engine, runDirectory);
+		const scriptPath = join(runDirectory, 'direct-worker-reference.js');
+		await writeFile(join(runDirectory, 'input.json'), `${JSON.stringify(job)}\n`, { mode: 0o600 });
+		await writeFile(scriptPath, directWorkerDriver, { mode: 0o600 });
+		const result = await runProjectionContainer({
+			runtime: 'server-js', repositoryPath, workerPath: worker,
+			enginePath: selectedEngine.hostPath, engineBundle: selectedEngine.bundle,
+			runDirectory, scriptPath,
+		}, { timeoutMs: 30_000, preserveStdoutBytes: true });
+		if (!result.stdoutBytes) throw new Error('The direct worker reference returned no binary frame');
+		const [frame] = parseFrames(Buffer.from(result.stdoutBytes), 1);
+		return frame;
+	});
 }
 
 const rasterScript = String.raw`
@@ -214,9 +250,9 @@ function rasterHashes(pdf: Buffer): string[] {
 
 async function checkParity(plan: IntegrationPlan, job: object, pages: number, expectedWidthOrder?: readonly number[]): Promise<void> {
 	const { worker, engine, installations } = plan;
-	const native = workerFrame(worker.path, engine.path, job);
+	const native = await workerFrame(worker.path, engine.path, job);
 	expect(native).toBeInstanceOf(Buffer);
-	const inspect = (pdf: Buffer) => workerFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
+	const inspect = (pdf: Buffer) => inspectFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
 	const expected = inspect(native as Buffer) as { pages: number; boxesMm: { w: number; h: number }[] };
 	const expectedRaster = rasterHashes(native as Buffer);
 	expect(expected).toMatchObject({ pages });
