@@ -63,6 +63,8 @@ test('fingerprints the certified object tree and retains evidence for prose-only
 			'apps/preview/tests/sdk-execution.spec.ts',
 			'bindings/python/src/client.py',
 			'tools/scripts/package/preview-sdk-proof.service.ts',
+			'tools/scripts/release/release.script.ts',
+			'.github/workflows/registry-candidate.yml',
 		]) {
 			write(file, 'changed proof input');
 			const updated = identity(commit(file));

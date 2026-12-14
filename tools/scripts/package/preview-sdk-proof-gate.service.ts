@@ -10,7 +10,9 @@ import {
 
 const proofPaths = [
 	'.github/.node-lts-version',
+	'.github/workflows/pr.yml',
 	'.github/workflows/preview-sdk-proof.yml',
+	'.github/workflows/registry-candidate.yml',
 	'.github/workflows/worker-artifacts.yml',
 	'apps/preview/tests',
 	'bun.lock',
@@ -18,6 +20,7 @@ const proofPaths = [
 	'libs/native',
 	'tools/scripts/engine',
 	'tools/scripts/package',
+	'tools/scripts/release',
 	'tools/scripts/rust',
 ];
 
