@@ -48,6 +48,19 @@ test('root VCS metadata and tags cannot model the PHP subdirectory package', asy
 		expect(packageRow?.version).not.toBe('0.10.5');
 		expect(await Bun.file(join(root, 'consumer/vendor/yampdf/yampdf/root-only.marker')).exists()).toBeTrue();
 		expect(await Bun.file(join(root, 'consumer/vendor/yampdf/yampdf/product/yampdf/bindings/php/src/Marker.php')).exists()).toBeTrue();
+		const componentConsumer = join(root, 'consumer-component');
+		await mkdir(componentConsumer, { recursive: true });
+		await writeFile(join(componentConsumer, 'composer.json'), JSON.stringify({
+			name: 'fixture/component-consumer', repositories: [{ 'packagist.org': false }, { type: 'vcs', url: '/work/repo' }], require: { 'yampdf/yampdf': '^0.10.5' },
+		}));
+		let unavailable = '';
+		try {
+			composer(root, 'install', '--working-dir=/work/consumer-component', '--no-interaction', '--no-scripts', '--no-plugins', '--no-cache');
+		} catch (error) {
+			const failure = error as { stderr?: string; stdout?: string };
+			unavailable = `${failure.stdout ?? ''}\n${failure.stderr ?? ''}`;
+		}
+		expect(unavailable).toMatch(/0\.10\.5|matching version|satisfy|could not be resolved/iu);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}
