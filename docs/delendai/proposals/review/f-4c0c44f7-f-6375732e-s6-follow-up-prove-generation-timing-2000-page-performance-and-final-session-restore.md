@@ -2,7 +2,7 @@
 id: f-4c0c44f7
 title: "f-6375732e S6 follow-up: Prove generation timing, 2000-page performance and final-session restore"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -31,12 +31,17 @@ The review of f-6375732e S6 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Prove generation timing, 2000-page performance and final-session restore
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:libs/native/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and Scenario final PDF publication records generation duration from a monotonic start/end pair and exact byte length from the final bytes, displays the exact numeric human byte value plus duration, and persists the same values through `/api/session` reload/restore without remeasurement or fabrication. — proven by apps/preview/tests/design.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/repeat.spec.ts, apps/preview/tests/sdk-media.spec.ts, apps/preview/tests/performance.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @05bfefe
+- ledger: {"activeMs":512073,"agent":"gpt-6-luna","at":"2026-12-14T09:34:50.073Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-4c0c44f7-S1/scope-preview-engine-teardown","wallMs":1338073}
+- shipped-in: `455066e5dc39`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @05bfefe
 
 ## acceptance
