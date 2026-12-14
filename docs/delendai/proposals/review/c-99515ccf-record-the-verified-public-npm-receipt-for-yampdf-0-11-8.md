@@ -30,7 +30,7 @@ YamPdf v0.25.0 is tagged at main 853f4acb45f4e64fc26bfac78891f29ff9e47b71. Promo
 - global_gate: none
 
 ### S1 — Verify and record the exact public npm release receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Require a successful exact workflow attempt, public npm provenance and matching attached tarball SHA-256 through record-npm. Preserve earlier version receipts, retain lifecycle-priority projections and treat tag observations separately from immutable published artefacts.
@@ -39,8 +39,11 @@ YamPdf v0.25.0 is tagged at main 853f4acb45f4e64fc26bfac78891f29ff9e47b71. Promo
   - "`bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` verifies immutable receipts and registry documentation projections."
   - "`bun run validate` and `bun run typecheck` pass. Certified develop delivery records the previously verified npm release."
 - shipped-in: `bb05765fe158`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- follow-up: c-4a87c0bb
+- review-log: requested_changes by mai-code-2-flash — C1 exact receipt and repeat-byte verification passed twice. C2 immutable receipts/docs specs passed21/21. C3 typecheck passed at candidate bb05765fe158, but validate failed on apps/external-mcp missing package.json; the candidate itself only changes releases/state.json, while its global gate is blocked by repo-level app metadata drift.; unmet: `bun run validate` and `bun run typecheck` pass. Certified develop delivery records the previously verified npm release. => At candidate bb05765fe158, bun run typecheck passes, but bun run validate exits1 because apps/external-mcp is missing package.json (`every app must declare @yampdf/<name>`). This candidate diff is only releases/state.json (71-line changed file,49 insertions/22 deletions), and the missing app package is repo-level drift outside its slice Files, but it is explicitly part of the declared C3 and blocks certified delivery. C1 and C2 are green: the exact record-npm command passed twice with identical state.json MD5 (9d5dfe6d815b7a9ecd6a4901eea60df6), and the two spec files passed21/21 with146 expect.
 
 ## acceptance
 
