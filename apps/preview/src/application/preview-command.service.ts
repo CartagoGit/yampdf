@@ -69,6 +69,7 @@ interface CommittedStagedPdf {
 }
 
 type RepeatDocument = ProjectionDocument;
+type ExecutionSelectionBlock = 'sdkExecutionChecking' | 'sdkExecutionLinkUnresolved';
 
 export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatModeForState(state)): boolean {
 	return mode === 'count' && state.repeatOrder === 'sequential';
@@ -77,7 +78,7 @@ export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatM
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
-	private executionSelectionPending = false;
+	private executionSelectionBlock: ExecutionSelectionBlock | null = null;
 	private finalReady = false;
 	private displayedRevision = 0;
 	private displayedMerge = false;
@@ -125,16 +126,16 @@ export class PreviewCommandService {
 		this.dependencies.pdfViewer.cancelPending();
 	}
 
-	setExecutionSelectionPending(pending: boolean): void {
-		this.executionSelectionPending = pending;
+	setExecutionSelectionBlock(reason: ExecutionSelectionBlock | null): void {
+		this.executionSelectionBlock = reason;
 		this.syncRenderControl();
 	}
 
 	private syncRenderControl(): void {
 		const rendering = this.isFinalRendering;
-		const labelKey = rendering ? 'rendering' : this.executionSelectionPending ? 'sdkExecutionChecking' : 'renderBtn';
+		const labelKey = rendering ? 'rendering' : this.executionSelectionBlock ?? 'renderBtn';
 		const label = t(labelKey, this.dependencies.language());
-		this.renderButton.disabled = rendering || this.executionSelectionPending;
+		this.renderButton.disabled = rendering || this.executionSelectionBlock !== null;
 		this.renderButton.classList.toggle('is-busy', rendering);
 		this.renderButton.dataset.i18nTitle = labelKey;
 		this.renderButton.dataset.i18nAriaLabel = labelKey;
@@ -153,7 +154,7 @@ export class PreviewCommandService {
 	}
 
 	async renderFinalDocument(): Promise<void> {
-		if (this.executionSelectionPending) return;
+		if (this.executionSelectionBlock !== null) return;
 		this.dependencies.cancelAutoPreview();
 		this.cancelPending();
 		this.dependencies.cancelProjectionValidation();
