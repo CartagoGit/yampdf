@@ -2,7 +2,7 @@
 id: f-818ca020
 title: "Share verified package download statistics between the CLI and Pages"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -43,24 +43,34 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - review-implementer: openai-gpt-6
 - criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @55c327d
 - ledger: {"activeMs":1109520,"agent":"openai-gpt-6","at":"2026-12-14T04:24:53.520Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/openai-gpt-6/f-818ca020-S1/share-verified-package-download-statistics","wallMs":2001520}
+- shipped-in: `6de9d4ec6db4`
 
 ### S2 — Provide one bounded refresh pipeline and the public CLI command
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `new:.github/workflows/package-downloads.yml`, `apps/yampdf/src/yampdf.script.ts`, `new:libs/package-downloads/downloads-cli.service.ts`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.service.ts`, `new:libs/package-downloads/tests/downloads-cli.spec.ts`, `product/yampdf/bindings/ts/src/worker-provision.script.ts`, `tools/scripts/package/downloads-collect.script.ts`
 - **Gate**: type
 - **Decisions**: Expose yampdf downloads with --package, --registry, --days, --version, --json and --snapshot support in the installed npm binary and local runner through one parser/formatter. Preserve setup and render behavior and Node compatibility. Read last verified dataset by default, support explicit offline local snapshots, and expose source, exact date range and data age in both output formats. A bounded scheduled or manually dispatched read-only collector applies retry-after, ETags only to single-response npm endpoints, response size limits, 90-day history retention based on original observation time, idempotent merge and last-good retention per provider; GitHub release asset pages are refetched unconditionally and accepted only after the complete paginated scan validates. Refresh independent of package downloads or the Pages deployment, never fetch a tarball merely to count it. Deployments remain under the project release policy. Use stable manifest and evidence hashes and retain verified history from the previous collection when within retention. No write permission on registries or production sites.
 - acceptance:
   - "`bun test libs/package-downloads/tests/downloads-cli.spec.ts --bail` proves filtering, JSON and human parity, explicit and offline snapshot use, no worker startup for the command, and preserved setup behavior."
+- shipped-in: `cb5ba7a16c55`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ### S3 — Deliver the package downloads app and Pages dashboard surface
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
-- **Files**: `new:apps/downloads`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `new:apps/docs/tests/downloads.spec.ts`, `releases/components.json`, `package.json`
+- **Files**: `new:apps/downloads`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `new:apps/docs/tests/downloads.spec.ts`, `releases/components.json`, `bun.lock`, `libs/package-downloads/downloads-cli.service.ts`, `libs/package-downloads/downloads.registry.ts`, `new:libs/package-downloads/downloads-query.service.ts`, `.github/workflows/docs.yml`, `releases/compatibility.json`
 - **Gate**: type
 - **Decisions**: Use Preact and the shared navigation, theme, locale and style primitives associated with Benchmarks Studio f-b2fa9836. Provide one home dashboard with links to Docs, Preview, Benchmarks, Downloads and the available PDF review surface. Reuse the existing Preview review capability until a standalone Review surface owns it. Render generated static paths and per-package detail with correct registry and release deep links, supported date ranges, version and platform filters where available, a responsive chart with an accessible text table, and export of exactly the displayed dataset. Preserve EN/ES and theme across surfaces. Show limits and data age near each value with no fake or hard-coded usage totals. Collector snapshots are the only source; an unavailable feed must leave a usable static page and an explicit status. Version the Downloads app independently in the release matrix and write its changelog through the Release Engine. Use BEM Sass nesting with &__ and &-- and shared transition and reduced-motion behavior.
 - acceptance:
   - "`bun test apps/docs/tests/downloads.spec.ts --bail` proves a fixture-backed Pages build consumes exactly the CLI snapshot, supports scoped routes and deep links, preserves theme and locale, and displays measured, unavailable, stale and unpublished states."
+- criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
+- ledger: {"activeMs":1398944,"agent":"gpt-6-luna","at":"2026-12-14T06:07:32.944Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-818ca020-S3/downloads-dashboard","wallMs":1398944}
+- shipped-in: `6de9d4ec6db4`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
 
 ## acceptance
 

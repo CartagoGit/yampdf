@@ -43,27 +43,28 @@ export function SiteLayout({
           <nav aria-label={t.navHome}>
             <a href={`${prefix}distribution/`}>{t.navDistribution}</a>
             <a href={`${prefix}playground/`}>{t.navPlayground}</a>
-            <a href="https://github.com/CartagoGit/yampdf">{t.navRepository}</a>
+            <a href={`${prefix}downloads/`}>{t.navDownloads}</a>
           </nav>
           <div class="site-controls">
             <a class="site-controls__locale" href={alternateHref}>
               {locale === "en" ? "ES" : "EN"}
             </a>
             <button type="button" data-theme="light">
-              Light
+              {t.themeLight}
             </button>
             <button type="button" data-theme="dark">
-              Dark
+              {t.themeDark}
             </button>
             <button type="button" data-theme="brand">
-              Brand
+              {t.themeBrand}
             </button>
           </div>
         </header>
         <main>{children}</main>
         <footer>
           YamPdf · source-led documentation ·{" "}
-          <a href={`${prefix}distribution/`}>{t.navDistribution}</a>
+          <a href={`${prefix}distribution/`}>{t.navDistribution}</a> ·{" "}
+          <a href="https://github.com/CartagoGit/yampdf">{t.navRepository}</a>
         </footer>
         <script src={`${base}assets/site-controls.ui.js`} defer />
       </body>

@@ -40,6 +40,24 @@
         0
       ]
     },
+    "downloads": {
+      "component": "downloads",
+      "title": "YamPdf package downloads",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "apps/downloads",
+      "coreVersion": "0.10.2",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "go": {
       "component": "go",
       "title": "YamPdf Go SDK (source distribution candidate)",
