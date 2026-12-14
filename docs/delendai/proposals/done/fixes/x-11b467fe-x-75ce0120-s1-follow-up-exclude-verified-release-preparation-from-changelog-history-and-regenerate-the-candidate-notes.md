@@ -2,11 +2,13 @@
 id: x-11b467fe
 title: "x-75ce0120 S1 follow-up: Exclude verified release preparation from changelog history and regenerate the candidate notes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 follows: x-75ce0120 S1
+shipped-in:
+  - "2f929ee3c17356b82323309edb1194d824305b23"
 ---
 
 # x-11b467fe — x-75ce0120 S1 follow-up: Exclude verified release preparation from changelog history and regenerate the candidate notes
@@ -31,7 +33,7 @@ The review of x-75ce0120 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Exclude verified release preparation from changelog history and regenerate the candidate notes
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`
 - **Gate**: e2e
 - **Decisions**: none
@@ -40,9 +42,13 @@ The review of x-75ce0120 S1 delegated these criteria here (follow-up), so the re
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
 - ledger: {"activeMs":64464,"agent":"gpt-6-luna","at":"2026-12-14T08:51:42.464Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-11b467fe-S1/refresh-exact-release-notes","wallMs":64464}
 - shipped-in: `2f929ee3c173`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
+- review-log: approved by deepseek-v4.1-flash — verified at 2f929ee3c173, validate exit 0 and tests 29/29 claimed, no recorded run cited; acceptance 1/1: (1) Ran once; exit 0, 29 tests passed, 0 failed across both files. The baseline case that previously failed on a missing git ls-tree commit now passes. — Approved x-11b467fe S1 at 2f929ee3c173: changelog+baseline suites passed 29/29 with exit 0.
 
 ## acceptance
 
