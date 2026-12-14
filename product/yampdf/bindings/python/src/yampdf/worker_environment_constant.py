@@ -13,6 +13,7 @@ WORKER_KEYS = (
     "LC_ALL",
     "LC_CTYPE",
     "TZ",
+    "XDG_CACHE_HOME",
     "YAMPDF_HOME",
     "YAMPDF_ENGINE",
     "YAMPDF_CHROME",

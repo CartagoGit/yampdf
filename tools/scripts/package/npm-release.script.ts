@@ -7,17 +7,15 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { git } from '../release/engine/git.helper.ts';
 import { compareParsedVersions, tryParseVersion } from '../release/engine/version.helper.ts';
-import { readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
+import { npmCoreVersionAt, readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { githubReleaseRevisionPattern, releaseAssetChecksum, releaseAssetLimit, releaseAssetSizeLimit } from './release-asset-plan.service.ts';
 
 const registry = 'https://registry.npmjs.org';
 const npmRequestTimeout = 20_000;
 const npmConfirmationWindow = 5 * 60_000;
 const npmConfirmationInterval = 20_000;
 const repository = 'CartagoGit/yampdf';
-const revisionPattern = /^[a-f0-9]{40}$/u;
-const releaseAssetLimit = 1000;
-const releaseAssetSizeLimit = 2 * 1024 ** 3;
 
 const npmChannels = ['prealpha', 'alpha', 'beta', 'stable'] as const;
 type NpmChannel = (typeof npmChannels)[number];
@@ -79,14 +77,8 @@ async function hashFile(path: string, algorithm: string, encoding: 'hex' | 'base
 	return hash.digest(encoding);
 }
 
-function coreAt(commit: string): string {
-	if (!revisionPattern.test(commit)) throw new Error('Expected the certified commit SHA');
-	const state = JSON.parse(git(['show', `${commit}:releases/state.json`])) as { versions: { core: string } };
-	return state.versions.core;
-}
-
 async function attachWorkerAssets(projectTag: string, commit: string, directory: string): Promise<void> {
-	const manifest = await readNpmWorkerManifest(directory, commit, coreAt(commit));
+	const manifest = await readNpmWorkerManifest(directory, commit, npmCoreVersionAt(commit));
 	if (manifest.releaseTag !== projectTag) throw new Error('The worker archive names a different project release');
 	const files = ['worker-assets.json', 'worker-builds.json', 'worker-notices.tar.gz', ...manifest.assets.map(({ filename }) => filename)];
 	const checksumFile = join(directory, 'SHA256SUMS');
@@ -169,7 +161,7 @@ async function confirmPublicNpmVersion(version: string, integrity: string, reque
 async function readNpmCandidate(tsTag: string, commit: string, directory: string, sizeLimit = Infinity) {
 	const prefix = 'ts/v';
 	const version = tsTag.startsWith(prefix) ? tsTag.slice(prefix.length) : '';
-	if (!tryParseVersion(version) || !revisionPattern.test(commit)) throw new Error('Expected the certified TypeScript tag and commit');
+	if (!tryParseVersion(version) || !githubReleaseRevisionPattern.test(commit)) throw new Error('Expected the certified TypeScript tag and commit');
 	const filename = `yampdf-${version}.tgz`;
 	const provenance = JSON.parse(await readFile(join(directory, 'provenance.json'), 'utf8')) as Record<string, unknown>;
 	if (provenance.component !== 'ts' || provenance.commit !== commit || provenance.version !== version || provenance.tag !== tsTag) {
@@ -198,7 +190,7 @@ async function planNpmPublish(tsTag: string, commit: string, directory: string) 
 		throw new Error('Invalid public SDK archive identity or trusted publishing repository');
 	}
 	const manifest = parseWorkerAssetManifest(readMember('dist/worker-assets.json'));
-	verifyNpmWorkerManifestIdentity(manifest, commit, coreAt(commit));
+	verifyNpmWorkerManifestIdentity(manifest, commit, npmCoreVersionAt(commit));
 	const channel = npmChannel(manifest.releaseTag);
 	const action = await npmRegistryAction(version, integrity);
 	return { action, filename, channel, version, integrity };
@@ -236,7 +228,7 @@ export async function attachNpmAssets(
 	const ref = await githubJson<{ ref: string; object: { type: string; sha: string } }>(
 		`${api}/git/ref/${encodeURIComponent(refName)}`,
 	);
-	if (ref.ref !== `refs/${refName}` || ref.object.type !== 'tag' || !revisionPattern.test(ref.object.sha)) {
+	if (ref.ref !== `refs/${refName}` || ref.object.type !== 'tag' || !githubReleaseRevisionPattern.test(ref.object.sha)) {
 		throw new Error('Expected the exact annotated TypeScript release tag on GitHub');
 	}
 	const annotated = await githubJson<{ sha: string; tag: string; object: { type: string; sha: string } }>(
@@ -262,11 +254,10 @@ export async function attachNpmAssets(
 		if (assets.length < pageSize) break;
 	}
 
-	const checksumName = `${candidate.filename}.sha256`;
-	const checksum = `${candidate.sha256}  ${candidate.filename}\n`;
+	const checksum = releaseAssetChecksum(candidate.filename, candidate.sha256);
 	const expected = new Map([
 		[candidate.filename, candidate.sha256],
-		[checksumName, createHash('sha256').update(checksum).digest('hex')],
+		[checksum.name, checksum.sha256],
 	]);
 	const missing = missingReleaseAssets(expected, existing);
 	if (missing.length === 0) return;
@@ -276,7 +267,7 @@ export async function attachNpmAssets(
 	for (const name of missing) {
 		const body = name === candidate.filename
 			? Bun.file(candidate.archive, { type: 'application/octet-stream' })
-			: new Blob([checksum], { type: 'text/plain' });
+			: new Blob([checksum.text], { type: 'text/plain' });
 		const published = await githubJson<ReleaseAsset & { state: string; size: number }>(
 			`https://uploads.github.com${repositoryPath}${assetPath}?name=${encodeURIComponent(name)}`, body,
 		);

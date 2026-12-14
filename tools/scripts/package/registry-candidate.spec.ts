@@ -11,7 +11,7 @@ import { formatManifestVersion, parseVersion } from '../release/engine/version.h
 import registry from '../../../releases/components.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
-import { prepareMavenBundle, verifyRegistryReceipt } from './registry-candidate.script.ts';
+import { planRegistryReleaseAssets, prepareMavenBundle, verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const identity = { component: 'ts', commit: 'a'.repeat(40), version: '0.19.0-alpha.1' };
 const sdk = Buffer.from('synthetic SDK archive');
@@ -191,9 +191,17 @@ describe('local registry candidate evidence', () => {
 					archives: artifacts.filter(({ file }) => used.includes(file)).map(({ sha256 }) => sha256) }] };
 			};
 			const names = [...files, bundle, keyring];
-			const verified = await verifyRegistryReceipt(directory, java, await createReceipt(names));
+			const receipt = await createReceipt(names);
+			const verified = await verifyRegistryReceipt(directory, java, receipt);
 			expect(verified.artifacts).toHaveLength(6);
 			expect(verified.consumers[0]?.archives).toHaveLength(2);
+			const tag = `java/v${java.version}`;
+			await writeFile(join(directory, 'provenance.json'), JSON.stringify({
+				schemaVersion: 1, ...java, tag, pullRequest: 50, certifiedCandidate: 'b'.repeat(40),
+			}));
+			await writeFile(join(directory, 'receipt.json'), JSON.stringify(receipt));
+			const plan = await planRegistryReleaseAssets(directory, { ...java, tag, promotion: 50 });
+			expect(plan.assets.map(({ name }) => name)).toEqual(files.flatMap((file) => [file, `${file}.sha256`]));
 			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names, [files[0], bundle])))
 				.rejects.toThrow('claimed a bundle-only artifact');
 			await expect(verifyRegistryReceipt(directory, java, await createReceipt(names, [files[0]])))

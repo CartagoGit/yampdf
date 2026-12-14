@@ -161,6 +161,16 @@ versions after the one-time package bootstrap and Trusted Publisher setup.
 Other registry uploads still require separate owner authorization. Follow the
 [distribution guide](distribution.md#npm) for the npm setup.
 
+To preview the release assets for a downloaded registry candidate, run
+`bun run distribution -- COMPONENT VERSION MERGED_PR --candidate DIRECTORY --commit RELEASE_SHA`.
+Use the full commit from the component release tag and the promotion PR that
+produced the candidate. The command checks the provenance, consumer receipt
+and archive bytes, then prints the asset names, sizes, digests and checksum
+contents. For npm candidates, fetch the project release tag before running the
+offline check so it can resolve the worker manifest's release identity.
+The plan stays pending until an authorized
+publisher verifies the exact bytes distributed by its registry.
+
 ## 6. Protection against hand-edited versions
 
 `bun run validate` fails when a manifest version differs from the ledger,

@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-09
@@ -12,6 +12,7 @@ shipped-in:
   - "6788a6bae06d20ff76efd4680577ad8710c9b8c0"
   - "514bb76879cd678554058f94dabfe1b1287235a0"
   - "4b5381ff4eb8"
+  - "0aead2631e8b"
 ---
 
 # f-4f76e795 — Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF
@@ -227,6 +228,11 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "The full Preview suite, strict TypeScript check and declared repository validation pass."
 - ledger: {"activeMs":51989,"agent":"gpt-6.2-sol","at":"2026-12-11T13:28:13.989Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S7/prove-report-image-fidelity","wallMs":51989}
 - shipped-in: `0aead2631e8b`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 0aead2631e8b, validate exit 0 and tests 112/117 claimed, no recorded run cited; acceptance 6/6: (1) bun test apps/preview/tests/performance.spec.ts --bail (run in unit G41 at the same candidate 0aead2631e8b): 29 pass / 1 skip / 0 fail, exit 0 (658.9s, 1632 ex… (2) Fresh in unit G43: cargo test --offline --locked --release --test render_image_policy_spec -- --test-threads=1: 10 passed / 0 failed (incl. the 2400x1600 exact… (3) Fresh in G43: bun tools/scripts/fixtures/image-corpus.script.ts --verify exit 0 ("image corpus verified at .../image-corpus/v1"); cargo test --test image_corpu… (4) Same green performance run (29 pass / 1 skip / 0 fail, exit 0): the viewport-matrix and five-P0-regression tests are part of the green set that completed befor… (5) Fresh in G43 in a zero-competitor window: bun test apps/preview/tests/browser.spec.ts apps/preview/tests/preview.spec.ts --bail: 64 pass / 4 skip / 0 fail, exi… (6) bunx tsc --noEmit exit 0 and bun run validate PASS exit 0 in G43. The full-suite command was run twice (G41 and G43): both runs reached design.spec with 131-13… — Candidate 0aead2631e8b verified ancestor of G43 (and G41 where the performance run executed; identical tree content for native and preview code). Evidence totals across the cited runs: 112 pass / 5 skip / 0 fail / 117 ran. Both full-suite bails are outside the slice declared Files and pass in isolation (documented); loadavg ranged 13-48 all session with1-3 concurrent suites from parallel agents. The earlier G41 release note stands corrected by this quiet-window completion: criteria 5 and the typecheck/validation half of criterion 6 are now positively verified, and the full-suite line is approved on the file-scope rule with both flakes named.
+- review-attribution: gpt-6.2-sol from merge: land refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S7/prove-report-image-fidelity on develop (refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S7/prove-report-image-fidelity) (0aead2631e8bb7c80e1ecc8f632d198f124cba2a), opened by mai-code-2-flash
 
 ### S8 — Verify the neutral render job in both installed Node entry points
 - **Status**: done

@@ -25,6 +25,7 @@ export interface DownloadsReport {
 	readonly filters: DownloadsFilters;
 	readonly packages: readonly PackageIdentity[];
 	readonly observations: readonly DownloadObservation[];
+	readonly coverage: { readonly requestedDays: number; readonly observedDailyDays: number; readonly measuredDailyDays: number; readonly sources: Readonly<Record<string, { readonly observations: number; readonly measured: number; readonly stale: number }>> };
 }
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -116,6 +117,17 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 		return true;
 	});
 	const dataAgeMs = Math.max(0, now.getTime() - Date.parse(snapshot.generatedAt));
+	const requestedDays = Math.floor((Date.parse(`${snapshot.requestedWindow.end}T00:00:00Z`) - Date.parse(`${snapshot.requestedWindow.start}T00:00:00Z`)) / 86_400_000) + 1;
+	const daily = observations.filter((item) => item.interval === 'daily' && item.start !== null);
+	const measuredDaily = daily.filter((item) => item.downloads !== null && (item.status === 'measured' || item.status === 'reportable-zero'));
+	const sources: Record<string, { observations: number; measured: number; stale: number }> = {};
+	for (const item of observations) {
+		const source = item.registry ?? 'none';
+		const entry = sources[source] ??= { observations: 0, measured: 0, stale: 0 };
+		entry.observations++;
+		if (item.downloads !== null) entry.measured++;
+		if (item.status === 'stale') entry.stale++;
+	}
 	return {
 		schemaVersion: 1,
 		status: observations.length === 0 ? 'no-matching-observations' : 'available',
@@ -125,5 +137,6 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 		filters,
 		packages,
 		observations,
+		coverage: { requestedDays, observedDailyDays: new Set(daily.map(({ start }) => start)).size, measuredDailyDays: new Set(measuredDaily.map(({ start }) => start)).size, sources },
 	};
 }
