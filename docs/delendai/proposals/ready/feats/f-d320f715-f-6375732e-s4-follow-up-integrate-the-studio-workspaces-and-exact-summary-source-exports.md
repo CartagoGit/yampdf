@@ -33,7 +33,7 @@ The review of f-6375732e S4 delegated these criteria here (follow-up), so the re
 
 ### S1 — Integrate the studio workspaces and exact Summary source exports
 - **Status**: pending
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/editor.spec.ts`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
