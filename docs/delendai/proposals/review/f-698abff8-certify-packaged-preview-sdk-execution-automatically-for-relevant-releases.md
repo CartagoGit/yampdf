@@ -2,7 +2,7 @@
 id: f-698abff8
 title: "Certify packaged Preview SDK execution automatically for relevant releases"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -31,15 +31,18 @@ The packaged Preview proof verifies real independently installed SDKs, but maint
 - global_gate: none
 
 ### S1 — Derive proof applicability and validate attributable evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/package/preview-sdk-proof-gate.service.ts`, `new:tools/scripts/package/preview-sdk-proof-gate.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse Release Engine production input sets and exact Git provenance for the worker, the job contract, Preview and its selected SDKs. Include the workflow harness, tests, toolbox, browser pin and consumer runtime pins in the proof inputs. Permit reference to a prior successful receipt only when all those inputs, component versions and archive digests match. Include source revision, input digest, exact archive digests, runner result and JUnit totals in every proof decision.
 - acceptance:
   - "`bun test tools/scripts/package/preview-sdk-proof-gate.spec.ts` proves that real SDK, contract, engine, runtime and Preview execution changes require verification. A prose-only change retains equivalent evidence and expired, partial or mismatched evidence cannot be treated as passing."
+- shipped-in: `cc201cf25d67`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ### S2 — Run or reuse the verified proof as part of the certified release path
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/preview-sdk-proof.yml`, `.github/workflows/publish-npm.yml`, `.github/workflows/worker-artifacts.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `new:tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `docs/distribution.md`
 - **Gate**: e2e
@@ -47,6 +50,9 @@ The packaged Preview proof verifies real independently installed SDKs, but maint
 - acceptance:
   - "`bun tools/scripts/ci/workflows.script.ts` verifies that the proof runs with read-only permissions and that a failed applicable proof cannot start the npm publisher."
   - "Inspect the hosted evidence with `gh run view "$RUN_ID" --json headSha,conclusion,jobs`. An exact release with a selected SDK or contract change produces passing attributable packaged Preview evidence. A documentation-only release retains matching evidence without scheduling new render work."
+- shipped-in: `8a9f0b0c16de`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -57,4 +63,4 @@ The packaged Preview proof verifies real independently installed SDKs, but maint
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T16:48:28.148Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/f-698abff8-all-G2/automatic-preview-sdk-proof"}
+- ledger: {"activeMs":1520834,"agent":"gpt-6-luna","at":"2026-12-14T16:48:28.148Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/f-698abff8-all-G2/automatic-preview-sdk-proof","wallMs":4688834}
