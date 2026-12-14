@@ -37,6 +37,7 @@ The review of x-e38df7dd S3 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun run typecheck` and `bun run validate` pass. — proven by apps/preview/tests/projection.spec.ts"
+- shipped-in: `9302d0541d03`
 
 ## acceptance
 
