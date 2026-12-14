@@ -2,7 +2,7 @@
 id: f-c2aa140c
 title: "Document and stage registry packages from a single operator workflow"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
