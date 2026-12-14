@@ -2,7 +2,7 @@
 id: x-d498172e
 title: "Keep local .NET SDK package outputs out of YamPdf work refs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-14
