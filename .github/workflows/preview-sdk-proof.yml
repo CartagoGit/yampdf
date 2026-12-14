@@ -23,6 +23,10 @@ on:
         description: Merged develop-to-main promotion PR number
         required: true
         type: string
+      build_worker_proof:
+        description: Build the verified native worker bundle for a release with no new npm tag
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -39,7 +43,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  prepare-workers:
+    if: inputs.build_worker_proof == true && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+      project_rehearsal: true
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
   package-execution:
+    needs: prepare-workers
+    if: >-
+      ${{ !cancelled() &&
+          ((inputs.build_worker_proof == true && needs.prepare-workers.result == 'success') ||
+           (inputs.build_worker_proof != true && needs.prepare-workers.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -63,6 +86,7 @@ jobs:
         id: project
         env:
           GH_TOKEN: ${{ github.token }}
+          BUILT_WORKER_PROOF: ${{ needs.prepare-workers.outputs.artifact_name }}
         run: |
           bun -e '
             import { verifyPreviewProjectRehearsal } from "./tools/scripts/package/preview-project-rehearsal.service.ts";
@@ -75,9 +99,16 @@ jobs:
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
           gh release view "$PROJECT_TAG" --json isDraft --jq '.isDraft' | grep -Fx false
           mkdir -p "$RUNNER_TEMP/yampdf-proof-workers"
-          gh release download "$PROJECT_TAG" --dir "$RUNNER_TEMP/yampdf-proof-workers" \
-            --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
-            --pattern SHA256SUMS --pattern 'yampdf-worker-*'
+          if [[ -z "$BUILT_WORKER_PROOF" ]]; then
+            gh release download "$PROJECT_TAG" --dir "$RUNNER_TEMP/yampdf-proof-workers" \
+              --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
+              --pattern SHA256SUMS --pattern 'yampdf-worker-*'
+          fi
+      - uses: actions/download-artifact@v7
+        if: needs.prepare-workers.outputs.artifact_name != ''
+        with:
+          name: ${{ needs.prepare-workers.outputs.artifact_name }}
+          path: ${{ runner.temp }}/yampdf-proof-workers
       - uses: actions/download-artifact@v7
         if: inputs.npm_candidate_artifact != ''
         with:
