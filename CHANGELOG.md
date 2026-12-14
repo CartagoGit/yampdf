@@ -6,6 +6,20 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf TypeScript/JavaScript binding 0.11.4. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf local script runner 0.1.4. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Changed
+
+- Reconcile npm latest by published lifecycle priority
+- Stage the Composer feed from certified YamPdf PHP releases
+- Bound memory used to verify cached npm workers
+- Add the terminal operator for staging certified registry candidates
+
 ## [0.21.0] - 2026-12-13
 
 Lifecycle stage: pre-alpha.
