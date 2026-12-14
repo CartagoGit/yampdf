@@ -2,7 +2,7 @@
 id: x-3d3d24f2
 title: "Scope the Chromium orphan test to its own render session"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-14
