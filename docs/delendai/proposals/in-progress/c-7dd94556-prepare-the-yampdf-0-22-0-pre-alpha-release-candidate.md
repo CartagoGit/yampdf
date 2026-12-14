@@ -37,6 +37,7 @@ The verified worker manifest now wins over stale native npm packages. Preview re
 - acceptance:
   - "`bun run validate` confirms version ledger and compatibility alignment after preparation."
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` verifies the exact-candidate gate."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/release_gates.spec.ts @a65d408
 
 ## acceptance
 
