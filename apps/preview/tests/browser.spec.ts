@@ -17,6 +17,14 @@ const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
 const OWN_BROWSER_PROFILES = new Set<string>();
 
+test('stylesheet fixture disposal waits for a server that is still starting', async () => {
+	const stylesheet = capturePreviewStylesheet();
+	const starting = stylesheet.createServer({ port: 0 });
+	await stylesheet.cleanup();
+	await expect(starting).rejects.toThrow('The Preview Sass fixture was cleaned up while its server was starting');
+	expect(existsSync(stylesheet.clientSourceRoot)).toBe(false);
+});
+
 test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;

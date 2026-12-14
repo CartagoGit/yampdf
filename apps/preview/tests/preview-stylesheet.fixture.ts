@@ -17,6 +17,7 @@ export function capturePreviewStylesheet() {
 	const copiedStylesheet = join(copiedStylesRoot, 'style.scss');
 	const copiedBrand = join(fixtureRoot, 'libs/app-shell/_brand.scss');
 	const servers: PreviewServer[] = [];
+	const pendingCreations = new Set<Promise<PreviewServer>>();
 	let cleaned = false;
 	let cleanupPromise: Promise<void> | null = null;
 
@@ -55,6 +56,7 @@ export function capturePreviewStylesheet() {
 		cleaned = true;
 		cleanupPromise = (async () => {
 			try {
+				await Promise.allSettled([...pendingCreations]);
 				for (const server of servers.splice(0).reverse()) await server.stopAndWaitForClientBuild();
 			} finally {
 				try { assertSourceStylesheetUnchanged(); }
@@ -68,13 +70,24 @@ export function capturePreviewStylesheet() {
 		clientSourceRoot: fixtureRoot,
 		async createServer(options: Parameters<typeof createPreviewServer>[0] = {}): Promise<PreviewServer> {
 			if (cleaned) throw new Error('The Preview Sass fixture has already been cleaned up');
-			try {
+			const creating = (async (): Promise<PreviewServer> => {
 				const server = await createPreviewServer({ ...options, clientSourceRoot: fixtureRoot });
+				if (cleaned) {
+					await server.stopAndWaitForClientBuild();
+					throw new Error('The Preview Sass fixture was cleaned up while its server was starting');
+				}
 				servers.push(server);
 				return server;
+			})();
+			pendingCreations.add(creating);
+			try {
+				return await creating;
 			} catch (error) {
-				await cleanup();
+				pendingCreations.delete(creating);
+				if (!cleaned) await cleanup();
 				throw error;
+			} finally {
+				pendingCreations.delete(creating);
 			}
 		},
 		change(): string {
