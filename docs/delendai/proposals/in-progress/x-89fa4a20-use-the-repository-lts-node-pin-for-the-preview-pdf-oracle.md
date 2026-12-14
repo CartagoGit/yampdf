@@ -37,6 +37,7 @@ Hosted run 49224844542 at 311212da passed release evidence, package preparation 
 - acceptance:
   - "`bun run validate` passes with the dedicated Preview workflow reading the repository LTS pin."
   - "`bun test apps/preview/tests/sdk-execution.spec.ts --bail` with exact installed package proof and the repository LTS host Node runs real PDF.js raster comparison."
+- criterion-evidence: 2 pass apps/preview/tests/sdk-execution.spec.ts @a087b06
 
 ## acceptance
 
