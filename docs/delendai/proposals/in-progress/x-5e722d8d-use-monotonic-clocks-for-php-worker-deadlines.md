@@ -2,7 +2,7 @@
 id: x-5e722d8d
 title: "Use monotonic clocks for PHP worker deadlines"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-14
