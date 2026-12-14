@@ -2,12 +2,14 @@
 id: x-afa113fa
 title: "Make Preview continuity proof execute each browser scenario once"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T18:08:49.822Z
+shipped-in:
+  - "5ca68fad8b74"
 ---
 
 # x-afa113fa — Make Preview continuity proof execute each browser scenario once

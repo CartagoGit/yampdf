@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BenchmarkEvidence } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { orderStudioRecords, projectBenchmarkComparison, readStudioLaneAttempts, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
-import { benchmarkComparisonSlotKey, benchmarkPlanKey, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { benchmarkComparisonSlotKey, benchmarkPlanKey, manifestDigest, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 
 const digest: Sha256 = `sha256:${'a'.repeat(64)}`;
 const other: Sha256 = `sha256:${'b'.repeat(64)}`;
@@ -124,6 +124,44 @@ test('keeps the previous exact lane receipt readable when a newer lane is awaiti
         currentVersion: '0.11.6', reason: 'Awaiting candidate.' } }] }));
     await expect(readStudioLaneAttempts(root, parsedManifest)).rejects.toThrow('digest');
   } finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test('bounds the optional top-level attempt marker before parsing', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'yampdf-bounded-studio-attempt-'));
+  const emptyManifest: BenchmarkManifest = { schemaVersion: 2, generatedAt: '2026-12-14T00:00:00.000Z', current: {}, records: [] };
+  const manifestPath = join(root, 'manifest.json');
+  const attemptPath = join(root, 'attempt.json');
+  try {
+    await writeFile(manifestPath, JSON.stringify(emptyManifest));
+    const absent = await readStudioSnapshot(root);
+    expect(absent.data.status).toBe('verified');
+    expect(absent.data.latestAttempt).toBeNull();
+
+    const wrapper = {
+      attempt: { schemaVersion: 2, attemptedAt: '2026-12-14T00:00:00.000Z', profile: 'smoke', workloadId: 'merge-10-ordered-memory',
+        planKey: sha256('synthetic attempt'), slotKey: sha256('synthetic slot'), status: 'failed', reason: 'synthetic failure',
+        candidateVersion: null, currentVersion: null },
+      lastGoodManifestSha256: manifestDigest(emptyManifest),
+    };
+    await writeFile(attemptPath, JSON.stringify(wrapper));
+    const valid = await readStudioSnapshot(root);
+    expect(valid.data.latestAttempt).toMatchObject({ status: 'failed', reason: null });
+
+    await writeFile(attemptPath, Buffer.alloc(64 * 1024 + 1, 0x20));
+    await expect(readStudioSnapshot(root)).rejects.toThrow('exceeds 64 KiB');
+
+    await rm(attemptPath, { force: true });
+    const targetPath = join(root, 'attempt-target.json');
+    await writeFile(targetPath, JSON.stringify(wrapper));
+    await symlink(targetPath, attemptPath);
+    await expect(readStudioSnapshot(root)).rejects.toThrow('regular file');
+
+    await rm(attemptPath, { force: true });
+    await mkdir(attemptPath);
+    await expect(readStudioSnapshot(root)).rejects.toThrow('regular file');
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
 });
 
 const artifact = process.env.YAMPDF_BENCHMARK_ARTIFACT;
