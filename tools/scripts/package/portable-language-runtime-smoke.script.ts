@@ -25,6 +25,12 @@ require $argv[1];
 $inputs = array_map('file_get_contents', array_slice($argv, 2));
 if (file_put_contents('merged.pdf', YamPdf\\mergeBytes($inputs)) === false) exit(1);
 `;
+const javaEnvironmentProbe = `import io.yampdf.YamPdfClient;
+import java.util.List;
+public final class EnvironmentProbe {
+  public static void main(String[] args) { new YamPdfClient().mergeBytes(List.of(new byte[] { 1 })); }
+}
+`;
 
 const environmentProbeWorker = `#!/usr/bin/env python3
 import json, os, struct, sys
@@ -186,14 +192,18 @@ try {
 			writeFileSync(join(cwd, 'consumer.php'), phpExample);
 			inToolbox(cwd, [command, '-n', 'consumer.php', join(bindings, 'php/src/functions.php'), ...names]);
 		}
-		if (language === 'python' || language === 'php') {
+		if (language === 'java' || language === 'python' || language === 'php') {
 			const syntheticWorker = join(cwd, 'environment-worker');
 			writeFileSync(syntheticWorker, environmentProbeWorker, { mode: 0o700 });
-			const probe = `environment-probe.${language === 'python' ? 'py' : 'php'}`;
-			writeFileSync(join(cwd, probe), environmentProbes[language]);
+			const probe = language === 'java' ? 'EnvironmentProbe.java' : `environment-probe.${language === 'python' ? 'py' : 'php'}`;
+			if (language === 'java') {
+				writeFileSync(join(cwd, probe), javaEnvironmentProbe);
+				inToolbox(cwd, ['javac', '--release', '17', '-proc:none', '-cp', classPath, probe]);
+			} else writeFileSync(join(cwd, probe), environmentProbes[language]);
 			const invocation = language === 'python'
 				? [command, '-IB', probe, join(bindings, 'python/src')]
-				: [command, '-n', probe, join(bindings, 'php/src/functions.php')];
+				: language === 'php' ? [command, '-n', probe, join(bindings, 'php/src/functions.php')]
+					: [command, '-cp', `${cwd}:${classPath}`, 'EnvironmentProbe'];
 			inToolbox(cwd, invocation, undefined, syntheticWorker);
 		}
 		const merged = inspect(cwd, 'merged.pdf');
@@ -201,8 +211,7 @@ try {
 			throw new Error(`${language} ${version} did not preserve the two distinct input page geometries in order`);
 		}
 		inToolbox(cwd, ['qpdf', '--check', 'merged.pdf']);
-		return { language, version, sdkVersion: manifest.components[language].version, boxesMm: merged.boxesMm,
-			...(language === 'java' ? {} : { workerEnvironmentVerified: true }) };
+		return { language, version, sdkVersion: manifest.components[language].version, boxesMm: merged.boxesMm, workerEnvironmentVerified: true };
 	}));
 	if (digest(archive) !== archiveSha256 || digest(worker) !== workerSha256 || JSON.stringify(sourceDigests()) !== JSON.stringify(sdkSha256)) {
 		throw new Error('A runtime changed verified artifact bytes');

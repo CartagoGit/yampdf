@@ -57,7 +57,10 @@ final class WorkerTransportService {
         long deadline = startedAt + timeoutNanos;
         Process process;
         try {
-            process = new ProcessBuilder(worker).start();
+            ProcessBuilder builder = new ProcessBuilder(worker);
+            builder.environment().clear();
+            builder.environment().putAll(WorkerEnvironmentConstant.filteredEnvironment());
+            process = builder.start();
         } catch (IOException error) {
             throw new YamPdfException("ENGINE_UNAVAILABLE", operation, "native worker could not be started", error);
         }
