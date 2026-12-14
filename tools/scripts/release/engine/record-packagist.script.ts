@@ -76,6 +76,7 @@ function verifiedTags(projectTag: string, phpTag: string, root: string): Packagi
 	const phpManifest = projectManifest(root, phpCommit, 'product/yampdf/bindings/php/composer.json');
 	const releasePhpManifest = projectManifest(root, projectCommit, 'product/yampdf/bindings/php/composer.json');
 	if (rootManifest.name !== packageName) throw new Error(`Root Composer manifest must declare ${packageName}`);
+	if (phpManifest.name !== packageName || releasePhpManifest.name !== packageName) throw new Error(`PHP component manifest must declare ${packageName}`);
 	if (phpManifest.version !== phpVersion || releasePhpManifest.version !== phpVersion) throw new Error(`PHP component manifest does not match ${phpTag} at the project release`);
 	return { projectTag, projectCommit, projectVersion, phpTag, phpCommit, phpVersion };
 }

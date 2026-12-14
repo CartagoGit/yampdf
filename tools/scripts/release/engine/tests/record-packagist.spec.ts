@@ -13,13 +13,13 @@ const phpTag = 'php/v0.10.5';
 const packageName = 'yampdf/yampdf';
 const repository = 'CartagoGit/yampdf';
 
-function fixture() {
+function fixture(phpName = packageName) {
 	const root = mkdtempSync(join(tmpdir(), 'record-packagist-spec-'));
 	roots.push(root);
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Release Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
 	git('init', '-q');
 	mkdirSync(join(root, 'product/yampdf/bindings/php'), { recursive: true });
-	writeFileSync(join(root, 'product/yampdf/bindings/php/composer.json'), JSON.stringify({ name: packageName, version: '0.10.5' }));
+	writeFileSync(join(root, 'product/yampdf/bindings/php/composer.json'), JSON.stringify({ name: phpName, version: '0.10.5' }));
 	git('add', '.');
 	git('commit', '-qm', 'PHP component release');
 	const phpCommit = git('rev-parse', 'HEAD');
@@ -104,4 +104,10 @@ test('rejects an unrelated PHP tag, non-annotated tag, or root package name', as
 	setup.git('tag', '-fa', projectTag, '-m', 'replace fixture tag', badCommit);
 	setup.git('update-ref', 'refs/remotes/origin/main', badCommit);
 	await expect(inspectPackagistPublication(projectTag, phpTag, { root: setup.root, fetchRegistry: await setup.read(setup.metadata) })).rejects.toThrow('Root Composer manifest');
+});
+
+test('rejects a PHP component manifest for a different Composer package', async () => {
+	const setup = fixture('other/php-binding');
+	await expect(inspectPackagistPublication(projectTag, phpTag, { root: setup.root, fetchRegistry: await setup.read(setup.metadata) }))
+		.rejects.toThrow('PHP component manifest must declare yampdf/yampdf');
 });
