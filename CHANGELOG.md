@@ -36,6 +36,8 @@ Lifecycle stage: pre-alpha.
 - Bind download plans to local release tags
 - Bound Studio attempt receipt reads
 - Reject attempt marker races
+- Preserve renders during startup validation
+- Preserve default projection across startup
 
 ## [0.26.0] - 2026-12-14
 

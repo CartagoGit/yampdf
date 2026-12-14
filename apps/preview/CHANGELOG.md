@@ -12,6 +12,8 @@ nothing here is typed by hand.
 ### Fixed
 
 - Improve empty viewer contrast
+- Preserve renders during startup validation
+- Preserve default projection across startup
 
 ## 0.5.7 - 2026-12-14
 
