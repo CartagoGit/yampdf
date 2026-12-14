@@ -2,7 +2,7 @@
 id: c-bf924c7c
 title: "Record the verified npm 0.11.9 publication receipt"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
