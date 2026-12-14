@@ -166,6 +166,16 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @7b1b5df
 - ledger: {"activeMs":369518,"agent":"gpt-6.2-sol","at":"2026-12-11T13:13:08.518Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S5/export-exact-source-project-bundles","wallMs":369518}
 - shipped-in: `3c8a6f4b31c9`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-2046601a
+- criterion-evidence: 1 fail apps/preview/tests/summary-files.spec.ts @7b1b5df
+- criterion-evidence: 2 fail apps/preview/tests/summary-files.spec.ts @7b1b5df
+- criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @7b1b5df
+- criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @7b1b5df
+- review-log: requested_changes by mai-code-2-flash — At shipped-in 3c8a6f4b31c9 (ancestor of G35 HEAD where all runs executed). Only criterion 1 is unmet and its root cause is NOT this slices product code: the failing transport is the PHP worker env allowlist introduced by a different proposal (f-394a0b10 S1, commit 459b91ed4, landed today 06:10). The other proposal may also need a review note, but this slices acceptance test must be reconciled to carry its own proof. Criteria 2-5 are green as cited. Stale criterion-evidence fail markers @7b1b5df predate shipped-in.; unmet: `bun test apps/preview/tests/summary-files.spec.ts apps/preview/tests/summary-c-files.spec.ts apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-truth.spec.ts --bail` proves generated TS/JS, PHP, Python, C and browser modes reconstruct exact neutral jobs, including interleaved batches, nested data, ordered stylesheet slots, Unicode, BOM/CRLF and empty-source omission. => The command bails at its first executed file: sdk-language-files.spec.ts test 1 "both real interpreters reconstruct heterogeneous batches and repeat data exactly" fails with "php generated entrypoint failed: [IO_ERROR] worker: worker exit 1: KeyError: YAMPDF_CAPTURE" — the fake-worker cannot see YAMPDF_CAPTURE because Client.php workerEnvironment() (added by 459b91ed4, f-394a0b10 S1 published-sdk-security-policy, landed 06:10 today) forwards only WorkerEnvironmentConstant WORKER_KEYS plus DEVELOPMENT_KEYS, and neither list contains the test-only capture variable. The PHP reconstruction behavior itself is unreachable until this slices transport test is reconciled with the landed restricted-environment policy (route the capture through an allowed development channel, or restructure the harness). The other three files never ran because of the bail.
+- review-attribution: gpt-6.2-sol from commit 3c8a6f4b31c9 names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S5/export-exact-source-project-bundles (3c8a6f4b31c9dbbf03369044875e660aa4313f3a), opened by mai-code-2-flash
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
 - **Status**: done
