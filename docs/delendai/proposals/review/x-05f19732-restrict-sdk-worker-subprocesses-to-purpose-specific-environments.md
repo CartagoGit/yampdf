@@ -2,7 +2,7 @@
 id: x-05f19732
 title: "Restrict SDK worker subprocesses to purpose-specific environments"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-14
@@ -44,7 +44,7 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
 - review-implementer: gpt-6-luna
 
 ### S2 — Apply the same contract to other SDK worker launches
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `new:product/yampdf/bindings/python/src/yampdf/worker_environment_constant.py`, `product/yampdf/bindings/python/tests/test_signature_signing.py`, `product/yampdf/bindings/php/src/Client.php`, `new:product/yampdf/bindings/php/src/WorkerEnvironmentConstant.php`, `product/yampdf/bindings/php/tests/signature-signing.php`, `product/yampdf/bindings/ts/src/worker-environment.service.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/core/toolchain/worker-environment.json`, `new:tools/scripts/bindings/worker-environment.script.ts`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`, `docs/planning/05-runtime-security.md`
 - **Gate**: type
@@ -53,6 +53,10 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` verify synthetic worker environment isolation and explicit signing configuration."
   - "`bun tools/scripts/package/portable-language-runtime-smoke.script.ts` verifies applicable installed packaged bindings and explicit platform controls with synthetic markers."
   - "`bun run typecheck` and `bun run validate` exit 0 and verify the generated policy projections."
+- ledger: {"activeMs":289937,"agent":"gpt-6-luna","at":"2026-12-14T05:24:41.937Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-05f19732-S2/python-php-worker-environment","wallMs":1101937}
+- shipped-in: `459b91ed4c5c`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
