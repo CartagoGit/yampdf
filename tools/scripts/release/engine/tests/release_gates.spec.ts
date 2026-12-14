@@ -393,6 +393,55 @@ function finishRunner(scenario: FinishScenario): { readonly calls: string[]; rea
 	return { calls, runner };
 }
 
+const trackingRefRace = `error: cannot lock ref 'refs/remotes/origin/main': is at ${'b'.repeat(40)} but expected ${'a'.repeat(40)}\nFrom example\n`;
+
+test('finish retries a concurrent tracking-ref advance before executing the release once', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const version = '0.24.0';
+	const { calls, runner } = finishRunner({
+		projectVersion: version, candidate, main, tsVersion: '0.11.7', workflowExists: false,
+	});
+	let fetches = 0;
+	const raced: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'fetch' && ++fetches === 1) return { status: 1, stdout: '', stderr: trackingRefRace };
+		return runner(command, args);
+	};
+	runRelease(['finish', version], raced);
+	expect(fetches).toBe(2);
+	expect(calls.filter((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'))).toEqual([
+		`bun tools/scripts/release/engine/tag.script.ts --revision=${main} --candidate=${candidate} --pr=42 --version=${version}`,
+	]);
+});
+
+test.each([
+	['a second tracking-ref race', trackingRefRace, 2],
+	['an unrelated fetch error', 'fatal: Authentication failed', 1],
+] as const)('finish refuses %s before touching tags', (_case, stderr, expectedFetches) => {
+	const calls: string[] = [];
+	const failing: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		return { status: 1, stdout: '', stderr };
+	};
+	expect(() => runRelease(['finish', '0.24.0'], failing)).toThrow(stderr.trim());
+	expect(calls).toEqual(Array.from({ length: expectedFetches }, () => 'git fetch origin --tags'));
+});
+
+test('open rechecks the clean candidate against origin after retrying a concurrent fetch', () => {
+	let fetches = 0;
+	const runner: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'fetch') {
+			return ++fetches === 1 ? { status: 1, stdout: '', stderr: trackingRefRace } : { status: 0, stdout: '', stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: (args[1] === 'HEAD' ? 'a' : 'b').repeat(40), stderr: '' };
+		throw new Error(`unexpected command ${command} ${args.join(' ')}`);
+	};
+	expect(() => runRelease(['open', '0.24.0'], runner)).toThrow('Local develop must equal exact origin/develop');
+	expect(fetches).toBe(2);
+});
+
 test('finish accepts the canonical prerelease only for its exact merged promotion and skips its historical workflow absence', () => {
 	const candidate = 'a'.repeat(40);
 	const main = 'b'.repeat(40);
