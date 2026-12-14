@@ -21,6 +21,7 @@ Lifecycle stage: pre-alpha.
 ### Changed
 
 - Share app chrome, preferences and controls
+- Await Preview Sass fixture quiescence on cleanup
 
 ### Fixed
 

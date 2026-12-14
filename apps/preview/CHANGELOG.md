@@ -12,6 +12,7 @@ nothing here is typed by hand.
 ### Changed
 
 - Share app chrome, preferences and controls
+- Await Preview Sass fixture quiescence on cleanup
 
 ### Fixed
 
