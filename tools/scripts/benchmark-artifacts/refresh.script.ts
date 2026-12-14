@@ -56,6 +56,33 @@ async function hashFiles(paths: readonly string[], root = ROOT): Promise<Sha256>
 	return sha256(JSON.stringify(values));
 }
 
+export const BENCHMARK_RUNNER_INPUT_FILES = [
+	'libs/benchmark-contract/benchmark.model.ts',
+	'libs/benchmark-contract/workload.registry.ts',
+	'libs/benchmark-contract/corpus.service.ts',
+	'libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts',
+	'libs/benchmark-contract/artifacts/refresh.service.ts',
+	'libs/benchmark-contract/artifacts/verify.service.ts',
+	'libs/native/native.helper.ts',
+	'tools/scripts/benchmark/run.script.ts',
+	'tools/scripts/benchmark/benchmark.service.ts',
+	'tools/scripts/benchmark/participant_helper.py',
+	'tools/scripts/benchmark/js-participant-helper.script.mjs',
+	'tools/scripts/benchmark/php-participant-helper.script.php',
+	'tools/scripts/benchmark/raster_oracle_helper.py',
+	'tools/scripts/benchmark/npm-packages.registry.json',
+	'tools/scripts/benchmark/php-packages.registry.json',
+	'tools/scripts/benchmark/weasyprint-wheels.registry.json',
+	'tools/scripts/benchmark-artifacts/provenance.service.ts',
+	'tools/scripts/benchmark-artifacts/refresh.script.ts',
+	'docker/toolbox/Dockerfile',
+	'product/yampdf/core/toolchain/chrome-headless-shell.json',
+] as const;
+
+export function benchmarkRunnerInputDigest(root = ROOT): Promise<Sha256> {
+	return hashFiles(BENCHMARK_RUNNER_INPUT_FILES, root);
+}
+
 async function atomicJson(path: string, value: unknown): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const temporary = `${path}.${process.pid}.tmp`;
@@ -94,13 +121,6 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 	const workload = selectWorkload('merge-10-ordered-memory');
 	const identity = workloadIdentity(workload);
 	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
-	const files = [
-		'libs/benchmark-contract/workload.registry.ts', 'libs/benchmark-contract/corpus.service.ts',
-		'tools/scripts/benchmark/run.script.ts', 'tools/scripts/benchmark/benchmark.service.ts',
-		'tools/scripts/benchmark/js-participant-helper.script.mjs', 'tools/scripts/benchmark/npm-packages.registry.json',
-		'tools/scripts/benchmark-artifacts/refresh.script.ts',
-		'docker/toolbox/Dockerfile',
-	];
 	return {
 		schemaVersion: 1,
 		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
@@ -109,7 +129,7 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
 		packageClosure: resolved.lock.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: `sha256:${pkg.sha256}` as Sha256, integrity: pkg.integrity })),
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
-		runnerDigest: await hashFiles(files, root),
+		runnerDigest: await benchmarkRunnerInputDigest(root),
 	};
 }
 

@@ -69,8 +69,11 @@ function compareEvidence(
     const b = samples(right);
     if (a.length !== left.result.observations.length || b.length !== right.result.observations.length
       || a.length !== b.length || a.length === 0) return null;
-    const ids = (observations: StudioSample[]) => observations.map(({ pair }) => pair).sort((a, b) => a - b).join(',');
-    return ids(a) === ids(b) ? { left: a, right: b } : null;
+    const leftPairs = new Set(a.map(({ pair }) => pair));
+    const rightPairs = new Set(b.map(({ pair }) => pair));
+    const matched = leftPairs.size === a.length && rightPairs.size === b.length
+      && [...leftPairs].every((pair) => rightPairs.has(pair));
+    return matched ? { left: a, right: b } : null;
   } catch {
     // Older evidence can lack a pair identity. Preserve its provenance without a comparison.
     return null;

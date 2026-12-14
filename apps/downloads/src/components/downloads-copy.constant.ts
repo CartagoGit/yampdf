@@ -29,7 +29,10 @@ export const downloadsCopy = {
 	en: {
 		title: 'Downloads', packages: 'Packages', allPackages: 'All packages', allSources: 'All sources',
 		dailyWindow: 'Daily window', days: 'days', provider: 'Source', filterVersion: 'Version or release', coverageLabel: 'Coverage',
-		allVersions: 'All versions', updated: 'Snapshot', observed: 'Observed', period: 'Period',
+		selectedWindow: 'Selected window', availableWindow: 'available in this snapshot', measured: 'measured', stale: 'stale', partial: 'partial',
+		measuredDailyDays: 'measured daily days', latestMeasured: 'Latest measured', latestObservation: 'Latest observation',
+		noFreshMeasurement: 'No fresh measurement', noObservation: 'No observation', sourceFreshness: 'Download source freshness', noSource: 'No source',
+		allVersions: 'All versions', updated: 'Snapshot', observed: 'Observed', observedCount: 'observed', period: 'Period',
 		packageName: 'Package or asset', total: 'Downloads', state: 'Status', details: 'Registry',
 		release: 'GitHub release', lifetime: 'Lifetime', noDate: 'Unspecified',
 		exportReport: 'Export filtered data', empty: 'No statistics match these filters.',
@@ -42,7 +45,10 @@ export const downloadsCopy = {
 	es: {
 		title: 'Descargas', packages: 'Paquetes', allPackages: 'Todos los paquetes', allSources: 'Todas las fuentes',
 		dailyWindow: 'Intervalo diario', days: 'días', provider: 'Fuente', filterVersion: 'Versión o release', coverageLabel: 'Cobertura',
-		allVersions: 'Todas las versiones', updated: 'Captura', observed: 'Observado', period: 'Periodo',
+		selectedWindow: 'Intervalo seleccionado', availableWindow: 'disponibles en esta captura', measured: 'medidos', stale: 'anteriores', partial: 'parciales',
+		measuredDailyDays: 'días diarios medidos', latestMeasured: 'Última medición', latestObservation: 'Última observación',
+		noFreshMeasurement: 'Sin medición reciente', noObservation: 'Sin observaciones', sourceFreshness: 'Actualización de fuentes de descargas', noSource: 'Sin fuente',
+		allVersions: 'Todas las versiones', updated: 'Captura', observed: 'Observado', observedCount: 'observados', period: 'Periodo',
 		packageName: 'Paquete o archivo', total: 'Descargas', state: 'Estado', details: 'Registro',
 		release: 'Release de GitHub', lifetime: 'Histórico', noDate: 'Sin fecha',
 		exportReport: 'Exportar datos filtrados', empty: 'Ninguna estadística coincide con los filtros.',
