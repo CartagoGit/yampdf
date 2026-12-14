@@ -19,7 +19,7 @@
 import { listFiles, readFile, type Root } from './git.helper.ts';
 import { hashFiles, hashJson } from './hash.helper.ts';
 import { canonicalRepositoryPath, productionInputPaths, type ComponentDef } from './registry.helper.ts';
-import { versionFilePath } from './version_files.service.ts';
+import { versionFilePathFor } from './version_files.service.ts';
 
 /**
  * Files that never ship: tests, documentation (including the CHANGELOG the
@@ -295,19 +295,8 @@ export function stripVersion(content: string, def: ComponentDef): string {
  * generated inputs as evidence of what was built.
  */
 function stripClassificationVersion(content: string, def: ComponentDef, file: string): string {
-	const entry = {
-		component: def.kind === 'typescript' ? 'ts' : def.kind,
-		title: def.title,
-		version: '',
-		registry: def.registry,
-		path: def.path,
-		coreVersion: null,
-		coreVersionRange: null,
-		contractVersions: [0],
-		workerProtocolVersions: [0],
-		abiVersions: [0],
-	};
-	if (versionFilePath(entry) !== file) return stripVersion(content, def);
+	const component = def.path === 'apps/preview' ? 'preview' : def.kind === 'typescript' ? 'ts' : def.kind;
+	if (versionFilePathFor(component, def.path) !== file) return stripVersion(content, def);
 	return stripVersion(content, def)
 		.replace(/(\b(?:BINDING_VERSION|CORE_VERSION|CORE_VERSION_RANGE)\b\s*(?:=|:)\s*)(["'])(?:[^"']*)(\2)/g, '$1$2<version>$3');
 }
