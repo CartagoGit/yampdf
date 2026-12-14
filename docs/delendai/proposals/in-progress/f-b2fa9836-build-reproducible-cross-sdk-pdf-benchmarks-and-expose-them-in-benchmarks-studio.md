@@ -39,6 +39,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output."
   - "`bun run validate` and `bun run typecheck` exit 0."
 - criterion-evidence: 1 pass libs/benchmark-contract/tests/workloads.spec.ts @c9c7a21
+- ledger: {"activeMs":261974,"agent":"gpt-6-luna","at":"2026-12-14T03:08:00.974Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S1-G2/benchmark-evidence-contract","wallMs":261974}
 
 ### S2 — Implement the real offline runner, adapters, oracles and statistics
 - **Status**: pending
