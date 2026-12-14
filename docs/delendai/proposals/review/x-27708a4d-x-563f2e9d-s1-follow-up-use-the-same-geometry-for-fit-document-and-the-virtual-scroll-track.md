@@ -2,7 +2,7 @@
 id: x-27708a4d
 title: "x-563f2e9d S1 follow-up: Use the same geometry for Fit Document and the virtual scroll track"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -31,13 +31,15 @@ The review of x-563f2e9d S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Use the same geometry for Fit Document and the virtual scroll track
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/components/pdf-viewer-layout.helper.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'Fit Document shows every mixed-format sheet' --bail` proves a pinned browser renders one small mixed-size publication and clicks Fit Document from a zoom that initially overflows. Once the same publication's layout settles, all numbered sheets in the mixed gallery publication fit with at most one CSS pixel of rounding, including their labels and gaps, and the viewer has neither vertical nor horizontal scroll overflow. Subsequent manual zoom in and scrolling take effect without the fit reapplying; the same PDF remains published. — proven by apps/preview/tests/reader.spec.ts, apps/preview/tests/performance.spec.ts"
 - shipped-in: `c356c180c983`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
