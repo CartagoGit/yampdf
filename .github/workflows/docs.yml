@@ -34,14 +34,20 @@ jobs:
         with:
           bun-version: 1.4.3
       - run: bun install --frozen-lockfile
-      - name: Test the static Docs Playground and verified output handling
-        run: bun test apps/docs/tests/ tools/scripts/docs/playground-output.spec.ts --bail
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: product/yampdf/core
-      - name: Build the native worker for certified playground examples
-        run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker
+      - uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
+      - name: Build the native worker and engine manager
+        run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --bin yampdf-engine
+      - name: Provision the pinned browser for the Docs shell
+        run: bun run fetch-engine
+      - name: Test the Docs shell, Playground and verified outputs
+        run: bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail
       - name: Generate the pinned synthetic PDF fixtures
         run: bun run fixtures:images
       - name: Build the project toolbox

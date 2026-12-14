@@ -2,7 +2,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h } from "preact";
-import { compile, compileString } from "sass";
+import { compile } from "sass";
 import { SiteLayout } from "../components/site-layout.component";
 import { DownloadsView, downloadsPackageId, type DownloadsData } from "../../../downloads/src/components/downloads-view.component.tsx";
 import { downloadsCopy } from "../../../downloads/src/components/downloads-copy.constant.ts";
@@ -19,9 +19,10 @@ import corpus from "../../../../fixtures/image-corpus/manifest.json";
 import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
 import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
 import { PlaygroundPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
+import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
 
 const appRoot = resolve(import.meta.dir, "../..");
-const output = join(appRoot, "dist");
+const defaultOutput = join(appRoot, "dist");
 const distribution = loadDistribution();
 const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
 
@@ -57,8 +58,8 @@ export async function buildDownloadsPages(
   const packageIds = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId)).map(({ componentId }) => componentId);
   let routes = 0;
   for (const locale of ["en", "es"] as const) {
-    const prefix = locale === "en" ? base : `${base}es/`;
-    const route = locale === "en" ? "downloads" : "es/downloads";
+    const prefix = docsHref(base, locale);
+    const route = docsRoutePath(locale, DOCS_PAGES.downloads);
     for (const packageId of [undefined, ...packageIds]) {
       const routePath = packageId ? `${route}/${packageId}` : route;
       const title = packageId ? catalog.find(({ componentId }) => componentId === packageId)?.title : downloadsCopy[locale].title;
@@ -83,9 +84,9 @@ export async function buildDownloadsPages(
 
 export async function buildDocs(
   docsBase = process.env.DOCS_BASE ?? "/",
+  output = defaultOutput,
 ): Promise<void> {
-  const configuredBase = docsBase.replace(/^\/?/, "/").replace(/\/+$/, "");
-  const base = configuredBase ? `${configuredBase}/` : "/";
+  const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
   const catalog = await compileCapabilityCatalog(repositoryRoot);
   const playgroundRevision = process.env.DOCS_PLAYGROUND_REVISION;
@@ -97,9 +98,7 @@ export async function buildDocs(
         await playgroundWorkerSha256(repositoryRoot),
       )
     : null;
-  const styles = compileString(
-    await readFile(join(appRoot, "src/styles/base.scss"), "utf8"),
-  ).css;
+  const styles = compile(join(appRoot, "src/styles/base.scss")).css;
   await rm(output, { recursive: true, force: true });
   await mkdir(join(output, "assets"), { recursive: true });
   const downloadsStyles = compile(join(repositoryRoot, "apps/downloads/src/styles/downloads.scss")).css;
@@ -173,12 +172,11 @@ ${downloadsStyles}`);
   }
 
   const routes: Array<{ locale: Locale; path: string; page: string }> = [
-    { locale: "en", path: "", page: "home" },
-    { locale: "en", path: "distribution", page: "distribution" },
-    { locale: "en", path: "playground", page: "playground" },
-    { locale: "es", path: "es", page: "home" },
-    { locale: "es", path: "es/distribution", page: "distribution" },
-    { locale: "es", path: "es/playground", page: "playground" },
+    ...(["en", "es"] as const).flatMap((locale) =>
+      (["home", "distribution", "playground"] as const).map((page) => ({
+        locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
+      })),
+    ),
   ];
   for (const route of routes) {
     const html =
