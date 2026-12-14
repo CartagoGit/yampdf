@@ -2,7 +2,7 @@
 id: x-27708a4d
 title: "x-563f2e9d S1 follow-up: Use the same geometry for Fit Document and the virtual scroll track"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
