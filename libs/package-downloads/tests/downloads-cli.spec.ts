@@ -7,6 +7,7 @@ import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from '../
 import { parseDownloadSnapshot, runDownloadsCommand } from '../downloads-cli.service.ts';
 import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../downloads.service.ts';
 import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from '../downloads.registry.ts';
+import { selectPackageDownloads } from '../downloads-query.service.ts';
 
 const generatedAt = '2026-03-04T12:00:00.000Z';
 const packageIdentity: PackageIdentity = {
@@ -60,6 +61,33 @@ async function invoke(args: readonly string[]) {
 		stderr: (value) => { stderr += `${value}\n`; },
 	});
 	return { code, stdout, stderr };
+}
+
+function requestedWindow(end: string, days: number) {
+	return {
+		start: new Date(Date.parse(`${end}T00:00:00Z`) - (days - 1) * 86_400_000).toISOString().slice(0, 10),
+		end,
+	};
+}
+
+function coverageSnapshot(days: number): DownloadSnapshot {
+	const window = requestedWindow('2026-03-03', days);
+	const daily = Array.from({ length: days }, (_, index) => {
+		const start = new Date(Date.parse(`${window.start}T00:00:00Z`) + index * 86_400_000).toISOString().slice(0, 10);
+		if (start === '2026-03-03') return observation({ start, end: start, status: 'stale', downloads: 8, observedAt: '2026-02-01T12:00:00.000Z' });
+		if (start === '2026-03-02') return observation({ start, end: start, status: 'partial', downloads: 9, observedAt: '2026-03-02T12:00:00.000Z' });
+		return observation({ start, end: start, status: 'measured', downloads: index, observedAt: `${start}T12:00:00.000Z` });
+	});
+	return {
+		schemaVersion: 1,
+		generatedAt,
+		requestedWindow: window,
+		packages: [packageIdentity],
+		observations: [
+			...daily,
+			observation({ componentId: 'project', packageName: null, level: 'native-asset', registry: 'github', status: 'counter-reset', downloads: 7, counterReset: { previous: 8, current: 7 }, interval: 'cumulative', assetName: 'yampdf-worker-linux-x64-glibc', start: null, end: null, observedAt: generatedAt }),
+		],
+	};
 }
 
 test('validates a bounded schema-v1 offline snapshot before formatting', () => {
@@ -183,6 +211,44 @@ test('filters package, source, daily days and version without adding levels or s
 	const version = await invoke(['--package', 'project', '--registry', 'github', '--version', 'v1.2.3', '--json']);
 	const versionReport = JSON.parse(version.stdout) as { observations: DownloadObservation[] };
 	expect(versionReport.observations).toMatchObject([{ componentId: 'project', sourceReleaseTag: 'v1.2.3', interval: 'cumulative', downloads: 7 }]);
+});
+
+test('reports selected daily coverage with a clamped legacy window and separates source freshness', async () => {
+	const full = coverageSnapshot(90);
+	const filters = (days: number) => ({ packages: [], registry: null, days, version: null });
+	const seven = selectPackageDownloads(full, filters(7), new Date(generatedAt));
+	const thirty = selectPackageDownloads(full, filters(30), new Date(generatedAt));
+	const ninety = selectPackageDownloads(full, filters(90), new Date(generatedAt));
+	expect(seven.coverage).toMatchObject({ selectedDays: 7, requestedDays: 7, observedDailyDays: 7, measuredDailyDays: 5 });
+	expect(thirty.coverage).toMatchObject({ selectedDays: 30, requestedDays: 30, observedDailyDays: 30, measuredDailyDays: 28 });
+	expect(ninety.coverage).toMatchObject({ selectedDays: 90, requestedDays: 90, observedDailyDays: 90, measuredDailyDays: 88 });
+	expect(ninety.coverage.sources.npm).toMatchObject({ observations: 90, measured: 88, stale: 1, partial: 1, latestMeasuredAt: '2026-03-01T12:00:00.000Z', latestObservedAt: '2026-03-02T12:00:00.000Z' });
+	expect(ninety.coverage.sources.github).toMatchObject({ observations: 1, measured: 1, stale: 0, partial: 0 });
+	expect(ninety.observations.filter(({ interval }) => interval === 'cumulative')).toHaveLength(1);
+
+	const legacy = selectPackageDownloads(coverageSnapshot(30), filters(90), new Date(generatedAt));
+	expect(legacy.coverage).toMatchObject({ selectedDays: 90, requestedDays: 30, observedDailyDays: 30, measuredDailyDays: 28 });
+
+	const path = join(directory, 'coverage-snapshot.json');
+	writeFileSync(path, JSON.stringify(full));
+	let stdout = '';
+	let stderr = '';
+	const code = await runDownloadsCommand(['--days', '7', '--json'], {
+		cwd: root, snapshotPath: path, now: new Date(generatedAt),
+		stdout: (value) => { stdout += `${value}\n`; }, stderr: (value) => { stderr += `${value}\n`; },
+	});
+	expect(code).toBe(0);
+	expect(stderr).toBe('');
+	const json = JSON.parse(stdout) as { coverage: { selectedDays: number; requestedDays: number; sources: Record<string, { measured: number; stale: number; partial: number }> } };
+	expect(json.coverage).toMatchObject({ selectedDays: 7, requestedDays: 7, sources: { npm: { measured: 5, stale: 1, partial: 1 } } });
+	let human = '';
+	await runDownloadsCommand(['--days', '7'], {
+		cwd: root, snapshotPath: path, now: new Date(generatedAt),
+		stdout: (value) => { human += `${value}\n`; }, stderr: () => undefined,
+	});
+	expect(human).toContain('Coverage: 5/7 measured daily days (7 observed)');
+	expect(human).toContain('Source npm: 5 measured, 1 stale, 1 partial');
+	expect(human).not.toContain('Source total:');
 });
 
 test('human and JSON output describe the same filtered observations and source range', async () => {
