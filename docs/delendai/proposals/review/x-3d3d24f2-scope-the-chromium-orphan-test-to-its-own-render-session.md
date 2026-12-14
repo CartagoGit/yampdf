@@ -2,7 +2,7 @@
 id: x-3d3d24f2
 title: "Scope the Chromium orphan test to its own render session"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: ci
 date: 2026-12-14
@@ -29,13 +29,17 @@ GitHub Actions run 49183251342 failed in engine_orphan_spec after a successful g
 - global_gate: none
 
 ### S1 — Verify the owned Chromium child while a real render is running
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/tests/engine_orphan_spec.rs`
 - **Gate**: type
 - **Decisions**: Use the Linux render thread's own child set as the process identity, assert the real executable remains readable during the in-flight render, and retain the original RENDER_TIMEOUT assertion using the pinned browser.
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_orphan_spec -- --test-threads=1` passes with the checksum-verified pinned Chromium on Linux."
   - "`bun run validate` passes."
+- ledger: {"activeMs":317558,"agent":"gpt-6-luna","at":"2026-12-14T01:03:57.558Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-3d3d24f2-S1/owned-chromium","wallMs":317558}
+- shipped-in: `9209db6f9765`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
