@@ -2,7 +2,7 @@
 id: x-89d2e086
 title: "Certify the Docs shell and app handoff on the exact candidate SHA"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: ci
 date: 2026-12-14
@@ -31,7 +31,7 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
 - global_gate: none
 
 ### S1 — Prove the explicit Docs-to-Preview browser handoff
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/docs/tests/shell-handoff.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing built Docs and Preview browser harnesses and managed pinned engine. A real user click from a localized Docs route must open the explicitly configured local Preview and preserve locale, theme, operation, SDK language, and example selection. Assert that static Docs load and navigation make no loopback Preview request before the user chooses the handoff. Keep Docs and Preview build servers bounded and close them on all paths. This test is a single cross-app browser scenario; it does not replace the existing independent routing tests.
@@ -40,9 +40,13 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
   - "`bun run validate` and `bun run typecheck` exit 0 with the new browser handoff test included in the repository checks."
 - criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
 - ledger: {"activeMs":107366,"agent":"gpt-6-luna","at":"2026-12-14T13:35:22.366Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-89d2e086-S1/certify-the-docs-shell-and-app-handoff-on-the","wallMs":107366}
+- shipped-in: `d1acbd28fbd7`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
 
 ### S2 — Include Docs in exact-SHA cumulative CI certification
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/preview-project-rehearsal.service.ts`, `tools/scripts/package/preview-project-rehearsal.spec.ts`, `tools/scripts/package/registry-candidate-provenance.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `.github/workflows/pr.yml`, `.github/workflows/docs.yml`, `new:.github/actions/build-docs/action.yml`
 - **Gate**: e2e
@@ -52,6 +56,12 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
   - "`bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass and verify that the Docs job runs both browser tests and the static build once through one shared action and supplies its result to cumulative CI."
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/preview-project-rehearsal.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail` rejects incomplete new candidate evidence and preserves historical tagged release verification using the exact candidate workflow, never the received artifact as the surface contract."
   - "`gh run view <run-id> --json conclusion,headSha,jobs` and its `yampdf-certification-v1-<attempt>` artifact prove an integrated hosted run certifies the exact candidate SHA after executing Docs browser tests, including the S1 handoff, offline verified outputs and the static Pages build. Failure, cancellation, skip, missing or mismatched Docs evidence leaves certification uncovered."
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @608ffcc
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/release_gates.spec.ts @608ffcc
+- ledger: {"activeMs":329901,"agent":"gpt-6-luna","at":"2026-12-14T13:43:18.901Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-89d2e086-S2/docs-exact-certification","wallMs":329901}
+- shipped-in: `f681c644a63f`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts @608ffcc
 - criterion-evidence: 3 pass tools/scripts/release/engine/tests/release_gates.spec.ts @608ffcc
 
