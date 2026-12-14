@@ -38,10 +38,10 @@ The x-05f19732 worker environment policy prevents unrelated settings from reachi
   - "`bun run package` and `bun run smoke` compile, include and test the generated files in the portable Go module, Java JAR and local NuGet package. The archived consumers preserve offline and temporary controls while omitting unrelated and signer markers."
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and the Go and .NET consumer probes run in the native Windows job and preserve mixed-case platform values, explicit worker selection and unrelated-key filtering."
   - "`bun run typecheck` and `bun run validate` succeed."
-- ledger: {"activeMs":291928,"agent":"gpt-5.6-luna","at":"2026-12-14T12:17:04.928Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-94958ea1-S1/apply-the-common-worker-environment-to-the-go","wallMs":291928}
 - shipped-in: `b969e6315606`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":510000,"agent":"gpt-5.6-luna","at":"2026-12-14T12:17:04.928Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-94958ea1-S1/apply-the-common-worker-environment-to-the-go","wallMs":510000}
 
 ## acceptance
 
