@@ -43,6 +43,7 @@ async function start(): Promise<void> {
   const view = <StudioView locale={locale} assetBase={assetBase} data={data} loadError={loadError} />;
   if (root.hasChildNodes()) hydrate(view, root);
   else render(view, root);
+  root.dataset.ready = 'true';
 }
 
 void start();

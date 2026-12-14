@@ -32,7 +32,8 @@ runs:
           gh run list --workflow benchmarks.yml --branch "$1" --status "$2" --limit 3 --json databaseId,attempt || echo '[]'
         }
         sorted_runs() {
-          jq -scr 'add | unique_by(.databaseId) | sort_by(.databaseId) | reverse | .[] | [.databaseId, .attempt] | @tsv'             < <(list_runs "$DEFAULT_BRANCH" "$1"; list_runs main "$1")
+          jq -scr 'add | unique_by(.databaseId) | sort_by(.databaseId) | reverse | .[] | [.databaseId, .attempt] | @tsv' \
+            < <(list_runs "$DEFAULT_BRANCH" "$1"; list_runs main "$1")
         }
         restore_attempt() {
           local verified=$1 failed_run failed_attempt directory current_at next_at
@@ -41,7 +42,8 @@ runs:
             [[ $failed_run =~ ^[0-9]+$ && $failed_attempt =~ ^[0-9]+$ ]] || continue
             directory="$RUNNER_TEMP/yampdf-benchmark-attempt-$failed_run-$failed_attempt"
             if gh run download "$failed_run" --name "benchmark-attempt-$failed_run-$failed_attempt" --dir "$directory" &&
-              bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke                 --attempt="$directory/attempt.json" --last-good-artifact="$verified"; then
+              bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke \
+                --attempt="$directory/attempt.json" --last-good-artifact="$verified"; then
               next_at=$(jq -r '.attempt.attemptedAt // ""' "$directory/attempt.json")
               if [[ "$next_at" > "$current_at" ]]; then
                 cp "$directory/attempt.json" "$verified/attempt.json"

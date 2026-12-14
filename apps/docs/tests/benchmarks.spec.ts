@@ -15,7 +15,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   try {
     await buildDocs(base, output);
     const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
-    for (const [route, localizedAlternate] of [["benchmarks/", "es/benchmarks/"], ["es/benchmarks/", "benchmarks/"]]) {
+    for (const [route, localizedAlternate] of [["benchmarks/", "es/benchmarks/"], ["es/benchmarks/", "benchmarks/"]] as const) {
       const page = await Bun.file(join(output, route, "index.html")).text();
       expect(page).toContain(`href="${base + route}" aria-current="page"`);
       expect(page).toContain(`href="${base + localizedAlternate}" hreflang=`);
@@ -53,7 +53,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
           evaluateTimeoutMessage: (_expression, milliseconds) => `Benchmarks evaluation timed out after ${milliseconds} ms`,
           startupStderr: "capture",
           startupError: (error, w, h, diagnostics) => `Benchmarks failed at ${w}x${h}: ${error}\n${diagnostics}`,
-          readyExpression: 'document.querySelector("[data-testid=bench-studio-record-status]") !== null',
+          readyExpression: 'document.querySelector("#benchmark-studio")?.dataset.ready === "true"',
         });
         try {
           expect(await browser.client.evaluate(`(() => ({
@@ -69,6 +69,26 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
           if (comparison.visuals.length) {
             expect(await browser.client.evaluate(`[...document.querySelectorAll('[data-testid=bench-studio-visuals] img')].map(img => img.loading)`))
               .toEqual(["lazy", "lazy"]);
+            const first = comparison.visuals[0]!;
+            if (first.overlay) {
+              const toggle = `document.querySelector('[data-testid=bench-studio-visual-overlay-toggle]')`;
+              const overlay = `document.querySelector('.bench-studio__visual-pair--overlay') !== null`;
+              await browser.client.evaluate(`${toggle}.click()`);
+              expect(await browser.client.evaluate(overlay)).toBe(true);
+              await browser.client.evaluate(`${toggle}.click()`);
+              expect(await browser.client.evaluate(overlay)).toBe(false);
+            }
+            const next = comparison.visuals[1];
+            if (next) {
+              const visibleImages = await browser.client.evaluate(`(async () => {
+                const select = document.querySelector('[data-testid=bench-studio-page-selector]');
+                select.value = ${JSON.stringify(String(next.page))};
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise(requestAnimationFrame);
+                return [...document.querySelectorAll('[data-testid=bench-studio-visuals] img')].map(img => img.getAttribute('src'));
+              })()`);
+              expect(visibleImages).toEqual([next.left, next.right].map((path) => `${base}assets/benchmarks/evidence/${path}`));
+            }
           }
         } finally {
           await browser.close();
