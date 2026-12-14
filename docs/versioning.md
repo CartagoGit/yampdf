@@ -168,3 +168,28 @@ when a version is not plain SemVer, when a dependency is unknown, or when a
 publishable component is missing from the ledger. The engine's own test
 suite (`bun test tools/scripts/release/engine/tests/`) proves the rules are
 applied consistently.
+
+## 7. Record a public npm release
+
+After the protected npm workflow publishes the SDK, run the recorder in the
+owned release worktree that already contains the Git release ledger entry.
+Pass the project tag, TypeScript tag, GitHub Actions run ID and attempt. The
+first verified receipt was recorded with this command.
+
+```sh
+bun tools/scripts/release/engine/record-npm.script.ts v0.21.1 ts/v0.11.4 49195075915 1
+```
+
+The recorder uses read-only `gh` requests to verify the successful trusted
+publish step on the annotated tags' main commit. It downloads the candidate
+ZIP from that attempt, validates the ZIP digest and the consumer receipt, then
+compares the public version metadata, SHA-512 SRI and streamed tarball bytes.
+It checks the publication channel and `latest` independently. If the canonical
+tarball request returns a cached 404, it retries the same registry path with a
+fresh query value and still requires the certified bytes.
+
+The command writes `published.ts`, `components.ts.publishedVersion` and
+`publicationReceipts.ts` in `releases/state.json` after all checks pass. An
+unchanged receipt leaves the ledger byte-identical. A failed, stale or
+conflicting observation leaves the previous receipt in place. Docs uses the
+existing publication fields in the English and Spanish distribution pages.
