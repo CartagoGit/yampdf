@@ -10,6 +10,8 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc;
+use std::time::Duration;
 use yampdf::transport::worker_service::handle;
 
 /// The diagnostic a frame carries, when the frame is a refusal.
@@ -137,6 +139,24 @@ fn refuse_worker(stdin: &mut ChildStdin, stdout: &mut ChildStdout, job: Value) -
     assert_eq!(header["ok"], false, "{header}");
     assert_eq!(header["payloadLength"].as_u64().unwrap_or(0), 0, "refusal has no PDF payload");
     header
+}
+
+#[test]
+fn owned_worker_probe_is_bounded_when_the_child_is_silent() {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().expect("spawn silent worker probe");
+    let mut stdout = child.stdout.take().unwrap();
+    let (done_tx, done_rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut byte = [0u8; 1];
+        let result = stdout.read_exact(&mut byte);
+        let _ = done_tx.send(result.is_ok());
+    });
+    assert!(done_rx.recv_timeout(Duration::from_millis(250)).is_err(), "silent worker unexpectedly answered");
+    child.kill().expect("kill owned silent worker");
+    let status = child.wait().expect("reap owned silent worker");
+    assert!(!status.success(), "silent worker must be terminated by the bounded probe");
 }
 
 #[test]
