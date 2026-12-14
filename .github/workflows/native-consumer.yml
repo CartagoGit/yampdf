@@ -68,18 +68,22 @@ jobs:
       matrix:
         include:
           - target: linux-x64
+            runtime_target: linux-x64-glibc
             runner: ubuntu-24.04
             machine: x86_64
             no_sandbox: '1'
           - target: linux-arm64
+            runtime_target: linux-arm64-glibc
             runner: ubuntu-24.04-arm
             machine: aarch64
             no_sandbox: '1'
           - target: macos-arm64
+            runtime_target: macos-arm64
             runner: macos-15
             machine: arm64
             no_sandbox: '0'
           - target: macos-x64
+            runtime_target: macos-x64
             runner: macos-15-intel
             machine: x86_64
             no_sandbox: '0'
@@ -109,7 +113,7 @@ jobs:
       - run: bun run fetch-engine
       - name: Install one SDK and provision the matching worker
         env:
-          YAMPDF_EXPECTED_TARGET: ${{ matrix.target }}
+          YAMPDF_EXPECTED_TARGET: ${{ matrix.runtime_target }}
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
