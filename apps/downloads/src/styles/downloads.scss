@@ -30,7 +30,8 @@
     gap: .6rem 1rem;
   }
 
-  &__packages {
+  &__packages,
+  &__coverage {
     padding: .65rem .85rem;
     border: 1px solid var(--line);
     border-radius: .65rem;
@@ -113,6 +114,10 @@
     line-height: 1.65;
   }
 
+  &__coverage[open] .downloads__notice {
+    margin-block-start: .65rem;
+  }
+
   &__chart {
     display: grid;
     gap: .8rem;
@@ -124,6 +129,22 @@
 
     figcaption {
       font-weight: 700;
+    }
+  }
+
+  &__result {
+    margin: 0;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      color: var(--ink);
+      font-size: clamp(1.7rem, 3vw, 2.4rem);
+    }
+
+    span {
+      display: block;
+      margin-block-start: .25rem;
     }
   }
 
