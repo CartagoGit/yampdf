@@ -43,7 +43,7 @@ The public v0.21.0 project release has eight platform workers and their manifest
 ### S2 — Reuse the same release asset checks for future registry publishers
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/distribution-operator.script.ts`, `docs/versioning.md`
+- **Files**: `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/distribution-operator.script.ts`, `tools/scripts/package/distribution-operator.spec.ts`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/release-asset-plan.service.ts`, `docs/versioning.md`
 - **Gate**: type
 - **Decisions**: Use the existing component candidate and distribution inventory as the source for archive names, version tags and verified provenance. Share an attachment plan across packages and produce operator-readable receipts. Use fixture-only plans until each publisher has authorization and can prove the release matches the actual distributed archives. Keep any future DelendAI integration opt-in and reuse its helper once it offers the same certified identity and idempotence contract.
 - acceptance:
