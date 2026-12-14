@@ -2,7 +2,7 @@
 id: x-5ebc6650
 title: "Honor explicit offline and enterprise transport policy during runtime provisioning"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
