@@ -37,6 +37,7 @@ jobs:
     timeout-minutes: 30
     env:
       YAMPDF_NO_SANDBOX: '1'
+      BENCHMARK_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       BENCHMARK_BRANCH: ${{ github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'v') && 'main' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name) }}
     steps:
       - uses: actions/checkout@v7
@@ -98,6 +99,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           BENCHMARK_PYTHON_INPUTS: ${{ steps.paths.outputs.python-inputs }}
+          BENCHMARK_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           mkdir -p "$BENCHMARK_PYTHON_INPUTS"
@@ -118,20 +120,16 @@ jobs:
             if ! jq -e --arg commit "$commit" --arg version "$version" '.schemaVersion == 1 and .component == "python" and .commit == $commit and .version == $version and (.certifiedCandidate | type == "string" and test("^[a-f0-9]{40}$"))' "$staged/provenance.json" >/dev/null; then reason='Python registry-candidate provenance is malformed.'; continue; fi
             if ! jq -e --arg commit "$commit" --arg version "$version" '.schemaVersion == 1 and .component == "python" and .commit == $commit and .version == $version' "$staged/receipt.json" >/dev/null; then reason='Python receipt does not match the candidate provenance.'; continue; fi
             tag=''
-            releases=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft == false) | .tagName' 2>/dev/null || true)
+            project_tags=()
             while read -r release_tag; do
               [ -n "$release_tag" ] || continue
-              ref=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$release_tag" 2>/dev/null || true)
-              object_sha=$(jq -r '.object.sha // empty' <<< "$ref")
-              object_type=$(jq -r '.object.type // empty' <<< "$ref")
-              while [ "$object_type" = tag ]; do
-                ref=$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$object_sha" 2>/dev/null || true)
-                object_sha=$(jq -r '.object.sha // empty' <<< "$ref")
-                object_type=$(jq -r '.object.type // empty' <<< "$ref")
-              done
-              if [ "$object_type" = commit ] && [ "$object_sha" = "$commit" ]; then tag="$release_tag"; break; fi
-            done <<< "$releases"
-            if [ -z "$tag" ]; then reason='No published project release points at the exact Python candidate commit.'; continue; fi
+              [ "$(git cat-file -t "refs/tags/$release_tag" 2>/dev/null || true)" = tag ] || continue
+              [ "$(git rev-parse "refs/tags/$release_tag^{}" 2>/dev/null || true)" = "$commit" ] || continue
+              project_tags+=("$release_tag")
+            done < <(git for-each-ref --format='%(refname:strip=2)' 'refs/tags/v*')
+            if [ "${#project_tags[@]}" -ne 1 ]; then reason='No unique locally annotated project tag points at the exact Python candidate commit.'; continue; fi
+            tag="${project_tags[0]}"
+            if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fx false >/dev/null; then reason='The unique exact project tag has no publicly visible non-draft release.'; continue; fi
             worker_dir="$BENCHMARK_PYTHON_INPUTS/worker-release"
             rm -rf "$worker_dir"
             mkdir -p "$worker_dir"
@@ -157,7 +155,7 @@ jobs:
             candidate_root="$BENCHMARK_PYTHON_INPUTS"
             reason=''
             break
-          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow registry-candidate.yml --branch main --status success --limit 30 --json databaseId,attempt --jq '.[] | "\(.databaseId) \(.attempt)"')
+          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow registry-candidate.yml --branch "$BENCHMARK_DEFAULT_BRANCH" --status success --limit 30 --json databaseId,attempt --jq '.[] | "\(.databaseId) \(.attempt)"')
           echo "available=$available" >> "$GITHUB_OUTPUT"
           echo "version=$candidate_version" >> "$GITHUB_OUTPUT"
           echo "tag=$candidate_tag" >> "$GITHUB_OUTPUT"
