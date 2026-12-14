@@ -2,12 +2,14 @@
 id: a-2900bbc5
 title: "Choose a Composer install path for the single-repository PHP binding"
 kind: audit
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T13:37:43.349Z
+shipped-in:
+  - "289191ed4dfe"
 ---
 
 # a-2900bbc5 — Choose a Composer install path for the single-repository PHP binding
@@ -31,7 +33,7 @@ The current manifest lives at product/yampdf/bindings/php/composer.json. Packagi
 - global_gate: none
 
 ### S1 — Prove Composer root, tag, and archive constraints offline
-- **Status**: pending
+- **Status**: done
 - **Files**: `docs/distribution.md`, `new:tools/scripts/package/composer-root-compatibility.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep the f-c2aa140c certified PHP ZIP and same-repository static Composer feed as the viable route under current release policy. Evaluate a root-level Composer metadata shim only as a documented tradeoff: Packagist default discovery requires the repository-root manifest and returns whole-repository VCS archives; current project v0.25.0 and PHP component 0.10.5 are distinct versions, and the php/v0.10.5 tag is not a Composer SemVer tag. Composer repositories are root-package configuration, so a custom feed requires one-time registration in each consuming project. GitHub Release attachment scope does not include PHP packages. Keep all proof local with Composer and an isolated Git fixture; no Packagist or Pages requests. The fixture intentionally uses root v0.23.0 with prefixed php/v0.10.5 to isolate discovery semantics.
@@ -43,6 +45,13 @@ The current manifest lives at product/yampdf/bindings/php/composer.json. Packagi
 - criterion-evidence: 2 pass tools/scripts/package/composer-feed.spec.ts @684a742
 - ledger: {"activeMs":1532605,"agent":"gpt-5.6-luna","at":"2026-12-14T18:10:04.605Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/a-2900bbc5-S1/choose-a-composer-install-path-for-the-single","wallMs":2544605}
 - shipped-in: `289191ed4dfe`
+- review-state: done
+- review-implementer: gpt-5.6-luna
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 pass tools/scripts/package/composer-root-compatibility.spec.ts @684a742
+- criterion-evidence: 2 pass tools/scripts/package/composer-feed.spec.ts @684a742
+- review-log: approved by deepseek-v4.1-flash — verified at 289191ed4dfe, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 3/3: (1) ran once in G13 with yampdf-toolbox on Docker network none: exit 0, 1 pass / 0 fail; the fixture tags v0.23.0 and php/v0.10.x, verifies root composer.json disc… (2) ran once: exit 0, 2 pass / 0 fail; it verifies exact archive copies and SHA-256/SHA-1 metadata, duplicate deduplication, conflicting certified versions, tamper… (3) bun run validate exit 0, validate: PASS; docs/distribution.md section PHP, Symfony and Laravel records root composer adapter tradeoffs, independent internal ph… — Gate is type. Executable evidence: Composer root spec 1/1, Composer feed spec 2/2, and validate PASS. Candidate commit 289191ed4dfe is a docs-only clarification at the exact candidate.
+- review-attribution: gpt-5.6-luna from merge: land refs/heads/wip/implement/gpt-5.6-luna/a-2900bbc5-S1/choose-a-composer-install-path-for-the-single on develop (refs/heads/wip/implement/gpt-5.6-luna/a-2900bbc5-S1/choose-a-composer-install-path-for-the-single) (289191ed4dfecdeb853a148b8efaf868a2f0b8c2), opened by deepseek-v4.1-flash
 
 ## acceptance
 
