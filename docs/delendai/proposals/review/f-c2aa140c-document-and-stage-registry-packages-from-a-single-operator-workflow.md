@@ -8,6 +8,8 @@ track: release
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T14:40:07.728Z
+shipped-in:
+  - "24e6ad218251"
 ---
 
 # f-c2aa140c — Document and stage registry packages from a single operator workflow
@@ -31,7 +33,7 @@ The owner is preparing registry access. Existing release tooling is Git-only and
 - global_gate: none
 
 ### S1 — Provide an exact setup guide and terminal staging command
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/distribution.md`, `package.json`, `new:tools/scripts/package/distribution-operator.script.ts`, `new:tools/scripts/package/distribution-operator.spec.ts`
 - **Gate**: type
 - **Decisions**: Document verified click paths for npm and its worker packages, PyPI, Packagist, Maven Central, crates.io, Go and NuGet, GitHub environments, planned vs existing workflows and shellEnvs placeholders. Cover access, first use, ongoing publishing, authentication method, safe account details to share, exact archive checks and a no-upload terminal preparation route. Read real component IDs, tag prefixes and formats from existing release catalogs. A plan writes nothing to the forge; an explicit terminal dispatch invokes the existing read-only registry-candidate workflow with its actual inputs.
@@ -41,9 +43,13 @@ The owner is preparing registry access. Existing release tooling is Git-only and
 - criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
 - ledger: {"activeMs":16870,"agent":"gpt-6-luna","at":"2026-12-14T00:32:39.870Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-c2aa140c-S1-G2/registry-operator","wallMs":1094870}
 - shipped-in: `24e6ad218251`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
+- criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
+- review-log: approved by mai-code-2-flash — verified at 24e6ad218251, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 2/2: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g30): 3 pass, 0 fail, 10 expect() calls, exit 0. The three green rows map to every b… (2) All three ran exactly as declared: bun run distribution -- --help exit 0 printing "Usage: bun run distribution -- COMPONENT VERSION MERGED_PR [--stage]" with t… — All gates executed in the review worktree at the tree containing the S1 delivery 24e6ad218251 (ancestor of HEAD; remaining listed commits are the create-unit merge and transition chore). Gate type green. Non-goals hold: distribution.md documents setup without embedding credentials; the operator stays plan/read-only-dispatch, no publish path added.
 
 ### S2 — Stage a static Composer package repository from certified PHP releases
 - **Status**: review
