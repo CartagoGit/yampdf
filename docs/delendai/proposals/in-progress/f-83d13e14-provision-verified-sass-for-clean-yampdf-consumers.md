@@ -2,7 +2,7 @@
 id: f-83d13e14
 title: "Provision verified Sass for clean YamPdf consumers"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-14

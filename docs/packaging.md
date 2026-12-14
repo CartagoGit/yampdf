@@ -27,8 +27,10 @@ The one project toolbox is a build dependency.
   ledger version. The archive builds that JAR with the pinned toolbox and
   includes Jackson Core's license and notice.
 - `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
-  runtime and its MIT license; the toolbox pin is copied to
-  `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
+  runtime and its MIT license; its Linux x64 glibc archive and member pins
+  are projected from the Rust-owned `core/toolchain/dart-sass.json` and the
+  complete manifest is included in the inventory. Only the Linux x64 glibc
+  runtime is bundled in this slim archive today.
 - `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
   The archive also carries the JPEG encoder's MIT, Apache and IJG notices and
   the JPEG decoder's MIT and Apache notices. Their inventory uses locked

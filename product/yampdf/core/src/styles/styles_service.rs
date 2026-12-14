@@ -9,7 +9,6 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use url::Url;
 
@@ -32,7 +31,6 @@ fn compiler_timeout_ms() -> u64 {
 }
 
 const NATIVE_SASS_PATH: &str = "runtime/dart-sass/src";
-const SASS_PIN: &str = include_str!("../../toolchain/dart-sass-linux-x64.json");
 const MAX_NATIVE_FILE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_STAGED_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_STAGED_ENTRIES: usize = 16_384;
@@ -40,13 +38,6 @@ const MAX_SCANNED_ENTRIES: usize = 256 * 1024;
 const MAX_STAGED_DEPTH: usize = 64;
 const MAX_COMPILER_OUTPUT: usize = 16 * 1024 * 1024;
 const MAX_COMPILER_DIAGNOSTICS: usize = 256 * 1024;
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct SassPin {
-    dart_sha256: String,
-    snapshot_sha256: String,
-}
 
 struct Compiler {
     program: String,
@@ -105,11 +96,20 @@ fn compiler(root: &Path) -> Result<Compiler, YamPdfError> {
         if !cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             return Err(compiler_error("the packaged Sass compiler requires Linux x86_64"));
         }
-        let pin: SassPin = serde_json::from_str(SASS_PIN)
-            .map_err(|_| compiler_error("the packaged Sass integrity record is invalid"))?;
-        let dart = native.join("dart");
-        let snapshot = native.join("sass.snapshot");
-        verify_sass_file(&dart, &pin.dart_sha256, "Dart runtime")?;
+        // The current slim archive still bundles only the Linux x64 glibc
+        // compiler. Its legacy package layout is retained while its pins are
+        // projected from the central multi-target manifest.
+        let pin = crate::styles::sass_toolchain::target("linux-x64-glibc")
+            .expect("the checked-in Sass manifest must retain the slim Linux x64 target");
+        let runtime_name = Path::new(&pin.runtime_path)
+            .file_name()
+            .expect("the Sass runtime path must name a file");
+        let snapshot_name = Path::new(&pin.snapshot_path)
+            .file_name()
+            .expect("the Sass snapshot path must name a file");
+        let dart = native.join(runtime_name);
+        let snapshot = native.join(snapshot_name);
+        verify_sass_file(&dart, &pin.runtime_sha256, "Dart runtime")?;
         verify_sass_file(&snapshot, &pin.snapshot_sha256, "snapshot")?;
         return Ok(Compiler {
             program: dart.to_string_lossy().into_owned(),
