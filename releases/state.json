@@ -1,31 +1,33 @@
 {
-  "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
+  "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records verified public registry versions; `publicationReceipts` records the supporting registry and workflow evidence; `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
     "core": "0.10.2",
-    "ts": "0.11.4",
+    "ts": "0.11.5",
     "python": "0.11.2",
     "php": "0.10.2",
     "go": "0.1.11",
     "dotnet": "0.1.11",
-    "preview": "0.5.3",
+    "preview": "0.5.4",
     "java": "0.1.8",
-    "runner": "0.1.4"
+    "runner": "0.1.5"
   },
-  "published": {},
+  "published": {
+    "ts": "0.11.4"
+  },
   "lastRelease": {
-    "tag": "v0.21.0",
-    "revision": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
+    "tag": "v0.21.1",
+    "revision": "5c6526ad932e0bb0ad0beba79cd000773b83c244",
     "versions": {
       "core": "0.10.2",
-      "ts": "0.11.3",
+      "ts": "0.11.4",
       "python": "0.11.2",
       "php": "0.10.2",
       "go": "0.1.11",
       "dotnet": "0.1.11",
       "java": "0.1.8",
       "preview": "0.5.3",
-      "runner": "0.1.3"
+      "runner": "0.1.4"
     }
   },
   "publishedAt": "",
@@ -37,9 +39,9 @@
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.11.3",
-      "releasedCommit": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
-      "publishedVersion": null,
+      "releasedVersion": "0.11.4",
+      "releasedCommit": "5c6526ad932e0bb0ad0beba79cd000773b83c244",
+      "publishedVersion": "0.11.4",
       "adoptedCoreVersion": "0.10.2"
     },
     "python": {
@@ -79,9 +81,38 @@
       "adoptedCoreVersion": "0.10.2"
     },
     "runner": {
-      "releasedVersion": "0.1.3",
-      "releasedCommit": "5a44e0e3f5a70260ef8788407e2f3581109d8a4d",
+      "releasedVersion": "0.1.4",
+      "releasedCommit": "5c6526ad932e0bb0ad0beba79cd000773b83c244",
       "publishedVersion": null
+    }
+  },
+  "publicationReceipts": {
+    "ts": {
+      "registry": "npm",
+      "package": "yampdf",
+      "version": "0.11.4",
+      "commit": "5c6526ad932e0bb0ad0beba79cd000773b83c244",
+      "projectTag": "v0.21.1",
+      "componentTag": "ts/v0.11.4",
+      "pullRequest": 48,
+      "certifiedCandidate": "1ed6ac1a9cff6a912277f045755c35294dd0bb31",
+      "file": "yampdf-0.11.4.tgz",
+      "bytes": 47219,
+      "sha256": "cba09374b7f1dec40151506ec285b1bc5d60e7cb703b9cd9d6dd217d3c99ce7d",
+      "integrity": "sha512-iHCI46/pHm7MQTgqL8Irr9HopqV2/FRngw+R9UVIj2nnbJEwXHxGV5wvgOsPTjPvgQbroB1MTUVwXlBb7XVuJg==",
+      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.11.4.tgz",
+      "channel": "prealpha",
+      "channelVersion": "0.11.4",
+      "latest": "0.11.4",
+      "publishedAt": "2026-12-14T02:09:51Z",
+      "workflow": {
+        "repository": "CartagoGit/yampdf",
+        "path": ".github/workflows/publish-npm.yml",
+        "run": 49195075915,
+        "attempt": 1,
+        "artifactId": 16709873482,
+        "artifactDigest": "sha256:d547db514022389a78edd756d1d6a46fd44c40a6e934be631924cf80d86afd14"
+      }
     }
   }
 }

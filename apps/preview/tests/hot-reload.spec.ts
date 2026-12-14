@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, renameSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { ClientReloadActivity } from '../src/server/client-reload.service.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 
 let server: PreviewServer;
@@ -12,6 +13,20 @@ let sharedPath: string;
 let alternatePath: string;
 let dropFilesystemHints = false;
 let droppedFilesystemHints = 0;
+const activity: ClientReloadActivity[] = [];
+
+function idleSample(subscribed: boolean, start: number, elapsedMs: number, sourceCount: number) {
+	const observed = activity.slice(start);
+	const durations = observed.filter((event) => event.kind === 'scan')
+		.map((event) => event.elapsedMs).sort((a, b) => a - b);
+	return {
+		subscribed, elapsedMs, sourceCount,
+		scanCount: durations.length,
+		totalScanMs: durations.reduce((total, duration) => total + duration, 0),
+		p95ScanMs: durations[Math.ceil(durations.length * 0.95) - 1] ?? 0,
+		buildCount: observed.filter((event) => event.kind === 'build').length,
+	};
+}
 
 beforeAll(async () => {
 	const cache = join(import.meta.dir, '../../../.cache/yampdf');
@@ -35,6 +50,7 @@ beforeAll(async () => {
 	server = await createPreviewServer({
 		port: 0,
 		clientSourceRoot: client,
+		observeClientReload: (event) => activity.push(event),
 		watchClientDirectory: (directory, onChange) => watch(directory, (_event, file) => {
 			if (dropFilesystemHints) droppedFilesystemHints++;
 			else onChange(file);
@@ -71,6 +87,14 @@ test('precompiled preview assets rebuild and notify live clients without changin
 	expect((await unchangedJsHead.arrayBuffer()).byteLength).toBe(0);
 	expect(unchangedCss.headers.get('etag')).toBe(cssEtag);
 	expect(unchangedJsHead.headers.get('etag')).toBe(jsEtag);
+	const sourceCount = activity.find((event) => event.kind === 'scan')?.sourceCount ?? 0;
+	expect(sourceCount).toBeGreaterThan(0);
+	const idleStart = activity.length;
+	const beforeIdle = performance.now();
+	await Bun.sleep(600);
+	const withoutSse = idleSample(false, idleStart, performance.now() - beforeIdle, sourceCount);
+	expect(withoutSse.scanCount).toBe(0);
+	expect(withoutSse.buildCount).toBe(0);
 	const controller = new AbortController();
 	const response = await fetch(`${server.url}/__preview/events`, { signal: controller.signal });
 	expect(response.status).toBe(200);
@@ -81,7 +105,15 @@ test('precompiled preview assets rebuild and notify live clients without changin
 	try {
 		const connected = await reader.read();
 		expect(decoder.decode(connected.value, { stream: true })).toContain('connected');
-		await new Promise((resolve) => setTimeout(resolve, 10_500));
+		const subscribedStart = activity.length;
+		const beforeSubscribedIdle = performance.now();
+		await Bun.sleep(10_500);
+		const withSse = idleSample(true, subscribedStart, performance.now() - beforeSubscribedIdle, sourceCount);
+		expect(withSse.scanCount).toBeGreaterThan(0);
+		expect(withSse.buildCount).toBe(0);
+		if (process.env.YAMPDF_PREVIEW_IDLE_SAMPLE === '1') {
+			console.log(JSON.stringify({ bun: Bun.version, previewIdle: [withoutSse, withSse] }));
+		}
 		const reload = reader.read().then(({ value }) => decoder.decode(value, { stream: true }));
 		writeFileSync(palettePath, '$accent: blue;');
 		expect(await reload).toContain('data: reload');

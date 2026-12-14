@@ -110,9 +110,9 @@ async function freshBrowserEvaluate(expression: string): Promise<unknown> {
 }
 
 async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000, verify?: () => void): Promise<T> {
-	const deadline = Date.now() + timeoutMs;
+	const deadline = performance.now() + timeoutMs;
 	let last: unknown;
-	while (Date.now() < deadline) {
+	while (performance.now() < deadline) {
 		verify?.();
 		try {
 			const value = await read();
@@ -673,10 +673,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			};
 		};
 		const waitFor = async (predicate, timeout = 15000, checkpointName = 'predicate') => {
-			const deadline = Date.now() + timeout;
+			const started = performance.now();
+			const deadline = started + timeout;
 			let value = null;
 			let lastError = null;
-			while (Date.now() < deadline) {
+			while (performance.now() < deadline) {
 				try {
 					value = await predicate();
 					if (value !== null && value !== false) return value;
@@ -685,8 +686,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				}
 				await wait(25);
 			}
+			const elapsedMs = Math.round(performance.now() - started);
 			const diagnostic = await scenarioDiagnostic(checkpointName);
-			throw new Error('Page condition timed out: ' + JSON.stringify({ diagnostic, lastError }, null, 2));
+			throw new Error('Page condition timed out: ' + JSON.stringify({ diagnostic, elapsedMs, timeout, lastError }, null, 2));
 		};
 		const byId = (id) => document.getElementById(id);
 		const readMeasurementRows = () => [...byId('measures').querySelectorAll('tr')]
@@ -1906,8 +1908,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		(error) => { window.__browserScenario = { state: 'error', message: String(error?.message ?? error), stack: String(error?.stack ?? '') }; },
 	);
 	true;`);
-	const deadline = Date.now() + 90000;
-	while (Date.now() < deadline) {
+	const deadline = performance.now() + 90000;
+	while (performance.now() < deadline) {
 		const scenario = await freshBrowserEvaluate('window.__browserScenario') as { state?: string; result?: unknown; message?: string; stack?: string } | undefined;
 		if (scenario?.state === 'done') return scenario.result;
 		if (scenario?.state === 'error') throw new Error(`${scenario.message ?? 'Browser scenario failed'}\n${scenario.stack ?? ''}`);
@@ -2081,11 +2083,11 @@ test('projection trust and one-run consent stay reachable across themes and view
 				params: { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] },
 			}));
 			const viewportReady = await ownedBrowser.client.evaluate(`new Promise((resolve) => {
-				const deadline = Date.now() + 5000;
+				const deadline = performance.now() + 5000;
 				const check = () => {
 					if (innerWidth === ${width} && innerHeight === ${height}
 						&& matchMedia('(prefers-reduced-motion: reduce)').matches) resolve(true);
-					else if (Date.now() >= deadline) resolve(false);
+					else if (performance.now() >= deadline) resolve(false);
 					else setTimeout(check, 10);
 				};
 				check();

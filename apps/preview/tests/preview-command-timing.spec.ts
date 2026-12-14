@@ -35,6 +35,7 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 			publish: () => { clock += 3; return ++publications > 1 || !repaint; },
 		};
 		const statuses: unknown[][] = [];
+		const finalRenderActivity: boolean[] = [];
 		const controls = { addEventListener: noop, classList: { add: noop, remove: noop } };
 		const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 		Object.defineProperty(globalThis, 'document', {
@@ -73,13 +74,15 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 			const command = new PreviewCommandService({
 				documentState, dataFeature: { mediaAssets: [] } as unknown as PreviewCommandDependencies['dataFeature'],
 				language: () => lang, syncDocumentState: noop, setStatus: (...status) => statuses.push(status),
-				setCodeState: noop, setStyleDiagnostic: noop, cancelAutoPreview: noop, cancelProjectionValidation: noop,
+				setCodeState: noop, renderViewerProgress: () => finalRenderActivity.push(command.isFinalRendering), setStyleDiagnostic: noop,
+				cancelAutoPreview: noop, cancelProjectionValidation: noop,
 				scheduleLivePreview: noop, currentRepeatMode: () => large ? 'count' : 'off', useProjectionConsent: () => false,
 				expectedPublicationIdentity: () => identity, pdfViewer: viewer as unknown as PreviewCommandDependencies['pdfViewer'],
 				renderSummary: noop, markMeasurementsPrevious: noop, publishMeasurements: noop,
 				friendlyError: String, health: async () => {},
 			});
 			await command.renderFinalDocument();
+			expect(finalRenderActivity).toEqual([true, false]);
 			expect(statuses).toEqual([['rendering', 'busy'], ['rendered', 'ok', expected]]);
 			expect(preparations).toBe(large ? 0 : repaint ? 2 : 1);
 			expect(documentState.readFinal()?.generation).toMatchObject({ renderDurationMs: 56, publicationId: 'published' });
