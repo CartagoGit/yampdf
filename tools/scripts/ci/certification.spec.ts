@@ -490,6 +490,11 @@ test('successful offline-platform coverage is recorded and inherited on later do
 const ALL_BASELINES = SURFACES.map((surface) => record(surface, 'base'));
 
 test.each([
+	['apps/docs/src/styles/base.scss', ['docs']],
+	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
+	['.github/actions/build-docs/action.yml', ['docs']],
+	['docs/planning/support-matrix.json', ['docs']],
+	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
 	['apps/yampdf/src/host.service.ts', ['bindings']],
 	['apps/yampdf/tests/host.spec.ts', ['bindings']],
 	['apps/yampdf/CHANGELOG.md', []],
@@ -499,14 +504,14 @@ test.each([
 	['libs/native/platform-package.service.ts', ['bindings', 'preview']],
 	['libs/native/java-toolchain.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/native/java-toolchain.helper.spec.ts', ['bindings', 'core', 'preview']],
-	['libs/native/chrome-toolchain.helper.ts', ['bindings', 'core', 'preview']],
+	['libs/native/chrome-toolchain.helper.ts', ['bindings', 'core', 'docs', 'preview']],
 	['libs/native/native.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/native/qpdf.helper.ts', ['bindings', 'core', 'preview']],
 	['libs/native/worker.helper.ts', ['bindings', 'core', 'preview']],
-	['libs/app-shell/_brand.scss', ['preview']],
-	['libs/app-shell/app-header.component.tsx', ['preview']],
-	['libs/app-shell/tests/navigation.spec.ts', []],
-	['libs/capabilities/capability-compiler.service.ts', ['mcp', 'preview']],
+	['libs/app-shell/_brand.scss', ['docs', 'preview']],
+	['libs/app-shell/app-header.component.tsx', ['docs', 'preview']],
+	['libs/app-shell/tests/navigation.spec.ts', ['docs']],
+	['libs/capabilities/capability-compiler.service.ts', ['docs', 'mcp', 'preview']],
 	['libs/capabilities/operation-field-metadata.service.spec.ts', []],
 	['libs/native/docs/resolver.md', []],
 	['docs/quality.md', []],
@@ -526,7 +531,7 @@ test.each([
 	expect(result.covered).toBe(expected.length === 0);
 });
 
-test('a fresh checkout without retained evidence requires every suite, including MCP', () => {
+test('a fresh checkout without retained evidence requires every suite, including Docs and MCP', () => {
 	const result = evaluateCumulativeCertification({
 		candidateSha: 'candidate',
 		sourceRun: 'candidate-run',
@@ -535,8 +540,55 @@ test('a fresh checkout without retained evidence requires every suite, including
 		jobResults: [],
 	});
 	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name))
-		.toEqual(['bindings', 'core', 'mcp', 'offlinePlatform', 'preview']);
+		.toEqual(['bindings', 'core', 'docs', 'mcp', 'offlinePlatform', 'preview']);
 	expect(result.covered).toBeFalse();
+});
+
+test('a legacy receipt cannot certify changed Docs or a mismatched candidate build', () => {
+	const candidateSha = 'candidate';
+	const sourceRun = 'candidate-run';
+	const input = {
+		candidateSha,
+		sourceRun,
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: candidateSha, parents: ['base'], changedPaths: ['apps/docs/src/styles/base.scss'] },
+		],
+		surfaces: SURFACES,
+		retainedRecords: ALL_BASELINES.filter(({ surface }) => surface !== 'docs'),
+	};
+	const insufficient = [
+		[],
+		[job('docs-suite', candidateSha, 'failure', sourceRun)],
+		[job('docs-suite', candidateSha, 'cancelled', sourceRun)],
+		[job('docs-suite', candidateSha, 'skipped', sourceRun)],
+		[job('docs-suite', 'base', 'success', sourceRun)],
+		[job('docs-suite', candidateSha, 'success', 'previous-run')],
+	];
+	for (const jobResults of insufficient) {
+		const certification = evaluateCumulativeCertification({ ...input, jobResults });
+		expect(certification.covered).toBeFalse();
+		expect(certification.surfaces.find(({ name }) => name === 'docs')).toMatchObject({ selected: true, covered: false });
+		expect(certification.advancedRecords).toEqual([]);
+	}
+	const certified = evaluateCumulativeCertification({
+		...input,
+		jobResults: [job('docs-suite', candidateSha, 'success', sourceRun)],
+	});
+	expect(certified.covered).toBeTrue();
+	expect(certified.advancedRecords).toEqual([record(SURFACES.find(({ name }) => name === 'docs')!, candidateSha, 'success', ['base', candidateSha], sourceRun)]);
+	const unchanged = evaluateCumulativeCertification({
+		...input,
+		candidateSha: 'next',
+		sourceRun: 'next-run',
+		commits: [...input.commits, { sha: 'next', parents: [candidateSha], changedPaths: ['docs/quality.md'] }],
+		retainedRecords: [...input.retainedRecords, ...certified.advancedRecords],
+		jobResults: [],
+	});
+	expect(unchanged.covered).toBeTrue();
+	expect(unchanged.surfaces.find(({ name }) => name === 'docs')).toMatchObject({
+		selected: false, covered: true, evidence: { kind: 'inherited', certifiedSha: candidateSha, candidateSha: 'next' },
+	});
 });
 
 test('legacy coverage must establish exact MCP evidence once before docs can reuse it', () => {

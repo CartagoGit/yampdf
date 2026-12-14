@@ -1,0 +1,70 @@
+name: Build and verify YamPdf Docs
+description: Check the Docs browser behavior, verify offline Playground results, and build the static Pages artifact.
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: 1.4.3
+    - shell: bash
+      run: bun install --frozen-lockfile
+    - uses: dtolnay/rust-toolchain@stable
+    - uses: Swatinem/rust-cache@v2
+      with:
+        workspaces: product/yampdf/core
+    - uses: actions/cache@v6
+      with:
+        path: .cache/yampdf/engine
+        key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
+    - name: Build the native worker and engine manager
+      shell: bash
+      run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --bin yampdf-engine
+    - name: Provision the pinned browser for the Docs shell
+      shell: bash
+      run: bun run fetch-engine
+    - name: Test the Docs shell, Playground and verified outputs
+      shell: bash
+      run: bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail
+    - name: Generate the pinned synthetic PDF fixtures
+      shell: bash
+      run: bun run fixtures:images
+    - name: Build the project toolbox
+      shell: bash
+      run: bun run toolbox build
+    - name: Verify the exact revision's SDK playground examples offline
+      shell: bash
+      run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"
+    - name: Restore a successful package download snapshot
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      shell: bash
+      run: |
+        runs=$(gh run list --workflow package-downloads.yml --branch "$DEFAULT_BRANCH" \
+          --status success --limit 3 --json databaseId,attempt) || exit 0
+        while read -r run attempt; do
+          directory="$RUNNER_TEMP/yampdf-downloads-$run-$attempt"
+          if gh run download "$run" --name "package-downloads-$run-$attempt" --dir "$directory" &&
+            SNAPSHOT_PATH="$directory/latest.json" bun -e '
+              import { readDownloadSnapshot } from "./libs/package-downloads/downloads-cli.service.ts";
+              await readDownloadSnapshot(process.env.SNAPSHOT_PATH);
+            '; then
+            echo "YAMPDF_DOWNLOADS_SNAPSHOT=$directory/latest.json" >> "$GITHUB_ENV"
+            break
+          fi
+        done < <(jq -r '.[] | [.databaseId, .attempt] | @tsv' <<< "$runs")
+    - name: Build static documentation for the repository Pages path
+      shell: bash
+      run: bun run docs:build
+      env:
+        DOCS_BASE: /yampdf/
+        DOCS_PLAYGROUND_REVISION: ${{ github.sha }}
+    - name: Validate repository documentation and workflow
+      shell: bash
+      run: bun run validate
+    - uses: actions/upload-artifact@v7
+      with:
+        name: docs-site-${{ github.run_id }}-${{ github.run_attempt }}
+        path: apps/docs/dist/
+        if-no-files-found: error
+        retention-days: 14
