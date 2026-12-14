@@ -2,16 +2,23 @@ using System.Text.Json.Nodes;
 using System.Reflection;
 using YamPdf;
 
-if (args.Length == 1 && args[0] == "--environment")
+if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
 {
     VerifyWorkerEnvironmentProjection();
-    if (OperatingSystem.IsLinux())
+    if (OperatingSystem.IsWindows())
+    {
+        if (args.Length != 2) throw new Exception("Windows environment smoke requires the shared synthetic worker executable");
+        await RunEnvironmentWorker(args[1], new byte[] { 1 });
+    }
+    else if (args.Length == 2)
+        await RunEnvironmentWorker(args[1], new byte[] { 1 });
+    else if (OperatingSystem.IsLinux())
     {
         var fixtureDirectory = Directory.CreateTempSubdirectory("yampdf-dotnet-environment-");
-        try { await RunEnvironmentWorker(fixtureDirectory.FullName, new byte[] { 1 }); }
+        try { await RunEnvironmentWorkerScript(fixtureDirectory.FullName, new byte[] { 1 }); }
         finally { fixtureDirectory.Delete(recursive: true); }
     }
-    Console.WriteLine(".NET worker environment fixture: projection, filtering and launch passed");
+    Console.WriteLine(".NET worker environment fixture: projection, filtering and explicit worker launch passed");
     return;
 }
 
@@ -83,7 +90,7 @@ try
         }
         catch (YamPdfException error) when (error.Code == "RENDER_TIMEOUT") { }
 
-        await RunEnvironmentWorker(directory.FullName, a);
+        await RunEnvironmentWorkerScript(directory.FullName, a);
     }
     Console.WriteLine(".NET offline installed SDK: render, ordered path and byte merge, inspect, atomic save, validation, timeout and worker environment projection passed");
 }
@@ -118,8 +125,9 @@ static void VerifyWorkerEnvironmentProjection()
         throw new Exception("Unix environment projection accepted noncanonical or forbidden environment values");
 }
 
-static async Task RunEnvironmentWorker(string directory, ReadOnlyMemory<byte> input)
+static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
 {
+    if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("shell fixture requires Linux");
     var environmentWorker = Path.Join(directory, "environment-worker");
     await File.WriteAllTextAsync(environmentWorker,
         "#!/bin/sh\ncat >/dev/null\n"
@@ -129,5 +137,8 @@ static async Task RunEnvironmentWorker(string directory, ReadOnlyMemory<byte> in
         + "[ -z \"$YAMPDF_UNRELATED_TEST_MARKER\" ] || exit 23\n"
         + "printf '\\000\\000\\000\\052%s' '{\"ok\":true,\"kind\":\"pdf\",\"payloadLength\":0}'\n");
     File.SetUnixFileMode(environmentWorker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-    await new YamPdfClient(environmentWorker).MergeBytesAsync([input]);
+    await RunEnvironmentWorker(environmentWorker, input);
 }
+
+static async Task RunEnvironmentWorker(string worker, ReadOnlyMemory<byte> input)
+    => await new YamPdfClient(worker).MergeBytesAsync([input]);

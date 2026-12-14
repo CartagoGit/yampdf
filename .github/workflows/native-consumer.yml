@@ -194,6 +194,10 @@ jobs:
       - name: Verify the Go worker environment on Windows
         shell: pwsh
         run: |
+          $fixtureWorker = Join-Path $env:RUNNER_TEMP 'yampdf-environment-worker.exe'
+          go test -c -o $fixtureWorker
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "YAMPDF_ENV_FIXTURE_WORKER=$fixtureWorker" >> $env:GITHUB_ENV
           $env:YAMPDF_OFFLINE = '1'
           $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
           $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
@@ -202,14 +206,15 @@ jobs:
       - name: Verify the .NET worker environment on Windows
         shell: pwsh
         run: |
-          $env:YAMPDF_OFFLINE = '1'
+          $env:YAMPDF_OFFLINE = '__yampdf_environment_fixture__'
+          $env:YAMPDF_HOME = 'synthetic-home'
           $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
           $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
           $feed = Join-Path $env:RUNNER_TEMP 'yampdf-empty-feed'
           New-Item -ItemType Directory -Force $feed | Out-Null
           dotnet restore product/yampdf/bindings/dotnet/smoke/Consumer.csproj --source $feed -p:YamPdfProjectReference=../src/YamPdf.csproj
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          dotnet run --no-restore --project product/yampdf/bindings/dotnet/smoke/Consumer.csproj -p:YamPdfProjectReference=../src/YamPdf.csproj -- --environment
+          dotnet run --no-restore --project product/yampdf/bindings/dotnet/smoke/Consumer.csproj -p:YamPdfProjectReference=../src/YamPdf.csproj -- --environment $env:YAMPDF_ENV_FIXTURE_WORKER
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise automatic Java worker resolution
         run: |
@@ -223,6 +228,14 @@ jobs:
           $env:YAMPDF_WORKER = (Resolve-Path 'product/yampdf/core/target/release/yampdf-worker.exe').Path
           $log = Join-Path $receipt 'java.log'
           bun tools/scripts/package/java-sdk-smoke.script.ts --installed *> $log
+          $result = $LASTEXITCODE
+          Get-Content $log
+          if ($result -ne 0) { exit $result }
+          $env:YAMPDF_OFFLINE = '__yampdf_environment_fixture__'
+          $env:YAMPDF_HOME = 'synthetic-home'
+          $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
+          $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
+          bun tools/scripts/package/java-sdk-smoke.script.ts --installed-environment *> $log
           $result = $LASTEXITCODE
           Get-Content $log
           if ($result -ne 0) { exit $result }
