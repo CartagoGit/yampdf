@@ -1,6 +1,18 @@
 name: Preview packaged SDK proof
 
 on:
+  workflow_call:
+    inputs:
+      project_tag:
+        required: true
+        type: string
+      promotion:
+        required: true
+        type: string
+      npm_candidate_artifact:
+        description: Same-run receipt and archive that the npm publisher must use
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       project_tag:
@@ -66,22 +78,36 @@ jobs:
           gh release download "$PROJECT_TAG" --dir "$RUNNER_TEMP/yampdf-proof-workers" \
             --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
             --pattern SHA256SUMS --pattern 'yampdf-worker-*'
+      - uses: actions/download-artifact@v7
+        if: inputs.npm_candidate_artifact != ''
+        with:
+          name: ${{ inputs.npm_candidate_artifact }}
+          path: ${{ runner.temp }}/yampdf-preview-npm-candidate
       - name: Prepare and install SDKs from the certified release tree
         env:
           PROJECT_COMMIT: ${{ steps.project.outputs.commit }}
+          NPM_CANDIDATE_ARTIFACT: ${{ inputs.npm_candidate_artifact }}
         run: |
           source="$RUNNER_TEMP/yampdf-proof-source"
           seed="$RUNNER_TEMP/yampdf-proof-dependencies"
           mkdir -p "$seed/cargo"
           git clone --no-hardlinks --no-checkout . "$source"
           git -C "$source" checkout --detach "$PROJECT_COMMIT"
+          npm_candidate="$RUNNER_TEMP/yampdf-preview-npm-candidate"
+          if [[ -n "$NPM_CANDIDATE_ARTIFACT" ]]; then
+            (cd "$npm_candidate" && sha256sum --strict --check SHA256SUMS)
+            npm_version=$(jq -er '.versions.ts' "$source/releases/state.json")
+            npm_receipt="$source/.cache/yampdf/registry-candidates/$PROJECT_COMMIT/ts"
+            mkdir -p "$npm_receipt"
+            cp -- "$npm_candidate/receipt.json" "$npm_candidate/yampdf-$npm_version.tgz" "$npm_receipt/"
+          fi
           bun install --frozen-lockfile
           bun run toolbox build
           bun run build
           (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$RUNNER_TEMP/yampdf-proof-workers" \
             bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts")
           mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
-          ln -s "$source/.cache/yampdf/engine" "$GITHUB_WORKSPACE/.cache/yampdf/engine"
+          ln -sT "$source/.cache/yampdf/engine" "$GITHUB_WORKSPACE/.cache/yampdf/engine"
           docker_args=(--rm --pull=never --user "$(id -u):$(id -g)" -e HOME=/tmp
             -e CARGO_HOME=/dependency-seed/cargo
             -v "$source:/work" -v "$seed:/dependency-seed" -w /work)
