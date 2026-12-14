@@ -47,4 +47,4 @@ The snapshot javac command omits WorkerEnvironmentConstant.java although WorkerT
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"activeMs":149000,"agent":"gpt-5.6-luna","at":"2026-12-14T14:32:38.200Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-0ef5bb13-all/java-snapshot-closure","wallMs":149000}
+- ledger: {"activeMs":443000,"agent":"gpt-5.6-luna","at":"2026-12-14T14:32:38.200Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-0ef5bb13-all/java-snapshot-closure","wallMs":443000}
