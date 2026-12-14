@@ -1,9 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { recordNpmPublication } from '../record-npm.script.ts';
 
 const roots: string[] = [];
@@ -196,4 +196,16 @@ test('requires an annotated tag at the certified main commit', async () => {
 	const setup = fixture();
 	setup.git('tag', '-f', request.tsTag);
 	await rejectsWithoutWriting(setup, 'Expected annotated tag');
+});
+
+test('refuses a concurrent ledger update and can retry when the lock is released', async () => {
+	const setup = fixture();
+	const fd = openSync(dirname(setup.statePath), 'r');
+	try {
+		execFileSync('flock', ['--nonblock', '3'], { stdio: ['ignore', 'ignore', 'pipe', fd] });
+		await rejectsWithoutWriting(setup, 'Another npm recorder is updating the release ledger');
+	} finally {
+		closeSync(fd);
+	}
+	expect(await setup.record()).toBe(true);
 });

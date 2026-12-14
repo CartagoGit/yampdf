@@ -190,6 +190,7 @@ fresh query value and still requires the certified bytes.
 
 The command writes `published.ts`, `components.ts.publishedVersion` and
 `publicationReceipts.ts` in `releases/state.json` after all checks pass. An
-unchanged receipt leaves the ledger byte-identical. A failed, stale or
-conflicting observation leaves the previous receipt in place. Docs uses the
+unchanged receipt leaves the ledger byte-identical. The Linux `flock` utility
+serializes the ledger update within a worktree. A concurrent write attempt,
+failed check or stale observation leaves the previous receipt in place. Docs uses the
 existing publication fields in the English and Spanish distribution pages.
