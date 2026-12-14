@@ -36,6 +36,7 @@ The release engine classifies the bounded npm worker cache implementation as a p
 - acceptance:
   - "`bun run validate` confirms version ledger and compatibility alignment after preparation."
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` proves that protected promotion and publication still require the exact candidate."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/release_gates.spec.ts @b4f819a
 
 ## acceptance
 
