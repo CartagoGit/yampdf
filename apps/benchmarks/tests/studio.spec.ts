@@ -59,6 +59,20 @@ test('projects measured observations only for the same verified input, environme
   expect(project(fixture(plan.participants[1]!, 1, { ...identity, inputDigest: other })).status).toBe('incompatible');
 });
 
+test('rejects repeated pair IDs even when both participants repeat the same ID', () => {
+  const duplicate = (participant: BenchmarkPlan['participants'][number]): BenchmarkEvidence => {
+    const evidence = fixture(participant, 1);
+    if (evidence.result.status !== 'measured') throw new Error('Expected measured fixture.');
+    const observation = evidence.result.observations[0]!;
+    return { ...evidence, result: { ...evidence.result, observations: [observation, observation] } };
+  };
+  const comparison = projectBenchmarkComparison(manifest, record, {
+    identity, participants: { yampdf: { evidence: duplicate(plan.participants[0]!) },
+      'pdf-lib': { evidence: duplicate(plan.participants[1]!) } },
+  });
+  expect(comparison).toMatchObject({ status: 'incompatible', left: { observations: [] }, right: { observations: [] } });
+});
+
 test('distinguishes an absent artifact from a malformed artifact', async () => {
   const root = await mkdtemp(join(tmpdir(), 'yampdf-empty-benchmark-'));
   try {
