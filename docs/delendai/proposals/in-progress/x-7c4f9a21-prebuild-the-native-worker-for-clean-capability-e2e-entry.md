@@ -2,7 +2,7 @@
 id: x-7c4f9a21
 title: "Prebuild the native worker for clean capability E2E entry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
