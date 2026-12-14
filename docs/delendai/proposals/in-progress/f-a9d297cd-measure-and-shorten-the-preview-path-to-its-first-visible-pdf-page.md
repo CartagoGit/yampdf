@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T10:28:16.363Z
+shipped-in:
+  - "cbd2fd427cc86247996c3c05be8ce6bc6a313a61"
 ---
 
 # f-a9d297cd — Measure and shorten the Preview path to its first visible PDF page
@@ -31,7 +33,7 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - global_gate: none
 
 ### S1 — Add reproducible phase-specific startup measurements
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Extend the existing managed-browser proof. Measure navigation and bundle readiness, first PDF response headers and body completion, PDF.js worker and first canvas availability, and final-generation duration separately. Capture cold isolated browser profiles and warm visits at desktop and mobile, with source commit, pinned browser, worker and workspace state. Preserve privacy by recording local timings and asset identifiers only. Report individual samples and medians.
@@ -42,10 +44,16 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - ledger: {"activeMs":622828,"agent":"gpt-6-luna","at":"2026-12-14T11:21:28.828Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-a9d297cd-S1/measure-and-shorten-the-preview-path-to-its","wallMs":1516828}
 - shipped-in: `cbd2fd427cc8`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
 - criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
+- review-log: approved by mai-code-2 — verified at cbd2fd427cc8, validate exit 0 and tests 52/53 claimed, no recorded run cited; acceptance 2/2: (1) preview-startup-phase-exact.log: 12 samples at 1440x900 and 390x844, three each cold/warm per viewport; finite ordered navigation, bundle, draft request/header… (2) Exact S1 diff observes an opaque visible first canvas and a draft-prefixed publication with no committed generation, then separately waits for a final generati…
 
 ### S2 — Remove avoidable work from the measured critical path
 - **Status**: pending
