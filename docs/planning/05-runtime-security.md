@@ -16,11 +16,12 @@ Managed engine downloads use a 120-second request budget for headers and the ful
 Dart Sass is provisioned only when an SCSS or Sass style needs a compiler.
 Plain CSS never invokes the Sass provisioner. A consumer downloads only its
 manifest-pinned OS/architecture/libc archive into the per-user cache
-(`XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on macOS, and
+(absolute `XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on macOS, and
 `LOCALAPPDATA` on Windows). The archive length and SHA-256, strict ZIP or tar.gz
 entry/type/expansion bounds, and the runtime, snapshot and license member
 lengths and hashes must pass before atomic activation. Concurrent callers share
 the kernel-backed provision lock. A verified cache is rechecked before reuse.
+Activation records must be regular files of at most 4 KiB.
 `enginePolicy: offline` and `YAMPDF_OFFLINE=1` use only that verified cache, an
 approved compiler override, or the existing Linux slim bundle; a cache miss or
 corruption fails without a request. The operator override `YAMPDF_SASS_COMPILER`
