@@ -20,7 +20,7 @@ beforeAll(() => {
 	writeFileSync(worker, `#!/usr/bin/env bun
 import { readFileSync, writeFileSync } from 'node:fs';
 const input = readFileSync(0, 'utf8');
-writeFileSync(process.env.YAMPDF_CAPTURE, input);
+writeFileSync(${JSON.stringify(capture)}, input);
 for (const line of input.split(/\\n/u).filter(Boolean)) {
   const payload = Buffer.from('%PDF-');
   const header = Buffer.from(JSON.stringify({ ok: true, kind: 'pdf', payloadLength: payload.length }));
@@ -39,7 +39,7 @@ function runBinding(expression: string): Record<string, unknown> {
 	const run = spawnSync(process.execPath, ['-e', `import * as yampdf from ${JSON.stringify(entry)}; ${expression};`], {
 		cwd: root,
 		encoding: 'utf8',
-		env: { ...process.env, YAMPDF_WORKER: worker, YAMPDF_CAPTURE: capture },
+		env: { ...process.env, YAMPDF_WORKER: worker },
 	});
 	if (run.status !== 0) throw new Error(run.stderr || `binding probe exited ${run.status}`);
 	return JSON.parse(readFileSync(capture, 'utf8').trim()) as Record<string, unknown>;
