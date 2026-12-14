@@ -110,7 +110,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(englishView).toContain('datetime="2026-12-09T01:00:00Z"');
     expect(spanishView).toContain("Intervalo seleccionado: 30 días (10 disponibles en esta captura)");
     expect(spanishView).toContain("Cobertura: 2/10 días del registro medidos (4 observados)");
-    expect(spanishView).toContain("Los contadores siguientes pertenecen al release del proyecto v0.27.0.");
+    expect(spanishView).toContain(`Los contadores siguientes pertenecen al release del proyecto ${projectReleaseTag}.`);
     expect(spanishView).toContain("Detalles de evidencia");
     expect(spanishView).toContain("2 medidos, 1 anteriores, 1 parciales");
     expect(spanishView).toContain('datetime="2026-12-09T01:00:00Z"');
