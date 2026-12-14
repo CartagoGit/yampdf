@@ -13,6 +13,30 @@ Modes: `auto` (proposed default, latest approved, check at render start if TTL e
 
 Managed engine downloads use a 120-second request budget for headers and the full response body. Set `YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS` to a positive millisecond value to shorten it. The TCP connection has a separate budget of at most 30 seconds, capped by the request budget. The body budget covers the whole transfer, including pauses between chunks.
 
+Verified native runtime downloads honor the explicit uppercase environment
+settings `HTTPS_PROXY`, `HTTP_PROXY`, and `ALL_PROXY`. HTTPS and HTTP use their
+scheme-specific setting first, then `ALL_PROXY`; lowercase aliases and implicit
+proxy discovery are not used. `NO_PROXY` is a comma- or whitespace-separated
+list of exact IP/host names or domain suffixes, optionally with a port; `*`
+bypasses the proxy for every target. Bypass matching is repeated after each
+redirect. HTTP proxy endpoints are supported; HTTPS targets use the standard
+CONNECT tunnel, while SOCKS proxy schemes are not enabled. Invalid configured
+proxy values fail the download without echoing their value, which may contain
+credentials. Redirects remain bounded to five hops; credential-bearing targets
+and HTTPS-to-HTTP downgrades are rejected. Proxy settings apply only to the
+engine and Sass runtime downloader, not to document rendering.
+
+`SSL_CERT_FILE` and `SSL_CERT_DIR` add PEM certificates to ureq's bundled
+Mozilla roots; they do not replace the bundled roots or disable verification.
+The file is bounded to 4 MiB. The directory is limited to 1,024 entries and
+16 MiB total, with individual files bounded to 4 MiB; reachable regular files
+that contain PEM certificates are loaded. Unreadable, empty or invalid
+configured trust stores fail before the request with a redacted diagnostic.
+When neither setting is present, ureq's existing bundled-root behavior is
+unchanged. The downloader keeps its request and connect deadlines, response
+size and manifest digest checks, and removes staged bytes on any failed
+verification.
+
 Dart Sass is provisioned only when an SCSS or Sass style needs a compiler.
 Plain CSS never invokes the Sass provisioner. A consumer downloads only its
 manifest-pinned OS/architecture/libc archive into the per-user cache
