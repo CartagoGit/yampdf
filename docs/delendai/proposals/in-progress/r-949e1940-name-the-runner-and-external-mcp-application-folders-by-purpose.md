@@ -2,7 +2,7 @@
 id: r-949e1940
 title: "Name the runner and external MCP application folders by purpose"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: architecture
 date: 2026-12-14
