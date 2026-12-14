@@ -574,7 +574,7 @@ impl RenderSession {
     /// RENDER_TIMEOUT.
     fn read_message(&mut self, deadline: Instant, label: &str) -> Result<Message, YamPdfError> {
         loop {
-            if Instant::now() > deadline {
+            if Instant::now() >= deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", label));
             }
             match self.ws.read() {
@@ -586,7 +586,11 @@ impl RenderSession {
                     // deadline is checked again before the next wait.
                 }
                 Err(_e) => {
-                    return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp read disconnected"));
+                    return Err(if self.startup_deadline.is_some_and(|startup| Instant::now() >= startup) {
+                        YamPdfError::new(RENDER_TIMEOUT, "render", label)
+                    } else {
+                        YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp read disconnected")
+                    });
                 }
             }
         }
@@ -650,7 +654,7 @@ impl RenderSession {
         let id = self.write_command(method, params, session_id)?;
         let deadline = self.startup_deadline.unwrap_or_else(|| Instant::now() + self.timeout);
         loop {
-            if Instant::now() > deadline {
+            if Instant::now() >= deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", method));
             }
             let m = self.read_message(deadline, method)?;
