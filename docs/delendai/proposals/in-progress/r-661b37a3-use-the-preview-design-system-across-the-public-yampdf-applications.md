@@ -2,7 +2,7 @@
 id: r-661b37a3
 title: "Use the Preview design system across the public YamPdf applications"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
