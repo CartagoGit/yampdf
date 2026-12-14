@@ -54,4 +54,3 @@ export function signingJobs(jobs: readonly unknown[]): boolean {
 	return jobs.some((job) => typeof job === 'object' && job !== null
 		&& (job as { readonly operation?: unknown }).operation === 'signPdf');
 }
-
