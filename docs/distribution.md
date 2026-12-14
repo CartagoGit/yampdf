@@ -57,14 +57,17 @@ For an immutable release, prepare the draft and verify its notes, tag, plan and 
 
 ## Stage the verified artifacts in GitHub Actions
 
-Run the operator without `--stage` to print the workflow, component tag, archive format and promotion number. Supply the component version and the pull request that merged that component's release into `main`.
+Run the operator without `--stage` to print the workflow, component tag, archive format and promotion number. For PHP, read `lastRelease.versions.php` from the [release ledger](../releases/state.json), resolve the annotated component tag, and find the promotion whose merge commit matches that tag. Use a checkout with the release tags and sign in to the GitHub CLI if needed.
 
 ```sh
-bun run distribution -- php 0.10.2 46
-bun run distribution -- php 0.10.2 46 --stage
+php_version=$(bun -e 'const {lastRelease} = await Bun.file("releases/state.json").json(); if (!lastRelease?.versions?.php) throw new Error("Record a certified PHP release first"); console.log(lastRelease.versions.php)')
+php_commit=$(git rev-parse --verify "refs/tags/php/v${php_version}^{commit}")
+php_promotion=$(gh pr list --state merged --head develop --base main --limit 100 \
+  --json number,mergeCommit --jq ".[] | select(.mergeCommit.oid == \"$php_commit\") | .number")
+bun run distribution -- php "$php_version" "$php_promotion"
 ```
 
-The second command uses your existing GitHub CLI login to request **Registry candidate** on `develop`. If needed, sign in with `gh auth login --hostname github.com`. For the browser equivalent, open **Actions → Registry candidate → Run workflow**, select `develop`, and enter the component, tag and promotion from the plan. The workflow checks the annotated tag, ledger, promoted tree and CI evidence before building. Use a tagged revision that already includes this candidate tooling. Historical revisions without it can still be inspected through their recorded release assets and evidence.
+If the tag predates the 100 most recent promotions, open its GitHub Release and find the merged promotion for the exact tag commit. Once the plan shows the expected tag and promotion, run `bun run distribution -- php "$php_version" "$php_promotion" --stage` to request **Registry candidate** on `develop`. For the browser equivalent, open **Actions → Registry candidate → Run workflow**, select `develop`, and enter the component, tag and promotion from the plan. The workflow checks the annotated tag, ledger, promoted tree and CI evidence before building. Use a tagged revision that already includes this candidate tooling. Historical revisions without it can still be inspected through their recorded release assets and evidence.
 
 Open the successful run and download its registry candidate from **Artifacts** before the 30-day expiration. In the extracted directory, run `sha256sum --check SHA256SUMS`. Keep the provenance and consumer receipt together with the verified archives.
 
@@ -130,7 +133,7 @@ composer require yampdf/yampdf
 
 The binding's own `product/yampdf/bindings/php/composer.json` remains the internal component manifest and keeps its `yampdf-core` compatibility metadata and `php/vVERSION` release tag. The root adapter does not claim that registration or a public release has happened yet. Keep the source archive whole; the Composer adapter only remaps autoload paths and does not globally filter GitHub archives. The static feed remains an operator-only rehearsal before Packagist indexing. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
 
-1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
+1. Use the [ledger-based staging commands](#stage-the-verified-artifacts-in-github-actions) to select the released PHP component and its matching Git promotion. Packagist uses the indexed project tag as its public version. Download the successful registry candidate and check its `SHA256SUMS`.
 2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Keep this as an operator artifact until a publication host is authorized, then check the generated checksums. The [Composer feed test](../tools/scripts/package/composer-feed.spec.ts) exercises a loopback serving fixture for URL verification.
 
    ```sh
@@ -140,9 +143,7 @@ The binding's own `product/yampdf/bindings/php/composer.json` remains the intern
    (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
    ```
 
-Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.
-
-Configure the feed once in the root package of each consuming project, where Composer reads repository settings. The staging rehearsal writes local files for a future Pages publication. See the [project publication policy](delendai/PROJECT-POLICY.md) for what the release process can distribute publicly.
+For the local rehearsal, point the disposable consumer at the generated feed and set `YAMPDF_WORKER` to the verified executable for its platform. The [project publication policy](delendai/PROJECT-POLICY.md) defines which artifacts can be distributed publicly.
 
 ### crates.io
 
