@@ -2,7 +2,7 @@
 id: x-bd7a9dcd
 title: "Certify the shared language switch on Benchmarks"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
