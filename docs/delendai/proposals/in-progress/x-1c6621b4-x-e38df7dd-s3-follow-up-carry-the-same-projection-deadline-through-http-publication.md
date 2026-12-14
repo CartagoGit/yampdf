@@ -2,7 +2,7 @@
 id: x-1c6621b4
 title: "x-e38df7dd S3 follow-up: Carry the same projection deadline through HTTP publication"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-13
