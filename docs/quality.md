@@ -249,6 +249,15 @@ The native consumer workflow passed at
 and ARM64, and the Windows x64 sandboxed managed-browser job.
 [Hosted native consumer matrix](https://github.com/CartagoGit/yampdf/actions/runs/49024422818)
 
+## Rust dependency verification
+
+Run the inverse dependency tree against the product manifest and its committed
+lockfile when reviewing a dependency update. For `serde_json`, run
+`cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json`.
+Check each reported version and its dependents, including build dependencies.
+Record the audited Git commit with the output so the evidence can be reproduced
+after a proposal moves between lifecycle folders.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
