@@ -4,6 +4,7 @@ import type { DownloadSnapshot, PackageIdentity } from '../../../libs/package-do
 import { collectDownloadSnapshot, detectCumulativeCounterResets, markSnapshotStale } from '../../../libs/package-downloads/downloads.service.ts';
 import { CANONICAL_RELEASE_REPOSITORY, githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, resolvePackageIdentities } from '../../../libs/package-downloads/downloads.registry.ts';
 import { requestedWindow } from './downloads-collect.script.ts';
+import state from '../../../releases/state.json';
 
 const npmIdentity: PackageIdentity = {
 	componentId: 'ts', title: 'YamPdf TypeScript/JavaScript binding', registry: 'npm', packageName: 'yampdf',
@@ -76,8 +77,9 @@ test('resolves verified npm publication separately from Git releases and binds c
 		registryUrl: 'https://www.npmjs.com/package/yampdf', projectReleaseTag: 'v0.21.1', projectReleaseCommit: commit,
 		projectReleaseIdentitySource: 'verified-npm-publication', releaseUrl: 'https://github.com/CartagoGit/yampdf/releases/tag/v0.21.1',
 	})]);
-	expect(resolvePackageIdentities().find(({ componentId }) => componentId === 'ts')).toMatchObject({
-		packageName: 'yampdf', registry: 'npm', currentVersion: '0.11.4', published: true,
+	const liveTypescript = resolvePackageIdentities().find(({ componentId }) => componentId === 'ts');
+	expect(liveTypescript).toMatchObject({
+		packageName: 'yampdf', registry: 'npm', currentVersion: state.publicationReceipts.ts?.version, published: true,
 	});
 	const gitOnly = resolvePackageIdentities('/unused', {
 		components: { schemaVersion: 1, components: { ts: {
