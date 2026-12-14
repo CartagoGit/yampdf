@@ -2,7 +2,7 @@
 id: a-2900bbc5
 title: "Choose a Composer install path for the single-repository PHP binding"
 kind: audit
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -41,6 +41,8 @@ The current manifest lives at product/yampdf/bindings/php/composer.json. Packagi
   - "`bun run validate` passes, and docs/distribution.md records the root-shim tradeoff, current same-repository feed setup for Symfony/Laravel, independent project/PHP version compatibility, and the existing GitHub Release asset restriction."
 - criterion-evidence: 1 pass tools/scripts/package/composer-root-compatibility.spec.ts @684a742
 - criterion-evidence: 2 pass tools/scripts/package/composer-feed.spec.ts @684a742
+- ledger: {"activeMs":1532605,"agent":"gpt-5.6-luna","at":"2026-12-14T18:10:04.605Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/a-2900bbc5-S1/choose-a-composer-install-path-for-the-single","wallMs":2544605}
+- shipped-in: `289191ed4dfe`
 
 ## acceptance
 
