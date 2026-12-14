@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.3 - 2026-12-14
+
+### Fixed
+
+- Bound Studio attempt receipt reads
+- Reject attempt marker races
+
 ## 0.1.2 - 2026-12-14
 
 ### Changed
