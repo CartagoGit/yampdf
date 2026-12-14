@@ -56,6 +56,23 @@ async function evaluateCapabilityUi(
 				const rect = element.getBoundingClientRect();
 				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth;
 			});
+			const scrollToAndCheckReachability = async (element) => {
+				element.focus({ preventScroll: true });
+				element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const rect = element.getBoundingClientRect();
+				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) return false;
+				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+					const style = getComputedStyle(ancestor);
+					if (![style.overflowX, style.overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
+					const clip = ancestor.getBoundingClientRect();
+					const left = clip.left + ancestor.clientLeft;
+					const top = clip.top + ancestor.clientTop;
+					if (rect.left < left || rect.top < top || rect.right > left + ancestor.clientWidth || rect.bottom > top + ancestor.clientHeight) return false;
+				}
+				return true;
+			};
 			const themeGeometry = {};
 			for (const themeName of ['brand', 'light', 'dark']) {
 				const themeSelect = byId('theme');
@@ -85,8 +102,11 @@ async function evaluateCapabilityUi(
 				];
 				const templateControlsDoNotOverlap = rectsDoNotOverlap(templateControls);
 				const templateControlsFitViewport = fitsHorizontally(templateControls);
+				const representativeTemplate = byId('templateQuickList').querySelector('button:not([hidden])');
+				const representativeTemplateReachable = representativeTemplate
+					? await scrollToAndCheckReachability(representativeTemplate) : false;
 				const mergeGroup = byId('templateOperationGroups').querySelector('[data-operation-id="merge"]');
-				mergeGroup.focus();
+				const operationGroupReachable = await scrollToAndCheckReachability(mergeGroup);
 				const focusOnOperationGroup = document.activeElement === mergeGroup;
 				mergeGroup.click();
 				await new Promise(requestAnimationFrame);
@@ -96,6 +116,8 @@ async function evaluateCapabilityUi(
 					transport.querySelector('.template-library__operation-meta'),
 					byId('templateOpenMergeDialog'),
 				].filter((element) => element && !element.hidden);
+				const mergeAction = byId('templateOpenMergeDialog');
+				const mergeActionReachable = await scrollToAndCheckReachability(mergeAction);
 				themeGeometry[themeName] = {
 					themeApplied: document.documentElement.dataset.theme === themeName,
 					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
@@ -107,8 +129,11 @@ async function evaluateCapabilityUi(
 					operationGroupsFitViewport: fitsHorizontally(groupButtons),
 					templateControlsDoNotOverlap,
 					templateControlsFitViewport,
+					representativeTemplateReachable,
+					operationGroupReachable,
 					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
 					operationTransportFitsViewport: fitsHorizontally(transportControls),
+					mergeActionReachable,
 					operationGroupFocusReachedControl: focusOnOperationGroup,
 				};
 				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
@@ -346,8 +371,11 @@ for (const viewport of viewportCases) {
 				operationGroupsFitViewport: true,
 				templateControlsDoNotOverlap: true,
 				templateControlsFitViewport: true,
+				representativeTemplateReachable: true,
+				operationGroupReachable: true,
 				operationTransportDoNotOverlap: true,
 				operationTransportFitsViewport: true,
+				mergeActionReachable: true,
 				operationGroupFocusReachedControl: true,
 			});
 		}
