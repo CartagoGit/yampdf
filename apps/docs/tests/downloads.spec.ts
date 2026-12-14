@@ -14,6 +14,14 @@ import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.he
 
 const root = resolve(import.meta.dir, "../../..");
 const catalog = resolvePackageIdentities(root);
+const projectReleaseTag = "v0.27.0";
+const testCatalog = catalog.map((item) => item.componentId === "ts" ? {
+  ...item,
+  projectReleaseTag,
+  projectReleaseCommit: "a".repeat(40),
+  projectReleaseIdentitySource: "verified-npm-publication" as const,
+  releaseUrl: "https://github.com/CartagoGit/yampdf/releases/tag/v0.27.0",
+} : item);
 const day = "2026-12-10";
 const generatedAt = "2026-12-11T01:00:00Z";
 
@@ -33,16 +41,21 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
   const file = join(temp, "snapshot.json");
   const snapshot: DownloadSnapshot = {
     schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
-    packages: catalog,
+    packages: testCatalog,
     observations: [
-      observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z" }),
+      observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z",
+        provenance: { source: "npm", url: "https://api.npmjs.org/downloads/point/2026-12-08:2026-12-08/yampdf", responseSha256: "b".repeat(64), retrievedAt: generatedAt } }),
       observation({ status: "reportable-zero", downloads: 0, observedAt: "2026-12-09T01:00:00Z" }),
       observation({ start: "2026-12-09", end: "2026-12-09", status: "stale", downloads: 11, observedAt: "2026-12-02T01:00:00Z" }),
       observation({ start: "2026-12-07", end: "2026-12-07", status: "partial", downloads: 13, observedAt: "2026-12-10T01:00:00Z" }),
       observation({ componentId: "php", packageName: "yampdf/yampdf", registry: null,
         status: "not-yet-published", downloads: null, interval: null, start: null, end: null }),
-      observation({ componentId: "project", packageName: null, registry: "github",
+      observation({ componentId: "project", packageName: null, registry: "github", sourceReleaseTag: projectReleaseTag,
         level: "native-asset", assetName: "yampdf-worker-linux-x64-glibc", interval: "cumulative",
+        status: "measured", downloads: 42, start: null, end: null,
+        provenance: { source: "github", url: "https://api.github.com/repos/CartagoGit/yampdf/releases/assets/123", responseSha256: "c".repeat(64), retrievedAt: generatedAt } }),
+      observation({ componentId: "project", packageName: null, registry: "github", sourceReleaseTag: projectReleaseTag,
+        level: "native-asset", assetName: "yampdf-worker-linux-arm64-glibc", interval: "cumulative",
         status: "unavailable", downloads: null, start: null, end: null }),
     ],
   };
@@ -57,13 +70,19 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(english).toContain("Older measurement");
     expect(english).toContain("Pending publication");
     expect(english).toContain("Unavailable");
+    expect(english).toContain("Project release files");
+    expect(english).toContain("Cumulative release counter");
+    expect(english).toContain("Response SHA-256");
     expect(english).toContain('/yampdf/downloads/ts/');
     expect(english).toContain('data-downloads-source="/yampdf/assets/downloads-data.json"');
     expect(spanish).toContain('lang="es"');
     expect(spanish).toContain('href="/yampdf/downloads/ts/"');
     expect(spanish).toContain("Cero confirmado");
+    expect(spanish).toContain("Archivos del release del proyecto");
     expect(spanish).toContain('href="https://www.npmjs.com/package/yampdf"');
-    expect(spanish).not.toContain("yampdf-worker-linux-x64-glibc");
+    expect(spanish).toContain("yampdf-worker-linux-x64-glibc");
+    expect(spanish).toContain('data-downloads-table="assets"');
+    expect(spanish).not.toContain('data-downloads-combined-total');
     expect(await Bun.file(join(output, "assets", "downloads.ui.js")).exists()).toBe(true);
     const embedded = await Bun.file(join(output, "assets", "downloads-data.json")).json() as { snapshot: DownloadSnapshot };
     expect(embedded.snapshot).toEqual(snapshot);
@@ -71,14 +90,27 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     const displayed = selectPackageDownloads(embedded.snapshot, filters, new Date(generatedAt));
     expect(displayed.observations.map(({ downloads }) => downloads)).toEqual([0, 11]);
 
-    const englishView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog, packageId: "ts" }));
-    const spanishView = render(h(DownloadsView, { locale: "es", prefix: "/yampdf/", snapshot, catalog, packageId: "ts" }));
+    const overviewView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog }));
+    const englishView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
+    const spanishView = render(h(DownloadsView, { locale: "es", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
+    expect(overviewView).toContain("Registry package status and package details.");
+    expect(overviewView).toContain("View package activity");
+    expect(overviewView).toContain('data-downloads-section="registry"');
+    expect(overviewView).toContain('data-downloads-section="assets"');
+    expect(overviewView).toContain("GitHub reports a separate cumulative counter for each file");
+    expect(overviewView).not.toContain('data-downloads-combined-total');
     expect(englishView).toContain("Selected window: 30 days (10 available in this snapshot)");
-    expect(englishView).toContain("Coverage: 2/10 measured daily days (4 observed)");
+    expect(englishView).toContain("Coverage: 2/10 measured registry days (4 observed)");
+    expect(englishView).toContain("Project release files");
+    expect(englishView).toContain("project release file");
+    expect(englishView).toContain("42");
+    expect(englishView).not.toContain("data-downloads-combined-total");
     expect(englishView).toContain("2 measured, 1 stale, 1 partial");
     expect(englishView).toContain('datetime="2026-12-09T01:00:00Z"');
     expect(spanishView).toContain("Intervalo seleccionado: 30 días (10 disponibles en esta captura)");
-    expect(spanishView).toContain("Cobertura: 2/10 días diarios medidos (4 observados)");
+    expect(spanishView).toContain("Cobertura: 2/10 días del registro medidos (4 observados)");
+    expect(spanishView).toContain("Los contadores siguientes pertenecen al release del proyecto v0.27.0.");
+    expect(spanishView).toContain("Detalles de evidencia");
     expect(spanishView).toContain("2 medidos, 1 anteriores, 1 parciales");
     expect(spanishView).toContain('datetime="2026-12-09T01:00:00Z"');
 
@@ -93,7 +125,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     });
     try {
       const enginePath = ensureTestChrome(root);
-      for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"]] as const) {
+      for (const [width, route, locale] of [[1440, "downloads/", "en"], [390, "es/downloads/", "es"], [390, "es/downloads/ts/", "es"]] as const) {
         const browser = await openOwnedPreviewBrowser({
           root, enginePath, url: new URL(`/yampdf/${route}`, server.url).href, profilePrefix: "docs-downloads-",
           width, height: 920, noSandbox: process.platform === "linux", defaultEvaluateTimeoutMs: 5_000,
@@ -109,18 +141,25 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
             return { locale:document.documentElement.lang, total:total?.dataset.downloadsDailyTotal,
               withinViewport:!!box && box.top >= 0 && box.bottom <= innerHeight,
               fits:document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-              detailsOpen:document.querySelector('.downloads__coverage').open };
-          })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false });
+              detailsOpen:document.querySelector('.downloads__coverage').open,
+              registrySection:!!document.querySelector('[data-downloads-section="registry"]'),
+              assetSection:!!document.querySelector('[data-downloads-section="assets"]'),
+              assetRows:document.querySelectorAll('[data-downloads-table="assets"] tbody tr').length,
+              sourceLinks:document.querySelectorAll('[data-downloads-table="assets"] .downloads__source-link').length,
+              packageCard:!!document.querySelector('.downloads__package-card') };
+          })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false,
+            registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: route.endsWith("downloads/") });
           const changeProvider = (provider: string) => browser.client.evaluate(`(async () => {
             const select = [...document.querySelectorAll('.downloads__filters select')]
               .find(select => [...select.options].some(option => option.value === 'github'));
             select.value = ${JSON.stringify(provider)};
             select.dispatchEvent(new Event('change', { bubbles: true }));
             await new Promise(requestAnimationFrame);
-            return document.querySelector('[data-downloads-daily-total]')?.dataset.downloadsDailyTotal ?? null;
+            return { dailyTotal:document.querySelector('[data-downloads-daily-total]')?.dataset.downloadsDailyTotal ?? null,
+              assetRows:document.querySelectorAll('[data-downloads-table="assets"] tbody tr').length };
           })()`);
-          expect(await changeProvider("github")).toBeNull();
-          expect(await changeProvider("npm")).toBe("17");
+          expect(await changeProvider("github")).toEqual({ dailyTotal: null, assetRows: 2 });
+          expect(await changeProvider("npm")).toEqual({ dailyTotal: "17", assetRows: 0 });
         } finally { await browser.close(); }
       }
     } finally { server.stop(true); }
