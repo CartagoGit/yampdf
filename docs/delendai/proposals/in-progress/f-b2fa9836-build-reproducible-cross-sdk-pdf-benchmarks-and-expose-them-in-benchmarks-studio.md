@@ -38,6 +38,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - acceptance:
   - "`bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass libs/benchmark-contract/tests/workloads.spec.ts @c9c7a21
 
 ### S2 — Implement the real offline runner, adapters, oracles and statistics
 - **Status**: pending
