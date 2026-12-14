@@ -4,7 +4,7 @@
 // pushed only after the exact promotion and certification have been verified.
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { basename, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
@@ -29,6 +29,18 @@ function invoke(runner: CommandRunner, command: string, args: readonly string[])
 	const result = runner(command, args);
 	if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr.trim() || result.stdout.trim()}`);
 	return result.stdout.trim();
+}
+
+function fetchOriginTags(runner: CommandRunner): void {
+	const args = ['fetch', 'origin', '--tags'];
+	try {
+		invoke(runner, 'git', args);
+	} catch (error) {
+		const trackingRefRace = /error: cannot lock ref 'refs\/remotes\/origin\/(?:main|develop)': is at [a-f0-9]{40} but expected [a-f0-9]{40}(?:\r?\n|$)/u;
+		if (!(error instanceof Error) || !trackingRefRace.test(error.message)) throw error;
+		// A separate fetch won the local ref update. Re-read before checking the release identity.
+		invoke(runner, 'git', args);
+	}
 }
 
 function parseJson<T>(raw: string, label: string): T {
@@ -262,7 +274,7 @@ function openPromotion(runner: CommandRunner, candidateSha: string, version: str
 }
 
 function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta'): void {
-	invoke(runner, 'git', ['fetch', 'origin', '--tags']);
+	fetchOriginTags(runner);
 	const candidateSha = assertCleanDevelopCandidate(runner);
 	invoke(runner, 'delendai', ['validate']);
 	const plan = releasePlan(runner, candidateSha, prerelease);
@@ -300,7 +312,7 @@ function getMergedPromotion(runner: CommandRunner, version: string): Promotion {
 
 interface ReleaseLedgerAtMain {
 	readonly versions?: Readonly<Record<string, string>>;
-	readonly lastRelease?: { readonly versions?: Readonly<Record<string, string>> };
+	readonly lastRelease?: { readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
 }
 
 function exactRemoteTagTarget(runner: CommandRunner, tag: string, expectedSha: string): void {
@@ -359,6 +371,80 @@ export function dispatchNpmRelease(
 	return true;
 }
 
+function previewProofFingerprint(runner: CommandRunner, commit: string): string | undefined {
+	const result = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--fingerprint-commit=${commit}`]);
+	const digest = result.stdout.trim();
+	if (result.status !== 0 || !/^sha256:[a-f0-9]{64}$/u.test(digest)) return undefined;
+	return digest;
+}
+
+function retainedPreviewProof(runner: CommandRunner, mainSha: string, digest: string): number | undefined {
+	for (const workflow of ['preview-sdk-proof.yml', 'publish-npm.yml']) {
+		const listed = runner('gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--status', 'success', '--limit', '8',
+			'--json', 'databaseId,attempt,headSha']);
+		if (listed.status !== 0) continue;
+		const runs = parseJson<Array<{ databaseId: number; attempt: number; headSha: string }>>(listed.stdout, 'Hosted Preview proof runs');
+		for (const run of runs) {
+			if (!Number.isSafeInteger(run.databaseId) || !Number.isSafeInteger(run.attempt) || !SHA.test(run.headSha)
+				|| run.headSha === mainSha || runner('git', ['merge-base', '--is-ancestor', run.headSha, mainSha]).status !== 0) continue;
+			const directory = mkdtempSync(join(tmpdir(), 'yampdf-retained-preview-'));
+			try {
+				const downloaded = runner('gh', ['run', 'download', String(run.databaseId), '--name',
+					`preview-sdk-proof-${run.databaseId}-${run.attempt}`, '--dir', directory]);
+				if (downloaded.status !== 0) continue;
+				const receipts = findFiles(directory).filter((file) => basename(file) === 'proof-receipt.json');
+				const rehearsals = findFiles(directory).filter((file) => basename(file) === 'project-rehearsal.json');
+				if (receipts.length !== 1 || rehearsals.length !== 1) continue;
+				const checked = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--check-evidence=${receipts[0]}`,
+					`--expected-rehearsal=${rehearsals[0]}`, `--expected-digest=${digest}`,
+					`--expected-commit=${run.headSha}`, `--expected-run=${run.databaseId}`]);
+				if (checked.status === 0) return run.databaseId;
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		}
+	}
+	return undefined;
+}
+
+function previewProofRequired(runner: CommandRunner, mainSha: string): boolean {
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
+	const previous = ledger.lastRelease?.revision;
+	if (!previous || !SHA.test(previous) || previous === mainSha) return true;
+	const expected = previewProofFingerprint(runner, mainSha);
+	if (!expected || expected !== previewProofFingerprint(runner, previous)) return true;
+	const retained = retainedPreviewProof(runner, mainSha, expected);
+	if (retained) console.log(`Retained matching packaged Preview evidence from Actions run ${retained}.`);
+	return retained === undefined;
+}
+
+export function dispatchPreviewProof(
+	runner: CommandRunner,
+	mainSha: string,
+	projectVersion: string,
+	promotionNumber: number,
+): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
+		throw new Error('Preview proof dispatch requires the exact main commit and promotion number');
+	}
+	const path = '.github/workflows/preview-sdk-proof.yml';
+	const workflow = runner('git', ['show', `${mainSha}:${path}`]);
+	if (workflow.status !== 0) return false;
+	const definition = Bun.YAML.parse(workflow.stdout) as {
+		on?: { workflow_dispatch?: { inputs?: Record<string, { type?: string }> } };
+	} | null;
+	if (definition?.on?.workflow_dispatch?.inputs?.build_worker_proof?.type !== 'boolean'
+		|| !previewProofRequired(runner, mainSha)) return false;
+	const liveMainOutput = invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']);
+	const liveMain = liveMainOutput.split('\n').map((line) => line.split('\t')).find(([, ref]) => ref === 'refs/heads/main')?.[0];
+	if (liveMain !== mainSha) throw new Error(`Preview proof dispatch requires origin/main at exact main commit ${mainSha}`);
+	exactRemoteTagTarget(runner, `v${projectVersion}`, mainSha);
+	invoke(runner, 'gh', ['workflow', 'run', 'preview-sdk-proof.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`, '-f', `promotion=${promotionNumber}`, '-f', 'build_worker_proof=true']);
+	console.log(`Dispatched packaged Preview proof for v${projectVersion} from promotion #${promotionNumber}.`);
+	return true;
+}
+
 export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
 	const checks = parseJson<Array<CheckRecord & { link?: string }>>(invoke(runner, 'gh', ['pr', 'checks', String(pr.number),
 		'--json', 'name,state,link']), `PR #${pr.number} check results`);
@@ -383,7 +469,7 @@ export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
 
 function finish(runner: CommandRunner, requestedVersion: string): void {
 	assertVersion(requestedVersion);
-	invoke(runner, 'git', ['fetch', 'origin', '--tags']);
+	fetchOriginTags(runner);
 	const pr = getMergedPromotion(runner, requestedVersion);
 	const candidateSha = pr.headRefOid;
 	const mainSha = pr.mergeCommit?.oid;
@@ -392,7 +478,8 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
 	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
-	dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
 

@@ -492,6 +492,13 @@ const ALL_BASELINES = SURFACES.map((surface) => record(surface, 'base'));
 test.each([
 	['apps/docs/src/styles/base.scss', ['docs']],
 	['apps/benchmarks/src/client/studio.ui.tsx', ['docs']],
+	['tools/scripts/benchmark/run.script.ts', ['docs']],
+	['tools/scripts/benchmark-artifacts/provenance.service.ts', ['docs']],
+	['fixtures/benchmarks/render-documents.json', ['docs']],
+	['.github/workflows/benchmarks.yml', ['docs']],
+	['tools/scripts/unknown-future-input.ts', ['bindings', 'core', 'preview']],
+	['tools/scripts/package/npm-worker-input.service.ts', ['bindings', 'core', 'preview']],
+	['.github/workflows/preview-sdk-proof.yml', ['bindings', 'core', 'preview']],
 	['libs/benchmark-contract/artifacts/verify.service.ts', ['docs']],
 	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
 	['.github/actions/build-docs/action.yml', ['docs']],
@@ -531,6 +538,58 @@ test.each([
 	});
 	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(expected);
 	expect(result.covered).toBe(expected.length === 0);
+});
+
+test('a mixed benchmark and native change still requires every impacted native test', () => {
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: ['tools/scripts/benchmark/run.script.ts', 'product/yampdf/core/src/lib.rs'] },
+		],
+		surfaces: SURFACES,
+		jobResults: [],
+		retainedRecords: ALL_BASELINES,
+	});
+	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name))
+		.toEqual(['bindings', 'core', 'docs', 'mcp', 'offlinePlatform', 'preview']);
+	expect(result.covered).toBeFalse();
+});
+
+test('an explicit production dependency still selects a surface despite a broad path exception', () => {
+	const changed = 'tools/scripts/benchmark/run.script.ts';
+	const surface = { ...CORE_SURFACE, pathPatterns: ['tools/**'], excludedPathPatterns: ['tools/scripts/benchmark/**'], productionInputs: [changed] };
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: [changed] },
+		],
+		surfaces: [surface],
+		jobResults: [],
+		retainedRecords: [record(surface, 'base')],
+	});
+	expect(result.surfaces[0]?.selected).toBeTrue();
+	expect(result.covered).toBeFalse();
+});
+
+test('malformed surface exclusions cannot inherit a prior success', () => {
+	const malformed = { ...CORE_SURFACE, excludedPathPatterns: '**' } as unknown as ICertificationSurface;
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: ['core/src/lib.rs'] },
+		],
+		surfaces: [malformed],
+		jobResults: [],
+		retainedRecords: [record(CORE_SURFACE, 'base')],
+	});
+	expect(result.covered).toBeFalse();
+	expect(result.diagnostics).toContain('surface:core:invalid-excluded-path-patterns');
 });
 
 test('a fresh checkout without retained evidence requires every suite, including Docs and MCP', () => {
