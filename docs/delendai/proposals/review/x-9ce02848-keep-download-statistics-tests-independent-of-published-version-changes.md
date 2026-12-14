@@ -2,7 +2,7 @@
 id: x-9ce02848
 title: "Keep download statistics tests independent of published version changes"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -29,13 +29,19 @@ After recording npm 0.11.5 in 32d3e9741, the Downloads spec failed at the live-l
 - global_gate: none
 
 ### S1 — Compare the real projection with the canonical publication receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/downloads-collect.spec.ts`
 - **Gate**: type
 - **Decisions**: Resolve expectations for the repository ledger from that ledger and its verified npm receipt. Keep fixed values exclusively in intentionally synthetic historical fixtures. Preserve publication and provenance assertions.
 - acceptance:
   - "`bun test tools/scripts/package/downloads-collect.spec.ts --bail` passes against the new public receipt and an explicit historical fixture."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
+- ledger: {"activeMs":206774,"agent":"gpt-6-luna","at":"2026-12-14T04:36:47.774Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-9ce02848-S1/keep-download-statistics-tests-independent-of","wallMs":206774}
+- shipped-in: `207b21595b1c`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
 
 ## acceptance
 
