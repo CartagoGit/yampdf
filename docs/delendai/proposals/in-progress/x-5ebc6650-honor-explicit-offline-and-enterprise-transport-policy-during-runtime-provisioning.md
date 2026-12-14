@@ -38,6 +38,7 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
 - acceptance:
   - "`bun test product/yampdf/bindings/ts --bail` proves that every documented offline value yields a cache hit or a bounded offline miss before network traffic in synchronous and asynchronous worker provisioners."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml offline` proves the same cases for native runtime provisioners, with the established default when the setting is absent."
+- ledger: {"activeMs":92051,"agent":"gpt-5.6-luna","at":"2026-12-14T11:15:15.051Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-5ebc6650-S1/honor-explicit-offline-and-enterprise-transport","wallMs":92051}
 
 ### S2 — Apply scoped proxy and additional trust to verified runtime downloads
 - **Status**: pending
