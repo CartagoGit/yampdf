@@ -7,15 +7,10 @@
  * Light and dark exist besides it. Custom dropdowns, themed scrollbars,
  * fullscreen PDF reader, owner footer. */
 
+@use '../../../../../libs/app-shell/brand';
+
 /* ---------- tokens: shared studio primitives ---------- */
 :root {
-	/* brand constants (never redefined) */
-	--brand-navy: #0A1E5E;
-	--brand-teal: #3FE0D0;
-	--brand-cream: #F7F0E3;
-	--brand-blue: #2E6FD8;
-	--brand-red: #E63946;
-
 	/* spacing, shape and motion */
 	--space-1: 4px;
 	--space-2: 8px;
