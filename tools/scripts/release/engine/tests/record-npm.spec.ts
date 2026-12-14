@@ -155,6 +155,20 @@ test('records a delayed older receipt without regressing the current pointer', a
 	expect(setup.state()).not.toBe(before);
 });
 
+test('uses lifecycle priority over numeric version and advances cross-channel observations', async () => {
+	const setup = fixture();
+	setup.ledger.publicationReceipts.ts = {
+		version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable',
+		channelVersion: '0.1.2', latest: '0.1.2', channelObservation: { channel: 'stable', version: '0.1.2', latest: '0.1.2', observedAt: 'old' },
+		versions: { '0.1.2': { version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable' } },
+	};
+	setup.save();
+	await setup.record();
+	const ledger = JSON.parse(setup.state());
+	expect(ledger.publicationReceipts.ts.version).toBe('0.1.2');
+	expect(ledger.publicationReceipts.ts.channelObservation.channel).toBe('prealpha');
+});
+
 test.each(['name', 'version', 'integrity', 'tarball'] as const)('rejects mismatched npm %s', async (field) => {
 	const setup = fixture();
 	const target = field === 'name' || field === 'version' ? setup.metadata : setup.metadata.dist;

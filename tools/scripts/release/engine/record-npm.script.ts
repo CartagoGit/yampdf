@@ -237,33 +237,36 @@ function updateLedger(path: string, receipt: PublicationReceipt): boolean {
 	const before = readFileSync(path, 'utf8');
 	const ledger = JSON.parse(before) as Ledger;
 	const component = ledger.components.ts;
- const previous = ledger.publicationReceipts?.ts;
- const existingVersions = previous?.versions ?? (previous?.version ? { [previous.version]: previous } : {});
+	const previous = ledger.publicationReceipts?.ts;
+	const existingVersions = previous?.versions ?? (previous?.version ? { [previous.version]: previous } : {});
 	const releaseOrder = compareVersions(receipt.version, component.releasedVersion);
 	if (releaseOrder > 0 || (releaseOrder === 0 && component.releasedCommit !== receipt.commit)) {
 		throw new Error('The verified npm version must already have a matching Git release in the ledger');
 	}
- const established = existingVersions[receipt.version];
+	const established = existingVersions[receipt.version];
  if (established && (established.commit !== receipt.commit || established.sha256 !== receipt.sha256)) {
 		throw new Error('The verified npm receipt conflicts with the existing version');
 	}
- const currentVersion = [ledger.published.ts, component.publishedVersion, previous?.version].filter((value): value is string => Boolean(value)).sort(compareVersions).at(-1);
- const current = currentVersion && previous?.versions?.[currentVersion] ? previous.versions[currentVersion] : previous;
- const nextCurrent = current && compareVersions(receipt.version, current.version) < 0 ? current : receipt;
  const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
+	const priority = (value: PublicationReceipt): number => ({ prealpha: 0, alpha: 1, beta: 2, stable: 3 }[value.channel ?? ''] ?? -1);
+	const nextCurrent = Object.values(versions).reduce<PublicationReceipt | undefined>((best, candidate) => {
+		if (!best) return candidate;
+		const channelOrder = priority(candidate) - priority(best);
+		return channelOrder > 0 || (channelOrder === 0 && compareVersions(candidate.version, best.version) > 0) ? candidate : best;
+	}, undefined) ?? receipt;
  const priorObservation = previous?.channelObservation;
- const observation = priorObservation
-  && (priorObservation.channel !== receipt.channel
-   || compareVersions(receipt.channelVersion ?? receipt.version, priorObservation.version) < 0
-   || (compareVersions(receipt.channelVersion ?? receipt.version, priorObservation.version) === 0 && priorObservation.latest === receipt.latest))
+	const observedVersion = receipt.channelVersion ?? receipt.version;
+	const observation = priorObservation && priorObservation.channel === (receipt.channel ?? 'unknown')
+		&& (compareVersions(observedVersion, priorObservation.version) < 0
+			|| (compareVersions(observedVersion, priorObservation.version) === 0 && priorObservation.latest === (receipt.latest ?? receipt.version)))
   ? priorObservation
   : {
-   channel: receipt.channel ?? 'unknown',
-   version: receipt.channelVersion ?? receipt.version,
+			channel: receipt.channel ?? 'unknown',
+			version: observedVersion,
    latest: receipt.latest ?? receipt.version,
    observedAt: new Date().toISOString(),
   };
- ledger.published.ts = currentVersion && compareVersions(receipt.version, currentVersion) < 0 ? currentVersion : receipt.version;
+	ledger.published.ts = nextCurrent.version;
  component.publishedVersion = ledger.published.ts;
  ledger.publicationReceipts = { ...ledger.publicationReceipts, ts: { ...nextCurrent, versions, channelObservation: observation } };
 	const after = `${JSON.stringify(ledger, null, 2)}\n`;
