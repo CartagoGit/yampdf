@@ -8,6 +8,8 @@ track: release
 date: 2026-12-13
 delendai-version: 0.4.22
 createdAt: 2026-12-13T20:00:18.670Z
+shipped-in:
+  - "6555bfde0f0e0b4abbe726f557b7d6048f7b0347"
 ---
 
 # f-ed1ed80d — Distribute one npm package with verified platform workers from GitHub Releases
@@ -31,7 +33,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - global_gate: none
 
 ### S1 — Define the pinned worker asset manifest and deterministic offline preparation
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:libs/native/worker-assets.service.ts`, `new:libs/native/worker-assets.spec.ts`, `new:tools/scripts/package/worker-assets.script.ts`
 - **Gate**: type
 - **Decisions**: Use one manifest schema keyed by existing nativePlatformTargets, carrying exact annotated project tag, certified commit, core version, and per-target byte length and SHA-256. Derive canonical asset filenames and GitHub URLs from those identities instead of taking free-form URLs from a manifest. Use raw executables with platform-specific safe names and produce a deterministic offline staging folder from an explicit map of target archives already verified by release tooling. Reject unknown, duplicate, incomplete, nonmatching and malformed target descriptors and case-insensitive collisions. Runtime tests may parse a partial fixture only when the production generator remains strict about coverage. Asset and package publishing are separate operator actions.
@@ -41,6 +43,12 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - criterion-evidence: 1 pass libs/native/worker-assets.spec.ts @26ecb86
 - ledger: {"activeMs":64285,"agent":"gpt-6-luna","at":"2026-12-13T20:05:57.285Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S1/pin-native-worker-assets","wallMs":64285}
 - shipped-in: `6555bfde0f0e`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 pass libs/native/worker-assets.spec.ts @26ecb86
+- review-log: approved by deepseek-v4.1-flash — verified at 6555bfde0f0e, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 2/2: (1) Ran once; exit 0, 3 passed, 0 failed, 17 assertions. (2) help exit 0 printing usage; typecheck exit 0; validate: PASS. — Approved f-ed1ed80d S1 at 6555bfde0f0e: worker-assets spec 3/3, CLI help, typecheck and validate all pass.
+- review-attribution: gpt-6-luna from commit 6555bfde0f0e names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S1/pin-native-worker-assets (6555bfde0f0e0b4abbe726f557b7d6048f7b0347), opened by deepseek-v4.1-flash
 
 ### S2 — Provision the matching worker on first operation with offline and explicit paths
 - **Status**: pending
