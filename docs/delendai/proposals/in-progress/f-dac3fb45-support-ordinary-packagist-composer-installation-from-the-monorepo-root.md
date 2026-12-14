@@ -2,7 +2,7 @@
 id: f-dac3fb45
 title: "support ordinary Packagist Composer installation from the monorepo root"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-14
