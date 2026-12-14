@@ -7,8 +7,11 @@ on:
         required: true
         type: string
       ts_tag:
-        required: true
         type: string
+      project_rehearsal:
+        description: Verify a project release without relying on a new TypeScript component tag
+        type: boolean
+        default: false
       promotion:
         required: true
         type: string
@@ -68,7 +71,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - name: Verify the certified TypeScript promotion and project tag
+      - name: Verify the certified promotion and project tag
         id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
@@ -76,6 +79,7 @@ jobs:
           TS_TAG: ${{ inputs.ts_tag }}
           PROMOTION: ${{ inputs.promotion }}
           REHEARSAL: ${{ inputs.rehearsal }}
+          PROJECT_REHEARSAL: ${{ inputs.project_rehearsal }}
         run: |
           if [[ "$REHEARSAL" == true ]]; then
             echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
@@ -85,7 +89,15 @@ jobs:
             echo 'Promotion must be a positive pull request number' >&2
             exit 1
           fi
-          bun tools/scripts/package/registry-candidate-provenance.script.ts ts "$TS_TAG" "$PROMOTION" > "$RUNNER_TEMP/provenance.json"
+          if [[ "$PROJECT_REHEARSAL" == true ]]; then
+            bun -e '
+              import { verifyPreviewProjectRehearsal } from "./tools/scripts/package/preview-project-rehearsal.service.ts";
+              const proof = verifyPreviewProjectRehearsal({ tag: process.env.PROJECT_TAG ?? "", pullRequest: Number(process.env.PROMOTION) }, process.cwd());
+              console.log(JSON.stringify(proof));
+            ' > "$RUNNER_TEMP/provenance.json"
+          else
+            bun tools/scripts/package/registry-candidate-provenance.script.ts ts "$TS_TAG" "$PROMOTION" > "$RUNNER_TEMP/provenance.json"
+          fi
           commit=$(jq -er '.commit' "$RUNNER_TEMP/provenance.json")
           git check-ref-format "refs/tags/$PROJECT_TAG"
           if [[ "$(git cat-file -t "refs/tags/$PROJECT_TAG")" != tag ]]; then
@@ -93,7 +105,7 @@ jobs:
             exit 1
           fi
           if [[ "$(git rev-parse --verify "refs/tags/$PROJECT_TAG^{commit}")" != "$commit" ]]; then
-            echo 'Project and TypeScript tags must resolve to the same certified commit' >&2
+            echo 'The project tag must resolve to the certified commit' >&2
             exit 1
           fi
           git merge-base --is-ancestor "$commit" refs/remotes/origin/main
