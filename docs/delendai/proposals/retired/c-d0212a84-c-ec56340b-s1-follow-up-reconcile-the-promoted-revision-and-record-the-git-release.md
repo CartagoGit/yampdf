@@ -2,7 +2,7 @@
 id: c-d0212a84
 title: "c-ec56340b S1 follow-up: Reconcile the promoted revision and record the Git release"
 kind: chore
-status: ready
+status: retired
 type: proposal
 track: release
 date: 2026-12-14
