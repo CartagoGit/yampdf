@@ -536,12 +536,13 @@ impl RenderSession {
             return Err(YamPdfError::new(RENDER_TIMEOUT, "render", "cdp startup deadline"));
         }
 
+        let remaining = deadline.saturating_duration_since(Instant::now());
         let mut s = Self {
             engine: guard,
             ws,
             next_id: 0,
             reusable_target: None,
-            timeout,
+            timeout: remaining,
             pending_events: Vec::new(),
             stylesheet_fetch: None,
             engine_version: String::new(),
