@@ -69,13 +69,21 @@ fn hex(bytes: &[u8]) -> String {
 
 fn activation_path(root: &Path) -> PathBuf { root.join("sass.lock.json") }
 
-fn read_activation(path: &Path) -> io::Result<Activation> {
-    let invalid = || io::Error::other("Sass activation record has an unexpected type or size");
-    let metadata = fs::symlink_metadata(path)?;
-    if !metadata.is_file() || metadata.len() > MAX_ACTIVATION_BYTES {
-        return Err(invalid());
+fn activation_size(metadata: &fs::Metadata) -> io::Result<usize> {
+    let regular = metadata.is_file();
+    #[cfg(windows)]
+    let regular = {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        regular && metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
+    };
+    if !regular || metadata.len() > MAX_ACTIVATION_BYTES {
+        return Err(io::Error::other("Sass activation record has an unexpected type or size"));
     }
+    Ok(metadata.len() as usize)
+}
 
+fn open_activation(path: &Path) -> io::Result<(File, usize)> {
     let mut options = OpenOptions::new();
     options.read(true);
     #[cfg(unix)]
@@ -83,15 +91,24 @@ fn read_activation(path: &Path) -> io::Result<Activation> {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
-    let file = options.open(path)?;
-    let metadata = file.metadata()?;
-    if !metadata.is_file() || metadata.len() > MAX_ACTIVATION_BYTES {
-        return Err(invalid());
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
-    let mut bytes = Vec::with_capacity(metadata.len() as usize);
+    let file = options.open(path)?;
+    let size = activation_size(&file.metadata()?)?;
+    Ok((file, size))
+}
+
+fn read_activation(path: &Path) -> io::Result<Activation> {
+    activation_size(&fs::symlink_metadata(path)?)?;
+    let (file, size) = open_activation(path)?;
+    let mut bytes = Vec::with_capacity(size);
     file.take(MAX_ACTIVATION_BYTES + 1).read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_ACTIVATION_BYTES {
-        return Err(invalid());
+        return Err(io::Error::other("Sass activation record exceeds its byte limit"));
     }
     serde_json::from_slice(&bytes).map_err(io::Error::other)
 }
@@ -551,7 +568,7 @@ mod archive_tests {
     }
 
     #[test]
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     fn activation_records_reject_symlinks_to_regular_files() {
         let temp = temp();
         let (pin, _) = fixture_target();
@@ -567,8 +584,18 @@ mod archive_tests {
         fs::write(&target, serde_json::to_vec(&record).unwrap()).unwrap();
         assert_eq!(read_activation(&target).unwrap().target, "synthetic");
         let path = activation_path(temp.path());
-        std::os::unix::fs::symlink(target, &path).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        #[cfg(windows)]
+        if let Err(error) = std::os::windows::fs::symlink_file(&target, &path) {
+            if error.raw_os_error() == Some(1314) {
+                eprintln!("Windows fixture skipped: symlink creation requires Developer Mode or the create-symlink privilege");
+                return;
+            }
+            panic!("cannot create activation symlink fixture: {error}");
+        }
         assert!(read_activation(&path).unwrap_err().to_string().contains("unexpected type or size"));
+        assert!(open_activation(&path).is_err(), "opening after the initial metadata check must also reject the link");
     }
 
     #[test]
