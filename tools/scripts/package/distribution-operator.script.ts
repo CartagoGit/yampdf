@@ -8,8 +8,10 @@ const repository = 'CartagoGit/yampdf';
 const workflow = 'registry-candidate.yml';
 const branch = 'develop';
 const usage = 'Usage: bun run distribution -- COMPONENT VERSION MERGED_PR [--stage]\n'
+	+ '       bun run distribution -- COMPONENT VERSION MERGED_PR --candidate DIRECTORY --commit SHA\n'
 	+ `Components: ${Object.keys(distribution.candidateFormats).join(', ')}\n`
-	+ 'The default prints the staging plan. --stage requests the read-only GitHub Actions registry candidate.';
+	+ 'The default prints the staging plan. --stage requests the read-only GitHub Actions registry candidate.\n'
+	+ '--candidate verifies a local candidate and prints an offline release asset plan.';
 
 type Component = keyof typeof distribution.candidateFormats;
 const runWorkflow = (args: readonly string[]): string => execFileSync('gh', args, {
@@ -18,7 +20,11 @@ const runWorkflow = (args: readonly string[]): string => execFileSync('gh', args
 
 export function runDistribution(args: readonly string[], dispatch = runWorkflow) {
 	const { values, positionals } = parseArgs({
-		args: [...args], allowPositionals: true, options: { stage: { type: 'boolean' }, help: { type: 'boolean' } },
+		args: [...args], allowPositionals: true,
+		options: {
+			stage: { type: 'boolean' }, help: { type: 'boolean' },
+			candidate: { type: 'string' }, commit: { type: 'string' },
+		},
 	});
 	if (values.help) return usage;
 	if (positionals.length !== 3) throw new Error(usage);
@@ -37,6 +43,15 @@ export function runDistribution(args: readonly string[], dispatch = runWorkflow)
 		repository, workflow, branch, component, version, tag, promotion: Number(promotion),
 		format: distribution.candidateFormats[id].format,
 	};
+	if (values.candidate !== undefined || values.commit !== undefined) {
+		if (values.stage || !values.candidate || !values.commit) {
+			throw new Error('Supply --candidate and --commit together without --stage');
+		}
+		const { candidate, commit } = values;
+		return import('./registry-candidate.script.ts')
+			.then(({ planRegistryReleaseAssets }) => planRegistryReleaseAssets(candidate, { ...plan, commit }))
+			.then((attachment) => ({ action: 'attachment-plan', ...plan, attachment }));
+	}
 	if (!values.stage) return { action: 'plan', ...plan };
 
 	const run = dispatch(['workflow', 'run', workflow, '--repo', repository, '--ref', branch,
@@ -46,7 +61,7 @@ export function runDistribution(args: readonly string[], dispatch = runWorkflow)
 
 if (import.meta.main) {
 	try {
-		const result = runDistribution(process.argv.slice(2));
+		const result = await runDistribution(process.argv.slice(2));
 		console.log(typeof result === 'string' ? result : JSON.stringify(result, null, 2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));

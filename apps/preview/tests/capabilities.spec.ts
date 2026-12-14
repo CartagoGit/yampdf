@@ -6,10 +6,17 @@ import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { prepareNativeWorker } from '../../../libs/native/native.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 let server: PreviewServer | null = null;
+
+// Prepare the native fixture before Bun enters the five-second beforeAll hook.
+// A clean worktree can otherwise spend over a minute compiling the worker while
+// createPreviewServer is starting, producing a false hook timeout before any
+// browser assertion runs. Warm worktrees pay no cost here.
+prepareNativeWorker();
 
 async function evaluateCapabilityUi(
 	url: string,

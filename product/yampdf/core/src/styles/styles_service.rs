@@ -49,6 +49,91 @@ fn compiler_error(message: impl Into<String>) -> YamPdfError {
     YamPdfError::new(COMPILE_FAILED, "styles", message)
 }
 
+fn is_safe_windows_component(component: &str) -> bool {
+    if component.is_empty()
+        || component.ends_with(['.', ' '])
+        || component.contains(['<', '>', ':', '"', '|', '?', '*'])
+    {
+        return false;
+    }
+
+    let stem = component
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_uppercase();
+    let fixed_device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$"
+    );
+    let numbered_device = ["COM", "LPT"].into_iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|number| {
+            matches!(number, "¹" | "²" | "³")
+                || (number.len() == 1 && matches!(number.as_bytes()[0], b'1'..=b'9'))
+        })
+    });
+    !fixed_device && !numbered_device
+}
+
+fn has_safe_windows_components(path: &str) -> bool {
+    let components: Vec<_> = path.split(['\\', '/']).collect();
+    components
+        .iter()
+        .enumerate()
+        .all(|(index, component)| {
+            (component.is_empty() && index + 1 == components.len())
+                || is_safe_windows_component(component)
+        })
+}
+
+/// Dart's Windows path package treats Rust's verbatim canonical paths as an
+/// invalid URI authority (`?`). Convert only supported absolute paths at the
+/// process boundary; refuse components that would resolve differently after
+/// removing the prefix. The original canonical paths remain in force for all
+/// containment and filesystem checks.
+fn normalize_dart_argument_path(path: &str) -> Result<String, &'static str> {
+    let Some(rest) = path.strip_prefix(r"\\?\") else {
+        if path.starts_with(r"\\.\") {
+            return Err("Dart Sass does not accept Windows device paths");
+        }
+        return Ok(path.to_owned());
+    };
+
+    let bytes = rest.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/')
+    {
+        if !has_safe_windows_components(&rest[3..]) {
+            return Err("Dart Sass cannot safely use this extended Windows path component");
+        }
+        return Ok(rest.to_owned());
+    }
+
+    if rest.get(..4).is_some_and(|prefix| prefix.eq_ignore_ascii_case("UNC\\")) {
+        let unc = &rest[4..];
+        let mut components = unc.split(['\\', '/']);
+        let server = components.next().unwrap_or_default();
+        let share = components.next().unwrap_or_default();
+        if server.is_empty() || share.is_empty() {
+            return Err("Dart Sass cannot use an incomplete extended UNC path");
+        }
+        if !has_safe_windows_components(unc) {
+            return Err("Dart Sass cannot safely use this extended Windows UNC component");
+        }
+        return Ok(format!(r"\\{unc}"));
+    }
+
+    Err("Dart Sass cannot use this extended Windows path namespace")
+}
+
+fn sass_argument_path(path: &Path) -> Result<String, YamPdfError> {
+    let path = path.to_str().ok_or_else(|| compiler_error("Sass compiler path is not valid Unicode"))?;
+    normalize_dart_argument_path(path).map_err(compiler_error)
+}
+
 fn verify_sass_file(path: &Path, expected: &str, name: &str) -> Result<(), YamPdfError> {
     let bad_file = || compiler_error(format!("packaged Sass {name} is missing or invalid"));
     let metadata = fs::symlink_metadata(path).map_err(|_| bad_file())?;
@@ -443,9 +528,9 @@ fn compile_style_with_policy(style: &StyleSpec, base_dir: Option<&str>, offline:
             .map_err(|error| compiler_error(format!("stage stylesheet: {error}")))?;
         (input, workspace.join("source"))
     };
-    args.push(input.to_string_lossy().into_owned());
+    args.push(sass_argument_path(&input)?);
     args.push("--no-source-map".into());
-    args.push(format!("--load-path={}", load_base.display()));
+    args.push(format!("--load-path={}", sass_argument_path(&load_base)?));
     if style.kind == "sass" { args.push("--indented".into()); }
     let timeout = compiler_timeout_ms();
     let output = run_captured(
@@ -525,5 +610,54 @@ mod offline_policy_tests {
             Ok(_) => panic!("YAMPDF_OFFLINE must refuse a cold Sass cache"),
         };
         assert!(environment.message.contains("offline policy"));
+    }
+}
+
+#[cfg(test)]
+mod dart_argument_path_tests {
+    use super::{normalize_dart_argument_path, sass_argument_path};
+    use std::path::Path;
+
+    #[test]
+    fn normalizes_only_supported_verbatim_windows_paths_for_sass() {
+        assert_eq!(
+            sass_argument_path(Path::new(r"\\?\C:\Users\runner\sass\input.scss")).unwrap(),
+            r"C:\Users\runner\sass\input.scss",
+        );
+        assert_eq!(
+            normalize_dart_argument_path(r"\\?\UNC\server\share\sass\input.scss").unwrap(),
+            r"\\server\share\sass\input.scss",
+        );
+        assert_eq!(
+            normalize_dart_argument_path(r"C:\Users\runner\sass\input.scss").unwrap(),
+            r"C:\Users\runner\sass\input.scss",
+        );
+        assert_eq!(
+            normalize_dart_argument_path(r"\\server\share\sass\input.scss").unwrap(),
+            r"\\server\share\sass\input.scss",
+        );
+        assert_eq!(
+            normalize_dart_argument_path("/tmp/yampdf/sass/input.scss").unwrap(),
+            "/tmp/yampdf/sass/input.scss",
+        );
+    }
+
+    #[test]
+    fn refuses_unsupported_or_incomplete_windows_namespaces() {
+        for path in [
+            r"\\?\Volume{00000000-0000-0000-0000-000000000000}\sass.scss",
+            r"\\?\GLOBALROOT\Device\HarddiskVolume1\sass.scss",
+            r"\\.\PhysicalDrive0",
+            r"\\?\UNC\server",
+            r"\\?\UNC\\share\sass.scss",
+            r"\\?\C:\sass\name.",
+            "\\\\?\\C:\\sass\\name ",
+            r"\\?\C:\sass\NUL.txt",
+            r"\\?\C:\sass\COM1.scss",
+            r"\\?\UNC\server\share.\sass.scss",
+            r"\\?\UNC\server\share\LPT2.scss",
+        ] {
+            assert!(normalize_dart_argument_path(path).is_err(), "accepted {path:?}");
+        }
     }
 }
