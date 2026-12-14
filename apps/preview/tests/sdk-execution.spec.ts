@@ -151,14 +151,15 @@ async function loadExecutionPlan(): Promise<IntegrationPlan> {
 		const workerBytes = await readFile(plan.worker.path);
 		if (createHash('sha256').update(manifestBytes).digest('hex') !== plan.worker.manifestSha256
 			|| manifest.releaseTag !== plan.worker.releaseTag || manifest.revision !== plan.worker.revision
-			|| manifest.coreVersion !== plan.worker.version || !asset || asset.filename !== basename(plan.worker.path)
+			|| manifest.coreVersion !== plan.worker.version || !asset
 			|| asset.bytes !== workerBytes.length || asset.sha256 !== plan.worker.sha256
 			|| createHash('sha256').update(workerBytes).digest('hex') !== asset.sha256) {
 			throw new Error('Packaged worker did not match its exact project release manifest');
 		}
 		const packageManifest = JSON.parse(await readFile(join(dirname(plan.worker.path), 'package.json'), 'utf8')) as { name?: string; version?: string };
 		const target = nativeTargetForCurrentRuntime();
-		if (!target || packageManifest.name !== target.packageName || packageManifest.version !== manifest.coreVersion) {
+		if (!target || basename(plan.worker.path) !== target.binaryFilename
+			|| packageManifest.name !== target.packageName || packageManifest.version !== manifest.coreVersion) {
 			throw new Error('Packaged worker proof does not match the current native target identity');
 		}
 	}
