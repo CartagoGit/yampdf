@@ -2,7 +2,7 @@
 id: f-d320f715
 title: "f-6375732e S4 follow-up: Integrate the studio workspaces and exact Summary source exports"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -41,6 +41,8 @@ The review of f-6375732e S4 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and Scenario copy and download proves inline/separate code copy controls and separate downloadable HTML, CSS, data, job and runtime-entrypoint files produce the exact Summary payload shown on screen for the same revision. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/editor.spec.ts"
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @56a9d16
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @56a9d16
+- ledger: {"activeMs":1384289,"agent":"gpt-6-luna","at":"2026-12-14T02:24:37.289Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-d320f715-S1/summary-exports","wallMs":3901289}
+- shipped-in: `4286c1fac44c`
 
 ## acceptance
 
