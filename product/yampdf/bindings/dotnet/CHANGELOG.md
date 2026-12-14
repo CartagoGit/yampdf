@@ -6,8 +6,12 @@ nothing here is typed by hand.
 
 ## 0.1.14 - 2026-12-14
 
-### Changed
+### Compatibility
 - Updated YamPdf Core to 0.11.1.
+
+### Fixed
+
+- Allow dotnet casing sentinel in Windows fixture
 
 ## 0.1.13 - 2026-12-14
 

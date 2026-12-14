@@ -12,6 +12,7 @@ nothing here is typed by hand.
 ### Fixed
 
 - Provision the pinned renderer before candidate smoke
+- Reuse verified native npm staging for SDK proofs
 
 ## 0.11.7 - 2026-12-14
 

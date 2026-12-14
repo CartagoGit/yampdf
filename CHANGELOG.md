@@ -28,6 +28,8 @@ Lifecycle stage: pre-alpha.
 ### Fixed
 
 - Provision the pinned renderer before candidate smoke
+- Reuse verified native npm staging for SDK proofs
+- Allow dotnet casing sentinel in Windows fixture
 
 ## [0.24.0] - 2026-12-14
 
