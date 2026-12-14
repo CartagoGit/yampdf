@@ -41,6 +41,7 @@ The old apps/yampdf path does not tell contributors the app runs local scripts. 
 - shipped-in: `5e24b2817de3`
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/path-migration.spec.ts @106769c
 
 ### S2 — Recognize generated dependency residue after app moves
 - **Status**: done
