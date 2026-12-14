@@ -405,14 +405,18 @@ function jobsOf(t: string): Array<[string, string]> {
 }
 
 const RUST_ALL_TARGETS_COMMAND = 'cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml';
+const RUST_CORE_TEST_COMMAND = 'cargo test --locked --profile ci-test --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1';
+const RELEASE_PROFILE_CHECKS = ['bun run test:engine:status', 'bun run test:fixtures', 'bun run test:pdf'];
 
 function rustAllTargetsProblems(job: string): string[] {
 	const code = job.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
 	const compileAt = code.indexOf(RUST_ALL_TARGETS_COMMAND);
 	if (compileAt < 0) return [`core-suite never runs ${RUST_ALL_TARGETS_COMMAND}`];
-	const firstCoreTest = code.indexOf('cargo test --release --manifest-path product/yampdf/core/Cargo.toml');
-	if (firstCoreTest >= 0 && compileAt > firstCoreTest) return ['core-suite runs cargo test before all-target compilation'];
-	return [];
+	const firstCoreTest = code.indexOf(RUST_CORE_TEST_COMMAND);
+	if (firstCoreTest < 0) return [`core-suite never runs ${RUST_CORE_TEST_COMMAND}`];
+	if (compileAt > firstCoreTest) return ['core-suite runs cargo test before all-target compilation'];
+	return RELEASE_PROFILE_CHECKS.filter((command) => !code.includes(`run: ${command}`))
+		.map((command) => `core-suite never runs release-profile check ${command}`);
 }
 
 const prCoreJob = pr ? jobsOf(pr).find(([name]) => name === 'core-suite')?.[1] ?? null : null;
@@ -425,6 +429,8 @@ if (!prCoreJob) {
 	const mutationProblems = rustAllTargetsProblems(prCoreJob.replaceAll(RUST_ALL_TARGETS_COMMAND, ''));
 	if (mutationProblems.length === 0) fail('workflow audit self-probe: accepted core-suite without all-target compilation');
 	else ok('workflow audit rejects a core-suite missing all-target compilation');
+	const withoutParity = rustAllTargetsProblems(prCoreJob.replace('run: bun run test:pdf', 'run: echo skipped'));
+	if (withoutParity.length === 0) fail('workflow audit self-probe: accepted core-suite without release-profile PDF parity');
 }
 
 function indentOf(line: string): number {
