@@ -2,7 +2,7 @@
 id: x-245e3ba3
 title: "Bound the npm worker cache verification memory"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-14
