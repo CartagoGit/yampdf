@@ -31,7 +31,7 @@ Hosted benchmark refresh 49339445948 rejects public yampdf 0.11.6 because the ne
 
 ### S1 — Reuse exact public release identity in benchmark acquisition and execution
 - **Status**: pending
-- **Files**: `.github/workflows/benchmarks.yml`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/package/npm-worker-input.service.ts`, `new:tools/scripts/benchmark-artifacts/public-npm-identity.spec.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`
+- **Files**: `.github/workflows/benchmarks.yml`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/package/npm-worker-input.service.ts`, `new:tools/scripts/benchmark-artifacts/public-npm-identity.spec.ts`, `CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Validate current npm identity against the publication ledger and its actual annotated project and component tags. Read the core and TypeScript versions recorded by the exact published Git revision. Use the same verifier before downloading and before executing an installed archive. Keep digest, size, GitHub workflow receipt and worker manifest checks. Fetch project tags in the hosted checkout.
 - acceptance:
