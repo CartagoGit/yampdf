@@ -31,7 +31,7 @@ Exact Yarn/npm publisher run 49330343267 for v0.24.0 at 88b8cdd3 completed all e
 - global_gate: none
 
 ### S1 — Stage the exact TypeScript candidate using the existing native tooling and verify the receipt offline
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/prepare-npm-candidate.script.ts`, `releases/components.json`, `docs/distribution.md`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
 - **Decisions**: Share one TypeScript staging entry point for CI and local use. It installs frozen dependencies, uses the verified engine provisioner and runs the existing complete installed-consumer smoke on the already supported Linux x64 glibc native runner. Download permissions are used only for pinned workspace dependencies, verified worker/browser/Sass inputs and the cold Sass proof. The receipt verification remains in the same toolbox with its network disabled. Track the npm-specific staging input in TypeScript release fingerprints, and prepare a certified patch before resuming the official npm path.
@@ -39,8 +39,11 @@ Exact Yarn/npm publisher run 49330343267 for v0.24.0 at 88b8cdd3 completed all e
   - "`bun tools/scripts/package/prepare-npm-candidate.script.ts` completes the candidate rehearsal with the verified v0.24.0 assets and exercises the installed ESM/CJS/Bun and CSS, cold/warm SCSS and indented Sass paths. Use an exact source plus matching assets and TEST-only pins."
   - "`bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` succeeds on that receipt in the network-disabled toolbox. `bun run validate` and `bun run typecheck` pass. The subsequent exact hosted candidate must pass before any npm write."
 - shipped-in: `72ac5d7ceaea`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- follow-up: x-21f33e01
+- review-log: requested_changes by mai-code-2-flash — C1 green: exact-source88b8cdd + v0.24.0 worker assets prepared the candidate and network-none Docker registry verify exit0. C2 not green: validate blocked by apps/external-mcp missing package, typecheck passes, and hosted registry-candidate49394047791 fails before build/receipt artifact because prepare-npm-candidate is missing from the exact source clone.; unmet: `bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` succeeds on that receipt in the network-disabled toolbox. `bun run validate` and `bun run typecheck` pass. The subsequent exact hosted candidate must pass before any npm write. => The offline TypeScript receipt verification succeeds in network-none Docker (exit0), and candidate72ac5d7ceaea typecheck passes, but validate exits1 because apps/external-mcp/package.json is missing. More decisively, the subsequent hosted run49394047791 (head52043ca7d6011ccfcc373e778cdf4169b2676eff) FAILED in the stage-candidate "Build and verify the exact registry candidate" step: after cloning and checking out exact source88b8cdd3f16a8528efbd48bde4d3538cf1aac7b7, it ran the candidate script as a source-relative module and got "Module not found tools/scripts/package/prepare-npm-candidate.script.ts"; no artifact upload, receipt, or npm write occurred. C1 (exact v0.24.0 preparation and offline receipt) was separately verified, but C2 cannot be approved.
 
 ## acceptance
 
