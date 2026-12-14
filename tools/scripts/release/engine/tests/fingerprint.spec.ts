@@ -25,7 +25,7 @@ import {
 	sourceFiles,
 	stripVersion,
 } from '../fingerprint.service.ts';
-import { createFixture, type Fixture } from './fixture.helper.ts';
+import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 
 let fx: Fixture;
 beforeAll(() => {
@@ -73,6 +73,47 @@ test('a version bump moves none of the fingerprints', () => {
 	const manifest = 'version = "0.1.1"\n[package]\nname = "yampdf"\n';
 	expect(stripVersion(manifest, core())).toContain('<version>');
 	expect(stripVersion(manifest, core())).not.toContain('0.1.1');
+});
+
+test('generated release version files do not reclassify an adopted component', () => {
+	const fixture = createFixture();
+	try {
+		const generated = 'bindings/lib/src/version.constant.ts';
+		const before = commit(fixture.root, {
+			[generated]: [
+				'export const BINDING_VERSION = "0.1.0";',
+				'export const CORE_VERSION = "0.1.0";',
+				'export const CORE_VERSION_RANGE = "^0.1.0";',
+				'',
+			].join('\n'),
+		}, 'fixture: generate the adopted release version');
+		for (const tag of [FIXTURE_PROJECT_TAG, FIXTURE_COMPONENT_TAGS.lib!, FIXTURE_COMPONENT_TAGS.core!]) git(['tag', '-f', tag, before], fixture.root);
+		const coreChange = commit(fixture.root, {
+			'core/src/lib.rs': 'pub fn render(input: &str) -> String { input.to_string() }\n\npub fn inspect(input: &str) -> usize { input.len() + 1 }\n',
+		}, 'fixture: change the core implementation');
+		const after = commit(fixture.root, {
+			[generated]: [
+				'export const BINDING_VERSION = "0.1.1";',
+				'export const CORE_VERSION = "0.1.1";',
+				'export const CORE_VERSION_RANGE = "^0.1.1";',
+				'',
+			].join('\n'),
+		}, 'fixture: regenerate adopted release version');
+		const binding = fixture.registry.components.lib!;
+		expect(implementationHash(after, binding, fixture.root)).toBe(implementationHash(coreChange, binding, fixture.root));
+		expect(packageHash(after, binding, fixture.root)).toBe(packageHash(coreChange, binding, fixture.root));
+		// Build evidence remains exact: generated inputs are not normalized here.
+		expect(buildInputHash(after, binding, fixture.root)).not.toBe(buildInputHash(coreChange, binding, fixture.root));
+		const beforePlan = planRelease(fixture.registry, { versions: {}, adopted: {}, revision: '' }, before, coreChange, policy, fixture.root);
+		const afterPlan = planRelease(fixture.registry, { versions: {}, adopted: {}, revision: '' }, before, after, policy, fixture.root);
+		const beforeComponent = beforePlan.components.find(({ component }) => component === 'lib');
+		const afterComponent = afterPlan.components.find(({ component }) => component === 'lib');
+		expect(beforeComponent?.rule).toBe('adopts-dependency');
+		expect(afterComponent?.rule).toBe(beforeComponent?.rule);
+		expect(afterComponent?.reason).toBe(beforeComponent?.reason);
+	} finally {
+		fixture.cleanup();
+	}
 });
 
 test('a contract is one path or a list, and a one-path list hashes as the path', () => {
