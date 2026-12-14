@@ -4,6 +4,27 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.6 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.11.0.
+
+### Added
+
+- Share docs and preview navigation and theme preferences
+- Serve verified paired evidence in Docs and the CLI
+
+### Changed
+
+- Verify engine health without blocking requests
+- Fix Docs CLI shared Preact header
+
+### Fixed
+
+- Bound HTML and stylesheet source staging
+- Normalize offline provisioning values
+- Preserve engine health failure diagnostics
+
 ## 0.5.5 - 2026-12-14
 
 ### Compatibility
