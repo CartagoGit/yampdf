@@ -41,6 +41,7 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
   - "`bun test tools/scripts/package/downloads-collect.spec.ts --bail` verifies daily windows, exact identity and provenance, reportable zero, stale or absent states, partial version coverage, counter resets and no cross-source double counting."
 - review-state: in_review
 - review-implementer: openai-gpt-6
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @55c327d
 
 ### S2 — Provide one bounded refresh pipeline and the public CLI command
 - **Status**: pending
