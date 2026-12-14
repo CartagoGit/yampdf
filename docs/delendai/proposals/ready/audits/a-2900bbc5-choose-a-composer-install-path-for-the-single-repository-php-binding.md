@@ -1,0 +1,52 @@
+---
+id: a-2900bbc5
+title: "Choose a Composer install path for the single-repository PHP binding"
+kind: audit
+status: ready
+type: proposal
+track: release
+date: 2026-12-14
+delendai-version: 0.4.25
+createdAt: 2026-12-14T13:37:43.349Z
+---
+
+# a-2900bbc5 — Choose a Composer install path for the single-repository PHP binding
+
+## goal
+
+Document and prove how Symfony and Laravel consumers can install yampdf/yampdf from the single YamPdf repository while keeping the PHP source under product/yampdf and preserving exact component release provenance.
+
+## why
+
+The current manifest lives at product/yampdf/bindings/php/composer.json. Packagist's official monorepo guidance says Packagist.org does not install subdirectory packages because its VCS distributions use source-repository archives; Composer VCS packages and versions are rooted in repository metadata and version tags. YamPdf currently emits project tag v0.23.0 and PHP component tag php/v0.10.3 at the same commit, while the certified Composer candidate is a PHP-only ZIP at the component version and f-c2aa140c stages it into a static feed served from the same GitHub Pages site. This feed is the exact-artifact route but the consumer guide requires registering the repository once before composer require. The current policy allows worker assets and the verified npm tarball on GitHub Releases; it does not authorize attaching the PHP Composer package. Official references: https://blog.packagist.com/installing-composer-packages-from-monorepos/ ; https://packagist.org/about ; https://getcomposer.org/doc/05-repositories.md ; https://getcomposer.org/doc/02-libraries.md .
+
+## non-goals
+
+- Do not add a root composer.json, change release tags or component/project versioning, deploy GitHub Pages, publish to Packagist, or attach a PHP archive to a GitHub Release.
+- Do not create a mirror repository or move PHP source out of product/yampdf.
+- Preserve the current certified Composer feed and its one-time consumer repository configuration unless the owner explicitly changes the distribution policy.
+
+## slices
+
+- global_gate: none
+
+### S1 — Prove Composer root, tag, and archive constraints offline
+- **Status**: pending
+- **Files**: `docs/distribution.md`, `new:tools/scripts/package/composer-root-compatibility.spec.ts`
+- **Gate**: type
+- **Decisions**: Keep the f-c2aa140c certified PHP ZIP and same-repository static Composer feed as the viable route under current release policy. Evaluate a root-level Composer metadata shim only as a documented tradeoff: Packagist default discovery requires the repository-root manifest and returns whole-repository VCS archives; project v0.23.0 and PHP component 0.10.3 are distinct versions, and the php/v0.10.3 tag is not a Composer SemVer tag. Composer repositories are root-package configuration, so a custom feed requires one-time registration in each consuming project. GitHub Release attachment scope does not include PHP packages. Keep all proof local with Composer and an isolated Git fixture; no Packagist or Pages requests.
+- acceptance:
+  - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` uses an isolated local Git repository and Composer to prove which manifest and SemVer tags are discovered for a root-package distribution, that the component-prefixed php/v tag does not supply the PHP component version, and that VCS archive installation includes repository-root files beyond the PHP SDK; the test makes no external requests."
+  - "`bun test tools/scripts/package/composer-feed.spec.ts --bail` continues to prove the exact candidate ZIP bytes, component version metadata, checksum, conflict rejection, and no writes to a registry."
+  - "`bun run validate` passes, and docs/distribution.md records the root-shim tradeoff, current same-repository feed setup for Symfony/Laravel, independent project/PHP version compatibility, and the existing GitHub Release asset restriction."
+
+## acceptance
+
+- `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` uses an isolated local Git repository and Composer to prove which manifest and SemVer tags are discovered for a root-package distribution, that the component-prefixed php/v tag does not supply the PHP component version, and that VCS archive installation includes repository-root files beyond the PHP SDK; the test makes no external requests.
+- `bun test tools/scripts/package/composer-feed.spec.ts --bail` continues to prove the exact candidate ZIP bytes, component version metadata, checksum, conflict rejection, and no writes to a registry.
+- `bun run validate` passes, and docs/distribution.md records the root-shim tradeoff, current same-repository feed setup for Symfony/Laravel, independent project/PHP version compatibility, and the existing GitHub Release asset restriction.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T13:37:48.886Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/a-2900bbc5-all-G2/work"}

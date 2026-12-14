@@ -2,7 +2,7 @@
 id: c-c22e2b01
 title: "Prepare and certify YamPdf 0.17.1 Git releases"
 kind: chore
-status: in-progress
+status: retired
 type: proposal
 track: distribution
 date: 2026-12-12
@@ -45,7 +45,7 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `docs/delendai/proposals/in-progress/c-c22e2b01-prepare-and-certify-yampdf-0-17-1-git-releases.md`
+- **Files**: `docs/delendai/proposals/retired/c-c22e2b01-prepare-and-certify-yampdf-0-17-1-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use existing protection and promotion routes. Verify all covered surfaces for the exact develop push and the exact promotion checks before merging an unchanged head.
 - acceptance:

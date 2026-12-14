@@ -26,6 +26,7 @@ jobs:
       core: ${{ steps.certification.outputs.core }}
       bindings: ${{ steps.certification.outputs.bindings }}
       preview: ${{ steps.certification.outputs.preview }}
+      docs: ${{ steps.certification.outputs.docs }}
       mcp: ${{ steps.certification.outputs.mcp }}
       offlinePlatform: ${{ steps.certification.outputs.offlinePlatform }}
       bases: ${{ steps.certification.outputs.bases }}
@@ -251,10 +252,20 @@ jobs:
       - name: Managed engine lock lifecycle (no renderer)
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test managed_engine_lock_spec
 
+  docs-suite:
+    needs: changes
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build-docs
+
   # Always run so missing or cancelled prerequisites cannot produce green.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, gate, core-suite, bindings-tier1, preview-suite, mcp-suite, offline-platform-suite]
+    needs: [changes, gate, core-suite, bindings-tier1, preview-suite, docs-suite, mcp-suite, offline-platform-suite]
     if: always()
     steps:
       - uses: actions/checkout@v7

@@ -2,7 +2,7 @@
 id: c-354b6b85
 title: "Prepare and certify YamPdf 0.18.0 Git releases"
 kind: chore
-status: in-progress
+status: retired
 type: proposal
 track: distribution
 date: 2026-12-12
@@ -48,7 +48,7 @@ This release supersedes c-a62bc7a3, the unprepared 0.17.2 proposal. The existing
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `docs/delendai/proposals/in-progress/c-354b6b85-prepare-and-certify-yampdf-0-18-0-git-releases.md`
+- **Files**: `docs/delendai/proposals/retired/c-354b6b85-prepare-and-certify-yampdf-0-18-0-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use the protected existing promotion route and a single exact prepared develop tree. Verify all covered surfaces for the exact develop push and exact PR checks before merging an unchanged head. Avoid candidate changes while certification runs. Retain exact hosted Preview qualification and require complete candidate certification, including its qualified Preview surface, before promotion.
 - acceptance:

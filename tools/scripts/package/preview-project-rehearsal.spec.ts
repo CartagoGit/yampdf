@@ -14,6 +14,7 @@ const jobs = ['ci', 'gate'];
 
 function fixture(overrides: {
 	tagType?: string; version?: string; merge?: string; candidateTree?: string; certified?: string;
+	docsInWorkflow?: boolean; docsInReceipt?: boolean;
 } = {}): CommandRunner {
 	const success = (data: unknown) => ({
 		status: 0, stdout: typeof data === 'string' ? data : JSON.stringify(data), stderr: '',
@@ -25,6 +26,13 @@ function fixture(overrides: {
 			if (action === 'rev-parse' && target === '--verify') return success(commit);
 			if (action === 'rev-parse') return success(target === `${candidate}^{tree}` ? overrides.candidateTree ?? tree : tree);
 			if (action === 'merge-base') return success('');
+			if (action === 'show' && target === `${candidate}:.github/workflows/pr.yml`) {
+				return success({ jobs: {
+					gate: {},
+					ci: { needs: overrides.docsInWorkflow ? ['gate', 'docs-suite'] : ['gate'] },
+					...(overrides.docsInWorkflow ? { 'docs-suite': {} } : {}),
+				} });
+			}
 			if (action === 'show' && target === `${commit}:package.json`) return success({ version: overrides.version ?? '0.22.0' });
 			if (action === 'show' && target === `${commit}:releases/state.json`) return success({ versions });
 		}
@@ -47,7 +55,8 @@ function fixture(overrides: {
 			if (action === 'run' && target === 'download') {
 				writeFileSync(join(args[args.indexOf('--dir') + 1]!, 'yampdf-certification.json'), JSON.stringify({
 					candidateSha: overrides.certified ?? candidate, covered: true,
-					surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+					surfaces: SURFACES.filter(({ name }) => name !== 'docs' || overrides.docsInReceipt)
+						.map(({ name }) => ({ name, covered: true })),
 				}));
 				return success('');
 			}
@@ -68,4 +77,11 @@ test('rejects project evidence that diverges from the annotated tag, merge, or c
 	expect(() => verifyPreviewProjectRehearsal(request, 'unused', fixture({ merge: candidate }))).toThrow('exact merged');
 	expect(() => verifyPreviewProjectRehearsal(request, 'unused', fixture({ candidateTree: candidate }))).toThrow('tree differs');
 	expect(() => verifyPreviewProjectRehearsal(request, 'unused', fixture({ certified: commit }))).toThrow('does not cover exact candidate');
+});
+
+test('requires Docs in the exact tagged candidate receipt when that workflow certifies Docs', () => {
+	expect(() => verifyPreviewProjectRehearsal(request, 'unused', fixture({ docsInWorkflow: true })))
+		.toThrow('does not cover exact candidate');
+	expect(verifyPreviewProjectRehearsal(request, 'unused', fixture({ docsInWorkflow: true, docsInReceipt: true })).certifiedCandidate)
+		.toBe(candidate);
 });
