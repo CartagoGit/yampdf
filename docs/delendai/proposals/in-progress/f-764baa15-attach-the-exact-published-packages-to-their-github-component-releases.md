@@ -38,6 +38,7 @@ The public v0.21.0 project release has eight platform workers and their manifest
   - "`bun run typecheck` and `bun run validate` exit 0. Review verifies that the attachment and the registry publication jobs keep distinct write permissions."
 - criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
 - ledger: {"activeMs":287817,"agent":"gpt-6.2-sol","at":"2026-12-14T02:27:00.817Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-764baa15-S1/attach-the-exact-published-packages-to-their","wallMs":962817}
+- shipped-in: `7bf6f51ec858`
 
 ### S2 — Reuse the same release asset checks for future registry publishers
 - **Status**: pending
