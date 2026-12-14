@@ -32,7 +32,7 @@ proposal-input.json was generated intake data with no repository consumer; the c
 
 ### S1 — Remove intake artifact
 - **Status**: pending
-- **Files**: `proposal-input.json`, `cleanup-input.json`
+- **Files**: `removed:proposal-input.json`, `removed:cleanup-input.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
