@@ -2,7 +2,7 @@
 id: x-927bbdc4
 title: "Publish ordinary PDF saves from private complete staging files"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-14
