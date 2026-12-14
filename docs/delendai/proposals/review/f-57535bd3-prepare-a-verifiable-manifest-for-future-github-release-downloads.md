@@ -2,7 +2,7 @@
 id: f-57535bd3
 title: "Prepare a verifiable manifest for future GitHub Release downloads"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -30,13 +30,19 @@ A package published to an approved registry may also be offered as a verified Gi
 - global_gate: none
 
 ### S1 — Plan component release downloads from certified candidate receipts
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/distribution.md`, `new:tools/scripts/package/release-download-plan.script.ts`, `new:tools/scripts/package/release-download-plan.spec.ts`
 - **Gate**: type
 - **Decisions**: Begin after f-c2aa140c lands. Use its production staging output and the existing candidate receipt and provenance verifier. Provide a standalone offline planner callable from the terminal. Emit deterministic archive name, byte size, SHA-256, component tag, exact promoted commit and registry release reference. Exclude upload-only intermediates, temporary signing keys and duplicate assets. Reserve companion checksum and provenance entries in the per-release asset count. Reject commit or version mismatches, filename collisions, missing or tampered archives, and plans beyond documented GitHub limits before any future handoff. Document draft-before-publication for immutable releases and link to https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases and https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository. Owner authorization is required for a separate publishing implementation and for any actual uploads.
 - acceptance:
   - "`bun test tools/scripts/package/release-download-plan.spec.ts --bail` verifies deterministic planning, correct receipt and promotion mapping, rejected collisions and tampering, GitHub limits, and zero forge writes."
   - "`bun tools/scripts/package/release-download-plan.script.ts --help`, `bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/release-download-plan.spec.ts @dbc3c67
+- ledger: {"activeMs":334183,"agent":"gpt-6-luna","at":"2026-12-14T20:05:14.183Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-57535bd3-S1/prepare-a-verifiable-manifest-for-future-github","wallMs":2085183}
+- shipped-in: `799ca5b7fa14`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/package/release-download-plan.spec.ts @dbc3c67
 
 ## acceptance
 
