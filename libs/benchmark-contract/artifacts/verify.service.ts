@@ -24,7 +24,7 @@ function normalizedDigest(value: unknown): Sha256 | null {
 	return null;
 }
 
-function participantEvidence(summary: Record<string, unknown>, id: string): { version: string; digest: Sha256; integrity: string | null; status: string; failedAttempts: number; packages: Array<Record<string, unknown>> } {
+function participantEvidence(summary: Record<string, unknown>, id: string): { version: string; digest: Sha256; integrity: string | null; language: string | null; source: string | null; status: string; failedAttempts: number; packages: Array<Record<string, unknown>> } {
 	const participants = object(summary.participants);
 	const participant = object(participants?.[id]);
 	if (!participant) throw new Error(`Run summary is missing participant ${id}.`);
@@ -44,17 +44,23 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 		version = pkg?.version;
 		digest = normalizedDigest(pkg?.sha256);
 		packageIntegrity = pkg?.integrity;
+	} else if (id === 'pypdf') {
+		const pkg = object(participant.package);
+		version = pkg?.version;
+		digest = normalizedDigest(pkg?.wheelSha256);
 	} else {
 		throw new Error(`The hosted smoke verifier does not yet admit ${id}.`);
 	}
 	const evidence = object(participant.evidence);
+	const participantIdentity = object(object(evidence?.participant));
 	const result = object(evidence?.result);
 	const status = string(result?.status);
 	const failedAttempts = result?.failedAttempts;
 	if (typeof version !== 'string' || !digest || !status || !Number.isSafeInteger(failedAttempts)) {
 		throw new Error(`Run summary has incomplete identity or result evidence for ${id}.`);
 	}
-	return { version, digest, integrity: typeof packageIntegrity === 'string' ? packageIntegrity : null, status, failedAttempts: failedAttempts as number, packages: packageRows };
+	return { version, digest, integrity: typeof packageIntegrity === 'string' ? packageIntegrity : null,
+		language: string(participantIdentity?.language), source: string(participantIdentity?.source), status, failedAttempts: failedAttempts as number, packages: packageRows };
 }
 
 function boundedOrdinal(value: unknown, count: number): value is number {
@@ -68,11 +74,12 @@ function nonnegative(value: unknown): value is number {
 function sampleFor(attempt: Record<string, unknown>, pair: number, version: string): Record<string, unknown> | null {
 	const sampler = object(attempt.sampler);
 	const digest = normalizedDigest(attempt.outputDigest);
+	const wallMs = sampler?.wallMs ?? sampler?.apiWallMs;
 	if (!sampler || sampler.participant !== attempt.participant || sampler.version !== version || !digest
-		|| !nonnegative(sampler.wallMs) || sampler.wallMs !== attempt.wallMs
+		|| !nonnegative(wallMs) || (sampler.wallMs !== undefined && sampler.apiWallMs !== undefined && sampler.wallMs !== sampler.apiWallMs) || wallMs !== attempt.wallMs
 		|| !nonnegative(attempt.outputBytes) || !Number.isSafeInteger(attempt.outputBytes) || attempt.outputBytes !== sampler.outputBytes) return null;
 	return {
-		wallMs: sampler.wallMs, cpuMs: nonnegative(sampler.processTreeCpuMs) ? sampler.processTreeCpuMs : null,
+		wallMs, cpuMs: nonnegative(sampler.processTreeCpuMs) ? sampler.processTreeCpuMs : null,
 		peakProcessTreeBytes: nonnegative(sampler.peakProcessTreeBytes) ? sampler.peakProcessTreeBytes : null,
 		scratchBytes: null, outputBytes: attempt.outputBytes, outputDigest: digest, pair,
 	};
@@ -142,10 +149,15 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 	const identity = object(summary.identity);
 	const toolbox = object(summary.toolbox);
 	const build = object(object(toolbox?.buildEvidence));
+	const measuredEnvironment = object(identity?.environment);
+	const [expectedPlatform, expectedArchitecture] = plan.toolbox.platform.split('-', 2);
+	const measuredPlatform = string(measuredEnvironment?.platform);
 	if (workload?.id !== plan.workload.id || workload.version !== plan.workload.version
 		|| !identity || identity.workloadDigest !== plan.workload.digest || identity.semanticsDigest !== plan.workload.semanticsDigest
 		|| !normalizedDigest(identity.inputDigest) || normalizedDigest(toolbox?.imageId) !== plan.toolbox.imageId
-		|| normalizedDigest(build?.dockerfileSha256) !== plan.toolbox.dockerfileSha256) {
+		|| normalizedDigest(build?.dockerfileSha256) !== plan.toolbox.dockerfileSha256
+		|| (plan.schemaVersion === 2 && (normalizedDigest(identity.inputDigest) !== plan.inputDigest
+			|| !measuredPlatform?.startsWith(expectedPlatform ?? '') || measuredEnvironment?.architecture !== expectedArchitecture))) {
 		throw new Error('Run summary workload, corpus, toolbox, or input identity differs from the admitted plan.');
 	}
 	const participants = object(summary.participants);
@@ -154,6 +166,8 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw
 		const actual = participantEvidence(summary, expected.id);
 		if (actual.version !== expected.version || actual.digest !== expected.sha256
 			|| (expected.integrity !== undefined && actual.integrity !== expected.integrity)
+			|| (plan.schemaVersion === 2 && actual.language !== expected.language)
+			|| (plan.schemaVersion === 2 && actual.source !== (expected.source === 'certified-candidate' ? 'unreleased-candidate' : 'public-release'))
 			|| actual.status !== 'measured' || actual.failedAttempts !== 0) {
 			throw new Error(`Run summary does not contain a complete measured result for ${expected.id}@${expected.version}.`);
 		}
