@@ -18,6 +18,12 @@ const TOOL_PATHS = [
 	'libs/native/chrome-toolchain.helper.ts', 'libs/native/native.helper.ts',
 	'libs/native/qpdf.helper.ts', 'libs/native/worker.helper.ts',
 ];
+const BENCHMARK_ONLY_PATHS = [
+	'.github/workflows/benchmarks.yml',
+	'fixtures/benchmarks/**',
+	'tools/scripts/benchmark/**',
+	'tools/scripts/benchmark-artifacts/**',
+];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
@@ -27,7 +33,7 @@ const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
 	.flatMap(productionInputPaths))];
 const preview = components.preview;
 export const SURFACES = [
-	{ name: 'core', pathPatterns: CORE_PATHS, requiredJobNames: ['core-suite'] },
+	{ name: 'core', pathPatterns: CORE_PATHS, excludedPathPatterns: BENCHMARK_ONLY_PATHS, requiredJobNames: ['core-suite'] },
 	{
 		name: 'offlinePlatform',
 		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', 'tools/scripts/ci/**'],
@@ -42,18 +48,21 @@ export const SURFACES = [
 	{
 		name: 'bindings',
 		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
+		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
 		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},
 	{
 		name: 'preview',
 		pathPatterns: [...BINDING_PATHS, 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
 	},
 	{
 		name: 'docs',
 		pathPatterns: [
+			...BENCHMARK_ONLY_PATHS,
 			'apps/docs/**', 'apps/benchmarks/**', 'apps/preview/src/**', 'apps/preview/tests/devtools-*.helper.ts',
 			'assets/branding/**', 'assets/preview/**', 'fixtures/**',
 			'libs/app-shell/tests/**', 'libs/native/chrome-toolchain.helper.ts',
