@@ -2,7 +2,7 @@
 id: x-b03cb78b
 title: "harden Composer root adapter drift and publication guidance"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-14
