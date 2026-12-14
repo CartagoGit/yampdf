@@ -2,7 +2,7 @@
 id: t-3c3d7e74
 title: "Stage the complete PHP SDK source in the worker-resolution probe"
 kind: test
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-14
