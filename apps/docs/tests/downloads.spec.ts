@@ -14,7 +14,8 @@ import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.he
 
 const root = resolve(import.meta.dir, "../../..");
 const catalog = resolvePackageIdentities(root);
-const projectReleaseTag = "v0.27.0";
+const projectReleaseTag = catalog.find((item) => item.componentId === "ts")?.projectReleaseTag;
+if (!projectReleaseTag) throw new Error("Downloads browser fixture requires the current verified project release tag");
 const testCatalog = catalog.map((item) => item.componentId === "ts" ? {
   ...item,
   projectReleaseTag,
