@@ -23,7 +23,7 @@ On the prepared 0.24.0 Docs artifact from 00b31273 (GitHub Actions 49322421940),
 ## non-goals
 
 - Adding counts from different registries, versions, or cumulative release assets.
-- Changing the canonical provider data, public download totals, or CSV/CLI filtering semantics.
+- Changing the canonical provider data, public download totals, or JSON export and CLI filtering semantics.
 
 ## slices
 
@@ -33,7 +33,7 @@ On the prepared 0.24.0 Docs artifact from 00b31273 (GitHub Actions 49322421940),
 - **Status**: pending
 - **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
-- **Decisions**: Render the selected daily series headline and chart close to the title. Keep qualified measured days and date bounds visible. Reuse the current filtered report and present other source observations and methodology in an accessible collapsible section, where unavailable sources retain their separate state. Localize the full surface and keep existing theme, keyboard, reduced-motion and CSV behavior.
+- **Decisions**: Render the selected daily series headline and chart close to the title. Keep qualified measured days and date bounds visible. Reuse the current filtered report and present other source observations and methodology in an accessible collapsible section, where unavailable sources retain their separate state. Localize the full surface and keep existing theme, keyboard, reduced-motion and JSON export behavior.
 - acceptance:
   - "`bun test apps/docs/tests/downloads.spec.ts --bail` proves the selected daily result is visible within the first viewport on EN1440 and ES390, no overflow, filtered totals stay aligned with the report, and unavailable providers retain their state."
   - "`bun run validate` and `bun run typecheck` pass."
