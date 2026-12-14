@@ -2,7 +2,7 @@
 id: x-18c90c9c
 title: "Use the certified worker ahead of legacy npm candidates"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-14
