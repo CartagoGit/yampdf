@@ -1,4 +1,5 @@
 @use './theme';
+@use './select';
 
 .app-shell {
 	&__bar {
@@ -56,6 +57,7 @@
 	&__brand:hover &__logo { transform: translateY(-1px) rotate(-2deg); }
 
 	&__brand-copy {
+		display: block;
 		min-width: 0;
 
 		.app-shell__name {
@@ -83,6 +85,7 @@
 		}
 
 		.sub {
+			display: block;
 			margin: 3px 0 0;
 			font-size: .78rem;
 			color: var(--muted);
@@ -90,6 +93,33 @@
 		}
 	}
 
+	&__tools {
+		display: flex;
+		align-items: flex-end;
+		justify-content: flex-end;
+		gap: var(--space-4);
+		min-width: 0;
+	}
+
+	&__controls {
+		display: grid;
+		width: auto;
+		gap: var(--space-1);
+		align-items: end;
+		padding: var(--space-1);
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+
+		.field-label { min-height: 12px; font-size: .58rem; }
+
+		.dd-btn {
+			min-height: 30px;
+			padding: 5px 8px;
+		}
+
+		&--compact { grid-template-columns: repeat(2, 132px); }
+	}
 
 	&__navigation {
 		display: flex;
@@ -108,7 +138,7 @@
 			transition: color var(--speed) var(--motion-standard), text-decoration-color var(--speed) var(--motion-standard);
 
 			&:hover, &[aria-current] {
-				color: var(--accent);
+				color: var(--accent-text);
 				text-decoration-color: currentColor;
 			}
 		}
@@ -128,6 +158,29 @@
 	animation: rise var(--speed-slow) var(--motion-emphasized) both;
 	animation-delay: 130ms;
 }
+.app-panel {
+	min-width: 0;
+	padding: var(--space-4);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-lg);
+	background: var(--panel);
+	color: var(--ink);
+	transition: color var(--speed) var(--motion-standard),
+		background-color var(--speed-theme) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		transform var(--speed) var(--motion-standard);
+
+	&:is(a) {
+		text-decoration: none;
+
+		&:hover, &:focus-visible {
+			border-color: var(--focus);
+			background-color: var(--panel-soft);
+			transform: translateY(-2px);
+		}
+	}
+}
+
 @media (width <= 760px) {
 	.app-shell__bar--with-navigation {
 		flex-wrap: wrap;
@@ -141,9 +194,10 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.app-shell__bar,
-	.app-shell__footer,
+	.app-footer,
 	.app-shell__logo,
-	.app-shell__navigation a {
+	.app-shell__navigation a,
+	.app-panel {
 		animation: none !important;
 		transition: none !important;
 	}

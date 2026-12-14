@@ -6,38 +6,6 @@
 	width: min(1740px, calc(100% - 24px));
 	margin: 0 auto;
 
-	&__tools {
-		display: flex;
-		align-items: flex-end;
-		justify-content: flex-end;
-		gap: var(--space-4);
-		min-width: 0;
-	}
-
-	&__controls {
-		display: grid;
-		width: auto;
-		gap: var(--space-1);
-		align-items: end;
-		padding: var(--space-1);
-		border: 0;
-		border-radius: 0;
-		background: transparent;
-
-		.field-label { min-height: 12px; font-size: .58rem; }
-
-		.dd-btn,
-		.dd-btn:hover,
-		.dd-btn:focus-visible,
-		.dd.open .dd-btn {
-			min-height: 30px;
-			padding: 5px 8px;
-			background: transparent;
-			border: 0;
-		}
-
-		&--compact { grid-template-columns: repeat(2, 132px); }
-	}
 }
 
 /* health pill */

@@ -9,6 +9,8 @@
   box-sizing: border-box;
 }
 body {
+  display: flex;
+  flex-direction: column;
   margin: 0;
   min-height: 100vh;
   transition: color var(--speed-theme) var(--motion-standard);
@@ -33,8 +35,9 @@ a {
   }
 }
 main {
-  max-width: 1160px;
-  margin: auto;
+  flex: 1 0 auto;
+  width: min(100%, 1160px);
+  margin-inline: auto;
 }
 .site-header,
 .site-footer {
@@ -48,36 +51,9 @@ main {
     min-width: 0;
   }
 }
-.site-controls {
-  display: flex;
-  gap: 0.3rem;
-  align-items: center;
-
-  &__themes {
-    display: flex;
-    gap: inherit;
-  }
-
-  &__locale,
-  &__themes button {
-    border: 1px solid var(--icon-idle);
-    border-radius: 999px;
-    padding: 0.4rem 0.65rem;
-    color: var(--ink);
-    background: var(--panel);
-    cursor: pointer;
-    text-decoration: none;
-    transition: box-shadow var(--speed) var(--motion-standard);
-
-    &:hover {
-      box-shadow: inset 0 0 0 1px var(--accent);
-    }
-    &[aria-pressed="true"] {
-      color: var(--accent-ink);
-      background: var(--accent);
-      border-color: var(--accent);
-    }
-  }
+.site-locale-fallback {
+  display: inline-block;
+  margin: var(--space-2);
 }
 .hero,
 .page-heading {
@@ -85,7 +61,7 @@ main {
   padding: 7rem 2rem 5rem;
 }
 .eyebrow {
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 0.78rem;
   font-weight: 800;
   letter-spacing: 0.14em;
@@ -122,12 +98,55 @@ h2 {
     box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 26%, transparent);
   }
 }
-.cards {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 1rem;
-  padding: 0 2rem 5rem;
+.dashboard {
+  padding: clamp(2rem, 6vw, 5rem) clamp(1rem, 4vw, 2rem) var(--space-8);
+
+  h1 {
+    margin: 0;
+    font-size: clamp(2.4rem, 6vw, 4.5rem);
+    letter-spacing: -.035em;
+    line-height: 1.05;
+  }
+
+  .lede {
+    margin: var(--space-3) 0 var(--space-6);
+  }
+
+  &__destinations {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  &__destination {
+    position: relative;
+    display: block;
+    height: 100%;
+    padding: var(--space-5);
+
+    h2 {
+      margin: 0 var(--space-5) var(--space-2) 0;
+      font-family: var(--font-display);
+      font-size: 1.22rem;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 0;
+      color: var(--muted);
+    }
+
+    span {
+      position: absolute;
+      inset: var(--space-5) var(--space-5) auto auto;
+      color: var(--accent-text);
+    }
+  }
 }
+
 article,
 .runtime-matrix {
   margin: 0 2rem 3rem;
@@ -182,13 +201,14 @@ article,
   border-top: 1px solid var(--line-soft);
 
   &__links {
+    grid-column: 2 / -1;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--space-2) var(--space-3);
 
     a {
-      color: var(--accent);
+      color: var(--accent-text);
       text-underline-offset: .2em;
     }
   }
@@ -279,17 +299,6 @@ td small {
     gap: 0.4rem;
     max-width: 100%;
     font-weight: 700;
-  }
-
-  select {
-    min-width: 0;
-    padding: 0.7rem;
-    color: var(--ink);
-    border: 1px solid var(--line);
-    border-radius: 0.4rem;
-    background: var(--panel);
-    font: inherit;
-    transition: background-color var(--speed) var(--motion-standard), border-color var(--speed) var(--motion-standard);
   }
 
   &__panels {
@@ -417,7 +426,12 @@ td small {
     animation: none !important;
   }
 }
+@media (min-width: 1080px) {
+  .dashboard__destinations { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 @media (max-width: 700px) {
+  .dashboard__destinations { grid-template-columns: minmax(0, 1fr); }
+
   .site-header,
   .site-footer {
     padding-inline: var(--space-2);
@@ -425,15 +439,11 @@ td small {
   .site-footer {
     grid-template-columns: 1fr;
     gap: var(--space-2);
-    &__links { justify-content: flex-start; }
+    &__links { grid-column: auto; justify-content: flex-start; }
   }
   .hero,
   .page-heading {
     padding: 4rem 1rem 3rem;
-  }
-  .cards {
-    grid-template-columns: 1fr;
-    padding: 0 1rem 3rem;
   }
   .stat-strip {
     grid-template-columns: 1fr;
