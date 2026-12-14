@@ -99,6 +99,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts --bail` proves language-first selection, matching real artifact records, missing/incompatible states, desktop/mobile order, keyboard use, locale/theme/route preservation and lazy comparison."
   - "`bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @7688fbb
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @7688fbb
+- criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
 
 ### S5 — Use runner temp paths only in supported workflow contexts
 - **Status**: pending
