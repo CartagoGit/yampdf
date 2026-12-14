@@ -2,7 +2,7 @@
 id: x-670b6b2d
 title: "Show measured download traffic before detailed filters"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: downloads
 date: 2026-12-14
