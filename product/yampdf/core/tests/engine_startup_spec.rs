@@ -17,6 +17,10 @@ fn main() -> std::io::Result<()> {
     if std::env::var_os("YAMPDF_STARTUP_TEST_EXIT").is_some() {
         return Ok(());
     }
+    if let Ok(url) = std::env::var("YAMPDF_STARTUP_TEST_URL") {
+        eprintln!("DevTools listening on {url}");
+        loop { std::thread::sleep(std::time::Duration::from_secs(60)); }
+    }
     let mut observer = TcpStream::connect(std::env::var(OBSERVER).unwrap())?;
     observer.set_read_timeout(Some(Duration::from_secs(30)))?;
     writeln!(observer, "{}", std::process::id())?;
@@ -43,6 +47,7 @@ mod proof {
     use std::process::{Child, Command};
     use std::thread;
     use std::time::{Duration, Instant};
+    use tungstenite::{accept, Message};
     use yampdf::engine_service::ApprovedEngine;
     use yampdf::io::process_guard::TempDir;
     use yampdf::render::render_service::RenderSession;
@@ -142,6 +147,10 @@ mod proof {
     pub(super) fn run() {
         if let Some(binary) = std::env::var_os(ENGINE) {
             let engine = ApprovedEngine::explicitly_approved(binary.into());
+            if std::env::var_os("YAMPDF_STARTUP_TEST_URL").is_some() {
+                RenderSession::start(Some(&engine), STARTUP_TIMEOUT_MS).expect("synthetic CDP startup must succeed");
+                return;
+            }
             let error = RenderSession::start(Some(&engine), STARTUP_TIMEOUT_MS)
                 .err()
                 .expect("the fixture must time out before announcing a DevTools URL");
@@ -157,6 +166,25 @@ mod proof {
         let profiles = scratch.path().join("profiles");
         std::fs::create_dir(&profiles).unwrap();
         let fixture = build_fixture(scratch.path());
+
+        let cdp = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        cdp.set_nonblocking(true).unwrap();
+        let cdp_url = format!("ws://{}/devtools/browser/test", cdp.local_addr().unwrap());
+        let cdp_thread = thread::spawn(move || {
+            let deadline = Instant::now() + Duration::from_secs(8);
+            loop {
+                match cdp.accept() {
+                    Ok((stream, _)) => {
+                        let mut ws = accept(stream).expect("synthetic CDP handshake");
+                        let _ = ws.read();
+                        ws.send(Message::Text(r#"{"id":1,"result":{"product":"synthetic"}}"#.into())).unwrap();
+                        return;
+                    }
+                    Err(error) if error.kind() == ErrorKind::WouldBlock && Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+                    Err(error) => panic!("synthetic CDP listener failed: {error}"),
+                }
+            }
+        });
 
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         listener.set_nonblocking(true).unwrap();
@@ -226,11 +254,18 @@ mod proof {
         assert!(!profile.exists(), "fixture PID {pid} exited but its profile remains: {profile:?}");
         let exited = Command::new(std::env::current_exe().unwrap())
             .args(["--exact", CASE, "--nocapture"])
-            .env(ENGINE, fixture)
+            .env(ENGINE, &fixture)
             .env("YAMPDF_STARTUP_TEST_EXIT", "1")
             .status()
             .expect("start the immediate-exit startup probe");
         assert!(exited.success(), "immediate-exit startup probe failed: {exited}");
+        let success = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(ENGINE, &fixture)
+            .env("YAMPDF_STARTUP_TEST_URL", &cdp_url)
+            .status().expect("start the synthetic CDP success probe");
+        assert!(success.success(), "synthetic CDP success probe failed: {success}");
+        cdp_thread.join().expect("synthetic CDP listener completed");
         eprintln!(
             "startup timeout stopped fixture PID {pid} and removed its owned profile after {:?}",
             started.elapsed()
