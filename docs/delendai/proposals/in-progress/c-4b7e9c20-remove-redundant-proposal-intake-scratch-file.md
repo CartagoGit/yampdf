@@ -2,7 +2,7 @@
 id: c-4b7e9c20
 title: "Remove redundant proposal intake scratch file"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
