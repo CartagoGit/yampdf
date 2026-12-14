@@ -527,7 +527,14 @@ impl RenderSession {
         stream.set_write_timeout(Some(remaining)).ok();
         let url = format!("ws://{hostport}/{path}");
         let (ws, _resp) = tungstenite::client(url, stream)
-            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;
+            .map_err(|e| if Instant::now() >= deadline {
+                YamPdfError::new(RENDER_TIMEOUT, "render", "cdp handshake deadline")
+            } else {
+                YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}"))
+            })?;
+        if Instant::now() >= deadline {
+            return Err(YamPdfError::new(RENDER_TIMEOUT, "render", "cdp startup deadline"));
+        }
 
         let mut s = Self {
             engine: guard,
