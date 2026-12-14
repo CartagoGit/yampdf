@@ -37,6 +37,7 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
 - acceptance:
   - "`bun test tools/scripts/package/preview-sdk-proof.spec.ts --bail` verifies manifest consistency, version/architecture/digest mismatches, missing evidence, idempotency and stale or partial output refusal."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @9ae7429
 
 ### S2 — Run explicit packaged selected-SDK browser and loopback proof in CI
 - **Status**: pending
