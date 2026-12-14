@@ -5,20 +5,13 @@ import { spawnSync } from 'node:child_process';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, refreshPlan, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
-import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type PublicationReceipt, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
+import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
 import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const MAX_PREVIOUS_BYTES = 96 * 1024 * 1024;
 const MAX_RUNNER_OUTPUT = 12_000;
-
-interface ReleaseState {
-	published: { ts?: string };
-	lastRelease: { tag: string; revision: string };
-	components: { ts: Record<string, unknown>; core: Record<string, unknown> };
-	publicationReceipts: { ts: PublicationReceipt };
-}
 
 interface Args {
 	readonly profile: string;
@@ -299,9 +292,9 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 			const inputProof = await writeInputs(join(output, '.plan-inputs'), selectWorkload('merge-10-ordered-memory'));
 			plan = await makePythonPlan(pythonInputs, inputProof.digest, root);
 		} else {
-			const state = parseJson<ReleaseState>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
+			const state = parseJson<unknown>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
 			const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
-			npmInputs = await resolveCurrentPublicNpmInputs(root, state.publicationReceipts.ts, lock);
+			npmInputs = await resolveCurrentPublicNpmInputs(root, state, lock);
 			candidateVersion = npmInputs.packageIdentity.version;
 			const inputProof = await writeInputs(join(output, '.plan-inputs'), selectWorkload('merge-10-ordered-memory'));
 			plan = await makePlan(npmInputs, inputProof.digest, root);
