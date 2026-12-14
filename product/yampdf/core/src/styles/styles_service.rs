@@ -49,9 +49,48 @@ fn compiler_error(message: impl Into<String>) -> YamPdfError {
     YamPdfError::new(COMPILE_FAILED, "styles", message)
 }
 
+fn is_safe_windows_component(component: &str) -> bool {
+    if component.is_empty()
+        || component.ends_with(['.', ' '])
+        || component.contains(['<', '>', ':', '"', '|', '?', '*'])
+    {
+        return false;
+    }
+
+    let stem = component
+        .split('.')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(['.', ' '])
+        .to_ascii_uppercase();
+    let fixed_device = matches!(
+        stem.as_str(),
+        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$" | "CLOCK$"
+    );
+    let numbered_device = ["COM", "LPT"].into_iter().any(|prefix| {
+        stem.strip_prefix(prefix).is_some_and(|number| {
+            matches!(number, "¹" | "²" | "³")
+                || (number.len() == 1 && matches!(number.as_bytes()[0], b'1'..=b'9'))
+        })
+    });
+    !fixed_device && !numbered_device
+}
+
+fn has_safe_windows_components(path: &str) -> bool {
+    let components: Vec<_> = path.split(['\\', '/']).collect();
+    components
+        .iter()
+        .enumerate()
+        .all(|(index, component)| {
+            (component.is_empty() && index + 1 == components.len())
+                || is_safe_windows_component(component)
+        })
+}
+
 /// Dart's Windows path package treats Rust's verbatim canonical paths as an
 /// invalid URI authority (`?`). Convert only supported absolute paths at the
-/// process boundary; the original canonical paths remain in force for all
+/// process boundary; refuse components that would resolve differently after
+/// removing the prefix. The original canonical paths remain in force for all
 /// containment and filesystem checks.
 fn normalize_dart_argument_path(path: &str) -> Result<String, &'static str> {
     let Some(rest) = path.strip_prefix(r"\\?\") else {
@@ -67,6 +106,9 @@ fn normalize_dart_argument_path(path: &str) -> Result<String, &'static str> {
         && bytes[1] == b':'
         && matches!(bytes[2], b'\\' | b'/')
     {
+        if !has_safe_windows_components(&rest[3..]) {
+            return Err("Dart Sass cannot safely use this extended Windows path component");
+        }
         return Ok(rest.to_owned());
     }
 
@@ -77,6 +119,9 @@ fn normalize_dart_argument_path(path: &str) -> Result<String, &'static str> {
         let share = components.next().unwrap_or_default();
         if server.is_empty() || share.is_empty() {
             return Err("Dart Sass cannot use an incomplete extended UNC path");
+        }
+        if !has_safe_windows_components(unc) {
+            return Err("Dart Sass cannot safely use this extended Windows UNC component");
         }
         return Ok(format!(r"\\{unc}"));
     }
@@ -605,6 +650,12 @@ mod dart_argument_path_tests {
             r"\\.\PhysicalDrive0",
             r"\\?\UNC\server",
             r"\\?\UNC\\share\sass.scss",
+            r"\\?\C:\sass\name.",
+            "\\\\?\\C:\\sass\\name ",
+            r"\\?\C:\sass\NUL.txt",
+            r"\\?\C:\sass\COM1.scss",
+            r"\\?\UNC\server\share.\sass.scss",
+            r"\\?\UNC\server\share\LPT2.scss",
         ] {
             assert!(normalize_dart_argument_path(path).is_err(), "accepted {path:?}");
         }
