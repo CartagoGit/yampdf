@@ -118,13 +118,17 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. The repository-root `composer.json` is a minimal Packagist adapter: it exposes the PHP source under `product/yampdf/bindings/php` through the same public `YamPdf\\` namespace and functions file, but deliberately has no explicit version. After the project is indexed, ordinary consumers can use the project tag selected by Packagist:
+YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. The repository-root `composer.json` is a minimal Packagist adapter: it exposes the PHP source under `product/yampdf/bindings/php` through the same public `YamPdf\` namespace and functions file, but deliberately has no explicit version.
+
+For an eligible project tag, a repository owner can register the public package by signing into Packagist with GitHub, selecting **Submit**, entering `https://github.com/CartagoGit/yampdf`, and submitting it once. Check the package list afterward to confirm automatic GitHub synchronization; see [Packagist's GitHub hook instructions](https://packagist.org/about#github-hook). This is an owner setup step. Consumer projects do not need Packagist credentials or a custom Composer repository.
+
+After Packagist indexes an eligible project tag, consumers can install the package with:
 
 ```sh
 composer require yampdf/yampdf
 ```
 
-The binding's own `product/yampdf/bindings/php/composer.json` remains the internal component manifest and keeps its `yampdf-core` compatibility metadata and `php/vVERSION` release tag. To register the public project after its release and Packagist review, submit the repository URL `https://github.com/CartagoGit/yampdf` at [Packagist package submission](https://packagist.org/packages/submit); only after that registration should consumers run `composer require yampdf/yampdf`. The root adapter does not claim that registration or a public release has happened yet. Keep the source archive whole; the Composer adapter only remaps autoload paths and does not globally filter GitHub archives. The static feed remains an operator-only rehearsal before Packagist indexing. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
+The binding's own `product/yampdf/bindings/php/composer.json` remains the internal component manifest and keeps its `yampdf-core` compatibility metadata and `php/vVERSION` release tag. The root adapter does not claim that registration or a public release has happened yet. Keep the source archive whole; the Composer adapter only remaps autoload paths and does not globally filter GitHub archives. The static feed remains an operator-only rehearsal before Packagist indexing. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
 
 1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
 2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Keep this as an operator artifact until a publication host is authorized, then check the generated checksums. The [Composer feed test](../tools/scripts/package/composer-feed.spec.ts) exercises a loopback serving fixture for URL verification.
