@@ -57,6 +57,13 @@ URL, SHA-256, archive root and executable in the
 [engine manifest](../product/yampdf/core/toolchain/chrome-headless-shell.json).
 Other targets require an explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override.
 
+The Linux GNU ARM64 archive was independently checked on 2026-12-14: after
+downloading the manifest URL, `sha256sum --check` accepted
+`efa5fb5763113b9ef27ca815ec53550e20626c033681a59a7f00bbbde7a59bcd`, and
+`readelf -h chrome-headless-shell-linux-arm64/chrome-headless-shell` reported
+`ELF64`, little-endian data and `AArch64`. This verifies archive identity and
+executable architecture; it is not a claim of local ARM64 execution.
+
 Windows x64 verifies and renders through a private, noninheritable Job Object.
 The process belongs to the job from creation. Closing the owner also closes
 the job, terminating its processes even when the owner cannot run cleanup.
