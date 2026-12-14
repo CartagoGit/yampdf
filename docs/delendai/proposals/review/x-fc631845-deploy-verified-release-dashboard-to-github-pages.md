@@ -37,10 +37,10 @@ The existing docs build already supports /yampdf/ but has no Pages deployment an
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` accepts the workflow and policy; the workflow verifies an exact semver project tag reachable from main, builds /yampdf/ with that revision, and grants pages:write/id-token:write only to the deploy job."
-- ledger: {"activeMs":475540,"agent":"gpt-5.6-luna","at":"2026-12-14T22:25:30.540Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-fc631845-all/github-pages-dashboard","wallMs":475540}
 - shipped-in: `ae1318543712`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":684000,"agent":"gpt-5.6-luna","at":"2026-12-14T22:25:30.540Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-fc631845-all/github-pages-dashboard","wallMs":684000}
 
 ## acceptance
 
