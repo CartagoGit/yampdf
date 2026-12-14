@@ -38,6 +38,7 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves both imports stay inert, child environment boundaries omit unrelated synthetic markers, and offline, explicit worker and supported controls still work."
   - "`bun run typecheck` and `bun run validate` exit 0."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` passes without relying on general child-process inheritance, and its offline cases still verify the selected native binary."
+- ledger: {"activeMs":1275105,"agent":"gpt-6-luna","at":"2026-12-14T04:46:09.105Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-05f19732-S1/sdk-child-environment","wallMs":1275105}
 
 ### S2 — Apply the same contract to other SDK worker launches
 - **Status**: pending
