@@ -1,3 +1,5 @@
+/** @jsx h */
+import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import type { AppNavigationItem } from './navigation.service.ts';
 
