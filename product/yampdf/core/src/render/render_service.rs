@@ -7,6 +7,7 @@
 
 use std::collections::{BTreeMap, HashSet};
 use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Child as BrowserChild, Command, Stdio};
@@ -476,36 +477,54 @@ impl RenderSession {
         // Read "DevTools listening on ws://…" from stderr with a deadline.
         let proc = guard.proc.as_mut().expect("the guard holds the engine");
         let stderr = proc.stderr.take().unwrap();
-        let (tx, rx) = mpsc::channel::<String>();
+        let (tx, rx) = mpsc::channel::<Result<String, String>>();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stderr);
             let mut line = String::new();
             loop {
                 line.clear();
                 match reader.read_line(&mut line) {
-                    Ok(0) | Err(_) => break,
+                    Ok(0) => {
+                        let _ = tx.send(Err("Chromium exited before announcing DevTools".into()));
+                        break;
+                    }
+                    Err(_) => {
+                        let _ = tx.send(Err("Chromium stderr closed before announcing DevTools".into()));
+                        break;
+                    }
                     Ok(_) => {
                         if let Some(idx) = line.find("DevTools listening on ") {
                             let url = line[idx + "DevTools listening on ".len()..].trim().to_string();
-                            let _ = tx.send(url);
+                            let _ = tx.send(Ok(url));
                             break;
                         }
                     }
                 }
             }
         });
-        let ws_url = rx.recv_timeout(timeout).map_err(|_| {
-            YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")
-        })?;
+        let deadline = Instant::now() + timeout;
+        let ws_url = match rx.recv_timeout(timeout) {
+            Ok(Ok(url)) => url,
+            Ok(Err(detail)) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", detail)),
+            Err(mpsc::RecvTimeoutError::Timeout) => return Err(YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "Chromium startup channel disconnected")),
+        };
 
         // ws://127.0.0.1:PORT/devtools/browser/UUID → plain TCP + handshake.
         let rest = ws_url.strip_prefix("ws://").ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
         let (hostport, path) = rest.split_once('/').unwrap_or((rest, ""));
         let addr = hostport.to_string();
-        let stream = std::net::TcpStream::connect(&addr)
-            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp connect: {e}")))?;
-        stream.set_read_timeout(Some(timeout)).ok();
-        stream.set_write_timeout(Some(timeout)).ok();
+        let socket: SocketAddr = addr.parse().map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp address unavailable"))?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let stream = std::net::TcpStream::connect_timeout(&socket, remaining)
+            .map_err(|e| if Instant::now() >= deadline {
+                YamPdfError::new(RENDER_TIMEOUT, "render", "cdp connect deadline")
+            } else {
+                YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp connect: {e}"))
+            })?;
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        stream.set_read_timeout(Some(remaining)).ok();
+        stream.set_write_timeout(Some(remaining)).ok();
         let url = format!("ws://{hostport}/{path}");
         let (ws, _resp) = tungstenite::client(url, stream)
             .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;

@@ -14,6 +14,9 @@ fn main() -> std::io::Result<()> {
     let profile = std::env::args()
         .find_map(|arg| arg.strip_prefix("--user-data-dir=").map(str::to_owned))
         .expect("the renderer supplies a profile");
+    if std::env::var_os("YAMPDF_STARTUP_TEST_EXIT").is_some() {
+        return Ok(());
+    }
     let mut observer = TcpStream::connect(std::env::var(OBSERVER).unwrap())?;
     observer.set_read_timeout(Some(Duration::from_secs(30)))?;
     writeln!(observer, "{}", std::process::id())?;
@@ -142,8 +145,9 @@ mod proof {
             let error = RenderSession::start(Some(&engine), STARTUP_TIMEOUT_MS)
                 .err()
                 .expect("the fixture must time out before announcing a DevTools URL");
-            assert_eq!(
-                error.code, "RENDER_TIMEOUT",
+			let expected = if std::env::var_os("YAMPDF_STARTUP_TEST_EXIT").is_some() { "ENGINE_UNAVAILABLE" } else { "RENDER_TIMEOUT" };
+			assert_eq!(
+				error.code, expected,
                 "unexpected startup error: {}", error.message
             );
             return;
@@ -159,7 +163,7 @@ mod proof {
         let mut host = StartupHost(
             Command::new(std::env::current_exe().unwrap())
                 .args(["--exact", CASE, "--nocapture"])
-                .env(ENGINE, fixture)
+                .env(ENGINE, &fixture)
                 .env(OBSERVER, listener.local_addr().unwrap().to_string())
                 .env("TMPDIR", &profiles)
                 .env("TMP", &profiles)
@@ -220,6 +224,13 @@ mod proof {
         };
         assert!(status.success(), "startup host did not report RENDER_TIMEOUT: {status}");
         assert!(!profile.exists(), "fixture PID {pid} exited but its profile remains: {profile:?}");
+        let exited = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", CASE, "--nocapture"])
+            .env(ENGINE, fixture)
+            .env("YAMPDF_STARTUP_TEST_EXIT", "1")
+            .status()
+            .expect("start the immediate-exit startup probe");
+        assert!(exited.success(), "immediate-exit startup probe failed: {exited}");
         eprintln!(
             "startup timeout stopped fixture PID {pid} and removed its owned profile after {:?}",
             started.elapsed()
