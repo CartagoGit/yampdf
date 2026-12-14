@@ -95,6 +95,13 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
 - ledger: {"activeMs":66089,"agent":"gpt-6.2-sol","at":"2026-12-11T12:26:16.089Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S2/match-bounded-images-to-rendered-pages","wallMs":66089}
 - shipped-in: `9c30a4d94eab`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-1ffd8b34
+- criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
+- review-log: requested_changes by mai-code-2-flash — All behavioral evidence for S2 is GREEN at the current delivery 514bb76879cd in G38 (Rust evidence spec4/4, lib tests3/3, native.helper7/7, typecheck0, validate PASS —14/14 cited). This request_changes is purely the Files-amendment hop required by the stale-snapshot rule (declared tools/scripts/rust/native.helper.ts renamed by e5989dc190a4); after the Files amend the slice can be approved on this same evidence. Stale criterion-evidence marker @85e7284 predates shipped-in.; unmet: `bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass. => The commands themselves are green (native.helper.spec.ts 7 pass / 0 fail exit 0; typecheck exit 0; validate PASS) BUT the approve is blocked by a stale Files snapshot on this delivery: the slice declares tools/scripts/rust/native.helper.ts, which no longer exists on develop — relocated to libs/native/native.helper.ts by e5989dc190a4 (refactor: relocate shared native helpers into libs). Per the stale-snapshot rule the slice must be sent back naming 514bb76879cd so the implementer amends Files to the paths as they stand (tools/scripts/rust/native.helper.spec.ts still exists and its acceptance command runs as written; only the declared helper path is stale).
+- review-attribution: gpt-6.2-sol from commit 514bb76879cd names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail (514bb76879cd678554058f94dabfe1b1287235a0), opened by mai-code-2-flash
 
 ### S3 — Make image evidence part of the immutable final session publication
 - **Status**: done
