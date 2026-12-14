@@ -2,7 +2,7 @@
 id: x-05f19732
 title: "Restrict SDK worker subprocesses to purpose-specific environments"
 kind: fix
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-14
@@ -10,6 +10,7 @@ delendai-version: 0.4.24
 createdAt: 2026-12-14T04:13:45.589Z
 shipped-in:
   - "8bf56a42dbc0072c86d0b0a54f1f335a91d9cf09"
+  - "459b91ed4c5c84c2d547320c4c8f6decc8d27896"
 ---
 
 # x-05f19732 — Restrict SDK worker subprocesses to purpose-specific environments
@@ -48,7 +49,7 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
 - review-log: approved by gpt-5.6-luna — verified at 8bf56a42dbc0, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 3/3: (1) 4/4 pass, 52 assertions (2) both exit 0; validate PASS (3) previously executed focused smoke evidence passed — Independent review of landed develop merge 8bf56a42; code source commit a5f4a1cd. S2 remains separately reviewed, not changed here.
 
 ### S2 — Apply the same contract to other SDK worker launches
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `new:product/yampdf/bindings/python/src/yampdf/worker_environment_constant.py`, `product/yampdf/bindings/python/tests/test_signature_signing.py`, `product/yampdf/bindings/php/src/Client.php`, `new:product/yampdf/bindings/php/src/WorkerEnvironmentConstant.php`, `product/yampdf/bindings/php/tests/signature-signing.php`, `product/yampdf/bindings/ts/src/worker-environment.service.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/core/toolchain/worker-environment.json`, `new:tools/scripts/bindings/worker-environment.script.ts`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`, `docs/planning/05-runtime-security.md`
 - **Gate**: type
@@ -59,8 +60,10 @@ A local synthetic-marker test reproduced unrelated environment inheritance in th
   - "`bun run typecheck` and `bun run validate` exit 0 and verify the generated policy projections."
 - ledger: {"activeMs":289937,"agent":"gpt-6-luna","at":"2026-12-14T05:24:41.937Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-05f19732-S2/python-php-worker-environment","wallMs":1101937}
 - shipped-in: `459b91ed4c5c`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 459b91ed4c5c, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Python 3/3 passed; PHP/Python environment-parity receipt covers PHP 8.0/8.5 and Python 3.8/3.14 synthetic probes (2) environment-parity receipt archive SHA 6247c85bbfac30d0f059dab0cada091d361b24666f672d90e8cb2ba8863a6be5, four workerEnvironmentVerified profiles (3) typecheck exit 0; validate PASS with generated projections check — Independent exact S2 review of source commit 459b91ed4 on landed develop 8bf56a42. Java profiles in receipt are compatibility-only and intentionally outside this S2 declared Python/PHP implementation. Local PHP executable is unavailable; PHP evidence is the archived certified environment-parity receipt, not a fabricated local run.
 
 ## acceptance
 
