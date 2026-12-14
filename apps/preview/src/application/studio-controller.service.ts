@@ -97,6 +97,7 @@ const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
 let sdkExecutionLanguage = '';
+let sdkExecutionLinkUnresolved = false;
 let configuredSdkExecution: ReadonlySet<string> | null = null;
 let sdkExecutionOptionSignature = '';
 let imageOptimizationOperationIds: readonly string[] = [];
@@ -252,7 +253,7 @@ function renderSdkExecutionChoices(): void {
 	const operation = mode === 'count' ? 'repeat' : mode === 'data' ? 'renderBatch' : 'render';
 	const needsNativeFile = state.allowLargeOutput && canUseLargeRepeat(state, mode);
 	const choices = [{ value: '', label: t('sdkExecutionNative', lang), disabled: false }];
-	let status = '';
+	let status = sdkExecutionLinkUnresolved ? t('sdkExecutionLinkUnresolved', lang) : '';
 	for (const language of catalog?.languages ?? []) {
 		if (!language.sdkExecution || !catalog) continue;
 		const supported = !needsNativeFile && selectSdkExecution(catalog, language.id, operation).ok;
@@ -272,7 +273,8 @@ function renderSdkExecutionChoices(): void {
 			return option;
 		}));
 	}
-	sdkExecutionSelect.value = sdkExecutionLanguage;
+	if (sdkExecutionLinkUnresolved) sdkExecutionSelect.selectedIndex = -1;
+	else sdkExecutionSelect.value = sdkExecutionLanguage;
 	if (sdkExecutionStatus.textContent !== status) sdkExecutionStatus.textContent = status;
 }
 
@@ -354,7 +356,7 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
-async function installPreviewCapabilities(): Promise<void> {
+async function installPreviewCapabilities(): Promise<boolean> {
 	try {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
@@ -381,10 +383,13 @@ async function installPreviewCapabilities(): Promise<void> {
 				if (examplePanel) examplePanel.dataset.selectedExample = deepLink.example;
 			}
 		}
+		// The public link parser has already validated this execution target against the catalog.
+		return deepLink?.execution !== undefined;
 	} catch (error) {
 		console.error('[preview capabilities]', error);
 		operationType.disabled = true;
 		operationCapabilitySummary.textContent = t('operationUnavailable', lang);
+		return false;
 	}
 }
 /* ---------- i18n / theme ---------- */
@@ -1377,13 +1382,24 @@ void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
+	if (sdkExecutionSelect.disabled || sdkExecutionSelect.selectedIndex < 0) return;
+	if (sdkExecutionLinkUnresolved) {
+		sdkExecutionLinkUnresolved = false;
+		previewCommand.setExecutionSelectionBlock(null);
+	}
 	sdkExecutionLanguage = sdkExecutionSelect.value;
 	clearProjectionConsent();
 	cancelAutoPreview();
 	refreshPreviewRevision();
 	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
 });
-await installPreviewCapabilities();
+const executionInLink = new URLSearchParams(location.search).has('execution');
+if (executionInLink) {
+	sdkExecutionSelect.disabled = true;
+	previewCommand.setExecutionSelectionBlock('sdkExecutionChecking');
+}
+const resolvedExecutionLink = await installPreviewCapabilities();
+sdkExecutionLinkUnresolved = executionInLink && !resolvedExecutionLink;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
 	const updateVisibility = () => {
@@ -1421,6 +1437,10 @@ syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
+if (executionInLink) {
+	sdkExecutionSelect.disabled = false;
+	previewCommand.setExecutionSelectionBlock(sdkExecutionLinkUnresolved ? 'sdkExecutionLinkUnresolved' : null);
+}
 wirePreviewHotReload();
 scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');

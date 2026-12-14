@@ -3,8 +3,7 @@ import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCss, highlightHtml, highlightJson, highlightSdk, type SdkHighlightLanguage } from '../../client/highlight.ui.ts';
 import { uiIcon } from '../../client/icons.ui.ts';
 import type { DocumentStateStore, FinalDocumentSnapshot } from '../../client/document-state.model.ts';
-import type { SdkLanguage } from '../../client/sdk-examples.ui.ts';
-import { associateAuthorStyleSource } from '../../../../../libs/capabilities/sdk-source.registry.ts';
+import { associateAuthorStyleSource, SDK_LANGUAGES } from '../../../../../libs/capabilities/sdk-source.registry.ts';
 import { sdkSourceSet, type NeutralJob, type SdkAuthorStyleSource, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from '../../client/sdk-files.ui.ts';
 
 export interface SummaryFeatureDependencies {
@@ -72,27 +71,18 @@ export class SummaryFeatureService {
 		const publication = this.dependencies.documentState.readFinal();
 		if (!publication || !this.isNeutralJob(publication.neutralJob)) {
 			this.renderExecution(null);
-			this.currentSet = null;
-			this.updateProjectButton();
-			this.selectedPath = '';
-			this.setup.replaceChildren();
-			this.files.replaceChildren();
-			this.fileLabel.textContent = '';
-			this.fileHint.textContent = '';
-			this.source.textContent = '';
-			this.state.textContent = t('summaryUnavailable', this.dependencies.language());
-			this.copyButton.disabled = true;
-			this.copyStatus.textContent = '';
+			this.clearSource('summaryUnavailable');
 			return;
 		}
 		this.renderExecution(publication);
+		const language = SDK_LANGUAGES.find((candidate) => candidate === this.language.value);
+		if (!language) {
+			this.clearSource('summaryLanguageUnavailable');
+			return;
+		}
 		const { neutralJob: job, selectedStyleSource } = publication;
 		const authorStyles = selectedStyleSource ? [associateAuthorStyleSource(job, { type: selectedStyleSource.language, content: selectedStyleSource.content })] : [];
-		const sourceSet = sdkSourceSet(
-			this.language.value as SdkLanguage,
-			this.mode.value as SdkSourceMode,
-			{ job, authorStyles },
-		);
+		const sourceSet = sdkSourceSet(language, this.mode.value as SdkSourceMode, { job, authorStyles });
 		this.currentSet = sourceSet;
 		this.updateProjectButton();
 		this.setup.replaceChildren(...sourceSet.setup.map((step) => {
@@ -110,6 +100,20 @@ export class SummaryFeatureService {
 			this.dependencies.language(),
 		);
 		this.copyButton.disabled = false;
+		this.copyStatus.textContent = '';
+	}
+
+	private clearSource(message: 'summaryUnavailable' | 'summaryLanguageUnavailable'): void {
+		this.currentSet = null;
+		this.updateProjectButton();
+		this.selectedPath = '';
+		this.setup.replaceChildren();
+		this.files.replaceChildren();
+		this.fileLabel.textContent = '';
+		this.fileHint.textContent = '';
+		this.source.textContent = '';
+		this.state.textContent = t(message, this.dependencies.language());
+		this.copyButton.disabled = true;
 		this.copyStatus.textContent = '';
 	}
 
