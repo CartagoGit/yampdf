@@ -37,6 +37,8 @@ The first trusted GitHub publication workflow for yampdf@0.11.4 completed succes
   - "`bun test tools/scripts/release/engine/tests/record-npm.spec.ts --bail` proves exact registry identity and digest, retry idempotence, downgrade refusal, preservation of other component receipts, and no state change on stale or failed responses."
   - "`bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts --bail` proves both locales consume the existing ledger's registry evidence."
   - "`bun run typecheck` and `bun run validate` exit 0. Record one real case using the successful 0.11.4 workflow and byte-identical public archive."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-npm.spec.ts @9e999ae
+- criterion-evidence: 2 pass apps/docs/tests/distribution.spec.ts @9e999ae
 
 ## acceptance
 
