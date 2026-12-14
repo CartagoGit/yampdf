@@ -2,7 +2,7 @@
 id: x-94b10748
 title: "Explain package activity and release asset counts separately in Downloads"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: downloads
 date: 2026-12-14
@@ -31,13 +31,18 @@ The current page puts package and release asset observations into one filtered t
 - global_gate: none
 
 ### S1 — Separate package activity from release asset activity in the Downloads surface
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Present the all-packages overview separately from each package detail route, with localized EN/ES package names, publication status, and official registry links. Keep daily or version registry measurements grouped by provider and level. Present GitHub release asset counters in a separately named section that identifies the project release tag, asset filename, cumulative interval, observation time, provider URL, and response digest when present. Never add counts across registries, observation levels, or time intervals. Preserve current filters and exact filtered JSON export. Reuse shared app-shell semantic classes and theme tokens for cards, surfaces, links, focus, and color; do not introduce app-specific palette literals. Test both locales and responsive browser views with mixed registry and release-asset fixtures, including unavailable and unreported states.
 - acceptance:
   - "`bun test apps/docs/tests/downloads.spec.ts --bail` proves that EN/ES overview and package detail views separate registry activity from GitHub release asset counters, show source and observation provenance with each distinct period, preserve missing states and package navigation, never combine incomparable counts, preserve filters and export, and fit desktop and mobile viewports."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/docs/tests/downloads.spec.ts @b9c5d82
+- ledger: {"activeMs":816276,"agent":"gpt-6-luna","at":"2026-12-14T23:20:15.276Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-94b10748-all/downloads-activity-provenance-ux","wallMs":1570276}
+- shipped-in: `5dbbad4b3874`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 fail apps/docs/tests/downloads.spec.ts @b9c5d82
 
 ## acceptance
