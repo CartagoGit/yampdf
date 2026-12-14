@@ -2,7 +2,7 @@
 id: x-d74217df
 title: "Keep worker test receipts inside their fixture directories"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-14
@@ -30,7 +30,7 @@ Hosted push 49224772880 at 311212da found that two Preview language file transpo
 - global_gate: none
 
 ### S1 — Record test reports next to each worker fixture
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/sdk-language-files.spec.ts`, `product/yampdf/bindings/ts/test/errors.spec.ts`
 - **Gate**: type
 - **Decisions**: Derive test report paths from each fixture executable so the same files can be inspected on the host and within the mounted toolbox. Continue checking both worker process identities, group ownership, timeout classification, direct legacy fallback, and generated PHP/Python transport.
@@ -38,6 +38,12 @@ Hosted push 49224772880 at 311212da found that two Preview language file transpo
   - "`bun test apps/preview/tests/sdk-language-files.spec.ts --bail` proves both real language consumers without an undocumented worker environment key."
   - "`bun test product/yampdf/bindings/ts/test/errors.spec.ts --bail` with the native worker built proves the owned process lifecycle and exact timeout diagnostics."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-language-files.spec.ts @e50ef98
+- criterion-evidence: 2 pass product/yampdf/bindings/ts/test/errors.spec.ts @e50ef98
+- ledger: {"activeMs":135040,"agent":"gpt-6-luna","at":"2026-12-14T06:42:55.040Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-d74217df-S1/worker-fixture-receipts","wallMs":135040}
+- shipped-in: `8fcc5cc2cf13`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/sdk-language-files.spec.ts @e50ef98
 - criterion-evidence: 2 pass product/yampdf/bindings/ts/test/errors.spec.ts @e50ef98
 
