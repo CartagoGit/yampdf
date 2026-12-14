@@ -531,7 +531,7 @@ impl RenderSession {
             .map_err(|e| if Instant::now() >= deadline {
                 YamPdfError::new(RENDER_TIMEOUT, "render", "cdp connect deadline")
             } else {
-                YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp connect: {e}"))
+                YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp connect failed")
             })?;
         let remaining = deadline.saturating_duration_since(Instant::now());
         stream.set_read_timeout(Some(remaining)).ok();
@@ -541,7 +541,7 @@ impl RenderSession {
             .map_err(|e| if Instant::now() >= deadline {
                 YamPdfError::new(RENDER_TIMEOUT, "render", "cdp handshake deadline")
             } else {
-                YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}"))
+                YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp handshake failed")
             })?;
         if Instant::now() >= deadline {
             return Err(YamPdfError::new(RENDER_TIMEOUT, "render", "cdp startup deadline"));
