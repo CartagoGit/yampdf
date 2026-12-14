@@ -27,7 +27,7 @@ func TestMain(m *testing.M) {
 		if runtime.GOOS == "windows" && os.Getenv("SystemRoot") == "" {
 			os.Exit(22)
 		}
-		if runtime.GOOS == "windows" {
+		if runtime.GOOS == "windows" && os.Getenv("YAMPDF_HOME") == "__yampdf_dotnet_windows_casing__" {
 			systemRoot := false
 			for _, entry := range os.Environ() {
 				if strings.HasPrefix(entry, "SystemRoot=") { systemRoot = true }
