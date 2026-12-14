@@ -112,6 +112,14 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 - ledger: {"activeMs":82310,"agent":"gpt-6.2-sol","at":"2026-12-11T12:28:53.310Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S3/freeze-image-evidence-with-session","wallMs":82310}
 - shipped-in: `d6a33346cca2`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 2 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- review-log: approved by mai-code-2-flash — verified at 514bb76879cd, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 4/4: (1) Ran the exact command at current delivery 514bb76879cd in G35: 2 pass / 0 fail, exit 0 (41 expect() calls, 26.6s); the staging/commit test asserts staged vs co… (2) Same green run: the test "stages and commits evidence with the exact PDF while failures and drafts preserve the prior publication" covers compiler/malformed/st… (3) Same green run: assertions at image-evidence.spec.ts:86-94 give placements length 2 with distinct sourceIds (0:img-000001, 0:img-000002) while source.sha256 ma… (4) bunx tsc --noEmit exit 0 in G35 (after bun install --frozen-lockfile refreshed deps for the newly landed apps/downloads whose stale types were the only earlier… — Approved at the current delivery 514bb76879cd (the later re-delivery that touched preview.script.ts/image-evidence.spec.ts; ancestor of G35 HEAD, which is what these runs executed). Original S3 shipped-in d6a33346cca2. validate PASS exit 0. Stale criterion-evidence fail markers @e52dd18 predate both deliveries and are superseded by this run.
+- review-attribution: gpt-6.2-sol from commit 514bb76879cd names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail (514bb76879cd678554058f94dabfe1b1287235a0), opened by mai-code-2-flash
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: done
