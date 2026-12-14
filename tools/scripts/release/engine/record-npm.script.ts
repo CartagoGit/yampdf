@@ -248,12 +248,25 @@ function updateLedger(path: string, receipt: PublicationReceipt): boolean {
 		throw new Error('The verified npm receipt conflicts with the existing version');
 	}
  const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
-	const priority = (value: PublicationReceipt): number => ({ prealpha: 0, alpha: 1, beta: 2, stable: 3 }[value.channel ?? ''] ?? -1);
-	const nextCurrent = Object.values(versions).reduce<PublicationReceipt | undefined>((best, candidate) => {
-		if (!best) return candidate;
-		const channelOrder = priority(candidate) - priority(best);
-		return channelOrder > 0 || (channelOrder === 0 && compareVersions(candidate.version, best.version) > 0) ? candidate : best;
-	}, undefined) ?? receipt;
+ const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
+  if (value.channel && ['prealpha', 'alpha', 'beta', 'stable'].includes(value.channel)) return value.channel as Parameters<typeof npmLatest>[2];
+  if (typeof value.projectTag === 'string') {
+   try { return npmChannel(value.projectTag); } catch { return undefined; }
+  }
+  return undefined;
+ };
+ const verifiedByChannel = new Map<string, PublicationReceipt>();
+ for (const candidate of Object.values(versions)) {
+  const channel = channelOf(candidate);
+  if (!channel) continue;
+  const prior = verifiedByChannel.get(channel);
+  if (!prior || compareVersions(candidate.version, prior.version) > 0) verifiedByChannel.set(channel, candidate);
+ }
+ const observedTags: Record<string, unknown> = {};
+ for (const [channel, candidate] of verifiedByChannel) observedTags[channel] = candidate.version;
+ const currentVersion = npmLatest(observedTags, '0.0.0', 'prealpha');
+ const nextCurrent = [...verifiedByChannel.values()].find((candidate) => candidate.version === currentVersion)
+  ?? established ?? receipt;
  const priorObservation = previous?.channelObservation;
 	const observedVersion = receipt.channelVersion ?? receipt.version;
 	const observation = priorObservation && priorObservation.channel === (receipt.channel ?? 'unknown')

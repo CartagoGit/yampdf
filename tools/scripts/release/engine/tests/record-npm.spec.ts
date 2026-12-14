@@ -160,7 +160,10 @@ test('uses lifecycle priority over numeric version and advances cross-channel ob
 	setup.ledger.publicationReceipts.ts = {
 		version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable',
 		channelVersion: '0.1.2', latest: '0.1.2', channelObservation: { channel: 'stable', version: '0.1.2', latest: '0.1.2', observedAt: 'old' },
-		versions: { '0.1.2': { version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable' } },
+		versions: {
+			'0.1.2': { version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable' },
+			'9.0.0-beta.1': { version: '9.0.0-beta.1', commit: 'b'.repeat(40), sha256: 'd'.repeat(64), channel: 'beta' },
+		},
 	};
 	setup.save();
 	await setup.record();
