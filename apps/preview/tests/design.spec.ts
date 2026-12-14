@@ -2284,13 +2284,14 @@ test('projection trust and one-run consent stay reachable across themes and view
 test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
 	const stylesheet = capturePreviewStylesheet();
 	try {
+		const server = await stylesheet.createServer({ port: 0 });
 		for (const [width, height] of [[1280, 640], [390, 844]] as const) {
 			let ownedBrowser: OwnedPreviewBrowser | null = null;
 			try {
 				ownedBrowser = await openOwnedPreviewBrowser({
 					root: ROOT,
 					enginePath,
-					url: (await getDesignServer()).url,
+					url: server.url,
 					profilePrefix: 'design-owned-navigation-',
 					width,
 					height,
@@ -2343,7 +2344,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 			}
 		}
 	} finally {
-		stylesheet.restore();
+		stylesheet.cleanup();
 	}
 }, 120_000);
 

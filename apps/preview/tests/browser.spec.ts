@@ -112,8 +112,10 @@ for (const width of [1440, 390]) {
 		const query = createPreviewLinkQuery({
 			locale, operation: 'render', language: 'ts', theme: 'dark', example: 'render-label', execution: 'python',
 		}, catalog)!;
-		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
 		const stylesheet = width === 1440 ? capturePreviewStylesheet() : null;
+		const server = stylesheet
+			? await stylesheet.createServer({ port: 0, sdkManifestPath: selectedSdkManifest })
+			: await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
 		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(new URL(query, server.url).href, width, 900);
@@ -213,9 +215,11 @@ for (const width of [1440, 390]) {
 			expect(second.generation.execution.language).toBe('js');
 			expect(second.generation.publicationId).not.toBe(first.generation.publicationId);
 		} finally {
-			stylesheet?.restore();
 			try { await browser?.close(); }
-			finally { await server.stop(); }
+			finally {
+				if (stylesheet) stylesheet.cleanup();
+				else server.stop();
+			}
 		}
 	}, 120_000);
 }
@@ -1255,7 +1259,7 @@ for (const width of [1440, 390]) {
 
 test('hot reload restores image quality even when the editor has no HTML or CSS', async () => {
 	const stylesheet = capturePreviewStylesheet();
-	const server = await createPreviewServer({ port: 0 });
+	const server = await stylesheet.createServer({ port: 0 });
 	let browser: BrowserHarness | undefined;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
@@ -1283,15 +1287,16 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 		)`, 60_000);
 		expect(restored).toBe(true);
 	} finally {
-		stylesheet.restore();
-		await browser?.close();
-		await server.stop();
+		try { await browser?.close(); }
+		finally {
+			stylesheet.cleanup();
+		}
 	}
 }, 90_000);
 
 test('hot reload restores current finals and leaves newer drafts visible with the previous final export', async () => {
-	const server = await createPreviewServer({ port: 0 });
 	const stylesheet = capturePreviewStylesheet();
+	const server = await stylesheet.createServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1280, 900);
@@ -1366,9 +1371,10 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 			});
 		}
 	} finally {
-		stylesheet.restore();
-		await browser?.close();
-		server.stop();
+		try { await browser?.close(); }
+		finally {
+			stylesheet.cleanup();
+		}
 	}
 }, 180_000);
 
@@ -2070,9 +2076,9 @@ test('stacked Preview keeps the PDF viewer steady when generation details wrap',
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
-		const server = await createPreviewServer({ port: 0 });
-		let browser: BrowserHarness | null = null;
 		const stylesheet = capturePreviewStylesheet();
+		const server = await stylesheet.createServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(server.url, width, height);
 			// 150s covers the existing cumulative phase guards; the surrounding 180s case timeout leaves room for reload checks.
@@ -2168,17 +2174,18 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			})()` ) as { draft: boolean; nonBlank: boolean; revision: number };
 			expect(hotReloadState).toEqual({ draft: true, nonBlank: true, revision });
 		} finally {
-			stylesheet.restore();
-			await browser?.close();
-			server.stop();
+			try { await browser?.close(); }
+			finally {
+				stylesheet.cleanup();
+			}
 		}
 	}, 180_000);
 }
 
 test('CSS hot reload preserves repeat preset identity while a PDF operation hides the selector', async () => {
-	const server = await createPreviewServer({ port: 0 });
-	let browser: BrowserHarness | null = null;
 	const stylesheet = capturePreviewStylesheet();
+	const server = await stylesheet.createServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
 		const selected = await evaluateEventually(browser.client, `(() => {
@@ -2240,9 +2247,10 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 		})()`);
 		expect(legacyCustom).toBe('custom');
 	} finally {
-		stylesheet.restore();
-		await browser?.close();
-		server.stop();
+		try { await browser?.close(); }
+		finally {
+			stylesheet.cleanup();
+		}
 	}
 }, 90_000);
 
