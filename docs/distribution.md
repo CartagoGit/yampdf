@@ -103,7 +103,7 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. Keep the package source in `product/yampdf/bindings/php` and stage the static Composer feed for the YamPdf Pages site. Packagist.org reads the manifest from the Git repository root. The static feed reads the SDK manifest from its certified ZIP. [Packagist submission requirements](https://packagist.org/about) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md)
+YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. Keep the package source in `product/yampdf/bindings/php` and stage the static Composer feed for the YamPdf Pages site. Packagist.org reads the manifest at the Git repository root and derives package versions from ordinary SemVer-compatible tags. A root manifest would couple package versions to project tags and make VCS installs archive the entire repository. The static feed reads the SDK manifest from its certified ZIP and lets the PHP component release independently. Find `components.php.releasedVersion` in the [release ledger](../releases/state.json) and use it in the `php/vVERSION` tag. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
 
 1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
 2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Pass the HTTPS URL where the site's `composer/` directory will be served.
@@ -123,6 +123,8 @@ YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP rele
    ```
 
 Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.
+
+Configure the feed once in the root package of each consuming project, where Composer reads repository settings. The staging rehearsal writes local files for a future Pages publication. See the [project publication policy](delendai/PROJECT-POLICY.md) for what the release process can distribute publicly.
 
 ### crates.io
 
