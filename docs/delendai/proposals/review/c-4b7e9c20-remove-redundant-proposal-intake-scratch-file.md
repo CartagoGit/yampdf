@@ -39,7 +39,7 @@ proposal-input.json was generated intake data with no repository consumer; the c
   - "`test ! -e proposal-input.json` proves the redundant intake file is absent"
   - "`test -f docs/delendai/proposals/done/fixes/x-7c4f9a21-prebuild-the-native-worker-for-clean-capability-e2e-entry.md` proves the canonical proposal remains"
   - "`bun run validate` passes"
-- ledger: {"activeMs":227885,"agent":"gpt-5.6-luna","at":"2026-12-14T10:35:42.885Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/c-4b7e9c20-S1/remove-redundant-proposal-intake-scratch-file","wallMs":227885}
+- ledger: {"activeMs":429000,"agent":"gpt-5.6-luna","at":"2026-12-14T10:35:42.885Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/c-4b7e9c20-S1/remove-redundant-proposal-intake-scratch-file","wallMs":429000}
 
 ## acceptance
 
