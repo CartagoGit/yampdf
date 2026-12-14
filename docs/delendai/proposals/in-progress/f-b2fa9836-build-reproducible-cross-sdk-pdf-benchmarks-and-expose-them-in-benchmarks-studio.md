@@ -79,6 +79,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun run validate` and `bun run typecheck` exit 0."
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
 - ledger: {"activeMs":608521,"agent":"gpt-6-luna","at":"2026-12-14T12:00:46.521Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S3/build-reproducible-cross-sdk-pdf-benchmarks-and","wallMs":608521}
+- shipped-in: `5353e614ab39`
 
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
 - **Status**: pending
