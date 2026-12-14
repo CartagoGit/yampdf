@@ -2,7 +2,7 @@
 id: i-3075f17f
 title: "Reduce cold Rust test linking while keeping release artifacts optimized"
 kind: infra
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
