@@ -422,7 +422,7 @@ test('finish dispatches the exact new TypeScript release only from the tagged ma
 test('finish skips npm dispatch when the TypeScript version did not change', () => {
 	const { calls, runner } = finishRunner({
 		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
-		tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: true,
+		tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: false,
 	});
 	runRelease(['finish', '0.20.2'], runner);
 	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
@@ -438,6 +438,7 @@ test('Preview-only release dispatches proof only when a proof input changed', ()
 		if (command === 'git' && args[0] === 'show') return { status: 0, stdout: JSON.stringify({ lastRelease: { revision: previous } }), stderr: '' };
 		if (command === 'git' && args[0] === 'diff') return { status: 0, stdout: 'apps/preview/src/server/selected-sdk.ts\n', stderr: '' };
 		if (command === 'git' && args[0] === 'ls-tree') return { status: 0, stdout: '.github/workflows/preview-sdk-proof.yml\n', stderr: '' };
+		if (command === 'bun' && args[0] === '-e') return { status: 0, stdout: args.at(-1) === previous ? `sha256:${'a'.repeat(64)}` : `sha256:${'b'.repeat(64)}`, stderr: '' };
 		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') return { status: 0, stdout: `${main}\trefs/heads/main\n`, stderr: '' };
 		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') return { status: 0, stdout: `a\trefs/tags/v0.20.2\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/tags/v0.20.2^{}\n`, stderr: '' };
 		if (command === 'gh') return { status: 0, stdout: 'queued', stderr: '' };
@@ -445,6 +446,36 @@ test('Preview-only release dispatches proof only when a proof input changed', ()
 	};
 	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(true);
 	expect(calls.at(-1)).toBe('gh workflow run preview-sdk-proof.yml --ref main -f project_tag=v0.20.2 -f promotion=42 -f build_worker_proof=true');
+});
+
+test('Preview-only docs release reuses the same S1 fingerprint without dispatching', () => {
+	const main = 'b'.repeat(40);
+	const previous = 'c'.repeat(40);
+	const calls: string[] = [];
+	const runner: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'show') return { status: 0, stdout: JSON.stringify({ lastRelease: { revision: previous } }), stderr: '' };
+		if (command === 'bun' && args[0] === '-e') return { status: 0, stdout: `sha256:${'a'.repeat(64)}`, stderr: '' };
+		return { status: 1, stdout: '', stderr: 'unexpected command' };
+	};
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(false);
+	expect(calls.some((call) => call.startsWith('gh workflow run'))).toBe(false);
+});
+
+test('Preview-only release with no valid baseline requires proof when the workflow exists', () => {
+	const main = 'b'.repeat(40);
+	const calls: string[] = [];
+	const runner: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'show') return { status: 0, stdout: JSON.stringify({ lastRelease: { revision: 'not-a-sha' } }), stderr: '' };
+		if (command === 'git' && args[0] === 'ls-tree') return { status: 0, stdout: '.github/workflows/preview-sdk-proof.yml\n', stderr: '' };
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') return { status: 0, stdout: `${main}\trefs/heads/main\n`, stderr: '' };
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') return { status: 0, stdout: `a\trefs/tags/v0.20.2\n${main}\trefs/tags/v0.20.2^{}\n`, stderr: '' };
+		if (command === 'gh') return { status: 0, stdout: 'queued', stderr: '' };
+		return { status: 1, stdout: '', stderr: 'unexpected command' };
+	};
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh workflow run preview-sdk-proof.yml'))).toBe(true);
 });
 
 test('finish refuses npm dispatch when the new TypeScript tag does not point at exact main', () => {

@@ -359,27 +359,18 @@ export function dispatchNpmRelease(
 	return true;
 }
 
-const PREVIEW_PROOF_INPUTS = [
-	'.github/.node-lts-version',
-	'.github/workflows/preview-sdk-proof.yml',
-	'.github/workflows/worker-artifacts.yml',
-	'apps/preview/',
-	'bun.lock',
-	'docker/toolbox/',
-	'libs/native/',
-	'product/yampdf/core/src/',
-	'product/yampdf/core/toolchain/',
-	'tools/scripts/engine/',
-	'tools/scripts/package/',
-	'tools/scripts/rust/',
-];
+function previewProofFingerprint(runner: CommandRunner, commit: string): string {
+	const source = "import { fingerprintPreviewSdkProof } from './tools/scripts/package/preview-sdk-proof-gate.service.ts'; const commit = process.argv.at(-1); if (!commit) throw new Error('missing commit'); const state = JSON.parse(Bun.spawnSync(['git', 'show', `${commit}:releases/state.json`]).stdout.toString()); console.log(fingerprintPreviewSdkProof({ commit, versions: state.versions }, process.cwd()));";
+	const output = invoke(runner, 'bun', ['-e', source, commit]);
+	if (!/^sha256:[a-f0-9]{64}$/u.test(output)) throw new Error('Preview proof fingerprint was not a canonical digest');
+	return output;
+}
 
 function previewProofInputChanged(runner: CommandRunner, mainSha: string): boolean {
 	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
 	const previous = ledger.lastRelease?.revision;
-	if (!previous || !SHA.test(previous) || previous === mainSha) return false;
-	const changed = invoke(runner, 'git', ['diff', '--name-only', previous, mainSha]).split('\n').filter(Boolean);
-	return changed.some((path) => PREVIEW_PROOF_INPUTS.some((prefix) => path === prefix || path.startsWith(prefix)));
+	if (!previous || !SHA.test(previous) || previous === mainSha) return true;
+	return previewProofFingerprint(runner, previous) !== previewProofFingerprint(runner, mainSha);
 }
 
 export function dispatchPreviewProof(
