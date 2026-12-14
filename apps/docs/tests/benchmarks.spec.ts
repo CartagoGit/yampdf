@@ -15,10 +15,25 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   try {
     await buildDocs(base, output);
     const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
-    for (const [route, localizedAlternate] of [["benchmarks/", "es/benchmarks/"], ["es/benchmarks/", "benchmarks/"]] as const) {
+    for (const [route, localizedAlternate, alternateLocale] of [
+      ["benchmarks/", "es/benchmarks/", "es"],
+      ["es/benchmarks/", "benchmarks/", "en"],
+    ] as const) {
       const page = await Bun.file(join(output, route, "index.html")).text();
+      const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
+      const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
+      await new HTMLRewriter()
+        .on('link[rel="alternate"][hreflang]', {
+          element: (link) => { alternateLinks.push({ href: link.getAttribute("href"), locale: link.getAttribute("hreflang") }); },
+        })
+        .on("#lang option[data-href]", {
+          element: (option) => { alternateChoices.push({ href: option.getAttribute("data-href"), locale: option.getAttribute("value") }); },
+        })
+        .transform(new Response(page)).text();
+      const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
+      expect(alternateLinks).toEqual(expectedAlternate);
+      expect(alternateChoices).toEqual(expectedAlternate);
       expect(page).toContain(`href="${base + route}" aria-current="page"`);
-      expect(page).toContain(`href="${base + localizedAlternate}" hreflang=`);
       expect(page).toContain(`data-source="${base}assets/benchmarks/data.json"`);
       expect(page).toContain(`src="${base}assets/benchmarks/studio.ui.js"`);
       expect(page).not.toContain("http://127.0.0.1:4780/");
