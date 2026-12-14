@@ -140,7 +140,8 @@ export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> 
     if (error.code !== 'ENOENT') throw error;
     return null;
   });
-  const latestAttempt = attempt ? verifyAttemptEnvelope(JSON.parse(attempt), manifest) : null;
+  const checkedAttempt = attempt ? verifyAttemptEnvelope(JSON.parse(attempt), manifest) : null;
+  const latestAttempt = checkedAttempt ? { ...checkedAttempt, reason: null } : null;
   const comparisons: StudioComparison[] = [];
   for (const record of manifest.records) {
     const summary = await readBenchmarkFile(root, record.summary);
