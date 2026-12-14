@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
+import { basename } from 'node:path';
 import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 
@@ -132,4 +133,105 @@ export async function writeInputs(directory: string, workload: BenchmarkWorkload
 
 export function sha256(bytes: Uint8Array): string {
 	return createHash('sha256').update(bytes).digest('hex');
+}
+
+export interface ToolboxPinEvidence {
+	baseImage: string;
+	pypdfVersion: string;
+	pypdfWheelUrl: string;
+	pypdfWheelFilename: string;
+	pypdfWheelSha256: string;
+}
+
+export function parseToolboxPins(dockerfile: string): ToolboxPinEvidence {
+	const argument = (name: string) => {
+		const match = dockerfile.match(new RegExp(`^ARG ${name}=([^\\r\\n]+)$`, 'mu'));
+		if (!match?.[1]) throw new Error(`docker/toolbox/Dockerfile lacks ${name}`);
+		return match[1];
+	};
+	const baseImage = dockerfile.match(/^FROM\s+([^\s]+)$/mu)?.[1];
+	if (!baseImage?.includes('@sha256:')) throw new Error('Toolbox base image is not pinned by digest');
+	const pypdfVersion = argument('PYPDF_VERSION');
+	const pypdfWheelUrl = argument('PYPDF_WHEEL_URL');
+	const pypdfWheelFilename = basename(new URL(pypdfWheelUrl).pathname);
+	const pypdfWheelSha256 = argument('PYPDF_WHEEL_SHA256');
+	if (!/^\d+\.\d+\.\d+(?:[a-zA-Z0-9.-]*)?$/u.test(pypdfVersion)
+		|| pypdfWheelFilename !== `pypdf-${pypdfVersion}-py3-none-any.whl`
+		|| !/^[a-f0-9]{64}$/u.test(pypdfWheelSha256)) throw new Error('Toolbox pypdf version, wheel URL, or wheel digest pins disagree');
+	return { baseImage, pypdfVersion, pypdfWheelUrl, pypdfWheelFilename, pypdfWheelSha256 };
+}
+
+export interface ToolboxImageIdentity {
+	id: string;
+	created: string;
+	os: string;
+	architecture: string;
+	repoTags: readonly string[];
+	repoDigests: readonly string[];
+}
+
+export function parseToolboxImageInspection(json: string): ToolboxImageIdentity {
+	const parsed: unknown = JSON.parse(json);
+	const first = Array.isArray(parsed) ? parsed[0] : parsed;
+	if (!first || typeof first !== 'object') throw new Error('docker image inspect returned no image object');
+	const image = first as Record<string, unknown>;
+	const id = image.Id;
+	const created = image.Created;
+	const os = image.Os;
+	const architecture = image.Architecture;
+	const repoTags = image.RepoTags;
+	const repoDigests = image.RepoDigests;
+	if (typeof id !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(id)
+		|| typeof created !== 'string' || typeof os !== 'string' || typeof architecture !== 'string'
+		|| !(repoTags === null || Array.isArray(repoTags) && repoTags.every((tag) => typeof tag === 'string'))
+		|| !(repoDigests === null || Array.isArray(repoDigests) && repoDigests.every((digest) => typeof digest === 'string'))) {
+		throw new Error('docker image inspect returned an incomplete image identity');
+	}
+	return {
+		id, created, os, architecture,
+		repoTags: repoTags === null ? [] : repoTags as string[],
+		repoDigests: repoDigests === null ? [] : repoDigests as string[],
+	};
+}
+
+export type QpdfOutcome = 'validated' | 'invalid-output' | 'failed' | 'timed-out';
+
+export function qpdfExecutionFailureReceipt(input: {
+	version: string;
+	workloadId: string;
+	pair: number;
+	participant: 'yampdf' | 'pypdf';
+	outputPath: string;
+	outputBytes: number;
+	outputDigest: string;
+	error: string;
+}) {
+	const receipt = {
+		oracle: 'qpdf', version: input.version, status: 'failed', workloadId: input.workloadId,
+		pair: input.pair, participant: input.participant,
+		output: { path: input.outputPath, bytes: input.outputBytes, sha256: input.outputDigest },
+		failure: { phase: 'oracle-execution', message: input.error },
+		check: null, json: null, cleanup: 'unavailable; oracle execution did not return a result',
+	};
+	return { ...receipt, receiptDigest: evidenceDigest(receipt) };
+}
+
+export function cleanupWasVerified(exitCode: number | null, stdout: string, stderr: string): boolean {
+	return exitCode === 0 || (exitCode !== null && /No such container/u.test(`${stdout} ${stderr}`));
+}
+
+export function classifyQpdfOutcome(input: {
+	checkExitCode: number | null;
+	jsonExitCode: number | null;
+	checkTimedOut: boolean;
+	jsonTimedOut: boolean;
+	cleanupOk: boolean;
+	semanticsPassed: boolean | null;
+}): QpdfOutcome {
+	if (input.checkTimedOut || input.jsonTimedOut) return 'timed-out';
+	if (!input.cleanupOk) return 'failed';
+	if ([input.checkExitCode, input.jsonExitCode].some((code) => code === 2 || code === 3)) return 'invalid-output';
+	if (input.checkExitCode !== 0 || input.jsonExitCode !== 0) return 'failed';
+	if (input.semanticsPassed === null) return 'invalid-output';
+	return input.semanticsPassed ? 'validated' : 'invalid-output';
 }

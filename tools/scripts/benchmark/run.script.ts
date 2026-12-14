@@ -6,13 +6,10 @@ import { chmod, copyFile, mkdir, readFile, realpath, writeFile } from 'node:fs/p
 import { basename, dirname, join, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
-import { selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, writeInputs } from './benchmark.service.ts';
+import { classifyQpdfOutcome, cleanupWasVerified, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
-const TOOLBOX_ID = 'sha256:a200d4c55b701983f0c46377e0241297e00326f2ff77a00de3ffba9922b20b2f';
-const PYPDF_VERSION = '7.3.1';
-const PYPDF_WHEEL_SHA256 = '2068a8b29c28e498eb1c1fe531c53ef8f9be323252cb42fb9b3d1d3190ea91c3';
 const DEFAULT_TIMEOUT_MS = 90_000;
 const SAMPLE_COUNT = 3;
 const RESOURCE_POLICY = {
@@ -30,8 +27,8 @@ interface Args {
 	workerManifest: string;
 	output?: string;
 }
-interface CandidateReceipt { schemaVersion: number; component: string; commit: string; version: string; artifacts: Array<{ file: string; sha256: string }> }
-interface WorkerManifest { releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; sha256: string }> }
+interface CandidateReceipt { schemaVersion: number; component: string; commit: string; version: string; artifacts: Array<{ file: string; bytes?: number; sha256: string }> }
+interface WorkerManifest { schemaVersion: number; releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes?: number; sha256: string }> }
 interface Invocation {
 	participant: 'yampdf' | 'pypdf';
 	workloadId: string;
@@ -48,6 +45,8 @@ interface Invocation {
 	outputBytes: number | null;
 	outputDigest: string | null;
 	oracle: Record<string, unknown> | null;
+	oracleStatus: 'validated' | 'invalid-output' | 'failed' | 'timed-out' | null;
+	containerCleanup: { exitCode: number | null; stdout: string; stderr: string; ok: boolean };
 	valid: boolean | null;
 }
 
@@ -89,6 +88,24 @@ function run(command: string, args: string[], options: { cwd?: string; timeout?:
 	};
 }
 
+
+function runNamedContainer(name: string, args: string[], options: { cwd?: string; timeout?: number; maxBuffer?: number } = {}) {
+	let result: ReturnType<typeof run> | undefined;
+	let cleanup: ReturnType<typeof run> | undefined;
+	try {
+		result = run('/usr/bin/docker', args, options);
+	} finally {
+		cleanup = run('/usr/bin/docker', ['rm', '--force', name], { timeout: 10_000 });
+	}
+	if (!result || !cleanup) throw new Error(`Docker container ${name} did not produce an invocation or cleanup result.`);
+	const cleanupOk = cleanupWasVerified(cleanup.status, cleanup.stdout, cleanup.stderr);
+	return {
+		...result,
+		cleanup: { exitCode: cleanup.status, stdout: cleanup.stdout, stderr: cleanup.stderr, ok: cleanupOk },
+		timedOut: (result.error as (Error & { code?: string }) | undefined)?.code === 'ETIMEDOUT' || Boolean(result.error?.message.toLowerCase().includes('timed out')),
+	};
+}
+
 function parseJson<T>(value: string, label: string): T {
 	try { return JSON.parse(value) as T; } catch { throw new Error(`${label} is not valid JSON`); }
 }
@@ -102,41 +119,71 @@ async function verifyInputs(args: Args) {
 	const [wheelPath, receiptPath, workerPath, workerManifestPath] = await Promise.all([
 		realpath(args.wheel), realpath(args.wheelReceipt), realpath(args.worker), realpath(args.workerManifest),
 	]);
-	const [wheel, receiptText, worker, workerManifestText] = await Promise.all([
+	const [wheel, receiptText, worker, workerManifestText, dockerfile] = await Promise.all([
 		hashFile(wheelPath), readFile(receiptPath, 'utf8'), hashFile(workerPath), readFile(workerManifestPath, 'utf8'),
+		readFile(join(ROOT, 'docker/toolbox/Dockerfile'), 'utf8'),
 	]);
 	const receipt = parseJson<CandidateReceipt>(receiptText, 'YamPdf wheel receipt');
 	const manifest = parseJson<WorkerManifest>(workerManifestText, 'YamPdf worker manifest');
-	const wheelAsset = receipt.artifacts.find((artifact) => artifact.file === basename(wheelPath));
-	const workerAsset = manifest.assets.find((asset) => asset.target === 'linux-x64-glibc' && asset.filename === basename(workerPath));
-	if (receipt.schemaVersion !== 1 || receipt.component !== 'python' || !wheelAsset || receipt.commit !== manifest.revision) {
-		throw new Error('YamPdf wheel receipt and worker manifest do not identify the same Python release revision.');
+	if (!Array.isArray(receipt.artifacts) || !Array.isArray(manifest.assets)) throw new Error('Artifact receipt or worker manifest is missing its artifact list.');
+	const wheelAssets = receipt.artifacts.filter((artifact) => typeof artifact.file === 'string' && artifact.file.endsWith('.whl'));
+	if (wheelAssets.length !== 1 || wheelAssets[0]?.file !== basename(wheelPath) || basename(wheelAssets[0].file) !== wheelAssets[0].file) {
+		throw new Error('Pass the single Python wheel listed by its exact candidate receipt.');
 	}
-	if (wheel.sha256 !== wheelAsset.sha256 || workerAsset?.sha256 !== worker.sha256) {
+	const wheelAsset = wheelAssets[0]!;
+	const workerAssets = manifest.assets.filter((asset) => asset.target === 'linux-x64-glibc' && asset.filename === basename(workerPath));
+	const workerAsset = workerAssets.length === 1 ? workerAssets[0] : undefined;
+	const semanticVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+	if (receipt.schemaVersion !== 1 || receipt.component !== 'python' || !/^[a-f0-9]{40}$/u.test(receipt.commit)
+		|| typeof receipt.version !== 'string' || !semanticVersion.test(receipt.version) || receipt.commit !== manifest.revision
+		|| manifest.schemaVersion !== 1 || typeof manifest.releaseTag !== 'string' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(manifest.releaseTag)
+		|| !/^[a-f0-9]{40}$/u.test(manifest.revision) || typeof manifest.coreVersion !== 'string' || !semanticVersion.test(manifest.coreVersion)
+		|| !workerAsset) {
+		throw new Error('The Python receipt and worker manifest do not provide a matching release identity.');
+	}
+	if (wheel.sha256 !== wheelAsset.sha256 || workerAsset.sha256 !== worker.sha256) {
 		throw new Error('YamPdf wheel or Linux worker digest does not match its adjacent verified receipt.');
 	}
-	if (manifest.releaseTag !== 'v0.22.0' || receipt.version !== '0.11.2' || manifest.coreVersion !== '0.10.2') {
-		throw new Error('Smoke profile expects the exact locally rehearsed v0.22.0 Python package and worker identity.');
+	const pins = parseToolboxPins(dockerfile);
+	const dockerfileSha256 = sha256(Buffer.from(dockerfile, 'utf8'));
+	const dockerfileWorkingBlob = run('git', ['hash-object', '--', 'docker/toolbox/Dockerfile']);
+	const dockerfileCommittedBlob = run('git', ['rev-parse', 'HEAD:docker/toolbox/Dockerfile']);
+	const inspect = run('/usr/bin/docker', ['image', 'inspect', TOOLBOX], { maxBuffer: 8 * 1024 * 1024 });
+	if (inspect.status !== 0) throw new Error(`Toolbox image is unavailable: ${inspect.stderr || inspect.stdout}`);
+	const image = parseToolboxImageInspection(inspect.stdout);
+	const probeId = randomUUID();
+	const qpdfProbe = `yampdf-bench-probe-qpdf-${probeId}`;
+	const pypdfProbe = `yampdf-bench-probe-pypdf-${probeId}`;
+	const pythonProbe = `yampdf-bench-probe-python-${probeId}`;
+	const qpdfVersionResult = runNamedContainer(qpdfProbe, ['run', '--name', qpdfProbe, '--rm', '--network', 'none', image.id, 'qpdf', '--version'], { timeout: 20_000 });
+	const pypdfRuntime = runNamedContainer(pypdfProbe, ['run', '--name', pypdfProbe, '--rm', '--network', 'none', image.id, 'python3', '-c', 'import importlib.metadata; print(importlib.metadata.version("pypdf"))'], { timeout: 20_000 });
+	const pythonRuntime = runNamedContainer(pythonProbe, ['run', '--name', pythonProbe, '--rm', '--network', 'none', image.id, 'python3', '--version'], { timeout: 20_000 });
+	if (pypdfRuntime.status !== 0 || !pypdfRuntime.cleanup.ok || pypdfRuntime.stdout.trim() !== pins.pypdfVersion) {
+		throw new Error('Installed pypdf does not match the canonical toolbox Dockerfile version pin.');
 	}
-	if (workerAsset.target !== 'linux-x64-glibc') throw new Error('The worker target does not match the Linux toolbox smoke environment.');
-	const dockerInspect = run('/usr/bin/docker', ['image', 'inspect', TOOLBOX, '--format', '{{.Id}}']);
-	if (dockerInspect.status !== 0 || dockerInspect.stdout.trim() !== TOOLBOX_ID) throw new Error(`Toolbox image identity mismatch: ${dockerInspect.stderr || dockerInspect.stdout}`);
-	const dockerVersion = run('/usr/bin/docker', ['run', '--rm', '--network', 'none', TOOLBOX, 'qpdf', '--version']);
-	const pypdfRuntime = run('/usr/bin/docker', ['run', '--rm', '--network', 'none', TOOLBOX, 'python3', '-c', 'import importlib.metadata; print(importlib.metadata.version("pypdf"))']);
-	const dockerfile = await readFile(join(ROOT, 'docker/toolbox/Dockerfile'), 'utf8');
-	const pinnedVersion = dockerfile.match(/^ARG PYPDF_VERSION=(.+)$/mu)?.[1];
-	const pinnedDigest = dockerfile.match(/^ARG PYPDF_WHEEL_SHA256=([a-f0-9]{64})$/mu)?.[1];
-	if (pypdfRuntime.status !== 0 || pypdfRuntime.stdout.trim() !== PYPDF_VERSION || pinnedVersion !== PYPDF_VERSION || pinnedDigest !== PYPDF_WHEEL_SHA256) {
-		throw new Error('Installed pypdf does not match the source-pinned official wheel version and SHA-256.');
+	const qpdfVersion = qpdfVersionResult.stdout.trim().split('\n')[0];
+	if (qpdfVersionResult.status !== 0 || !qpdfVersion || !qpdfVersionResult.cleanup.ok || pythonRuntime.status !== 0 || !pythonRuntime.cleanup.ok) {
+		throw new Error(`Toolbox runtime versions could not be observed: ${qpdfVersionResult.stderr || pythonRuntime.stderr}`);
 	}
-	const qpdfVersion = dockerVersion.stdout.trim().split('\n')[0];
-	if (dockerVersion.status !== 0 || !qpdfVersion) throw new Error(`qpdf version could not be observed: ${dockerVersion.stderr}`);
 	return {
-		wheelPath, receiptPath, workerPath, workerManifestPath, receipt, manifest,
-		wheel: { ...wheel, version: receipt.version, revision: receipt.commit },
+		wheelPath, wheelFilename: wheelAsset.file, receiptPath, workerPath, workerManifestPath, receipt, manifest,
+		wheel: { ...wheel, filename: wheelAsset.file, version: receipt.version, revision: receipt.commit },
 		worker: { ...worker, version: manifest.coreVersion, revision: manifest.revision, target: workerAsset.target, releaseTag: manifest.releaseTag },
-		toolbox: { image: TOOLBOX, imageId: TOOLBOX_ID, qpdfVersion },
-		pypdf: { version: PYPDF_VERSION, wheelSha256: PYPDF_WHEEL_SHA256, runtimeVersionOutput: pypdfRuntime.stdout.trim() },
+		toolbox: {
+			image: TOOLBOX, imageId: image.id, imageIdentity: image,
+			buildEvidence: {
+				dockerfileSha256,
+				dockerfileWorkingGitBlob: dockerfileWorkingBlob.status === 0 ? dockerfileWorkingBlob.stdout.trim() : null,
+				dockerfileCommittedGitBlob: dockerfileCommittedBlob.status === 0 ? dockerfileCommittedBlob.stdout.trim() : null,
+				dockerfileMatchesCommitted: dockerfileWorkingBlob.status === 0 && dockerfileCommittedBlob.status === 0
+					&& dockerfileWorkingBlob.stdout.trim() === dockerfileCommittedBlob.stdout.trim(),
+				baseImage: pins.baseImage,
+				pypdf: { version: pins.pypdfVersion, wheelFilename: pins.pypdfWheelFilename, wheelUrl: pins.pypdfWheelUrl, wheelSha256: pins.pypdfWheelSha256 },
+				observed: { pythonVersion: pythonRuntime.stdout.trim(), pypdfVersion: pypdfRuntime.stdout.trim(), qpdfVersion },
+			},
+			qpdfVersion,
+		},
+		pypdf: { version: pins.pypdfVersion, wheelSha256: pins.pypdfWheelSha256, runtimeVersionOutput: pypdfRuntime.stdout.trim() },
 	};
 }
 
@@ -149,58 +196,81 @@ function seededOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'py
 	}));
 }
 
-function cgroupPolicyDigest() {
-	return evidenceDigest({ isolation: 'one fresh Docker container per invocation', ...RESOURCE_POLICY });
+function cgroupPolicyDigest(toolboxId: string) {
+	return evidenceDigest({ isolation: 'one fresh Docker container per invocation', toolboxId, ...RESOURCE_POLICY });
 }
 
-async function installWheel(wheel: string, runDir: string, uid: number, gid: number, runId: string) {
+async function installWheel(wheel: string, wheelFilename: string, imageId: string, runDir: string, uid: number, gid: number, runId: string) {
 	const installDir = join(runDir, 'python-install');
 	await mkdir(join(installDir, 'product/yampdf/bindings/python/src'), { recursive: true });
 	const name = `yampdf-bench-install-${runId}`;
-	try {
-		const result = run('/usr/bin/docker', [
-			'run', '--name', name, '--rm', '--network', 'none', '--read-only', '--user', `${uid}:${gid}`,
-			'--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '-e', 'HOME=/tmp', '-e', 'PIP_NO_CACHE_DIR=1', '-v', `${wheel}:/artifact/yampdf-0.11.2-py3-none-any.whl:ro`,
-			'-v', `${installDir}:/install:rw`, TOOLBOX, 'python3', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-index', '--no-deps', '--target', '/install/product/yampdf/bindings/python/src', '/artifact/yampdf-0.11.2-py3-none-any.whl',
-		], { timeout: 30_000 });
-		if (result.status !== 0) throw new Error(`Offline wheel staging failed: ${result.stderr || result.stdout}`);
-		return installDir;
-	} finally {
-		run('/usr/bin/docker', ['rm', '-f', name], { timeout: 10_000 });
-	}
+	const result = runNamedContainer(name, [
+		'run', '--name', name, '--rm', '--network', 'none', '--read-only', '--user', `${uid}:${gid}`,
+		'--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '-e', 'HOME=/tmp', '-e', 'PIP_NO_CACHE_DIR=1', '-v', `${wheel}:/artifact/${wheelFilename}:ro`,
+		'-v', `${installDir}:/install:rw`, imageId, 'python3', '-m', 'pip', 'install', '--disable-pip-version-check', '--no-index', '--no-deps', '--target', '/install/product/yampdf/bindings/python/src', `/artifact/${wheelFilename}`,
+	], { timeout: 30_000 });
+	if (result.status !== 0 || !result.cleanup.ok) throw new Error(`Offline wheel staging failed: ${result.stderr || result.stdout || result.cleanup.stderr}`);
+	return installDir;
 }
 
-async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: number, runId: string, outputName: string, qpdfVersion: string, workload: typeof smokeWorkload) {
+async function qpdfOracle(outputPath: string, runDir: string, uid: number, gid: number, runId: string, outputName: string, imageId: string, qpdfVersion: string, workload: typeof smokeWorkload) {
 	const outputDir = dirname(outputPath);
 	const mountPath = `/output/${basename(outputPath)}`;
-	const checkName = `yampdf-bench-qcheck-${runId}`;
-	const check = run('/usr/bin/docker', [
+	const checkName = `yampdf-bench-qcheck-${runId}-${outputName}`;
+	const check = runNamedContainer(checkName, [
 		'run', '--name', checkName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64', '--user', `${uid}:${gid}`,
-		'-v', `${outputDir}:/output:ro`, TOOLBOX, 'qpdf', '--check', mountPath,
+		'-v', `${outputDir}:/output:ro`, imageId, 'qpdf', '--check', mountPath,
 	], { timeout: 20_000 });
-	const jsonName = `yampdf-bench-qjson-${runId}`;
-	const json = run('/usr/bin/docker', [
+	const jsonName = `yampdf-bench-qjson-${runId}-${outputName}`;
+	const json = runNamedContainer(jsonName, [
 		'run', '--name', jsonName, '--rm', '--network', 'none', '--read-only', '--memory=256m', '--memory-swap=256m', '--cpus=1', '--pids-limit=64', '--user', `${uid}:${gid}`,
-		'-v', `${outputDir}:/output:ro`, TOOLBOX, 'qpdf', '--json', '--json-stream-data=inline', mountPath,
+		'-v', `${outputDir}:/output:ro`, imageId, 'qpdf', '--json', '--json-stream-data=inline', mountPath,
 	], { timeout: 20_000, maxBuffer: 8 * 1024 * 1024 });
-	const evidence = check.status === 0 && json.status === 0 ? verifyOutputEvidence(json.stdout, workload) : { passed: false, reason: 'qpdf --check or --json invocation failed.' };
+	let evidence: Record<string, unknown>;
+	let semanticsPassed: boolean | null = null;
+	if (check.status === 0 && json.status === 0 && !check.timedOut && !json.timedOut) {
+		try {
+			evidence = verifyOutputEvidence(json.stdout, workload);
+			semanticsPassed = evidence.passed === true;
+		} catch (error) {
+			evidence = { passed: false, reason: error instanceof Error ? error.message : String(error) };
+			semanticsPassed = null;
+		}
+	} else {
+		evidence = { passed: false, reason: 'qpdf could not produce a complete semantic receipt.' };
+	}
+	const status = classifyQpdfOutcome({
+		checkExitCode: check.status, jsonExitCode: json.status,
+		checkTimedOut: check.timedOut, jsonTimedOut: json.timedOut,
+		cleanupOk: check.cleanup.ok && json.cleanup.ok, semanticsPassed,
+	});
 	const receipt = {
-		oracle: 'qpdf', version: qpdfVersion, independentOf: ['YamPdf Python binding', 'pypdf'],
-		check: { exitCode: check.status, signal: check.signal ?? null, stdout: check.stdout, stderr: check.stderr },
-		json: { exitCode: json.status, signal: json.signal ?? null, stdout: json.stdout, stderr: json.stderr },
+		oracle: 'qpdf', version: qpdfVersion, independentOf: ['YamPdf Python binding', 'pypdf'], status,
+		check: { exitCode: check.status, signal: check.signal ?? null, stdout: check.stdout, stderr: check.stderr, cleanup: check.cleanup },
+		json: { exitCode: json.status, signal: json.signal ?? null, stdout: json.stdout, stderr: json.stderr, cleanup: json.cleanup },
 		evidence,
 	};
 	const qpdfReceiptPath = join(runDir, 'oracles', `${outputName}.qpdf.json`);
-	await mkdir(dirname(qpdfReceiptPath), { recursive: true });
-	await writeFile(qpdfReceiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
-	return { ...receipt, receiptPath: qpdfReceiptPath, receiptDigest: evidenceDigest(receipt), passed: evidence.passed };
+	let receiptWriteError: string | null = null;
+	try {
+		await mkdir(dirname(qpdfReceiptPath), { recursive: true });
+		await writeFile(qpdfReceiptPath, `${JSON.stringify(receipt, null, 2)}\n`);
+	}
+	catch (error) { receiptWriteError = error instanceof Error ? error.message : String(error); }
+	const receiptWithWrite = { ...receipt, receiptWriteError };
+	return {
+		...receiptWithWrite, receiptPath: receiptWriteError ? null : qpdfReceiptPath,
+		receiptDigest: evidenceDigest(receiptWithWrite), passed: status === 'validated',
+	};
 }
 
 async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, order: number, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, installDir: string, uid: number, gid: number, runId: string, workload: typeof smokeWorkload): Promise<Invocation> {
 	const sampleName = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
 	const outputDir = join(runDir, 'outputs');
 	const scratchDir = join(runDir, 'scratch', sampleName);
-	await Promise.all([mkdir(outputDir, { recursive: true }), mkdir(join(scratchDir, 'tmp'), { recursive: true })]);
+	let preparationError: string | null = null;
+	try { await Promise.all([mkdir(outputDir, { recursive: true }), mkdir(join(scratchDir, 'tmp'), { recursive: true })]); }
+	catch (error) { preparationError = error instanceof Error ? error.message : String(error); }
 	const outputPath = join(outputDir, `${sampleName}.pdf`);
 	const containerName = `yampdf-bench-${runId}-${sampleName}`;
 	const scriptPath = join(ROOT, 'tools/scripts/benchmark/participant_helper.py');
@@ -211,11 +281,18 @@ async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, 
 		'-v', `${join(runDir, 'inputs')}:/input:ro`, '-v', `${outputDir}:/output:rw`, '-v', `${scratchDir}:/scratch:rw`,
 		'-v', `${installDir}:/install:ro`, '-v', `${state.workerPath}:/worker/yampdf-worker:ro`, '-v', `${scriptPath}:/participant.py:ro`,
 		'-e', 'PYTHONPATH=/install/product/yampdf/bindings/python/src', '-e', 'PYTHONDONTWRITEBYTECODE=1', '-e', 'PYTHONUNBUFFERED=1', '-e', 'TMPDIR=/scratch/tmp',
-		'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', TOOLBOX, 'python3', '/participant.py', participant,
+		'-e', 'YAMPDF_WORKER=/worker/yampdf-worker', state.toolbox.imageId, 'python3', '/participant.py', participant,
 		'/input/manifest.json', `/output/${basename(outputPath)}`,
 	];
-	const result = run('/usr/bin/docker', dockerArgs, { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
-	if (result.error || result.status === null) run('/usr/bin/docker', ['rm', '-f', containerName], { timeout: 10_000 });
+	let execution: ReturnType<typeof runNamedContainer> | undefined;
+	if (!preparationError) {
+		try { execution = runNamedContainer(containerName, dockerArgs, { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 }); }
+		catch (error) { preparationError = error instanceof Error ? error.message : String(error); }
+	}
+	const result = execution ?? {
+		status: null, signal: null, stdout: '', stderr: preparationError ?? 'Participant container did not start.', wallMs: 0,
+		cleanup: { exitCode: null, stdout: '', stderr: 'No container cleanup result was produced.', ok: false }, timedOut: false,
+	} as ReturnType<typeof runNamedContainer>;
 	let sampler: Record<string, unknown> | null = null;
 	try {
 		const parsed = parseJson<Record<string, unknown>>(result.stdout.trim(), `${participant} sampler receipt`);
@@ -231,16 +308,32 @@ async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, 
 		outputDigest = output.sha256;
 	} catch { /* A missing output is an attributable failed attempt. */ }
 	let oracle: Record<string, unknown> | null = null;
+	let oracleStatus: Invocation['oracleStatus'] = null;
 	let valid: boolean | null = null;
 	if (result.status === 0 && outputBytes !== null) {
-		const oracleResult = await qpdfOracle(outputPath, runDir, uid, gid, runId, sampleName, state.toolbox.qpdfVersion, workload);
-		oracle = oracleResult;
-		valid = oracleResult.passed;
+		try {
+			const oracleResult = await qpdfOracle(outputPath, runDir, uid, gid, runId, sampleName, state.toolbox.imageId, state.toolbox.qpdfVersion, workload);
+			oracle = oracleResult;
+			oracleStatus = oracleResult.status;
+			valid = oracleResult.passed;
+		} catch (error) {
+			oracleStatus = 'failed';
+			valid = false;
+			const failure = qpdfExecutionFailureReceipt({
+				version: state.toolbox.qpdfVersion, workloadId: workload.id, pair, participant, outputPath,
+				outputBytes, outputDigest: outputDigest!, error: error instanceof Error ? error.message : String(error),
+			});
+			const receiptPath = join(runDir, 'oracles', `${sampleName}.qpdf.json`);
+			let receiptWriteError: string | null = null;
+			try { await writeFile(receiptPath, `${JSON.stringify(failure, null, 2)}\n`); }
+			catch (writeError) { receiptWriteError = writeError instanceof Error ? writeError.message : String(writeError); }
+			oracle = { ...failure, receiptPath: receiptWriteError ? null : receiptPath, receiptWriteError };
+		}
 	}
 	const invocation: Invocation = {
 		participant, workloadId: workload.id, pair, order, wallMs: result.wallMs, exitCode: result.status, signal: result.signal ?? null,
-		timedOut: Boolean(result.error?.message.toLowerCase().includes('timed out')), stdout: result.stdout, stderr: result.stderr,
-		sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, valid,
+		timedOut: result.timedOut, stdout: result.stdout, stderr: preparationError ? `${result.stderr}\n${preparationError}`.trim() : result.stderr,
+		containerCleanup: result.cleanup, sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus, valid,
 	};
 	await writeFile(join(runDir, 'attempts', `${String(order).padStart(2, '0')}-${sampleName}.json`), `${JSON.stringify(invocation, null, 2)}\n`);
 	return invocation;
@@ -257,13 +350,14 @@ function environment(toolboxId: string) {
 	return {
 		platform: `${platform()} ${release()}`, architecture: arch(), cpu: model,
 		logicalCpus: cpus().length, memoryBytes: total ? Number(total) * 1024 : totalmem(),
-		toolboxDigest: toolboxId, resourcePolicyDigest: cgroupPolicyDigest(),
+		toolboxDigest: toolboxId, resourcePolicyDigest: cgroupPolicyDigest(toolboxId),
 	};
 }
 
 function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], state: Awaited<ReturnType<typeof verifyInputs>>, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: typeof smokeWorkload): { evidence: BenchmarkEvidence; stats: Record<string, unknown> } {
-	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.sampler !== null && attempt.valid === true && attempt.outputBytes !== null && attempt.outputDigest !== null);
-	const invalid = attempts.find((attempt) => attempt.exitCode === 0 && attempt.valid === false);
+	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null);
+	const invalid = attempts.find((attempt) => attempt.oracleStatus === 'invalid-output');
+	const timedOut = attempts.some((attempt) => attempt.timedOut || attempt.oracleStatus === 'timed-out');
 	const failedAttempts = attempts.length - good.length;
 	const version = participant === 'yampdf' ? state.receipt.version : state.pypdf.version;
 	const packageDigest = participant === 'yampdf' ? state.wheel.sha256 : state.pypdf.wheelSha256;
@@ -279,8 +373,10 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 		result: invalid ? {
 			status: 'invalid-output', reason: `qpdf rejected or mismatched output in pair ${invalid.pair}.`,
 			oracleReceiptDigest: String((invalid.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
+		} : timedOut ? {
+			status: 'timed-out', reason: 'At least one participant or qpdf child exceeded its bounded timeout.',
 		} : failedAttempts > 0 ? {
-			status: 'failed', reason: `${failedAttempts} of ${attempts.length} child invocations or oracle checks failed.`,
+			status: 'failed', reason: `${failedAttempts} of ${attempts.length} child invocations, cleanup steps, or oracle checks failed.`,
 		} : {
 			status: 'measured', failedAttempts: 0,
 			observations: good.map((attempt) => ({
@@ -323,7 +419,7 @@ async function main() {
 	await writeFile(join(runDir, 'inputs/manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 	const uid = process.getuid?.() ?? 1000;
 	const gid = process.getgid?.() ?? 1000;
-	const installDir = await installWheel(state.wheelPath, runDir, uid, gid, runId);
+	const installDir = await installWheel(state.wheelPath, state.wheelFilename, state.toolbox.imageId, runDir, uid, gid, runId);
 	const order = seededOrder();
 	const attemptRecords: Invocation[] = [];
 	let sequence = 0;
@@ -334,7 +430,7 @@ async function main() {
 		}
 	}
 	const workloadIdentityRecord = workloadIdentity(workload);
-	const env = environment(TOOLBOX_ID);
+	const env = environment(state.toolbox.imageId);
 	const yampdf = evidenceFor('yampdf', attemptRecords.filter(({ participant }) => participant === 'yampdf'), state, workloadIdentityRecord, inputDigest, env, workload);
 	const pypdf = evidenceFor('pypdf', attemptRecords.filter(({ participant }) => participant === 'pypdf'), state, workloadIdentityRecord, inputDigest, env, workload);
 	const receipt = {
@@ -353,9 +449,9 @@ async function main() {
 		resourcePolicy: RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attemptRecords.length },
 		limitations: [
-			'PDF file-backed merge only; the render pair and other SDK/library comparators are not implemented in this slice.',
+			'PDF operation smoke only; HTML rendering and other SDK/library comparators are not implemented in this slice.',
 			'Ten deterministic single-page PDFs exercise page geometry, source order, and unique text markers; links, forms, raster fidelity, and large-scale workloads remain uncovered.',
-			'YamPdf uses the exact locally staged v0.22.0 rehearsal wheel and its matching public project worker; the Python package source is recorded as an unreleased candidate because its PyPI publication is pending.',
+			'YamPdf package version, source revision, and worker release identity are read from the validated wheel receipt and worker manifest; this locally supplied candidate receipt is recorded as unreleased.',
 			'Host filesystem cache state is not controlled; cold means a fresh child process and container, not cold storage caches.',
 			'Whole-process CPU and memory are read from the fresh container cgroup when available; missing cgroup values remain null. Scratch high-water is unavailable and remains null.',
 		],

@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pdfPageFixture, parseQpdfPageEvidence, selectWorkload, smokeWorkload, verifyOutputEvidence, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, cleanupWasVerified, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, selectWorkload, smokeWorkload, verifyOutputEvidence, writeInputs } from '../benchmark.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -64,4 +64,47 @@ test('independent qpdf oracle resolves page objects and validates geometry, text
 	expect(verifyOutputEvidence(valid).passed).toBe(true);
 	expect(verifyOutputEvidence(qpdfFixtureJson([1, 0, 2, 3, 4, 5, 6, 7, 8, 9])).passed).toBe(false);
 	expect(() => parseQpdfPageEvidence('{"pages":[],"qpdf":[]}')).toThrow();
+});
+
+
+test('toolbox comparator identity is derived from canonical Dockerfile pins and observed image identity', () => {
+	const pins = parseToolboxPins([
+		'FROM debian:bookworm-slim@sha256:' + 'a'.repeat(64),
+		'ARG PYPDF_VERSION=9.8.7',
+		'ARG PYPDF_WHEEL_URL=https://files.pythonhosted.org/packages/pypdf-9.8.7-py3-none-any.whl',
+		'ARG PYPDF_WHEEL_SHA256=' + 'b'.repeat(64),
+	].join('\n'));
+	expect(pins).toMatchObject({ pypdfVersion: '9.8.7', pypdfWheelFilename: 'pypdf-9.8.7-py3-none-any.whl', pypdfWheelSha256: 'b'.repeat(64) });
+	const image = parseToolboxImageInspection(JSON.stringify([{
+		Id: `sha256:${'c'.repeat(64)}`, Created: '2026-12-14T00:00:00Z', Os: 'linux', Architecture: 'amd64',
+		RepoTags: ['yampdf-toolbox:latest'], RepoDigests: null,
+	}]));
+	expect(image).toMatchObject({ id: `sha256:${'c'.repeat(64)}`, repoTags: ['yampdf-toolbox:latest'], repoDigests: [] });
+	expect(() => parseToolboxPins('FROM debian:stable\nARG PYPDF_VERSION=9.8.7')).toThrow();
+});
+
+test('timeout cleanup and incorrect qpdf results remain explicit and cannot become measurements', () => {
+	expect(cleanupWasVerified(0, '', '')).toBe(true);
+	expect(cleanupWasVerified(1, '', 'Error: No such container: test')).toBe(true);
+	expect(cleanupWasVerified(1, '', 'Cannot connect to the Docker daemon')).toBe(false);
+	const base = { checkExitCode: 0, jsonExitCode: 0, checkTimedOut: false, jsonTimedOut: false, cleanupOk: true };
+	expect(classifyQpdfOutcome({ ...base, semanticsPassed: true })).toBe('validated');
+	expect(classifyQpdfOutcome({ ...base, semanticsPassed: false })).toBe('invalid-output');
+	expect(classifyQpdfOutcome({ ...base, checkExitCode: 2, semanticsPassed: null })).toBe('invalid-output');
+	expect(classifyQpdfOutcome({ ...base, jsonTimedOut: true, semanticsPassed: null })).toBe('timed-out');
+	expect(classifyQpdfOutcome({ ...base, cleanupOk: false, semanticsPassed: true })).toBe('failed');
+});
+
+test('qpdf execution errors retain a digestable per-pair raw receipt without implying a measurement', () => {
+	const receipt = qpdfExecutionFailureReceipt({
+		version: '11.3.0', workloadId: 'merge-10-ordered-file', pair: 2, participant: 'yampdf',
+		outputPath: '/benchmark/outputs/sample.pdf', outputBytes: 512, outputDigest: 'a'.repeat(64), error: 'qpdf child could not start',
+	});
+	expect(receipt).toMatchObject({
+		status: 'failed', pair: 2, participant: 'yampdf',
+		output: { bytes: 512, sha256: 'a'.repeat(64) },
+		failure: { phase: 'oracle-execution', message: 'qpdf child could not start' },
+		check: null, json: null,
+	});
+	expect(receipt.receiptDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
 });
