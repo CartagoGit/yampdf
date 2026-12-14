@@ -38,6 +38,7 @@ The current page puts package and release asset observations into one filtered t
 - acceptance:
   - "`bun test apps/docs/tests/downloads.spec.ts --bail` proves that EN/ES overview and package detail views separate registry activity from GitHub release asset counters, show source and observation provenance with each distinct period, preserve missing states and package navigation, never combine incomparable counts, preserve filters and export, and fit desktop and mobile viewports."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/docs/tests/downloads.spec.ts @b9c5d82
 
 ## acceptance
 
