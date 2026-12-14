@@ -2,7 +2,7 @@
 id: x-f59a4559
 title: "x-f85b59bb S1 follow-up: Use the platform worker filename for both installed Java locations"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-13
