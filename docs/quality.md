@@ -277,6 +277,38 @@ Check each reported version and its dependents, including build dependencies.
 Record the audited Git commit with the output so the evidence can be reproduced
 after a proposal moves between lifecycle folders.
 
+## Browser and binding test isolation
+
+The TypeScript binding suite checks engine ownership through the operating
+system. When other worktrees use Chromium on the same host, run the suite in
+the canonical toolbox with networking disabled and a private process namespace.
+From a Linux x64 source checkout with installed workspace dependencies, build
+the release worker and native library with
+`cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml`.
+Provision and verify the managed browser with `bun run fetch-engine` and
+`bun run fetch-engine verify`. In the container, point `YAMPDF_WORKER`,
+`YAMPDF_NATIVE` and `YAMPDF_CHROME` to those verified files.
+
+```bash
+bun run toolbox run --offline env \
+  YAMPDF_WORKER=/work/product/yampdf/core/target/release/yampdf-worker \
+  YAMPDF_NATIVE=/work/product/yampdf/core/target/release/libyampdf.so \
+  YAMPDF_CHROME=/work/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell \
+  YAMPDF_SASS_COMPILER=/usr/local/bin/sass YAMPDF_NO_SANDBOX=1 \
+  bun test product/yampdf/bindings/ts --bail
+```
+
+For a worktree with dependencies linked to a separate checkout, bind both
+directories at their original paths in the same toolbox image. Record the
+checkout, toolbox, worker and browser in the receipt.
+
+Run `bun test apps/preview/tests/*.spec.ts --bail` on the host with the managed
+browser and its verified release receipt. The file-based PHP examples use
+the host Docker client and daemon to launch the toolbox. Run
+`bun tools/scripts/bindings/test-bindings.script.ts` separately for the Python
+and PHP contract suites and the shared TypeScript, Python and PHP merge proof,
+which compares byte and path results against the worker's PDF geometry.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
