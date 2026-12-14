@@ -619,6 +619,18 @@ for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 }
 ok('every toolbox-consuming JOB builds the image first');
 
+const nativeConsumer = read('native-consumer.yml');
+if (nativeConsumer) {
+	const matrixTargets = ['linux-x64-glibc', 'linux-arm64-glibc', 'macos-arm64', 'macos-x64']
+		.every((target) => nativeConsumer.includes(`runtime_target: ${target}`));
+	const installEnv = /name: Install one SDK and provision the matching worker[\s\S]*?YAMPDF_EXPECTED_TARGET: \$\{\{ matrix\.runtime_target \}\}[\s\S]*?YAMPDF_NO_SANDBOX: \$\{\{ matrix\.no_sandbox \}\}/.test(nativeConsumer);
+	const windowsEnv = /name: Install one SDK and provision the matching worker[\s\S]*?YAMPDF_EXPECTED_TARGET: windows-x64[\s\S]*?YAMPDF_NO_SANDBOX: '0'/.test(nativeConsumer);
+	const triggers = ['product/yampdf/core/toolchain/dart-sass.json', 'product/yampdf/core/src/styles/**', 'product/yampdf/core/src/io/verified_download_service.rs']
+		.every((path) => nativeConsumer.includes(`      - '${path}'`));
+	if (!matrixTargets || !installEnv || !windowsEnv || !triggers) fail('native-consumer.yml: install-step platform environment or Sass/proxy trigger contract is incomplete');
+	else ok('native-consumer.yml preserves per-platform install environment and Sass/proxy trigger coverage');
+}
+
 // 5. The monolithic validate.yml is retired.
 if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
 else ok('monolithic validate.yml retired');
