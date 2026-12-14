@@ -381,9 +381,11 @@ function retainedPreviewProof(runner: CommandRunner, mainSha: string, digest: st
 					`preview-sdk-proof-${run.databaseId}-${run.attempt}`, '--dir', directory]);
 				if (downloaded.status !== 0) continue;
 				const receipts = findFiles(directory).filter((file) => basename(file) === 'proof-receipt.json');
-				if (receipts.length !== 1) continue;
+				const rehearsals = findFiles(directory).filter((file) => basename(file) === 'project-rehearsal.json');
+				if (receipts.length !== 1 || rehearsals.length !== 1) continue;
 				const checked = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--check-evidence=${receipts[0]}`,
-					`--expected-digest=${digest}`, `--expected-commit=${run.headSha}`, `--expected-run=${run.databaseId}`]);
+					`--expected-rehearsal=${rehearsals[0]}`, `--expected-digest=${digest}`,
+					`--expected-commit=${run.headSha}`, `--expected-run=${run.databaseId}`]);
 				if (checked.status === 0) return run.databaseId;
 			} finally {
 				rmSync(directory, { recursive: true, force: true });

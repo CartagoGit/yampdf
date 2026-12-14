@@ -16,6 +16,7 @@ const { values } = parseArgs({ options: {
 	'fingerprint-commit': { type: 'string' }, 'record-junit': { type: 'string' },
 	'check-evidence': { type: 'string' }, 'expected-digest': { type: 'string' },
 	'expected-commit': { type: 'string' }, 'expected-run': { type: 'string' },
+	'expected-rehearsal': { type: 'string' },
 } });
 function proofDirectory(output: string): string {
 	const resolved = resolve(output);
@@ -70,8 +71,26 @@ if (values.help) {
 	const receiptFile = Bun.file(values['check-evidence']);
 	if (!receiptFile.size || receiptFile.size > 64 * 1024) throw new Error('Expected a bounded Preview proof receipt');
 	const receipt = await receiptFile.json() as PreviewSdkProofReceipt;
-	const current = { ...receipt, inputDigest: values['expected-digest'] ?? '' };
-	if (receipt.commit !== values['expected-commit'] || receipt.workflowRunId !== Number(values['expected-run'])
+	const rehearsalPath = values['expected-rehearsal'];
+	if (!rehearsalPath) throw new Error('Checking retained evidence requires the independently recorded project rehearsal');
+	const rehearsalFile = Bun.file(rehearsalPath);
+	if (!rehearsalFile.size || rehearsalFile.size > 64 * 1024) throw new Error('Expected a bounded project rehearsal');
+	const rehearsal = await rehearsalFile.json() as PreviewSdkProofInputs & {
+		worker: { sha256: string };
+		installations: Record<string, { archive: { sha256: string } }>;
+	};
+	const current = {
+		inputDigest: values['expected-digest'] ?? '',
+		workerDigest: rehearsal.worker.sha256,
+		archives: {
+			ts: rehearsal.installations.ts?.archive.sha256 ?? '',
+			python: rehearsal.installations.python?.archive.sha256 ?? '',
+			php: rehearsal.installations.php?.archive.sha256 ?? '',
+		},
+	};
+	if (receipt.commit !== values['expected-commit'] || rehearsal.commit !== values['expected-commit']
+		|| fingerprintPreviewSdkProof(rehearsal, root) !== values['expected-digest']
+		|| receipt.workflowRunId !== Number(values['expected-run'])
 		|| !canRetainPreviewSdkProof(current, receipt, Date.now())) {
 		throw new Error('The previous workflow receipt cannot certify the current Preview proof inputs');
 	}
