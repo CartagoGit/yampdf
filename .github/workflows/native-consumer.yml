@@ -114,6 +114,7 @@ jobs:
       - name: Install one SDK and provision the matching worker
         env:
           YAMPDF_EXPECTED_TARGET: ${{ matrix.runtime_target }}
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
@@ -175,6 +176,7 @@ jobs:
       - name: Install one SDK and provision the matching worker
         env:
           YAMPDF_EXPECTED_TARGET: windows-x64
+          YAMPDF_NO_SANDBOX: '0'
         run: |
           $bin = (Get-Command node.exe).Source
           $env:YAMPDF_NPM_RUNTIME = $bin
