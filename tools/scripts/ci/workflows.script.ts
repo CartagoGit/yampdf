@@ -672,6 +672,16 @@ if (nativeConsumer) {
 	else ok('native-consumer.yml preserves per-platform install environment and Sass/proxy trigger coverage');
 }
 
+const registryCandidate = read('registry-candidate.yml');
+if (registryCandidate) {
+	const stage = new Map(jobsOf(registryCandidate)).get('stage-candidate') ?? '';
+	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
+	const offlineVerification = /docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox[^\n]*\n\s*bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/.test(stage);
+	if (!nativePreparation || !offlineVerification) {
+		fail('registry-candidate.yml: prepare npm with verified release workers on the native runner and verify receipts offline');
+	} else ok('registry-candidate.yml keeps native npm preparation and offline receipt verification');
+}
+
 // 5. The monolithic validate.yml is retired.
 if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
 else ok('monolithic validate.yml retired');
