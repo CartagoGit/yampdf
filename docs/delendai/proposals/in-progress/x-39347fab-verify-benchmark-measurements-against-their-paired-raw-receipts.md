@@ -2,7 +2,7 @@
 id: x-39347fab
 title: "Verify benchmark measurements against their paired raw receipts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
