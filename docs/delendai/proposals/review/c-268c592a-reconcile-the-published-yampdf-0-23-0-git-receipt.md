@@ -2,7 +2,7 @@
 id: c-268c592a
 title: "Reconcile the published YamPdf 0.23.0 Git receipt"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -30,7 +30,7 @@ Protected promotion #50 merged certified develop 9ed40208b28905163982cf23ddca9e0
 - global_gate: none
 
 ### S1 — Follow main and record the exact pre-alpha Git receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Merge the exact annotated, promoted main revision into the owned unit, reusing the Release Engine. Preserve existing registry fields and update public npm evidence separately after registry attestation.
@@ -38,6 +38,10 @@ Protected promotion #50 merged certified develop 9ed40208b28905163982cf23ddca9e0
   - "`git merge-base --is-ancestor origin/main HEAD` proves the unit includes the promoted revision independently verified as the target of v0.23.0."
   - "`bun tools/scripts/release/engine/record.script.ts --revision=d3f1a691e409e0e6e4cb3cb0d34b66f9d7903f29 --tag=v0.23.0` writes the exact Git receipt, preserves registry data and repeats byte-for-byte."
   - "`bun run validate` passes and certified delivery leaves the tagged commit in origin/develop with the matching release ledger."
+- ledger: {"activeMs":375431,"agent":"gpt-6-luna","at":"2026-12-14T09:29:36.431Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-268c592a-S1/record-prealpha-0-23-0","wallMs":375431}
+- shipped-in: `d5c2a85f83fe`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
