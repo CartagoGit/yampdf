@@ -1479,6 +1479,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const transitionDurations = getComputedStyle(measurementResultBody).transitionDuration.split(',');
 		const measurementRailTransition = transitionDurations.some((duration) => Number.parseFloat(duration) > 0);
 		let measurementRailNoOverlap = true;
+		let measurementRailInFlow = true;
 		let measurementRailReachable = true;
 		let measurementRailScrollable = true;
 		let measurementRailFocusRetained = true;
@@ -1562,6 +1563,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			measurementRail.scrollIntoView({ block: 'center' });
 			const scrolledIntoView = readRailScrollState();
 			const railRect = measurementRail.getBoundingClientRect();
+			const railPosition = getComputedStyle(measurementRail).position;
 			const viewerRect = measurementViewer.getBoundingClientRect();
 			const frameRect = byId('viewer').getBoundingClientRect();
 			const pageRects = [...document.querySelectorAll('#pages canvas')].map((page) => page.getBoundingClientRect());
@@ -1585,6 +1587,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				viewport: [innerWidth, innerHeight],
 				viewer: serialRect(viewerRect),
 				rail: serialRect(railRect),
+				railPosition,
 				pages: pageRects.map(serialRect),
 				visiblePages: visiblePageRects,
 				railDisjoint,
@@ -1592,6 +1595,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				scroll: { beforeFocus, beforeOpen, opened, scrolledIntoView },
 			});
 			measurementRailNoOverlap &&= railDisjoint && canvasesDisjoint;
+			measurementRailInFlow &&= railPosition !== 'absolute';
 			measurementRailReachable &&= railRectInViewport && railRect.width > 0.5 && railRect.height > 0.5;
 			measurementRailScrollable &&= ['auto', 'scroll'].includes(getComputedStyle(measurementRail).overflowY);
 			measurementRailFocusRetained &&= document.activeElement === measurementRailToggle
@@ -1811,6 +1815,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			measurementControlAccessible,
 			measurementRailTransition,
 			measurementRailNoOverlap,
+			measurementRailInFlow,
 			measurementRailReachable,
 			measurementRailScrollable,
 			measurementRailFocusRetained,
@@ -2488,6 +2493,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				measurementControlAccessible: true,
 				measurementRailTransition: true,
 				measurementRailNoOverlap: true,
+				measurementRailInFlow: true,
 				measurementRailReachable: true,
 				measurementRailScrollable: true,
 				measurementRailFocusRetained: true,
