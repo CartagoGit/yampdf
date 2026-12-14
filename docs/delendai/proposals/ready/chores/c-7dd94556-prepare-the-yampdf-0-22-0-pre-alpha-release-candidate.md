@@ -31,7 +31,7 @@ The verified worker manifest now wins over stale native npm packages. Preview re
 
 ### S1 — Generate and certify release candidate metadata
 - **Status**: pending
-- **Files**: `package.json`, `CHANGELOG.md`, `apps/preview/package.json`, `apps/preview/CHANGELOG.md`, `apps/yampdf/package.json`, `apps/yampdf/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/src/version.constant.ts`, `releases/compatibility.json`, `releases/state.json`, `bun.lock`
+- **Files**: `package.json`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/yampdf/CHANGELOG.md`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use Release Engine plan and prepare against the exact integrated head and origin/main. Verify repeat preparation is byte-identical and leaves the existing registry receipts intact. Prepare metadata without bypassing the separate hosted certification and promotion gates.
 - acceptance:
