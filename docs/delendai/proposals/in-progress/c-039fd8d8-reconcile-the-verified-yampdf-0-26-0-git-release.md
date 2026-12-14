@@ -2,7 +2,7 @@
 id: c-039fd8d8
 title: "Reconcile the verified YamPdf 0.26.0 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
