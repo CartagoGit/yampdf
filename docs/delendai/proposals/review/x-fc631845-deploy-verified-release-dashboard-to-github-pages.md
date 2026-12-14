@@ -2,7 +2,7 @@
 id: x-fc631845
 title: "deploy verified release dashboard to GitHub Pages"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2026-12-14
@@ -31,12 +31,16 @@ The existing docs build already supports /yampdf/ but has no Pages deployment an
 - global_gate: none
 
 ### S1 — verified Pages release workflow
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:.github/workflows/pages.yml`, `.github/actions/build-docs/action.yml`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` accepts the workflow and policy; the workflow verifies an exact semver project tag reachable from main, builds /yampdf/ with that revision, and grants pages:write/id-token:write only to the deploy job."
+- ledger: {"activeMs":475540,"agent":"gpt-5.6-luna","at":"2026-12-14T22:25:30.540Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-fc631845-all/github-pages-dashboard","wallMs":475540}
+- shipped-in: `ae1318543712`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
