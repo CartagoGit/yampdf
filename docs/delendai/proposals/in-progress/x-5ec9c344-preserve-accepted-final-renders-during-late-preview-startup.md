@@ -38,6 +38,8 @@ A deterministic browser probe delayed `/api/capabilities`, started an opted-in 2
   - "bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'late capability startup preserves an accepted file-backed render' passes with capabilities held while the user render starts; startup preserves the canonical default runtime and document token; AbortSignal remains live; user values remain unchanged; viewer mounts a canvas; final summary is available; open/download URLs share the publication and both SHA-256 digests match the immutable session receipt."
   - "bun test apps/preview/tests/preview-command-timing.spec.ts apps/preview/tests/preview-ui.unit.spec.ts --bail passes and existing cancellation/source ownership behavior remains intact."
   - "bun run typecheck and bun run validate pass."
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @e637b32
+- criterion-evidence: 2 pass apps/preview/tests/preview-command-timing.spec.ts @e637b32
 
 ## acceptance
 
