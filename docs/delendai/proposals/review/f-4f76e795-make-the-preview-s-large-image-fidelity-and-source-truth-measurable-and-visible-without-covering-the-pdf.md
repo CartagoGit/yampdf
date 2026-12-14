@@ -11,6 +11,7 @@ createdAt: 2026-12-09T19:14:33.876Z
 shipped-in:
   - "6788a6bae06d20ff76efd4680577ad8710c9b8c0"
   - "514bb76879cd678554058f94dabfe1b1287235a0"
+  - "4b5381ff4eb8"
 ---
 
 # f-4f76e795 — Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF
@@ -74,6 +75,11 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` preserves the full native rendering and merge suite."
 - ledger: {"activeMs":806240,"agent":"gpt-6.2-sol","at":"2026-12-11T11:01:10.240Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S1/prove-large-image-fidelity-using-shared-policy","wallMs":2626240}
 - shipped-in: `4b5381ff4eb8`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 4b5381ff4eb8, validate exit 0 and tests 15/15 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g35, worker provisioned; delivery 4b5381ff4eb8 verified ON develop): exit 0 with 10 … (2) Green in the same declared run (the command executes once and covers both acceptance lines): the unsupported/larger/expired-candidate rows asserting original P… (3) Both ran exactly as declared: image-corpus.script.ts --verify exit 0 with "image corpus verified at .../image-corpus/v1" (shared x-ee977e75 authority; git stat… (4) Ran exactly as declared: exit 0 with 58 test-result blocks all green (full native suite — rendering, merge, worker contract, transport, corpus — 0 failed in ev… — All four S1 gates executed verbatim in the review worktree; commitHash 4b5381ff4eb8 verified as an ancestor of origin/develop (the refusal against my claim commit d78f4342d was corrected to the landed delivery). tests 15/15 = the two named spec suites; the full-suite run is cited per criterion. Non-goals hold: no new corpus files, optimizer behavior limited to the policy spec's own candidates.
+- review-attribution: gpt-6.2-sol from commit 4b5381ff4eb8 names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S1/prove-large-image-fidelity-using-shared-policy (4b5381ff4eb80627709adc0866ca18e6af5c8016), opened by mai-code-2-flash
 
 ### S2 — Capture per-image fidelity evidence at the real render boundary
 - **Status**: done
