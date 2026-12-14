@@ -19,6 +19,7 @@
 import { listFiles, readFile, type Root } from './git.helper.ts';
 import { hashFiles, hashJson } from './hash.helper.ts';
 import { canonicalRepositoryPath, productionInputPaths, type ComponentDef } from './registry.helper.ts';
+import { versionFilePath } from './version_files.service.ts';
 
 /**
  * Files that never ship: tests, documentation (including the CHANGELOG the
@@ -239,7 +240,7 @@ export function implementationHash(revision: string, def: ComponentDef, root?: R
 	for (const f of sourceFiles(revision, def, root)) {
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f) });
 	}
 	return hashFiles(files);
 }
@@ -273,7 +274,7 @@ export function packageHash(revision: string, def: ComponentDef, root?: Root): s
 	for (const f of artifactFiles(revision, def, root)) {
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f) });
 	}
 	if (!files.length) return hashJson({ empty: true });
 	return hashFiles(files);
@@ -285,4 +286,28 @@ export function stripVersion(content: string, def: ComponentDef): string {
 	const key = def.versionField.split('.').pop() ?? 'version';
 	const re = new RegExp(`("${key}"\\s*:\\s*")[^"]+(")`, 'g');
 	return content.replace(re, `$1<version>$2`).replace(new RegExp(`^(\\s*${key}\\s*=\\s*")[^"]+(")`, 'gm'), `$1<version>$2`);
+}
+
+/**
+ * Classification ignores generated release-projected version literals, just
+ * as it ignores the component manifest version. Build-input fingerprints
+ * intentionally call stripVersion directly and therefore retain these exact
+ * generated inputs as evidence of what was built.
+ */
+function stripClassificationVersion(content: string, def: ComponentDef, file: string): string {
+	const entry = {
+		component: def.kind === 'typescript' ? 'ts' : def.kind,
+		title: def.title,
+		version: '',
+		registry: def.registry,
+		path: def.path,
+		coreVersion: null,
+		coreVersionRange: null,
+		contractVersions: [0],
+		workerProtocolVersions: [0],
+		abiVersions: [0],
+	};
+	if (versionFilePath(entry) !== file) return stripVersion(content, def);
+	return stripVersion(content, def)
+		.replace(/(\b(?:BINDING_VERSION|CORE_VERSION|CORE_VERSION_RANGE)\b\s*(?:=|:)\s*)(["'])(?:[^"']*)(\2)/g, '$1$2<version>$3');
 }

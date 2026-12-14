@@ -75,6 +75,42 @@ test('a version bump moves none of the fingerprints', () => {
 	expect(stripVersion(manifest, core())).not.toContain('0.1.1');
 });
 
+test('generated release version files do not reclassify an adopted component', () => {
+	const fixture = createFixture();
+	try {
+		const generated = 'bindings/lib/src/version.constant.ts';
+		const before = commit(fixture.root, {
+			[generated]: [
+				'export const BINDING_VERSION = "0.1.0";',
+				'export const CORE_VERSION = "0.1.0";',
+				'export const CORE_VERSION_RANGE = "^0.1.0";',
+				'',
+			].join('\n'),
+		}, 'fixture: generate the adopted release version');
+		const after = commit(fixture.root, {
+			[generated]: [
+				'export const BINDING_VERSION = "0.1.1";',
+				'export const CORE_VERSION = "0.1.1";',
+				'export const CORE_VERSION_RANGE = "^0.1.1";',
+				'',
+			].join('\n'),
+		}, 'fixture: regenerate adopted release version');
+		const binding = fixture.registry.components.lib!;
+		expect(implementationHash(after, binding, fixture.root)).toBe(implementationHash(before, binding, fixture.root));
+		expect(packageHash(after, binding, fixture.root)).toBe(packageHash(before, binding, fixture.root));
+		// Build evidence remains exact: generated inputs are not normalized here.
+		expect(buildInputHash(after, binding, fixture.root)).not.toBe(buildInputHash(before, binding, fixture.root));
+		const beforePlan = planRelease(fixture.registry, { versions: {}, adopted: {}, revision: '' }, fixture.baseline, before, policy, fixture.root);
+		const afterPlan = planRelease(fixture.registry, { versions: {}, adopted: {}, revision: '' }, fixture.baseline, after, policy, fixture.root);
+		const beforeComponent = beforePlan.components.find(({ component }) => component === 'lib');
+		const afterComponent = afterPlan.components.find(({ component }) => component === 'lib');
+		expect(afterComponent?.rule).toBe(beforeComponent?.rule);
+		expect(afterComponent?.reason).toBe(beforeComponent?.reason);
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('a contract is one path or a list, and a one-path list hashes as the path', () => {
 	const single = core();
 	const listed = { ...single, contract: ['core/contract/job.schema.json'] };
