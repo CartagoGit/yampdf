@@ -2,7 +2,7 @@
 id: x-05f19732
 title: "Restrict SDK worker subprocesses to purpose-specific environments"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
