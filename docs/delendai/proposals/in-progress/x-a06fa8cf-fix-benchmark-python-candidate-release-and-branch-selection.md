@@ -2,7 +2,7 @@
 id: x-a06fa8cf
 title: "fix benchmark Python candidate release and branch selection"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: all
 date: 2026-12-14
