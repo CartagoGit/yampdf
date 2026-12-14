@@ -30,9 +30,9 @@ The review of c-97a0a9a6 S1 delegated these criteria here (follow-up), so the re
 
 - global_gate: none
 
-### S1 — Upgrade serde_json to the RustSec patched release
+### S1 — Repair the review scope for the verified serde_json upgrade
 - **Status**: pending
-- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
+- **Files**: `docs/delendai/proposals/review/c-97a0a9a6-c-222078ef-s1-follow-up-upgrade-serde-json-to-the-rustsec-patched-release.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
