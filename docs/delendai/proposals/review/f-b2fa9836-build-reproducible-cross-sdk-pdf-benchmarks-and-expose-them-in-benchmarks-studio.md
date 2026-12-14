@@ -2,7 +2,7 @@
 id: f-b2fa9836
 title: "Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-13
@@ -69,6 +69,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 - review-log: approved by gpt-5.6-luna — verified at 3d6310515461, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 6/6: (1) Review worktree execution: 16 pass, 0 fail, 101 expect() calls. (2) Checkpoint render-invoice-timer-fix run 83d51c5b-c7e9-43e2-b5c0-d748917945b8: 3 paired samples, geometry/text/raster oracle receipts, 0 failures. (3) Checkpoint python-warm run 02f8ec32-45da-490c-8761-38b8e9ad1440: 3 sessions x 1 warmup + 3 measured per participant, 9 observations each, qpdf receipts, 0 fail… (4) Checkpoint js-0115 run 9d7ac172-cc6e-4e29-81bb-71ace85604d3: 3 seeded pairs per participant, qpdf geometry/order/text, 0 failures. (5) Checkpoint php-0103 run c2736626-1f21-4ed3-abbf-10fb9246e386: 3 seeded pairs per participant, qpdf geometry/order/text including Form XObjects, 0 failures. (6) Review worktree: bunx tsc --noEmit exit 0 and bun run validate PASS.
+- shipped-in: `3d6310515461`
 
 ### S3 — Refresh, verify and retain benchmarks automatically
 - **Status**: review
@@ -102,6 +103,8 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @7688fbb
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @7688fbb
 - criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
+- ledger: {"activeMs":1066082,"agent":"gpt-6-luna","at":"2026-12-14T14:15:58.082Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio","wallMs":1066082}
+- shipped-in: `7688fbb06556`
 
 ### S5 — Use runner temp paths only in supported workflow contexts
 - **Status**: pending
@@ -114,6 +117,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "bun run validate exits 0"
   - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
 - ledger: {"activeMs":57171,"agent":"gpt-6-luna","at":"2026-12-14T12:13:06.171Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S5/benchmark-workflow-runner-context","wallMs":57171}
+- shipped-in: `6cf5c88f89cf`
 
 ### S6 — Share benchmark temporary paths across refresh, verify and retention steps
 - **Status**: pending
@@ -126,6 +130,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "bun run validate and YAML workflow structure checks pass."
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
+- shipped-in: `16ce634b827b`
 
 ### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
 - **Status**: review
@@ -144,6 +149,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+- shipped-in: `cd39754bf0cc`
 
 ## acceptance
 
