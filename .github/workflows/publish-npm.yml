@@ -213,3 +213,31 @@ jobs:
           if [[ -n "$next" ]]; then
             npm dist-tag add "yampdf@$next" latest
           fi
+
+  attach-npm-assets:
+    needs: [build-worker-artifacts, registry-candidate, plan-npm-release, publish-npm]
+    if: github.ref == 'refs/heads/main' && github.sha == needs.build-worker-artifacts.outputs.certified_commit && github.sha == needs.registry-candidate.outputs.certified_commit && needs.plan-npm-release.outputs.action != 'bootstrap'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.registry-candidate.outputs.certified_commit }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.registry-candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/npm-candidate
+      - name: Archive the exact public npm tarball on the TypeScript release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TS_TAG: ${{ inputs.ts_tag }}
+          CERTIFIED_COMMIT: ${{ needs.registry-candidate.outputs.certified_commit }}
+          CANDIDATE_DIRECTORY: ${{ runner.temp }}/npm-candidate
+          EXPECTED_INTEGRITY: ${{ needs.plan-npm-release.outputs.integrity }}
+        run: bun tools/scripts/package/npm-release.script.ts attach-npm "$TS_TAG" "$CERTIFIED_COMMIT" "$CANDIDATE_DIRECTORY" "$EXPECTED_INTEGRITY"
