@@ -44,9 +44,6 @@ The review of x-26c7fcd3 S1 delegated these criteria here (follow-up), so the re
 
 ## acceptance
 
-- `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0.
-- `cargo test --release --test render_stage_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural.
-- `cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default.
 - `cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0.
 - `cargo test --locked --release --test render_stage_spec --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural.
 - `cargo test --locked --release --test render_stage_structural_spec --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1` exits 0 and proves the structural initializer uses the contract-owned default.
