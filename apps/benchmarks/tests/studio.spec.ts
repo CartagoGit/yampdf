@@ -1,11 +1,11 @@
 import { expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BenchmarkEvidence } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
-import { orderStudioRecords, projectBenchmarkComparison, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
-import { benchmarkComparisonSlotKey, benchmarkPlanKey } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { orderStudioRecords, projectBenchmarkComparison, readStudioLaneAttempts, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
+import { benchmarkComparisonSlotKey, benchmarkPlanKey, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 
 const digest: Sha256 = `sha256:${'a'.repeat(64)}`;
 const other: Sha256 = `sha256:${'b'.repeat(64)}`;
@@ -93,12 +93,37 @@ test('distinguishes an absent artifact from a malformed artifact', async () => {
   const root = await mkdtemp(join(tmpdir(), 'yampdf-empty-benchmark-'));
   try {
     const { data } = await readStudioSnapshot(root);
-    expect(data).toEqual({ status: 'missing', generatedAt: null, latestAttempt: null, comparisons: [] });
+    expect(data).toEqual({ status: 'missing', generatedAt: null, latestAttempt: null, comparisons: [], laneAttempts: [] });
     await Bun.write(join(root, 'manifest.json'), '{}');
     await expect(readStudioSnapshot(root)).rejects.toThrow('schema');
   } finally {
     await rm(root, { force: true, recursive: true });
   }
+});
+
+test('keeps the previous exact lane receipt readable when a newer lane is awaiting verification', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'yampdf-benchmark-lane-'));
+  try {
+    const fixtures = join(import.meta.dir, '../../../tools/scripts/benchmark-artifacts/tests/fixtures');
+    const manifestBytes = await readFile(join(fixtures, 'legacy-hosted-manifest.json'));
+    const attemptBytes = await readFile(join(fixtures, 'legacy-hosted-attempt.json'));
+    const laneRoot = join(root, 'lane-attempts', 'javascript');
+    await mkdir(laneRoot, { recursive: true });
+    await writeFile(join(laneRoot, 'manifest.json'), manifestBytes);
+    await writeFile(join(laneRoot, 'attempt.json'), attemptBytes);
+    await writeFile(join(root, 'lane-status.json'), JSON.stringify({ schemaVersion: 1, lanes: [{ language: 'javascript',
+      receipt: { attemptSha256: sha256(attemptBytes), manifestSha256: sha256(manifestBytes) },
+      unavailable: { status: 'awaiting-verification', attemptedAt: '2026-12-14T00:00:00.000Z', candidateVersion: '0.11.7',
+        currentVersion: '0.11.6', reason: 'Exact candidate staging is not available.' } }] }));
+    const parsedManifest = JSON.parse(manifestBytes.toString('utf8')) as BenchmarkManifest;
+    expect(await readStudioLaneAttempts(root, parsedManifest)).toEqual([{ language: 'javascript', status: 'awaiting-verification',
+      attemptedAt: '2026-12-14T00:00:00.000Z', candidateVersion: '0.11.7', currentVersion: '0.11.6', reason: 'Exact candidate staging is not available.' }]);
+    await writeFile(join(root, 'lane-status.json'), JSON.stringify({ schemaVersion: 1, lanes: [{ language: 'javascript',
+      receipt: { attemptSha256: sha256(Buffer.from('tampered')), manifestSha256: sha256(manifestBytes) },
+      unavailable: { status: 'awaiting-verification', attemptedAt: '2026-12-14T00:00:00.000Z', candidateVersion: null,
+        currentVersion: '0.11.6', reason: 'Awaiting candidate.' } }] }));
+    await expect(readStudioLaneAttempts(root, parsedManifest)).rejects.toThrow('digest');
+  } finally { await rm(root, { force: true, recursive: true }); }
 });
 
 const artifact = process.env.YAMPDF_BENCHMARK_ARTIFACT;

@@ -8,6 +8,7 @@ import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/ar
 import { benchmarkComparisonSlotKey, benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
 import { resolveCertifiedPythonInputs } from '../provenance.service.ts';
+import { updateLaneIndex } from '../refresh.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
 
@@ -41,6 +42,21 @@ describe('offline Python artifact admission', () => {
 			await symlink(wheel, alias);
 			await expect(resolveCertifiedPythonInputs(alias, receiptPath, worker, manifestPath)).rejects.toThrow('regular files without symlink paths');
 		} finally { await rm(root, { recursive: true, force: true }); }
+	});
+});
+
+describe('independent benchmark lane status', () => {
+	test('records an unavailable refresh without replacing the exact prior lane receipt', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'benchmark-lane-status-'));
+		try {
+			const prior = { language: 'python' as const, receipt: { attemptSha256: digest('a'), manifestSha256: digest('b') } };
+			await writeFile(join(root, 'lane-status.json'), JSON.stringify({ schemaVersion: 1, lanes: [prior] }));
+			await updateLaneIndex(root, { language: 'python', unavailable: { status: 'awaiting-verification', attemptedAt: '2026-12-14T00:00:00.000Z',
+				candidateVersion: '0.11.7', currentVersion: '0.11.2', reason: 'Exact candidate staging has expired.' } });
+			const updated = JSON.parse(await readFile(join(root, 'lane-status.json'), 'utf8')) as { lanes: unknown[] };
+			expect(updated.lanes).toEqual([{ language: 'python', receipt: prior.receipt, unavailable: { status: 'awaiting-verification',
+				attemptedAt: '2026-12-14T00:00:00.000Z', candidateVersion: '0.11.7', currentVersion: '0.11.2', reason: 'Exact candidate staging has expired.' } }]);
+		} finally { await rm(root, { force: true, recursive: true }); }
 	});
 });
 

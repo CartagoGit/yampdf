@@ -25,7 +25,7 @@ type Copy = {
 const copy: Record<Locale, Copy> = {
   en: {
     eyebrow: 'Evidence, side by side', title: 'Benchmarks Studio',
-    intro: 'Explore measured PDF workloads by SDK language. Every comparison keeps its package identity, environment, samples and correctness limits attached.',
+    intro: 'Compare measured PDF workloads across SDK languages, with package identity, environment, paired samples and correctness limits attached.',
     dataState: 'Saved benchmark evidence', loadFailed: 'Saved benchmark data could not be loaded. This view is using its local empty state; no measurements were substituted.',
     language: 'SDK language', comparison: 'Alternative', workload: 'Workload', choose: 'Choose',
     share: 'Copy selection link', copied: 'Selection link copied.', copyFailed: 'Could not copy the link. Copy it from the address bar instead.',
@@ -45,7 +45,7 @@ const copy: Record<Locale, Copy> = {
   },
   es: {
     eyebrow: 'Evidencia comparada', title: 'Estudio de benchmarks',
-    intro: 'Explora cargas PDF medidas por lenguaje de SDK. Cada comparación conserva la identidad del paquete, el entorno, las muestras y los límites de corrección.',
+    intro: 'Compara cargas PDF medidas entre lenguajes, con paquetes, entorno, muestras pareadas y límites de corrección.',
     dataState: 'Evidencia de benchmarks guardada', loadFailed: 'No se pudieron cargar los datos guardados. Esta vista muestra su estado local vacío; no se han sustituido mediciones.',
     language: 'Lenguaje del SDK', comparison: 'Alternativa', workload: 'Carga de trabajo', choose: 'Elegir',
     share: 'Copiar enlace de selección', copied: 'Enlace de selección copiado.', copyFailed: 'No se pudo copiar. Copia el enlace desde la barra de direcciones.',
@@ -82,6 +82,34 @@ function selectionFromUrl(comparisons: readonly StudioComparison[]): Partial<Sel
 
 function alternativeId(item: StudioComparison): string {
   return `${item.right.library}@${item.right.version}`;
+}
+
+function languageLabel(language: string, locale: Locale): string {
+  if (language === 'javascript') return 'JavaScript';
+  if (language === 'python') return 'Python';
+  if (language === 'php') return 'PHP';
+  return language;
+}
+
+function workloadLabel(id: string, locale: Locale): string {
+  const labels: Record<string, Record<Locale, string>> = {
+    'merge-10-ordered-memory': { en: 'Ordered merge · 10 PDFs', es: 'Fusión ordenada · 10 PDF' },
+    'merge-10-ordered-file': { en: 'Ordered file merge · 10 PDFs', es: 'Fusión ordenada en archivos · 10 PDF' },
+    'merge-10-ordered-memory-warm': { en: 'Warm ordered merge · 10 PDFs', es: 'Fusión ordenada en caliente · 10 PDF' },
+  };
+  return labels[id]?.[locale] ?? id.split('-').map((part) => part ? `${part[0]!.toLocaleUpperCase(locale)}${part.slice(1)}` : '').join(' ');
+}
+
+function profileLabel(id: string, locale: Locale): string {
+  const labels: Record<string, Record<Locale, string>> = {
+    'memory-cold': { en: 'Cold memory', es: 'Memoria en frío' },
+    'memory-warm': { en: 'Warm memory', es: 'Memoria en caliente' },
+    'file-cold': { en: 'Cold files', es: 'Archivos en frío' },
+    'file-batch': { en: 'File batch', es: 'Lote de archivos' },
+    'file-batch-4': { en: 'Four-file batch', es: 'Lote de cuatro archivos' },
+    'view-last-page': { en: 'Last-page view', es: 'Vista de última página' },
+  };
+  return labels[id]?.[locale] ?? id.split('-').map((part) => part ? `${part[0]!.toLocaleUpperCase(locale)}${part.slice(1)}` : '').join(' ');
 }
 
 function timestamp(value: string | null, locale: Locale): string {
@@ -307,6 +335,9 @@ function initialSelection(data: StudioData): Selection {
   const preferred = candidates.find((item) => item.key === actual.comparison)
     ?? candidates.find((item) => item.workloadId === actual.workload && alternativeId(item) === actual.alternative)
     ?? candidates.find((item) => item.current) ?? candidates[0] ?? defaultItem;
+  if (!preferred && actual.language && data.laneAttempts?.some(({ language }) => language === actual.language)) {
+    return { language: actual.language, alternative: '', workload: '', comparison: '' };
+  }
   return {
     language: preferred?.language ?? '',
     alternative: preferred ? alternativeId(preferred) : '',
@@ -318,7 +349,7 @@ function initialSelection(data: StudioData): Selection {
 function defaultSelection(data: StudioData): Selection {
   const preferred = data.comparisons.find((item) => item.current) ?? data.comparisons[0];
   return {
-    language: preferred?.language ?? '',
+    language: preferred?.language ?? data.laneAttempts?.find(({ language }) => language === 'javascript')?.language ?? data.laneAttempts?.[0]?.language ?? '',
     alternative: preferred ? alternativeId(preferred) : '',
     workload: preferred?.workloadId ?? '',
     comparison: preferred?.key ?? '',
@@ -327,7 +358,7 @@ function defaultSelection(data: StudioData): Selection {
 
 export function StudioView({ locale, assetBase, data, loadError = false }: Props) {
   const t = copy[locale];
-  const languages = useMemo(() => [...new Set(data.comparisons.map((item) => item.language))].sort(), [data.comparisons]);
+  const languages = useMemo(() => [...new Set([...data.comparisons.map((item) => item.language), ...(data.laneAttempts ?? []).map(({ language }) => language)])].sort(), [data.comparisons, data.laneAttempts]);
   const [selection, setSelection] = useState(() => defaultSelection(data));
   const [notice, setNotice] = useState('');
   const [copying, setCopying] = useState(false);
@@ -339,6 +370,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
     ?? comparisonsForAlternative.find((item) => item.workloadId === selection.workload)
     ?? comparisonsForAlternative.find((item) => item.current)
     ?? comparisonsForAlternative[0];
+  const laneAttempt = data.laneAttempts?.find(({ language }) => language === selection.language);
 
   useEffect(() => {
     setSelection(initialSelection(data));
@@ -401,16 +433,15 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         <div class="bench-studio__hero-state"><span class="bench-studio__state-label">{t.dataState}</span><strong>{data.status === 'verified' ? (data.generatedAt ? timestamp(data.generatedAt, locale) : t.current) : t.unavailable}</strong></div>
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
-      {data.latestAttempt && <aside class="bench-studio__attempt" aria-live="polite"><strong>{t.latestAttempt}: {statusCopy(data.latestAttempt.status, t)}</strong><span>{timestamp(data.latestAttempt.attemptedAt, locale)}</span>{data.latestAttempt.candidateVersion && <span>{t.candidateVersion}: {data.latestAttempt.candidateVersion}</span>}{data.latestAttempt.currentVersion && <span>{t.currentVersion}: {data.latestAttempt.currentVersion}</span>}{data.latestAttempt.reason && <span>{data.latestAttempt.reason}</span>}<small>{t.failureNote}</small></aside>}
       <section class="bench-studio__selection" aria-label={t.selectedData}>
         <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><select id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
-          {languages.length ? languages.map((language) => <option value={language} key={language}>{language}</option>) : <option value="">{t.choose}</option>}
+          {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
         </select></div>
         <div class="bench-studio__select-field"><label for="bench-alternative">{t.comparison}</label><select id="bench-alternative" value={selection.alternative} disabled={!alternatives.length} onChange={(event) => chooseAlternative((event.currentTarget as HTMLSelectElement).value)}>
-          {alternatives.length ? alternatives.map((item) => <option value={alternativeId(item)} key={alternativeId(item)}>{item.right.library} · {item.right.version} · {item.status === 'comparable' ? t.comparable : t.incompatible}</option>) : <option value="">{t.choose}</option>}
+          {alternatives.length ? alternatives.map((item) => <option value={alternativeId(item)} key={alternativeId(item)}>{item.right.library} {item.right.version}</option>) : <option value="">{t.choose}</option>}
         </select></div>
         <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><select id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
-          {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workload}</option>) : <option value="">{t.choose}</option>}
+          {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
         </select></div>
         <div class="bench-studio__share"><button type="button" class="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</button><span aria-live="polite">{notice || t.shareHint}</span></div>
       </section>
@@ -420,16 +451,20 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
           {data.latestAttempt && <p>{t.latestAttempt}: <strong>{statusCopy(data.latestAttempt.status, t)}</strong> · {timestamp(data.latestAttempt.attemptedAt, locale)}. {t.failureNote}</p>}
         </section>
       ) : !selected ? (
-        <section class="bench-studio__empty" aria-live="polite"><h2>{t.noLanguage}</h2></section>
+        <>
+          <section class="bench-studio__empty" aria-live="polite"><h2>{t.noLanguage}</h2></section>
+          {laneAttempt && <aside class={`bench-studio__attempt bench-studio__attempt--${laneAttempt.status}`} aria-live="polite" data-testid="bench-studio-lane-status"><strong>{languageLabel(laneAttempt.language, locale)} · {statusCopy(laneAttempt.status, t)}</strong><span>{timestamp(laneAttempt.attemptedAt, locale)}</span>{laneAttempt.candidateVersion && <span>{t.candidateVersion}: {laneAttempt.candidateVersion}</span>}{laneAttempt.currentVersion && <span>{t.currentVersion}: {laneAttempt.currentVersion}</span>}{laneAttempt.reason && <span>{laneAttempt.reason}</span>}<small>{t.failureNote}</small></aside>}
+        </>
       ) : (
         <>
-          <section class={`bench-studio__record bench-studio__record--${selected.status}`} data-testid="bench-studio-record-status" aria-labelledby="bench-record-title">
-            <div class="bench-studio__section-heading"><div><p class="bench-studio__eyebrow">{selected.current ? t.current : t.historical}</p><h2 id="bench-record-title">{selected.workloadId}</h2></div><span class={`bench-studio__badge bench-studio__badge--${selected.status}`}>{selected.status === 'comparable' ? t.comparable : t.incompatible}</span></div>
-            <dl class="bench-studio__meta-inline"><div><dt>{t.language}</dt><dd>{selected.language}</dd></div><div><dt>{t.profile}</dt><dd>{selected.profileTitle}</dd></div><div><dt>{t.platform}</dt><dd>{selected.platform}</dd></div><div><dt>{t.generated}</dt><dd>{timestamp(selected.createdAt, locale)}</dd></div></dl>
+          <section class={`bench-studio__record bench-studio__record--${selected.status}`} data-testid="bench-studio-record-status" data-workload-id={selected.workloadId} data-profile-id={selected.profileTitle} aria-labelledby="bench-record-title">
+            <div class="bench-studio__section-heading"><div><p class="bench-studio__eyebrow">{selected.current ? t.current : t.historical}</p><h2 id="bench-record-title">{workloadLabel(selected.workloadId, locale)}</h2></div><span class={`bench-studio__badge bench-studio__badge--${selected.status}`}>{selected.status === 'comparable' ? t.comparable : t.incompatible}</span></div>
+            <dl class="bench-studio__meta-inline"><div><dt>{t.language}</dt><dd>{languageLabel(selected.language, locale)}</dd></div><div><dt>{t.profile}</dt><dd>{profileLabel(selected.profileTitle, locale)}</dd></div><div><dt>{t.platform}</dt><dd>{selected.platform}</dd></div><div><dt>{t.generated}</dt><dd>{timestamp(selected.createdAt, locale)}</dd></div></dl>
             {selected.status === 'incompatible' && <p class="bench-studio__alert">{selected.limitations.join(' · ') || t.incompatible}</p>}
           </section>
-          <Metadata item={selected} assetBase={assetBase} t={t} locale={locale} />
           <MetricCards item={selected} locale={locale} t={t} />
+          {laneAttempt && <aside class={`bench-studio__attempt bench-studio__attempt--${laneAttempt.status}`} aria-live="polite" data-testid="bench-studio-lane-status"><strong>{languageLabel(laneAttempt.language, locale)} · {statusCopy(laneAttempt.status, t)}</strong><span>{timestamp(laneAttempt.attemptedAt, locale)}</span>{laneAttempt.candidateVersion && <span>{t.candidateVersion}: {laneAttempt.candidateVersion}</span>}{laneAttempt.currentVersion && <span>{t.currentVersion}: {laneAttempt.currentVersion}</span>}{laneAttempt.reason && <span>{laneAttempt.reason}</span>}<small>{t.failureNote}</small></aside>}
+          <Metadata item={selected} assetBase={assetBase} t={t} locale={locale} />
           <PairedChart item={selected} locale={locale} t={t} />
           <SampleTable item={selected} locale={locale} t={t} />
           <section class="bench-studio__reproduction" aria-labelledby="bench-reproduction-title"><h2 id="bench-reproduction-title">{t.reproducibility}</h2><p>{t.commandNote}</p><div><span>{t.verifyCommand}</span><code>bun run benchmarks -- --check</code></div></section>

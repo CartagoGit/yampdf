@@ -1,16 +1,17 @@
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { cp, lstat, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
-import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, refreshPlan, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type PublicationReceipt, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
 import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const MAX_PREVIOUS_BYTES = 96 * 1024 * 1024;
+const MAX_LANE_RECEIPT_BYTES = 96 * 1024 * 1024;
 const MAX_RUNNER_OUTPUT = 12_000;
 
 interface ReleaseState {
@@ -105,6 +106,89 @@ export function benchmarkRunnerInputDigest(root = ROOT): Promise<Sha256> {
 	return hashFiles(BENCHMARK_RUNNER_INPUT_FILES, root);
 }
 
+type LaneLanguage = 'javascript' | 'python' | 'php';
+type LaneIndexEntry =
+	{ language: LaneLanguage; receipt?: { attemptSha256: Sha256; manifestSha256: Sha256 | null };
+		unavailable?: { status: 'failed' | 'awaiting-verification'; attemptedAt: string; candidateVersion: string | null; currentVersion: string | null; reason: string } };
+
+export async function updateLaneIndex(output: string, entry: LaneIndexEntry): Promise<void> {
+	const path = join(output, 'lane-status.json');
+	const existing = await readFile(path, 'utf8').then((text) => parseJson<{ schemaVersion: number; lanes: LaneIndexEntry[] }>(text, 'Benchmark lane status index'))
+		.catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? { schemaVersion: 1, lanes: [] } : Promise.reject(error));
+	if (existing.schemaVersion !== 1 || !Array.isArray(existing.lanes)) throw new Error('Benchmark lane status index has an unsupported schema.');
+	if (existing.lanes.length > 3 || existing.lanes.some((lane, index) => !['javascript', 'python', 'php'].includes(lane.language)
+		|| existing.lanes.findIndex(({ language }) => language === lane.language) !== index)) throw new Error('Benchmark lane status index contains an unsupported or duplicate language.');
+	const prior = existing.lanes.find((lane) => lane.language === entry.language);
+	const merged = entry.unavailable && prior?.receipt ? { ...entry, receipt: prior.receipt } : entry;
+	const lanes = existing.lanes.filter((lane) => lane.language !== entry.language);
+	lanes.push(merged);
+	await atomicJson(path, { schemaVersion: 1, lanes });
+}
+
+export async function recordLaneRefresh(outputInput: string, language: LaneLanguage, sourceInput: string): Promise<void> {
+	const output = resolve(outputInput);
+	const source = resolve(sourceInput);
+	const laneDirectory = join(output, 'lane-attempts', language);
+	const attemptPath = join(source, 'attempt.json');
+	const attemptStat = await lstat(attemptPath);
+	if (!attemptStat.isFile() || attemptStat.isSymbolicLink() || attemptStat.size > MAX_RUNNER_OUTPUT * 4) throw new Error('Lane attempt wrapper is not a bounded regular file.');
+	const attemptBytes = await readFile(attemptPath);
+	const attemptWrapper = parseJson<unknown>(attemptBytes.toString('utf8'), `${language} lane attempt wrapper`);
+	const sourceManifestPath = join(source, 'manifest.json');
+	const hasManifest = await lstat(sourceManifestPath).then((metadata) => metadata.isFile() && !metadata.isSymbolicLink(), (error: NodeJS.ErrnoException) => {
+		if (error.code === 'ENOENT') return false;
+		throw error;
+	});
+	let manifestBytes: Buffer | null = null;
+	let snapshot: BenchmarkManifest | undefined;
+	if (hasManifest) {
+		await verifyBenchmarkArtifact(source, 'smoke');
+		manifestBytes = await readFile(sourceManifestPath);
+		snapshot = parseBenchmarkManifest(manifestBytes.toString('utf8'));
+	} else if (isObject(attemptWrapper) && isObject(attemptWrapper.attempt)
+		&& ['measured', 'unchanged'].includes(String(attemptWrapper.attempt.status))) {
+		throw new Error('Successful lane attempt has no verified manifest snapshot.');
+	}
+	const verifiedAttempt = verifyAttemptEnvelope(attemptWrapper, snapshot);
+	if (!snapshot && (attemptWrapper as Record<string, unknown>).lastGoodManifestSha256 !== null) throw new Error('Lane attempt without a snapshot claims an unretained last-good manifest.');
+	if (verifiedAttempt.status === 'measured' || verifiedAttempt.status === 'unchanged') {
+		const record = snapshot?.records.find((candidate) => candidate.key === verifiedAttempt.planKey
+			|| (verifiedAttempt.slotKey !== undefined && candidate.slotKey === verifiedAttempt.slotKey));
+		const participant = record?.plan.participants.find(({ id }) => id === 'yampdf');
+		if (!record || (participant?.language ?? 'javascript') !== language) throw new Error('Successful lane attempt does not match the requested SDK language.');
+	}
+	if (verifiedAttempt.status !== 'measured' && verifiedAttempt.status !== 'unchanged') {
+		if (!verifiedAttempt.reason) throw new Error('Failed lane attempt status lacks its recorded reason.');
+		await updateLaneIndex(output, { language, unavailable: { status: verifiedAttempt.status, attemptedAt: verifiedAttempt.attemptedAt,
+			candidateVersion: verifiedAttempt.candidateVersion, currentVersion: verifiedAttempt.currentVersion, reason: verifiedAttempt.reason.slice(0, 4_000) } });
+		return;
+	}
+	await mkdir(laneDirectory, { recursive: true });
+	await writeFile(join(laneDirectory, 'attempt.json'), attemptBytes);
+	if (manifestBytes) await writeFile(join(laneDirectory, 'manifest.json'), manifestBytes);
+	else await rm(join(laneDirectory, 'manifest.json'), { force: true });
+	await updateLaneIndex(output, { language, receipt: { attemptSha256: sha256(attemptBytes), manifestSha256: manifestBytes ? sha256(manifestBytes) : null } });
+}
+
+export async function recordUnavailableLane(outputInput: string, language: LaneLanguage, reason: string, candidateVersion: string | null = null): Promise<void> {
+	const output = resolve(outputInput);
+	if (!reason.trim()) throw new Error('Unavailable benchmark lane requires a reason.');
+	let currentVersion: string | null = null;
+	const manifestPath = join(output, 'manifest.json');
+	const hasManifest = await lstat(manifestPath).then((metadata) => metadata.isFile() && !metadata.isSymbolicLink(), (error: NodeJS.ErrnoException) => {
+		if (error.code === 'ENOENT') return false;
+		throw error;
+	});
+	if (hasManifest) {
+		const manifest = await verifyBenchmarkArtifact(output, 'smoke');
+		const current = manifest.records.find((record) => record.plan.participants.some((participant) => participant.id === 'yampdf'
+			&& (participant.language ?? 'javascript') === language) && currentPlanKey(manifest, record.plan) === record.key);
+		currentVersion = current?.plan.participants.find(({ id }) => id === 'yampdf')?.version ?? null;
+	}
+	await updateLaneIndex(output, { language, unavailable: { status: 'awaiting-verification', attemptedAt: new Date().toISOString(), candidateVersion,
+		currentVersion, reason: reason.trim().slice(0, 4_000) } });
+}
+
 async function atomicJson(path: string, value: unknown): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const temporary = `${path}.${process.pid}.tmp`;
@@ -127,6 +211,32 @@ async function copyPreviousArtifact(previous: string | undefined, output: string
 			await mkdir(dirname(target), { recursive: true });
 			await cp(source, target, { force: false, errorOnExist: true, dereference: false });
 		}
+	}
+	const laneIndexPath = join(previous, 'lane-status.json');
+	const laneIndexExists = await lstat(laneIndexPath).then((metadata) => metadata.isFile() && !metadata.isSymbolicLink() && metadata.size <= 8 * 1024 * 1024,
+		(error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? false : Promise.reject(error));
+	if (laneIndexExists) {
+		const laneIndex = parseJson<{ schemaVersion: number; lanes: LaneIndexEntry[] }>(await readFile(laneIndexPath, 'utf8'), 'Benchmark lane status index');
+		if (laneIndex.schemaVersion !== 1 || !Array.isArray(laneIndex.lanes) || laneIndex.lanes.length > 3) throw new Error('Previous benchmark lane status index has an unsupported schema.');
+		const seenLanguages = new Set<string>();
+		for (const lane of laneIndex.lanes) {
+			if (!['javascript', 'python', 'php'].includes(lane.language) || seenLanguages.has(lane.language)) throw new Error('Previous benchmark lane status has an unsupported or duplicate language.');
+			seenLanguages.add(lane.language);
+			if (!lane.receipt) continue;
+			if (!/^sha256:[a-f0-9]{64}$/u.test(lane.receipt.attemptSha256)
+				|| !(lane.receipt.manifestSha256 === null || /^sha256:[a-f0-9]{64}$/u.test(lane.receipt.manifestSha256))) throw new Error('Previous benchmark lane receipt digest is invalid.');
+			const laneSource = join(previous, 'lane-attempts', lane.language);
+			const laneTarget = join(output, 'lane-attempts', lane.language);
+			await mkdir(laneTarget, { recursive: true });
+			for (const [name, expected] of [['attempt.json', lane.receipt.attemptSha256], ['manifest.json', lane.receipt.manifestSha256]] as const) {
+				if (expected === null) continue;
+				const source = join(laneSource, name);
+				const metadata = await lstat(source);
+				if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size > MAX_LANE_RECEIPT_BYTES || sha256(await readFile(source)) !== expected) throw new Error('Previous benchmark lane receipt is not an exact bounded regular file.');
+				await cp(source, join(laneTarget, name), { force: false, errorOnExist: true, dereference: false });
+			}
+		}
+		await cp(laneIndexPath, join(output, 'lane-status.json'), { force: false, errorOnExist: true, dereference: false });
 	}
 	await atomicJson(join(output, 'manifest.json'), manifest);
 	return manifest;
