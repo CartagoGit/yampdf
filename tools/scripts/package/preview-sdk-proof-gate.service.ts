@@ -12,10 +12,12 @@ const proofPaths = [
 	'.github/.node-lts-version',
 	'.github/workflows/pr.yml',
 	'.github/workflows/preview-sdk-proof.yml',
+	'.github/workflows/publish-npm.yml',
 	'.github/workflows/registry-candidate.yml',
 	'.github/workflows/worker-artifacts.yml',
 	'apps/preview/tests',
 	'bun.lock',
+	'bunfig.toml',
 	'docker/toolbox',
 	'libs/native',
 	'tools/scripts/engine',
@@ -55,8 +57,9 @@ export function fingerprintPreviewSdkProof({ commit, versions }: PreviewSdkProof
 		dependencies?: Record<string, string>;
 		workspaces?: readonly string[];
 	};
+	const selectedVersions = Object.fromEntries(previewSdkComponents.map((component) => [component, versions[component]]));
 	return hashJson({
-		versions,
+		versions: selectedVersions,
 		entries,
 		workspace: {
 			build: scripts.build,

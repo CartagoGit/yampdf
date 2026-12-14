@@ -59,6 +59,8 @@ test('fingerprints the certified object tree and retains evidence for prose-only
 			'core/toolchain/chrome-headless-shell.json',
 			'.github/.node-lts-version',
 			'bun.lock',
+			'bunfig.toml',
+			'.github/workflows/publish-npm.yml',
 			'apps/preview/src/server/selected-sdk.ts',
 			'apps/preview/tests/sdk-execution.spec.ts',
 			'bindings/python/src/client.py',
@@ -72,6 +74,8 @@ test('fingerprints the certified object tree and retains evidence for prose-only
 			lastIdentity = updated;
 		}
 		expect(identity(original)).toBe(originalIdentity);
+		const allVersions = { ...versions, docs: '0.5.0' };
+		expect(fingerprintPreviewSdkProof({ commit: original, versions: allVersions }, root)).toBe(originalIdentity);
 		expect(fingerprintPreviewSdkProof({ commit: original, versions: { ...versions, ts: '0.11.9' } }, root)).not.toBe(originalIdentity);
 		expect(() => identity('HEAD')).toThrow('full certified commit SHA');
 	} finally {

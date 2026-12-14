@@ -4,7 +4,7 @@
 // pushed only after the exact promotion and certification have been verified.
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
+import { basename, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
@@ -359,18 +359,49 @@ export function dispatchNpmRelease(
 	return true;
 }
 
-function previewProofFingerprint(runner: CommandRunner, commit: string): string {
-	const source = "import { fingerprintPreviewSdkProof } from './tools/scripts/package/preview-sdk-proof-gate.service.ts'; const commit = process.argv.at(-1); if (!commit) throw new Error('missing commit'); const state = JSON.parse(Bun.spawnSync(['git', 'show', `${commit}:releases/state.json`]).stdout.toString()); console.log(fingerprintPreviewSdkProof({ commit, versions: state.versions }, process.cwd()));";
-	const output = invoke(runner, 'bun', ['-e', source, commit]);
-	if (!/^sha256:[a-f0-9]{64}$/u.test(output)) throw new Error('Preview proof fingerprint was not a canonical digest');
-	return output;
+function previewProofFingerprint(runner: CommandRunner, commit: string): string | undefined {
+	const result = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--fingerprint-commit=${commit}`]);
+	const digest = result.stdout.trim();
+	if (result.status !== 0 || !/^sha256:[a-f0-9]{64}$/u.test(digest)) return undefined;
+	return digest;
 }
 
-function previewProofInputChanged(runner: CommandRunner, mainSha: string): boolean {
+function retainedPreviewProof(runner: CommandRunner, mainSha: string, digest: string): number | undefined {
+	for (const workflow of ['preview-sdk-proof.yml', 'publish-npm.yml']) {
+		const listed = runner('gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--status', 'success', '--limit', '8',
+			'--json', 'databaseId,attempt,headSha']);
+		if (listed.status !== 0) continue;
+		const runs = parseJson<Array<{ databaseId: number; attempt: number; headSha: string }>>(listed.stdout, 'Hosted Preview proof runs');
+		for (const run of runs) {
+			if (!Number.isSafeInteger(run.databaseId) || !Number.isSafeInteger(run.attempt) || !SHA.test(run.headSha)
+				|| run.headSha === mainSha || runner('git', ['merge-base', '--is-ancestor', run.headSha, mainSha]).status !== 0) continue;
+			const directory = mkdtempSync(join(tmpdir(), 'yampdf-retained-preview-'));
+			try {
+				const downloaded = runner('gh', ['run', 'download', String(run.databaseId), '--name',
+					`preview-sdk-proof-${run.databaseId}-${run.attempt}`, '--dir', directory]);
+				if (downloaded.status !== 0) continue;
+				const receipts = findFiles(directory).filter((file) => basename(file) === 'proof-receipt.json');
+				if (receipts.length !== 1) continue;
+				const checked = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--check-evidence=${receipts[0]}`,
+					`--expected-digest=${digest}`, `--expected-commit=${run.headSha}`, `--expected-run=${run.databaseId}`]);
+				if (checked.status === 0) return run.databaseId;
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		}
+	}
+	return undefined;
+}
+
+function previewProofRequired(runner: CommandRunner, mainSha: string): boolean {
 	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
 	const previous = ledger.lastRelease?.revision;
 	if (!previous || !SHA.test(previous) || previous === mainSha) return true;
-	return previewProofFingerprint(runner, previous) !== previewProofFingerprint(runner, mainSha);
+	const expected = previewProofFingerprint(runner, mainSha);
+	if (!expected || expected !== previewProofFingerprint(runner, previous)) return true;
+	const retained = retainedPreviewProof(runner, mainSha, expected);
+	if (retained) console.log(`Retained matching packaged Preview evidence from Actions run ${retained}.`);
+	return retained === undefined;
 }
 
 export function dispatchPreviewProof(
@@ -383,9 +414,14 @@ export function dispatchPreviewProof(
 	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
 		throw new Error('Preview proof dispatch requires the exact main commit and promotion number');
 	}
-	if (!previewProofInputChanged(runner, mainSha)) return false;
-	const workflow = invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', '.github/workflows/preview-sdk-proof.yml']);
-	if (!workflow.split('\n').includes('.github/workflows/preview-sdk-proof.yml')) return false;
+	const path = '.github/workflows/preview-sdk-proof.yml';
+	const workflow = runner('git', ['show', `${mainSha}:${path}`]);
+	if (workflow.status !== 0) return false;
+	const definition = Bun.YAML.parse(workflow.stdout) as {
+		on?: { workflow_dispatch?: { inputs?: Record<string, { type?: string }> } };
+	} | null;
+	if (definition?.on?.workflow_dispatch?.inputs?.build_worker_proof?.type !== 'boolean'
+		|| !previewProofRequired(runner, mainSha)) return false;
 	const liveMainOutput = invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']);
 	const liveMain = liveMainOutput.split('\n').map((line) => line.split('\t')).find(([, ref]) => ref === 'refs/heads/main')?.[0];
 	if (liveMain !== mainSha) throw new Error(`Preview proof dispatch requires origin/main at exact main commit ${mainSha}`);
