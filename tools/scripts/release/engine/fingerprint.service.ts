@@ -235,12 +235,12 @@ export function artifactFiles(revision: string, def: ComponentDef, root?: Root):
  * manifest, the lockfiles and the build configuration are NOT here (they
  * have their own fingerprints); the version literal is stripped.
  */
-export function implementationHash(revision: string, def: ComponentDef, root?: Root): string {
+export function implementationHash(revision: string, def: ComponentDef, root?: Root, componentId?: string): string {
 	const files: Array<{ path: string; content: string }> = [];
 	for (const f of sourceFiles(revision, def, root)) {
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f, componentId) });
 	}
 	return hashFiles(files);
 }
@@ -269,12 +269,12 @@ export function buildInputHash(revision: string, def: ComponentDef, root?: Root)
  * asset (images, schemas) that ships — those are part of the artifact even
  * though they are not source code.
  */
-export function packageHash(revision: string, def: ComponentDef, root?: Root): string {
+export function packageHash(revision: string, def: ComponentDef, root?: Root, componentId?: string): string {
 	const files: Array<{ path: string; content: string }> = [];
 	for (const f of artifactFiles(revision, def, root)) {
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripClassificationVersion(c, def, f, componentId) });
 	}
 	if (!files.length) return hashJson({ empty: true });
 	return hashFiles(files);
@@ -294,9 +294,9 @@ export function stripVersion(content: string, def: ComponentDef): string {
  * intentionally call stripVersion directly and therefore retain these exact
  * generated inputs as evidence of what was built.
  */
-function stripClassificationVersion(content: string, def: ComponentDef, file: string): string {
-	const component = def.path === 'apps/preview' ? 'preview' : def.kind === 'typescript' ? 'ts' : def.kind;
+function stripClassificationVersion(content: string, def: ComponentDef, file: string, componentId?: string): string {
+	const component = componentId ?? (def.kind === 'typescript' ? 'ts' : def.kind);
 	if (versionFilePathFor(component, def.path) !== file) return stripVersion(content, def);
 	return stripVersion(content, def)
-		.replace(/(\b(?:BINDING_VERSION|CORE_VERSION|CORE_VERSION_RANGE)\b\s*(?:=|:)\s*)(["'])(?:[^"']*)(\2)/g, '$1$2<version>$3');
+		.replace(/(\b(?:BINDING_VERSION|CORE_VERSION|CORE_VERSION_RANGE|PREVIEW_VERSION)\b\s*(?:=|:)\s*)(["'])(?:[^"']*)(\2)/g, '$1$2<version>$3');
 }
