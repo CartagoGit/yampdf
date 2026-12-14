@@ -2,7 +2,7 @@
 id: x-67b11c43
 title: "Certify the npm candidate with its pinned native renderer and cold Sass runtime"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
