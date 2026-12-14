@@ -30,6 +30,7 @@ Lifecycle stage: pre-alpha.
 - Provision the pinned renderer before candidate smoke
 - Reuse verified native npm staging for SDK proofs
 - Allow dotnet casing sentinel in Windows fixture
+- Measure the current npm receipt across Git releases
 
 ## [0.24.0] - 2026-12-14
 
