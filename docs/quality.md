@@ -258,6 +258,23 @@ Check each reported version and its dependents, including build dependencies.
 Record the audited Git commit with the output so the evidence can be reproduced
 after a proposal moves between lifecycle folders.
 
+## Browser and binding test isolation
+
+The TypeScript binding suite checks engine ownership through the operating
+system. When other worktrees use Chromium on the same host, run
+`bun test product/yampdf/bindings/ts --bail` in the canonical toolbox with a
+private process namespace. Provide the exact release worker, native library
+and verified browser. The toolbox's pinned `sass` executable can be selected
+with `YAMPDF_SASS_COMPILER=/usr/local/bin/sass`. Record the checkout, toolbox,
+worker and browser in the receipt.
+
+Run the aggregate Preview suite with the managed browser verified from its
+release receipt. The file-based PHP examples launch the toolbox from the host,
+so run this suite where the Docker client and daemon are available. Run
+`bun tools/scripts/bindings/test-bindings.script.ts` separately to compare
+the TypeScript, Python and PHP byte and path merge results against the same
+worker and PDF geometry.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
