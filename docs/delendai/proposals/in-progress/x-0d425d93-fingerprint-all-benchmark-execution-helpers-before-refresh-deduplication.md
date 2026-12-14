@@ -2,7 +2,7 @@
 id: x-0d425d93
 title: "Fingerprint all benchmark execution helpers before refresh deduplication"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-14
