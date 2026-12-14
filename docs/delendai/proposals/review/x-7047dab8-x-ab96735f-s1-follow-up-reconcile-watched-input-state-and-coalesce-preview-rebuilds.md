@@ -2,7 +2,7 @@
 id: x-7047dab8
 title: "x-ab96735f S1 follow-up: Reconcile watched input state and coalesce Preview rebuilds"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: product
 date: 2026-12-13
@@ -37,6 +37,9 @@ The review of x-ab96735f S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun run typecheck` and `bun run validate` exit 0. Record the full Preview idle-cost sample with the pinned runtime and repeat the controlled filesystem-loss comparison on both currently available tested Bun versions. — proven by apps/preview/tests/hot-reload.spec.ts, apps/preview/tests/client-reload.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/hot-reload.spec.ts @c24cdc9
+- ledger: {"activeMs":289833,"agent":"gpt-6-luna","at":"2026-12-14T02:02:43.833Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-7047dab8-S1/preview-idle","wallMs":2918833}
+- shipped-in: `ea5066338997`
 
 ## acceptance
 
