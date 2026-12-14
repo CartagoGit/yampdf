@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { BenchmarkEvidence } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
-import { projectBenchmarkComparison, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
+import { orderStudioRecords, projectBenchmarkComparison, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
+import { benchmarkComparisonSlotKey, benchmarkPlanKey } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 
 const digest: Sha256 = `sha256:${'a'.repeat(64)}`;
 const other: Sha256 = `sha256:${'b'.repeat(64)}`;
@@ -71,6 +72,21 @@ test('rejects repeated pair IDs even when both participants repeat the same ID',
       'pdf-lib': { evidence: duplicate(plan.participants[1]!) } },
   });
   expect(comparison).toMatchObject({ status: 'incompatible', left: { observations: [] }, right: { observations: [] } });
+});
+
+test('keeps the existing JavaScript comparison as the default when current language slots coexist', () => {
+  const javascriptPlan: BenchmarkPlan = { ...plan, schemaVersion: 2, inputDigest: digest,
+    participants: plan.participants.map((participant) => ({ ...participant, language: 'javascript' as const })) };
+  const pythonPlan: BenchmarkPlan = { ...javascriptPlan, participants: [
+    { id: 'yampdf', language: 'python', version: '0.11.2', source: 'certified-candidate', artifact: 'wheel.whl', sha256: digest },
+    { id: 'pypdf', language: 'python', version: '7.3.1', source: 'public-release', artifact: 'pypdf.whl', sha256: other },
+  ] };
+  const javascriptRecord = { ...record, key: benchmarkPlanKey(javascriptPlan), plan: javascriptPlan };
+  const pythonRecord = { ...record, key: benchmarkPlanKey(pythonPlan), plan: pythonPlan };
+  const combined: BenchmarkManifest = { schemaVersion: 2, generatedAt: record.createdAt,
+    current: { [benchmarkComparisonSlotKey(javascriptPlan)]: javascriptRecord.key, [benchmarkComparisonSlotKey(pythonPlan)]: pythonRecord.key },
+    records: [pythonRecord, javascriptRecord] };
+  expect(orderStudioRecords(combined).map(({ key }) => key)).toEqual([javascriptRecord.key, pythonRecord.key]);
 });
 
 test('distinguishes an absent artifact from a malformed artifact', async () => {
