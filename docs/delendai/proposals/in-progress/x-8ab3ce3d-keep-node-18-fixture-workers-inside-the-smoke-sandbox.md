@@ -2,7 +2,7 @@
 id: x-8ab3ce3d
 title: "Keep Node 18 fixture workers inside the smoke sandbox"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: tests
 date: 2026-12-14
