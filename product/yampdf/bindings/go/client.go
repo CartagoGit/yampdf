@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -171,6 +172,7 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.worker)
+	cmd.Env = filteredWorkerEnvironment()
 	configureCancellation(cmd)
 	cmd.WaitDelay = time.Second
 	cmd.Stdin = bytes.NewReader(request)
@@ -190,6 +192,22 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 		return nil, &Diagnostic{code, operation, fmt.Sprintf("%v: %s", err, stderr.buffer.String())}
 	}
 	return decodeFrame(stdout.buffer.Bytes(), operation, kind)
+}
+
+func filteredWorkerEnvironment() []string {
+	return filteredWorkerEnvironmentFrom(os.Environ())
+}
+
+func filteredWorkerEnvironmentFrom(source []string) []string {
+	allowed := make(map[string]struct{}, len(workerEnvironmentKeys))
+	for _, key := range workerEnvironmentKeys { allowed[key] = struct{}{}; allowed[strings.ToLower(key)] = struct{}{} }
+	result := make([]string, 0, len(allowed))
+	for _, entry := range source {
+		name, _, ok := strings.Cut(entry, "=")
+		if !ok { continue }
+		if _, ok := allowed[name]; ok || (runtime.GOOS == "windows" && func() bool { _, found := allowed[strings.ToLower(name)]; return found }()) { result = append(result, entry) }
+	}
+	return result
 }
 
 type boundedOutput struct {

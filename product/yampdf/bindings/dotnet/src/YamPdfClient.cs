@@ -149,9 +149,12 @@ public sealed class YamPdfClient
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout ?? operationTimeout ?? TimeSpan.FromMinutes(2));
-        using var process = new Process { StartInfo = new ProcessStartInfo(worker) {
+        var startInfo = new ProcessStartInfo(worker) {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
-        }};
+        };
+        startInfo.Environment.Clear();
+        foreach (var pair in WorkerEnvironment.Filtered()) startInfo.Environment[pair.Key] = pair.Value;
+        using var process = new Process { StartInfo = startInfo };
         try
         {
             if (!process.Start()) throw new YamPdfException("ENGINE_UNAVAILABLE", operation, "native worker failed to start");

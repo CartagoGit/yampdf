@@ -22,6 +22,16 @@ func frame(header string, data []byte) []byte {
 	return append(append(buffer, header...), data...)
 }
 
+func TestFilteredWorkerEnvironment(t *testing.T) {
+	filtered := filteredWorkerEnvironmentFrom([]string{
+		"YAMPDF_WORKER=/tmp/worker", "YAMPDF_OFFLINE=1", "SystemRoot=C:/Windows", "UNRELATED_SECRET=redacted",
+	})
+	joined := strings.Join(filtered, "\n")
+	if strings.Contains(joined, "UNRELATED_SECRET") || !strings.Contains(joined, "YAMPDF_WORKER=/tmp/worker") || !strings.Contains(joined, "YAMPDF_OFFLINE=1") {
+		t.Fatalf("filtered worker environment lost allowed values or retained a secret: %q", joined)
+	}
+}
+
 func requireCode(t *testing.T, err error, code string) {
 	t.Helper()
 	var diagnostic *Diagnostic
