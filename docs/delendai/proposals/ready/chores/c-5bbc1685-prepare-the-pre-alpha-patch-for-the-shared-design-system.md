@@ -1,6 +1,6 @@
 ---
 id: c-5bbc1685
-title: "Prepare the pre-alpha patch for the shared design system"
+title: "Prepare the pre-alpha release for the shared design system"
 kind: chore
 status: ready
 type: proposal
@@ -10,11 +10,11 @@ delendai-version: 0.4.25
 createdAt: 2026-12-14T23:25:13.133Z
 ---
 
-# c-5bbc1685 — Prepare the pre-alpha patch for the shared design system
+# c-5bbc1685 — Prepare the pre-alpha release for the shared design system
 
 ## goal
 
-Generate and verify the mechanical patch metadata and promote the exact integrated public user interface with its reciprocal project and component release notes.
+Generate and verify the mechanical release metadata and promote the exact integrated public user interface with its reciprocal project and component release notes.
 
 ## why
 
@@ -23,7 +23,7 @@ Preview, the dashboard and the public applications now use the same application 
 ## non-goals
 
 - Keep the pre-alpha lifecycle stage and existing registry authorization.
-- Do not bundle unrelated native optimizations into this front-end patch or replace historical release assets.
+- Do not bundle unrelated native optimizations into this front-end release or replace historical release assets.
 
 ## slices
 
@@ -33,7 +33,7 @@ Preview, the dashboard and the public applications now use the same application 
 - **Status**: pending
 - **Files**: `CHANGELOG.md`, `package.json`, `releases/state.json`, `releases/compatibility.json`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/benchmarks/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
-- **Decisions**: Use the existing release engine against the current integrated revision after the front-end tests and reviews. Keep recorded npm receipts and use the exact hosted promotion and static Pages workflow. The engine determines the numerical version and affected components.
+- **Decisions**: Use the existing release engine against the current integrated revision after the front-end tests and reviews. Keep recorded npm receipts and use the exact hosted promotion and static Pages workflow. The engine determines the numerical version and affected components. Its plan on the integrated package-activity implementation is YamPdf 0.28.0 (pre-alpha), with patch updates for Preview, Benchmarks and Downloads.
 - acceptance:
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` is byte-identical across repeated preparation and preserves publication receipts."
   - "`bun test tools/scripts/release/engine/tests --bail` verifies deterministic metadata and exact promotion guardrails."
