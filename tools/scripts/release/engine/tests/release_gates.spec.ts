@@ -453,7 +453,9 @@ function previewDispatchRunner(options: { readonly changed?: boolean; readonly p
 		}
 		if (command === 'git' && args[0] === 'merge-base') return success();
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
-			writeFileSync(join(args[args.indexOf('--dir') + 1]!, 'proof-receipt.json'), '{}');
+			const directory = args[args.indexOf('--dir') + 1]!;
+			writeFileSync(join(directory, 'proof-receipt.json'), '{}');
+			writeFileSync(join(directory, 'project-rehearsal.json'), '{}');
 			return success();
 		}
 		if (command === 'bun' && args[1]?.startsWith('--check-evidence=') && options.retained) return success('59');
