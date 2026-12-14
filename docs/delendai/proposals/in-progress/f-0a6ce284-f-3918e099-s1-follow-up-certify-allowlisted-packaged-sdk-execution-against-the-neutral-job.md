@@ -2,7 +2,7 @@
 id: f-0a6ce284
 title: "f-3918e099 S1 follow-up: Certify allowlisted packaged SDK execution against the neutral job"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
