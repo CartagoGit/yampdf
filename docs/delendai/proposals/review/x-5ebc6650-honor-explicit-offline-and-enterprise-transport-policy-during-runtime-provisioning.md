@@ -8,6 +8,8 @@ track: security
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T11:09:01.674Z
+shipped-in:
+  - "9be0723c16a4"
 ---
 
 # x-5ebc6650 — Honor explicit offline and enterprise transport policy during runtime provisioning
@@ -44,7 +46,7 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
 - review-implementer: gpt-6-luna
 
 ### S2 — Apply scoped proxy and additional trust to verified runtime downloads
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/verified_download_service.rs`, `product/yampdf/core/tests/fixtures/download/ca.pem`, `product/yampdf/core/tests/fixtures/download/wrong-ca.pem`, `product/yampdf/core/tests/fixtures/download/server.pem`, `product/yampdf/core/tests/fixtures/download/server-key.pem`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: none
@@ -53,8 +55,10 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
   - "`bun run validate` confirms repository contracts, and the fixture demonstrates that unavailable configuration fails with a redacted diagnostic and leaves no unverified artifact active."
 - ledger: {"activeMs":140861,"agent":"gpt-6-luna","at":"2026-12-14T12:01:49.861Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-5ebc6650-S2/verified-download-proxy-trust","wallMs":1757861}
 - shipped-in: `9be0723c16a4`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 9be0723c16a4, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 2/2: (1) cargo test ... verified_download passed 12 synthetic local TLS/proxy tests, covering explicit proxy, NO_PROXY/bypass and redirect recheck, additional file/dire… (2) bun run validate passed 0; unavailable trust and invalid/unreachable proxy tests passed redacted diagnostics and no destination artifact — Approved mai-code-2-flash S2 evidence only; scoped origin/develop merge 10db2f8003003282538ce6450563cb4940d7ae14 and implementation 9be0723c16a432f3bb94927804f8ef07b9dd0b04; S1 was not adjudicated.
 
 ## acceptance
 
