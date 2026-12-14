@@ -6,39 +6,51 @@ on:
         description: Exact released project tag
         required: true
         type: string
+      docs_run_id:
+        description: Successful docs.yml run built from the exact release commit
+        required: true
+        type: string
 permissions:
   contents: read
 concurrency:
-  group: pages-${{ inputs.release_tag }}
+  group: pages
   cancel-in-progress: false
 jobs:
   build:
+    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.release_tag }}
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify exact released tag
-        env: { RELEASE_TAG: ${{ inputs.release_tag }} }
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Verify release and docs artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DOCS_RUN_ID: ${{ inputs.docs_run_id }}
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
-          git fetch --no-tags origin main:refs/remotes/origin/main
+          git fetch --tags origin main
           tag_sha=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
           git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main
-          [[ "$(git rev-parse HEAD)" == "$tag_sha" ]]
-      - uses: ./.github/actions/build-docs
-        with:
-          playground-revision: ${{ github.sha }}
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$DOCS_RUN_ID")
+          test "$(jq -r .workflow_path <<<"$run")" = .github/workflows/docs.yml
+          test "$(jq -r .head_branch <<<"$run")" = main
+          test "$(jq -r .head_sha <<<"$run")" = "$tag_sha"
+          test "$(jq -r .conclusion <<<"$run")" = success
+          test "$(jq -r .repository.full_name <<<"$run")" = "$GITHUB_REPOSITORY"
+          attempt=$(jq -r .run_attempt <<<"$run")
+          name="docs-site-${DOCS_RUN_ID}-${attempt}"
+          rm -rf "$RUNNER_TEMP/docs-site"
+          gh run download "$DOCS_RUN_ID" --name "$name" --dir "$RUNNER_TEMP/docs-site"
+          test -s "$RUNNER_TEMP/docs-site/index.html"
+          for route in es/index.html downloads/ts/index.html benchmarks/index.html es/benchmarks/index.html; do test -s "$RUNNER_TEMP/docs-site/$route"; done
+          cp -a "$RUNNER_TEMP/docs-site/." apps-docs-dist
       - uses: actions/upload-pages-artifact@v4
-        with: { path: apps/docs/dist }
+        with: { path: apps-docs-dist }
   deploy:
     needs: build
     runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
+    permissions: { pages: write, id-token: write }
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}

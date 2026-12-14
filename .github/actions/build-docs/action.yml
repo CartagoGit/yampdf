@@ -1,10 +1,5 @@
 name: Build and verify YamPdf Docs
 description: Check the Docs browser behavior, verify offline Playground results, and build the static Pages artifact.
-inputs:
-  playground-revision:
-    description: Verified source revision used for offline playground evidence
-    required: false
-    default: ''
 runs:
   using: composite
   steps:
@@ -81,7 +76,7 @@ runs:
       run: bun run toolbox build
     - name: Verify the exact revision's SDK playground examples offline
       shell: bash
-      run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "${{ inputs.playground-revision || github.sha }}"
+      run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"
     - name: Restore a successful package download snapshot
       env:
         GH_TOKEN: ${{ github.token }}
@@ -106,7 +101,7 @@ runs:
       run: bun run docs:build
       env:
         DOCS_BASE: /yampdf/
-        DOCS_PLAYGROUND_REVISION: ${{ inputs.playground-revision || github.sha }}
+        DOCS_PLAYGROUND_REVISION: ${{ github.sha }}
     - name: Validate repository documentation and workflow
       shell: bash
       run: bun run validate
