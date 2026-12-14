@@ -2,7 +2,7 @@
 id: x-e4e16fd6
 title: "Measure aligned Preview workbench headers after their entrance animations"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
