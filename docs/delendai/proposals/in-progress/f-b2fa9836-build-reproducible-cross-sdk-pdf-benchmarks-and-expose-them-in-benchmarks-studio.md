@@ -136,6 +136,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "The Docs workflow provisions the repository-managed browser before browser-backed site-shell tests and reuses its existing Rust build/cache; it does not rely on a host browser or hidden network setup."
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+- ledger: {"activeMs":332984,"agent":"gpt-6-luna","at":"2026-12-14T13:14:51.984Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S7/shared-app-shell","wallMs":332984}
 
 ## acceptance
 
