@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
@@ -112,6 +112,9 @@ test('render comparator wheels and Chrome archive identity come from canonical l
 	const linux = chromeLock.targets['linux-x64-glibc'];
 	if (!linux) throw new Error('Canonical Linux Chrome pin is missing');
 	const comparator = wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'weasyprint');
+	const digest = wheelLockPackageDigest(wheelLock.wheels);
+	expect(digest).toMatch(/^sha256:[a-f0-9]{64}$/u);
+	expect(digest).not.toContain('sha256:sha256:');
 	expect(wheelLock.version).toMatch(/^\d+(?:\.\d+){1,2}$/u);
 	expect(wheelLock.target).toBe('cpython-3.11-linux-x86_64-glibc');
 	expect(comparator?.filename).toContain(wheelLock.version);

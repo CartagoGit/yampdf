@@ -8,7 +8,7 @@ import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from './benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -452,7 +452,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	}
 	const identity = workloadIdentity(workload);
 	const env = environment(state.toolbox.imageId, workload);
-	const packageDigest = evidenceDigest(state.render!.wheelLock.wheels.map(({ filename, sha256 }) => ({ filename, sha256 })));
+	const packageDigest = wheelLockPackageDigest(state.render!.wheelLock.wheels);
 	const evidence = (participant: 'yampdf' | 'weasyprint') => {
 		const selected = attempts.filter((attempt) => attempt.participant === participant);
 		const good = selected.filter((attempt): attempt is RenderInvocation & { outputBytes: number; outputDigest: string; outputPath: string } => hasRenderOutput(attempt) && attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.pairOracleStatus === 'validated');
@@ -460,7 +460,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 		const failed = selected.length - good.length;
 		const version = participant === 'yampdf' ? state.receipt.version : state.render!.wheelLock.version;
 		const digest = participant === 'yampdf' ? state.wheel.sha256 : packageDigest;
-		const participantRecord = { language: 'python', library: participant === 'yampdf' ? 'yampdf' : 'weasyprint', version, packageDigest: `sha256:${digest}`,
+		const participantRecord = { language: 'python', library: participant === 'yampdf' ? 'yampdf' : 'weasyprint', version, packageDigest: participant === 'yampdf' ? `sha256:${digest}` : digest,
 			runtime: String(good[0]?.sampler?.runtime ?? 'Python runtime unavailable'), engine: participant === 'yampdf' ? `${state.render!.engineVersion} sha256:${state.render!.engineSha256}` : null,
 			source: participant === 'yampdf' ? 'unreleased-candidate' as const : 'public-release' as const };
 		const invalidReceiptDigest = invalid?.pairOracle?.receiptDigest ?? invalid?.oracle?.receiptDigest;
@@ -475,7 +475,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	};
 	const yampdf = evidence('yampdf'); const weasyprint = evidence('weasyprint');
 	const summary = { schemaVersion: 1, runId, createdAt: new Date().toISOString(), workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics }, identity: { ...identity, inputDigest, environment: env },
-		participants: { yampdf: { ...yampdf, package: state.wheel, worker: state.worker }, weasyprint: { ...weasyprint, comparator: state.render!.wheelLock, installation: comparatorInstall, packageDigest: `sha256:${packageDigest}` } },
+		participants: { yampdf: { ...yampdf, package: state.wheel, worker: state.worker }, weasyprint: { ...weasyprint, comparator: state.render!.wheelLock, installation: comparatorInstall, packageDigest } },
 		pairing: { seed: '0x72656e64', order: pairs, sampleCount: SAMPLE_COUNT, warmups: 0, boundary: 'fresh constrained offline container per participant' }, attempts, toolbox: state.toolbox, resourcePolicy: RENDER_RESOURCE_POLICY,
 		engine: { version: state.render!.engineVersion, archiveSha256: state.render!.archiveSha256, executableSha256: state.render!.engineSha256 }, limitations: ['One deterministic invoice workload and three cold pairs; this does not represent whole-tree SDK performance.', 'Raster tolerance is the declared 96dpi invoice threshold; links, forms, complex CSS and multipage pagination remain uncovered.', 'Comparator package source is official PyPI; the comparison is offline after verified wheel staging.'] };
 	await writeFile(join(runDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);

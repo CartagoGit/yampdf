@@ -161,6 +161,10 @@ export function createRenderSemanticOracleReceipt(input: RenderSemanticOracleRec
 	return { receipt, receiptDigest: evidenceDigest(receipt) };
 }
 
+export function wheelLockPackageDigest(wheels: readonly { filename: string; sha256: string }[]): string {
+	return evidenceDigest(wheels.map(({ filename, sha256 }) => ({ filename, sha256 })));
+}
+
 export function rasterOracleIdentityMatches(input: {
 	expectedToolboxId: string;
 	expectedPillowVersion: string;
