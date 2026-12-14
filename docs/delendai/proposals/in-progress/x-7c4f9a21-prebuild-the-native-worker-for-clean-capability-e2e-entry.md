@@ -39,6 +39,8 @@ A fresh capability E2E worktree has no native worker; createPreviewServer cold-b
   - "bun test apps/preview/tests/capabilities.spec.ts --bail passes from a clean entry with the worker absent and passes again with the worker already present"
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` records worker preparation separately from browser hook/assertion phases and leaves no owned browser process"
   - "`bunx tsc --noEmit` and `bun run validate` pass"
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @a61d7da
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @a61d7da
 
 ## acceptance
 
