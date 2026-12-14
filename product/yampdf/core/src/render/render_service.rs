@@ -598,7 +598,11 @@ impl RenderSession {
         let mut msg = json!({"id": id, "method": method, "params": params});
         if let Some(sid) = session_id { msg["sessionId"] = json!(sid); }
         self.ws.send(Message::Text(msg.to_string().into()))
-            .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp send disconnected"))?;
+            .map_err(|_| if self.startup_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                YamPdfError::new(RENDER_TIMEOUT, "render", "cdp send deadline")
+            } else {
+                YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp send disconnected")
+            })?;
         Ok(id)
     }
 
