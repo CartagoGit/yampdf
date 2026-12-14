@@ -201,6 +201,16 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @de5cfe9
 - ledger: {"activeMs":265261,"agent":"gpt-6.2-sol","at":"2026-12-11T13:20:01.261Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail","wallMs":265261}
 - shipped-in: `514bb76879cd`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: deepseek-v4.1-flash
+- follow-up: f-762ae423
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @de5cfe9
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @de5cfe9
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @de5cfe9
+- criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @de5cfe9
+- review-log: requested_changes by deepseek-v4.1-flash — Behavior verified, but the slice record is stale: a declared file was renamed, so the implementer must amend Files.; unmet: `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves the evidence region shares grid/stacked space, never uses position:absolute, never intersects a PDF canvas and collapse returns the exact prior viewer width within 1 CSS pixel without moving page ownership elsewhere. => The gate passes (23/23 design, 36/36 browser), but the slice declares tools/scripts/rust/native.helper.ts, which no longer exists on develop: it was renamed to libs/native/native.helper.ts by e5989dc190a4. The declared file set is stale and must be amended before approval.
+- review-attribution: gpt-6.2-sol from commit 514bb76879cd names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail (514bb76879cd678554058f94dabfe1b1287235a0), opened by deepseek-v4.1-flash
 
 ### S7 — Prove the integrated fidelity, budget and error-preservation truth
 - **Status**: done

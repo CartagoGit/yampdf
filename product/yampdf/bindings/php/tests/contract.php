@@ -7,6 +7,27 @@ declare(strict_types=1);
 
 namespace YamPdf;
 
+// Test-only wall-clock jump: Client must use hrtime(), so the deadline can
+// be proven independent of wall time without changing the system clock.
+function microtime(bool $asFloat = false): string|float
+{
+    $jump = 0.0;
+    if (array_key_exists('yampdfTestWallClockJumpReadsRemaining', $GLOBALS)
+        && is_int($GLOBALS['yampdfTestWallClockJumpReadsRemaining'])) {
+        if ($GLOBALS['yampdfTestWallClockJumpReadsRemaining'] > 0) {
+            $GLOBALS['yampdfTestWallClockJumpReadsRemaining']--;
+        } else {
+            $jump = 3600.0;
+        }
+    }
+    $now = \microtime(true) + $jump;
+    if ($asFloat) {
+        return $now;
+    }
+    $seconds = (int) $now;
+    return sprintf('0.%06d %d', (int) (($now - $seconds) * 1_000_000), $seconds);
+}
+
 // Worker parity supplies one marker to all Tier-1 suites. A direct PHP run
 // creates its own marker before loading the SDK so an import-time child is
 // attributable to this suite.
@@ -525,7 +546,7 @@ $fake = $dir . '/fake-worker.sh';
 file_put_contents($fake, "#!/bin/sh\nsleep 60\n");
 chmod($fake, 0755);
 $timedClient = new Client($engine, 1.0);
-$started = microtime(true);
+$started = hrtime(true);
 $timedOut = false;
 $code = '';
 try {
@@ -540,7 +561,7 @@ try {
 } finally {
     putenv('YAMPDF_WORKER');
 }
-$elapsed = microtime(true) - $started;
+$elapsed = (hrtime(true) - $started) / 1_000_000_000;
 check($timedOut, 'the timeout is a real deadline: the hung worker is refused (' . $code . ')');
 check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (' . round($elapsed, 1) . 's)');
 
@@ -551,7 +572,7 @@ check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (
 $bigJob = str_repeat('x', 300000);
 $writeTimedOut = false;
 $writeCode = '';
-$writeStarted = microtime(true);
+$writeStarted = hrtime(true);
 try {
     putenv('YAMPDF_WORKER=' . $fake);
     $writeClient = new Client($engine, 1.0);
@@ -566,9 +587,33 @@ try {
 } finally {
     putenv('YAMPDF_WORKER');
 }
-$writeElapsed = microtime(true) - $writeStarted;
+$writeElapsed = (hrtime(true) - $writeStarted) / 1_000_000_000;
 check($writeTimedOut, 'the deadline covers the write: a job the worker never reads is refused (' . $writeCode . ')');
 check($writeElapsed < 5, 'the blocked write is refused at the deadline, not waited on (' . round($writeElapsed, 1) . 's)');
+
+// A test-only namespaced wall clock jumps forward after the timeout is armed.
+// The call must still consume its monotonic timeout rather than expiring as
+// soon as wall time changes.
+$clockJumpFake = $dir . '/fake-worker-wall-clock-jump.sh';
+file_put_contents($clockJumpFake, "#!/bin/sh\nsleep 60\n");
+chmod($clockJumpFake, 0755);
+$clockJumpTimedOut = false;
+$clockJumpStarted = hrtime(true);
+try {
+    putenv('YAMPDF_WORKER=' . $clockJumpFake);
+    // Let the deadline arm against real wall time, then jump on the first
+    // subsequent wall-clock read, deterministically independent of startup.
+    $GLOBALS['yampdfTestWallClockJumpReadsRemaining'] = 1;
+    (new Client($engine, 1.0))->call([['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>']]);
+} catch (YamPdfException $e) {
+    $clockJumpTimedOut = $e->errorCode === 'RENDER_TIMEOUT';
+} finally {
+    putenv('YAMPDF_WORKER');
+    unset($GLOBALS['yampdfTestWallClockJumpReadsRemaining']);
+}
+$clockJumpElapsed = (hrtime(true) - $clockJumpStarted) / 1_000_000_000;
+check($clockJumpTimedOut, 'a wall-clock jump does not disable the monotonic worker timeout');
+check($clockJumpElapsed >= 0.8 && $clockJumpElapsed < 20, 'a wall-clock jump cannot expire the timeout early (' . round($clockJumpElapsed, 2) . 's)');
 
 function timeoutChildStat(string $stat): ?array
 {
