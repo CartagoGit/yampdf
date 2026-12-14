@@ -2,7 +2,7 @@
 id: f-e77e85d2
 title: "f-458c2f99 S8 follow-up: Prove cross-language parity, graph-linear performance and document the binary API"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-13
