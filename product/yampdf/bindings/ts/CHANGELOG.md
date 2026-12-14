@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
 nothing here is typed by hand.
 
+## 0.11.5 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.10.2.
+
+### Fixed
+
+- Prefer certified workers over legacy native packages
+
 ## 0.11.4 - 2026-12-14
 
 ### Compatibility

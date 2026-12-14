@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.4 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.10.2.
+
+### Changed
+
+- Measure and coalesce Preview input reconciliation
+
+### Fixed
+
+- Keep the viewer perimeter active during final rendering
+- Prefer certified workers over legacy native packages
+
 ## 0.5.3 - 2026-12-13
 
 ### Compatibility

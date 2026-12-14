@@ -32,7 +32,7 @@ The review of c-222078ef S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Upgrade serde_json to the RustSec patched release
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/delendai/proposals/ready/chores/c-97a0a9a6-c-222078ef-s1-follow-up-upgrade-serde-json-to-the-rustsec-patched-release.md`
 - **Gate**: e2e
 - **Decisions**: none
@@ -41,6 +41,12 @@ The review of c-222078ef S1 delegated these criteria here (follow-up), so the re
   - "`cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml` exits 0."
 - ledger: {"activeMs":179942,"agent":"gpt-6-luna","at":"2026-12-14T02:08:25.942Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-97a0a9a6-S1/serde-json-evidence","wallMs":2243942}
 - shipped-in: `ed5e4afa2e05`
+- review-state: delegated
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- follow-up: c-c764a900
+- review-log: requested_changes by deepseek-v4.1-flash — Behavior is verified, but the declared Files are stale after the proposal record moved; the implementer must amend Files.; unmet: `cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157. => The command passes (single serde_json v1.0.157), but the slice declares docs/delendai/proposals/ready/chores/c-97a0a9a6-...md, which no longer exists on develop: it was renamed to docs/delendai/proposals/in-progress/... by 54f4da403feb. The declared file set is therefore stale and the slice record must be amended before approval.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/c-97a0a9a6-S1/serde-json-evidence on develop (refs/heads/wip/implement/gpt-6-luna/c-97a0a9a6-S1/serde-json-evidence) (ed5e4afa2e05fede299b543e1bee8a30cc29586e), opened by deepseek-v4.1-flash
 
 ## acceptance
 
