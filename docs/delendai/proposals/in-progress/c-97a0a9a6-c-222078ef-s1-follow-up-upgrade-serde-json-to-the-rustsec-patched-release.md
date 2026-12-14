@@ -2,7 +2,7 @@
 id: c-97a0a9a6
 title: "c-222078ef S1 follow-up: Upgrade serde_json to the RustSec patched release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-13
