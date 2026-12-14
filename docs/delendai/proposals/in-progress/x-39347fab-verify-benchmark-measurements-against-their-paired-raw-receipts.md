@@ -38,6 +38,7 @@ Independent review of f-b2fa9836 S4 found that duplicate pair numbers can be pro
   - "`bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` rejects duplicate pairs and divergent sample, raw attempt and independent oracle receipts, and verifies a consistent artifact."
   - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=<retained-artifact>` verifies previously valid hosted and local visual evidence without regenerating either."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @498128a
 
 ## acceptance
 
