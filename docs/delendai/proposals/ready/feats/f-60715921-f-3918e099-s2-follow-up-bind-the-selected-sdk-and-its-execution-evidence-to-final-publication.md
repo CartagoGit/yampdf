@@ -39,6 +39,7 @@ The review of f-3918e099 S2 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`YAMPDF_PREVIEW_SDK_TEST_MANIFEST=.cache/yampdf/sdk-execution-integration/preview-publication.json bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'selected SDK publication' --timeout 120000 --bail` produces a final under each verified SDK, proves one-run projection consent cannot be reused or supplied by the language selection, and checks session provenance, prior-final preservation and revision fencing for failed, stale, and superseded SDK runs. — proven by apps/preview/tests/preview.spec.ts"
   - "`YAMPDF_PREVIEW_SDK_TEST_MANIFEST=.cache/yampdf/sdk-execution-integration/preview-publication.json bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'selected SDK publication|file-backed repeat' --timeout 120000 --bail` proves open, download and session reference the same exact final PDF digest across reload. It preserves current native file-backed repeat use, reports unsupported SDK/operation combinations and verifies engine, worker, OS, architecture, SDK and runtime versions in the recorded result. — proven by apps/preview/tests/preview.spec.ts"
+- shipped-in: `3a2e795dfa90`
 
 ## acceptance
 
