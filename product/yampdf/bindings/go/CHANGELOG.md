@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.13 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.11.0.
+
+### Changed
+
+- Exercise SDK worker allowlists on Windows
+
+### Fixed
+
+- Restrict Go Java and .NET worker environments
+- Respect platform-specific worker environment keys
+
 ## 0.1.12 - 2026-12-14
 
 ### Changed
