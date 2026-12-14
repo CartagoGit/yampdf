@@ -2,7 +2,7 @@
 id: x-94958ea1
 title: "Apply the common worker environment to the Go, Java and .NET SDKs"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: security
 date: 2026-12-14
@@ -29,7 +29,7 @@ The x-05f19732 worker environment policy prevents unrelated settings from reachi
 - global_gate: none
 
 ### S1 — Generate and enforce the worker allowlist in all three remaining SDKs
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/worker_environment.go`, `product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerEnvironmentConstant.java`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `new:product/yampdf/bindings/dotnet/src/WorkerEnvironment.g.cs`, `tools/scripts/bindings/worker-environment.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`, `.github/workflows/native-consumer.yml`, `docs/planning/05-runtime-security.md`, `tools/scripts/package/java-sdk-smoke.script.ts`
 - **Gate**: type
 - **Decisions**: Generate ordered worker keys from product/yampdf/core/toolchain/worker-environment.json and check those generated files in the existing validator. Pass filtered values through the OS-specific process APIs, using canonical names and preserving Windows case-insensitive lookup. Maintain default worker discovery, explicit path, offline and temporary/cache values, cancellation and exit behavior. Include generated Java constants in the compiled portable JAR. Use harmless sentinel values in controlled subprocess fixtures. Use Linux packaged consumers and Windows workers for platform-dependent behavior. These bindings have no SDK signing API, so signer configuration is outside their worker environment.
@@ -38,6 +38,10 @@ The x-05f19732 worker environment policy prevents unrelated settings from reachi
   - "`bun run package` and `bun run smoke` compile, include and test the generated files in the portable Go module, Java JAR and local NuGet package. The archived consumers preserve offline and temporary controls while omitting unrelated and signer markers."
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and the Go and .NET consumer probes run in the native Windows job and preserve mixed-case platform values, explicit worker selection and unrelated-key filtering."
   - "`bun run typecheck` and `bun run validate` succeed."
+- shipped-in: `95fe2b392e81`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":510000,"agent":"gpt-5.6-luna","at":"2026-12-14T12:17:04.928Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-94958ea1-S1/apply-the-common-worker-environment-to-the-go","wallMs":510000}
 
 ## acceptance
 

@@ -23,7 +23,7 @@ if (process.argv.length !== 3 || (mode !== '--source' && mode !== '--installed')
 
 const scratch = mkdtempSync(join(tmpdir(), 'yampdf-java-sdk-'));
 const output = join(scratch, 'worker-smoke');
-const sdkSources = ['InlinePdfLimitsConstant', 'YamPdfException', 'WorkerTransportService', 'YamPdfClient']
+const sdkSources = ['InlinePdfLimitsConstant', 'YamPdfException', 'WorkerEnvironmentConstant', 'WorkerTransportService', 'YamPdfClient']
 	.map((name) => join(SOURCE, 'src/main/java/io/yampdf', `${name}.java`));
 const consumerSource = join(SOURCE, 'src/test/java/io/yampdf/YamPdfClientTest.java');
 const compilerOptions = ['--release', '17', '-proc:none'];
