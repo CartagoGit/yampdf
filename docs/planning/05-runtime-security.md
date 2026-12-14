@@ -4,13 +4,34 @@
 
 The toolbox verifies its pinned Dart Sass and Node archives against the
 publishers' SHA-256 values before extraction. It retries transient HTTP
-failures within a bounded window. The pins and hashes live in
-`docker/toolbox/Dockerfile` and must be updated together.
+failures within a bounded window. The consumer Dart Sass pins live in the
+Rust-owned `product/yampdf/core/toolchain/dart-sass.json`; the toolbox and slim
+Linux package read their Linux x64 projection from that manifest.
 The CSS specification is not executable. The engine implements the real capabilities. Updates must select the latest compatible and validated version, never download and run the latest arbitrary version without control. Core/wrapper versions are not self-replaced behind the dependency manager's back.
 
 Modes: `auto` (proposed default, latest approved, check at render start if TTL expired); strict `latest-compatible` (check before the job, download and validate if applicable); `pinned` (exact version + lock and pinned resources); `offline` (no queries/downloads). Explicit configuration, respect corporate policies and proxies. Proposed TTL 24h, configurable; do not make a network call per label. Short timeout for metadata. A job pins its version at start. No resident update processes. The first download may be slow and is not part of the warm benchmark. Allow pre-provisioning via a library function or optional tool.
 
 Managed engine downloads use a 120-second request budget for headers and the full response body. Set `YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS` to a positive millisecond value to shorten it. The TCP connection has a separate budget of at most 30 seconds, capped by the request budget. The body budget covers the whole transfer, including pauses between chunks.
+
+Dart Sass is provisioned only when an SCSS or Sass style needs a compiler.
+Plain CSS never invokes the Sass provisioner. A consumer downloads only its
+manifest-pinned OS/architecture/libc archive into the per-user cache
+(`XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on macOS, and
+`LOCALAPPDATA` on Windows). The archive length and SHA-256, strict ZIP or tar.gz
+entry/type/expansion bounds, and the runtime, snapshot and license member
+lengths and hashes must pass before atomic activation. Concurrent callers share
+the kernel-backed provision lock. A verified cache is rechecked before reuse.
+`enginePolicy: offline` and `YAMPDF_OFFLINE=1` use only that verified cache, an
+approved compiler override, or the existing Linux slim bundle; a cache miss or
+corruption fails without a request. The operator override `YAMPDF_SASS_COMPILER`
+continues to take precedence.
+
+On Unix, the Sass cache, version/target directories and lock directories must
+belong to the current user. Existing user-owned cache directories with broader
+permissions are tightened to mode `0700`; an unowned or symlinked cache or lock
+path fails with an actionable diagnostic before lock acquisition. The Rust
+runtime does not inspect Windows ACL entries; Windows cache directories rely
+on the inherited per-user ACL under `LOCALAPPDATA`.
 
 In the pinned HTTP client, TCP timeout takes precedence during connection setup, including after redirects. TLS negotiation uses socket timeouts, and system DNS resolution can outlast the request budget. YamPdf rejects late results once control returns from the client. [ureq 2.12.1 request timeouts](https://github.com/algesten/ureq/blob/2.12.1/src/agent.rs#L405) · [ureq 2.12.1 TLS setup](https://github.com/algesten/ureq/blob/2.12.1/src/rtls.rs#L89).
 
@@ -35,7 +56,7 @@ HTML/templates/CSS/JS, existing PDFs, fonts and resources may be malicious. Chro
 
 By default: document JS and network disabled unless authorized; local resources limited to explicit roots; validate URLs/redirects, SSRF, private DNS/IP/cloud metadata and file://; prevent exfiltration via CSS, images and fonts. Use process/OS isolation and a real sandbox, do not rely only on CDP network interception. Restrict inherited environment and permissions, avoid credential exposure, non-public remote debugging (prefer local pipe), unique profiles. Limit time, memory, size, page count, depth and decompression. Clean up the process tree on success/error/cancel, with specific Windows/Linux/macOS tests. No shell interpolation. No telemetry or document upload by default.
 
-The TypeScript SDK applies this environment rule separately to its installer, supervisor probe and worker. The installer may receive cache/offline, proxy and certificate settings; a probe receives only operating-system prerequisites; a worker receives documented `YAMPDF_HOME`, engine, Sass, temporary and locale controls. `YAMPDF_SIGNER_CONFIG` is forwarded only for a top-level `signPdf` job. Unrelated application, CI, test-marker and `NODE_OPTIONS` variables are never inherited. Preview may provide explicit `TMPDIR`, `TMP` and `TEMP` overrides for its isolated workspace; development-only engine lifecycle controls are retained only from a real checkout and are absent from published packages.
+The TypeScript SDK applies a separate allowlist to its installer, supervisor probe and worker. Python and PHP use the same worker policy. PHP reads locally configured environment values for the allowlist. The [core policy](../../product/yampdf/core/toolchain/worker-environment.json) provides the TypeScript lists and generates the Python and PHP projections. The repository validator checks those projections. The installer receives cache, offline, proxy and certificate settings. The probe receives only operating-system prerequisites. Workers receive documented home, engine, Sass, temporary, locale and offline controls. A top-level `signPdf` job is required for `YAMPDF_SIGNER_CONFIG`. Preview may provide explicit `TMPDIR`, `TMP` and `TEMP` overrides for its isolated workspace. Development-only engine lifecycle controls are forwarded only from a source checkout.
 
 How the two "unless authorized" halves are met today: JavaScript is disabled unless the job sets `js: true`, and the NETWORK is disabled unless the job sets `network: true`. With the network disabled the renderer blocks the network schemes (http, https, ws, wss, ftp) through the DevTools protocol before the document is navigated to, so a reference to an external URL fails to load instead of being fetched; the local schemes keep working, because the document itself is navigated to as a file and a `data:` resource is part of the document rather than of the network. `waitForNetwork` keeps its own meaning — whether to WAIT for the network to settle — and it only matters once the network is authorized. The rest of this paragraph is not yet met: the local resources are not limited to explicit roots, the URLs are not validated against redirects and private addresses, and the process/OS isolation is not in place. The network blocking above is the CDP half of the promise, not a substitute for that isolation.
 
