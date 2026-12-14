@@ -42,4 +42,9 @@ the worker was reaped in that interval. Worker stderr is drained and discarded i
 public exceptions.
 The archive includes `lib/yampdf-java.jar`, the versioned Jackson Core JAR named in `pom.xml`, and Jackson Core's Apache-2.0 LICENSE/NOTICE. Compile consumer code against those local JARs; the smoke does not contact Maven Central. The POM records the same dependency version for source consumers. This is a source-distribution prototype; no Maven Central publication or cross-platform support is claimed. The source POM remains `0.1.0-SNAPSHOT`; the archive-local JAR's manifest version is generated from Java's shared compatibility version and is not published to Maven Central.
 
-From the repository, run `bun tools/scripts/package/java-sdk-smoke.script.ts --source` for the worker client source contract. To prove the packaged artifact, run `bun tools/scripts/package/java-archive-smoke.script.ts`; it extracts the real TAR and compiles an external consumer with network disabled.
+From the repository, run `bun tools/scripts/package/java-sdk-smoke.script.ts --source`
+to verify the source contract, installed worker filename, and override order in
+the offline toolbox. A clean checkout builds the worker from cached Cargo
+dependencies. To prove the packaged artifact, run
+`bun tools/scripts/package/java-archive-smoke.script.ts`. It extracts the real
+TAR and compiles an external consumer with the network disabled.
