@@ -2,7 +2,7 @@
 id: x-9ce02848
 title: "Keep download statistics tests independent of published version changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-14
