@@ -163,9 +163,21 @@ export interface BenchmarkInputManifest {
 	sourcePaths?: string[];
 	sourcesBase64?: string[];
 	sourceDigests: string[];
+	renderInput?: BenchmarkRenderInput;
 }
 
 export async function writeInputs(directory: string, workload: BenchmarkWorkload = smokeWorkload): Promise<{ paths: string[]; digest: string; manifest: BenchmarkInputManifest }> {
+	if (workload.operation === 'render') {
+		const document = createDocument(workload, 0);
+		const renderInput: BenchmarkRenderInput = { ...document, expectedText: createDocumentExpectedText(workload, 0) };
+		const sourceDigest = createHash('sha256').update(JSON.stringify(renderInput)).digest('hex');
+		const identity = workloadIdentity(workload);
+		const manifest: BenchmarkInputManifest = {
+			workloadId: workload.id, workloadVersion: workload.version, seed: workload.corpus.seed,
+			inputMode: 'memory', sourceDigests: [sourceDigest], renderInput,
+		};
+		return { paths: [], digest: evidenceDigest({ identity, profile: workload.profile, semantics: workload.semantics, sourceDigests: [sourceDigest] }), manifest };
+	}
 	const paths: string[] = [];
 	const sourceDigests: string[] = [];
 	const sourcesBase64: string[] = [];

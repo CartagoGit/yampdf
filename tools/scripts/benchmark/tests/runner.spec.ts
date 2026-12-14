@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, cleanupWasVerified, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, selectWorkload, smokeWorkload, verifyOutputEvidence, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, renderSmokeWorkload, selectWorkload, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from '../benchmark.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -56,6 +56,53 @@ test('file and memory profiles share exact source PDFs while declaring distinct 
 	} finally {
 		await rm(directory, { recursive: true, force: true });
 	}
+});
+
+test('render input shares canonical HTML, styles, geometry, and expected text between both participants', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'yampdf-benchmark-render-'));
+	try {
+		const first = await writeInputs(directory, renderSmokeWorkload);
+		const second = await writeInputs(directory, renderSmokeWorkload);
+		expect(first.digest).toBe(second.digest);
+		expect(first.manifest.renderInput).toMatchObject({ widthMm: 210, heightMm: 297, expectedText: expect.arrayContaining(['Invoice', 'Item', '163901-1-12']) });
+		expect(first.manifest.sourceDigests).toHaveLength(1);
+		expect(first.manifest.renderInput?.html).toContain('<table>');
+		expect(first.manifest.renderInput?.css).toContain('@page {size:210mm 297mm');
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test('render fidelity oracle checks qpdf geometry, Poppler text, and declared raster tolerances', () => {
+	const input = {
+		html: '', css: '', widthMm: 210, heightMm: 297,
+		expectedText: ['Invoice', '163901-1-1'],
+	};
+	const qpdf = JSON.stringify({
+		pages: [{ object: '2 0 R' }], qpdf: [{}, { 'obj:2 0 R': { value: { '/MediaBox': [0, 0, 210 * 72 / 25.4, 297 * 72 / 25.4] } } }],
+	});
+	expect(verifyRenderOutputEvidence(qpdf, 'Invoice\n163901-1-1', input).passed).toBe(true);
+	expect(verifyRenderOutputEvidence(qpdf, 'Invoice', input).missingText).toEqual(['163901-1-1']);
+	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 4.2, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('validated');
+	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 5.1, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('invalid-output');
+});
+
+test('render comparator wheels and Chrome archive identity come from canonical locks', async () => {
+	const root = new URL('../../../..', import.meta.url).pathname;
+	const wheelLock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/weasyprint-wheels.registry.json'), 'utf8')) as {
+		version: string; target: string; wheels: Array<{ filename: string; url: string; sha256: string }>;
+	};
+	const chromeLock = JSON.parse(await readFile(join(root, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8')) as {
+		version: string; targets: Record<string, { url: string; sha256: string; archiveRoot: string; executable: string }>;
+	};
+	const linux = chromeLock.targets['linux-x64-glibc'];
+	if (!linux) throw new Error('Canonical Linux Chrome pin is missing');
+	expect(wheelLock).toMatchObject({ version: '70.0', target: 'cpython-3.11-linux-x86_64-glibc' });
+	expect(wheelLock.wheels).toHaveLength(13);
+	expect(new Set(wheelLock.wheels.map(({ filename }) => filename)).size).toBe(13);
+	expect(wheelLock.wheels.every(({ url, sha256 }) => new URL(url).origin === 'https://files.pythonhosted.org' && /^[a-f0-9]{64}$/u.test(sha256))).toBe(true);
+	expect(linux).toMatchObject({ url: expect.stringContaining(chromeLock.version), archiveRoot: 'chrome-headless-shell-linux64', executable: 'chrome-headless-shell' });
+	expect(linux.sha256).toMatch(/^[a-f0-9]{64}$/u);
 });
 
 test('independent qpdf oracle resolves page objects and validates geometry, text, and order', () => {

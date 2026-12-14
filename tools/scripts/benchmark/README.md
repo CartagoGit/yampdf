@@ -18,4 +18,24 @@ Add `--workload=merge-10-ordered-memory` to run the matched in-memory API pair. 
 
 The comparison implements the documented pypdf `PdfWriter.append` and `write` merge API. The toolbox's canonical pypdf version, wheel URL and SHA-256 are read from `docker/toolbox/Dockerfile`; the resolved image ID, repository metadata, Dockerfile digest, pinned base image and observed runtime versions are recorded for each run. See the [official pypdf merging guide](https://pypdf.readthedocs.io/en/latest/user/merging-pdfs.html), [official pypdf release page](https://pypi.org/project/pypdf/), and [qpdf command-line manual](https://github.com/qpdf/qpdf/blob/main/manual/cli.rst).
 
-This is scoped operation evidence, not a speed claim. Rendering is blocked by missing installed comparator packages: the toolbox and workspace currently lack Playwright, pdf-lib, and WeasyPrint. The pinned headless-shell exists locally at SHA-256 `b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614`, but it does not supply a second HTML-to-PDF API. No comparator package was installed or dependency changed in this slice. Visual/raster comparison, links/forms, large workloads and other language SDKs also remain unimplemented.
+This is scoped operation evidence, not a speed claim. The separate render smoke is documented below; links/forms, large workloads, other render documents and other language SDKs remain unimplemented.
+
+## Offline HTML rendering pair
+
+`--workload=render-invoice` measures YamPdf's public Python `render_job` entrypoint against WeasyPrint 70.0's documented `HTML(...).write_pdf(..., stylesheets=[CSS(...)])` API. Both receive the same canonical HTML/CSS manifest. The runner requires `--engine` to name an executable under an extracted Chrome-for-Testing directory with its verified adjacent `engine.lock.json`; it checks the lock against `product/yampdf/core/toolchain/chrome-headless-shell.json`, then records both archive and executable digests. It requires `--weasyprint-wheelhouse` to contain every exact CPython 3.11 Linux x64 wheel in `weasyprint-wheels.registry.json`, and verifies each hash before an offline installation. It stages the comparator into the same toolbox and checks its installed version.
+
+Example, using already staged artifacts and a verified engine cache:
+
+```text
+bun tools/scripts/benchmark/run.script.ts --profile=smoke --workload=render-invoice \
+  --wheel=/path/to/yampdf-wheel-listed-in-receipt.whl \
+  --wheel-receipt=/path/to/python-receipt.json \
+  --worker=/path/to/yampdf-worker-linux-x64-glibc \
+  --worker-manifest=/path/to/worker-assets.json \
+  --engine=/path/to/engine/chrome-headless-shell-linux64/chrome-headless-shell \
+  --weasyprint-wheelhouse=/path/to/verified-weasyprint-wheelhouse
+```
+
+Each participant runs in three seeded cold pairs with network disabled and a 768 MiB memory/swap limit, one CPU, 256 PIDs and 128 MiB temporary filesystem. qpdf validates the PDF and page geometry; Poppler text extraction checks every deterministic source text node. Poppler renders both pages at 96 dpi and Pillow computes the predeclared luminance thresholds from the workload contract. Every timed invocation, cleanup result, qpdf/text payload and pair raster result is retained in the run directory. Only outputs passing all per-output and pair oracles count as measured samples. This is one bounded invoice workload, not whole-tree performance or general HTML/CSS compatibility.
+
+The comparator follows the [official WeasyPrint rendering API](https://doc.courtbouillon.org/weasyprint/stable/first_steps.html); its exact package closure and hashes are pinned in the adjacent lock. WeasyPrint is used only inside the isolated benchmark toolbox and is not included in YamPdf distributions.

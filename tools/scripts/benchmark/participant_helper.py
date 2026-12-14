@@ -1,6 +1,6 @@
 # Necessity: this adapter invokes the exact Python package entrypoints inside
 # the pinned toolbox; a TypeScript wrapper would add another runtime boundary.
-"""One cold child invocation for the benchmark's Python PDF merge participants."""
+"""One cold child invocation for benchmark participants using public Python APIs."""
 
 import json
 import os
@@ -33,7 +33,7 @@ def cgroup_memory_peak_bytes():
 
 def main():
     if len(sys.argv) != 4:
-        raise SystemExit('usage: participant_helper.py <yampdf|pypdf> <input-manifest.json> <output.pdf>')
+        raise SystemExit('usage: participant_helper.py <yampdf|pypdf|weasyprint> <input-manifest.json> <output.pdf>')
     participant, manifest_path, output_path = sys.argv[1:]
     started_ns = time.monotonic_ns()
     cpu_start = cgroup_cpu_usec()
@@ -46,11 +46,35 @@ def main():
         import importlib.metadata
         from pypdf import PdfWriter
         version = importlib.metadata.version('pypdf')
+    elif participant == 'weasyprint':
+        import importlib.metadata
+        from weasyprint import CSS, HTML
+        version = importlib.metadata.version('weasyprint')
     else:
         raise SystemExit(f'unsupported participant: {participant}')
 
     manifest = json.loads(Path(manifest_path).read_text(encoding='utf-8'))
-    if manifest['inputMode'] == 'memory':
+    render_input = manifest.get('renderInput')
+    if render_input is not None:
+        if participant == 'yampdf':
+            job = {
+                'contractVersion': 0,
+                'operation': 'render',
+                'html': render_input['html'],
+                'styles': [{'type': 'css', 'content': render_input['css']}],
+                'size': 'css',
+                'network': False,
+            }
+            Path(output_path).write_bytes(yampdf.render_job(
+                job, engine_path=os.environ['YAMPDF_CHROME'], timeout=90.0))
+            operation = 'yampdf.render_job'
+        elif participant == 'weasyprint':
+            HTML(string=render_input['html']).write_pdf(
+                output_path, stylesheets=[CSS(string=render_input['css'])])
+            operation = 'weasyprint.HTML.write_pdf+CSS'
+        else:
+            raise SystemExit(f'{participant} does not implement the render workload')
+    elif manifest['inputMode'] == 'memory':
         import base64
         from io import BytesIO
         input_bytes = [base64.b64decode(value, validate=True) for value in manifest['sourcesBase64']]

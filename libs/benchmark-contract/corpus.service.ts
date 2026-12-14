@@ -54,11 +54,11 @@ export function createDocumentExpectedText(workload: BenchmarkWorkload, index: n
 	const sourceIndex = uniqueSources ? index : 0;
 	const rows = Array.from({ length: template.rows }, (_, row) => ({
 		id: `${seed}-${sourceIndex + 1}-${row + 1}`,
-		label: template.items[row % template.items.length],
+		label: template.items[row % template.items.length]!,
 		units: String((seed + sourceIndex * 17 + row * 31) % 97 + 1),
 	}));
 	return [
-		template.title,
+		template.title!,
 		...(template.style === 'table' ? ['Item', 'Reference', 'Units'] : []),
 		...rows.flatMap(({ label, id, units }) => [label, id, units]),
 	];
