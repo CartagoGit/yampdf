@@ -36,6 +36,7 @@ The Node and Bun SDK synchronously verifies every cached release worker. It curr
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves existing cache and download integrity behavior plus valid and corrupted multi-chunk assets."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `24190d4d9208`
 
 ## acceptance
 
