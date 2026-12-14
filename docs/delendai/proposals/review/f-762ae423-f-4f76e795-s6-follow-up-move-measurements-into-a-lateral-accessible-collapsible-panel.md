@@ -39,7 +39,7 @@ The review of f-4f76e795 S6 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844. For every viewport, the expanded measurement rail has computed position static, relative, or sticky (never absolute or fixed), shares grid/stacked space, does not overlap a PDF canvas, remains reachable and keyboard operable, and collapse restores the prior viewer width within 1 CSS pixel without moving page ownership. — proven by apps/preview/tests/design.spec.ts, apps/preview/tests/browser.spec.ts, tools/scripts/rust/native.helper.spec.ts"
 - criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @4863a40
 - ledger: {"activeMs":905115,"agent":"gpt-6-luna","at":"2026-12-14T18:25:29.115Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-762ae423-S1/measurements-panel-followup","wallMs":905115}
-- shipped-in: `31fbcafc3cd9`
+- shipped-in: `42519621ea65`
 - review-state: in_review
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @4863a40
