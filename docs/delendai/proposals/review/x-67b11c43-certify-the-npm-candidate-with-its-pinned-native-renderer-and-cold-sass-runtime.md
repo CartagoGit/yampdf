@@ -2,7 +2,7 @@
 id: x-67b11c43
 title: "Certify the npm candidate with its pinned native renderer and cold Sass runtime"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -31,13 +31,16 @@ Exact Yarn/npm publisher run 49330343267 for v0.24.0 at 88b8cdd3 completed all e
 - global_gate: none
 
 ### S1 — Stage the exact TypeScript candidate using the existing native tooling and verify the receipt offline
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/prepare-npm-candidate.script.ts`, `releases/components.json`, `docs/distribution.md`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
 - **Decisions**: Share one TypeScript staging entry point for CI and local use. It installs frozen dependencies, uses the verified engine provisioner and runs the existing complete installed-consumer smoke on the already supported Linux x64 glibc native runner. Download permissions are used only for pinned workspace dependencies, verified worker/browser/Sass inputs and the cold Sass proof. The receipt verification remains in the same toolbox with its network disabled. Track the npm-specific staging input in TypeScript release fingerprints, and prepare a certified patch before resuming the official npm path.
 - acceptance:
   - "`bun tools/scripts/package/prepare-npm-candidate.script.ts` completes the candidate rehearsal with the verified v0.24.0 assets and exercises the installed ESM/CJS/Bun and CSS, cold/warm SCSS and indented Sass paths. Use an exact source plus matching assets and TEST-only pins."
   - "`bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` succeeds on that receipt in the network-disabled toolbox. `bun run validate` and `bun run typecheck` pass. The subsequent exact hosted candidate must pass before any npm write."
+- shipped-in: `72ac5d7ceaea`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -47,4 +50,4 @@ Exact Yarn/npm publisher run 49330343267 for v0.24.0 at 88b8cdd3 completed all e
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T16:28:40.698Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-67b11c43-all-G2/verified-npm-native-candidate"}
+- ledger: {"activeMs":147139,"agent":"gpt-6-luna","at":"2026-12-14T16:28:40.698Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-67b11c43-all-G2/verified-npm-native-candidate","wallMs":147139}
