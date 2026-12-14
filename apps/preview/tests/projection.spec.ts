@@ -96,8 +96,13 @@ function restoreEnvironment(name: string, value: string | undefined): void {
 	else process.env[name] = value;
 }
 
+// These positive fixtures perform real container and native rendering work
+// on a shared test host. The dedicated cancellation server keeps its 200 ms budget.
+const POSITIVE_PROJECTION_BUDGET_MS = 30_000;
 let projectionServer: PreviewServer;
-beforeAll(async () => { projectionServer = await createPreviewServer({ port: 0 }); }, 120_000);
+beforeAll(async () => {
+	projectionServer = await createPreviewServer({ port: 0, projectionTimeoutMs: POSITIVE_PROJECTION_BUDGET_MS });
+}, 120_000);
 afterAll(() => projectionServer?.stop());
 
 describe('projection adapter', () => {
@@ -837,10 +842,10 @@ describe('projection adapter', () => {
 			embedded: { status: 'exact-pixels', widthPx: 720, heightPx: 480 },
 			publicationId: afterFinal.generation.publicationId,
 		});
-	}, 30_000);
+	}, 75_000);
 
 	test('staged server projections publish bounded image evidence against the committed publication', async () => {
-		const server = await createPreviewServer({ port: 0 });
+		const server = await createPreviewServer({ port: 0, projectionTimeoutMs: POSITIVE_PROJECTION_BUDGET_MS });
 		const imageHtml = `<style>@page{size:720pt 480pt;margin:0}html,body{margin:0;width:960px;height:640px}img{display:block;width:960px;height:640px}</style><img alt="Synthetic evidence" src="data:image/png;base64,${IMAGE_EVIDENCE_PNG}">`;
 		const requestBody = {
 			runtime: 'server-ts',
