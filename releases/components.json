@@ -180,6 +180,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "libs/app-shell",
         "libs/capabilities",
         "libs/native/image-evidence.model.ts",
         "libs/native/platform-package.service.ts",
@@ -222,6 +223,26 @@
       "publicApi": [],
       "validations": [
         "bindings-tier1"
+      ]
+    },
+    "benchmarks": {
+      "title": "YamPdf Benchmarks Studio",
+      "path": "apps/benchmarks",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "benchmarks/v",
+      "dependsOn": [],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "libs/app-shell",
+        "libs/benchmark-contract",
+        "apps/docs/src/server/build.script.ts"
+      ],
+      "validations": [
+        "docs-suite"
       ]
     },
     "downloads": {

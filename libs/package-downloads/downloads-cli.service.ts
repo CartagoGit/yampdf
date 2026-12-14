@@ -44,16 +44,20 @@ function formatHuman(value: DownloadsCliReport): string {
 		`Snapshot: ${value.snapshotPath}`,
 		`Generated: ${value.generatedAt} (${ageLabel(value.dataAgeMs)} ago)`,
 		`Requested UTC window: ${value.requestedWindow.start} to ${value.requestedWindow.end}`,
+		`Coverage: ${value.coverage.measuredDailyDays}/${value.coverage.requestedDays} measured daily days (${value.coverage.observedDailyDays} observed)`,
 	];
 	if (value.filters.packages.length) lines.push(`Package filter: ${value.filters.packages.join(', ')}`);
 	if (value.filters.registry) lines.push(`Source filter: ${value.filters.registry}`);
-	if (value.filters.days !== null) lines.push(`Daily window: last ${value.filters.days} day(s); cumulative asset counts remain lifetime counters`);
+	if (value.filters.days !== null) lines.push(`Daily window: last ${value.coverage.selectedDays} day(s) selected (${value.coverage.requestedDays} available in this snapshot); cumulative asset counts remain lifetime counters`);
 	if (value.filters.version) lines.push(`Version filter: ${value.filters.version}`);
 	if (value.observations.length === 0) {
 		lines.push('No observations matched these filters. No download total is inferred.');
 		return lines.join('\n');
 	}
 	lines.push('Observations (sources and levels are separate; counts are not added):');
+	for (const [source, evidence] of Object.entries(value.coverage.sources)) {
+		lines.push(`Source ${source}: ${evidence.measured} measured, ${evidence.stale} stale, ${evidence.partial} partial; latest measured ${evidence.latestMeasuredAt ?? 'none'}, latest observation ${evidence.latestObservedAt ?? 'none'}`);
+	}
 	for (const item of value.observations) {
 		const identity = item.packageName ?? item.componentId;
 		const version = item.version ?? item.sourceReleaseTag;

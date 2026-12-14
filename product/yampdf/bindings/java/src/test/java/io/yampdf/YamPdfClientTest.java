@@ -12,7 +12,9 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -30,9 +32,19 @@ public final class YamPdfClientTest {
 
     public static void main(String[] args) throws Exception {
         boolean installed = args.length == 2 && "--installed".equals(args[0]);
-        if (!installed && args.length != 1) throw new IllegalArgumentException("expected [--installed] and one temporary directory");
-        Path temp = Path.of(args[installed ? 1 : 0]);
+        boolean environmentOnly = args.length >= 2 && args.length <= 3 && "--environment".equals(args[0]);
+        if (!installed && !environmentOnly && args.length != 1) throw new IllegalArgumentException("expected [--installed|--environment] and one temporary directory");
+        Path temp = Path.of(installed || environmentOnly ? args[1] : args[0]);
         Files.createDirectories(temp);
+        if (environmentOnly) {
+            Path worker = args.length == 3 ? Path.of(args[2]) : null;
+            if (worker == null && java.io.File.separatorChar == '\\') {
+                throw new IllegalArgumentException("Windows environment smoke requires the shared synthetic worker executable");
+            }
+            verifyWorkerEnvironmentLaunch(temp, worker);
+            System.out.println("Java worker environment fixture: projection, filtering and explicit synthetic worker launch: PASS");
+            return;
+        }
         Path first = temp.resolve("first-a5.pdf");
         Path second = temp.resolve("second-a4.pdf");
         byte[] firstBytes = onePagePdf(420, 595);
@@ -67,6 +79,7 @@ public final class YamPdfClientTest {
         verifyStderrIsNotExposed(temp, firstBytes);
         verifyTimeoutAndReap(temp, firstBytes);
         verifyMissingWorker(temp);
+        if (java.io.File.separatorChar == '/') verifyWorkerEnvironmentLaunch(temp, null);
         System.out.println("Java worker smoke: ordered merge bytes/paths, inspection, concurrency, limits, diagnostic, timeout/reap, missing worker: PASS");
     }
 
@@ -129,6 +142,19 @@ public final class YamPdfClientTest {
 
     private static void verifyMissingWorker(Path temp) {
         expectCode("ENGINE_UNAVAILABLE", () -> new YamPdfClient(temp.resolve("missing-worker")));
+    }
+
+    private static void verifyWorkerEnvironmentLaunch(Path temp, Path worker) throws Exception {
+        if (worker == null) {
+            worker = script(temp.resolve("environment-worker"),
+                "cat >/dev/null\n"
+                    + "[ \"$YAMPDF_OFFLINE\" = 1 ] || exit 20\n"
+                    + "[ -n \"$TMPDIR\" ] || exit 21\n"
+                    + "[ -z \"$YAMPDF_SIGNER_CONFIG\" ] || exit 22\n"
+                    + "[ -z \"$YAMPDF_UNRELATED_TEST_MARKER\" ] || exit 23\n"
+                    + "printf '\\000\\000\\000\\052%s' '{\"ok\":true,\"kind\":\"pdf\",\"payloadLength\":0}'\n");
+        }
+        new YamPdfClient(worker).mergeBytes(List.of(onePagePdf(420, 595)));
     }
 
     private static YamPdfException expectCode(String code, Runnable action) {

@@ -130,14 +130,14 @@
   &__bars {
     display: flex;
     align-items: end;
-    gap: clamp(2px, .7vw, .5rem);
+    gap: min(.5rem, .5%);
     height: 7rem;
     border-bottom: 1px solid var(--line);
 
     span {
       flex: 1;
       height: var(--download-bar-size);
-      min-width: 2px;
+      min-inline-size: 0;
       border-radius: .17rem .17rem 0 0;
       background: var(--accent);
       transition: height 180ms ease;

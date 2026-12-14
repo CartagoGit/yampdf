@@ -22,8 +22,11 @@ on:
       - 'libs/native/worker-assets.service.ts'
       - 'libs/native/product-path.helper.ts'
       - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
+      - 'product/yampdf/core/toolchain/dart-sass.json'
       - 'product/yampdf/core/src/engine/**'
       - 'product/yampdf/core/src/render/**'
+      - 'product/yampdf/core/src/styles/**'
+      - 'product/yampdf/core/src/io/verified_download_service.rs'
       - 'product/yampdf/core/src/io/process_guard.rs'
       - 'product/yampdf/core/src/io/windows_browser_service.rs'
       - 'product/yampdf/core/tests/windows_engine_spec.rs'
@@ -35,7 +38,14 @@ on:
       - 'product/yampdf/bindings/ts/src/client.service.ts'
       - 'product/yampdf/bindings/ts/src/worker-download.service.ts'
       - 'product/yampdf/bindings/ts/src/worker-provision.script.ts'
+      - 'product/yampdf/bindings/go/**'
+      - 'product/yampdf/bindings/dotnet/**'
       - 'product/yampdf/bindings/java/**'
+      - 'product/yampdf/core/toolchain/worker-environment.json'
+      - 'tools/scripts/bindings/worker-environment.script.ts'
+      - 'tools/scripts/package/build-package.script.ts'
+      - 'tools/scripts/package/smoke-install.script.ts'
+      - 'tools/scripts/package/java-archive-smoke.script.ts'
       - 'tools/scripts/package/java-sdk-smoke.script.ts'
       - 'libs/native/java-toolchain.helper.ts'
       - 'tools/scripts/package/*native*.script.ts'
@@ -65,18 +75,22 @@ jobs:
       matrix:
         include:
           - target: linux-x64
+            runtime_target: linux-x64-glibc
             runner: ubuntu-24.04
             machine: x86_64
             no_sandbox: '1'
           - target: linux-arm64
+            runtime_target: linux-arm64-glibc
             runner: ubuntu-24.04-arm
             machine: aarch64
             no_sandbox: '1'
           - target: macos-arm64
+            runtime_target: macos-arm64
             runner: macos-15
             machine: arm64
             no_sandbox: '0'
           - target: macos-x64
+            runtime_target: macos-x64
             runner: macos-15-intel
             machine: x86_64
             no_sandbox: '0'
@@ -105,6 +119,9 @@ jobs:
       - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
       - run: bun run fetch-engine
       - name: Install one SDK and provision the matching worker
+        env:
+          YAMPDF_EXPECTED_TARGET: ${{ matrix.runtime_target }}
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
@@ -134,7 +151,7 @@ jobs:
   windows-renderer:
     name: Windows x64 sandboxed managed browser
     runs-on: windows-2025
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
         with:
@@ -164,6 +181,9 @@ jobs:
           YAMPDF_NO_SANDBOX: '0'
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored --nocapture
       - name: Install one SDK and provision the matching worker
+        env:
+          YAMPDF_EXPECTED_TARGET: windows-x64
+          YAMPDF_NO_SANDBOX: '0'
         run: |
           $bin = (Get-Command node.exe).Source
           $env:YAMPDF_NPM_RUNTIME = $bin
@@ -181,6 +201,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: product/yampdf/bindings/go/go.mod
+      - name: Verify the Go worker environment on Windows
+        shell: pwsh
+        run: |
+          $fixtureWorker = Join-Path $env:RUNNER_TEMP 'yampdf-environment-worker.exe'
+          go test -c -o $fixtureWorker
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "YAMPDF_ENV_FIXTURE_WORKER=$fixtureWorker" >> $env:GITHUB_ENV
+          $env:YAMPDF_OFFLINE = '1'
+          $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
+          $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
+          go test -count=1 ./...
+        working-directory: product/yampdf/bindings/go
+      - name: Verify the .NET worker environment on Windows
+        shell: pwsh
+        run: |
+          $env:YAMPDF_OFFLINE = '__yampdf_environment_fixture__'
+          $env:YAMPDF_HOME = 'synthetic-home'
+          $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
+          $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
+          $feed = Join-Path $env:RUNNER_TEMP 'yampdf-nuget-feed'
+          New-Item -ItemType Directory -Force $feed | Out-Null
+          $version = (Get-Content 'releases/compatibility.json' -Raw | ConvertFrom-Json).components.dotnet.version
+          dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj --configuration Release --output $feed -p:YamPdfReleaseVersion=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet restore product/yampdf/bindings/dotnet/smoke/Consumer.csproj --source $feed -p:YamPdfReleaseVersion=$version
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet run --no-restore --project product/yampdf/bindings/dotnet/smoke/Consumer.csproj -p:YamPdfReleaseVersion=$version -- --environment $env:YAMPDF_ENV_FIXTURE_WORKER
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Exercise automatic Java worker resolution
         run: |
           $receipt = Join-Path $env:RUNNER_TEMP 'yampdf-native-consumer'
@@ -193,6 +244,14 @@ jobs:
           $env:YAMPDF_WORKER = (Resolve-Path 'product/yampdf/core/target/release/yampdf-worker.exe').Path
           $log = Join-Path $receipt 'java.log'
           bun tools/scripts/package/java-sdk-smoke.script.ts --installed *> $log
+          $result = $LASTEXITCODE
+          Get-Content $log
+          if ($result -ne 0) { exit $result }
+          $env:YAMPDF_OFFLINE = '__yampdf_environment_fixture__'
+          $env:YAMPDF_HOME = 'synthetic-home'
+          $env:YAMPDF_SIGNER_CONFIG = 'synthetic-signer-secret'
+          $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
+          bun tools/scripts/package/java-sdk-smoke.script.ts --installed-environment *> $log
           $result = $LASTEXITCODE
           Get-Content $log
           if ($result -ne 0) { exit $result }

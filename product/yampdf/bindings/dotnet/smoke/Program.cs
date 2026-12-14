@@ -1,6 +1,25 @@
 using System.Text.Json.Nodes;
 using YamPdf;
 
+if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
+{
+    if (OperatingSystem.IsWindows())
+    {
+        if (args.Length != 2) throw new Exception("Windows environment smoke requires the shared synthetic worker executable");
+        await RunEnvironmentWorker(args[1], new byte[] { 1 });
+    }
+    else if (args.Length == 2)
+        await RunEnvironmentWorker(args[1], new byte[] { 1 });
+    else if (OperatingSystem.IsLinux())
+    {
+        var fixtureDirectory = Directory.CreateTempSubdirectory("yampdf-dotnet-environment-");
+        try { await RunEnvironmentWorkerScript(fixtureDirectory.FullName, new byte[] { 1 }); }
+        finally { fixtureDirectory.Delete(recursive: true); }
+    }
+    Console.WriteLine(".NET worker environment fixture: projection, filtering and explicit worker launch passed");
+    return;
+}
+
 var worker = Environment.GetEnvironmentVariable("YAMPDF_DOTNET_TEST_WORKER") ?? throw new Exception("test worker missing");
 var client = new YamPdfClient(worker);
 var directory = Directory.CreateTempSubdirectory("yampdf-dotnet-offline-");
@@ -67,10 +86,31 @@ try
             throw new Exception("Deadline did not interrupt the worker");
         }
         catch (YamPdfException error) when (error.Code == "RENDER_TIMEOUT") { }
+
+        await RunEnvironmentWorkerScript(directory.FullName, a);
     }
-    Console.WriteLine(".NET 10 offline installed SDK: render, ordered path and byte merge, inspect, atomic save, validation and timeout passed");
+    Console.WriteLine(".NET offline installed SDK: render, ordered path and byte merge, inspect, atomic save, validation, timeout and worker environment projection passed");
 }
+
 finally
 {
     directory.Delete(recursive: true);
 }
+
+static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
+{
+    if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("shell fixture requires Linux");
+    var environmentWorker = Path.Join(directory, "environment-worker");
+    await File.WriteAllTextAsync(environmentWorker,
+        "#!/bin/sh\ncat >/dev/null\n"
+        + "[ \"$YAMPDF_OFFLINE\" = 1 ] || exit 20\n"
+        + "[ -n \"$TMPDIR\" ] || exit 21\n"
+        + "[ -z \"$YAMPDF_SIGNER_CONFIG\" ] || exit 22\n"
+        + "[ -z \"$YAMPDF_UNRELATED_TEST_MARKER\" ] || exit 23\n"
+        + "printf '\\000\\000\\000\\052%s' '{\"ok\":true,\"kind\":\"pdf\",\"payloadLength\":0}'\n");
+    File.SetUnixFileMode(environmentWorker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    await RunEnvironmentWorker(environmentWorker, input);
+}
+
+static async Task RunEnvironmentWorker(string worker, ReadOnlyMemory<byte> input)
+    => await new YamPdfClient(worker).MergeBytesAsync([input]);

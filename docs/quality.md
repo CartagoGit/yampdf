@@ -35,6 +35,30 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   page, viewer-scroll and document-scroll drift while the publication and PDF
   digest stay identical. The same file retains the 2000-page byte, canvas,
   raster-budget, stale-render and reload assertions.
+- **Preview startup baseline** measures the first draft canvas at 1440x900
+  and 390x844 with the managed browser and the default empty template. A
+  cold sample starts a fresh browser profile. A warm sample navigates again
+  in that profile with caching enabled. The receipt includes the source
+  revision, browser, native draft worker and PDF.js worker digests,
+  individual samples and per-phase medians. Timings are relative to navigation start. The bundle, draft PDF
+  and PDF.js worker milestones report response completion. The draft's
+  request and headers identify the wait before and after submission. The canvas
+  milestone reports the first observation of an opaque pixel in a visible
+  canvas. Transferred bytes use
+  browser resource timing, which may report zero for a cache hit. The
+  separate mobile final-generation receipt reports the native renderer's duration
+  and verifies the exported PDF against the committed digest. The standard
+  design suite takes one sample of each kind per viewport. Take three
+  samples of each kind with:
+
+  ```sh
+  YAMPDF_PREVIEW_STARTUP_BASELINE=1 bun test apps/preview/tests/design.spec.ts --test-name-pattern 'fresh workspaces reach the canvas' --bail
+  ```
+  Add `YAMPDF_PREVIEW_STARTUP_SYNC_HEALTH=1` to that command for the
+  synchronous health control. Both modes use the same verified engine,
+  workload and asset bundle. The default asynchronous status check shares
+  only an in-flight verification and releases it on completion, so each
+  later request reads fresh engine status.
 - **Adaptive PDF.js raster policy**: the viewer scales its raster allowance
   from the measured CSS viewport, device-pixel ratio, the browser's optional
   `deviceMemory` hint and active-versus-idle interaction state. The allowance
@@ -248,6 +272,47 @@ The native consumer workflow passed at
 `d31435e4d094b21565509600d7143ed7920d4c7f` on Linux x64 and ARM64, macOS x64
 and ARM64, and the Windows x64 sandboxed managed-browser job.
 [Hosted native consumer matrix](https://github.com/CartagoGit/yampdf/actions/runs/49024422818)
+
+## Rust dependency verification
+
+Run the inverse dependency tree against the product manifest and its committed
+lockfile when reviewing a dependency update. For `serde_json`, run
+`cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json`.
+Check each reported version and its dependents, including build dependencies.
+Record the audited Git commit with the output so the evidence can be reproduced
+after a proposal moves between lifecycle folders.
+
+## Browser and binding test isolation
+
+The TypeScript binding suite checks engine ownership through the operating
+system. When other worktrees use Chromium on the same host, run the suite in
+the canonical toolbox with networking disabled and a private process namespace.
+From a Linux x64 source checkout with installed workspace dependencies, build
+the release worker and native library with
+`cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml`.
+Provision and verify the managed browser with `bun run fetch-engine` and
+`bun run fetch-engine verify`. In the container, point `YAMPDF_WORKER`,
+`YAMPDF_NATIVE` and `YAMPDF_CHROME` to those verified files.
+
+```bash
+bun run toolbox run --offline env \
+  YAMPDF_WORKER=/work/product/yampdf/core/target/release/yampdf-worker \
+  YAMPDF_NATIVE=/work/product/yampdf/core/target/release/libyampdf.so \
+  YAMPDF_CHROME=/work/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell \
+  YAMPDF_SASS_COMPILER=/usr/local/bin/sass YAMPDF_NO_SANDBOX=1 \
+  bun test product/yampdf/bindings/ts --bail
+```
+
+For a worktree with dependencies linked to a separate checkout, bind both
+directories at their original paths in the same toolbox image. Record the
+checkout, toolbox, worker and browser in the receipt.
+
+Run `bun test apps/preview/tests/*.spec.ts --bail` on the host with the managed
+browser and its verified release receipt. The file-based PHP examples use
+the host Docker client and daemon to launch the toolbox. Run
+`bun tools/scripts/bindings/test-bindings.script.ts` separately for the Python
+and PHP contract suites and the shared TypeScript, Python and PHP merge proof,
+which compares byte and path results against the worker's PDF geometry.
 
 ## Deferred honestly (not claimed)
 

@@ -11,11 +11,30 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestMain(m *testing.M) {
+	if os.Getenv("YAMPDF_OFFLINE") == "__yampdf_environment_fixture__" {
+		if os.Getenv("YAMPDF_HOME") != "synthetic-home" || os.Getenv("TEMP") == "" ||
+			os.Getenv("YAMPDF_SIGNER_CONFIG") != "" || os.Getenv("YAMPDF_UNRELATED_TEST_MARKER") != "" {
+			os.Exit(20)
+		}
+		if runtime.GOOS == "windows" && os.Getenv("SystemRoot") == "" {
+			os.Exit(22)
+		}
+		_, _ = io.Copy(io.Discard, os.Stdin)
+		if _, err := os.Stdout.Write(frame(`{"ok":true,"kind":"pdf","payloadLength":0}`, nil)); err != nil {
+			os.Exit(21)
+		}
+		os.Exit(0)
+	}
+	os.Exit(m.Run())
+}
 
 func frame(header string, data []byte) []byte {
 	buffer := binary.BigEndian.AppendUint32(nil, uint32(len(header)))
@@ -64,6 +83,33 @@ func TestMergeBytePreflight(t *testing.T) {
 	}
 }
 
+func TestWorkerEnvironmentProjection(t *testing.T) {
+	source := []string{"YAMPDF_OFFLINE=1", "YAMPDF_SIGNER_CONFIG=secret", "UNRELATED_TEST_MARKER=secret", "SystemRoot=C:\\Windows", "TMP=last"}
+	filtered := filteredWorkerEnvironmentFrom(source)
+	if !slices.Contains(filtered, "YAMPDF_OFFLINE=1") || !slices.Contains(filtered, "SystemRoot=C:\\Windows") || !slices.Contains(filtered, "TMP=last") || slices.Contains(filtered, "YAMPDF_SIGNER_CONFIG=secret") || slices.Contains(filtered, "UNRELATED_TEST_MARKER=secret") {
+		t.Fatalf("worker environment is not allowlisted: %#v", filtered)
+	}
+}
+
+func TestWorkerLaunchUsesAllowlistedEnvironment(t *testing.T) {
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YAMPDF_OFFLINE", "__yampdf_environment_fixture__")
+	t.Setenv("YAMPDF_HOME", "synthetic-home")
+	t.Setenv("TEMP", "synthetic-temp")
+	t.Setenv("YAMPDF_SIGNER_CONFIG", "synthetic-signer-secret")
+	t.Setenv("YAMPDF_UNRELATED_TEST_MARKER", "synthetic-unrelated-secret")
+	client, err := New(Config{WorkerPath: executable})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.MergeBytes(context.Background(), [][]byte{{1}}); err != nil {
+		t.Fatalf("synthetic worker did not receive the expected projected environment: %v", err)
+	}
+}
+
 func TestTimeoutUsesStableCode(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("native Linux execution test")
@@ -71,8 +117,8 @@ func TestTimeoutUsesStableCode(t *testing.T) {
 	dir := t.TempDir()
 	file := filepath.Join(dir, "worker")
 	pidFile := filepath.Join(dir, "pid")
-	t.Setenv("YAMPDF_GO_SMOKE_CHILD_PID", pidFile)
-	if err := os.WriteFile(file, []byte("#!/bin/sh\nsleep 30 &\nprintf '%s' \"$!\" > \"$YAMPDF_GO_SMOKE_CHILD_PID\"\nwait\n"), 0700); err != nil {
+	t.Setenv("TMPDIR", dir)
+	if err := os.WriteFile(file, []byte("#!/bin/sh\nsleep 30 &\nprintf '%s' \"$!\" > \"$TMPDIR/pid\"\nwait\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	client, err := New(Config{WorkerPath: file, Timeout: 200 * time.Millisecond})

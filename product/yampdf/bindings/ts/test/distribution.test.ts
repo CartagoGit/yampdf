@@ -111,6 +111,7 @@ test('native target selection distinguishes libc and uses the Windows executable
 test('worker environments keep only purpose-specific controls', () => {
 	const source = {
 		PATH: '/usr/bin', HOME: '/tmp/home', YAMPDF_WORKER_CACHE: '/tmp/cache', YAMPDF_OFFLINE: '1',
+		XDG_CACHE_HOME: '/tmp/xdg-cache',
 		HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_EXTRA_CA_CERTS: '/tmp/ca.pem',
 		NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1',
 		YAMPDF_HOME: '/tmp/yampdf', YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json',
@@ -120,11 +121,13 @@ test('worker environments keep only purpose-specific controls', () => {
 	expect(provisioner).toMatchObject({ YAMPDF_WORKER_CACHE: '/tmp/cache', YAMPDF_OFFLINE: '1', HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1' });
 	expect(provisioner).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
 	expect(provisioner).not.toHaveProperty('NODE_OPTIONS');
+	expect(provisioner).not.toHaveProperty('XDG_CACHE_HOME');
 	const probe = workerEnvironment('probe', { source });
 	expect(probe).not.toHaveProperty('YAMPDF_ENGINE');
 	expect(probe).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
+	expect(probe).not.toHaveProperty('XDG_CACHE_HOME');
 	const worker = workerEnvironment('worker', { source, needsSigner: true, overrides: { TMPDIR: '/preview', YAMPDF_SIGNER_CONFIG: '/override' } });
-	expect(worker).toMatchObject({ YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json', TMPDIR: '/preview' });
+	expect(worker).toMatchObject({ YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json', TMPDIR: '/preview', XDG_CACHE_HOME: '/tmp/xdg-cache' });
 	expect(worker).not.toHaveProperty('NODE_USE_ENV_PROXY');
 	expect(worker).not.toHaveProperty('NODE_USE_SYSTEM_CA');
 	expect(worker).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
@@ -169,9 +172,9 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 			const cachedWorker = join(cacheDirectory, releaseTag, sha256, workerAssetFilename(target.id));
 			mkdirSync(join(cacheDirectory, releaseTag, sha256), { recursive: true });
 			writeFileSync(cachedWorker, worker, { mode: 0o700 });
-			const setup = (override?: string) => spawnSync(node, [join(missingPackage, 'dist/worker-provision.js'), 'setup'], {
+			const setup = (offline = '1', override?: string) => spawnSync(node, [join(missingPackage, 'dist/worker-provision.js'), 'setup'], {
 				cwd: missingConsumer, encoding: 'utf8',
-				env: { ...env, YAMPDF_OFFLINE: '1', YAMPDF_WORKER_CACHE: cacheDirectory, ...(override ? { YAMPDF_WORKER: override } : {}) },
+				env: { ...env, YAMPDF_OFFLINE: offline, YAMPDF_WORKER_CACHE: cacheDirectory, ...(override ? { YAMPDF_WORKER: override } : {}) },
 			});
 			const manifestPath = join(missingPackage, 'dist/worker-assets.json');
 			expect(setup().stdout.trim()).toBe(legacyWorker);
@@ -179,16 +182,16 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 				schemaVersion: 1, releaseTag, revision: '1'.repeat(40), coreVersion,
 				assets: nativePlatformTargets().map(({ id }) => ({ target: id, filename: workerAssetFilename(id), bytes: worker.length, sha256 })),
 			}));
-			expect(setup().stdout.trim()).toBe(cachedWorker);
+			for (const offline of ['1', 'true', 'yes']) expect(setup(offline).stdout.trim()).toBe(cachedWorker);
 			writeFileSync(cachedWorker, Buffer.alloc(worker.length), { mode: 0o700 });
-			const corrupt = setup();
+			const corrupt = setup('yes');
 			expect(corrupt.status).toBe(1);
 			expect(corrupt.stderr).toMatch(/offline/i);
 			writeFileSync(manifestPath, '{');
-			const malformed = setup();
+			const malformed = setup('true');
 			expect(malformed.status).toBe(1);
 			expect(malformed.stderr).toContain('Invalid packaged worker asset manifest');
-			expect(setup(legacyWorker).stdout.trim()).toBe(legacyWorker);
+			expect(setup('yes', legacyWorker).stdout.trim()).toBe(legacyWorker);
 		}
 	} finally {
 		rmSync(missingConsumer, { recursive: true, force: true });

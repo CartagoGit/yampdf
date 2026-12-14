@@ -1,0 +1,217 @@
+import { createHash } from 'node:crypto';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { npmPackageIntegrityMatches, sha256 as digestBytes } from '../benchmark/benchmark.service.ts';
+import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+
+const MAX_METADATA_BYTES = 8 * 1024 * 1024;
+const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;
+const ALLOWED_HOSTS = new Set(['registry.npmjs.org', 'api.github.com', 'github.com', 'objects.githubusercontent.com', 'release-assets.githubusercontent.com']);
+
+export interface PublicationReceipt {
+	registry: string;
+	package: string;
+	version: string;
+	commit: string;
+	projectTag: string;
+	componentTag: string;
+	file: string;
+	bytes: number;
+	sha256: string;
+	integrity: string;
+	tarball: string;
+}
+
+export interface NpmPackageLock {
+	schemaVersion: number;
+	comparator: string;
+	version: string;
+	registry: string;
+	packages: Array<{ name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string }>;
+}
+
+export interface ResolvedNpmInputs {
+	readonly receipt: PublicationReceipt;
+	readonly lock: NpmPackageLock;
+	readonly coreVersion: string;
+	readonly packageIdentity: BenchmarkIdentity;
+	readonly comparatorIdentity: BenchmarkIdentity;
+}
+
+export interface StagedNpmInputs extends ResolvedNpmInputs {
+	readonly directory: string;
+	readonly tarball: string;
+	readonly archivesDirectory: string;
+	readonly packageIdentity: BenchmarkIdentity;
+	readonly comparatorIdentity: BenchmarkIdentity;
+	readonly worker: string;
+	readonly workerManifest: string;
+}
+
+export class AwaitingPublicationVerification extends Error {
+	readonly candidateVersion: string;
+	readonly currentVersion: string;
+	constructor(candidateVersion: string, currentVersion: string) {
+		super(`npm latest is ${candidateVersion}, but the release ledger has verified ${currentVersion}; preserving the last good benchmark.`);
+		this.name = 'AwaitingPublicationVerification';
+		this.candidateVersion = candidateVersion;
+		this.currentVersion = currentVersion;
+	}
+}
+
+function object(value: unknown): Record<string, unknown> | null {
+	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+function exactString(value: unknown, label: string): string {
+	if (typeof value !== 'string' || value.length === 0) throw new Error(`Missing ${label} in public provenance metadata.`);
+	return value;
+}
+
+async function getBytes(url: string, maxBytes: number, accept = 'application/json'): Promise<Uint8Array> {
+	const parsed = new URL(url);
+	if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) throw new Error(`Refusing an unapproved provenance source: ${parsed.origin}`);
+	const response = await fetch(parsed, { method: 'GET', redirect: 'follow', headers: {
+		Accept: accept, 'User-Agent': 'YamPdf-benchmark-refresh', ...(parsed.hostname === 'api.github.com' && process.env.GITHUB_TOKEN ? { Authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
+	}, signal: AbortSignal.timeout(30_000) });
+	const final = new URL(response.url);
+	if (final.protocol !== 'https:' || !ALLOWED_HOSTS.has(final.hostname) || !response.ok) throw new Error(`Public provenance fetch failed (${response.status}): ${parsed.origin}`);
+	const length = Number(response.headers.get('content-length'));
+	if (Number.isFinite(length) && length > maxBytes) throw new Error(`Public provenance response exceeds its ${maxBytes}-byte limit.`);
+	const bytes = new Uint8Array(await response.arrayBuffer());
+	if (bytes.byteLength > maxBytes) throw new Error(`Public provenance response exceeds its ${maxBytes}-byte limit.`);
+	return bytes;
+}
+
+async function getJson(url: string): Promise<unknown> {
+	const bytes = await getBytes(url, MAX_METADATA_BYTES);
+	try { return JSON.parse(Buffer.from(bytes).toString('utf8')) as unknown; }
+	catch { throw new Error(`Public provenance endpoint returned invalid JSON: ${new URL(url).origin}`); }
+}
+
+async function downloadVerified(url: string, directory: string, filename: string, expectedSha256: string, expectedIntegrity?: string): Promise<string> {
+	if (basename(filename) !== filename || !/^[a-f0-9]{64}$/u.test(expectedSha256)) throw new Error('Artifact filename or SHA-256 pin is invalid.');
+	const bytes = await getBytes(url, MAX_PACKAGE_BYTES, 'application/octet-stream');
+	const actualSha = digestBytes(bytes).replace(/^sha256:/u, '');
+	if (actualSha !== expectedSha256 || (expectedIntegrity && !npmPackageIntegrityMatches(bytes, expectedIntegrity))) {
+		throw new Error(`Downloaded artifact failed its immutable digest: ${filename}`);
+	}
+	await mkdir(directory, { recursive: true });
+	const path = join(directory, filename);
+	await writeFile(path, bytes, { flag: 'wx' });
+	return path;
+}
+
+function parsePublishedNpmRelease(value: unknown): { latestVersion: string; latestTarball: string; latestIntegrity: string } {
+	const root = object(value);
+	const distTags = object(root?.['dist-tags']);
+	const latestVersion = exactString(distTags?.latest, 'npm latest dist-tag');
+	const versions = object(root?.versions);
+	const latest = object(versions?.[latestVersion]);
+	const latestDist = object(latest?.dist);
+	const latestTarball = exactString(latestDist?.tarball, 'npm latest tarball');
+	const latestIntegrity = exactString(latestDist?.integrity, 'npm latest integrity');
+	const registryUrl = new URL(latestTarball);
+	if (registryUrl.origin !== 'https://registry.npmjs.org' || !latestIntegrity.startsWith('sha512-')) throw new Error('npm latest points outside the approved registry or lacks SHA-512 integrity.');
+	if (root?.name !== 'yampdf') throw new Error('npm registry response is for the wrong package.');
+	return { latestVersion, latestTarball, latestIntegrity };
+}
+
+function parseSha256Sums(text: string): Map<string, string> {
+	const result = new Map<string, string>();
+	for (const line of text.split(/\r?\n/u)) {
+		if (!line.trim()) continue;
+		const match = /^([a-f0-9]{64})\s+\*?([^\s]+)$/u.exec(line.trim());
+		if (!match || result.has(match[2]!)) throw new Error('GitHub release SHA256SUMS is invalid or has duplicate asset names.');
+		result.set(match[2]!, match[1]!);
+	}
+	return result;
+}
+
+async function stageWorkerRelease(projectTag: string, commit: string, coreVersion: string, directory: string) {
+	const releaseValue = await getJson(`https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${encodeURIComponent(projectTag)}`);
+	const release = object(releaseValue);
+	const publishedAt = release?.published_at;
+	if (release?.tag_name !== projectTag || release.draft !== false || typeof publishedAt !== 'string' || !Number.isFinite(Date.parse(publishedAt)) || !Array.isArray(release.assets)) {
+		throw new Error('The exact project GitHub release is not public or has invalid release metadata.');
+	}
+	const assets = new Map<string, { url: string; size: number }>();
+	for (const raw of release.assets) {
+		const asset = object(raw);
+		if (typeof asset?.name === 'string' && typeof asset.browser_download_url === 'string' && Number.isSafeInteger(asset.size)) {
+			assets.set(asset.name, { url: asset.browser_download_url, size: asset.size as number });
+		}
+	}
+	const manifestAsset = assets.get('worker-assets.json');
+	const sumsAsset = assets.get('SHA256SUMS');
+	const workerName = 'yampdf-worker-linux-x64-glibc';
+	const workerAsset = assets.get(workerName);
+	if (!manifestAsset || !sumsAsset || !workerAsset) throw new Error('Project release lacks the certified worker manifest, checksum list, or Linux x64 worker.');
+	const sumsBytes = await getBytes(sumsAsset.url, 1024 * 1024, 'text/plain');
+	const sums = parseSha256Sums(Buffer.from(sumsBytes).toString('utf8'));
+	const manifestHash = sums.get('worker-assets.json');
+	const workerHash = sums.get(workerName);
+	if (!manifestHash || !workerHash) throw new Error('Project release SHA256SUMS does not cover the expected worker files.');
+	const manifestPath = await downloadVerified(manifestAsset.url, directory, 'worker-assets.json', manifestHash);
+	const workerPath = await downloadVerified(workerAsset.url, directory, workerName, workerHash);
+	if ((await readFile(workerPath)).byteLength !== workerAsset.size) throw new Error('Downloaded worker asset size differs from GitHub release metadata.');
+	const manifest = object(JSON.parse(await readFile(manifestPath, 'utf8')) as unknown);
+	const workerRows = Array.isArray(manifest?.assets) ? manifest.assets.map(object) : [];
+	const worker = workerRows.find((row) => row?.target === 'linux-x64-glibc' && row.filename === workerName);
+	if (manifest?.schemaVersion !== 1 || manifest.releaseTag !== projectTag || manifest.revision !== commit || manifest.coreVersion !== coreVersion
+		|| !worker || worker.sha256 !== workerHash) throw new Error('Certified worker manifest identity disagrees with the verified project publication receipt.');
+	return { workerPath, manifestPath, workerHash: `sha256:${workerHash}` as Sha256, manifest };
+}
+
+export async function resolveCurrentPublicNpmInputs(root: string, publicationValue: unknown, lockValue: unknown): Promise<ResolvedNpmInputs> {
+	const receipt = object(publicationValue) as unknown as PublicationReceipt | null;
+	const lock = object(lockValue) as unknown as NpmPackageLock | null;
+	if (!receipt || !lock || receipt.registry !== 'npm' || receipt.package !== 'yampdf' || lock.schemaVersion !== 1
+		|| lock.comparator !== 'pdf-lib' || lock.registry !== 'https://registry.npmjs.org' || !Array.isArray(lock.packages)) {
+		throw new Error('The verified TypeScript publication or comparator package lock is invalid.');
+	}
+	const releaseState = object(JSON.parse(await readFile(join(root, 'releases/state.json'), 'utf8')));
+	const lastRelease = object(releaseState?.lastRelease);
+	const components = object(releaseState?.components);
+	const tsComponent = object(components?.ts);
+	const published = object(releaseState?.published);
+	const coreComponent = object(components?.core);
+	if (receipt.file !== `yampdf-${receipt.version}.tgz` || receipt.tarball !== `https://registry.npmjs.org/yampdf/-/${receipt.file}`
+		|| !/^[a-f0-9]{64}$/u.test(receipt.sha256) || !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(receipt.integrity)
+		|| !Number.isSafeInteger(receipt.bytes) || !/^[a-f0-9]{40}$/u.test(receipt.commit)
+		|| receipt.projectTag !== lastRelease?.tag || receipt.commit !== lastRelease?.revision
+		|| receipt.commit !== tsComponent?.releasedCommit || receipt.version !== tsComponent?.publishedVersion || receipt.version !== published?.ts
+		|| receipt.componentTag !== `ts/v${receipt.version}` || typeof coreComponent?.releasedVersion !== 'string') {
+		throw new Error('The TypeScript publication receipt does not match the current certified release ledger.');
+	}
+	const latest = parsePublishedNpmRelease(await getJson('https://registry.npmjs.org/yampdf'));
+	if (latest.latestVersion !== receipt.version || latest.latestTarball !== receipt.tarball || latest.latestIntegrity !== receipt.integrity) {
+		throw new AwaitingPublicationVerification(latest.latestVersion, receipt.version);
+	}
+	const comparator = lock.packages.find(({ name }) => name === 'pdf-lib');
+	if (!comparator || comparator.version !== lock.version || comparator.sha256.length !== 64
+		|| new Set(lock.packages.map(({ name }) => name)).size !== lock.packages.length) throw new Error('The locked pdf-lib comparator identity is inconsistent.');
+	for (const pkg of lock.packages) {
+		const url = new URL(pkg.tarball);
+		if (url.origin !== lock.registry || !url.pathname.endsWith(`-${pkg.version}.tgz`) || basename(pkg.filename) !== pkg.filename
+			|| !/^[a-f0-9]{64}$/u.test(pkg.sha256) || !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(pkg.integrity)) {
+			throw new Error(`Invalid npm comparator provenance for ${pkg.name}.`);
+		}
+	}
+	return {
+		receipt, lock, coreVersion: coreComponent.releasedVersion,
+		packageIdentity: { id: 'yampdf', version: receipt.version, artifact: receipt.file, sha256: `sha256:${receipt.sha256}` as Sha256, source: 'public-registry', integrity: receipt.integrity },
+		comparatorIdentity: { id: 'pdf-lib', version: comparator.version, artifact: comparator.filename, sha256: `sha256:${comparator.sha256}` as Sha256, source: 'public-registry', integrity: comparator.integrity },
+	};
+}
+
+export async function stageResolvedPublicNpmInputs(resolved: ResolvedNpmInputs, directory: string): Promise<StagedNpmInputs> {
+	const { receipt, lock } = resolved;
+	const stageDir = join(directory, 'inputs');
+	const tarball = await downloadVerified(receipt.tarball, stageDir, receipt.file, receipt.sha256, receipt.integrity);
+	if ((await readFile(tarball)).byteLength !== receipt.bytes) throw new Error('Downloaded YamPdf npm tarball size differs from its certified publication receipt.');
+	const archivesDirectory = join(stageDir, 'npm-archives');
+	for (const pkg of lock.packages) await downloadVerified(pkg.tarball, archivesDirectory, pkg.filename, pkg.sha256, pkg.integrity);
+	const worker = await stageWorkerRelease(receipt.projectTag, receipt.commit, resolved.coreVersion, join(stageDir, 'worker'));
+	return { ...resolved, directory: stageDir, tarball, archivesDirectory, worker: worker.workerPath, workerManifest: worker.manifestPath };
+}

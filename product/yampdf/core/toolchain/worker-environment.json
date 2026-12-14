@@ -31,6 +31,7 @@
     "YAMPDF_OFFLINE"
   ],
   "worker": [
+    "XDG_CACHE_HOME",
     "YAMPDF_HOME",
     "YAMPDF_ENGINE",
     "YAMPDF_CHROME",

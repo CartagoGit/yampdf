@@ -25,6 +25,43 @@ fn embedded_job_schema() -> &'static Value {
     })
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RenderSourceLimits {
+    pub html_bytes: usize,
+    pub stylesheet_bytes: usize,
+    pub aggregate_stylesheet_bytes: usize,
+    pub stylesheets: usize,
+}
+
+pub(crate) fn render_source_limits() -> &'static RenderSourceLimits {
+    static LIMITS: OnceLock<RenderSourceLimits> = OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_value(embedded_job_schema()["x-yampdf-render-source-limits"].clone())
+            .expect("embedded job schema specifies render source limits")
+    })
+}
+
+pub(crate) fn enforce_render_source_bytes(
+    bytes: usize,
+    limit: usize,
+    operation: &str,
+    source: &str,
+) -> Result<(), YamPdfError> {
+    if bytes > limit {
+        return Err(fail(operation, format!("{source} exceeds its {limit}-byte limit")));
+    }
+    Ok(())
+}
+
+pub(crate) fn enforce_render_stylesheet_count(length: usize, operation: &str) -> Result<(), YamPdfError> {
+    let limit = render_source_limits().stylesheets;
+    if length > limit {
+        return Err(fail(operation, format!("styles exceeds its {limit}-entry limit")));
+    }
+    Ok(())
+}
+
 pub(crate) fn inline_pdf_limits() -> (&'static InlinePdfLimits, usize) {
     static LIMITS: OnceLock<(InlinePdfLimits, usize)> = OnceLock::new();
     let (limits, max_inputs) = LIMITS.get_or_init(|| {
@@ -342,9 +379,16 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     if has_html == has_file {
         return Err(fail(operation, "exactly one of html / htmlFile is required"));
     }
+    let limits = render_source_limits();
+    let html = j.get("html").and_then(Value::as_str);
+    if let Some(html) = html {
+        enforce_render_source_bytes(html.len(), limits.html_bytes, operation, "html")?;
+    }
     let mut styles = Vec::new();
     if let Some(st) = j.get("styles") {
         let arr = st.as_array().ok_or_else(|| fail(operation, "styles must be an array"))?;
+        enforce_render_stylesheet_count(arr.len(), operation)?;
+        let mut inline_bytes = 0usize;
         for s in arr {
             let kind = s.get("type").and_then(|v| v.as_str()).unwrap_or("");
             if !matches!(kind, "css" | "scss" | "sass") {
@@ -355,9 +399,17 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
             if has_content == has_sfile {
                 return Err(fail(operation, "each style needs exactly one of content / file"));
             }
+            let content = s.get("content").and_then(Value::as_str);
+            if let Some(content) = content {
+                enforce_render_source_bytes(content.len(), limits.stylesheet_bytes, operation, "stylesheet")?;
+                enforce_render_source_bytes(
+                    content.len(), limits.aggregate_stylesheet_bytes - inline_bytes, operation, "inline stylesheets",
+                )?;
+                inline_bytes += content.len();
+            }
             styles.push(StyleSpec {
                 kind: kind.to_string(),
-                content: s.get("content").and_then(|v| v.as_str()).map(String::from),
+                content: content.map(String::from),
                 file: s.get("file").and_then(|v| v.as_str()).map(String::from),
             });
         }
@@ -387,7 +439,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     }
     let image_optimization = parse_image_optimization(j, operation)?;
     Ok(RenderJob {
-        html: j.get("html").and_then(|v| v.as_str()).map(String::from),
+        html: html.map(String::from),
         html_file: j.get("htmlFile").and_then(|v| v.as_str()).map(String::from),
         base_dir: j.get("baseDir").and_then(|v| v.as_str()).map(String::from),
         styles,
@@ -624,5 +676,28 @@ mod tests {
         assert_eq!(e.code, INVALID_INPUT);
         let ok = validate_job(&json!({"contractVersion": 0, "operation": "repeat", "html": "<p>x</p>", "repeat": {"count": 3}})).unwrap();
         assert!(matches!(ok, Job::RepeatCount { count: 3, .. }));
+    }
+}
+
+#[cfg(test)]
+mod render_source_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn render_source_budget_validates_inline_bytes_before_cloning_and_caps_sheet_count() {
+        let limits = render_source_limits();
+        let mut html = "é".repeat(limits.html_bytes / 2);
+        let exact = json!({ "html": html });
+        assert!(parse_render(&exact, "render").is_ok());
+        drop(exact);
+        html.push('x');
+        assert!(parse_render(&json!({ "html": html }), "render").is_err());
+
+        let css = json!({ "type": "css", "content": "" });
+        let mut styles = vec![css.clone(); limits.stylesheets];
+        assert!(parse_render(&json!({ "html": "", "styles": styles }), "render").is_ok());
+        styles.push(css);
+        assert!(parse_render(&json!({ "html": "", "styles": styles }), "render").is_err());
     }
 }

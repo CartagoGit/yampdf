@@ -82,6 +82,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 		.filter((value): value is string => Boolean(value)))].sort();
 	const number = new Intl.NumberFormat(locale);
 	const snapshotTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
 	const urls = selected ? packageLinks(selected) : [];
 	return (
 		<section class="downloads">
@@ -124,7 +125,14 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 					</label>}
 					<button type="button" class="button" disabled={!interactive} onClick={() => exportReport(report)}>{text.exportReport}</button>
 				</div>
-				<p class="downloads__notice">{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage}</p>
+				<p class="downloads__notice">
+					{ text.updated } <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}).
+				</p>
+				<ul class="downloads__freshness" aria-label={text.sourceFreshness}>
+					{Object.entries(report.coverage.sources).map(([source, evidence]) => <li key={source}>
+						<strong>{source === 'none' ? text.noSource : source}</strong>: {evidence.measured} {text.measured}, {evidence.stale} {text.stale}, {evidence.partial} {text.partial}. {text.latestMeasured}: {evidence.latestMeasuredAt ? <time dateTime={evidence.latestMeasuredAt}>{freshnessTime(evidence.latestMeasuredAt)}</time> : text.noFreshMeasurement}; {text.latestObservation}: {evidence.latestObservedAt ? <time dateTime={evidence.latestObservedAt}>{freshnessTime(evidence.latestObservedAt)}</time> : text.noObservation}.
+					</li>)}
+				</ul>
 				<DownloadChart observations={report.observations} locale={locale} />
 				{report.observations.length === 0 ? <p role="status">{text.empty}</p> :
 					<div class="downloads__table" role="region" aria-label={text.title} tabIndex={0}>

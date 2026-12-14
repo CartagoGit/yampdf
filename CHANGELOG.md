@@ -6,6 +6,59 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.11.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.7. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.4. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.4. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.13. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.13. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.10. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.6. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.7. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.0. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.1. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Measure warm paired merge sessions
+- Expose truthful ninety-day coverage
+- Share docs and preview navigation and theme preferences
+- Serve verified paired evidence in Docs and the CLI
+- Add accessible paired comparison studio
+
+### Changed
+
+- Honor scoped proxy and custom roots for runtime downloads
+- Verify engine health without blocking requests
+- Exercise SDK worker allowlists on Windows
+- Share the verified artifact contract with apps
+- Fix Docs CLI shared Preact header
+- Fix filtered download coverage freshness
+
+### Fixed
+
+- Honor the SDK Sass cache and bound activation metadata
+- Reject activation reparse points on Windows
+- Normalize Windows Sass argv paths
+- Refuse aliased extended Sass paths
+- Normalize offline provisioning values
+- Bound HTML and stylesheet source staging
+- Account for the Sass input actually staged
+- Restrict Go Java and .NET worker environments
+- Pass the validated binding path to installed smoke
+- Package generated worker environment policy
+- Respect platform-specific worker environment keys
+- Compile generated dotnet environment policy
+- Preserve engine health failure diagnostics
+- Use packaged worker environment helper
+- Import JSX fragments for the Docs CLI
+- Reject duplicate paired observations in Studio
+- Cross-check observed samples against raw receipts
+
 ## [0.23.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.

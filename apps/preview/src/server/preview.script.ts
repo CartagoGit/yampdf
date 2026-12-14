@@ -13,7 +13,10 @@ import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs
 import { copyFile } from 'node:fs/promises';
 import { compileAsync } from 'sass';
 import { createClientReload, type ClientDirectoryWatcher, type ClientInputWatches, type ClientReloadActivity } from './client-reload.service.ts';
-import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
+import {
+	nativeEngineStatusAsync, nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker,
+	type NativeEngineStatus, type NativeProjectionEvidence,
+} from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
 import {
@@ -21,8 +24,6 @@ import {
 } from '../domain/document-publication.model.ts';
 import type { ImageEvidenceDescriptor, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
-// Engine status comes from the native engine-manager bin.
-import { nativeEngineStatus } from '../../../../libs/native/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
@@ -378,6 +379,7 @@ export async function createPreviewServer(opts: {
 	watchClientDirectory?: ClientDirectoryWatcher;
 	observeClientReload?: (activity: ClientReloadActivity) => void;
 	sdkManifestPath?: string;
+	readEngineStatus?: typeof nativeEngineStatusAsync;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
 	function retireFinalSession(): void {
@@ -390,6 +392,19 @@ export async function createPreviewServer(opts: {
 		finalSession = snapshot;
 	}
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
+	const healthLifetime = new AbortController();
+	const readEngineStatus = opts.readEngineStatus ?? nativeEngineStatusAsync;
+	let pendingHealth: Promise<NativeEngineStatus> | null = null;
+	function engineHealth(): Promise<NativeEngineStatus> {
+		pendingHealth ??= readEngineStatus(healthLifetime.signal)
+			.catch((error: unknown) => {
+				// Keep the health endpoint's established diagnostic for a failed status probe.
+				if (!(error instanceof NativeError) || error.diagnostic.code === 'ENGINE_UNAVAILABLE') throw error;
+				throw new NativeError({ ...error.diagnostic, code: 'ENGINE_UNAVAILABLE' });
+			})
+			.finally(() => { pendingHealth = null; });
+		return pendingHealth;
+	}
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StageEntry>();
@@ -1054,10 +1069,10 @@ export async function createPreviewServer(opts: {
 					return json(catalog);
 				}
 				if (url.pathname === '/api/health') {
-					const s = nativeEngineStatus();
+					const status = await engineHealth();
 					return json({
 						ok: true,
-						engine: { available: s.available, version: s.version, state: s.state },
+						engine: { available: status.available, version: status.version, state: status.state },
 						host: { system: process.platform, architecture: process.arch },
 						sdkExecution: {
 							selections: sdkExecution.selections(await previewCapabilityCatalog(ROOT)),
@@ -1353,6 +1368,7 @@ export async function createPreviewServer(opts: {
 		reload.stop();
 		publicWatcher?.close();
 		for (const watcher of clientWatchers.values()) watcher.close();
+		healthLifetime.abort();
 		server.stop(true);
 		drafts.close();
 		throw error;
@@ -1364,6 +1380,7 @@ export async function createPreviewServer(opts: {
 		stop() {
 			if (stopped) return;
 			stopped = true;
+			healthLifetime.abort();
 			supersedePendingFinal();
 			retireFinalSession();
 			drafts.close();

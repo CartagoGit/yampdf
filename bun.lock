@@ -9,6 +9,13 @@
         "typescript": "catalog:",
       },
     },
+    "apps/benchmarks": {
+      "name": "@yampdf/benchmarks",
+      "dependencies": {
+        "preact": "catalog:",
+        "preact-render-to-string": "6.8.4",
+      },
+    },
     "apps/docs": {
       "name": "@yampdf/docs",
       "dependencies": {
@@ -52,6 +59,12 @@
       },
       "devDependencies": {
         "@modelcontextprotocol/client": "2.5.0",
+      },
+    },
+    "libs/app-shell": {
+      "name": "@yampdf/app-shell",
+      "dependencies": {
+        "preact": "catalog:",
       },
     },
   },
@@ -124,6 +137,10 @@
     "@types/less": ["@types/less@3.0.8", "", {}, "sha512-Gjm4+H9noDJgu5EdT3rUw5MhPBag46fiOy27BefvWkNL8mlZnKnCaVVVTLKj6RYXed9b62CPKnPav9govyQDzA=="],
 
     "@types/node": ["@types/node@26.6.11", "", { "dependencies": { "undici-types": "~8.9.0" } }, "sha512-uUyQ2XLEz+EXh34lmS3GhKrkqn/8FU7KUiKRpk347At2bmnMVWss45yz8b4FG/tUtmV1tV/+TVkITItPROyeeQ=="],
+
+    "@yampdf/app-shell": ["@yampdf/app-shell@workspace:libs/app-shell"],
+
+    "@yampdf/benchmarks": ["@yampdf/benchmarks@workspace:apps/benchmarks"],
 
     "@yampdf/docs": ["@yampdf/docs@workspace:apps/docs"],
 

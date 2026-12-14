@@ -4,6 +4,7 @@
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +16,9 @@ import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
-import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -788,13 +791,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			if (footerState) statusStates.add(footerState);
 			if (progressState) progressStates.add(progressState);
 		};
+		const waitForWorkbenchPanelEntrance = async () => waitFor(() => {
+			const panels = [document.querySelector('.editor-panel'), document.querySelector('.result-panel')];
+			if (panels.some((panel) => !panel)) throw new Error('Missing workbench panel for entrance check');
+			return panels.every((panel) => {
+				const riseAnimations = panel.getAnimations({ subtree: false })
+					.filter((animation) => animation.animationName === 'rise');
+				if (riseAnimations.length === 0) {
+					const animationNames = getComputedStyle(panel).animationName.split(',').map((name) => name.trim());
+					return matchMedia('(prefers-reduced-motion: reduce)').matches
+						|| animationNames.every((name) => name === 'none');
+				}
+				return riseAnimations.every((animation) => {
+					const endTime = animation.effect?.getComputedTiming().endTime;
+					return Number.isFinite(endTime) && !animation.pending && animation.playState === 'finished';
+				});
+			});
+		}, 5000, 'workbench-panel-entrance-settled');
 		const stateObserver = new MutationObserver(captureStates);
 		stateObserver.observe(byId('footerStatusMount'), { attributes: true, childList: true, subtree: true });
 		stateObserver.observe(byId('viewerProgressMount'), { attributes: true, childList: true, subtree: true });
 		captureStates();
 		click('editorTabHtml');
 		byId('editorTabHtml').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-		await wait(40);
+		await waitForWorkbenchPanelEntrance();
 		const editorTabPersists = localStorage.getItem('yampdf-editor-tab') === 'styles';
 		const editorTabsKeyboard = byId('editorTabStyles').getAttribute('aria-selected') === 'true'
 			&& !byId('editorStylesPanel').hidden
@@ -1947,111 +1967,230 @@ function observePreviewRequests(client: OwnedPreviewBrowser['client'], origin: s
 	return requests;
 }
 
-test('fresh workspaces reach the canvas before downloading editor tools and load them on first use', async () => {
-	const startupServer = await createPreviewServer({ port: 0 });
-	try {
-		for (const [width, height] of [[1440, 900], [390, 844]] as const) {
-			const owned = await openOwnedPreviewBrowser({
-				root: ROOT,
-				enginePath,
-				url: 'about:blank',
-				profilePrefix: 'design-startup-browser-',
-				width,
-				height,
-				defaultEvaluateTimeoutMs: 15_000,
-				evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
-				startupStderr: 'capture',
-				startupError: (error, browserWidth, browserHeight, diagnostic) => `Preview startup failed at ${browserWidth}×${browserHeight}: ${error}\n${diagnostic}`,
-			});
-			try {
-				const { client } = owned;
-				const requests = observePreviewRequests(client, new URL(startupServer.url).origin);
-				const requested = (pattern: RegExp) => [...requests.values()].some(({ path }) => pattern.test(path));
-				await client.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 640 });
-				await client.send('Network.enable');
-				await client.send('Page.navigate', { url: startupServer.url });
-				const startup = await waitFor(async () => await client.evaluate(`(() => {
-					const canvas = document.querySelector('#pages canvas');
-					return canvas?.width && canvas.height ? {
-						html: document.getElementById('html').value,
-						width: innerWidth,
-						canvasObservedMs: Math.round(performance.now()),
-					} : null;
-				})()`) as { html: string; width: number; canvasObservedMs: number } | null);
-				expect(startup.html).toBe('<main></main>\n');
-				expect(startup.width).toBe(width);
-				expect(requested(FORMATTER_CHUNK)).toBe(false);
-				expect(requested(LESS_CHUNK)).toBe(false);
-				const transferred = [...requests.values()].filter(({ encodedBytes }) => encodedBytes !== undefined);
-				console.info('Preview startup', {
-					width,
-					canvasObservedMs: startup.canvasObservedMs,
-					completedRequests: transferred.length,
-					encodedBytes: transferred.reduce((total, request) => total + request.encodedBytes!, 0),
-				});
+type StartupMode = 'cold-profile' | 'warm-navigation';
+const startupRepetitions = process.env.YAMPDF_PREVIEW_STARTUP_BASELINE === '1' ? 3 : 1;
+const synchronousStartupHealth = process.env.YAMPDF_PREVIEW_STARTUP_SYNC_HEALTH === '1';
+const startupViewports = [[1440, 900], [390, 844]] as const;
+const startupModes: readonly StartupMode[] = ['cold-profile', 'warm-navigation'];
+const startupTimings = [
+	'navigationHeadersMs', 'bundleCompleteMs', 'draftRequestMs', 'draftHeadersMs', 'draftCompleteMs',
+	'pdfWorkerCompleteMs', 'canvasObservedMs',
+] as const;
 
-				if (width === 1440) {
-					await client.evaluate("document.getElementById('formatHtml').click()");
-					await waitFor(async () => await client.evaluate("document.getElementById('formatState').classList.contains('ok')") || null);
+async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width: number, mode: StartupMode) {
+	const sample = await waitFor(async () => await client.evaluate(`(() => {
+		const canvas = document.querySelector('#pages canvas');
+		if (!canvas?.width || !canvas.height || !canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+		const bounds = canvas.getBoundingClientRect();
+		const left = Math.max(bounds.left, 0), top = Math.max(bounds.top, 0);
+		const right = Math.min(bounds.right, innerWidth), bottom = Math.min(bounds.bottom, innerHeight);
+		if (right <= left || bottom <= top) return null;
+		const x = Math.floor(((left + right) / 2 - bounds.left) * canvas.width / bounds.width);
+		const y = Math.floor(((top + bottom) / 2 - bounds.top) * canvas.height / bounds.height);
+		// PDF.js paints an opaque white background even for the empty startup template.
+		if (canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3] !== 255) return null;
+		const navigation = performance.getEntriesByType('navigation')[0];
+		const resources = performance.getEntriesByType('resource').filter(entry => new URL(entry.name).origin === location.origin);
+		const byPath = path => resources.find(entry => new URL(entry.name).pathname === path);
+		const app = byPath('/app.js');
+		const draft = byPath('/api/preview');
+		const worker = byPath('/pdf.worker.js');
+		if (!navigation || !app || !draft || !worker) return null;
+		return {
+			html: document.getElementById('html').value,
+			width: innerWidth,
+			draftIdentity: document.getElementById('pages').dataset.pdfPublicationId ?? '',
+			navigationHeadersMs: navigation.responseStart,
+			bundleCompleteMs: app.responseEnd,
+			draftRequestMs: draft.requestStart,
+			draftHeadersMs: draft.responseStart,
+			draftCompleteMs: draft.responseEnd,
+			pdfWorkerCompleteMs: worker.responseEnd,
+			canvasObservedMs: performance.now(),
+			completedRequests: resources.length + 1,
+			transferredBytes: navigation.transferSize + resources.reduce((bytes, entry) => bytes + entry.transferSize, 0),
+			draftBytes: draft.encodedBodySize,
+		};
+	})()`) as {
+		html: string;
+		width: number;
+		draftIdentity: string;
+		navigationHeadersMs: number;
+		bundleCompleteMs: number;
+		draftRequestMs: number;
+		draftHeadersMs: number;
+		draftCompleteMs: number;
+		pdfWorkerCompleteMs: number;
+		canvasObservedMs: number;
+		completedRequests: number;
+		transferredBytes: number;
+		draftBytes: number;
+	} | null).catch(async (error: unknown) => {
+		const state = await client.evaluate(`(() => {
+			const canvas = document.querySelector('#pages canvas');
+			if (!canvas) return { canvas: false };
+			const { x, y, width, height } = canvas.getBoundingClientRect();
+			return {
+				x, y, width, height, viewport: [innerWidth, innerHeight],
+				visible: canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+				alpha: canvas.getContext('2d')?.getImageData(0, 0, 1, 1).data[3],
+				publication: document.getElementById('pages').dataset.pdfPublicationId,
+			};
+		})()`).catch(() => null);
+		throw new Error(`Preview startup canvas missing at ${width}px (${mode}): ${JSON.stringify(state)}`, { cause: error });
+	});
+	const { html, draftIdentity, ...metrics } = sample;
+	expect(html).toBe('<main></main>\n');
+	expect(metrics.width).toBe(width);
+	expect(draftIdentity).toStartWith('draft:');
+	expect(metrics.draftBytes).toBeGreaterThan(0);
+	expect(Object.values(metrics).every((value) => Number.isFinite(value) && value >= 0)).toBe(true);
+	expect(metrics.navigationHeadersMs).toBeLessThanOrEqual(metrics.bundleCompleteMs);
+	expect(metrics.bundleCompleteMs).toBeLessThanOrEqual(metrics.draftRequestMs);
+	expect(metrics.draftRequestMs).toBeLessThanOrEqual(metrics.draftHeadersMs);
+	expect(metrics.draftHeadersMs).toBeLessThanOrEqual(metrics.draftCompleteMs);
+	expect(Math.max(metrics.bundleCompleteMs, metrics.draftCompleteMs, metrics.pdfWorkerCompleteMs))
+		.toBeLessThanOrEqual(metrics.canvasObservedMs);
+	return { mode, ...metrics };
+}
+
+test('fresh workspaces reach the canvas before downloading editor tools and load them on first use', async () => {
+	const browser = verifyPinnedPreviewTestBrowser(enginePath);
+	const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
+	let pdfJsWorkerSha256: string | undefined;
+	const samples: Awaited<ReturnType<typeof observeStartupCanvas>>[] = [];
+	const finalGenerations: { width: number; height: number; renderDurationMs: number; pdfSha256: string }[] = [];
+	for (let repetition = 0; repetition < startupRepetitions; repetition++) {
+		const startupServer = await createPreviewServer({
+			port: 0,
+			...(synchronousStartupHealth ? { readEngineStatus: async () => nativeEngineStatus() } : {}),
+		});
+		try {
+			for (const [width, height] of startupViewports) {
+				const owned = await openOwnedPreviewBrowser({
+					root: ROOT,
+					enginePath,
+					url: 'about:blank',
+					profilePrefix: 'design-startup-browser-',
+					width,
+					height,
+					defaultEvaluateTimeoutMs: 15_000,
+					evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
+					startupStderr: 'capture',
+					startupError: (error, browserWidth, browserHeight, diagnostic) => `Preview startup failed at ${browserWidth}×${browserHeight}: ${error}\n${diagnostic}`,
+				});
+				try {
+					const { client } = owned;
+					const requests = observePreviewRequests(client, new URL(startupServer.url).origin);
+					const requested = (pattern: RegExp) => [...requests.values()].some(({ path }) => pattern.test(path));
+					await client.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width <= 640 });
+					await client.send('Network.enable');
+					await client.send('Page.navigate', { url: startupServer.url });
+					samples.push(await observeStartupCanvas(client, width, 'cold-profile'));
+					const coldNavigation = client.navigation.snapshot()!;
+					await client.send('Page.navigate', { url: startupServer.url });
+					await waitForOwnedNavigation(client, coldNavigation);
+					samples.push(await observeStartupCanvas(client, width, 'warm-navigation'));
+					expect(await fetch(`${startupServer.url}/api/session`).then((response) => response.json()))
+						.toMatchObject({ revision: 0, hasPdf: false, generation: null });
+					expect(requested(FORMATTER_CHUNK)).toBe(false);
+					expect(requested(LESS_CHUNK)).toBe(false);
+					if (repetition > 0) continue;
+
+					if (width === 1440) {
+						await client.evaluate("document.getElementById('formatHtml').click()");
+						await waitFor(async () => await client.evaluate("document.getElementById('formatState').classList.contains('ok')") || null);
+						expect(requested(FORMATTER_CHUNK)).toBe(true);
+						expect(requested(LESS_CHUNK)).toBe(false);
+						continue;
+					}
+
+					const previous = client.navigation.snapshot()!;
+					await client.evaluate(`sessionStorage.setItem('yampdf-hot-reload-snapshot', JSON.stringify({
+						html: '<div></span>', css: '', styleType: 'css'
+					}))`);
+					await client.send('Page.reload');
+					const restored = await waitForOwnedNavigation(client, previous);
+					const diagnostic = await evaluateAtOwnedNavigation(client, restored, `(() => {
+						const message = document.getElementById('htmlDiagnostic');
+						return message && !message.hidden ? message.textContent : null;
+					})()`);
+					expect(diagnostic).toMatch(/closing tag/i);
 					expect(requested(FORMATTER_CHUNK)).toBe(true);
 					expect(requested(LESS_CHUNK)).toBe(false);
-					continue;
+
+					const draftCount = () => [...requests.values()].filter((request) =>
+						request.path === '/api/preview' && request.status === 200 && request.encodedBytes !== undefined,
+					).length;
+					const draftBefore = draftCount();
+					await client.evaluate(`(() => {
+						const html = document.getElementById('html');
+						const css = document.getElementById('css');
+						const type = document.getElementById('styleType');
+						html.value = '<main>Lazy Less export</main>';
+						css.value = '@ink: #0a1e5e; main { color: @ink; }';
+						type.value = 'less';
+						type.dispatchEvent(new Event('change', { bubbles: true }));
+						html.dispatchEvent(new Event('input', { bubbles: true }));
+						css.dispatchEvent(new Event('input', { bubbles: true }));
+					})()`);
+					await waitFor(async () => draftCount() > draftBefore ? client.evaluate(`(() => {
+						const canvas = document.querySelector('#pages canvas');
+						return Boolean(canvas?.width && canvas.height) || null;
+					})()`) : null);
+					expect(requested(LESS_CHUNK)).toBe(true);
+					await client.evaluate("document.getElementById('render').click()");
+					const generation = await waitFor(async () => await client.evaluate(`(async () => {
+						if (document.getElementById('downloadPdf').classList.contains('disabled')) return null;
+						const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+						if (!session.generation || session.job.styles[0].type !== 'css' || !session.job.styles[0].content.includes('#0a1e5e')) return null;
+						return session.generation;
+					})()`) as { renderDurationMs: number; pdfSha256: string } | null);
+					expect(Number.isFinite(generation.renderDurationMs)).toBe(true);
+					expect(generation.renderDurationMs).toBeGreaterThanOrEqual(0);
+					const pdf = await fetch(`${startupServer.url}/api/pdf?download=1`);
+					expect(pdf.status).toBe(200);
+					expect(pdf.headers.get('content-disposition')).toContain('attachment');
+					const bytes = Buffer.from(await pdf.arrayBuffer());
+					expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+					expect(createHash('sha256').update(bytes).digest('hex')).toBe(generation.pdfSha256);
+					finalGenerations.push({ width, height, renderDurationMs: generation.renderDurationMs, pdfSha256: generation.pdfSha256 });
+				} finally {
+					await owned.close();
 				}
-
-				const previous = client.navigation.snapshot()!;
-				await client.evaluate(`sessionStorage.setItem('yampdf-hot-reload-snapshot', JSON.stringify({
-					html: '<div></span>', css: '', styleType: 'css'
-				}))`);
-				await client.send('Page.reload');
-				const restored = await waitForOwnedNavigation(client, previous);
-				const diagnostic = await evaluateAtOwnedNavigation(client, restored, `(() => {
-					const message = document.getElementById('htmlDiagnostic');
-					return message && !message.hidden ? message.textContent : null;
-				})()`);
-				expect(diagnostic).toMatch(/closing tag/i);
-				expect(requested(FORMATTER_CHUNK)).toBe(true);
-				expect(requested(LESS_CHUNK)).toBe(false);
-
-				const draftCount = () => [...requests.values()].filter((request) =>
-					request.path === '/api/preview' && request.status === 200 && request.encodedBytes !== undefined,
-				).length;
-				const draftBefore = draftCount();
-				await client.evaluate(`(() => {
-					const html = document.getElementById('html');
-					const css = document.getElementById('css');
-					const type = document.getElementById('styleType');
-					html.value = '<main>Lazy Less export</main>';
-					css.value = '@ink: #0a1e5e; main { color: @ink; }';
-					type.value = 'less';
-					type.dispatchEvent(new Event('change', { bubbles: true }));
-					html.dispatchEvent(new Event('input', { bubbles: true }));
-					css.dispatchEvent(new Event('input', { bubbles: true }));
-				})()`);
-				await waitFor(async () => draftCount() > draftBefore ? client.evaluate(`(() => {
-					const canvas = document.querySelector('#pages canvas');
-					return Boolean(canvas?.width && canvas.height) || null;
-				})()`) : null);
-				expect(requested(LESS_CHUNK)).toBe(true);
-				await client.evaluate("document.getElementById('render').click()");
-				const renderDurationMs = await waitFor(async () => await client.evaluate(`(async () => {
-					if (document.getElementById('downloadPdf').classList.contains('disabled')) return null;
-					const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
-					if (!session.generation || session.job.styles[0].type !== 'css' || !session.job.styles[0].content.includes('#0a1e5e')) return null;
-					return session.generation.renderDurationMs;
-				})()`) as number | null);
-				console.info('Preview native final render', { width, renderDurationMs });
-				const pdf = await fetch(`${startupServer.url}/api/pdf?download=1`);
-				expect(pdf.status).toBe(200);
-				expect(pdf.headers.get('content-disposition')).toContain('attachment');
-				expect((await pdf.text()).startsWith('%PDF-')).toBe(true);
-			} finally {
-				await owned.close();
 			}
+			const workerAsset = await fetch(new URL('/pdf.worker.js', startupServer.url));
+			expect(workerAsset.status).toBe(200);
+			const assetDigest = createHash('sha256').update(Buffer.from(await workerAsset.arrayBuffer())).digest('hex');
+			pdfJsWorkerSha256 ??= assetDigest;
+			expect(assetDigest).toBe(pdfJsWorkerSha256);
+		} finally {
+			startupServer.stop();
 		}
-	} finally {
-		startupServer.stop();
 	}
-}, 60_000);
+	const workerName = process.platform === 'win32' ? 'yampdf-worker.exe' : 'yampdf-worker';
+	// Linux draft rendering resolves the worker through the SDK; other hosts
+	// use the checkout's native worker to inspect the draft produced by the C ABI.
+	const draftWorkerPath = process.platform === 'linux'
+		? (await provisionPackagedWorker(45_000)).cmd
+		: join(productPaths(ROOT).core, 'target/release', workerName);
+	const draftWorkerSha256 = createHash('sha256').update(readFileSync(draftWorkerPath)).digest('hex');
+	const medians = startupViewports.flatMap(([width, height]) => startupModes.map((mode) => {
+		const entries = samples.filter((entry) => entry.width === width && entry.mode === mode);
+		expect(entries).toHaveLength(startupRepetitions);
+		const phases = Object.fromEntries(startupTimings.map((phase) => {
+			const values = entries.map((entry) => entry[phase]).sort((a, b) => a - b);
+			return [phase, values[Math.floor(values.length / 2)]];
+		}));
+		return { width, height, mode, sampleCount: entries.length, ...phases };
+	}));
+	console.info('Preview startup receipt', JSON.stringify({
+		revision, browser, draftWorkerSha256, pdfJsWorkerSha256,
+		workspace: 'default-empty-template',
+		healthMode: synchronousStartupHealth ? 'synchronous-control' : 'asynchronous',
+		samples, medians, finalGenerations,
+	}));
+}, startupRepetitions * 90_000);
 
 test('projection trust and one-run consent stay reachable across themes and viewports', async () => {
 	for (const [width, height] of [[1280, 640], [390, 844]] as const) {
