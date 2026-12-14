@@ -2,7 +2,7 @@
 id: x-ba9dc7b4
 title: "Report selected download coverage and source freshness accurately"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-14
