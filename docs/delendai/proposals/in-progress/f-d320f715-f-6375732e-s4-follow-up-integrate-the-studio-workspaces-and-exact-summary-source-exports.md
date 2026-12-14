@@ -39,6 +39,8 @@ The review of f-6375732e S4 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 in a real browser and Scenario 1440 desktop plus 390 mobile proves the Editor order is HTML, Styles, Data, spacer, Templates, Options, Summary with all controls keyboard reachable and no horizontal overflow. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/editor.spec.ts"
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and Scenario copy and download proves inline/separate code copy controls and separate downloadable HTML, CSS, data, job and runtime-entrypoint files produce the exact Summary payload shown on screen for the same revision. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/editor.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @56a9d16
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @56a9d16
 
 ## acceptance
 
