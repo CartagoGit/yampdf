@@ -480,26 +480,37 @@ impl RenderSession {
         let (tx, rx) = mpsc::channel::<Result<String, String>>();
         std::thread::spawn(move || {
             let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
             loop {
-                line.clear();
-                match reader.read_line(&mut line) {
-                    Ok(0) => {
+                let mut line = Vec::with_capacity(256);
+                let mut overflow = false;
+                loop {
+                    let mut byte = [0u8; 1];
+                    match reader.read(&mut byte) {
+                        Ok(0) => {
+                            if line.is_empty() { let _ = tx.send(Err("Chromium exited before announcing DevTools".into())); }
+                            else if !overflow { let _ = tx.send(Err("Chromium exited before announcing DevTools".into())); }
+                            return;
+                        }
+                        Err(_) => {
+                            let _ = tx.send(Err("Chromium stderr closed before announcing DevTools".into()));
+                            return;
+                        }
+                        Ok(_) if byte[0] == b'\n' => break,
+                        Ok(_) if line.len() < 4096 => line.push(byte[0]),
+                        Ok(_) => overflow = true,
+                    }
+                }
+                if overflow { continue; }
+                let line = String::from_utf8_lossy(&line);
+                if let Some(idx) = line.find("DevTools listening on ") {
+                    let url = line[idx + "DevTools listening on ".len()..].trim().to_string();
+                    let _ = tx.send(Ok(url));
+                    break;
+                }
+                if line.is_empty() {
                         let _ = tx.send(Err("Chromium exited before announcing DevTools".into()));
                         break;
                     }
-                    Err(_) => {
-                        let _ = tx.send(Err("Chromium stderr closed before announcing DevTools".into()));
-                        break;
-                    }
-                    Ok(_) => {
-                        if let Some(idx) = line.find("DevTools listening on ") {
-                            let url = line[idx + "DevTools listening on ".len()..].trim().to_string();
-                            let _ = tx.send(Ok(url));
-                            break;
-                        }
-                    }
-                }
             }
         });
         let deadline = Instant::now() + timeout;
