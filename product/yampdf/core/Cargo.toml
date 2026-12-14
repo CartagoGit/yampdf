@@ -56,6 +56,10 @@ path = "src/bin/yampdf_engine/main.rs"
 lto = "thin"
 strip = "symbols"
 
+[profile.ci-test]
+inherits = "release"
+lto = "off"
+
 [dev-dependencies]
 # The trust-boundary spec computes the digest of its fixture engine with the
 # SAME crate the core uses: a test must not carry a second SHA-256.

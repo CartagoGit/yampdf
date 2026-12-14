@@ -405,14 +405,18 @@ function jobsOf(t: string): Array<[string, string]> {
 }
 
 const RUST_ALL_TARGETS_COMMAND = 'cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml';
+const RUST_CORE_TEST_COMMAND = 'cargo test --locked --profile ci-test --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1';
+const RELEASE_PROFILE_CHECKS = ['bun run test:engine:status', 'bun run test:fixtures', 'bun run test:pdf'];
 
 function rustAllTargetsProblems(job: string): string[] {
 	const code = job.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
 	const compileAt = code.indexOf(RUST_ALL_TARGETS_COMMAND);
 	if (compileAt < 0) return [`core-suite never runs ${RUST_ALL_TARGETS_COMMAND}`];
-	const firstCoreTest = code.indexOf('cargo test --release --manifest-path product/yampdf/core/Cargo.toml');
-	if (firstCoreTest >= 0 && compileAt > firstCoreTest) return ['core-suite runs cargo test before all-target compilation'];
-	return [];
+	const firstCoreTest = code.indexOf(RUST_CORE_TEST_COMMAND);
+	if (firstCoreTest < 0) return [`core-suite never runs ${RUST_CORE_TEST_COMMAND}`];
+	if (compileAt > firstCoreTest) return ['core-suite runs cargo test before all-target compilation'];
+	return RELEASE_PROFILE_CHECKS.filter((command) => !code.includes(`run: ${command}`))
+		.map((command) => `core-suite never runs release-profile check ${command}`);
 }
 
 const prCoreJob = pr ? jobsOf(pr).find(([name]) => name === 'core-suite')?.[1] ?? null : null;
@@ -425,6 +429,8 @@ if (!prCoreJob) {
 	const mutationProblems = rustAllTargetsProblems(prCoreJob.replaceAll(RUST_ALL_TARGETS_COMMAND, ''));
 	if (mutationProblems.length === 0) fail('workflow audit self-probe: accepted core-suite without all-target compilation');
 	else ok('workflow audit rejects a core-suite missing all-target compilation');
+	const withoutParity = rustAllTargetsProblems(prCoreJob.replace('run: bun run test:pdf', 'run: echo skipped'));
+	if (withoutParity.length === 0) fail('workflow audit self-probe: accepted core-suite without release-profile PDF parity');
 }
 
 function indentOf(line: string): number {
@@ -664,6 +670,16 @@ if (nativeConsumer) {
 		.every((path) => nativeConsumer.includes(`      - '${path}'`));
 	if (!matrixTargets || !installEnv || !windowsEnv || !triggers) fail('native-consumer.yml: install-step platform environment or Sass/proxy trigger contract is incomplete');
 	else ok('native-consumer.yml preserves per-platform install environment and Sass/proxy trigger coverage');
+}
+
+const registryCandidate = read('registry-candidate.yml');
+if (registryCandidate) {
+	const stage = new Map(jobsOf(registryCandidate)).get('stage-candidate') ?? '';
+	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
+	const offlineVerification = /docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox[^\n]*\n\s*bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/.test(stage);
+	if (!nativePreparation || !offlineVerification) {
+		fail('registry-candidate.yml: prepare npm with verified release workers on the native runner and verify receipts offline');
+	} else ok('registry-candidate.yml keeps native npm preparation and offline receipt verification');
 }
 
 // 5. The monolithic validate.yml is retired.
