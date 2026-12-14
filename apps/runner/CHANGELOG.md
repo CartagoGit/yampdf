@@ -7,7 +7,8 @@ nothing here is typed by hand.
 ## 0.1.9 - 2026-12-14
 
 ### Changed
-- adopts ts 0.11.9 (adopts-dependency); own public API unchanged
+
+- Name runner and external MCP app directories
 
 ## 0.1.8 - 2026-12-14
 

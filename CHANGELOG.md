@@ -18,11 +18,15 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.15. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.12. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.8. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.9. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.9. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Added
 
 - Plan verified component release downloads
+
+### Changed
+
+- Name runner and external MCP app directories
 
 ### Fixed
 
