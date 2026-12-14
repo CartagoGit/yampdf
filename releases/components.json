@@ -211,7 +211,7 @@
     },
     "runner": {
       "title": "YamPdf local script runner",
-      "path": "apps/yampdf",
+      "path": "apps/runner",
       "kind": "typescript",
       "registry": null,
       "manifest": null,
