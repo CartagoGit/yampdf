@@ -2,7 +2,7 @@
 id: x-9f7265d1
 title: "Preserve canonical Windows paths at the Dart Sass argument boundary"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-14
@@ -31,7 +31,7 @@ Hosted native-consumer run 49258527872 reached the Windows cold external SCSS re
 - global_gate: e2e
 
 ### S1 — Normalize safe canonical Windows paths for Dart Sass argv
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/styles/styles_service.rs`
 - **Gate**: e2e
 - **Decisions**: none
@@ -39,6 +39,10 @@ Hosted native-consumer run 49258527872 reached the Windows cold external SCSS re
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib dart_argument_path` proves canonical extended drive-letter paths and extended UNC paths are converted only for Dart Sass argv; ordinary drive-letter paths, normal UNC paths, and Unix paths remain unchanged; unsupported extended-only/device namespaces fail explicitly instead of being silently rewritten."
   - "`bun run validate` passes, and the project Rust all-target gate compiles the changed core."
   - "`gh workflow run native-consumer.yml --ref develop` completes the Windows x64 consumer job successfully; its clean consumer installs the SDK, provisions the checked-in official Sass target, renders SCSS cold, renders Sass warm offline, and retains the CSS no-provisioning and offline-miss checks."
+- ledger: {"activeMs":77782,"agent":"gpt-6-luna","at":"2026-12-14T10:26:53.782Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-9f7265d1-S1/windows-sass-argv","wallMs":77782}
+- shipped-in: `c07d2ccbd7cd`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
