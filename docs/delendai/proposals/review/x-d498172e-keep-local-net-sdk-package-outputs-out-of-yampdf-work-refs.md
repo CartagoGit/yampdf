@@ -2,7 +2,7 @@
 id: x-d498172e
 title: "Keep local .NET SDK package outputs out of YamPdf work refs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-14
@@ -30,13 +30,16 @@ YamPdf work status found refs/stranded/unattributed/1657235d10f0 with 23 additio
 - global_gate: none
 
 ### S1 — Ignore generated bin and obj paths only beneath the .NET binding
-- **Status**: pending
+- **Status**: review
 - **Files**: `.gitignore`
 - **Gate**: type
 - **Decisions**: Add root-anchored ignore rules beneath the .NET binding, covering SDK and smoke outputs. Keep the existing generic Cargo, TypeScript and Python rules unchanged. Use Git as the source of truth for ignored generated paths.
 - acceptance:
   - "`git check-ignore product/yampdf/bindings/dotnet/src/bin/Release/YamPdf.dll product/yampdf/bindings/dotnet/src/obj/project.assets.json product/yampdf/bindings/dotnet/smoke/bin/Release/net8.0/Consumer.dll` matches only generated .NET binding paths."
   - "`bun run validate` passes and `git ls-files product/yampdf/bindings/dotnet` contains no generated bin or obj files."
+- shipped-in: `5b4f0e360586`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -46,4 +49,4 @@ YamPdf work status found refs/stranded/unattributed/1657235d10f0 with 23 additio
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T15:27:11.543Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-d498172e-all-G2/dotnet-build-output-ignore"}
+- ledger: {"activeMs":1195058,"agent":"gpt-6-luna","at":"2026-12-14T15:27:11.543Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-d498172e-all-G2/dotnet-build-output-ignore","wallMs":3037058}
