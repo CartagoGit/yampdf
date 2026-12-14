@@ -25,7 +25,7 @@ const ROOT = join(HERE, '../../..');
 const css = readPreviewStyleSource();
 const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
-const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
+const dd = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
@@ -459,7 +459,8 @@ describe('themed scrollbars', () => {
 
 describe('real app logo + owner footer', () => {
 	test('header shows the canonical app logo served in place', () => {
-		expect(html).toMatch(/<img class(?:Name)?="app-logo(?: app-shell__logo)?" src="\/favicon\.svg"/);
+		expect(html).toContain('logoSrc="/favicon.svg"');
+		expect(html).toContain('className="app-logo app-shell__logo" src={logoSrc}');
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
 	});
 	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
