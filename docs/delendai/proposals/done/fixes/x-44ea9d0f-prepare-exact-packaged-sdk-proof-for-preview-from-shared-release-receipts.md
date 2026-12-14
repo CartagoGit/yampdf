@@ -2,7 +2,7 @@
 id: x-44ea9d0f
 title: "Prepare exact packaged SDK proof for Preview from shared release receipts"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-14
@@ -10,6 +10,7 @@ delendai-version: 0.4.24
 createdAt: 2026-12-14T03:13:46.476Z
 shipped-in:
   - "35fdb7786a44cccd5bb366c7f50832e631682b84"
+  - "d4b1c25d286c"
 ---
 
 # x-44ea9d0f — Prepare exact packaged SDK proof for Preview from shared release receipts
@@ -51,7 +52,7 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
 - review-log: approved by gpt-5.6-luna — verified at 35fdb7786a44, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 2/2: (1) preview-sdk-proof.spec.ts passed 5/5 with 32 assertions, including manifest consistency, version/architecture/digest mismatch, missing evidence, idempotency/st… (2) bun run typecheck exited 0; exact delivered source is present through 6f3c7f5e and integration 35fdb7786 — Independent review in Delendai review worktree. S1 package proof tests passed 5/5; typecheck exited 0. S2 evidence was reviewed separately but is not used to inflate this S1 verdict. No repository changes were made by the review.
 
 ### S2 — Run explicit packaged selected-SDK browser and loopback proof in CI
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof.spec.ts`, `new:tools/scripts/package/preview-project-rehearsal.service.ts`, `new:tools/scripts/package/preview-project-rehearsal.spec.ts`
 - **Gate**: e2e
@@ -61,9 +62,13 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
 - criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
 - ledger: {"activeMs":890501,"agent":"gpt-6-luna","at":"2026-12-14T06:04:14.501Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-44ea9d0f-S2/certify-selected-sdk-browser-rehearsal","wallMs":2706501}
 - shipped-in: `d4b1c25d286c`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @e4f883e
+- review-log: approved by mai-code-2-flash — verified at d4b1c25d286c, validate exit 0 and tests 56/57 claimed, no recorded run cited; acceptance 1/1: (1) Ran the exact three-file command in G40 with YAMPDF_SDK_EXECUTION_PROOF=package and BOTH prepared manifests (YAMPDF_SDK_EXECUTION_TEST_PLAN=plan.json and YAMPD… — Candidate d4b1c25d286c verified ancestor of G40 HEAD; validate exit0 for the gate. Evidence split: sdk-execution7/7 + preview32/32 + browser17/18 =56/57 (the1 failure is the unrelated continuity scenario under3 concurrent suites — same CDP-detach signature documented all morning across proposals; the selected-SDK and receipt behaviors all passed before it). The proof is the preserved certified project v0.22.0 proof byte-copied into the unit .cache/yampdf and path-relocated (JSON prefixes only; content digests untouched — specs own archive/member verification passed). Node24.24.0 via fnm = .github/.node-lts-version.
 
 ## acceptance
 
