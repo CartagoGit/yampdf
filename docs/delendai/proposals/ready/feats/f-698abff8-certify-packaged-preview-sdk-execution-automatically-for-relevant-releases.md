@@ -41,7 +41,7 @@ The packaged Preview proof verifies real independently installed SDKs, but maint
 ### S2 — Run or reuse the verified proof as part of the certified release path
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/preview-sdk-proof.yml`, `.github/workflows/publish-npm.yml`, `.github/workflows/worker-artifacts.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/distribution.md`, `tools/scripts/ci/workflows.script.ts`
+- **Files**: `.github/workflows/preview-sdk-proof.yml`, `.github/workflows/publish-npm.yml`, `.github/workflows/worker-artifacts.yml`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `docs/distribution.md`
 - **Gate**: e2e
 - **Decisions**: Invoke the reusable read-only proof after certified worker assets are available. When npm publishes, use its already verified exact tarball and require the relevant proof before creating the OIDC publisher job. When the Preview changes without a new npm tag, use an exact project rehearsal with the corresponding worker proof, never manufacture a registry candidate or reuse a different revision as if it were the same checkout. Security permissions for the rehearsal remain read-only. Keep workflow dispatch for manual historical reproduction.
 - acceptance:
