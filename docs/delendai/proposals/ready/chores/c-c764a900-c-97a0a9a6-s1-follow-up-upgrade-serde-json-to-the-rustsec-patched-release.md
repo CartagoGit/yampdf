@@ -42,5 +42,11 @@ The review of c-97a0a9a6 S1 delegated these criteria here (follow-up), so the re
 ## acceptance
 
 - `cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
+
+## verification
+
+The locked dependency tree on integration commit `b2487fda4df2f3e3de4845c7a58f0e9f47b45c1b` resolved `serde_json v1.0.157` for both the core and its build dependencies. The audited blobs were `7cddb1fd556b92962087349315d85a679bc1896e` for `product/yampdf/core/Cargo.toml` and `6dac24e2fa672cb83ec371c1625496a3c899abbc` for its lockfile.
+
+The delivered parent commit `ed5e4afa2e05fede299b543e1bee8a30cc29586e` is an ancestor of that integration commit. Its proposal file moved out of the ready queue as part of the DelendAI lifecycle, so the historical path describes the review record at that stage. This follow-up anchors the verification to the manifest and lockfile.
 - cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json resolves only serde_json 1.0.157.
 - The follow-up records the audited manifest and lockfile, the shipped commit, and why the historical proposal path moved.
