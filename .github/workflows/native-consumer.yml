@@ -225,7 +225,7 @@ jobs:
           $env:YAMPDF_UNRELATED_TEST_MARKER = 'synthetic-unrelated-secret'
           $feed = Join-Path $env:RUNNER_TEMP 'yampdf-nuget-feed'
           New-Item -ItemType Directory -Force $feed | Out-Null
-          $version = (Get-Content 'product/yampdf/core/contract/compatibility.json' -Raw | ConvertFrom-Json).components.dotnet.version
+          $version = (Get-Content 'releases/compatibility.json' -Raw | ConvertFrom-Json).components.dotnet.version
           dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj --configuration Release --output $feed -p:YamPdfReleaseVersion=$version
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           dotnet restore product/yampdf/bindings/dotnet/smoke/Consumer.csproj --source $feed -p:YamPdfReleaseVersion=$version
