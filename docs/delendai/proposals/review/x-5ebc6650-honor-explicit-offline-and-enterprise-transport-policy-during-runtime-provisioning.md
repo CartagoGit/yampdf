@@ -2,7 +2,7 @@
 id: x-5ebc6650
 title: "Honor explicit offline and enterprise transport policy during runtime provisioning"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-14
@@ -31,7 +31,7 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
 - global_gate: none
 
 ### S1 — Normalize offline mode at every provisioning boundary
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/worker-provision.script.ts`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/bindings/ts/README.md`
 - **Gate**: e2e
 - **Decisions**: none
@@ -39,15 +39,22 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
   - "`bun test product/yampdf/bindings/ts --bail` proves that every documented offline value yields a cache hit or a bounded offline miss before network traffic in synchronous and asynchronous worker provisioners."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml offline` proves the same cases for native runtime provisioners, with the established default when the setting is absent."
 - ledger: {"activeMs":92051,"agent":"gpt-5.6-luna","at":"2026-12-14T11:15:15.051Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-5ebc6650-S1/honor-explicit-offline-and-enterprise-transport","wallMs":92051}
+- shipped-in: `958e69fb6b44`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ### S2 — Apply scoped proxy and additional trust to verified runtime downloads
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/verified_download_service.rs`, `product/yampdf/core/tests/fixtures/download/ca.pem`, `product/yampdf/core/tests/fixtures/download/wrong-ca.pem`, `product/yampdf/core/tests/fixtures/download/server.pem`, `product/yampdf/core/tests/fixtures/download/server-key.pem`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml verified_download` uses owned, local TLS and proxy fixtures to prove explicit proxy usage, bypass matching, additional root acceptance, wrong-root rejection and digest mismatch rejection."
   - "`bun run validate` confirms repository contracts, and the fixture demonstrates that unavailable configuration fails with a redacted diagnostic and leaves no unverified artifact active."
+- ledger: {"activeMs":140861,"agent":"gpt-6-luna","at":"2026-12-14T12:01:49.861Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-5ebc6650-S2/verified-download-proxy-trust","wallMs":1757861}
+- shipped-in: `9be0723c16a4`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
