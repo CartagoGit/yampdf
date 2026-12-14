@@ -173,6 +173,9 @@ function checkRepositoryLayout(): void {
 			const label = `apps/${app}`;
 			const manifestPath = join(appRoot, 'package.json');
 			if (!existsSync(manifestPath)) {
+				// Package managers can leave generated dependencies after an app moves.
+				const [entry, ...otherEntries] = readdirSync(appRoot, { withFileTypes: true });
+				if (otherEntries.length === 0 && entry?.name === 'node_modules' && (entry.isDirectory() || entry.isSymbolicLink())) continue;
 				fail(label, 'missing package.json; every app must declare @yampdf/<name>');
 				continue;
 			}
