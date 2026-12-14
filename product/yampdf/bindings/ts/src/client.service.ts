@@ -10,6 +10,7 @@ import type { InspectResult } from './index.ts';
 import { nativeTargetForCurrentRuntime } from '../../../../../libs/native/platform-package.service.ts';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../../libs/native/worker-assets.service.ts';
 import { cachedWorkerPath, provisionWorker } from './worker-download.service.ts';
+import workerEnvironmentPolicy from '../../../core/toolchain/worker-environment.json';
 import { signingJobs, workerEnvironment } from './worker-environment.service.ts';
 
 const workerDownloadTimeoutMs = 30_000;
@@ -137,7 +138,7 @@ function workerEnv(
 	const env = workerEnvironment('worker', { overrides: opts.environmentOverrides, needsSigner });
 	if (opts.enginePath) env.YAMPDF_CHROME = opts.enginePath;
 	if (checkout) {
-		for (const key of ['YAMPDF_TEST_ENGINE_SCOPE', 'YAMPDF_TEST_ENGINE_LIFECYCLE_DIR', 'YAMPDF_TEST_REVOKE_ENGINE_PIN']) {
+		for (const key of workerEnvironmentPolicy.development) {
 			if (process.env[key] !== undefined) env[key] = process.env[key];
 		}
 	}
