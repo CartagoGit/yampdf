@@ -38,6 +38,7 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
 - acceptance:
   - "`bun test apps/docs/tests/shell-handoff.spec.ts --bail` proves a real browser click carries locale, theme, operation, SDK language, and example selection from a localized Docs page to Preview, and proves no local Preview request occurs before that click."
   - "`bun run validate` and `bun run typecheck` exit 0 with the new browser handoff test included in the repository checks."
+- criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
 
 ### S2 — Include Docs in exact-SHA cumulative CI certification
 - **Status**: pending
