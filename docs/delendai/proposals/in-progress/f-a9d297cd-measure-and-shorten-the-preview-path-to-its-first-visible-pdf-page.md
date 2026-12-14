@@ -2,7 +2,7 @@
 id: f-a9d297cd
 title: "Measure and shorten the Preview path to its first visible PDF page"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
@@ -38,6 +38,9 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/performance.spec.ts --bail` yields distinct cold and warm managed-browser receipts with finite ordered timings, exact tested versions and transfer bytes."
   - "`apps/preview/tests/design.spec.ts` proves that first visible canvas, the loading or draft state and the committed final PDF retain their distinct meanings and publication identities."
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
+- ledger: {"activeMs":622828,"agent":"gpt-6-luna","at":"2026-12-14T11:21:28.828Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-a9d297cd-S1/measure-and-shorten-the-preview-path-to-its","wallMs":1516828}
 
 ### S2 — Remove avoidable work from the measured critical path
 - **Status**: pending
