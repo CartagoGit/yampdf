@@ -2,12 +2,14 @@
 id: x-952026a6
 title: "Expose actual download coverage and provider freshness"
 kind: fix
-status: review
+status: done
 type: proposal
 track: docs
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T08:04:59.853Z
+shipped-in:
+  - "6e9f698d589f"
 ---
 
 # x-952026a6 — Expose actual download coverage and provider freshness
@@ -30,7 +32,7 @@ The dashboard offers 90 days while scheduled snapshots request 30. A direct offi
 - global_gate: none
 
 ### S1 — Collect and display honest coverage and freshness end to end
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/package-downloads.yml`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/downloads.spec.ts`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `libs/package-downloads/downloads-cli.service.ts`, `libs/package-downloads/downloads-query.service.ts`, `libs/package-downloads/downloads.service.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `tools/scripts/package/downloads-collect.script.ts`, `tools/scripts/package/downloads-collect.spec.ts`
 - **Gate**: type
 - **Decisions**: Collect one bounded 90-day range by default and distinguish requested calendar days, observed daily counts, and version or cumulative data. Apply the same query to CLI JSON, CLI text, and dashboard. Existing 30-day and partial snapshots remain readable, with selected coverage disclosed. Do not construct counts for missing dates. Derive source and scope coverage from validated observations. Preserve observation and payload timestamps on failure or conditional cache reuse. Distinguish stale fallback from omitted partial rows and distinguish snapshot creation from last successful provider evidence. Keep the existing provider failure, counter-reset, and historical receipt behavior. Size the bars within the chart, allow mobile site navigation to wrap, and leave the full history table scrollable inside its own panel.
@@ -41,10 +43,14 @@ The dashboard offers 90 days while scheduled snapshots request 30. A direct offi
   - "A browser check at 320, 390, and 1440 px with 90 daily npm observations keeps the page within the viewport and exports every daily observation."
 - shipped-in: `6e9f698d589f`
 - ledger: {"activeMs":242000,"agent":"gpt-5.6-luna","at":"2026-12-14T09:53:33.275Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-952026a6-S1/expose-actual-download-coverage-and-provider","wallMs":242000}
-- review-state: in_review
-- review-implementer: gpt-5.6-luna
 - criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @73256d0
 - criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @73256d0
+- review-state: done
+- review-implementer: gpt-5.6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @73256d0
+- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @73256d0
+- review-log: approved by mai-code-2-flash — verified at 6e9f698d589f, validate exit 0 and tests 32/32 claimed, no recorded run cited; acceptance 4/4: (1) Both ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g45): bun run validate exit 0 with verdict "validate: PASS"; bun run typecheck … (2) Ran exactly as declared: exit 0 with 11 pass, 0 fail, 63 expect() calls (4.88s) — the 90-day selection, full/partial legacy-snapshot, honest source/scope and c… (3) Ran exactly as declared: exit 0 with 21 pass, 0 fail, 128 expect() calls (5.72s) — mixed-provider success, per-source failure, unchanged conditional responses … (4) Performed the browser check end to end: (1) collected a REAL90-day snapshot with `bun tools/scripts/package/downloads-collect.script.ts --days 90` (exit 0, "Wr… — All four acceptance items executed in the review worktree at the tree containing delivery 6e9f698d589f (ancestor of HEAD): validate/typecheck exit0, cli+docs11/11, collect+cli+docs21/21 (32 countable tests), and the real-data browser rehearsal above. Non-goals hold: no fabricated data (the check used a live90-day collection), export reflects the active window/filter, layout fixes are CSS-only (no content removal).
 
 ## acceptance
 
