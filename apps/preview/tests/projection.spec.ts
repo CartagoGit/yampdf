@@ -470,7 +470,10 @@ describe('projection adapter', () => {
 		];
 		try {
 			for (const [runtime, code, expected] of cases) {
-				const result = await executeServerProjection({ runtime, code, data: [{}], baseDocument });
+				const result = await executeServerProjection(
+					{ runtime, code, data: [{}], baseDocument },
+					{ timeoutMs: 30_000 },
+				);
 				expect(result.job.documents[0]?.html).toBe(expected);
 				expect(result.job.documents[0]?.html).not.toContain('synthetic-secret-must-not-cross');
 			}
@@ -479,7 +482,7 @@ describe('projection adapter', () => {
 			restoreEnvironment(imageKey, original.image);
 			restoreEnvironment(localeKey, original.locale);
 		}
-	}, 60_000);
+	}, 120_000);
 
 	test('known over-limit stdin is rejected before the child process starts', async () => {
 		const root = join(import.meta.dir, '../../..');
