@@ -126,7 +126,6 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 
 ### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
 - **Status**: pending
-- **DependsOn**: [S4]
 - **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:libs/app-shell/tests/navigation.spec.ts`, `new:apps/docs/tests/site-shell.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Build a reusable Preact shell and semantic navigation/theme foundation for Docs and Preview only. Resolve repository Pages base paths and preserve locale/theme preferences through links; expose local Preview handoff only after an explicit user action. The shell may reserve a future Benchmarks route internally, but must render no Benchmarks link until S4 provides a working route. Keep this slice independent of benchmark reports, workers and S3. Use canonical brand tokens and semantic foreground/background pairs that meet WCAG AA for text and controls; do not use white text on turquoise for CTA copy.
