@@ -15,13 +15,14 @@ use crate::pdf::image_dedup_service::{image_identity, is_image_xobject};
 use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Read};
+use std::io::{BufWriter, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 const OPERATION: &str = "mergeFiles";
 const READ_CHUNK_BYTES: usize = 64 * 1024;
+const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 static STAGING_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
@@ -173,7 +174,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
         limits.max_xref_bytes,
     );
     writer_limits.max_xref_offset = limits.max_xref_offset;
-    let mut writer = BoundedPdfObjectWriter::new(file, writer_limits)
+    let mut writer = BoundedPdfObjectWriter::new(BufWriter::with_capacity(WRITE_BUFFER_BYTES, file), writer_limits)
         .map_err(|error| writer_error("start output", error))?;
 
     // Reserve fixed low IDs so imported page dictionaries can point to the
@@ -391,9 +392,11 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
         )
         .map_err(|error| writer_error("write destination catalog", error))?;
 
-    let output_file = writer
+    let mut output_file = writer
         .finish(catalog_id)
         .map_err(|error| writer_error("finish PDF", error))?;
+    output_file.flush().map_err(|error| io_error(format!("flush staged output: {error}")))?;
+    let output_file = output_file.into_inner().map_err(|error| io_error(format!("close staged output: {error}")))?;
     output_file
         .sync_all()
         .map_err(|error| io_error(format!("sync staged output: {error}")))?;
