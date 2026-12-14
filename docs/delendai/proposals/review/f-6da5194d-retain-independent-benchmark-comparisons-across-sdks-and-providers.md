@@ -2,7 +2,7 @@
 id: f-6da5194d
 title: "Retain independent benchmark comparisons across SDKs and providers"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: benchmarks
 date: 2026-12-14
@@ -31,7 +31,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
 - global_gate: none
 
 ### S1 — Preserve independent comparison slots and admit installed Python evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/tests/studio.spec.ts`, `libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts`, `libs/benchmark-contract/artifacts/refresh.service.ts`, `libs/benchmark-contract/artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/benchmark-artifacts/verify.script.ts`, `tools/scripts/benchmark/run.script.ts`, `new:tools/scripts/benchmark-artifacts/tests/fixtures/legacy-hosted-manifest.json`, `new:tools/scripts/benchmark-artifacts/tests/fixtures/legacy-hosted-attempt.json`
 - **Gate**: e2e
 - **Decisions**: Use a canonical comparison slot derived from validated participant, language, operation, semantic, comparable resource, measured environment/platform and source-trust identities. Versions and exact input/toolbox digests identify an individual plan, while slot identity lets a compatible successor replace only its own current pointer. Bound retention without evicting current records from unrelated slots. Explicitly support legacy schema-1 artifacts and preserve their original plan and attempt digest linkage. Read legacy artifacts to validate their evidence before an explicit new manifest schema writes a fresh receipt, without rewriting historical published archives. Expose one authoritative current-state projection to both CLI and Studio; preserve locale, theme and other query state. Reuse the existing pinned offline Python ordered-memory benchmark runner, its immutable wheel and worker admission, and its seeded paired attempts. Keep candidate and public registry identities explicit, obtain package identity from the admitted distribution receipt, and validate both participants' observations against invocation, input, output and independent oracle receipts before promoting a slot. Preserve rendering and warm-session data as separate typed profiles and keep other languages available for the same adapter contract when evidence is admitted.
@@ -41,16 +41,26 @@ The current manifest stores exactly one current plan per workload ID. The persis
   - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` accepts an actual newly built Python/pypdf artifact alongside the previously certified JavaScript/pdf-lib artifact and rejects relabelled source, substituted wheel or mismatched individual samples."
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
 - ledger: {"activeMs":399196,"agent":"gpt-6-luna","at":"2026-12-14T16:16:26.196Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S1/benchmark-comparison-slots","wallMs":2804196}
+- shipped-in: `adc52c70f27a`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
 
 ### S2 — Refresh verified comparisons independently and surface their real provenance
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.spec.ts`
+- **Files**: `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/tests/studio.spec.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Refresh each measured SDK lane from its installed artifacts with independent success, unavailable and last-known-verified states. Keep workflow evidence immutable and registry/deployment permissions read-only. In Studio, use concise localized workload and profile display labels while preserving canonical IDs, comparison keys, versions and source in the link and evidence. Keep measurement cards reachable from the first view by compacting the intro and selector header. Retain the shared app theme, keyboard access and reduced-motion behavior.
 - acceptance:
   - "`bun test apps/docs/tests/benchmarks.spec.ts --bail` verifies independent real JS and Python selection, truthful provenance, canonical links and readable localized controls at EN1440 and ES390. The first measured summary is visible in each initial viewport and neither has horizontal overflow."
   - "`bun run benchmarks -- --check` verifies the same multi-slot snapshot as the hosted Docs site and preserves independent last-known-verified comparisons for failed refreshes."
+- criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
+- ledger: {"activeMs":172832,"agent":"gpt-6-luna","at":"2026-12-14T18:04:37.832Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S2/benchmark-studio-localized-lanes","wallMs":6143832}
+- shipped-in: `d32a1aba263e`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
 
 ## acceptance
 
