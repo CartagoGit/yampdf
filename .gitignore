@@ -9,6 +9,8 @@ dist/
 .astro/
 target/
 /product/yampdf/core/target
+/product/yampdf/bindings/dotnet/**/bin/
+/product/yampdf/bindings/dotnet/**/obj/
 *.tsbuildinfo
 
 # Local env / secrets
