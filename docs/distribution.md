@@ -78,11 +78,28 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 2. Review the exact wheel and sdist with `python3 -m twine check --strict WHEEL SDIST`. The registry identity uses the projected PEP 440 version, such as `0.11.0a1`.
 3. With authorization, give the verified archives to the PyPA publishing action configured for the destination and trusted workflow. Then install the exact version in an empty virtual environment and run the real worker smoke. [PyPI publishing](https://docs.pypi.org/publishing/publishing-to-pypi/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
-### Packagist
+### PHP, Symfony and Laravel
 
-1. Build the Composer source export from the exact licensed PHP binding. The package's public source repository needs `composer.json` at its root and a Composer-compatible version tag. The monorepo's component tag alone does not provide that root layout.
-2. Once publication of that distribution repository is approved, run `composer validate` there and submit its public URL in Packagist. Configure the repository's Packagist integration if you want subsequent approved tags indexed automatically.
-3. Use a clean project to run `composer require 'yampdf/yampdf:VERSION'` and verify the resulting version, source reference and real worker smoke. [Packagist submission and hooks](https://packagist.org/about)
+YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. Keep the package source in `product/yampdf/bindings/php` and stage the static Composer feed for the YamPdf Pages site. Packagist.org reads the manifest from the Git repository root. The static feed reads the SDK manifest from its certified ZIP. [Packagist submission requirements](https://packagist.org/about) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md)
+
+1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
+2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Pass the HTTPS URL where the site's `composer/` directory will be served.
+
+   ```sh
+   bun tools/scripts/package/composer-feed.script.ts \
+     .cache/composer-feed https://cartagogit.github.io/yampdf/composer/ \
+     /path/to/verified-php-candidate
+   (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
+   ```
+
+3. After the site serves the staged feed, configure this source once in the consuming project. PHP, Symfony and Laravel use the same commands and the same package.
+
+   ```sh
+   composer config repositories.yampdf composer https://cartagogit.github.io/yampdf/composer/
+   composer require 'yampdf/yampdf:VERSION'
+   ```
+
+Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.
 
 ### crates.io
 
