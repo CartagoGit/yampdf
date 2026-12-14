@@ -10,6 +10,7 @@ delendai-version: 0.4.24
 createdAt: 2026-12-14T03:24:56.603Z
 shipped-in:
   - "6de9d4ec6db4"
+  - "311212da16175b7063193a55d9fd96ca88be796f"
 ---
 
 # f-818ca020 — Share verified package download statistics between the CLI and Pages
@@ -51,7 +52,7 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - review-log: approved by mai-code-2-flash — verified at 6de9d4ec6db4, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 1/1: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g36): exit 0 with 10 pass, 0 fail, 65 expect() calls (634ms) — the daily-window, exa… — Gate type also green in the same worktree: bun run typecheck exit 0 (bun x tsc --noEmit), bun run validate exit 0 with verdict "validate: PASS". Non-goals hold: downloads model stays evidence-only (no publishing), the collector writes no network state beyond the declared sources.
 
 ### S2 — Provide one bounded refresh pipeline and the public CLI command
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:.github/workflows/package-downloads.yml`, `apps/yampdf/src/yampdf.script.ts`, `new:libs/package-downloads/downloads-cli.service.ts`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/downloads.service.ts`, `new:libs/package-downloads/tests/downloads-cli.spec.ts`, `product/yampdf/bindings/ts/src/worker-provision.script.ts`, `tools/scripts/package/downloads-collect.script.ts`
 - **Gate**: type
@@ -59,8 +60,10 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - acceptance:
   - "`bun test libs/package-downloads/tests/downloads-cli.spec.ts --bail` proves filtering, JSON and human parity, explicit and offline snapshot use, no worker startup for the command, and preserved setup behavior."
 - shipped-in: `cb5ba7a16c55`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 311212da1617, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 1/1: (1) Ran exactly as declared in the review worktree: exit 0 with 9 pass, 0 fail, 44 expect() calls (3.24s) — the filtering, JSON/human output parity, explicit and o… — Gate type green in the same worktree: bun run typecheck exit 0, bun run validate exit 0 with verdict "validate: PASS". Non-goals hold: the CLI is read-only against declared snapshots, bounded refresh only, no worker startup in the command path.
 
 ### S3 — Deliver the package downloads app and Pages dashboard surface
 - **Status**: review
