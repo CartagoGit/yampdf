@@ -2,7 +2,7 @@
 id: f-698abff8
 title: "Certify packaged Preview SDK execution automatically for relevant releases"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
