@@ -5,7 +5,6 @@ import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { inflateSync } from 'node:zlib';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeTestPath, chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
@@ -41,73 +40,52 @@ if (engineReceipt.version !== chromeToolchain.version || engineReceipt.sha256 !=
 const fixture = join(product.core, 'tests/fixtures/signatures/certification.pdf');
 if (!existsSync(fixture)) throw new Error(`synthetic PDF fixture is missing: ${fixture}`);
 
-function decodedPdfStreams(pdf: Buffer): string[] {
-	const source = pdf.toString('latin1');
-	const decoded: string[] = [];
-	const marker = /stream\r?\n/gu;
-	for (let match = marker.exec(source); match; match = marker.exec(source)) {
-		const start = match.index + match[0].length;
-	const end = source.indexOf('endstream', start);
-		if (end < 0) break;
-		let bytesEnd = end;
-		while (bytesEnd > start && (source[bytesEnd - 1] === '\r' || source[bytesEnd - 1] === '\n')) bytesEnd--;
-		let bytes = Buffer.from(source.slice(start, bytesEnd), 'latin1');
-		const objectStart = source.lastIndexOf('obj', match.index);
-		const header = source.slice(objectStart < 0 ? 0 : objectStart, match.index);
-		try {
-			if (header.includes('/FlateDecode')) bytes = inflateSync(bytes);
-			decoded.push(bytes.toString('latin1'));
-		} catch {
-			// Non-Flate or unsupported PDF streams are irrelevant to the page content proof.
-		}
-		marker.lastIndex = end + 'endstream'.length;
-	}
-	return decoded;
-}
-
 const pdfTextScript = String.raw`
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 const pdfModule = createRequire(process.argv[1]).resolve('pdfjs-dist/legacy/build/pdf.mjs');
-const { getDocument } = await import(pathToFileURL(pdfModule));
+const { getDocument, OPS } = await import(pathToFileURL(pdfModule));
 const task = getDocument({ data: new Uint8Array(readFileSync(0)), isEvalSupported: false });
 try {
 	const document = await task.promise;
 	const pages = [];
+	const fillColors = [];
 	for (let index = 1; index <= document.numPages; index++) {
 		const page = await document.getPage(index);
 		const content = await page.getTextContent();
 		pages.push(content.items.map(item => 'str' in item ? item.str : '').join(' '));
+		const operators = await page.getOperatorList();
+		for (let offset = 0; offset < operators.fnArray.length; offset++) {
+			if (operators.fnArray[offset] === OPS.setFillRGBColor) fillColors.push(operators.argsArray[offset]?.[0]);
+		}
 	}
-	console.log(JSON.stringify({ pages }));
+	console.log(JSON.stringify({ pages, fillColors }));
 } finally {
 	await task.destroy();
 }
 `;
 
-function extractedPdfText(pdf: Buffer): string {
+function inspectPdf(pdf: Buffer): { text: string; fillColors: string[] } {
 	const result = spawnSync(nodeExecutable, ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
 		input: pdf, encoding: 'utf8', env: process.env, timeout: 30_000, maxBuffer: 1024 * 1024,
 	});
 	if (result.error || result.status !== 0) {
 		throw new Error(`PDF.js text extraction failed: ${result.error?.message ?? (result.stderr || result.stdout)}`);
 	}
-	const report = JSON.parse(result.stdout.trim().split('\n').at(-1)!) as { pages: string[] };
-	return report.pages.join(' ');
+	const report = JSON.parse(result.stdout.trim().split('\n').at(-1)!) as { pages: string[]; fillColors: string[] };
+	return { text: report.pages.join(' '), fillColors: report.fillColors };
 }
 
 async function assertStyledSassPdf(pdf: Buffer, label: string): Promise<void> {
-	const streams = decodedPdfStreams(pdf);
-	const pageContent = streams.filter((stream) => stream.includes('BT')).join('\n');
-	const marker = (await extractedPdfText(pdf)).replace(/\s+/gu, '');
+	const inspection = inspectPdf(pdf);
+	const marker = inspection.text.replace(/\s+/gu, '');
 	if (!marker.includes('SASSPROOFMARKER')) throw new Error(`${label} PDF did not retain the PDF.js-extracted Sass marker: ${JSON.stringify(marker.slice(0, 200))}`);
-	const redFill = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg\b/gu;
-	const isRed = [...pageContent.matchAll(redFill)].some((match) =>
-		Math.abs(Number(match[1]) - 230 / 255) < 0.003
-		&& Math.abs(Number(match[2]) - 57 / 255) < 0.003
-		&& Math.abs(Number(match[3]) - 70 / 255) < 0.003);
-	if (!isRed) throw new Error(`${label} PDF does not contain the Sass-rendered red fill`);
+	const isRed = inspection.fillColors.some((color) => {
+		const match = /^#([\da-f]{6})$/iu.exec(color);
+		return match?.[1]?.toLowerCase() === 'e63946';
+	});
+	if (!isRed) throw new Error(`${label} PDF does not contain the Sass-rendered red fill: ${JSON.stringify(inspection.fillColors)}`);
 }
 
 function run(command: string, args: string[], cwd: string, env = process.env): string {
