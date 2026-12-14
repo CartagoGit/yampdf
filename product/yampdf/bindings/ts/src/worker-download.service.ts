@@ -8,6 +8,7 @@ import { workerAssetFilename, workerAssetUrl } from '../../../../../libs/native/
 import type { WorkerAsset, WorkerAssetManifest } from '../../../../../libs/native/worker-assets.service.ts';
 
 const MAXIMUM_WORKER_BYTES = 64 * 1024 * 1024;
+const WORKER_CACHE_READ_BYTES = 256 * 1024;
 const DEFAULT_TIMEOUT_MS = 120_000;
 const MAXIMUM_TIMEOUT_MS = 300_000;
 const MAXIMUM_REDIRECTS = 5;
@@ -50,15 +51,16 @@ export function cachedWorkerPath(manifest: WorkerAssetManifest, target: string, 
 		const info = fstatSync(descriptor);
 		if (!info.isFile() || info.size !== asset.bytes || info.dev !== linkInfo.dev || info.ino !== linkInfo.ino
 			|| (process.platform !== 'win32' && (info.mode & 0o111) === 0)) return undefined;
-		const buffer = Buffer.allocUnsafe(asset.bytes + 1);
-		let bytesRead = 0;
-		while (bytesRead < buffer.length) {
-			const count = readSync(descriptor, buffer, bytesRead, buffer.length - bytesRead, bytesRead);
-			if (count === 0) break;
-			bytesRead += count;
+		const buffer = Buffer.allocUnsafe(Math.min(asset.bytes, WORKER_CACHE_READ_BYTES));
+		const hash = createHash('sha256');
+		let remaining = asset.bytes;
+		while (remaining > 0) {
+			const count = readSync(descriptor, buffer, 0, Math.min(buffer.length, remaining), null);
+			if (count === 0) return undefined;
+			hash.update(buffer.subarray(0, count));
+			remaining -= count;
 		}
-		if (bytesRead !== asset.bytes) return undefined;
-		if (createHash('sha256').update(buffer.subarray(0, asset.bytes)).digest('hex') !== asset.sha256) return undefined;
+		if (readSync(descriptor, buffer, 0, 1, null) !== 0 || hash.digest('hex') !== asset.sha256) return undefined;
 		return path;
 	} catch (error) {
 		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
