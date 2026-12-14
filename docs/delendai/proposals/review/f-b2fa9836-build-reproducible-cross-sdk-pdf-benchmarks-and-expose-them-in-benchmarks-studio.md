@@ -13,6 +13,7 @@ shipped-in:
   - "24601e17a7b8"
   - "cd39754bf0cc"
   - "7688fbb06556"
+  - "16ce634b827b"
 ---
 
 # f-b2fa9836 — Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio
@@ -126,7 +127,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio on develop (refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio) (7688fbb065561c27bb0656b249b808f78558c2df), opened by mai-code-2-flash
 
 ### S5 — Use runner temp paths only in supported workflow contexts
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `.github/workflows/benchmarks.yml`
 - **Gate**: e2e
@@ -137,6 +138,11 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
 - ledger: {"activeMs":57171,"agent":"gpt-6-luna","at":"2026-12-14T12:13:06.171Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S5/benchmark-workflow-runner-context","wallMs":57171}
 - shipped-in: `6cf5c88f89cf`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 16ce634b827b, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Verified in .github/workflows/benchmarks.yml at delivery 16ce634b827b (ancestor of HEAD): the job-level env block of the refresh job contains only YAMPDF_NO_SA… (2) Ran exactly as declared: exit 0 with verdict "validate: PASS". (3) Proven by GitHub Actions run https://github.com/CartagoGit/yampdf/actions/runs/49312802102: event=push on develop at sha 8e85645c4 which CONTAINS the fix (git … — All three acceptance items executed at the tree containing delivery 16ce634b827b (ancestor of HEAD): workflow context inspection + CI WORKFLOWS AUDIT PASS + validate PASS + the green push-triggered refresh run. Non-goals hold: no job-level runner.temp anywhere, the paths step only emits outputs, no behavior change beyond context correctness.
+- review-attribution: gpt-6-luna from commit 16ce634b827b names refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context (16ce634b827bcd397b08249e42836210bc10bf53), opened by mai-code-2-flash
 
 ### S6 — Share benchmark temporary paths across refresh, verify and retention steps
 - **Status**: pending
