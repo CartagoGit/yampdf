@@ -1,12 +1,25 @@
 import { expect, test } from 'bun:test';
-import { missingReleaseAssets, npmChannel, npmRegistryAction } from './npm-release.script.ts';
+import { missingReleaseAssets, npmChannel, npmLatest, npmRegistryAction } from './npm-release.script.ts';
 
-test('publishes pre-releases separately from the stable npm channel', () => {
+test('assigns every release its lifecycle tag', () => {
 	expect(npmChannel('v0.21.0')).toBe('prealpha');
 	expect(npmChannel('v0.22.0-alpha.1')).toBe('alpha');
 	expect(npmChannel('v0.23.0-beta.2')).toBe('beta');
-	expect(npmChannel('v1.0.0')).toBe('latest');
+	expect(npmChannel('v1.0.0')).toBe('stable');
 	expect(() => npmChannel('latest')).toThrow('project version tag');
+});
+
+test('latest ignores the bootstrap placeholder and selects the best available lifecycle', () => {
+	expect(npmLatest({ latest: '0.0.0-stage' }, '0.11.3', 'prealpha')).toBe('0.11.3');
+	expect(npmLatest({ prealpha: '0.99.0' }, '0.12.0-alpha.1', 'alpha')).toBe('0.12.0-alpha.1');
+	expect(npmLatest({ beta: '0.14.0-beta.1' }, '0.15.0-alpha.1', 'alpha')).toBe('0.14.0-beta.1');
+	expect(npmLatest({ latest: '1.0.0', beta: '2.0.0-beta.1' }, '1.1.0-beta.1', 'beta')).toBe('1.0.0');
+});
+
+test('retrying an older release preserves the highest version within its lifecycle', () => {
+	expect(npmLatest({ beta: '0.14.0-beta.10' }, '0.14.0-beta.2', 'beta')).toBe('0.14.0-beta.10');
+	expect(npmLatest({ stable: '1.1.0', latest: '1.2.0' }, '1.0.1', 'stable')).toBe('1.2.0');
+	expect(npmLatest({ prealpha: '0.11.4' }, '0.11.3', 'prealpha')).toBe('0.11.4');
 });
 
 test('release attachment retries retain matching assets and refuse conflicts', () => {

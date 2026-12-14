@@ -5,18 +5,50 @@ import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { git } from '../release/engine/git.helper.ts';
-import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { compareParsedVersions, tryParseVersion } from '../release/engine/version.helper.ts';
 import { readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const registry = 'https://registry.npmjs.org';
 const revisionPattern = /^[a-f0-9]{40}$/u;
 
-export function npmChannel(projectTag: string): string {
+const npmChannels = ['prealpha', 'alpha', 'beta', 'stable'] as const;
+type NpmChannel = (typeof npmChannels)[number];
+
+export function npmChannel(projectTag: string): NpmChannel {
 	const version = projectTag.startsWith('v') ? tryParseVersion(projectTag.slice(1)) : null;
 	if (!version) throw new Error('Expected a project version tag');
-	const prerelease = projectTag.match(/-(alpha|beta)\.\d+$/u)?.[1];
-	return prerelease ?? (version.major === 0 ? 'prealpha' : 'latest');
+	return version.prerelease?.channel ?? (version.major === 0 ? 'prealpha' : 'stable');
+}
+
+export function npmLatest(tags: Record<string, unknown>, version: string, channel: NpmChannel): string {
+	const candidate = tryParseVersion(version);
+	if (!candidate) throw new Error('Expected the certified npm package version');
+
+	let selected = { text: version, version: candidate, priority: npmChannels.indexOf(channel) };
+	for (const tag of [...npmChannels, 'latest'] as const) {
+		const text = tags[tag];
+		if (typeof text !== 'string') continue;
+		const tagged = tryParseVersion(text);
+		if (!tagged) continue;
+		const priority = npmChannels.indexOf(tag === 'latest' ? npmChannel(`v${text}`) : tag);
+		if (priority > selected.priority || (priority === selected.priority && compareParsedVersions(tagged, selected.version) > 0)) {
+			selected = { text, version: tagged, priority };
+		}
+	}
+	return selected.text;
+}
+
+async function npmLatestUpdate(version: string, channel: string): Promise<string> {
+	const certifiedChannel = npmChannels.find((entry) => entry === channel);
+	if (!certifiedChannel) throw new Error('Expected the certified npm lifecycle channel');
+	const response = await fetch(`${registry}/-/package/yampdf/dist-tags`, {
+		cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000),
+	});
+	if (!response.ok) throw new Error(`Could not read the public npm dist-tags (HTTP ${response.status})`);
+	const tags = await response.json() as Record<string, unknown>;
+	const selected = npmLatest(tags, version, certifiedChannel);
+	return selected === tags.latest ? '' : selected;
 }
 
 type ReleaseAsset = { name: string; digest: string | null };
@@ -138,8 +170,10 @@ if (import.meta.main) {
 		await attachWorkerAssets(tag, revision, resolve(path));
 	} else if (command === 'plan' && tag && revision && path && extra.length === 0) {
 		console.log(JSON.stringify(await planNpmPublish(tag, revision, resolve(path))));
+	} else if (command === 'latest' && tag && revision && !path) {
+		console.log(await npmLatestUpdate(tag, revision));
 	} else if (command === '--help') {
-		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY');
+		console.log('Usage: npm-release.script.ts attach PROJECT_TAG SHA WORKER_DIRECTORY | plan TS_TAG SHA REGISTRY_CANDIDATE_DIRECTORY | latest VERSION CHANNEL');
 	} else {
 		throw new Error('Pass --help for the certified npm release commands');
 	}

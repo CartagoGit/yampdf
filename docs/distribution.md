@@ -42,9 +42,20 @@ Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.
 
 ## Stage the verified artifacts in GitHub Actions
 
-Open **Actions → Registry candidate → Run workflow** on the default branch. Enter the component ID, the exact annotated component tag and the merged develop-to-main promotion PR number. The workflow checks the tag and ledger, the promoted tree and CI evidence before building. Use a tagged revision that already includes this candidate tooling. Historical revisions without it can still be inspected through their recorded release assets and evidence.
+Run the operator without `--stage` to print the workflow, component tag, archive format and promotion number. Supply the component version and the pull request that merged that component's release into `main`.
 
-Download the staged archive from the successful run before its 30-day expiration. It contains the promotion provenance, the platform receipt, the certified package files and `SHA256SUMS`. Run `sha256sum --check SHA256SUMS` from the extracted directory before reviewing or submitting the artifacts. Keep the provenance and receipt with the exact archives.
+```sh
+bun run distribution -- php 0.10.2 46
+bun run distribution -- php 0.10.2 46 --stage
+```
+
+The second command uses your existing GitHub CLI login to request **Registry candidate** on `develop`. If needed, sign in with `gh auth login --hostname github.com`. For the browser equivalent, open **Actions → Registry candidate → Run workflow**, select `develop`, and enter the component, tag and promotion from the plan. The workflow checks the annotated tag, ledger, promoted tree and CI evidence before building. Use a tagged revision that already includes this candidate tooling. Historical revisions without it can still be inspected through their recorded release assets and evidence.
+
+Open the successful run and download its registry candidate from **Artifacts** before the 30-day expiration. In the extracted directory, run `sha256sum --check SHA256SUMS`. Keep the provenance and consumer receipt together with the verified archives.
+
+## Set up accounts and credentials
+
+GitHub Actions currently publishes the npm SDK through its protected environment. The other targets below describe registry setup and the steps for a separately authorized publisher. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 ## Configure the authorized npm publisher
 
@@ -57,9 +68,9 @@ The worker-artifacts workflow automatically attaches the eight verified worker f
 1. Reserve the npm name `yampdf`. The SDK chooses the worker based on OS, CPU and, for Linux, libc. The worker comes from the exact project GitHub Release. Chromium for HTML rendering has its own provisioning policy.
 2. The release automatically runs **Native worker artifacts** after the exact project release is published. It records eight successful native PDF inspections and attaches the verified worker manifest and assets to that release. To qualify the platform matrix before promotion, use the workflow's rehearsal mode; rehearsal checks its dispatch revision and keeps the per-platform receipts as workflow artifacts.
 3. For the one-time npm bootstrap, wait for the first certified `publish-npm.yml` run to produce its exact `yampdf-VERSION.tgz` artifact. Check `npm whoami --registry=https://registry.npmjs.org`, then run `npm stage publish ./yampdf-VERSION.tgz --tag prealpha` with that exact file. Open npm's **Staged Packages** page, inspect the package, and approve this first stage with 2FA (`npm stage approve <stage-id>`). This one-time step establishes the public npm identity; later releases do not use staging or manual approval.
-4. Configure npm's **Trusted Publisher** for `yampdf` when the next certified TypeScript release is ready. Select publisher **GitHub Actions**, organization `CartagoGit`, repository `yampdf`, workflow `publish-npm.yml`, and environment `publish-npm`; explicitly allow direct publishing. The first successful OIDC publish must complete within two days of creating the setting, or npm expires that configuration. If the release is not ready in that window, delete the expired setting and create a fresh one when it is. Use Node 22.14+ and npm CLI 11.5.1+ for the publisher. Do not add an npm token or OIDC token secret to GitHub. [Staged publishing](https://docs.npmjs.com/staged-publishing/) · [Trusted publishing](https://docs.npmjs.com/trusted-publishers/)
-5. After bootstrap, the guarded release flow dispatches `publish-npm.yml` with the exact project tag, new annotated TypeScript tag and promotion number. Stable releases publish on `latest`; pre-alpha, alpha and beta releases use their matching `prealpha`, `alpha` and `beta` dist-tags and never replace `latest`. The workflow accepts only the exact main promotion and matching TypeScript release. A failed dispatch can be retried after the tag and release-note steps; those steps preserve existing verified tags and notes.
-6. In a clean project, run `npm install --save-exact yampdf@prealpha` for the bootstrap channel, then `npx --no-install yampdf setup` to verify provisioning without creating a PDF. Normal SDK calls provision automatically. For an offline consumer, carry the verified cache or set `YAMPDF_WORKER` to a verified executable. Setting `YAMPDF_OFFLINE=1` disables the SDK worker download.
+4. Configure npm's **Trusted Publisher** for `yampdf` when the next certified TypeScript release is ready. Select publisher **GitHub Actions**, organization `CartagoGit`, repository `yampdf`, workflow `publish-npm.yml`, and environment `publish-npm`; explicitly allow **npm publish** and **npm dist-tag**. The first successful OIDC publish must complete within two days of creating the setting, or npm expires that configuration. If the release is not ready in that window, delete the expired setting and create a fresh one when it is. Use Node 22.14+ and npm CLI 11.21.0+ (or 12.2.0+ on the 12.x line) for the publisher. Do not add an npm token or OIDC token secret to GitHub. [Staged publishing](https://docs.npmjs.com/staged-publishing/) · [Trusted publishing](https://docs.npmjs.com/trusted-publishers/)
+5. After bootstrap, the guarded release flow dispatches `publish-npm.yml` with the exact project tag, new annotated TypeScript tag and promotion number. Each release updates its lifecycle tag (`stable`, `beta`, `alpha` or `prealpha`). The publisher sets `latest` to the highest version in the best published channel in that order. A retry of an already-published release verifies its integrity and reconciles `latest` without publishing again. The workflow accepts only the exact main promotion and matching TypeScript release. A failed dispatch can be retried after the tag and release-note steps; those steps preserve existing verified tags and notes.
+6. In a clean project, run `npm install --save-exact yampdf` for the default channel, then `npx --no-install yampdf setup` to verify provisioning without creating a PDF. Normal SDK calls provision automatically. For an offline consumer, carry the verified cache or set `YAMPDF_WORKER` to a verified executable. Setting `YAMPDF_OFFLINE=1` disables the SDK worker download.
 
 The Linux worker build receipts report the newest required glibc ABI (at most
 2.35) or a static musl binary. Chromium availability and HTML rendering are
@@ -74,20 +85,37 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PyPI
 
-1. On PyPI, add a pending trusted publisher from your account settings for the first upload. For an existing project, add it under the project's publishing settings. TestPyPI has a separate account and trust configuration.
+1. For the first upload, open **Your account → Publishing** on PyPI. Enter the project name from the [Python manifest](../product/yampdf/bindings/python/pyproject.toml). For an existing project, open **Your projects → Manage → Publishing**. Select **GitHub Actions**, enter owner `CartagoGit` and repository `yampdf`, then use the exact filename and environment of the approved PyPI publisher when available. Choose **Add**. TestPyPI has a separate account and publisher configuration. OIDC supplies the publishing credential. [Existing project publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 2. Review the exact wheel and sdist with `python3 -m twine check --strict WHEEL SDIST`. The registry identity uses the projected PEP 440 version, such as `0.11.0a1`.
 3. With authorization, give the verified archives to the PyPA publishing action configured for the destination and trusted workflow. Then install the exact version in an empty virtual environment and run the real worker smoke. [PyPI publishing](https://docs.pypi.org/publishing/publishing-to-pypi/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
-### Packagist
+### PHP, Symfony and Laravel
 
-1. Build the Composer source export from the exact licensed PHP binding. The package's public source repository needs `composer.json` at its root and a Composer-compatible version tag. The monorepo's component tag alone does not provide that root layout.
-2. Once publication of that distribution repository is approved, run `composer validate` there and submit its public URL in Packagist. Configure the repository's Packagist integration if you want subsequent approved tags indexed automatically.
-3. Use a clean project to run `composer require 'yampdf/yampdf:VERSION'` and verify the resulting version, source reference and real worker smoke. [Packagist submission and hooks](https://packagist.org/about)
+YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. Keep the package source in `product/yampdf/bindings/php` and stage the static Composer feed for the YamPdf Pages site. Packagist.org reads the manifest from the Git repository root. The static feed reads the SDK manifest from its certified ZIP. [Packagist submission requirements](https://packagist.org/about) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md)
+
+1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
+2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Pass the HTTPS URL where the site's `composer/` directory will be served.
+
+   ```sh
+   bun tools/scripts/package/composer-feed.script.ts \
+     .cache/composer-feed https://cartagogit.github.io/yampdf/composer/ \
+     /path/to/verified-php-candidate
+   (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
+   ```
+
+3. After the site serves the staged feed, configure this source once in the consuming project. PHP, Symfony and Laravel use the same commands and the same package.
+
+   ```sh
+   composer config repositories.yampdf composer https://cartagogit.github.io/yampdf/composer/
+   composer require 'yampdf/yampdf:VERSION'
+   ```
+
+Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.
 
 ### crates.io
 
-1. Confirm ownership of the crate name on crates.io. Follow the registry's first crate setup with the owner when the name is new. Build and verify the locked crate in a clean staging directory before the approved publish step.
-2. Configure trusted publishing for future versions when the crate settings support it. If bootstrap requires a token, use an owner-approved scoped token only for that step.
+1. Sign in to crates.io with GitHub and confirm the crate name in the [Rust manifest](../product/yampdf/core/Cargo.toml). For an approved first release, open **Account Settings → API Tokens → New Token**, grant the new-crate publication scope needed for bootstrap, and authenticate Cargo for that release. Build and verify the locked crate in a clean staging directory before approval.
+2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, the approved workflow filename and its environment if applicable. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
 3. Verify that Cargo resolves the exact public version in a fresh consumer and compiles the worker. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
 ### Go modules
@@ -98,15 +126,15 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### NuGet
 
-1. On nuget.org, confirm you can publish package ID `YamPdf`. Add a Trusted Publishing policy for the GitHub workflow. Grant the new-package scope for an approved initial publication and limit the pattern to `YamPdf`.
-2. Verify the `.nupkg` against its receipt. Use the trusted login action to exchange the job identity for the short-lived publish key in the approved workflow.
+1. On NuGet.org, open your account menu and select **Trusted Publishing → Add new policy**. Enter GitHub owner `CartagoGit`, repository `yampdf`, the approved workflow filename, and its environment if applicable. Grant the new-package scope for an approved initial publication and limit the package pattern to `YamPdf`.
+2. Verify the `.nupkg` against its receipt. The approved workflow requests `id-token: write`, passes the NuGet profile username to `NuGet/login@v1`, and uses the returned short-lived API key to push the package.
 3. Restore the exact public version in a new project and verify native worker resolution. [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
 
 ### Maven Central
 
-1. Claim the namespace for the [Java coordinates](../product/yampdf/bindings/java/pom.xml) in the Central Portal and complete the ownership challenge.
-2. Obtain a scoped Portal user token and prepare the approved signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload.
-3. Use Central's manual publication step to review the validated bundle and explicitly release it after approval. Resolve the exact coordinates from a separate Maven project and run the worker smoke. [Central requirements](https://central.sonatype.org/publish/requirements/) · [Central Portal token](https://central.sonatype.org/publish/generate-portal-token/)
+1. Sign in to the Central Portal and open **Namespaces → Add Namespace**. Enter the group ID from the [Java coordinates](../product/yampdf/bindings/java/pom.xml) and complete the ownership challenge shown by the portal. [Namespace ownership](https://central.sonatype.org/faq/verify-ownership/)
+2. Open **Account → Generate User Token**, choose a display name and expiration, and save the username and password securely when the portal presents them. Prepare the approved OpenPGP signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload.
+3. In Central Portal, open **Namespaces → Publish Component**, select the release ZIP, and review the validated deployment before publishing it after approval. Resolve the exact coordinates from a separate Maven project and run the worker smoke. [Central requirements](https://central.sonatype.org/publish/requirements/) · [Central Portal token](https://central.sonatype.org/publish/generate-portal-token/) · [Central Portal upload](https://central.sonatype.org/publish/publish-portal-upload/)
 
 ## Add a distribution target
 
