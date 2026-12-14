@@ -2,7 +2,9 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pdfPageFixture, parseQpdfPageEvidence, selectWorkload, smokeWorkload, verifyOutputEvidence, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
+import { createHash } from 'node:crypto';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -19,6 +21,14 @@ function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)
 	return JSON.stringify({ pages, qpdf: [{}, objectTable] });
 }
 
+test('cold sample timing uses each participant helper clock and retains container wall separately', () => {
+	expect(participantElapsedMs({ apiWallMs: 42, wallMs: 43 })).toBe(42);
+	expect(participantElapsedMs({ wallMs: 17 })).toBe(17);
+	expect(participantElapsedMs({ wallMs: Number.NaN })).toBeNull();
+	expect(sampleWallRange([20, 10, 30])).toEqual({ minWallMs: 10, maxWallMs: 30, spread: 'sample min/max only; three smoke pairs are not a confidence interval' });
+	expect(sampleWallRange([])).toMatchObject({ minWallMs: null, maxWallMs: null });
+});
+
 test('benchmark contract declares the exact bounded merge workload', () => {
 	expect(smokeWorkload).toMatchObject({
 		id: 'merge-10-ordered-file', operation: 'mergeFiles',
@@ -26,6 +36,40 @@ test('benchmark contract declares the exact bounded merge workload', () => {
 		corpus: { sourceCount: 10, uniqueSources: true },
 		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 },
 	});
+});
+
+test('warm merge workload is a separate profile with the same input semantics as cold memory merge', () => {
+	const cold = selectWorkload('merge-10-ordered-memory');
+	const warm = selectWorkload('merge-10-ordered-memory-warm');
+	expect(smokeWorkloads.some(({ id }) => id === warm.id)).toBe(true);
+	expect(warm).toMatchObject({ operation: 'merge', profile: { input: 'memory', boundary: 'warm-session', concurrency: 1 }, corpus: cold.corpus, semantics: cold.semantics });
+	expect(workloadIdentity(warm).workloadDigest).not.toBe(workloadIdentity(cold).workloadDigest);
+});
+
+test('npm archive admission compares bytes with official SHA-512 SRI and rejects mismatch', () => {
+	const bytes = Buffer.from('published tarball fixture');
+	const integrity = `sha512-${createHash('sha512').update(bytes).digest('base64')}`;
+	expect(npmPackageIntegrityMatches(bytes, integrity)).toBe(true);
+	expect(npmPackageIntegrityMatches(Buffer.from('different tarball'), integrity)).toBe(false);
+	expect(npmPackageIntegrityMatches(bytes, 'sha256-1234')).toBe(false);
+});
+
+test('JavaScript comparator lock pins the exact official npm dependency closure', async () => {
+	const root = new URL('../../../..', import.meta.url).pathname;
+	const lock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8')) as {
+		comparator: string; version: string; source: string; registry: string; packages: Array<{ name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string }>;
+	};
+	expect(lock).toMatchObject({ comparator: 'pdf-lib', version: '1.17.1', registry: 'https://registry.npmjs.org', source: 'https://www.npmjs.com/package/pdf-lib' });
+	expect(new Set(lock.packages.map(({ name }) => name)).size).toBe(5);
+	expect(lock.packages.find(({ name }) => name === 'pdf-lib')).toMatchObject({ version: '1.17.1', filename: 'pdf-lib-1.17.1.tgz' });
+	expect(lock.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
+		'pdf-lib@1.17.1', '@pdf-lib/standard-fonts@1.0.0', '@pdf-lib/upng@1.0.1', 'pako@1.0.11', 'tslib@1.14.1',
+	]);
+	for (const item of lock.packages) {
+		expect(new URL(item.tarball).origin).toBe(lock.registry);
+		expect(item.integrity).toMatch(/^sha512-[A-Za-z0-9+/]+={0,2}$/u);
+		expect(item.sha256).toMatch(/^[a-f0-9]{64}$/u);
+	}
 });
 
 test('synthetic PDF inputs are deterministic, bounded, and distinguish page order by geometry and text', () => {
@@ -58,10 +102,157 @@ test('file and memory profiles share exact source PDFs while declaring distinct 
 	}
 });
 
+test('render input shares canonical HTML, styles, geometry, and expected text between both participants', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'yampdf-benchmark-render-'));
+	try {
+		const first = await writeInputs(directory, renderSmokeWorkload);
+		const second = await writeInputs(directory, renderSmokeWorkload);
+		expect(first.digest).toBe(second.digest);
+		expect(first.manifest.renderInput).toMatchObject({ widthMm: 210, heightMm: 297, expectedText: expect.arrayContaining(['Invoice', 'Item', '163901-1-12']) });
+		expect(first.manifest.sourceDigests).toHaveLength(1);
+		expect(first.manifest.renderInput?.html).toContain('<table>');
+		expect(first.manifest.renderInput?.css).toContain('@page {size:210mm 297mm');
+	} finally {
+		await rm(directory, { recursive: true, force: true });
+	}
+});
+
+test('render fidelity oracle checks qpdf geometry, Poppler text, and declared raster tolerances', () => {
+	const input = {
+		html: '', css: '', widthMm: 210, heightMm: 297,
+		expectedText: ['Invoice', '163901-1-1'],
+	};
+	const qpdf = JSON.stringify({
+		pages: [{ object: '2 0 R' }], qpdf: [{}, { 'obj:2 0 R': { value: { '/MediaBox': [0, 0, 210 * 72 / 25.4, 297 * 72 / 25.4] } } }],
+	});
+	const validEvidence = verifyRenderOutputEvidence(qpdf, 'Invoice\n163901-1-1', input);
+	expect(validEvidence.passed).toBe(true);
+	expect(renderOracleHasExpectedPageCount({ evidence: validEvidence }, 1)).toBe(true);
+	expect(verifyRenderOutputEvidence(qpdf, 'Invoice', input).missingText).toEqual(['163901-1-1']);
+	const twoPageRoot = JSON.parse(qpdf) as { pages: Array<{ object: string }>; qpdf: Array<Record<string, unknown>> };
+	twoPageRoot.pages.push({ object: '3 0 R' });
+	(twoPageRoot.qpdf[1] as Record<string, unknown>)['obj:3 0 R'] = { value: { '/MediaBox': [0, 0, 210 * 72 / 25.4, 297 * 72 / 25.4] } };
+	const extraPageEvidence = verifyRenderOutputEvidence(JSON.stringify(twoPageRoot), 'Invoice\n163901-1-1', input);
+	expect(extraPageEvidence.pageCount).toBe(2);
+	expect(extraPageEvidence.passed).toBe(false);
+	expect(renderOracleHasExpectedPageCount({ evidence: extraPageEvidence }, 1)).toBe(false);
+	const invalidReceipt = createRenderSemanticOracleReceipt({ participant: 'yampdf', pair: 1, status: 'invalid-output', output: { path: '/out.pdf', bytes: 42, sha256: 'a'.repeat(64) }, qpdfVersion: 'qpdf test', exitCode: 0, cleanupOk: true, evidence: extraPageEvidence, rawEvidence: { qpdfJson: JSON.stringify(twoPageRoot), extractedText: 'Invoice\n163901-1-1', stdout: 'raw stdout', stderr: '' } });
+	expect(invalidReceipt.receipt.status).toBe('invalid-output');
+	expect(invalidReceipt.receiptDigest).toBe(evidenceDigest(invalidReceipt.receipt));
+	expect(invalidReceipt.receiptDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
+	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 4.2, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('validated');
+	expect(classifyRasterOutcome({ width: 794, height: 1123, otherWidth: 794, otherHeight: 1123, meanLumaDifference: 5.1, pixelsOver16Ratio: 0.042 }, renderSmokeWorkload.semantics.rasterTolerance!)).toBe('invalid-output');
+});
+
+test('render comparator wheels and Chrome archive identity come from canonical locks', async () => {
+	const root = new URL('../../../..', import.meta.url).pathname;
+	const wheelLock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/weasyprint-wheels.registry.json'), 'utf8')) as {
+		version: string; target: string; wheels: Array<{ name: string; version: string; filename: string; url: string; sha256: string }>;
+	};
+	const chromeLock = JSON.parse(await readFile(join(root, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8')) as {
+		version: string; targets: Record<string, { url: string; sha256: string; archiveRoot: string; executable: string }>;
+	};
+	const linux = chromeLock.targets['linux-x64-glibc'];
+	if (!linux) throw new Error('Canonical Linux Chrome pin is missing');
+	const comparator = wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'weasyprint');
+	const digest = wheelLockPackageDigest(wheelLock.wheels);
+	expect(digest).toMatch(/^sha256:[a-f0-9]{64}$/u);
+	expect(digest).not.toContain('sha256:sha256:');
+	expect(wheelLock.version).toMatch(/^\d+(?:\.\d+){1,2}$/u);
+	expect(wheelLock.target).toBe('cpython-3.11-linux-x86_64-glibc');
+	expect(comparator?.filename).toContain(wheelLock.version);
+	expect(comparator?.version).toBe(wheelLock.version);
+	expect(wheelLock.wheels.length).toBeGreaterThan(0);
+	expect(new Set(wheelLock.wheels.map(({ filename }) => filename)).size).toBe(wheelLock.wheels.length);
+	const pillow = wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'pillow');
+	if (!pillow) throw new Error('Locked Pillow wheel is missing');
+	const toolboxId = `sha256:${'a'.repeat(64)}`;
+	const oracleIdentity = { toolboxId, pillow: { expectedVersion: pillow.version, expectedWheelSha256: pillow.sha256, observedVersion: pillow.version }, poppler: { expectedVersion: 'pdftoppm version 1', observedVersion: 'pdftoppm version 1' } };
+	const expectedOracleIdentity = { expectedToolboxId: toolboxId, expectedPillowVersion: pillow.version, expectedPillowWheelSha256: pillow.sha256, expectedPopplerVersion: 'pdftoppm version 1' };
+	expect(rasterOracleIdentityMatches({ ...expectedOracleIdentity, observed: oracleIdentity })).toBe(true);
+	expect(rasterOracleIdentityMatches({ ...expectedOracleIdentity, observed: { ...oracleIdentity, pillow: { ...oracleIdentity.pillow, observedVersion: 'wrong' } } })).toBe(false);
+	expect(wheelLock.wheels.every(({ url, sha256 }) => new URL(url).origin === 'https://files.pythonhosted.org' && /^[a-f0-9]{64}$/u.test(sha256))).toBe(true);
+	expect(linux).toMatchObject({ url: expect.stringContaining(chromeLock.version), archiveRoot: 'chrome-headless-shell-linux64', executable: 'chrome-headless-shell' });
+	expect(linux.sha256).toMatch(/^[a-f0-9]{64}$/u);
+});
+
+test('PHP comparator lock binds official FPDI and FPDF source archives with its scoped platform exception', async () => {
+	const root = new URL('../../../..', import.meta.url).pathname;
+	const lock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/php-packages.registry.json'), 'utf8')) as {
+		comparator: string; registry: string; packages: Array<{ name: string; version: string; archive: string; sourceCommit: string; sha256: string; license: string; requiredExtensions: string[]; measuredCorpusExtensionException?: { extension: string; reason: string } }>;
+	};
+	expect(lock.comparator).toBe('setasign/fpdi + setasign/fpdf');
+	expect(lock.registry).toBe('https://repo.packagist.org/p2');
+	expect(lock.packages.map(({ name, version }) => `${name}@${version}`)).toEqual(['setasign/fpdi@2.6.11', 'setasign/fpdf@1.9.0']);
+	for (const item of lock.packages) {
+		expect(item.archive).toContain(item.sourceCommit);
+		expect(item.sha256).toMatch(/^[a-f0-9]{64}$/u);
+		expect(item.license).toBe('MIT');
+	}
+	expect(lock.packages[0]?.requiredExtensions).toEqual(['zlib']);
+	expect(lock.packages[1]?.requiredExtensions).toEqual(['zlib', 'gd']);
+	expect(lock.packages[1]?.measuredCorpusExtensionException).toMatchObject({ extension: 'gd' });
+});
+
 test('independent qpdf oracle resolves page objects and validates geometry, text, and order', () => {
 	const valid = qpdfFixtureJson();
 	expect(parseQpdfPageEvidence(valid).markers).toHaveLength(10);
 	expect(verifyOutputEvidence(valid).passed).toBe(true);
 	expect(verifyOutputEvidence(qpdfFixtureJson([1, 0, 2, 3, 4, 5, 6, 7, 8, 9])).passed).toBe(false);
 	expect(() => parseQpdfPageEvidence('{"pages":[],"qpdf":[]}')).toThrow();
+});
+
+test('qpdf text oracle follows invoked Form XObjects for FPDI-rebuilt pages', () => {
+	const marker = 'YAMPDF_BENCH_PAGE_01';
+	const objectTable = {
+		'obj:3 0 R': { value: { '/Type': '/Page', '/MediaBox': [0, 0, 100, 150], '/Contents': '4 0 R', '/Resources': '5 0 R' } },
+		'obj:4 0 R': { stream: { data: Buffer.from('q /TPL0 Do Q').toString('base64'), dict: {} } },
+		'obj:5 0 R': { value: { '/XObject': { '/TPL0': '6 0 R' } } },
+		'obj:6 0 R': { stream: { data: Buffer.from(`BT (${marker}) Tj ET`).toString('base64'), dict: { '/Subtype': '/Form', '/Resources': {} } } },
+	};
+	const json = JSON.stringify({ pages: [{ object: '3 0 R', pageposfrom1: 1 }], qpdf: [{}, objectTable] });
+	expect(parseQpdfPageEvidence(json)).toEqual({ boxes: [[0, 0, 100, 150]], markers: [marker] });
+});
+
+
+test('toolbox comparator identity is derived from canonical Dockerfile pins and observed image identity', () => {
+	const pins = parseToolboxPins([
+		'FROM debian:bookworm-slim@sha256:' + 'a'.repeat(64),
+		'ARG PYPDF_VERSION=9.8.7',
+		'ARG PYPDF_WHEEL_URL=https://files.pythonhosted.org/packages/pypdf-9.8.7-py3-none-any.whl',
+		'ARG PYPDF_WHEEL_SHA256=' + 'b'.repeat(64),
+	].join('\n'));
+	expect(pins).toMatchObject({ pypdfVersion: '9.8.7', pypdfWheelFilename: 'pypdf-9.8.7-py3-none-any.whl', pypdfWheelSha256: 'b'.repeat(64) });
+	const image = parseToolboxImageInspection(JSON.stringify([{
+		Id: `sha256:${'c'.repeat(64)}`, Created: '2026-12-14T00:00:00Z', Os: 'linux', Architecture: 'amd64',
+		RepoTags: ['yampdf-toolbox:latest'], RepoDigests: null,
+	}]));
+	expect(image).toMatchObject({ id: `sha256:${'c'.repeat(64)}`, repoTags: ['yampdf-toolbox:latest'], repoDigests: [] });
+	expect(() => parseToolboxPins('FROM debian:stable\nARG PYPDF_VERSION=9.8.7')).toThrow();
+});
+
+test('timeout cleanup and incorrect qpdf results remain explicit and cannot become measurements', () => {
+	expect(cleanupWasVerified(0, '', '')).toBe(true);
+	expect(cleanupWasVerified(1, '', 'Error: No such container: test')).toBe(true);
+	expect(cleanupWasVerified(1, '', 'Cannot connect to the Docker daemon')).toBe(false);
+	const base = { checkExitCode: 0, jsonExitCode: 0, checkTimedOut: false, jsonTimedOut: false, cleanupOk: true };
+	expect(classifyQpdfOutcome({ ...base, semanticsPassed: true })).toBe('validated');
+	expect(classifyQpdfOutcome({ ...base, semanticsPassed: false })).toBe('invalid-output');
+	expect(classifyQpdfOutcome({ ...base, checkExitCode: 2, semanticsPassed: null })).toBe('invalid-output');
+	expect(classifyQpdfOutcome({ ...base, jsonTimedOut: true, semanticsPassed: null })).toBe('timed-out');
+	expect(classifyQpdfOutcome({ ...base, cleanupOk: false, semanticsPassed: true })).toBe('failed');
+});
+
+test('qpdf execution errors retain a digestable per-pair raw receipt without implying a measurement', () => {
+	const receipt = qpdfExecutionFailureReceipt({
+		version: '11.3.0', workloadId: 'merge-10-ordered-file', pair: 2, participant: 'yampdf',
+		outputPath: '/benchmark/outputs/sample.pdf', outputBytes: 512, outputDigest: 'a'.repeat(64), error: 'qpdf child could not start',
+	});
+	expect(receipt).toMatchObject({
+		status: 'failed', pair: 2, participant: 'yampdf',
+		output: { bytes: 512, sha256: 'a'.repeat(64) },
+		failure: { phase: 'oracle-execution', message: 'qpdf child could not start' },
+		check: null, json: null,
+	});
+	expect(receipt.receiptDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
 });
