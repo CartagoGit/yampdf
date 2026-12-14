@@ -31,19 +31,23 @@ The acceptance run at 8f64fdaef showed a real tracked style.scss diff while a br
 
 ### S1 — Use a private stylesheet fixture for each reload scenario
 - **Status**: pending
-- **Files**: `apps/preview/tests/preview-stylesheet.fixture.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`
-- **Gate**: e2e
+- **Files**: `apps/preview/tests/preview-stylesheet.fixture.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/server/client-reload.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/client-reload.spec.ts`
+- **Gate**: Focused client reload regression, targeted browser/design coverage, typecheck, validate, and full bun run test:preview.
 - **Decisions**: Prefer the existing clientSourceRoot option: create disposable fixture under the ignored workspace cache, reuse the real app JS entry via an import shim and snapshot only the relative Sass source set. Keep both test reads and the real file watch isolated per server; retain fixture until the owned server closes, then remove it even after startup or assertion failures. Preserve the selected SDK manifest, navigation and publication assertions. Do not edit the tracked stylesheet in any of these tests.
 - acceptance:
-  - "`bun test apps/preview/tests/browser.spec.ts --bail --test-name-pattern 'hot reload restores image quality|hot reload restores current finals|remains nonblank through tabs'` proves CSS-change reloads still preserve editor and PDF state while the original tracked stylesheet is byte-identical."
-  - "`bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'owned page reload and stylesheet reload'` proves the private stylesheet is actually applied at both viewport sizes and checks the original tracked stylesheet remains unchanged."
-  - "`bun run validate` and `bun run typecheck` pass."
+  - "Reload teardown stops new watcher scheduling and offers an awaitable quiescence path that resolves only after an active rebuild finishes."
+  - "The fixture cleanup awaits that path before removing its temporary Sass/client tree, including error paths."
+  - "A focused test holds an active rebuild, stops the reload service, proves quiescence remains pending, releases the build, and proves quiescence resolves without a second rebuild."
+  - "Existing targeted browser hot-reload, repeat-preset, selected SDK stylesheet, and design reload behavior remains correct; tracked style.scss stays unchanged."
+  - "bun run typecheck and bun run validate pass."
 
 ## acceptance
 
-- `bun test apps/preview/tests/browser.spec.ts --bail --test-name-pattern 'hot reload restores image quality|hot reload restores current finals|remains nonblank through tabs'` proves CSS-change reloads still preserve editor and PDF state while the original tracked stylesheet is byte-identical.
-- `bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'owned page reload and stylesheet reload'` proves the private stylesheet is actually applied at both viewport sizes and checks the original tracked stylesheet remains unchanged.
-- `bun run validate` and `bun run typecheck` pass.
+- Reload teardown stops new watcher scheduling and offers an awaitable quiescence path that resolves only after an active rebuild finishes.
+- The fixture cleanup awaits that path before removing its temporary Sass/client tree, including error paths.
+- A focused test holds an active rebuild, stops the reload service, proves quiescence remains pending, releases the build, and proves quiescence resolves without a second rebuild.
+- Existing targeted browser hot-reload, repeat-preset, selected SDK stylesheet, and design reload behavior remains correct; tracked style.scss stays unchanged.
+- bun run typecheck and bun run validate pass.
 
 ## Ledger
 
