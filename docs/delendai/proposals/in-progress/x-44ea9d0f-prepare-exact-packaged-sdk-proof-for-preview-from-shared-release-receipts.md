@@ -38,6 +38,7 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
   - "`bun test tools/scripts/package/preview-sdk-proof.spec.ts --bail` verifies manifest consistency, version/architecture/digest mismatches, missing evidence, idempotency and stale or partial output refusal."
   - "`bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @9ae7429
+- ledger: {"activeMs":344322,"agent":"gpt-6-luna","at":"2026-12-14T04:31:57.322Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-44ea9d0f-S1/prepare-exact-packaged-sdk-proof-for-preview","wallMs":1744322}
 
 ### S2 — Run explicit packaged selected-SDK browser and loopback proof in CI
 - **Status**: pending
