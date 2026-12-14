@@ -39,6 +39,8 @@ The current manifest lives at product/yampdf/bindings/php/composer.json. Packagi
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` uses an isolated local Git repository and Composer to prove which manifest and SemVer tags are discovered for a root-package distribution, that the component-prefixed php/v tag does not supply the PHP component version, and that VCS archive installation includes repository-root files beyond the PHP SDK; the test makes no external requests."
   - "`bun test tools/scripts/package/composer-feed.spec.ts --bail` continues to prove the exact candidate ZIP bytes, component version metadata, checksum, conflict rejection, and no writes to a registry."
   - "`bun run validate` passes, and docs/distribution.md records the root-shim tradeoff, current same-repository feed setup for Symfony/Laravel, independent project/PHP version compatibility, and the existing GitHub Release asset restriction."
+- criterion-evidence: 1 pass tools/scripts/package/composer-root-compatibility.spec.ts @684a742
+- criterion-evidence: 2 pass tools/scripts/package/composer-feed.spec.ts @684a742
 
 ## acceptance
 
