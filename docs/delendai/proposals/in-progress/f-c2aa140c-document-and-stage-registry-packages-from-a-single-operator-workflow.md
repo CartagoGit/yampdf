@@ -49,6 +49,7 @@ The owner is preparing registry access. Existing release tooling is Git-only and
   - "`bun test tools/scripts/package/composer-feed.spec.ts --bail` proves version indexing, archive integrity and conflict rejection."
   - "`bun run validate` passes; a clean Composer install from the staged repository runs native PDF inspection and merge."
 - criterion-evidence: 1 pass tools/scripts/package/composer-feed.spec.ts @97d94ba
+- ledger: {"activeMs":159741,"agent":"gpt-6-luna","at":"2026-12-14T00:09:49.741Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-c2aa140c-S2/composer-in-yampdf","wallMs":159741}
 
 ## acceptance
 
