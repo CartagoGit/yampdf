@@ -124,6 +124,12 @@ try {
 	const installedPackages = (directory: string) => readdirSync(join(directory, 'node_modules')).filter((name) => name !== '.bin' && existsSync(join(directory, 'node_modules', name, 'package.json')));
 	if (JSON.stringify(installedPackages(consumer)) !== JSON.stringify(['yampdf'])) throw new Error(`npm installed unexpected packages: ${installedPackages(consumer).join(', ')}`);
 	if (JSON.stringify(installedPackages(bunConsumer)) !== JSON.stringify(['yampdf'])) throw new Error(`Bun installed unexpected packages: ${installedPackages(bunConsumer).join(', ')}`);
+	const legacyDirectory = join(consumer, 'node_modules', target.packageName);
+	mkdirSync(legacyDirectory);
+	writeFileSync(join(legacyDirectory, 'package.json'), JSON.stringify({ name: target.packageName, version: '0.0.0' }));
+	writeFileSync(join(legacyDirectory, target.binaryFilename), 'synthetic incompatible worker', { mode: 0o700 });
+	const shadowed = run(nodeExecutable, [esmFile], consumer, warmEnv);
+	reports.push({ format: 'ESM warm offline with legacy worker installed', result: JSON.parse(shadowed.trim()) });
 	const fetchedUrls = readFileSync(fetchLog, 'utf8').trim().split('\n').filter(Boolean);
 	if (fetchedUrls.length !== 1 || fetchedUrls.some((url) => url !== packed.workerAssetUrl)) throw new Error(`worker preload observed ${fetchedUrls.length} unexpected fetches`);
 	const releaseTag = workerUrl.pathname.split('/').filter(Boolean).at(-2);

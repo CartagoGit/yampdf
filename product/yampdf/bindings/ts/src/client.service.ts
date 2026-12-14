@@ -27,21 +27,19 @@ const workspaceRoot = checkout && basename(productRoot) === 'yampdf' && basename
 export const slimRoot = productLayout && existsSync(join(productRoot, 'core/contract/job.schema.json'))
 	? productRoot : null;
 
-function nativeWorkerCandidates(): { target: ReturnType<typeof nativeTargetForCurrentRuntime>; candidates: string[] } {
-	const target = nativeTargetForCurrentRuntime();
+function nativeWorkerCandidates(target = nativeTargetForCurrentRuntime()): string[] {
+	if (!target) return [];
 	const candidates: string[] = [];
-	if (target) {
-		try {
-			const nativeManifest = packageRequire.resolve(`${target.packageName}/package.json`);
-			candidates.push(join(dirname(nativeManifest), target.binaryFilename));
-		} catch {
-			// Slim and workspace layouts also supply the native worker.
-		}
-		candidates.push(join(packageRoot, target.binaryFilename));
-		if (slimRoot) candidates.push(join(slimRoot, target.binaryFilename));
-		if (checkout) candidates.push(join(productRoot, 'core/target/release', target.binaryFilename));
+	try {
+		const nativeManifest = packageRequire.resolve(`${target.packageName}/package.json`);
+		candidates.push(join(dirname(nativeManifest), target.binaryFilename));
+	} catch {
+		// Slim and workspace layouts also supply the native worker.
 	}
-	return { target, candidates };
+	candidates.push(join(packageRoot, target.binaryFilename));
+	if (slimRoot) candidates.push(join(slimRoot, target.binaryFilename));
+	if (checkout) candidates.push(join(productRoot, 'core/target/release', target.binaryFilename));
+	return candidates;
 }
 
 interface WorkerCommand {
@@ -72,14 +70,14 @@ function workerResolution(): WorkerCommand | WorkerDownload {
 		if (existsSync(path)) return workerCommand(path);
 		throw unavailableWorker('native yampdf-worker not found: check the configured YAMPDF_WORKER path');
 	}
-	const { target, candidates } = nativeWorkerCandidates();
-	const cmd = candidates.find((candidate) => existsSync(candidate));
-	if (cmd) return workerCommand(cmd);
+	const target = nativeTargetForCurrentRuntime();
 	if (!target) {
 		throw unavailableWorker(`native yampdf-worker not found: unsupported native target ${process.platform}/${process.arch} (or libc could not be detected); set YAMPDF_WORKER to an explicit binary path`);
 	}
 	const manifestPath = join(packageRoot, 'dist/worker-assets.json');
 	if (!existsSync(manifestPath)) {
+		const cmd = nativeWorkerCandidates(target).find((candidate) => existsSync(candidate));
+		if (cmd) return workerCommand(cmd);
 		throw unavailableWorker(`native yampdf-worker not found: matching optional package ${target.packageName}@the certified core version is not installed; set YAMPDF_WORKER to an explicit binary path`);
 	}
 	let manifest: WorkerAssetManifest;
@@ -210,7 +208,7 @@ function remainingWorkerTimeout(deadline: number, timeout: number): number {
 }
 
 function linuxSupervisor(deadline: number, timeout: number, worker: WorkerCommand): string | undefined {
-	const candidates = worker.provisioned ? [worker.cmd] : nativeWorkerCandidates().candidates;
+	const candidates = worker.provisioned ? [worker.cmd] : nativeWorkerCandidates();
 	for (const path of candidates) {
 		if (!existsSync(path)) continue;
 		let available = supervisorVersions.get(path);
