@@ -36,10 +36,10 @@ The runner executes paired cold samples but the Python evidence projection omits
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/benchmark --bail` passes and generated Python/WeasyPrint observations retain each seeded pair ID."
-- ledger: {"activeMs":51961,"agent":"gpt-5.6-luna","at":"2026-12-14T14:26:36.961Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-4bc865e4-S1/benchmark-pair-ids","wallMs":51961}
 - shipped-in: `f28ec28c9410`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":80000,"agent":"gpt-5.6-luna","at":"2026-12-14T14:26:36.961Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-4bc865e4-S1/benchmark-pair-ids","wallMs":1092000}
 
 ## acceptance
 
