@@ -2,7 +2,7 @@
 id: x-0575882f
 title: "Isolate browser hot-reload stylesheet fixtures from Preview source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
