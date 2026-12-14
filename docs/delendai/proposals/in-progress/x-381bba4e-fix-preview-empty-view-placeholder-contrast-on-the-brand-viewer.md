@@ -2,7 +2,7 @@
 id: x-381bba4e
 title: "fix Preview empty-view placeholder contrast on the brand viewer"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: all
 date: 2026-12-14
