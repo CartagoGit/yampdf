@@ -2,7 +2,7 @@
 id: f-762ae423
 title: "f-4f76e795 S6 follow-up: Move measurements into a lateral accessible collapsible panel"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
