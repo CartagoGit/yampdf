@@ -44,7 +44,7 @@ fn provision_test_bundle(destination: &Path) {
     let result = Command::new("/usr/bin/docker").args([
         "run", "--rm", "--network", "none", "--user", &user, "-v", &mount,
         "yampdf-toolbox", "cp", "/opt/dart-sass/src/dart",
-        "/opt/dart-sass/src/sass.snapshot", "/bundle/",
+        "/opt/dart-sass/src/sass.snapshot", "/opt/dart-sass/src/LICENSE", "/bundle/",
     ]).output().unwrap();
     assert!(result.status.success(), "{}", String::from_utf8_lossy(&result.stderr));
 }
@@ -76,6 +76,7 @@ fn installed_sass_is_exact_isolated_and_fails_closed() {
     };
 
     let _home = EnvGuard::set("YAMPDF_HOME", &home);
+    let _offline = EnvGuard::set("YAMPDF_OFFLINE", "1");
     let _path = EnvGuard::set("PATH", temp.path().join("empty-path"));
     let _tmp = EnvGuard::set("TMPDIR", &scratch);
     assert_eq!(compile_style(&scss, None).unwrap(), development_css);
@@ -104,6 +105,6 @@ fn installed_sass_is_exact_isolated_and_fails_closed() {
     fs::remove_dir_all(&bundle).unwrap();
     let error = compile_style(&sass, None).expect_err("missing native bundle must be refused");
     assert_eq!(error.code, COMPILE_FAILED);
-    assert!(error.message.contains("packaged Sass is missing"));
+    assert!(error.message.contains("offline policy"));
     assert_eq!(fs::read_dir(&scratch).unwrap().count(), 0);
 }

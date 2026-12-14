@@ -48,8 +48,12 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 - **slim (ships now)**: no HTML runtime bundled. The engine is provisioned
   explicitly (`YAMPDF_ENGINE`, or the pinned fetch script in a repo checkout).
   Pure PDF operations use the native core, including compose imposition.
-  SCSS/Sass uses the checksum-verified package-local Dart Sass runtime.
-  Docker is needed to build the archive and is absent from the consumer path.
+  The archive keeps its checksum-verified Linux x64 glibc Dart Sass runtime;
+  other supported consumer targets provision only their matching verified
+  Dart Sass archive on first SCSS/Sass use. Plain CSS needs no Sass runtime.
+  `enginePolicy: offline` or `YAMPDF_OFFLINE=1` requires a verified cache,
+  package runtime or explicit compiler override. Docker is needed to build the
+  archive and is absent from the consumer path.
 - **full (deferred)**: bundling chrome-headless-shell requires reviewing the
   Chrome for Testing redistribution terms (product doc: "Do not claim Chrome
   for Testing can be redistributed without reviewing the applicable license
@@ -86,6 +90,12 @@ Missing engine = `null` = honest `ENGINE_UNAVAILABLE`, never a guess.
 The worker resolves the packaged Sass runtime beside its executable when
 called from an external project. Direct native clients can point
 `YAMPDF_HOME` at the extracted SDK.
+
+Lazily provisioned Sass lives in the user's platform cache, independent of the
+package directory: XDG cache or `~/.cache` on Linux, `~/Library/Caches` on
+macOS, and `LOCALAPPDATA` on Windows. The cache key includes the Sass release
+and exact OS/architecture/libc target. The checked-in core manifest remains
+the source of all archive and member pins.
 
 ## Release notes
 

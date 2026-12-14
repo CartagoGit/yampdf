@@ -1179,7 +1179,7 @@ fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Resu
     let mut staged = StagedStyles::default();
     let mut inline = String::new();
     for (index, style) in job.styles.iter().enumerate() {
-        match prepare_render_stylesheet(style, job.base_dir.as_deref())? {
+        match prepare_render_stylesheet(style, job.base_dir.as_deref(), &job.engine_policy)? {
             RenderStylesheet::Inline(css) => {
                 inline.push_str(&css);
                 inline.push('\n');

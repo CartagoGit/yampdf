@@ -14,7 +14,7 @@ pub struct SassManifest {
     pub targets: BTreeMap<String, SassTarget>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SassTarget {
     pub url: String,
