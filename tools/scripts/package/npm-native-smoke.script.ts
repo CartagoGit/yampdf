@@ -67,7 +67,8 @@ try {
 `;
 
 function inspectPdf(pdf: Buffer): { text: string; fillColors: string[] } {
-	const result = spawnSync(nodeExecutable, ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
+	// PDF.js runs on the tooling host. The separately selected consumer may use the SDK's older runtime floor.
+	const result = spawnSync('node', ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
 		input: pdf, encoding: 'utf8', env: process.env, timeout: 30_000, maxBuffer: 1024 * 1024,
 	});
 	if (result.error || result.status !== 0) {
@@ -166,7 +167,45 @@ console.log(JSON.stringify({ onePageCount, mergedPages, outputExists: fs.existsS
 `;
 writeFileSync(esmFile, `import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as api from 'yampdf'; ${common}`);
 writeFileSync(cjsFile, `const assert = require('node:assert/strict'); const fs = require('node:fs'); const api = require('yampdf'); ${common}`);
-writeFileSync(pureFile, `require('yampdf'); require('node:assert/strict').ok(!require('node:fs').existsSync(${JSON.stringify(fetchLog)}), 'importing the SDK never fetches a worker');`);
+writeFileSync(pureFile, `
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const attempts = [];
+function rejectCall(name) {
+  return () => {
+    attempts.push(name);
+    throw new Error('SDK import attempted ' + name);
+  };
+}
+const observed = {
+  'child_process': ['spawn', 'spawnSync', 'exec', 'execSync', 'execFile', 'execFileSync', 'fork'],
+  http: ['request', 'get'], https: ['request', 'get'],
+  net: ['connect', 'createConnection'], tls: ['connect'],
+};
+for (const [moduleName, methods] of Object.entries(observed)) {
+  const builtin = require('node:' + moduleName);
+  for (const method of methods) builtin[method] = rejectCall(moduleName + '.' + method);
+}
+globalThis.fetch = rejectCall('fetch');
+require('node:module').syncBuiltinESMExports();
+const cache = ${JSON.stringify(cache)};
+const format = process.argv[2];
+assert.deepEqual(fs.readdirSync(cache), [], 'import proof starts with an empty worker cache');
+let loaded = false;
+process.on('beforeExit', () => {
+  assert.equal(loaded, true, 'the requested SDK export loaded');
+  assert.deepEqual(attempts, [], 'loading the package never calls monitored network or subprocess APIs');
+  assert.deepEqual(fs.readdirSync(cache), [], 'loading the package never provisions the worker cache');
+  console.log(JSON.stringify({ monitored: ['fetch', ...Object.keys(observed)], attemptedCalls: attempts.length, cacheEntries: 0 }));
+});
+async function load() {
+  assert.ok(format === 'ESM' || format === 'CJS');
+  const sdk = format === 'ESM' ? await import('yampdf') : require('yampdf');
+  assert.equal(typeof sdk.version, 'function');
+  loaded = true;
+}
+void load();
+`);
 writeFileSync(sassFile, `
 const fs = require('node:fs');
 const api = require('yampdf');
@@ -209,8 +248,15 @@ try {
 	const coldEnv: NodeJS.ProcessEnv = { ...process.env, HOME: consumer, TMPDIR: consumer, PATH: emptyPath, YAMPDF_WORKER_CACHE: cache, npm_config_offline: 'true' };
 	delete coldEnv.YAMPDF_WORKER;
 	delete coldEnv.YAMPDF_ENGINE;
-	const pure = spawnSync(nodeExecutable, [pureFile], { cwd: consumer, encoding: 'utf8', env: coldEnv });
-	if (pure.status !== 0) throw new Error(`Node CJS import-only consumer failed: ${pure.stderr || pure.stdout || pure.error}`);
+	const importEnv = { ...coldEnv };
+	delete importEnv.YAMPDF_OFFLINE;
+	for (const format of ['CJS', 'ESM']) {
+		const pure = spawnSync(nodeExecutable, [pureFile, format], {
+			cwd: consumer, encoding: 'utf8', env: importEnv, timeout: 10_000,
+		});
+		if (pure.status !== 0) throw new Error(`Node ${format} import-only consumer failed: ${pure.stderr || pure.stdout || pure.error}`);
+		reports.push({ format: `Node ${format} import only`, result: JSON.parse(pure.stdout.trim()) });
+	}
 	const provision = spawnSync(nodeExecutable, ['--require', preload, join(consumer, 'node_modules/yampdf/dist/worker-provision.js'), 'setup'], { cwd: consumer, encoding: 'utf8', env: coldEnv });
 	if (provision.status !== 0) throw new Error(`Node packaged provisioner failed: ${provision.stderr || provision.stdout || provision.error}`);
 	reports.push({ format: 'explicit provisioner with --require preload', result: { worker: provision.stdout.trim() } });
