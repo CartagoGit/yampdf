@@ -12,7 +12,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import { compileAsync } from 'sass';
-import { createClientReload, type ClientDirectoryWatcher, type ClientInputWatches } from './client-reload.service.ts';
+import { createClientReload, type ClientDirectoryWatcher, type ClientInputWatches, type ClientReloadActivity } from './client-reload.service.ts';
 import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
@@ -376,6 +376,7 @@ export async function createPreviewServer(opts: {
 	draftScratchRoot?: string;
 	clientSourceRoot?: string;
 	watchClientDirectory?: ClientDirectoryWatcher;
+	observeClientReload?: (activity: ClientReloadActivity) => void;
 	sdkManifestPath?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
@@ -459,6 +460,7 @@ export async function createPreviewServer(opts: {
 
 	const reload = createClientReload({
 		watchedInputs: () => clientInputs,
+		observe: opts.observeClientReload,
 		async rebuild(publicChanged) {
 			const next = await buildClientAssets();
 			if (stopped) return;
