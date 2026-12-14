@@ -2,7 +2,7 @@
 id: x-5e722d8d
 title: "Use monotonic clocks for PHP worker deadlines"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -31,13 +31,17 @@ WSL toolbox blocked-write probes returned RENDER_TIMEOUT but elapsed wall measur
 - global_gate: none
 
 ### S1 — Use monotonic PHP worker deadlines
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/bindings/test-bindings.script.ts` passes the PHP contract, including blocked-write and hung-reader timeout checks measured with monotonic time."
   - "`bun run validate` and `bun run typecheck` pass."
+- ledger: {"activeMs":111181,"agent":"gpt-6-luna","at":"2026-12-14T08:46:03.181Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-5e722d8d-S1/use-monotonic-clocks-for-php-worker-deadlines","wallMs":111181}
+- shipped-in: `44bbf9a9d2ae`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
