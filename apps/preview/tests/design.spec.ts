@@ -1595,7 +1595,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				scroll: { beforeFocus, beforeOpen, opened, scrolledIntoView },
 			});
 			measurementRailNoOverlap &&= railDisjoint && canvasesDisjoint;
-			measurementRailInFlow &&= railPosition !== 'absolute';
+			measurementRailInFlow &&= ['static', 'relative', 'sticky'].includes(railPosition);
 			measurementRailReachable &&= railRectInViewport && railRect.width > 0.5 && railRect.height > 0.5;
 			measurementRailScrollable &&= ['auto', 'scroll'].includes(getComputedStyle(measurementRail).overflowY);
 			measurementRailFocusRetained &&= document.activeElement === measurementRailToggle
