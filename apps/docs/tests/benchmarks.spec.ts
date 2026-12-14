@@ -88,6 +88,13 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             expect(pythonSelection).toEqual({ language: 'python', workload: pythonComparison.workloadId,
               canonicalWorkload: pythonComparison.workloadId, profileId: pythonComparison.profileTitle,
               sourceVisible: true, firstSummaryVisible: true, canonicalQuery: true, fitsViewport: true });
+            expect(await browser.client.evaluate(`(async () => {
+              const select = document.querySelector('#bench-language');
+              select.value = ${JSON.stringify(comparison.language)};
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+              return new URL(location.href).searchParams.get('comparison');
+            })()`)).toBe(comparison.key);
           }
           await browser.client.evaluate("document.querySelector('#bench-language').focus()");
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
