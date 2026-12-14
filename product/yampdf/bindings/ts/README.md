@@ -31,9 +31,11 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   Release on first use. It verifies the size and SHA-256 before caching the
   executable. It never searches `PATH`.
 - After installation, run `npx --no-install yampdf setup` to provision the worker
-  before the first PDF operation. Set `YAMPDF_OFFLINE=1` to work from a verified
-  cache or supply a local executable with `YAMPDF_WORKER`. Use
-  `YAMPDF_WORKER_CACHE` to set the cache directory.
+  before the first PDF operation. Set `YAMPDF_OFFLINE=1`, `true`, or `yes` to work
+  from a verified cache (a cold miss fails before network access), or supply a local
+  executable with `YAMPDF_WORKER`. Use `YAMPDF_WORKER_CACHE` to set the cache
+  directory. This setting governs worker provisioning only; it does not disable
+  document network access when a render job explicitly enables it.
 - Engine: pinned headless-shell provisioned explicitly
   (`bun tools/scripts/engine/fetch-engine.script.ts`), or pass `enginePath`.
   Never a PATH search, never a download on import.

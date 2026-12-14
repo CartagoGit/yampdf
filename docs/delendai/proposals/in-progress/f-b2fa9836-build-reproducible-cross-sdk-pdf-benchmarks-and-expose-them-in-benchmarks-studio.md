@@ -8,6 +8,8 @@ track: product
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T07:34:47.364Z
+shipped-in:
+  - "3d631051546196f589108886efb6c91c96b02532"
 ---
 
 # f-b2fa9836 — Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio
@@ -43,7 +45,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - shipped-in: `3f528f3aa86b`
 
 ### S2 — Implement the real offline runner, adapters, oracles and statistics
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:tools/scripts/benchmark`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/participant_helper.py`, `new:tools/scripts/benchmark/js-participant-helper.script.mjs`, `tools/scripts/benchmark/raster_oracle_helper.py`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/weasyprint-wheels.registry.json`, `new:tools/scripts/benchmark/npm-packages.registry.json`, `new:tools/scripts/benchmark/php-packages.registry.json`, `new:tools/scripts/benchmark/php-participant-helper.script.php`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `libs/benchmark-contract/corpus.service.ts`, `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/benchmark.model.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `libs/native/native.helper.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `docker/toolbox/Dockerfile`
 - **Gate**: e2e
@@ -57,9 +59,13 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun run validate` and `bun run typecheck` exit 0."
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 - ledger: {"activeMs":662594,"agent":"gpt-6-luna","at":"2026-12-14T06:51:08.594Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S2/build-reproducible-cross-sdk-pdf-benchmarks-and","wallMs":662594}
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
+- criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
+- review-log: approved by gpt-5.6-luna — verified at 3d6310515461, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 6/6: (1) Review worktree execution: 16 pass, 0 fail, 101 expect() calls. (2) Checkpoint render-invoice-timer-fix run 83d51c5b-c7e9-43e2-b5c0-d748917945b8: 3 paired samples, geometry/text/raster oracle receipts, 0 failures. (3) Checkpoint python-warm run 02f8ec32-45da-490c-8761-38b8e9ad1440: 3 sessions x 1 warmup + 3 measured per participant, 9 observations each, qpdf receipts, 0 fail… (4) Checkpoint js-0115 run 9d7ac172-cc6e-4e29-81bb-71ace85604d3: 3 seeded pairs per participant, qpdf geometry/order/text, 0 failures. (5) Checkpoint php-0103 run c2736626-1f21-4ed3-abbf-10fb9246e386: 3 seeded pairs per participant, qpdf geometry/order/text including Form XObjects, 0 failures. (6) Review worktree: bunx tsc --noEmit exit 0 and bun run validate PASS.
 
 ### S3 — Refresh, verify and retain benchmarks automatically
 - **Status**: pending

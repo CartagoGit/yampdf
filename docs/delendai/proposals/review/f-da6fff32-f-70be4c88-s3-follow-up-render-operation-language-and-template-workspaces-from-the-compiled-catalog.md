@@ -31,7 +31,7 @@ The review of f-70be4c88 S3 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Render operation, language and template workspaces from the compiled catalog
-- **Status**: review
+- **Status**: done
 - **Files**: `new:apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/client/capability-catalog.model.ts`, `new:apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -40,9 +40,14 @@ The review of f-70be4c88 S3 delegated these criteria here (follow-up), so the re
 - criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @2bc6245
 - ledger: {"activeMs":90261,"agent":"gpt-6-luna","at":"2026-12-14T09:49:18.261Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-da6fff32-S1/f-70be4c88-s3-follow-up-render-operation","wallMs":90261}
 - shipped-in: `40cb396a8169`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @2bc6245
+- review-state: delegated
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- follow-up: f-d0bf5b3a
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @2bc6245
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @2bc6245
+- review-log: requested_changes by gpt-5.6-luna — Unmet: 1: Exact declared capabilities.spec.ts run failed before assertions: beforeEach/afterEach hook timed out after 5.14s and reported one dangling process; therefore the required 1440x900, 1280x640, 390x844 all-theme proof is not independently green.; unmet: `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes. — proven by apps/preview/tests/capabilities.spec.ts => Exact declared capabilities.spec.ts run failed before assertions: beforeEach/afterEach hook timed out after 5.14s and reported one dangling process; therefore the required 1440x900, 1280x640, 390x844 all-theme proof is not independently green.
 
 ## acceptance
 
