@@ -37,6 +37,7 @@ The review of x-589a61ea S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and the Go and .NET consumer probes run in the native Windows job and preserve mixed-case platform values, explicit worker selection and unrelated-key filtering. — proven by a spec `delendai work deliver` runs — proven by a spec `delendai work deliver` runs"
+- shipped-in: `6f0f0f5bf9dc`
 
 ## acceptance
 
