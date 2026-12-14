@@ -2,7 +2,7 @@
 id: x-0ef5bb13
 title: "Include generated Java worker policy in API snapshot"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
