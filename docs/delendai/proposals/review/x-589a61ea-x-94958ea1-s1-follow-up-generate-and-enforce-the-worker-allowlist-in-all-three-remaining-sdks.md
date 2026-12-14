@@ -2,7 +2,7 @@
 id: x-589a61ea
 title: "x-94958ea1 S1 follow-up: Generate and enforce the worker allowlist in all three remaining SDKs"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: security
 date: 2026-12-14
@@ -31,12 +31,16 @@ The review of x-94958ea1 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Generate and enforce the worker allowlist in all three remaining SDKs
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/worker_environment.go`, `product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerEnvironmentConstant.java`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `new:product/yampdf/bindings/dotnet/src/WorkerEnvironment.g.cs`, `tools/scripts/bindings/worker-environment.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/package/portable-language-runtime-smoke.script.ts`, `.github/workflows/native-consumer.yml`, `docs/planning/05-runtime-security.md`, `tools/scripts/package/java-sdk-smoke.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and the Go and .NET consumer probes run in the native Windows job and preserve mixed-case platform values, explicit worker selection and unrelated-key filtering. — proven by a spec `delendai work deliver` runs"
+- ledger: {"activeMs":153304,"agent":"gpt-5.6-luna","at":"2026-12-14T12:45:34.304Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-589a61ea-S1/windows-sdk-worker-allowlist","wallMs":153304}
+- shipped-in: `1a7b57bd4688`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
