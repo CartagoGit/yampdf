@@ -8,9 +8,6 @@ let directory: string;
 let worker: string;
 let capture: string;
 let previousWorker: string | undefined;
-let previousCapture: string | undefined;
-let previousFailure: string | undefined;
-let previousCwdCapture: string | undefined;
 let cwdCapture: string;
 
 beforeAll(() => {
@@ -21,9 +18,9 @@ beforeAll(() => {
 	writeFileSync(worker, `#!/usr/bin/env bun
 import { readFileSync, writeFileSync } from 'node:fs';
 const input = readFileSync(0, 'utf8').trim();
-writeFileSync(process.env.YAMPDF_CAPTURE!, input);
-writeFileSync(process.env.YAMPDF_CWD_CAPTURE!, process.cwd());
-const failed = process.env.YAMPDF_FAKE_FAILURE === '1';
+writeFileSync(${JSON.stringify(capture)}, input);
+writeFileSync(${JSON.stringify(cwdCapture)}, process.cwd());
+const failed = JSON.parse(input).signerAlias === 'missing';
 const payload = failed ? Buffer.alloc(0) : Buffer.from('%PDF-signed');
 const frame = failed
   ? { ok: false, code: 'SECURITY_POLICY', operation: 'signPdf', message: 'signer alias is not authorized', payloadLength: 0 }
@@ -34,18 +31,11 @@ process.stdout.write(Buffer.concat([length, header, payload]));
 `);
 	chmodSync(worker, 0o755);
 	previousWorker = process.env.YAMPDF_WORKER;
-	previousCapture = process.env.YAMPDF_CAPTURE;
-	previousFailure = process.env.YAMPDF_FAKE_FAILURE;
-	previousCwdCapture = process.env.YAMPDF_CWD_CAPTURE;
 	process.env.YAMPDF_WORKER = worker;
-	process.env.YAMPDF_CAPTURE = capture;
-	process.env.YAMPDF_CWD_CAPTURE = cwdCapture;
 });
 
 afterAll(() => {
-	for (const [key, value] of [['YAMPDF_WORKER', previousWorker], ['YAMPDF_CAPTURE', previousCapture], ['YAMPDF_FAKE_FAILURE', previousFailure], ['YAMPDF_CWD_CAPTURE', previousCwdCapture]] as const) {
-		if (value === undefined) delete process.env[key]; else process.env[key] = value;
-	}
+	if (previousWorker === undefined) delete process.env.YAMPDF_WORKER; else process.env.YAMPDF_WORKER = previousWorker;
 	rmSync(directory, { recursive: true, force: true });
 });
 
@@ -64,12 +54,9 @@ describe('configured PDF signing adapter', () => {
 	});
 
 	test('worker authorization diagnostics retain the shared code and operation', () => {
-		process.env.YAMPDF_FAKE_FAILURE = '1';
-		try {
-			expect(() => signPdf('source.pdf', 'missing')).toThrow(YamPdfBindingError);
-			try { signPdf('source.pdf', 'missing'); } catch (error) {
-				expect((error as YamPdfBindingError).diagnostic).toEqual({ code: 'SECURITY_POLICY', operation: 'signPdf', message: 'signer alias is not authorized' });
-			}
-		} finally { delete process.env.YAMPDF_FAKE_FAILURE; }
+		expect(() => signPdf('source.pdf', 'missing')).toThrow(YamPdfBindingError);
+		try { signPdf('source.pdf', 'missing'); } catch (error) {
+			expect((error as YamPdfBindingError).diagnostic).toEqual({ code: 'SECURITY_POLICY', operation: 'signPdf', message: 'signer alias is not authorized' });
+		}
 	});
 });
