@@ -33,7 +33,7 @@ The review of c-222078ef S1 delegated these criteria here (follow-up), so the re
 
 ### S1 — Upgrade serde_json to the RustSec patched release
 - **Status**: pending
-- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
+- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/delendai/proposals/ready/chores/c-97a0a9a6-c-222078ef-s1-follow-up-upgrade-serde-json-to-the-rustsec-patched-release.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
