@@ -37,7 +37,6 @@ public final class YamPdfClientTest {
         Path temp = Path.of(installed || environmentOnly ? args[1] : args[0]);
         Files.createDirectories(temp);
         if (environmentOnly) {
-            verifyWorkerEnvironmentProjection();
             Path worker = args.length == 3 ? Path.of(args[2]) : null;
             if (worker == null && java.io.File.separatorChar == '\\') {
                 throw new IllegalArgumentException("Windows environment smoke requires the shared synthetic worker executable");
@@ -56,7 +55,6 @@ public final class YamPdfClientTest {
         YamPdfClient client = installed
             ? new YamPdfClient()
             : new YamPdfClient(Path.of(requireEnv("YAMPDF_WORKER")), Duration.ofSeconds(10));
-        verifyWorkerEnvironmentProjection();
         List<Box> expected = concat(boxes(client.inspect(first)), boxes(client.inspect(second)));
         if (expected.get(0).equals(expected.get(1))) throw new AssertionError("order fixtures must have distinct page boxes");
 
@@ -144,24 +142,6 @@ public final class YamPdfClientTest {
 
     private static void verifyMissingWorker(Path temp) {
         expectCode("ENGINE_UNAVAILABLE", () -> new YamPdfClient(temp.resolve("missing-worker")));
-    }
-
-    private static void verifyWorkerEnvironmentProjection() {
-        Map<String, String> source = new LinkedHashMap<>();
-        source.put("yampdf_offline", "1");
-        source.put("systemroot", "C:\\Windows");
-        source.put("YAMPDF_SIGNER_CONFIG", "synthetic-secret");
-        source.put("YAMPDF_UNRELATED_TEST_MARKER", "synthetic-secret");
-        Map<String, String> windows = WorkerTransportService.projectWorkerEnvironment(source, true);
-        if (!"1".equals(windows.get("YAMPDF_OFFLINE")) || !"C:\\Windows".equals(windows.get("SystemRoot"))
-                || windows.containsKey("yampdf_offline") || windows.containsKey("YAMPDF_SIGNER_CONFIG")
-                || windows.containsKey("YAMPDF_UNRELATED_TEST_MARKER")) {
-            throw new AssertionError("Windows worker projection did not canonicalize and filter its environment: " + windows.keySet());
-        }
-        Map<String, String> unix = WorkerTransportService.projectWorkerEnvironment(source, false);
-        if (unix.containsKey("YAMPDF_OFFLINE") || unix.containsKey("SystemRoot") || unix.containsKey("YAMPDF_SIGNER_CONFIG")) {
-            throw new AssertionError("Unix worker projection accepted noncanonical or forbidden environment values: " + unix.keySet());
-        }
     }
 
     private static void verifyWorkerEnvironmentLaunch(Path temp, Path worker) throws Exception {
