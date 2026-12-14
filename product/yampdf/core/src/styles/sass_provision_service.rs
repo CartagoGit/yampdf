@@ -115,7 +115,15 @@ fn ensure_private_directory(path: &Path) -> io::Result<()> {
     }
     let parent = path.parent().ok_or_else(|| io::Error::other("invalid Sass cache path"))?;
     ensure_private_directory(parent)?;
-    TempDir::create_private_directory(path)
+    match TempDir::create_private_directory(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => match fs::symlink_metadata(path) {
+            Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => Ok(()),
+            Ok(_) => Err(io::Error::other("Sass cache path is not a private directory")),
+            Err(check) => Err(check),
+        },
+        Err(error) => Err(error),
+    }
 }
 
 fn download_archive(pin: &SassTarget, path: &Path) -> Result<(), YamPdfError> {
@@ -321,11 +329,11 @@ fn ensure_sass_at(
     let root = cache_root(parent, version, key);
     let runtime = root.join(&pin.runtime_path);
     if verify_tree(&root, version, key, pin).is_ok() { return Ok(runtime); }
+    ensure_private_directory(parent).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass cache directory: {error}")))?;
     let _lock = crate::engine::engine_manager_service::acquire_provision_lock(&parent.join(".locks/sass"))
         .map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass provisioning lock: {error}")))?;
     if verify_tree(&root, version, key, pin).is_ok() { return Ok(runtime); }
     if offline { return Err(sass_error("offline policy: no verified Sass compiler is provisioned")); }
-    ensure_private_directory(parent).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass cache directory: {error}")))?;
     let staging = parent.join(format!(".tmp-sass-{}-{}", std::process::id(), key));
     let _ = fs::remove_dir_all(&staging);
     ensure_private_directory(&staging).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass staging directory: {error}")))?;
@@ -348,7 +356,9 @@ fn ensure_sass_at(
             let _ = fs::remove_dir_all(&corrupt);
             fs::rename(&root, &corrupt).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass cache quarantine: {error}")))?;
         }
-        if let Some(parent) = root.parent() { fs::create_dir_all(parent).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass cache parent: {error}")))?; }
+        if let Some(parent) = root.parent() {
+            ensure_private_directory(parent).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass cache parent: {error}")))?;
+        }
         fs::rename(&extract, &root).map_err(|error| YamPdfError::new(IO_ERROR, "styles", format!("Sass activation: {error}")))?;
         Ok(())
     })();
@@ -582,7 +592,7 @@ mod archive_tests {
         let (mut pin, members) = fixture_target();
         pin.archive_format = "tar.gz".into();
         let temp = temp();
-        let parent = temp.path().to_path_buf();
+        let parent = temp.path().join("cache/yampdf/sass");
         let calls = Arc::new(AtomicUsize::new(0));
         let mut threads = Vec::new();
         for _ in 0..2 {
