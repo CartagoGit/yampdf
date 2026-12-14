@@ -37,6 +37,7 @@ The review of f-e70bcb91 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: The 2026-12-14 hosted run `49356153453` is scoped evidence for the macOS/Windows offline-worker arrays only; it does not qualify managed-browser execution on those platforms. The support matrix’s `unverified` browser tier remains unchanged.
 - acceptance:
   - "`bun run test:fixtures`, `bun run test:worker` and `bun run validate` pass with a provisioned managed x64 engine; record the exact upstream ARM64 archive URL, SHA-256 and executable architecture. The toolchain spec at `tools/scripts/rust/chrome-toolchain.spec.ts` proves target mapping and override precedence; the ARM64 ELF result is recorded separately in `docs/engine-management.md`."
+- criterion-evidence: 1 pass tools/scripts/rust/chrome-toolchain.spec.ts @d6ed3bc
 
 ## acceptance
 
