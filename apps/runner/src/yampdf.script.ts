@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// Usage: bun apps/yampdf/src/yampdf.script.ts render <trusted-local-script> <output.pdf>
+// Usage: bun run yampdf render <trusted-local-script> <output.pdf>
 // The consumer script default-exports (api: YamPdfScriptApi) => PdfBytes and
 // may import YamPdfScriptApi/YamPdfScriptJob from host.service.ts for typing.
 import { runYamPdfScript, YamPdfHostError } from './host.service.ts';

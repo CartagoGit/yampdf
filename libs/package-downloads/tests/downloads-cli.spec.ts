@@ -295,7 +295,7 @@ test('missing or malformed snapshots are explicit and never trigger a fetch or w
 
 	const workerHome = join(directory, 'worker-home');
 	const root = resolve(import.meta.dir, '../../..');
-	const result = spawnSync(process.execPath, ['run', 'apps/yampdf/src/yampdf.script.ts', 'downloads', '--snapshot', snapshotPath, '--json'], {
+	const result = spawnSync(process.execPath, ['run', 'apps/runner/src/yampdf.script.ts', 'downloads', '--snapshot', snapshotPath, '--json'], {
 		cwd: root, encoding: 'utf8', timeout: 15_000,
 		env: { ...process.env, YAMPDF_HOME: workerHome, YAMPDF_DOWNLOADS_SNAPSHOT: undefined },
 	});
@@ -305,7 +305,7 @@ test('missing or malformed snapshots are explicit and never trigger a fetch or w
 });
 
 test('rejects invalid filters and preserves setup help without starting a worker', () => {
-	const invalid = spawnSync(process.execPath, ['run', 'apps/yampdf/src/yampdf.script.ts', 'downloads', '--days', '0'], {
+	const invalid = spawnSync(process.execPath, ['run', 'apps/runner/src/yampdf.script.ts', 'downloads', '--days', '0'], {
 		cwd: root, encoding: 'utf8', timeout: 15_000,
 	});
 	expect(invalid.status).toBe(2);

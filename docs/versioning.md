@@ -17,7 +17,7 @@ Preview has its own component entry, tag and GitHub Release, linked to the
 corresponding project release. Components with a null package registry use
 Git release metadata and the distribution channels the component declares.
 
-The local script runner lives in `apps/yampdf/` and depends on the TypeScript
+The local script runner lives in `apps/runner/` and depends on the TypeScript
 SDK. Run `bun run yampdf -- render <script> <output.pdf>` from the checkout.
 The script must be trusted because it runs with the current user's
 permissions. The runner inspects the document before saving and refuses
