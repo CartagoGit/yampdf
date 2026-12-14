@@ -104,6 +104,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "workflow env uses runner.temp only from supported step-level contexts; actionlint or equivalent workflow validation passes"
   - "bun run validate exits 0"
   - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
+- ledger: {"activeMs":57171,"agent":"gpt-6-luna","at":"2026-12-14T12:13:06.171Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S5/benchmark-workflow-runner-context","wallMs":57171}
 
 ## acceptance
 
