@@ -2,7 +2,7 @@
 id: c-134a63cb
 title: "Reconcile the verified YamPdf 0.25.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -30,7 +30,7 @@ Protected promotion #52 merged develop 552549cd84c45dd5f79ea7875c331a3966c1fbc4 
 - global_gate: none
 
 ### S1 — Follow the certified main promotion and record the Git receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Verify v0.25.0 independently against the remote main promotion. Include the exact promoted commit in the owned unit and use the Release Engine record command. Preserve registry fields. Record public npm evidence separately after registry attestation.
@@ -38,6 +38,9 @@ Protected promotion #52 merged develop 552549cd84c45dd5f79ea7875c331a3966c1fbc4 
   - "`git merge-base --is-ancestor 853f4acb45f4e64fc26bfac78891f29ff9e47b71 HEAD` proves the unit includes the promoted revision."
   - "`bun tools/scripts/release/engine/record.script.ts --revision=853f4acb45f4e64fc26bfac78891f29ff9e47b71 --tag=v0.25.0` writes the exact Git receipt, preserves registry data and repeats byte-for-byte."
   - "`bun run validate` and `bun run typecheck` pass. The certified develop delivery includes the promoted revision and records the matching release ledger."
+- shipped-in: `b20dac712ded`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -48,4 +51,4 @@ Protected promotion #52 merged develop 552549cd84c45dd5f79ea7875c331a3966c1fbc4 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T17:37:55.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/c-134a63cb-all-G2/record-prealpha-0-25-0"}
+- ledger: {"activeMs":250218,"agent":"gpt-6-luna","at":"2026-12-14T17:37:55.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/c-134a63cb-all-G2/record-prealpha-0-25-0","wallMs":250218}
