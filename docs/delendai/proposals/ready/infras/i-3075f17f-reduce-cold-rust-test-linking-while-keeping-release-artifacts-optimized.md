@@ -43,3 +43,8 @@ Exact develop 8e85645c hosted Rust core test step took 17 min 47 sec and finishe
 
 - `cargo test --locked --profile ci-test --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1` covers the same executable targets, test totals and fixtures as the current release test invocation.
 - `bun run validate` enforces separate test and release paths. Exact hosted candidate certification retains all six surfaces and a release-profile worker pass for package and PDF fixtures.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T15:40:37.494Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/i-3075f17f-all-G2/optimized-core-test-profile"}
