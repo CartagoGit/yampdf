@@ -39,7 +39,7 @@ The runner executes paired cold samples but the Python evidence projection omits
 - shipped-in: `f28ec28c9410`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- ledger: {"activeMs":80000,"agent":"gpt-5.6-luna","at":"2026-12-14T14:26:36.961Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-4bc865e4-S1/benchmark-pair-ids","wallMs":1092000}
+- ledger: {"activeMs":128000,"agent":"gpt-5.6-luna","at":"2026-12-14T14:26:36.961Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-4bc865e4-S1/benchmark-pair-ids","wallMs":1140000}
 
 ## acceptance
 
