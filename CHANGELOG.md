@@ -6,6 +6,25 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.11.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.9. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.6. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.6. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.15. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.15. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.12. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.8. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.9. See [component changelog](apps/yampdf/CHANGELOG.md).
+
+### Fixed
+
+- Improve empty viewer contrast
+- Publish saved PDFs atomically with private staging
+
 ## [0.26.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.
