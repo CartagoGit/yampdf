@@ -7,6 +7,8 @@ import { insertProjectRelease, projectChangeNotes } from '../project-changelog.s
 import { ROOT, loadRegistry } from '../registry.helper.ts';
 import { buildReleaseNotes } from '../release-notes.service.ts';
 import { buildCompatibility } from '../compatibility.service.ts';
+import { writeComponentChangelogs } from '../changelog_files.service.ts';
+import { dependenciesHash } from '../fingerprint.service.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 
 test('project notes use the requested Git revision range and product paths', () => {
@@ -111,6 +113,57 @@ test('refreshing project notes preserves the release date and historical text an
 	expect(refreshed).toContain('## [0.8.1] - 2026-12-11\n\nUpdated candidate notes.');
 	expect(refreshed).toContain('## [0.8.0] - 2026-12-11\n\nPrior release.');
 	expect(insertProjectRelease(refreshed, '0.8.1', '2026-12-13', ['Updated candidate notes.'])).toBe(refreshed);
+});
+
+test('prepared SDK notes record a core range change before the manifest is committed', () => {
+	const fixture = createFixture();
+	try {
+		const manifest = 'bindings/lib/package.json';
+		const changelog = 'bindings/lib/CHANGELOG.md';
+		const writeManifest = (version: string, coreRange: string) => {
+			writeFileSync(join(fixture.root, manifest), JSON.stringify({ name: 'fixture-lib', version, yampdfCore: coreRange }));
+		};
+		const commit = (subject: string, ...paths: string[]) => {
+			git(['add', '--', ...paths], fixture.root);
+			git(['commit', '-qm', subject], fixture.root);
+			return git(['rev-parse', 'HEAD'], fixture.root).trim();
+		};
+		writeManifest('0.1.0', '>=0.1.0 <0.2.0');
+		const baseline = commit('fixture: record released core range', manifest);
+		const source = 'bindings/lib/src/index.ts';
+		writeFileSync(join(fixture.root, source), 'export function render(input: string): string { return input.trim(); }');
+		const sourceRevision = commit('fix: normalize consumer input', source);
+		const def = fixture.registry.components.lib!;
+		const versions = { lib: '0.1.1' };
+		const refresh = (target: string, coreVersion: string) => writeComponentChangelogs({
+			baseline,
+			target,
+			components: [{
+				component: 'lib',
+				reason: 'Fixture update',
+				dependenciesChanged: dependenciesHash(target, def, fixture.root) !== dependenciesHash(baseline, def, fixture.root),
+				apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+			}],
+		}, fixture.registry, versions, coreVersion, fixture.root);
+		const readChangelog = () => readFileSync(join(fixture.root, changelog), 'utf8');
+		const dependencyNote = 'Changed production dependency requirements or locked versions.';
+
+		writeManifest('0.1.1', '>=0.1.0 <0.2.0');
+		refresh(sourceRevision, '0.1.1');
+		expect(readChangelog()).not.toContain(dependencyNote);
+
+		writeManifest('0.1.1', '>=0.2.0 <0.3.0');
+		refresh(sourceRevision, '0.2.0');
+		const first = readChangelog();
+		expect(first).toContain(dependencyNote);
+		expect(refresh(sourceRevision, '0.2.0')).toEqual([]);
+
+		const prepared = commit('chore(release): prepare fixture', manifest, changelog);
+		expect(refresh(prepared, '0.2.0')).toEqual([]);
+		expect(readChangelog()).toBe(first);
+	} finally {
+		fixture.cleanup();
+	}
 });
 
 
