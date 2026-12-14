@@ -776,8 +776,13 @@ try {
 // — the Client derives its root from where the file lives — and lets the
 // real constructor decide.
 $probeRoot = $dir . '/no-worker-tree';
-@mkdir($probeRoot . '/bindings/php/src', 0755, true);
-copy(__DIR__ . '/../src/Client.php', $probeRoot . '/bindings/php/src/Client.php');
+$probeSources = $probeRoot . '/bindings/php/src';
+mkdir($probeSources, 0755, true);
+foreach (glob(__DIR__ . '/../src/*.php') ?: [] as $source) {
+    if (!copy($source, $probeSources . '/' . basename($source))) {
+        throw new RuntimeException('Cannot stage PHP SDK file ' . basename($source));
+    }
+}
 file_put_contents($probeRoot . '/probe.php', <<<'PROBE'
 <?php
 declare(strict_types=1);
@@ -795,15 +800,16 @@ $workerEnv = getenv('YAMPDF_WORKER');
 putenv('YAMPDF_WORKER=' . $dir . '/no-such-worker');
 function probeWorkerCode(string $script): string
 {
-    $probeProc = @proc_open(['php', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $probePipes);
+    $probeProc = proc_open([PHP_BINARY, $script], [1 => ['pipe', 'w'], 2 => ['redirect', 1]], $probePipes);
     if (!is_resource($probeProc)) {
+        check(false, 'start the worker resolution probe');
         return 'NO-CODE';
     }
-    $code = trim((string) stream_get_contents($probePipes[1]));
+    $code = trim((string) stream_get_contents($probePipes[1], 4096));
     fclose($probePipes[1]);
-    fclose($probePipes[2]);
-    proc_close($probeProc);
-    return $code;
+    $exitCode = proc_close($probeProc);
+    check($exitCode === 0, "worker resolution probe exits normally ($exitCode): $code");
+    return $exitCode === 0 ? $code : 'NO-CODE';
 }
 
 try {
