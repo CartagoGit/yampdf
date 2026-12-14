@@ -2,7 +2,7 @@
 id: x-4b701c72
 title: "Bound the HTML and stylesheet sources accepted by the core renderer"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
