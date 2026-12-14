@@ -2,7 +2,7 @@
 id: x-4bc865e4
 title: "Preserve benchmark pair IDs in Python evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: benchmark
 date: 2026-12-14
