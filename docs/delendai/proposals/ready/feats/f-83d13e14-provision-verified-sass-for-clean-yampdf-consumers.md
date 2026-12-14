@@ -28,13 +28,14 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
 
 - global_gate: none
 
-### S1 — Define exact compiler targets, provenance and lazy offline resolution
+### S1 — Define one verified Rust Sass manifest and migrate existing consumers
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `new:libs/native/sass-assets.service.ts`, `new:tools/scripts/package/sass-assets.script.ts`, `docs/distribution.md`
+- **Files**: `new:product/yampdf/core/toolchain/dart-sass.json`, `del:product/yampdf/core/toolchain/dart-sass-linux-x64.json`, `product/yampdf/core/src/styles/mod.rs`, `new:product/yampdf/core/src/styles/sass_toolchain.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `new:product/yampdf/core/tests/sass_toolchain_spec.rs`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`, `docs/distribution.md`, `docs/packaging.md`
 - **Gate**: type
-- **Decisions**: Reuse the product's managed runtime cache and worker manifest conventions where they express the same policy. Resolve explicit compiler overrides separately. Define reviewed target support and official Dart Sass/runtime hashes and licenses for each admitted platform. Download only the selected compiler on first Sass use, keep plain CSS independent, verify size and digest before use, and support verified prewarming plus a precise offline error. Distinguish unsupported native targets from absent cached bytes. Do not assume Linux glibc, musl, macOS and Windows share one Dart runtime.
+- **Decisions**: Use the independently verified Sass provisioning checkpoint as the sole source for the Rust-owned versioned manifest. Represent eight official release targets (Linux x64/arm64 glibc and musl, macOS x64/arm64, Windows x64/arm64) with exact archive URL/format/size/SHA, runtime member path/size/SHA, snapshot size/SHA, and license path/size/SHA. Add a Rust parser and exact target policy test. Migrate styles, package builder/install smoke, toolbox arguments and distribution docs to this same manifest; delete the duplicate Linux-only pin. Keep current Linux x64 slim package assets and behavior unchanged. This slice does not yet provision runtime assets; lazy download/cache/locking/extraction work is subsequent implementation.
 - acceptance:
-  - "`bun run validate` and `bun run typecheck` exit 0 and the focused fixture verifies exact target policy, atomic cache behavior and no download for plain CSS."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --test sass_toolchain_spec -- --test-threads=1` verifies all eight reviewed target URLs, formats, byte limits, archive/member digests, license member identity and Linux x64 compatibility projection from the single core manifest."
+  - "`bun run typecheck`, `bun run validate` and the package/runtime smoke unit checks pass; all existing Linux x64 static Sass packaging still reads the central manifest with unchanged file layout and runtime behavior."
 
 ### S2 — Qualify an exact slim package with real styled output outside the checkout
 - **Status**: pending
@@ -47,7 +48,8 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
 
 ## acceptance
 
-- `bun run validate` and `bun run typecheck` exit 0 and the focused fixture verifies exact target policy, atomic cache behavior and no download for plain CSS.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --test sass_toolchain_spec -- --test-threads=1` verifies all eight reviewed target URLs, formats, byte limits, archive/member digests, license member identity and Linux x64 compatibility projection from the single core manifest.
+- `bun run typecheck`, `bun run validate` and the package/runtime smoke unit checks pass; all existing Linux x64 static Sass packaging still reads the central manifest with unchanged file layout and runtime behavior.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` proves clean external-workspace CSS plus SCSS and Sass on independently verified targets, checks extracted content and rendered style, exercises invalid syntax, and uses the verified warm compiler offline.
 
 ## Ledger
