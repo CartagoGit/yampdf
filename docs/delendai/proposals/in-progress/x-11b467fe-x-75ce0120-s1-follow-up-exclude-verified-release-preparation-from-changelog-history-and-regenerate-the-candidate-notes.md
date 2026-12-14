@@ -2,7 +2,7 @@
 id: x-11b467fe
 title: "x-75ce0120 S1 follow-up: Exclude verified release preparation from changelog history and regenerate the candidate notes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
