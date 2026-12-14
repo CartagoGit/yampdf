@@ -39,6 +39,7 @@ Hosted Docs run 49299215741 on a750aa477 failed at bun run docs:build with Refer
   - "`bun run docs:build` with DOCS_BASE=/yampdf/ exits zero and produces the static site without a runtime JSX factory error."
   - "`bun test apps/docs/tests/site-build.spec.ts --bail` invokes the public `bun run docs:build` command with the `/yampdf/` base path and verifies the generated shared header and navigation; it also passes the existing direct buildDocs checks."
   - "`bun run typecheck` and `bun run validate` pass, and the Preview browser suite exercising the shared header passes."
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @4863fdf
 
 ## acceptance
 
