@@ -2,7 +2,7 @@
 id: x-057233de
 title: "Run the Composer root compatibility proof in certified CI"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-14
