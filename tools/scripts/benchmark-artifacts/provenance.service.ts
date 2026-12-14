@@ -1,7 +1,10 @@
 import { createHash } from 'node:crypto';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { npmPackageIntegrityMatches, sha256 as digestBytes } from '../benchmark/benchmark.service.ts';
+import { npmPackageIntegrityMatches, parseToolboxPins, sha256 as digestBytes } from '../benchmark/benchmark.service.ts';
+import { git } from '../release/engine/git.helper.ts';
+import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { npmReleaseVersionsAt } from '../package/npm-worker-input.service.ts';
 import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
@@ -20,6 +23,7 @@ export interface PublicationReceipt {
 	sha256: string;
 	integrity: string;
 	tarball: string;
+	workflow: { repository: string; path: string; run: number; attempt: number; artifactDigest: string };
 }
 
 export interface NpmPackageLock {
@@ -48,6 +52,15 @@ export interface StagedNpmInputs extends ResolvedNpmInputs {
 	readonly workerManifest: string;
 }
 
+export interface ResolvedPythonInputs {
+	readonly wheel: string;
+	readonly receiptPath: string;
+	readonly worker: string;
+	readonly workerManifestPath: string;
+	readonly packageIdentity: BenchmarkIdentity;
+	readonly comparatorIdentity: BenchmarkIdentity;
+}
+
 export class AwaitingPublicationVerification extends Error {
 	readonly candidateVersion: string;
 	readonly currentVersion: string;
@@ -57,6 +70,51 @@ export class AwaitingPublicationVerification extends Error {
 		this.candidateVersion = candidateVersion;
 		this.currentVersion = currentVersion;
 	}
+}
+
+export async function resolveCertifiedPythonInputs(wheelInput: string, receiptInput: string, workerInput: string, manifestInput: string): Promise<ResolvedPythonInputs> {
+	const paths = await Promise.all([wheelInput, receiptInput, workerInput, manifestInput].map(async (path) => {
+		const actual = await realpath(path);
+		const metadata = await lstat(path);
+		if (!metadata.isFile() || metadata.isSymbolicLink() || actual !== path) throw new Error('Python benchmark inputs must be regular files without symlink paths.');
+		return actual;
+	}));
+	const [wheel, receiptPath, worker, workerManifestPath] = paths as [string, string, string, string];
+	const [wheelBytes, receiptValue, workerBytes, manifestValue, dockerfile] = await Promise.all([
+		readFile(wheel), getJsonFile(receiptPath, 'Python candidate receipt'), readFile(worker), getJsonFile(workerManifestPath, 'worker manifest'),
+		readFile(join(import.meta.dir, '../../../docker/toolbox/Dockerfile'), 'utf8'),
+	]);
+	const receipt = object(receiptValue);
+	const manifest = object(manifestValue);
+	const artifacts = Array.isArray(receipt?.artifacts) ? receipt.artifacts.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const wheelAsset = artifacts.find((entry) => typeof entry.file === 'string' && entry.file.endsWith('.whl'));
+	const assets = Array.isArray(manifest?.assets) ? manifest.assets.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const workerAsset = assets.find((entry) => entry.target === 'linux-x64-glibc' && entry.filename === basename(worker));
+	const consumers = Array.isArray(receipt?.consumers) ? receipt.consumers.map(object).filter((entry): entry is Record<string, unknown> => entry !== null) : [];
+	const consumer = consumers.find((entry) => entry.platform === 'linux-x64-glibc');
+	const wheelSha256 = digestBytes(wheelBytes);
+	const workerSha256 = digestBytes(workerBytes);
+	const versionPattern = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/u;
+	if (receipt?.schemaVersion !== 1 || receipt.component !== 'python' || typeof receipt.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(receipt.commit)
+		|| typeof receipt.version !== 'string' || !versionPattern.test(receipt.version) || receipt.commit !== manifest?.revision
+		|| manifest?.schemaVersion !== 1 || typeof manifest.releaseTag !== 'string' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(manifest.releaseTag)
+		|| typeof manifest.coreVersion !== 'string' || !versionPattern.test(manifest.coreVersion)
+		|| !wheelAsset || wheelAsset.file !== basename(wheel) || wheelAsset.bytes !== wheelBytes.byteLength || wheelAsset.sha256 !== wheelSha256
+		|| !workerAsset || workerAsset.bytes !== workerBytes.byteLength || workerAsset.sha256 !== workerSha256
+		|| !consumer || !Array.isArray(consumer.archives) || !consumer.archives.includes(wheelSha256)) {
+		throw new Error('Python wheel receipt, Linux worker manifest, and exact artifact bytes do not form one candidate identity.');
+	}
+	const pins = parseToolboxPins(dockerfile);
+	return {
+		wheel, receiptPath, worker, workerManifestPath,
+		packageIdentity: { id: 'yampdf', language: 'python', version: receipt.version, artifact: basename(wheel), sha256: `sha256:${wheelSha256}` as Sha256, source: 'certified-candidate' },
+		comparatorIdentity: { id: 'pypdf', language: 'python', version: pins.pypdfVersion, artifact: pins.pypdfWheelFilename, sha256: `sha256:${pins.pypdfWheelSha256}` as Sha256, source: 'public-release' },
+	};
+}
+
+async function getJsonFile(path: string, label: string): Promise<unknown> {
+	try { return JSON.parse(await readFile(path, 'utf8')) as unknown; }
+	catch { throw new Error(`${label} is invalid JSON.`); }
 }
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -163,27 +221,47 @@ async function stageWorkerRelease(projectTag: string, commit: string, coreVersio
 	return { workerPath, manifestPath, workerHash: `sha256:${workerHash}` as Sha256, manifest };
 }
 
-export async function resolveCurrentPublicNpmInputs(root: string, publicationValue: unknown, lockValue: unknown): Promise<ResolvedNpmInputs> {
-	const receipt = object(publicationValue) as unknown as PublicationReceipt | null;
-	const lock = object(lockValue) as unknown as NpmPackageLock | null;
-	if (!receipt || !lock || receipt.registry !== 'npm' || receipt.package !== 'yampdf' || lock.schemaVersion !== 1
-		|| lock.comparator !== 'pdf-lib' || lock.registry !== 'https://registry.npmjs.org' || !Array.isArray(lock.packages)) {
-		throw new Error('The verified TypeScript publication or comparator package lock is invalid.');
-	}
-	const releaseState = object(JSON.parse(await readFile(join(root, 'releases/state.json'), 'utf8')));
-	const lastRelease = object(releaseState?.lastRelease);
-	const components = object(releaseState?.components);
-	const tsComponent = object(components?.ts);
-	const published = object(releaseState?.published);
-	const coreComponent = object(components?.core);
-	if (receipt.file !== `yampdf-${receipt.version}.tgz` || receipt.tarball !== `https://registry.npmjs.org/yampdf/-/${receipt.file}`
+export function verifyCurrentPublicNpmReceipt(root: string, ledgerValue: unknown): { receipt: PublicationReceipt; coreVersion: string } {
+	const ledger = object(ledgerValue);
+	const receipt = object(object(ledger?.publicationReceipts)?.ts) as unknown as PublicationReceipt | null;
+	const component = object(object(ledger?.components)?.ts);
+	const published = object(ledger?.published);
+	const workflow = receipt?.workflow;
+	if (!receipt || receipt.registry !== 'npm' || receipt.package !== 'yampdf'
+		|| typeof receipt.version !== 'string' || !tryParseVersion(receipt.version)
+		|| receipt.version !== component?.publishedVersion || receipt.version !== published?.ts
+		|| typeof receipt.projectTag !== 'string' || !receipt.projectTag.startsWith('v') || !tryParseVersion(receipt.projectTag.slice(1))
+		|| receipt.componentTag !== `ts/v${receipt.version}` || !/^[a-f0-9]{40}$/u.test(receipt.commit)
+		|| receipt.file !== `yampdf-${receipt.version}.tgz` || receipt.tarball !== `https://registry.npmjs.org/yampdf/-/${receipt.file}`
 		|| !/^[a-f0-9]{64}$/u.test(receipt.sha256) || !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(receipt.integrity)
-		|| !Number.isSafeInteger(receipt.bytes) || !/^[a-f0-9]{40}$/u.test(receipt.commit)
-		|| receipt.projectTag !== lastRelease?.tag || receipt.commit !== lastRelease?.revision
-		|| receipt.commit !== tsComponent?.releasedCommit || receipt.version !== tsComponent?.publishedVersion || receipt.version !== published?.ts
-		|| receipt.componentTag !== `ts/v${receipt.version}` || typeof coreComponent?.releasedVersion !== 'string') {
-		throw new Error('The TypeScript publication receipt does not match the current certified release ledger.');
+		|| !Number.isSafeInteger(receipt.bytes) || receipt.bytes <= 0
+		|| workflow?.repository !== 'CartagoGit/yampdf' || workflow.path !== '.github/workflows/publish-npm.yml'
+		|| !Number.isSafeInteger(workflow.run) || workflow.run < 1 || !Number.isSafeInteger(workflow.attempt) || workflow.attempt < 1
+		|| !/^sha256:[a-f0-9]{64}$/u.test(workflow.artifactDigest)) {
+		throw new Error('The TypeScript publication receipt does not match the current certified npm publication.');
 	}
+	for (const tag of [receipt.projectTag, receipt.componentTag]) {
+		const ref = `refs/tags/${tag}`;
+		if (git(['cat-file', '-t', ref], root).trim() !== 'tag'
+			|| git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim() !== receipt.commit) {
+			throw new Error('The npm publication tags must be annotated and point to their certified publication commit.');
+		}
+	}
+	git(['merge-base', '--is-ancestor', receipt.commit, 'refs/remotes/origin/main'], root);
+	const versions = npmReleaseVersionsAt(receipt.commit, root);
+	if (versions.ts !== receipt.version || !versions.core || !tryParseVersion(versions.core)) {
+		throw new Error('The certified npm publication commit lacks the recorded TypeScript or core version.');
+	}
+	return { receipt, coreVersion: versions.core };
+}
+
+export async function resolveCurrentPublicNpmInputs(root: string, ledgerValue: unknown, lockValue: unknown): Promise<ResolvedNpmInputs> {
+	const lock = object(lockValue) as unknown as NpmPackageLock | null;
+	if (!lock || lock.schemaVersion !== 1 || lock.comparator !== 'pdf-lib'
+		|| lock.registry !== 'https://registry.npmjs.org' || !Array.isArray(lock.packages)) {
+		throw new Error('The comparator package lock is invalid.');
+	}
+	const { receipt, coreVersion } = verifyCurrentPublicNpmReceipt(root, ledgerValue);
 	const latest = parsePublishedNpmRelease(await getJson('https://registry.npmjs.org/yampdf'));
 	if (latest.latestVersion !== receipt.version || latest.latestTarball !== receipt.tarball || latest.latestIntegrity !== receipt.integrity) {
 		throw new AwaitingPublicationVerification(latest.latestVersion, receipt.version);
@@ -199,9 +277,9 @@ export async function resolveCurrentPublicNpmInputs(root: string, publicationVal
 		}
 	}
 	return {
-		receipt, lock, coreVersion: coreComponent.releasedVersion,
-		packageIdentity: { id: 'yampdf', version: receipt.version, artifact: receipt.file, sha256: `sha256:${receipt.sha256}` as Sha256, source: 'public-registry', integrity: receipt.integrity },
-		comparatorIdentity: { id: 'pdf-lib', version: comparator.version, artifact: comparator.filename, sha256: `sha256:${comparator.sha256}` as Sha256, source: 'public-registry', integrity: comparator.integrity },
+		receipt, lock, coreVersion,
+		packageIdentity: { id: 'yampdf', language: 'javascript', version: receipt.version, artifact: receipt.file, sha256: `sha256:${receipt.sha256}` as Sha256, source: 'public-registry', integrity: receipt.integrity },
+		comparatorIdentity: { id: 'pdf-lib', language: 'javascript', version: comparator.version, artifact: comparator.filename, sha256: `sha256:${comparator.sha256}` as Sha256, source: 'public-registry', integrity: comparator.integrity },
 	};
 }
 

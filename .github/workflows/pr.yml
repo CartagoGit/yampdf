@@ -103,7 +103,7 @@ jobs:
       - name: Prepare the shared PDF image corpus
         run: bun run fixtures:images
       - name: Rust core tests (real renders + lopdf, sequential)
-        run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
+        run: cargo test --locked --profile ci-test --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
       - name: Engine status contract (no download — the cheap half of the parity gate)
         run: bun run test:engine:status
       - name: Shared contract fixtures (native core, qpdf oracle)

@@ -6,7 +6,36 @@ if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
     if (OperatingSystem.IsWindows())
     {
         if (args.Length != 2) throw new Exception("Windows environment smoke requires the shared synthetic worker executable");
-        await RunEnvironmentWorker(args[1], new byte[] { 1 });
+        string? systemRoot = null;
+        string? originalSystemRootName = null;
+        foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
+            if (entry.Key is string key && key.Equals("SystemRoot", StringComparison.OrdinalIgnoreCase))
+            {
+                originalSystemRootName = key;
+                systemRoot = entry.Value as string;
+                break;
+            }
+        if (systemRoot is null || originalSystemRootName is null) throw new Exception("SystemRoot missing");
+        var previousHome = Environment.GetEnvironmentVariable("YAMPDF_HOME");
+        try
+        {
+            Environment.SetEnvironmentVariable(originalSystemRootName, null);
+            Environment.SetEnvironmentVariable("SystemRoot", null);
+            Environment.SetEnvironmentVariable("SYSTEMROOT", systemRoot);
+            Environment.SetEnvironmentVariable("YAMPDF_HOME", "__yampdf_dotnet_windows_casing__");
+            var injected = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+                .SingleOrDefault(entry => entry.Key is string key && key.Equals("SYSTEMROOT", StringComparison.Ordinal));
+            if (injected.Key is not string || injected.Value as string != systemRoot)
+                throw new Exception("uppercase SYSTEMROOT injection was not preserved");
+            await RunEnvironmentWorker(args[1], new byte[] { 1 });
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("SystemRoot", null);
+            Environment.SetEnvironmentVariable("SYSTEMROOT", null);
+            Environment.SetEnvironmentVariable(originalSystemRootName, systemRoot);
+            Environment.SetEnvironmentVariable("YAMPDF_HOME", previousHome);
+        }
     }
     else if (args.Length == 2)
         await RunEnvironmentWorker(args[1], new byte[] { 1 });
@@ -100,16 +129,27 @@ finally
 static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
 {
     if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("shell fixture requires Linux");
+    var previousPath = Environment.GetEnvironmentVariable("PATH");
+    var previousLowerPath = Environment.GetEnvironmentVariable("path");
+    Environment.SetEnvironmentVariable("PATH", "/usr/bin:/bin");
+    Environment.SetEnvironmentVariable("path", "/synthetic/lowercase-path");
     var environmentWorker = Path.Join(directory, "environment-worker");
     await File.WriteAllTextAsync(environmentWorker,
-        "#!/bin/sh\ncat >/dev/null\n"
+        "#!/bin/sh\n/bin/cat >/dev/null\n"
         + "[ \"$YAMPDF_OFFLINE\" = 1 ] || exit 20\n"
         + "[ -n \"$TMPDIR\" ] || exit 21\n"
+        + "[ \"$PATH\" = /usr/bin:/bin ] || exit 24\n"
+        + "[ -z \"$path\" ] || exit 25\n"
         + "[ -z \"$YAMPDF_SIGNER_CONFIG\" ] || exit 22\n"
         + "[ -z \"$YAMPDF_UNRELATED_TEST_MARKER\" ] || exit 23\n"
         + "printf '\\000\\000\\000\\052%s' '{\"ok\":true,\"kind\":\"pdf\",\"payloadLength\":0}'\n");
     File.SetUnixFileMode(environmentWorker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-    await RunEnvironmentWorker(environmentWorker, input);
+    try { await RunEnvironmentWorker(environmentWorker, input); }
+    finally
+    {
+        Environment.SetEnvironmentVariable("PATH", previousPath);
+        Environment.SetEnvironmentVariable("path", previousLowerPath);
+    }
 }
 
 static async Task RunEnvironmentWorker(string worker, ReadOnlyMemory<byte> input)
