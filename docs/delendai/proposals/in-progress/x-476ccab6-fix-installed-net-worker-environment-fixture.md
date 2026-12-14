@@ -2,7 +2,7 @@
 id: x-476ccab6
 title: "Fix installed .NET worker environment fixture"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
