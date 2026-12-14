@@ -5,20 +5,21 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const toolbox = 'yampdf-toolbox';
+const dockerExecutable = process.platform === 'linux' ? '/usr/bin/docker' : 'docker';
 
 function git(directory: string, ...args: string[]): string {
 	return execFileSync('git', ['-c', 'user.name=Composer fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: directory, encoding: 'utf8' }).trim();
 }
 
 function composer(directory: string, ...args: string[]): string {
-	return execFileSync('docker', [
+	return execFileSync(dockerExecutable, [
 		'run', '--rm', '--network', 'none', '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 		'-v', `${directory}:/work`, '-w', '/work', toolbox, 'composer', ...args,
 	], { encoding: 'utf8' });
 }
 
 function php(directory: string, ...args: string[]): string {
-	return execFileSync('docker', [
+	return execFileSync(dockerExecutable, [
 		'run', '--rm', '--network', 'none', '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 		'-v', `${directory}:/work`, '-w', '/work', toolbox, 'php', ...args,
 	], { encoding: 'utf8' });
