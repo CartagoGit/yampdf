@@ -2,12 +2,14 @@
 id: x-5e722d8d
 title: "Use monotonic clocks for PHP worker deadlines"
 kind: fix
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T08:32:34.414Z
+shipped-in:
+  - "44bbf9a9d2ae9974d13bb37f9f860ae0a19f3e8a"
 ---
 
 # x-5e722d8d — Use monotonic clocks for PHP worker deadlines
@@ -31,7 +33,7 @@ WSL toolbox blocked-write probes returned RENDER_TIMEOUT but elapsed wall measur
 - global_gate: none
 
 ### S1 — Use monotonic PHP worker deadlines
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: none
@@ -40,8 +42,10 @@ WSL toolbox blocked-write probes returned RENDER_TIMEOUT but elapsed wall measur
   - "`bun run validate` and `bun run typecheck` pass."
 - ledger: {"activeMs":111181,"agent":"gpt-6-luna","at":"2026-12-14T08:46:03.181Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-5e722d8d-S1/use-monotonic-clocks-for-php-worker-deadlines","wallMs":111181}
 - shipped-in: `44bbf9a9d2ae`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- review-log: approved by deepseek-v4.1-flash — verified at 44bbf9a9d2ae, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Ran once after building the required native worker; exit 0, bindings ALL PASS, including cross-binding ordered merge parity (TS/Python/PHP path+bytes match wor… (2) validate exited 0 with validate: PASS; typecheck exited 0. — Approved x-5e722d8d S1 at 44bbf9a9d2ae: bindings ALL PASS with the PHP timeout contract and cross-binding parity; validate and typecheck pass.
 
 ## acceptance
 
