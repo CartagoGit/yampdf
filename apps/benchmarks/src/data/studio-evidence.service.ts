@@ -181,8 +181,13 @@ async function readOptionalStudioAttempt(path: string): Promise<string | null> {
 	}
 	try {
 		const metadata = await handle.stat();
-		const currentPath = await lstat(path);
+		const currentPath = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === 'ENOENT') return null;
+			throw error;
+		});
+		if (!currentPath) return null;
 		if (!metadata.isFile() || currentPath.isSymbolicLink() || !currentPath.isFile()
+			|| metadata.dev !== beforeOpen.dev || metadata.ino !== beforeOpen.ino
 			|| metadata.dev !== currentPath.dev || metadata.ino !== currentPath.ino) {
 			throw new Error('Benchmark attempt marker is not a stable regular file.');
 		}
@@ -196,7 +201,19 @@ async function readOptionalStudioAttempt(path: string): Promise<string | null> {
 			bytesRead += result.bytesRead;
 		}
 		if (bytesRead > MAX_STUDIO_ATTEMPT_BYTES) throw new Error('Benchmark attempt marker exceeds 64 KiB.');
-		if (bytesRead !== metadata.size) throw new Error('Benchmark attempt marker changed while being read.');
+		const afterRead = await handle.stat();
+		if (bytesRead !== metadata.size || afterRead.size !== metadata.size
+			|| afterRead.mtimeMs !== metadata.mtimeMs || afterRead.ctimeMs !== metadata.ctimeMs) {
+			throw new Error('Benchmark attempt marker changed while being read.');
+		}
+		const finalPath = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === 'ENOENT') return null;
+			throw error;
+		});
+		if (!finalPath) return null;
+		if (finalPath.isSymbolicLink() || !finalPath.isFile() || finalPath.dev !== metadata.dev || finalPath.ino !== metadata.ino) {
+			throw new Error('Benchmark attempt marker changed while being read.');
+		}
 		return buffer.subarray(0, bytesRead).toString('utf8');
 	} finally {
 		await handle.close();
