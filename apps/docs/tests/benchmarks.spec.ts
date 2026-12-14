@@ -23,18 +23,23 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
       const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
       const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
       const documentLocales: Array<string | null> = [];
+      const selectedLocales: Array<string | null> = [];
       await new HTMLRewriter()
         .on("html", {
           element: (html) => { documentLocales.push(html.getAttribute("lang")); },
         })
-        .on('link[rel="alternate"][hreflang]', {
+        .on('link[rel="alternate"]', {
           element: (link) => { alternateLinks.push({ href: link.getAttribute("href"), locale: link.getAttribute("hreflang") }); },
+        })
+        .on("#lang option[selected]", {
+          element: (option) => { selectedLocales.push(option.getAttribute("value")); },
         })
         .on("#lang option[data-href]", {
           element: (option) => { alternateChoices.push({ href: option.getAttribute("data-href"), locale: option.getAttribute("value") }); },
         })
         .transform(new Response(page)).text();
       expect(documentLocales).toEqual([locale]);
+      expect(selectedLocales).toEqual([locale]);
       const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
       expect(alternateLinks).toEqual(expectedAlternate);
       expect(alternateChoices).toEqual(expectedAlternate);
