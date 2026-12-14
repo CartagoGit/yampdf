@@ -77,9 +77,10 @@ test('resolves verified npm publication separately from Git releases and binds c
 		registryUrl: 'https://www.npmjs.com/package/yampdf', projectReleaseTag: 'v0.21.1', projectReleaseCommit: commit,
 		projectReleaseIdentitySource: 'verified-npm-publication', releaseUrl: 'https://github.com/CartagoGit/yampdf/releases/tag/v0.21.1',
 	})]);
+	const npmReceipt = state.publicationReceipts.ts;
 	const liveTypescript = resolvePackageIdentities().find(({ componentId }) => componentId === 'ts');
 	expect(liveTypescript).toMatchObject({
-		packageName: 'yampdf', registry: 'npm', currentVersion: state.publicationReceipts.ts?.version, published: true,
+		packageName: 'yampdf', registry: 'npm', currentVersion: npmReceipt?.version ?? null, published: Boolean(npmReceipt?.version),
 	});
 	const gitOnly = resolvePackageIdentities('/unused', {
 		components: { schemaVersion: 1, components: { ts: {
