@@ -37,6 +37,7 @@ A package published to an approved registry may also be offered as a verified Gi
 - acceptance:
   - "`bun test tools/scripts/package/release-download-plan.spec.ts --bail` verifies deterministic planning, correct receipt and promotion mapping, rejected collisions and tampering, GitHub limits, and zero forge writes."
   - "`bun tools/scripts/package/release-download-plan.script.ts --help`, `bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/release-download-plan.spec.ts @dbc3c67
 
 ## acceptance
 
