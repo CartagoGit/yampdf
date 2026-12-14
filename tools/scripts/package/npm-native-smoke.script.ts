@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { chromeTestPath, chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 
@@ -16,8 +17,76 @@ if (process.argv.length > 2 && !retainArchives) throw new Error('Usage: npm-nati
 const product = productPaths(root);
 const target = nativeTargetForCurrentRuntime();
 if (!target) throw new Error(`no npm worker target for ${process.platform}/${process.arch} and detected libc`);
+const expectedTarget = process.env.YAMPDF_EXPECTED_TARGET;
+if (expectedTarget && expectedTarget !== target.id) {
+	throw new Error(`native consumer runner target ${target.id} differs from expected matrix target ${expectedTarget}`);
+}
+const sassManifest = JSON.parse(readFileSync(join(product.core, 'toolchain/dart-sass.json'), 'utf8')) as {
+	version: string;
+	targets: Record<string, { archiveSha256: string; runtimeSha256: string; snapshotSha256: string; licenseSha256: string }>;
+};
+const sassPin = sassManifest.targets[target.id];
+if (!sassPin) throw new Error(`no verified Dart Sass target for ${target.id}`);
+const enginePath = chromeTestPath(root);
+const enginePin = managedChromeTarget(target.id);
+if (!enginePin || !existsSync(enginePath)) throw new Error(`managed browser is missing for ${target.id}; run bun run fetch-engine first`);
+const engineSha256 = createHash('sha256').update(readFileSync(enginePath)).digest('hex');
+const engineReceipt = JSON.parse(readFileSync(join(dirname(dirname(enginePath)), 'engine.lock.json'), 'utf8')) as {
+	version: string; sha256: string; binarySha256: string;
+};
+if (engineReceipt.version !== chromeToolchain.version || engineReceipt.sha256 !== enginePin.sha256 || engineReceipt.binarySha256 !== engineSha256) {
+	throw new Error('managed browser differs from its verified cache receipt or checked-in archive pin');
+}
 const fixture = join(product.core, 'tests/fixtures/signatures/certification.pdf');
 if (!existsSync(fixture)) throw new Error(`synthetic PDF fixture is missing: ${fixture}`);
+
+const pdfTextScript = String.raw`
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const pdfModule = createRequire(process.argv[1]).resolve('pdfjs-dist/legacy/build/pdf.mjs');
+const { getDocument, OPS } = await import(pathToFileURL(pdfModule));
+const task = getDocument({ data: new Uint8Array(readFileSync(0)), isEvalSupported: false });
+try {
+	const document = await task.promise;
+	const pages = [];
+	const fillColors = [];
+	for (let index = 1; index <= document.numPages; index++) {
+		const page = await document.getPage(index);
+		const content = await page.getTextContent();
+		pages.push(content.items.map(item => 'str' in item ? item.str : '').join(' '));
+		const operators = await page.getOperatorList();
+		for (let offset = 0; offset < operators.fnArray.length; offset++) {
+			if (operators.fnArray[offset] === OPS.setFillRGBColor) fillColors.push(operators.argsArray[offset]?.[0]);
+		}
+	}
+	console.log(JSON.stringify({ pages, fillColors }));
+} finally {
+	await task.destroy();
+}
+`;
+
+function inspectPdf(pdf: Buffer): { text: string; fillColors: string[] } {
+	const result = spawnSync(nodeExecutable, ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
+		input: pdf, encoding: 'utf8', env: process.env, timeout: 30_000, maxBuffer: 1024 * 1024,
+	});
+	if (result.error || result.status !== 0) {
+		throw new Error(`PDF.js text extraction failed: ${result.error?.message ?? (result.stderr || result.stdout)}`);
+	}
+	const report = JSON.parse(result.stdout.trim().split('\n').at(-1)!) as { pages: string[]; fillColors: string[] };
+	return { text: report.pages.join(' '), fillColors: report.fillColors };
+}
+
+async function assertStyledSassPdf(pdf: Buffer, label: string): Promise<void> {
+	const inspection = inspectPdf(pdf);
+	const marker = inspection.text.replace(/\s+/gu, '');
+	if (!marker.includes('SASSPROOFMARKER')) throw new Error(`${label} PDF did not retain the PDF.js-extracted Sass marker: ${JSON.stringify(marker.slice(0, 200))}`);
+	const isRed = inspection.fillColors.some((color) => {
+		const match = /^#([\da-f]{6})$/iu.exec(color);
+		return match?.[1]?.toLowerCase() === 'e63946';
+	});
+	if (!isRed) throw new Error(`${label} PDF does not contain the Sass-rendered red fill: ${JSON.stringify(inspection.fillColors)}`);
+}
 
 function run(command: string, args: string[], cwd: string, env = process.env): string {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8', env });
@@ -66,9 +135,24 @@ const output = join(consumer, 'merged output with spaces.pdf');
 const esmFile = join(consumer, 'consumer.mjs');
 const cjsFile = join(consumer, 'consumer.cjs');
 const pureFile = join(consumer, 'import-only.cjs');
+const sassFile = join(consumer, 'sass-consumer.cjs');
 const bunFile = join(bunConsumer, 'consumer.ts');
 const preload = join(consumer, 'worker-fetch-preload.cjs');
 const fetchLog = join(consumer, 'worker-fetch.log');
+const indentedSassSource = [
+	'$sass-proof: #e63946',
+	'@page',
+	'  margin: 0',
+	'  size: 100mm 60mm',
+	'html, body',
+	'  margin: 0',
+	'#sass-proof',
+	'  width: 40mm',
+	'  height: 40mm',
+	'  background: $sass-proof',
+	'  color: white',
+	'  font: 16pt sans-serif',
+].join('\n');
 const common = `
 const fixture = ${JSON.stringify(input)};
 const output = ${JSON.stringify(output)};
@@ -83,6 +167,26 @@ console.log(JSON.stringify({ onePageCount, mergedPages, outputExists: fs.existsS
 writeFileSync(esmFile, `import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as api from 'yampdf'; ${common}`);
 writeFileSync(cjsFile, `const assert = require('node:assert/strict'); const fs = require('node:fs'); const api = require('yampdf'); ${common}`);
 writeFileSync(pureFile, `require('yampdf'); require('node:assert/strict').ok(!require('node:fs').existsSync(${JSON.stringify(fetchLog)}), 'importing the SDK never fetches a worker');`);
+writeFileSync(sassFile, `
+const fs = require('node:fs');
+const api = require('yampdf');
+const [kind, pdfPath] = process.argv.slice(2);
+const scss = '$sass-proof: #e63946; @page { margin: 0; size: 100mm 60mm; } html, body { margin: 0; } #sass-proof { width: 40mm; height: 40mm; background: $sass-proof; color: white; font: 16pt sans-serif; }';
+const sass = ${JSON.stringify(indentedSassSource)};
+const styles = kind === 'css' ? [{ type: 'css', content: '@page { margin: 0; size: 100mm 60mm; } #sass-proof { width: 40mm; height: 40mm; background: #e63946; }' }]
+  : kind === 'sass' ? [{ type: 'sass', content: sass }]
+  : [{ type: 'scss', content: kind === 'invalid' ? '$sass-proof: #e63946; #sass-proof { color: $missing ' : scss }];
+try {
+  const pdf = api.render({ html: '<main><div id="sass-proof">SASS PROOF MARKER</div></main>', styles, size: ['100mm', '60mm'], network: false }, { enginePath: process.env.YAMPDF_ENGINE, timeoutMs: 120000 });
+  fs.writeFileSync(pdfPath, pdf);
+  console.log(JSON.stringify({ ok: true, pages: api.inspect(pdfPath).pages, bytes: pdf.length }));
+} catch (error) {
+  const message = error && typeof error.message === 'string' ? error.message : String(error);
+  const code = error && typeof error.code === 'string' ? error.code : message.match(/\\[([A-Z_]+)\\]/)?.[1];
+  console.log(JSON.stringify({ ok: false, code, message }));
+  process.exitCode = 1;
+}
+`);
 writeFileSync(bunFile, `import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as api from 'yampdf'; ${common}`);
 writeFileSync(preload, `
 const fs = require('node:fs');
@@ -134,6 +238,82 @@ try {
 	writeFileSync(join(legacyDirectory, target.binaryFilename), 'synthetic incompatible worker', { mode: 0o700 });
 	const shadowed = run(nodeExecutable, [esmFile], consumer, warmEnv);
 	reports.push({ format: 'ESM warm offline with legacy worker installed', result: JSON.parse(shadowed.trim()) });
+	mkdirSync(join(consumer, 'core'));
+	if (existsSync(join(consumer, '.git'))) throw new Error('Sass consumer unexpectedly resolves inside a Git checkout');
+	const sassHome = join(consumer, 'sass cache home');
+	const sassCssHome = join(consumer, 'CSS cache home');
+	const sassMissHome = join(consumer, 'offline miss home');
+	for (const directory of [sassHome, sassCssHome, sassMissHome]) mkdirSync(directory);
+	const sassCacheFor = (home: string) => process.platform === 'win32'
+		? join(home, 'Local AppData', 'yampdf', 'sass')
+		: process.platform === 'darwin'
+			? join(home, 'Library', 'Caches', 'yampdf', 'sass')
+			: join(home, '.cache', 'yampdf', 'sass');
+	const sassEnvironment = (home: string, offline: boolean): NodeJS.ProcessEnv => {
+		const env: NodeJS.ProcessEnv = {
+			...process.env,
+			HOME: home,
+			USERPROFILE: home,
+			LOCALAPPDATA: join(home, 'Local AppData'),
+			XDG_CACHE_HOME: join(home, '.cache'),
+			TMPDIR: consumer,
+			TMP: consumer,
+			TEMP: consumer,
+			YAMPDF_HOME: consumer,
+			YAMPDF_WORKER_CACHE: cache,
+			YAMPDF_ENGINE: enginePath,
+		};
+		delete env.YAMPDF_WORKER;
+		delete env.YAMPDF_SASS_COMPILER;
+		delete env.YAMPDF_OFFLINE;
+		if (offline) env.YAMPDF_OFFLINE = '1';
+		return env;
+	};
+	const renderSassConsumer = (label: string, kind: 'css' | 'scss' | 'sass' | 'invalid', home: string, offline: boolean) => {
+		const pdfPath = join(consumer, `${label}.pdf`);
+		const result = spawnSync(nodeExecutable, [sassFile, kind, pdfPath], {
+			cwd: consumer, encoding: 'utf8', env: sassEnvironment(home, offline), timeout: 180_000,
+		});
+		if (result.error) throw result.error;
+		let report: { ok: boolean; pages?: number; bytes?: number; code?: string; message?: string };
+		try { report = JSON.parse(result.stdout.trim()) as typeof report; }
+		catch { throw new Error(`${label} consumer returned no JSON (status ${result.status}): ${result.stderr || result.stdout || 'empty output'}`); }
+		return { result, report, pdfPath };
+	};
+	const css = renderSassConsumer('css-offline', 'css', sassCssHome, true);
+	if (css.result.status !== 0 || !css.report.ok || css.report.pages !== 1) throw new Error(`CSS offline render failed: ${css.result.stderr || JSON.stringify(css.report)}`);
+	if (existsSync(join(sassCacheFor(sassCssHome), sassManifest.version, target.id))) throw new Error('Plain CSS provisioned Sass unexpectedly');
+	const coldSass = renderSassConsumer('scss-cold', 'scss', sassHome, false);
+	if (coldSass.result.status !== 0 || !coldSass.report.ok || coldSass.report.pages !== 1) throw new Error(`cold external SCSS render failed: ${coldSass.result.stderr || JSON.stringify(coldSass.report)}`);
+	const coldPdf = readFileSync(coldSass.pdfPath);
+	await assertStyledSassPdf(coldPdf, 'cold SCSS');
+	const activationPath = join(sassCacheFor(sassHome), sassManifest.version, target.id, 'sass.lock.json');
+	if (!existsSync(activationPath)) throw new Error('cold SCSS render did not activate its verified Sass cache');
+	const activation = JSON.parse(readFileSync(activationPath, 'utf8')) as { version: string; target: string; archive_sha256: string; runtime_sha256: string; snapshot_sha256: string; license_sha256: string };
+	if (activation.version !== sassManifest.version || activation.target !== target.id
+		|| activation.archive_sha256 !== sassPin.archiveSha256 || activation.runtime_sha256 !== sassPin.runtimeSha256
+		|| activation.snapshot_sha256 !== sassPin.snapshotSha256 || activation.license_sha256 !== sassPin.licenseSha256) {
+		throw new Error('Sass activation receipt differs from the checked-in official target pin');
+	}
+	const warmScss = renderSassConsumer('scss-warm-offline', 'scss', sassHome, true);
+	if (warmScss.result.status !== 0 || !warmScss.report.ok || warmScss.report.pages !== 1) throw new Error(`warm offline SCSS render failed: ${warmScss.result.stderr || JSON.stringify(warmScss.report)}`);
+	await assertStyledSassPdf(readFileSync(warmScss.pdfPath), 'warm offline SCSS');
+	const warmSass = renderSassConsumer('sass-warm-offline', 'sass', sassHome, true);
+	if (warmSass.result.status !== 0 || !warmSass.report.ok || warmSass.report.pages !== 1) throw new Error(`warm offline indented Sass render failed: ${warmSass.result.stderr || JSON.stringify(warmSass.report)}`);
+	await assertStyledSassPdf(readFileSync(warmSass.pdfPath), 'warm offline indented Sass');
+	const invalidSass = renderSassConsumer('scss-invalid-offline', 'invalid', sassHome, true);
+	if (invalidSass.result.status === 0 || invalidSass.report.ok || invalidSass.report.code !== 'COMPILE_FAILED') throw new Error(`invalid SCSS was not rejected by the packaged worker: ${JSON.stringify(invalidSass.report)}`);
+	const coldMiss = renderSassConsumer('scss-cold-offline-miss', 'scss', sassMissHome, true);
+	if (coldMiss.result.status === 0 || coldMiss.report.ok || !coldMiss.report.message?.includes('offline policy: no verified Sass compiler is provisioned')) {
+		throw new Error(`offline cold Sass cache did not fail closed: ${JSON.stringify(coldMiss.report)}`);
+	}
+	if (existsSync(join(sassCacheFor(sassMissHome), sassManifest.version, target.id, 'sass.lock.json'))) throw new Error('offline Sass cache miss left an activation behind');
+	reports.push({ format: 'CSS offline without Sass cache', result: css.report });
+	reports.push({ format: 'external SCSS cold online', result: { ...coldSass.report, activation } });
+	reports.push({ format: 'SCSS warm offline', result: warmScss.report });
+	reports.push({ format: 'indented Sass warm offline', result: warmSass.report });
+	reports.push({ format: 'invalid SCSS warm offline', result: invalidSass.report });
+	reports.push({ format: 'SCSS cold offline miss', result: coldMiss.report });
 	const fetchedUrls = readFileSync(fetchLog, 'utf8').trim().split('\n').filter(Boolean);
 	if (fetchedUrls.length !== 1 || fetchedUrls.some((url) => url !== packed.workerAssetUrl)) throw new Error(`worker preload observed ${fetchedUrls.length} unexpected fetches`);
 	const releaseTag = workerUrl.pathname.split('/').filter(Boolean).at(-2);
@@ -145,7 +325,7 @@ try {
 		? windowsProcessIdsForExecutable(cachedWorker).length !== 0
 		: run('ps', ['-eo', 'args='], root).split('\n').some((line) => line.includes(cache));
 	if (workerStillRunning) throw new Error('a native worker process remained after the consumers exited');
-	summary = { result: 'passed', platform: target.id, nodeVersion: nodeVersion.stdout.trim(), npmVersion: npmVersion.stdout.trim(), coreVersion: packed.coreVersion, sdkTarballSha256: packed.sdk.sha256, workerBinarySha256: packed.workerSourceSha256, consumers: reports, noWorkerProcessRemained: true };
+	summary = { result: 'passed', platform: target.id, nodeVersion: nodeVersion.stdout.trim(), npmVersion: npmVersion.stdout.trim(), coreVersion: packed.coreVersion, sdkTarballSha256: packed.sdk.sha256, workerBinarySha256: packed.workerSourceSha256, engineSha256, sass: { version: sassManifest.version, target: target.id, archiveSha256: activation.archive_sha256, runtimeSha256: activation.runtime_sha256, snapshotSha256: activation.snapshot_sha256, licenseSha256: activation.license_sha256, coldCacheHomeIsPrivateConsumer: true, extractedText: 'SASS PROOF MARKER', expectedRgb: [230, 57, 70] }, consumers: reports, noWorkerProcessRemained: true };
 } catch (error) {
 	failures++;
 	console.error(error instanceof Error ? error.message : String(error));
