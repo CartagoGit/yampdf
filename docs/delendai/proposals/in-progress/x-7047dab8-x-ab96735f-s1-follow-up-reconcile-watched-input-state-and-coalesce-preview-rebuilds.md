@@ -2,7 +2,7 @@
 id: x-7047dab8
 title: "x-ab96735f S1 follow-up: Reconcile watched input state and coalesce Preview rebuilds"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
