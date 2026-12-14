@@ -2,6 +2,8 @@ using System.Text.Json.Nodes;
 using YamPdf;
 
 var worker = Environment.GetEnvironmentVariable("YAMPDF_DOTNET_TEST_WORKER") ?? throw new Exception("test worker missing");
+if (WorkerEnvironment.Filtered().ContainsKey("YAMPDF_TEST_UNRELATED_PARENT"))
+    throw new Exception("unrelated parent marker crossed the .NET worker environment projection");
 var client = new YamPdfClient(worker);
 var directory = Directory.CreateTempSubdirectory("yampdf-dotnet-offline-");
 try
