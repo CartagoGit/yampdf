@@ -32,7 +32,7 @@ The review of f-6375732e S6 delegated these criteria here (follow-up), so the re
 
 ### S1 — Prove generation timing, 2000-page performance and final-session restore
 - **Status**: pending
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/performance.spec.ts`
+- **Files**: `new:libs/native/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
