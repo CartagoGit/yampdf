@@ -1039,11 +1039,14 @@ function clearProjectionDiagnostics(): void {
 	renderProjectionDiagnostics();
 }
 
-function scheduleProjectionValidation(dirty = true): void {
+function scheduleProjectionValidation(
+	dirty = true,
+	options: { readonly cancelPending?: boolean; readonly preserveFinalRenderState?: boolean } = {},
+): void {
 	syncDocumentState();
 	renderProjectionConsent();
 	dataFeature.renderDataSummary();
-	previewCommand.cancelPending();
+	if (options.cancelPending !== false) previewCommand.cancelPending();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
 	projectionValidationController?.abort();
 	const revision = ++projectionValidationRevision;
@@ -1051,7 +1054,7 @@ function scheduleProjectionValidation(dirty = true): void {
 	cancelAutoPreview();
 	runProjectionBtn.hidden = true;
 	clearProjectionDiagnostics();
-	setCodeState('previewWaiting', 'idle');
+	if (!(options.preserveFinalRenderState && previewCommand.isFinalRendering)) setCodeState('previewWaiting', 'idle');
 	setProjectionValidation('pending', t('projectionValidationPending', lang));
 	projectionValidationTimer = setTimeout(() => void (async () => {
 		if (revision !== projectionValidationRevision) return;
@@ -1365,6 +1368,7 @@ repeatTemplateTa.addEventListener('scroll', () => positionEditorMarker(repeatTem
 wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
 wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
 dataFeature.fillDataPresets();
+dataFeature.applyRepeatPreset('product-label', false);
 void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
@@ -1411,11 +1415,10 @@ pdfViewer.setEnabled(false);
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
-dataFeature.applyRepeatPreset('product-label', false);
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
 wirePreviewHotReload();
-scheduleProjectionValidation(false);
+scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
 if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
 await previewCommand.bootstrapFinalSession();

@@ -32,6 +32,102 @@ afterEach(() => {
 	server = null;
 });
 
+test('late capability startup preserves an accepted file-backed render', async () => {
+	server = await createPreviewServer({ port: 0 });
+	const browser = await openPerformanceBrowser(server.url, 1440, 900);
+	try {
+		await browser.client.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+			const originalFetch = window.fetch;
+			let releaseCapabilities;
+			const capabilitiesGate = new Promise(resolve => { releaseCapabilities = resolve; });
+			window.releaseStartupCapabilities = releaseCapabilities;
+			window.fetch = async (...args) => {
+				if (new URL(String(args[0]), location.href).pathname === '/api/capabilities') {
+					window.capabilitiesWaiting = true;
+					await capabilitiesGate;
+				}
+				return originalFetch(...args);
+			};
+		})()` });
+		await browser.client.send('Page.reload', { ignoreCache: true });
+		await waitFor(async () => await browser.client.evaluate('window.capabilitiesWaiting === true', 2_000) ? true : null, 15_000);
+		const result = await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const probe = { started: false, aborted: false, finished: false, status: null };
+			window.startupRenderProbe = probe;
+			const originalFetch = window.fetch;
+			window.fetch = async (...args) => {
+				if (new URL(String(args[0]), location.href).pathname === '/api/render') {
+					probe.started = true;
+					args[1]?.signal?.addEventListener('abort', () => { probe.aborted = true; }, { once: true });
+				}
+				try {
+					const response = await originalFetch(...args);
+					if (new URL(String(args[0]), location.href).pathname === '/api/render') {
+						probe.finished = true;
+						probe.status = response.status;
+					}
+					return response;
+				} catch (error) {
+					if (new URL(String(args[0]), location.href).pathname === '/api/render') probe.finished = true;
+					throw error;
+				}
+			};
+			const set = (id, value, event = 'input') => {
+				const element = byId(id);
+				if (typeof value === 'boolean') element.checked = value;
+				else element.value = value;
+				element.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			set('lang', 'en', 'change');
+			set('livePreview', false, 'change');
+			set('size', 'css', 'change');
+			set('html', '<main>Startup race page</main>');
+			set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}');
+			set('repeatData', '[]');
+			set('repeatTemplate', '');
+			set('repeatEnabled', true, 'change');
+			set('repeatCount', '1');
+			set('allowLargeOutput', true, 'change');
+			byId('render').click();
+			const requestDeadline = Date.now() + 15_000;
+			while (Date.now() < requestDeadline && !probe.started && !probe.aborted) await new Promise(resolve => setTimeout(resolve, 10));
+			if (!probe.started) throw new Error('Final render did not start while capability initialization was held');
+			window.releaseStartupCapabilities();
+			const deadline = Date.now() + 30_000;
+			while (Date.now() < deadline && !probe.finished && !probe.aborted) await new Promise(resolve => setTimeout(resolve, 25));
+			while (Date.now() < deadline && !document.querySelector('#pages canvas') && !probe.aborted) await new Promise(resolve => setTimeout(resolve, 25));
+			return {
+				probe,
+				repeatCount: byId('repeatCount').value,
+				repeatData: byId('repeatData').value,
+				repeatTemplate: byId('repeatTemplate').value,
+				allowLargeOutput: byId('allowLargeOutput').checked,
+				generation: await fetch('/api/session').then(response => response.json()).then(session => session.generation ?? null),
+			};
+		})()`) as {
+			probe: { started: boolean; aborted: boolean; finished: boolean; status: number | null };
+			repeatCount: string;
+			repeatData: string;
+			repeatTemplate: string;
+			allowLargeOutput: boolean;
+			generation: { finalPageCount?: number; byteLength?: number } | null;
+		};
+		expect(result.probe.started).toBe(true);
+		expect(result.probe.aborted).toBe(false);
+		expect(result.probe.finished).toBe(true);
+		expect(result.probe.status).toBe(200);
+		expect(result.repeatCount).toBe('1');
+		expect(result.repeatData).toBe('[]');
+		expect(result.repeatTemplate).toBe('');
+		expect(result.allowLargeOutput).toBe(true);
+		expect(result.generation?.finalPageCount).toBe(1);
+		expect(result.generation?.byteLength).toBeGreaterThan(0);
+	} finally {
+		await browser.close();
+	}
+}, 60_000);
+
 test('400000-page file-backed preview', async () => {
 	server = await createPreviewServer({ port: 0 });
 	const browser = await openPerformanceBrowser(server.url, 1440, 900);
