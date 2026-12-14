@@ -41,6 +41,7 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @bd5e165
 - criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bd5e165
 - ledger: {"activeMs":622828,"agent":"gpt-6-luna","at":"2026-12-14T11:21:28.828Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-a9d297cd-S1/measure-and-shorten-the-preview-path-to-its","wallMs":1516828}
+- shipped-in: `cbd2fd427cc8`
 
 ### S2 — Remove avoidable work from the measured critical path
 - **Status**: pending
