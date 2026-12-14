@@ -1,0 +1,484 @@
+import { createHash } from 'node:crypto';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createReadStream } from 'node:fs';
+import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
+import { parseWorkerAssetManifest, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
+import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
+import { verifyRegistryReceipt } from './registry-candidate.script.ts';
+
+const digestPattern = /^[a-f0-9]{64}$/u;
+const revisionPattern = /^[a-f0-9]{40}$/u;
+const receiptLimit = 64 * 1024;
+const archiveLimit = 64 * 1024 * 1024;
+const fileLimit = 16 * 1024 * 1024;
+const components = ['ts', 'python', 'php'] as const;
+type Component = typeof components[number];
+
+interface ArchiveReceipt {
+	readonly file: string;
+	readonly bytes: number;
+	readonly sha256: string;
+}
+interface CandidateReceipt {
+	readonly schemaVersion: 1;
+	readonly component: Component;
+	readonly commit: string;
+	readonly version: string;
+	readonly artifacts: readonly ArchiveReceipt[];
+}
+interface CandidateProvenance {
+	readonly schemaVersion: 1;
+	readonly component: Component;
+	readonly tag: string;
+	readonly pullRequest: number;
+	readonly commit: string;
+	readonly version: string;
+	readonly certifiedCandidate: string;
+}
+interface PreparedInstall {
+	readonly directory: string;
+	readonly revision: string;
+	readonly version: string;
+	readonly origin: 'package';
+	readonly sha256: string;
+}
+interface PreparedWorker {
+	readonly path: string;
+	readonly version: string;
+	readonly revision: string;
+	readonly sha256: string;
+	readonly origin: 'package';
+	readonly releaseTag: string;
+	readonly manifestPath: string;
+	readonly manifestSha256: string;
+}
+interface PreparedEngine {
+	readonly path: string;
+	readonly version: string;
+	readonly sha256: string;
+}
+export interface SdkProofManifests {
+	readonly plan: {
+		readonly worker: PreparedWorker;
+		readonly engine: PreparedEngine;
+		readonly installations: Record<Component, PreparedInstall & { readonly archive: { readonly path: string; readonly sha256: string } }>;
+		readonly observedRuntimes: Record<'node' | 'python' | 'php', { readonly runtimeVersion: string; readonly architecture: string; readonly system: string }>;
+	};
+	readonly preview: {
+		readonly worker: PreparedWorker;
+		readonly engine: PreparedEngine;
+		readonly installations: Record<Component, PreparedInstall>;
+		readonly observedRuntimes: Record<'node' | 'python' | 'php', { readonly runtimeVersion: string; readonly architecture: string; readonly system: string }>;
+	};
+}
+export interface SdkProofInput {
+	/** One directory per SDK (`ts`, `python`, `php`), each with receipt.json and its listed archives. */
+	readonly receipts: string;
+	/** Exact project GitHub Release asset bundle containing worker-assets.json, worker-builds.json and binaries. */
+	readonly workerBundle: string;
+	readonly enginePath: string;
+	readonly output: string;
+	readonly repositoryRoot: string;
+}
+export interface SdkProofServices {
+	readonly verifyEngine: (path: string) => { readonly version: string; readonly sha256: string };
+	readonly observeRuntimes: () => SdkProofManifests['preview']['observedRuntimes'];
+	/** Test seams for deterministic synthetic fixtures. The CLI never accepts these overrides. */
+	readonly verifyCandidateReceipt?: typeof verifyRegistryReceipt;
+	readonly verifyTaggedProvenance?: (provenance: CandidateProvenance, root: string) => void;
+	readonly verifyManifestIdentity?: (manifest: WorkerAssetManifest, revision: string) => void;
+}
+
+function record(value: unknown, label: string): Record<string, unknown> {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`Invalid ${label}`);
+	return value as Record<string, unknown>;
+}
+function safeChild(root: string, value: string): string {
+	if (!value || isAbsolute(value) || value.split(/[\\/]/u).some((part) => part === '..' || part === '')) throw new Error('Artifact path leaves its receipt directory');
+	const path = resolve(root, value);
+	const from = relative(root, path);
+	if (!from || from === '..' || from.startsWith(`..${sep}`) || isAbsolute(from)) throw new Error('Artifact path leaves its receipt directory');
+	return path;
+}
+async function hashFile(path: string, maximum = archiveLimit): Promise<{ bytes: number; sha256: string }> {
+	const info = await lstat(path);
+	if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > maximum) throw new Error('Invalid or oversized proof artifact');
+	const hash = createHash('sha256');
+	let bytes = 0;
+	for await (const chunk of createReadStream(path)) {
+		bytes += chunk.length;
+		if (bytes > maximum) throw new Error('Proof artifact exceeds its byte limit');
+		hash.update(chunk);
+	}
+	return { bytes, sha256: hash.digest('hex') };
+}
+async function readJson(path: string, maximum: number, label: string): Promise<unknown> {
+	try {
+		const info = await lstat(path);
+		if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > maximum) throw new Error('size/type');
+		return JSON.parse(await readFile(path, 'utf8')) as unknown;
+	} catch {
+		throw new Error(`Invalid or missing ${label}`);
+	}
+}
+function archiveList(path: string, format: 'tar' | 'zip'): string[] {
+	const args = format === 'tar' ? ['-tzf', path] : ['-Z1', path];
+	const result = spawnSync(format === 'tar' ? 'tar' : 'unzip', args, { encoding: 'utf8', timeout: 10_000, maxBuffer: 128 * 1024 });
+	if (result.status !== 0 || result.error) throw new Error('Could not inspect a verified SDK archive');
+	const names = result.stdout.split('\n').filter(Boolean);
+	if (!names.length || names.length > 256 || names.some((name) => !/^[A-Za-z0-9._/+@-]+$/u.test(name) || name.startsWith('/')
+		|| name.split('/').some((part) => part === '..' || part === '.'))) throw new Error('SDK archive has unsafe or excessive members');
+	if (new Set(names).size !== names.length) throw new Error('SDK archive has duplicate members');
+	return names;
+}
+function archiveMember(path: string, member: string, format: 'tar' | 'zip'): Buffer {
+	if (!/^[A-Za-z0-9._/+@-]+$/u.test(member) || member.startsWith('-')) throw new Error('Invalid SDK archive member name');
+		const args = format === 'tar' ? ['-xOzf', path, '--', member] : ['-p', path, member];
+	const result = spawnSync(format === 'tar' ? 'tar' : 'unzip', args, { encoding: 'buffer', timeout: 10_000, maxBuffer: fileLimit });
+	if (result.status !== 0 || result.error || !Buffer.isBuffer(result.stdout) || result.stdout.length > fileLimit) {
+		throw new Error(`Could not read verified SDK archive member ${member}`);
+	}
+	return result.stdout;
+}
+function verifyTaggedProvenance(provenance: CandidateProvenance, root: string): void {
+	const execute = (args: string[]) => execFileSync('git', args, { cwd: root, encoding: 'utf8', timeout: 5_000, maxBuffer: 128 * 1024 }).trim();
+	const tagRef = `refs/tags/${provenance.tag}`;
+	if (execute(['cat-file', '-t', tagRef]) !== 'tag'
+		|| execute(['rev-parse', '--verify', `${tagRef}^{commit}`]) !== provenance.commit
+		|| execute(['rev-parse', '--verify', `${provenance.certifiedCandidate}^{commit}`]) !== provenance.certifiedCandidate
+		|| execute(['rev-parse', `${provenance.certifiedCandidate}^{tree}`]) !== execute(['rev-parse', `${provenance.commit}^{tree}`])) {
+		throw new Error(`Registry provenance does not match the annotated ${provenance.tag} release`);
+	}
+	const ledger = JSON.parse(execute(['show', `${provenance.commit}:releases/state.json`])) as { versions?: Record<string, string> };
+	if (ledger.versions?.[provenance.component] !== provenance.version) {
+		throw new Error(`Registry provenance version does not match the ${provenance.component} release ledger`);
+	}
+}
+function verifyProvenanceIdentity(value: unknown, component: Component): CandidateProvenance {
+	const provenance = record(value, `${component} candidate provenance`);
+	if (provenance.schemaVersion !== 1 || provenance.component !== component || typeof provenance.tag !== 'string'
+		|| !Number.isSafeInteger(provenance.pullRequest) || (provenance.pullRequest as number) < 1
+		|| typeof provenance.commit !== 'string' || !revisionPattern.test(provenance.commit)
+		|| typeof provenance.version !== 'string' || typeof provenance.certifiedCandidate !== 'string'
+		|| !revisionPattern.test(provenance.certifiedCandidate)) throw new Error(`Invalid ${component} registry candidate provenance`);
+	return provenance as unknown as CandidateProvenance;
+}
+async function verifyReceipt(directory: string, component: Component, services: SdkProofServices, repositoryRoot: string): Promise<{ receipt: CandidateReceipt; archive: string; artifact: ArchiveReceipt; provenance: CandidateProvenance }> {
+	const root = resolve(directory);
+	const value = record(await readJson(join(root, 'receipt.json'), receiptLimit, `${component} receipt`), `${component} receipt`);
+	if (value.schemaVersion !== 1 || value.component !== component || typeof value.commit !== 'string'
+		|| !revisionPattern.test(value.commit) || typeof value.version !== 'string' || !Array.isArray(value.artifacts)
+		|| value.artifacts.length < 1 || value.artifacts.length > 8) throw new Error(`Invalid ${component} registry receipt identity`);
+	const receipt = value as unknown as CandidateReceipt;
+	const provenance = verifyProvenanceIdentity(await readJson(join(root, 'provenance.json'), receiptLimit, `${component} candidate provenance`), component);
+	if (provenance.commit !== receipt.commit || provenance.version !== receipt.version) {
+		throw new Error(`${component} registry receipt differs from its certified candidate provenance`);
+	}
+	const prefix = { ts: 'ts/v', python: 'python/v', php: 'php/v' }[component];
+	if (provenance.tag !== `${prefix}${receipt.version}`) throw new Error(`${component} provenance tag disagrees with its candidate version`);
+	(services.verifyTaggedProvenance ?? verifyTaggedProvenance)(provenance, repositoryRoot);
+	const expected = { component, commit: receipt.commit, version: receipt.version };
+	const verified = await (services.verifyCandidateReceipt ?? verifyRegistryReceipt)(root, expected, value);
+	const eligible = verified.artifacts.filter(({ file }) => component === 'ts' ? file.endsWith('.tgz')
+		: component === 'python' ? file.endsWith('.whl') : file.endsWith('.zip'));
+	if (eligible.length !== 1) throw new Error(`Expected one installable ${component} archive in its verified receipt`);
+	const artifact = eligible[0]!;
+	return { receipt: verified as CandidateReceipt, archive: safeChild(root, artifact.file), artifact, provenance };
+}
+function verifyBuildReceipts(value: unknown, manifest: WorkerAssetManifest): void {
+	if (!Array.isArray(value) || value.length !== manifest.assets.length) throw new Error('Worker build evidence does not cover the manifest');
+	const byTarget = new Map<string, Record<string, unknown>>();
+	for (const item of value) {
+		const receipt = record(item, 'worker build receipt');
+		if (typeof receipt.target !== 'string' || byTarget.has(receipt.target)) throw new Error('Worker build evidence has a duplicate target');
+		byTarget.set(receipt.target, receipt);
+	}
+	for (const asset of manifest.assets) {
+		const receipt = byTarget.get(asset.target);
+		if (!receipt || receipt.filename !== asset.filename || receipt.bytes !== asset.bytes || receipt.sha256 !== asset.sha256
+			|| receipt.revision !== manifest.revision || receipt.coreVersion !== manifest.coreVersion || receipt.inspectionPages !== 1) {
+			throw new Error(`Worker build evidence does not match ${asset.target}`);
+		}
+	}
+}
+async function verifyWorkerBundle(directory: string, npmManifest: WorkerAssetManifest, commit: string): Promise<{ manifest: WorkerAssetManifest; assets: WorkerAsset[] }> {
+	const root = await realpath(resolve(directory));
+	const manifestPath = join(root, 'worker-assets.json');
+	const workerManifest = parseWorkerAssetManifest(await readJson(manifestPath, 128 * 1024, 'worker asset manifest'));
+	if (workerManifest.revision !== commit || workerManifest.releaseTag !== npmManifest.releaseTag
+		|| workerManifest.coreVersion !== npmManifest.coreVersion || JSON.stringify(workerManifest.assets) !== JSON.stringify(npmManifest.assets)) {
+		throw new Error('The npm worker manifest does not match the exact project release worker assets');
+	}
+	verifyBuildReceipts(await readJson(join(root, 'worker-builds.json'), 128 * 1024, 'worker build receipts'), workerManifest);
+	const sumPath = join(root, 'SHA256SUMS');
+	const sumInfo = await lstat(sumPath);
+	if (!sumInfo.isFile() || sumInfo.isSymbolicLink() || sumInfo.size < 1 || sumInfo.size > 64 * 1024) throw new Error('Invalid worker checksum manifest');
+	const sums = await readFile(sumPath, 'utf8');
+	if (sums.length > 64 * 1024) throw new Error('Worker checksum manifest exceeds its limit');
+	const expectedFiles = new Set(['worker-assets.json', 'worker-builds.json', 'worker-notices.tar.gz', ...workerManifest.assets.map(({ filename }) => filename)]);
+	const listed = new Map<string, string>();
+	for (const line of sums.trimEnd().split('\n')) {
+		const match = /^([a-f0-9]{64})  ([A-Za-z0-9._-]+)$/u.exec(line);
+		if (!match || listed.has(match[2]!)) throw new Error('Invalid worker checksum manifest');
+		listed.set(match[2]!, match[1]!);
+	}
+	if (listed.size !== expectedFiles.size || [...expectedFiles].some((file) => !listed.has(file))) throw new Error('Worker checksum manifest does not cover the release bundle');
+	for (const file of expectedFiles) {
+		const info = await lstat(join(root, file));
+		if (!info.isFile() || info.isSymbolicLink()) throw new Error(`Worker release asset is not a regular file: ${file}`);
+		const measured = await hashFile(join(root, file));
+		if (listed.get(file) !== measured.sha256) throw new Error(`Worker release checksum mismatch for ${file}`);
+	}
+	const assets: WorkerAsset[] = [];
+	for (const asset of workerManifest.assets) {
+		const measured = await hashFile(join(root, asset.filename));
+		if (measured.bytes !== asset.bytes || measured.sha256 !== asset.sha256) throw new Error(`Worker release asset mismatch for ${asset.target}`);
+		assets.push(asset);
+	}
+	return { manifest: workerManifest, assets };
+}
+function packageJson(bytes: Buffer): Record<string, unknown> {
+	try { return record(JSON.parse(bytes.toString('utf8')) as unknown, 'npm package manifest'); }
+	catch { throw new Error('Invalid npm package manifest'); }
+}
+function runtimeObservations(): SdkProofManifests['preview']['observedRuntimes'] {
+	const probe = (runtime: 'node' | 'python3' | 'php', code: string, parse: (stdout: string) => { runtimeVersion: string; architecture: string; system: string }) => {
+		const args = runtime === 'node' ? ['-e', code] : runtime === 'python3' ? ['-c', code] : ['-r', code];
+		const result = spawnSync('/usr/bin/docker', ['run', '--rm', '--network', 'none', 'yampdf-toolbox', runtime, ...args], {
+			encoding: 'utf8', timeout: 30_000, maxBuffer: 64 * 1024, env: {},
+		});
+		if (result.status !== 0 || result.error) throw new Error(`Could not observe the toolbox ${runtime} runtime`);
+		return parse(result.stdout.trim());
+	};
+	return {
+		node: probe('node', 'console.log(JSON.stringify({runtimeVersion:process.versions.node,architecture:process.arch,system:process.platform}))', (stdout) => JSON.parse(stdout) as { runtimeVersion: string; architecture: string; system: string }),
+		python: probe('python3', 'import json,platform; print(json.dumps({"runtimeVersion":platform.python_version(),"architecture":platform.machine(),"system":platform.system().lower()}))', (stdout) => JSON.parse(stdout) as { runtimeVersion: string; architecture: string; system: string }),
+		php: probe('php', 'echo json_encode(["runtimeVersion"=>PHP_VERSION,"architecture"=>php_uname("m"),"system"=>strtolower(PHP_OS_FAMILY)]);', (stdout) => JSON.parse(stdout) as { runtimeVersion: string; architecture: string; system: string }),
+	};
+}
+function validateRuntimeObservations(observations: SdkProofManifests['preview']['observedRuntimes'], target: NonNullable<ReturnType<typeof nativeTargetForCurrentRuntime>>): void {
+	const expectedArchitecture = target.cpu === 'x64' ? new Set(['x64', 'x86_64', 'amd64']) : new Set(['arm64', 'aarch64']);
+	for (const runtime of Object.values(observations)) {
+		if (!/^\d+\.\d+\.\d+/u.test(runtime.runtimeVersion) || runtime.system.toLowerCase() !== 'linux'
+			|| !expectedArchitecture.has(runtime.architecture.toLowerCase())) {
+			throw new Error('Toolbox runtime observation does not match the selected worker architecture');
+		}
+	}
+}
+const defaultServices: SdkProofServices = {
+	verifyEngine: (path) => verifyPinnedPreviewTestBrowser(path),
+	observeRuntimes: runtimeObservations,
+};
+
+function coreVersionAt(revision: string, root: string): string {
+	let ledger: unknown;
+	try {
+		ledger = JSON.parse(execFileSync('git', ['show', `${revision}:releases/compatibility.json`], {
+			cwd: root, encoding: 'utf8', timeout: 5_000, maxBuffer: 128 * 1024,
+		})) as unknown;
+	} catch {
+		throw new Error('The SDK receipts refer to an unavailable source revision');
+	}
+	const core = record(record(ledger, 'compatibility ledger').components, 'compatibility components').core;
+	const version = record(core, 'core component').version;
+	if (typeof version !== 'string' || !/^\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u.test(version)) {
+		throw new Error('The source revision has no valid core version');
+	}
+	return version;
+}
+
+async function stagedPackageHash(root: string, component: Component): Promise<string> {
+	const prefix = component === 'ts' ? '' : component === 'python' ? 'yampdf' : 'src';
+	const base = prefix ? join(root, prefix) : root;
+	const names = component === 'ts' ? ['package.json', 'dist/index.cjs']
+		: (await readdir(base, { withFileTypes: true })).filter((entry) => entry.isFile()
+			&& entry.name.endsWith(component === 'python' ? '.py' : '.php')).map(({ name }) => join(prefix, name));
+	if (!names.length) throw new Error(`The verified ${component} archive does not contain its executable SDK files`);
+	const hash = createHash('sha256');
+	for (const name of names.sort()) {
+		const path = join(root, name);
+		const bytes = await readFile(path);
+		if (!bytes.length || bytes.length > fileLimit) throw new Error(`Invalid installed ${component} SDK file`);
+		hash.update(JSON.stringify([name, createHash('sha256').update(bytes).digest('hex')]));
+	}
+	return hash.digest('hex');
+}
+async function stageArchive(component: Component, archive: string, target: string): Promise<void> {
+	await mkdir(target, { recursive: true, mode: 0o700 });
+	if (component === 'ts') {
+		const members = archiveList(archive, 'tar');
+		const packagePrefix = 'package/';
+		const selected = members.filter((member) => member.startsWith(packagePrefix)
+			&& (member === 'package/package.json' || member === 'package/dist/index.cjs'
+				|| member === 'package/dist/worker-assets.json'));
+		if (!selected.includes('package/package.json') || !selected.includes('package/dist/index.cjs')) throw new Error('The npm archive lacks the selected SDK entrypoint');
+		for (const member of selected) {
+			const relativePath = member.slice(packagePrefix.length);
+			const destination = join(target, relativePath);
+			await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
+			await writeFile(destination, archiveMember(archive, member, 'tar'), { mode: 0o600 });
+		}
+		const manifest = packageJson(await readFile(join(target, 'package.json')));
+		if (manifest.name !== 'yampdf') throw new Error('The TypeScript archive is not the public yampdf package');
+	} else {
+		const names = archiveList(archive, 'zip');
+		const expectedPrefix = component === 'python' ? 'yampdf/' : 'src/';
+		const selected = names.filter((member) => member.startsWith(expectedPrefix)
+			&& member.endsWith(component === 'python' ? '.py' : '.php'));
+		if (!selected.length || selected.length > 64) throw new Error(`The ${component} archive has no bounded SDK source set`);
+		for (const member of selected) {
+			const destination = join(target, member);
+			await mkdir(dirname(destination), { recursive: true, mode: 0o700 });
+			await writeFile(destination, archiveMember(archive, member, 'zip'), { mode: 0o600 });
+		}
+	}
+}
+async function validateArchiveIdentity(component: Component, archive: string, version: string): Promise<void> {
+	if (component === 'ts') {
+		const manifest = packageJson(archiveMember(archive, 'package/package.json', 'tar'));
+		if (manifest.name !== 'yampdf' || manifest.version !== version) throw new Error('npm package identity differs from its registry receipt');
+		return;
+	}
+	const format = 'zip';
+	const names = archiveList(archive, format);
+	if (component === 'python') {
+		const metadata = names.filter((name) => name.endsWith('.dist-info/METADATA'));
+		if (metadata.length !== 1) throw new Error('Python wheel must contain one package metadata file');
+		const contents = archiveMember(archive, metadata[0]!, format).toString('utf8');
+		const wheelVersion = formatManifestVersion(parseVersion(version), 'python');
+		const escaped = wheelVersion.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+		if (!/^Name: yampdf\r?$/mu.test(contents) || !new RegExp(`^Version: ${escaped}\\r?$`, 'mu').test(contents)) {
+			throw new Error('Python wheel identity differs from its registry receipt');
+		}
+		return;
+	}
+	if (!names.includes('composer.json')) throw new Error('Composer archive has no package manifest');
+	const manifest = packageJson(archiveMember(archive, 'composer.json', format));
+	if (manifest.name !== 'yampdf/yampdf' || manifest.version !== version) throw new Error('Composer package identity differs from its registry receipt');
+}
+async function installReceipt(component: Component, prepared: Awaited<ReturnType<typeof verifyReceipt>>, destination: string, artifactDestination: string, commit: string): Promise<SdkProofManifests['plan']['installations'][Component]> {
+	if (prepared.receipt.commit !== commit) throw new Error('SDK registry receipts do not share one candidate revision');
+	await mkdir(artifactDestination, { recursive: true, mode: 0o700 });
+	const copiedArchive = join(artifactDestination, basename(prepared.archive));
+	await copyFile(prepared.archive, copiedArchive);
+	const measured = await hashFile(copiedArchive);
+	if (measured.bytes !== prepared.artifact.bytes || measured.sha256 !== prepared.artifact.sha256) throw new Error(`Copied ${component} archive differs from its receipt`);
+	await validateArchiveIdentity(component, copiedArchive, prepared.receipt.version);
+	await stageArchive(component, copiedArchive, destination);
+	const sdkHash = await stagedPackageHash(destination, component);
+	return { directory: destination, revision: commit, version: prepared.receipt.version, origin: 'package', sha256: sdkHash,
+		archive: { path: copiedArchive, sha256: prepared.artifact.sha256 } };
+}
+async function syncTree(source: string, destination: string): Promise<void> {
+	await mkdir(destination, { recursive: true, mode: 0o700 });
+	for (const entry of await readdir(source, { withFileTypes: true })) {
+		if (entry.isSymbolicLink()) throw new Error('Worker release bundle cannot contain symbolic links');
+		const from = join(source, entry.name);
+		const to = join(destination, entry.name);
+		if (entry.isDirectory()) await syncTree(from, to);
+		else if (entry.isFile()) await copyFile(from, to);
+		else throw new Error('Worker release bundle contains an unsupported filesystem entry');
+	}
+}
+export async function buildSdkProof(input: SdkProofInput, services: SdkProofServices = defaultServices): Promise<SdkProofManifests> {
+	const receiptsRoot = resolve(input.receipts);
+	const workerRoot = resolve(input.workerBundle);
+	const output = resolve(input.output);
+	const enginePath = resolve(input.enginePath);
+	const repositoryRoot = resolve(input.repositoryRoot);
+	if (![receiptsRoot, workerRoot, output, enginePath, repositoryRoot].every(isAbsolute)) throw new Error('Proof paths must be absolute');
+	const prepared = Object.fromEntries(await Promise.all(components.map(async (component) =>
+		[component, await verifyReceipt(join(receiptsRoot, component), component, services, repositoryRoot)] as const))) as Record<Component, Awaited<ReturnType<typeof verifyReceipt>>>;
+	const commits = new Set(components.map((component) => prepared[component].receipt.commit));
+	if (commits.size !== 1) throw new Error('TypeScript, Python and PHP receipts must share one candidate revision');
+	if (new Set(components.map((component) => prepared[component].provenance.certifiedCandidate)).size !== 1) {
+		throw new Error('TypeScript, Python and PHP candidate receipts must share one certified promotion');
+	}
+	if (new Set(components.map((component) => prepared[component].provenance.pullRequest)).size !== 1) {
+		throw new Error('TypeScript, Python and PHP candidate receipts must share one promotion PR');
+	}
+	const commit = [...commits][0]!;
+	const tsArchive = prepared.ts.archive;
+	const sdkMembers = archiveList(tsArchive, 'tar');
+	if (!sdkMembers.includes('package/dist/worker-assets.json')) throw new Error('The npm package lacks its exact worker asset manifest');
+	const npmManifest = parseWorkerAssetManifest(JSON.parse(archiveMember(tsArchive, 'package/dist/worker-assets.json', 'tar').toString('utf8')) as unknown);
+	const coreVersion = coreVersionAt(commit, repositoryRoot);
+	if (npmManifest.coreVersion !== coreVersion) throw new Error('The npm worker manifest has a different core version from its source revision');
+	(services.verifyManifestIdentity ?? ((manifest, revision) => verifyNpmWorkerManifestIdentity(manifest, revision, coreVersion)))(npmManifest, commit);
+	const release = await verifyWorkerBundle(workerRoot, npmManifest, commit);
+	const target = nativeTargetForCurrentRuntime();
+	if (!target || target.id !== 'linux-x64-glibc') throw new Error('The pinned Preview proof is qualified for Linux x64 glibc only');
+	const selectedAsset = release.assets.find((asset) => asset.target === target.id);
+	if (!selectedAsset) throw new Error('The exact project release lacks the current Preview worker');
+	const engine = services.verifyEngine(enginePath);
+	if (!digestPattern.test(engine.sha256) || !/^\d+\.\d+\.\d+(?:\.\d+)?$/u.test(engine.version)) throw new Error('The managed Preview engine lacks verified pin metadata');
+	const parent = dirname(output);
+	await mkdir(parent, { recursive: true, mode: 0o700 });
+	const base = basename(output);
+	if ((await readdir(parent)).some((name) => name === base || name.startsWith(`.${base}.partial-`))) {
+		throw new Error('Proof output or a stale partial output already exists; choose a fresh output directory');
+	}
+	const temporary = await mkdtemp(join(parent, `.${base}.partial-`));
+	try {
+		const stageRoot = join(temporary, 'stage');
+		const archives = join(temporary, 'archives');
+		const workers = join(temporary, 'worker-release');
+		await Promise.all([mkdir(stageRoot, { mode: 0o700 }), mkdir(archives, { mode: 0o700 }), syncTree(workerRoot, workers)]);
+		const finalStage = join(output, 'stage');
+		const finalArchives = join(output, 'archives');
+		const installationEntries = {} as SdkProofManifests['plan']['installations'];
+		for (const component of components) {
+			installationEntries[component] = await installReceipt(component, prepared[component],
+				join(stageRoot, component), join(archives, component), commit) as SdkProofManifests['plan']['installations'][Component];
+		}
+		const finalWorkerPath = join(output, 'worker-release', selectedAsset.filename);
+		const finalWorkerManifest = join(output, 'worker-release/worker-assets.json');
+		const worker: PreparedWorker = {
+			path: finalWorkerPath, version: release.manifest.coreVersion, revision: commit, sha256: selectedAsset.sha256,
+			origin: 'package', releaseTag: release.manifest.releaseTag, manifestPath: finalWorkerManifest,
+			manifestSha256: (await hashFile(join(workers, 'worker-assets.json'), 128 * 1024)).sha256,
+		};
+		const nativeTarget = nativePlatformTargets().find(({ id }) => id === target.id);
+		if (!nativeTarget) throw new Error('Current Preview worker target is absent from the native package catalog');
+		await writeFile(join(workers, 'package.json'), `${JSON.stringify({ name: nativeTarget.packageName, version: release.manifest.coreVersion, private: true }, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+		await chmod(join(workers, selectedAsset.filename), 0o700);
+		const finalEngine = join(output, 'engine', basename(enginePath));
+		await mkdir(join(temporary, 'engine'), { mode: 0o700 });
+		await copyFile(enginePath, join(temporary, 'engine', basename(enginePath)));
+		await chmod(join(temporary, 'engine', basename(enginePath)), 0o700);
+		const engineCopy = await hashFile(join(temporary, 'engine', basename(enginePath)), 512 * 1024 * 1024);
+		if (engineCopy.sha256 !== engine.sha256) throw new Error('Copied managed Preview engine differs from its verified pin');
+		const preparedEngine: PreparedEngine = { path: finalEngine, ...engine };
+		const previewInstallations = Object.fromEntries(components.map((component) => {
+			const { archive: _archive, ...installation } = installationEntries[component];
+			return [component, { ...installation, directory: join(finalStage, component) }];
+		})) as SdkProofManifests['preview']['installations'];
+		const planInstallations = Object.fromEntries(components.map((component) => [component, {
+			...installationEntries[component], directory: join(finalStage, component),
+			archive: { ...installationEntries[component].archive, path: join(finalArchives, component, basename(installationEntries[component].archive.path)) },
+		}])) as SdkProofManifests['plan']['installations'];
+		const observedRuntimes = services.observeRuntimes();
+		validateRuntimeObservations(observedRuntimes, target);
+		const manifests: SdkProofManifests = {
+			plan: { worker, engine: preparedEngine, installations: planInstallations, observedRuntimes },
+			preview: { worker, engine: preparedEngine, installations: previewInstallations, observedRuntimes },
+		};
+		for (const component of components) {
+			const provenanceDirectory = join(temporary, 'provenance', component);
+			await mkdir(provenanceDirectory, { recursive: true, mode: 0o700 });
+			await copyFile(join(receiptsRoot, component, 'receipt.json'), join(provenanceDirectory, 'receipt.json'));
+			await copyFile(join(receiptsRoot, component, 'provenance.json'), join(provenanceDirectory, 'provenance.json'));
+		}
+		await writeFile(join(temporary, 'plan.json'), `${JSON.stringify(manifests.plan, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+		await writeFile(join(temporary, 'preview-publication.json'), `${JSON.stringify(manifests.preview, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+		await rename(temporary, output);
+		return manifests;
+	} catch (error) {
+		await rm(temporary, { recursive: true, force: true });
+		throw error;
+	}
+}
