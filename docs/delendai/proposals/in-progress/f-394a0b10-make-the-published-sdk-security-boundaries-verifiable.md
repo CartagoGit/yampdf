@@ -2,7 +2,7 @@
 id: f-394a0b10
 title: "Make the published SDK security boundaries verifiable"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
