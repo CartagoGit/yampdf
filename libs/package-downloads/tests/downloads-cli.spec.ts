@@ -1,0 +1,252 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from '../downloads.model.ts';
+import { parseDownloadSnapshot, runDownloadsCommand } from '../downloads-cli.service.ts';
+import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../downloads.service.ts';
+import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from '../downloads.registry.ts';
+
+const generatedAt = '2026-03-04T12:00:00.000Z';
+const packageIdentity: PackageIdentity = {
+	componentId: 'ts', title: 'YamPdf TypeScript/JavaScript binding', registry: 'npm', packageName: 'yampdf',
+	currentVersion: '1.2.3', releasedVersion: '1.2.3', knownVersions: ['1.2.3'], published: true,
+	registryUrl: 'https://www.npmjs.com/package/yampdf', projectReleaseTag: 'v1.2.3', projectReleaseCommit: 'a'.repeat(40),
+	projectReleaseIdentitySource: 'verified-npm-publication', releaseUrl: 'https://github.com/CartagoGit/yampdf/releases/tag/v1.2.3',
+};
+function observation(value: Partial<DownloadObservation> = {}): DownloadObservation {
+	return {
+		...value,
+		componentId: value.componentId ?? 'ts', packageName: value.packageName === undefined ? 'yampdf' : value.packageName,
+		version: value.version ?? null, level: value.level ?? 'package', assetName: value.assetName ?? null,
+		registry: value.registry === undefined ? 'npm' : value.registry, status: value.status ?? 'measured',
+		downloads: value.downloads === undefined ? 0 : value.downloads, unit: 'downloads',
+		interval: value.interval === undefined ? 'daily' : value.interval,
+		start: value.start === undefined ? null : value.start, end: value.end === undefined ? null : value.end,
+		observedAt: value.observedAt ?? generatedAt, completeThrough: value.completeThrough ?? null,
+		confirmedCompleteDays: value.confirmedCompleteDays ?? [], coverage: value.coverage ?? 'fixture',
+		provenance: value.provenance === undefined ? null : value.provenance, note: value.note === undefined ? null : value.note,
+	};
+}
+const snapshot: DownloadSnapshot = {
+	schemaVersion: 1, generatedAt, requestedWindow: { start: '2026-03-01', end: '2026-03-03' },
+	packages: [packageIdentity],
+	observations: [
+		observation({ level: 'package', registry: 'npm', status: 'measured', downloads: 5, interval: 'daily', start: '2026-03-01', end: '2026-03-01' }),
+		observation({ level: 'package', registry: 'npm', status: 'reportable-zero', downloads: 0, interval: 'daily', start: '2026-03-03', end: '2026-03-03' }),
+		observation({ level: 'version', registry: 'npm', status: 'measured', downloads: 2, interval: 'seven-day-version', version: '1.2.3', start: null, end: null }),
+		observation({ componentId: 'project', packageName: null, level: 'native-asset', registry: 'github', status: 'measured', downloads: 7, interval: 'cumulative', assetName: 'yampdf-worker-linux-x64-glibc', sourceReleaseTag: 'v1.2.3', start: null, end: null, coverage: 'lifetime' }),
+	],
+};
+
+let directory: string;
+let root: string;
+let snapshotPath: string;
+beforeAll(() => {
+	directory = mkdtempSync(join(tmpdir(), 'yampdf-downloads-cli-'));
+	root = resolve(import.meta.dir, '../../..');
+	snapshotPath = join(directory, 'snapshot.json');
+	writeFileSync(snapshotPath, JSON.stringify(snapshot));
+});
+afterAll(() => rmSync(directory, { recursive: true, force: true }));
+
+async function invoke(args: readonly string[]) {
+	let stdout = '';
+	let stderr = '';
+	const code = await runDownloadsCommand(args, {
+		cwd: root, snapshotPath, now: new Date(generatedAt),
+		stdout: (value) => { stdout += `${value}\n`; },
+		stderr: (value) => { stderr += `${value}\n`; },
+	});
+	return { code, stdout, stderr };
+}
+
+test('validates a bounded schema-v1 offline snapshot before formatting', () => {
+	expect(parseDownloadSnapshot(snapshot)).toEqual(snapshot);
+	expect(() => parseDownloadSnapshot({ ...snapshot, schemaVersion: 2 })).toThrow('schemaVersion 1');
+	expect(() => parseDownloadSnapshot({ ...snapshot, generatedAt: 'tomorrow' })).toThrow('schemaVersion 1');
+});
+
+test('keeps bounded last-good observations stale when the latest provider result is unreported', () => {
+	const previous: DownloadSnapshot = {
+		...snapshot,
+		generatedAt: '2026-03-03T12:00:00.000Z',
+		observations: snapshot.observations.filter(({ interval }) => interval === 'daily' || interval === 'cumulative'),
+	};
+	const current: DownloadSnapshot = {
+		...snapshot,
+		observations: [
+			observation({ status: 'unreported', downloads: null, level: 'package', registry: 'npm', interval: 'daily', start: '2026-03-01', end: '2026-03-01', note: 'provider omitted the day' }),
+			observation({ componentId: 'project', packageName: null, status: 'unavailable', downloads: null, level: 'native-asset', registry: 'github', interval: 'cumulative', assetName: null, start: null, end: null, note: 'provider unavailable' }),
+		],
+	};
+	const merged = mergeDownloadSnapshots(previous, current, new Date(generatedAt));
+	expect(merged.observations.find(({ interval, start }) => interval === 'daily' && start === '2026-03-01')).toMatchObject({ status: 'stale', downloads: 5 });
+	expect(merged.observations.find(({ level, assetName }) => level === 'native-asset' && assetName === 'yampdf-worker-linux-x64-glibc')).toMatchObject({ status: 'stale', downloads: 7 });
+	expect(mergeDownloadSnapshots(merged, current, new Date(generatedAt)).observations).toHaveLength(merged.observations.length);
+});
+
+test('retains individual source observations only within the configured history window', () => {
+	const old = observation({
+		status: 'stale', downloads: 41, level: 'native-asset', registry: 'github', interval: 'cumulative',
+		componentId: 'project', packageName: null, assetName: 'yampdf-worker-linux-x64-glibc', sourceReleaseTag: 'v1.2.3',
+		observedAt: '2025-11-01T12:00:00.000Z',
+	});
+	const recentNpm = observation({ downloads: 12, status: 'measured', observedAt: '2026-03-03T12:00:00.000Z' });
+	const freshNpm = observation({ downloads: 4, status: 'measured', observedAt: generatedAt, start: '2026-03-03', end: '2026-03-03' });
+	const previous: DownloadSnapshot = { ...snapshot, observations: [old, recentNpm] };
+	const current: DownloadSnapshot = { ...snapshot, observations: [freshNpm] };
+	const merged = mergeDownloadSnapshots(previous, current, new Date(generatedAt), 90);
+	expect(merged.observations).toHaveLength(1);
+	expect(merged.observations).toMatchObject([{ registry: 'npm', downloads: 4, status: 'measured' }]);
+});
+
+test('collector retries Retry-After and reuses bounded provider ETags from the previous snapshot', async () => {
+	const window = { start: '2026-03-01', end: '2026-03-03' };
+	const rangeUrl = npmRangeUrl('yampdf', window.start, window.end);
+	const versionsUrl = npmVersionsUrl('yampdf');
+	const releaseUrl = githubReleaseUrl('v1.2.3');
+	const assetUrl = githubReleaseAssetsUrl(11, 1);
+	let rateLimited = false;
+	let cachedPhase = false;
+	const calls: { url: string; etag: string | null }[] = [];
+	const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+		const url = String(input);
+		calls.push({ url, etag: new Headers(init?.headers).get('if-none-match') });
+		if (url === rangeUrl) {
+			if (!rateLimited && !cachedPhase) { rateLimited = true; return new Response('limited', { status: 429, headers: { 'retry-after': '0' } }); }
+			if (cachedPhase) return new Response(null, { status: 304, headers: { etag: '"range-v1"' } });
+			return Response.json({ package: 'yampdf', start: window.start, end: window.end, downloads: [{ day: '2026-03-01', downloads: 5 }] }, { headers: { etag: '"range-v1"' } });
+		}
+		if (url === versionsUrl) {
+			if (cachedPhase) return new Response(null, { status: 304, headers: { etag: '"versions-v1"' } });
+			return Response.json({ package: 'yampdf', downloads: { '1.2.3': 2 } }, { headers: { etag: '"versions-v1"' } });
+		}
+		if (url === releaseUrl) return Response.json({ id: 11, tag_name: 'v1.2.3', html_url: 'https://github.com/CartagoGit/yampdf/releases/tag/v1.2.3', draft: false, prerelease: false, published_at: '2026-03-03T00:00:00Z' });
+		if (url === assetUrl) return Response.json([]);
+		return new Response('unexpected URL', { status: 500 });
+	};
+	const identity = { tag: 'v1.2.3', commit: 'a'.repeat(40), source: 'verified-npm-publication' as const };
+	const first = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date(generatedAt), projectReleaseIdentity: identity });
+	expect(rateLimited).toBe(true);
+	expect(calls.filter(({ url }) => url === rangeUrl)).toHaveLength(2);
+	cachedPhase = true;
+	const secondAt = '2026-03-05T12:00:00.000Z';
+	const second = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date(secondAt), projectReleaseIdentity: identity, previous: first });
+	expect(calls.find(({ url, etag }) => url === rangeUrl && etag === '"range-v1"')).toBeDefined();
+	expect(calls.find(({ url, etag }) => url === versionsUrl && etag === '"versions-v1"')).toBeDefined();
+	expect(second.observations.filter(({ registry, interval, status }) => registry === 'npm' && interval === 'daily' && status === 'measured')).toMatchObject([{ downloads: 5, observedAt: generatedAt, provenance: { etag: '"range-v1"', retrievedAt: generatedAt } }]);
+	expect(second.observations.filter(({ registry, interval }) => registry === 'npm' && interval === 'seven-day-version')).toMatchObject([{ downloads: 2, observedAt: generatedAt, provenance: { etag: '"versions-v1"', retrievedAt: generatedAt } }]);
+});
+
+test('GitHub asset pages are fetched unconditionally and a duplicate across pages invalidates the whole scan', async () => {
+	const window = { start: '2026-03-01', end: '2026-03-03' };
+	const releaseUrl = githubReleaseUrl('v1.2.3');
+	const firstPageUrl = githubReleaseAssetsUrl(11, 1);
+	const secondPageUrl = githubReleaseAssetsUrl(11, 2);
+	const worker = { id: 1, name: 'yampdf-worker-linux-x64-glibc', download_count: 2 };
+	const firstPage = [worker, ...Array.from({ length: 99 }, (_, index) => ({ id: index + 2, name: `asset-${index + 2}`, download_count: 0 }))];
+	let duplicateAcrossPages = false;
+	let unrequested304 = false;
+	const calls: { url: string; etag: string | null }[] = [];
+	const fetch = async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+		const url = String(input);
+		calls.push({ url, etag: new Headers(init?.headers).get('if-none-match') });
+		if (url === releaseUrl) return Response.json({ id: 11, tag_name: 'v1.2.3', html_url: 'https://github.com/CartagoGit/yampdf/releases/tag/v1.2.3', draft: false, prerelease: false, published_at: '2026-03-03T00:00:00Z' });
+		if (url === firstPageUrl) return unrequested304 ? new Response(null, { status: 304, headers: { etag: '"assets-page-1"' } }) : Response.json(firstPage, { headers: { etag: '"assets-page-1"' } });
+		if (url === secondPageUrl) return Response.json(duplicateAcrossPages ? [worker] : [{ id: 101, name: 'asset-101', download_count: 3 }], { headers: { etag: '"assets-page-2"' } });
+		return new Response('unexpected URL', { status: 500 });
+	};
+	const identity = { tag: 'v1.2.3', commit: 'a'.repeat(40), source: 'verified-npm-publication' as const };
+	const first = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date(generatedAt), projectReleaseIdentity: identity });
+	expect(first.observations.find(({ registry, assetName }) => registry === 'github' && assetName === worker.name)).toMatchObject({ status: 'measured', downloads: 2, provenance: { url: firstPageUrl } });
+	duplicateAcrossPages = true;
+	const second = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date('2026-03-05T12:00:00.000Z'), projectReleaseIdentity: identity, previous: first });
+	const github = second.observations.filter(({ registry }) => registry === 'github');
+	expect(github).toHaveLength(1);
+	expect(github[0]).toMatchObject({ status: 'unavailable', downloads: null });
+	unrequested304 = true;
+	const third = await collectDownloadSnapshot([packageIdentity], window, { fetch, now: () => new Date('2026-03-06T12:00:00.000Z'), projectReleaseIdentity: identity, previous: first });
+	expect(third.observations.filter(({ registry }) => registry === 'github')).toMatchObject([{ status: 'unavailable', downloads: null }]);
+	expect(calls.filter(({ url, etag }) => (url === firstPageUrl || url === secondPageUrl) && etag === null)).toHaveLength(5);
+});
+
+test('filters package, source, daily days and version without adding levels or sources', async () => {
+	const recent = await invoke(['--package', 'yampdf', '--registry', 'npm', '--days', '1', '--json']);
+	expect(recent.code).toBe(0);
+	const report = JSON.parse(recent.stdout) as { status: string; observations: DownloadObservation[] };
+	expect(report.status).toBe('available');
+	expect(report.observations.map(({ level, downloads }) => [level, downloads])).toEqual([['package', 0], ['version', 2]]);
+	expect(report.observations.every(({ registry }) => registry === 'npm')).toBe(true);
+
+	const version = await invoke(['--package', 'project', '--registry', 'github', '--version', 'v1.2.3', '--json']);
+	const versionReport = JSON.parse(version.stdout) as { observations: DownloadObservation[] };
+	expect(versionReport.observations).toMatchObject([{ componentId: 'project', sourceReleaseTag: 'v1.2.3', interval: 'cumulative', downloads: 7 }]);
+});
+
+test('human and JSON output describe the same filtered observations and source range', async () => {
+	const args = ['--package', 'yampdf', '--registry', 'npm', '--days', '1'];
+	const human = await invoke(args);
+	const json = await invoke([...args, '--json']);
+	const report = JSON.parse(json.stdout) as { observations: DownloadObservation[] };
+	expect(human.stdout).toContain('Requested UTC window: 2026-03-01 to 2026-03-03');
+	expect(human.stdout).toContain('0 downloads (reportable-zero)');
+	expect(human.stdout).toContain('2 downloads (measured)');
+	expect(human.stdout).toContain(`observed ${generatedAt}`);
+	expect(human.stdout).toContain('counts are not added');
+	expect(report.observations).toHaveLength(2);
+});
+
+test('missing or malformed snapshots are explicit and never trigger a fetch or worker startup', async () => {
+	let stdout = '';
+	let stderr = '';
+	const missingCode = await runDownloadsCommand(['--json'], {
+		cwd: directory, snapshotPath: 'missing.json', now: new Date(generatedAt),
+		stdout: (value) => { stdout += value; }, stderr: (value) => { stderr += value; },
+	});
+	expect(missingCode).toBe(0);
+	expect(JSON.parse(stdout)).toMatchObject({ status: 'unavailable', reason: expect.stringContaining('never fetch') });
+	expect(stderr).toBe('');
+
+	const malformedPath = join(directory, 'malformed.json');
+	writeFileSync(malformedPath, JSON.stringify({ schemaVersion: 1 }));
+	const malformed = await runDownloadsCommand(['--json'], {
+		cwd: directory, snapshotPath: malformedPath,
+		stdout: (value) => { stdout = value; }, stderr: (value) => { stderr = value; },
+	});
+	expect(malformed).toBe(1);
+	expect(JSON.parse(stdout)).toMatchObject({ status: 'unavailable' });
+
+	const oversizedPath = join(directory, 'oversized.json');
+	writeFileSync(oversizedPath, Buffer.alloc(4 * 1024 * 1024 + 1, 0x20));
+	const oversized = await runDownloadsCommand(['--json'], {
+		cwd: directory, snapshotPath: oversizedPath,
+		stdout: (value) => { stdout = value; }, stderr: (value) => { stderr = value; },
+	});
+	expect(oversized).toBe(1);
+	expect(JSON.parse(stdout)).toMatchObject({ status: 'unavailable', reason: expect.stringContaining('exceeds 4194304 bytes') });
+
+	const workerHome = join(directory, 'worker-home');
+	const root = resolve(import.meta.dir, '../../..');
+	const result = spawnSync(process.execPath, ['run', 'apps/yampdf/src/yampdf.script.ts', 'downloads', '--snapshot', snapshotPath, '--json'], {
+		cwd: root, encoding: 'utf8', timeout: 15_000,
+		env: { ...process.env, YAMPDF_HOME: workerHome, YAMPDF_DOWNLOADS_SNAPSHOT: undefined },
+	});
+	expect(result.status, result.stderr).toBe(0);
+	expect(JSON.parse(result.stdout)).toMatchObject({ status: 'available' });
+	expect(existsSync(workerHome)).toBe(false);
+});
+
+test('rejects invalid filters and preserves setup help without starting a worker', () => {
+	const invalid = spawnSync(process.execPath, ['run', 'apps/yampdf/src/yampdf.script.ts', 'downloads', '--days', '0'], {
+		cwd: root, encoding: 'utf8', timeout: 15_000,
+	});
+	expect(invalid.status).toBe(2);
+	expect(invalid.stderr).toContain('--days must be an integer from 1 to 90');
+	const help = spawnSync(process.execPath, ['run', 'product/yampdf/bindings/ts/src/worker-provision.script.ts', '--help'], {
+		cwd: root, encoding: 'utf8', timeout: 15_000,
+	});
+	expect(help.status, help.stderr).toBe(0);
+	expect(help.stdout.trim()).toBe('Usage: yampdf setup');
+});
