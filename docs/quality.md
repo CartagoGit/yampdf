@@ -35,6 +35,25 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   page, viewer-scroll and document-scroll drift while the publication and PDF
   digest stay identical. The same file retains the 2000-page byte, canvas,
   raster-budget, stale-render and reload assertions.
+- **Preview startup baseline** measures the first draft canvas at 1440x900
+  and 390x844 with the managed browser and the default empty template. A
+  cold sample starts a fresh browser profile. A warm sample navigates again
+  in that profile with caching enabled. The receipt includes the source
+  revision, browser, native draft worker and PDF.js worker digests,
+  individual samples and per-phase medians. Timings are relative to navigation start. The bundle, draft PDF
+  and PDF.js worker milestones report response completion. The draft's
+  request and headers identify the wait before and after submission. The canvas
+  milestone reports the first observation of an opaque pixel in a visible
+  canvas. Transferred bytes use
+  browser resource timing, which may report zero for a cache hit. The
+  separate mobile final-generation receipt reports the native renderer's duration
+  and verifies the exported PDF against the committed digest. The standard
+  design suite takes one sample of each kind per viewport. Take three
+  samples of each kind with:
+
+  ```sh
+  YAMPDF_PREVIEW_STARTUP_BASELINE=1 bun test apps/preview/tests/design.spec.ts --test-name-pattern 'fresh workspaces reach the canvas' --bail
+  ```
 - **Adaptive PDF.js raster policy**: the viewer scales its raster allowance
   from the measured CSS viewport, device-pixel ratio, the browser's optional
   `deviceMemory` hint and active-versus-idle interaction state. The allowance
