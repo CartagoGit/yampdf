@@ -121,7 +121,7 @@ The binding's own `product/yampdf/bindings/php/composer.json` remains the intern
    (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
    ```
 
-3. After the site serves the staged feed, configure this source once in the consuming project. PHP, Symfony and Laravel use the same commands and the same package.
+3. This feed is an operator-only rehearsal for validating a future Pages publication; it is not a public consumer route. Do not instruct users to configure it as a deployed service. For a local rehearsal only, PHP, Symfony and Laravel use the same commands and the same package.
 
    ```sh
    composer config repositories.yampdf composer https://cartagogit.github.io/yampdf/composer/
