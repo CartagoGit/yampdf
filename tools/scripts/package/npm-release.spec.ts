@@ -54,6 +54,7 @@ test('an existing version is idempotent only when its registry digest matches', 
 
 const version = '0.11.3';
 const tag = `ts/v${version}`;
+const versionUrl = `https://registry.npmjs.org/yampdf/${version}`;
 const commit = 'a'.repeat(40);
 const annotation = 'b'.repeat(40);
 const filename = `yampdf-${version}.tgz`;
@@ -86,9 +87,11 @@ function attachmentFixture(directory: string) {
 	const api = 'https://api.github.com/repos/CartagoGit/yampdf';
 	const assetsPath = '/releases/89/assets';
 	const requests: string[] = [];
+	const waits: number[] = [];
 	const uploads: { name: string; bytes: Buffer }[] = [];
 	const assets: { name: string; digest: string | null }[] = [];
-	const registry = { name: 'yampdf', version, dist: { integrity }, published: true };
+	const registry = { name: 'yampdf', version, dist: { integrity } };
+	const registryResponses: Response[] = [];
 	const ref = { ref: `refs/tags/${tag}`, object: { type: 'tag', sha: annotation } };
 	const annotated = { sha: annotation, tag, object: { type: 'commit', sha: commit } };
 	const release = { id: 89, tag_name: tag, draft: false, immutable: false };
@@ -98,8 +101,9 @@ function attachmentFixture(directory: string) {
 		if (url.startsWith('https://registry.npmjs.org/')) {
 			expect(options.headers).toBeUndefined();
 			expect(options.redirect).toBe('error');
-			expect(['https://registry.npmjs.org/yampdf', `https://registry.npmjs.org/yampdf/${version}`]).toContain(url);
-			return registry.published ? Response.json(registry) : new Response(null, { status: 404 });
+			expect(options.cache).toBe('no-store');
+			expect(url).toBe(versionUrl);
+			return registryResponses.shift() ?? Response.json(registry);
 		}
 		expect(new Headers(options.headers).get('authorization')).toBe('Bearer fixture-token');
 		if (url === `${api}/git/ref/tags%2Fts%2Fv${version}`) return Response.json(ref);
@@ -125,8 +129,10 @@ function attachmentFixture(directory: string) {
 		return Response.json(upload.validDigest ? asset : { ...asset, digest: 'wrong' }, { status: 201 });
 	};
 	return {
-		requests, uploads, assets, registry, ref, annotated, release, upload,
-		attach: (planned = integrity) => attachNpmAssets(tag, commit, directory, planned, 'fixture-token', request),
+		requests, waits, uploads, assets, registry, registryResponses, ref, annotated, release, upload,
+		attach: (planned = integrity) => attachNpmAssets(tag, commit, directory, planned, 'fixture-token', request, async (milliseconds) => {
+			waits.push(milliseconds);
+		}),
 	};
 }
 
@@ -149,9 +155,6 @@ test('fails before any GitHub request when npm, the plan, or the candidate diffe
 		const fixture = attachmentFixture(directory);
 		await expect(fixture.attach('wrong')).rejects.toThrow('differs from the publication plan');
 		expect(fixture.requests).toEqual([]);
-		fixture.registry.published = false;
-		await expect(fixture.attach()).rejects.toThrow('must be public');
-		fixture.registry.published = true;
 		fixture.registry.version = '0.11.4';
 		await expect(fixture.attach()).rejects.toThrow('package identity');
 		fixture.registry.version = version;
@@ -159,8 +162,49 @@ test('fails before any GitHub request when npm, the plan, or the candidate diffe
 		await expect(fixture.attach()).rejects.toThrow('differs from the certified tarball');
 		await writeFile(join(directory, filename), Buffer.alloc(archive.length));
 		await expect(fixture.attach()).rejects.toThrow('archive hash mismatch');
-		expect(fixture.requests).toHaveLength(4);
+		expect(fixture.requests).toHaveLength(2);
+		expect(fixture.waits).toEqual([]);
 		expect(fixture.requests.every((url) => url.startsWith('https://registry.npmjs.org/'))).toBe(true);
+	});
+});
+
+test('waits after a 404 for the same npm version before contacting GitHub', async () => {
+	await withNpmCandidate(async (directory) => {
+		const fixture = attachmentFixture(directory);
+		fixture.registryResponses.push(new Response(null, { status: 404 }));
+		await fixture.attach();
+		expect(fixture.requests.slice(0, 3)).toEqual([
+			versionUrl, versionUrl, `https://api.github.com/repos/CartagoGit/yampdf/git/ref/tags%2Fts%2Fv${version}`,
+		]);
+		expect(fixture.waits).toEqual([20_000]);
+		expect(fixture.uploads.map(({ name }) => name)).toEqual([filename, `${filename}.sha256`]);
+	});
+});
+
+test('exhausts the npm confirmation window without GitHub requests', async () => {
+	await withNpmCandidate(async (directory) => {
+		const fixture = attachmentFixture(directory);
+		for (let attempt = 0; attempt < 15; attempt++) fixture.registryResponses.push(new Response(null, { status: 404 }));
+		await expect(fixture.attach()).rejects.toThrow('within five minutes. Retry the attachment job');
+		expect(fixture.requests).toEqual(Array(15).fill(versionUrl));
+		expect(fixture.waits).toEqual(Array(14).fill(20_000));
+		expect(fixture.uploads).toEqual([]);
+	});
+});
+
+test('stops without retrying an npm HTTP error, invalid JSON, or missing digest', async () => {
+	await withNpmCandidate(async (directory) => {
+		const fixture = attachmentFixture(directory);
+		fixture.registryResponses.push(
+			new Response(null, { status: 503 }),
+			new Response('invalid JSON'),
+			Response.json({ name: 'yampdf', version }),
+		);
+		await expect(fixture.attach()).rejects.toThrow('HTTP 503');
+		await expect(fixture.attach()).rejects.toBeInstanceOf(SyntaxError);
+		await expect(fixture.attach()).rejects.toThrow('differs from the certified tarball');
+		expect(fixture.requests).toEqual([versionUrl, versionUrl, versionUrl]);
+		expect(fixture.waits).toEqual([]);
 	});
 });
 

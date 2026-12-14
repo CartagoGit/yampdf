@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { git } from '../release/engine/git.helper.ts';
 import { compareParsedVersions, tryParseVersion } from '../release/engine/version.helper.ts';
@@ -10,6 +11,9 @@ import { readNpmWorkerManifest, verifyNpmWorkerFile, verifyNpmWorkerManifestIden
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
 
 const registry = 'https://registry.npmjs.org';
+const npmRequestTimeout = 20_000;
+const npmConfirmationWindow = 5 * 60_000;
+const npmConfirmationInterval = 20_000;
 const repository = 'CartagoGit/yampdf';
 const revisionPattern = /^[a-f0-9]{40}$/u;
 const releaseAssetLimit = 1000;
@@ -120,23 +124,46 @@ async function attachWorkerAssets(projectTag: string, commit: string, directory:
 
 type RegistryAction = 'bootstrap' | 'existing' | 'publish';
 type Request = (url: string, options: RequestInit) => Promise<Response>;
+type Wait = (milliseconds: number, signal: AbortSignal) => Promise<void>;
 
-export async function npmRegistryAction(version: string, integrity: string, request: Request = fetch): Promise<RegistryAction> {
-	const options = { cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000) } as const;
-	const versionResponse = await request(`${registry}/yampdf/${encodeURIComponent(version)}`, options);
-	if (versionResponse.ok) {
-		const record = await versionResponse.json() as { name?: string; version?: string; dist?: { integrity?: string } };
+async function npmVersionMatches(version: string, integrity: string, request: Request, signal: AbortSignal): Promise<boolean> {
+	const response = await request(`${registry}/yampdf/${encodeURIComponent(version)}`, {
+		cache: 'no-store', redirect: 'error', signal,
+	});
+	if (response.status === 200) {
+		const record = await response.json() as { name?: string; version?: string; dist?: { integrity?: string } };
 		if (record.name !== 'yampdf' || record.version !== version) throw new Error('Unexpected public npm package identity');
 		if (record.dist?.integrity !== integrity) throw new Error('The registered yampdf version differs from the certified tarball');
-		return 'existing';
+		return true;
 	}
-	await versionResponse.body?.cancel();
-	if (versionResponse.status !== 404) throw new Error(`Could not verify the npm version (HTTP ${versionResponse.status})`);
-	const nameResponse = await request(`${registry}/yampdf`, options);
+	await response.body?.cancel();
+	if (response.status === 404) return false;
+	throw new Error(`Could not verify the npm version (HTTP ${response.status})`);
+}
+
+export async function npmRegistryAction(version: string, integrity: string, request: Request = fetch): Promise<RegistryAction> {
+	const signal = AbortSignal.timeout(npmRequestTimeout);
+	if (await npmVersionMatches(version, integrity, request, signal)) return 'existing';
+	const nameResponse = await request(`${registry}/yampdf`, { cache: 'no-store', redirect: 'error', signal });
 	await nameResponse.body?.cancel();
 	if (nameResponse.status === 404) return 'bootstrap';
 	if (nameResponse.ok) return 'publish';
 	throw new Error(`Could not verify the npm package name (HTTP ${nameResponse.status})`);
+}
+
+async function confirmPublicNpmVersion(version: string, integrity: string, request: Request, wait: Wait): Promise<void> {
+	const deadline = AbortSignal.timeout(npmConfirmationWindow);
+	const attempts = Math.ceil(npmConfirmationWindow / npmConfirmationInterval);
+	try {
+		for (let attempt = 1; attempt <= attempts; attempt++) {
+			const signal = AbortSignal.any([deadline, AbortSignal.timeout(npmRequestTimeout)]);
+			if (await npmVersionMatches(version, integrity, request, signal)) return;
+			if (attempt < attempts) await wait(npmConfirmationInterval, deadline);
+		}
+	} catch (error) {
+		if (!deadline.aborted) throw error;
+	}
+	throw new Error(`npm did not confirm yampdf@${version} within five minutes. Retry the attachment job once that version is public.`);
 }
 
 async function readNpmCandidate(tsTag: string, commit: string, directory: string, sizeLimit = Infinity) {
@@ -179,12 +206,11 @@ async function planNpmPublish(tsTag: string, commit: string, directory: string) 
 
 export async function attachNpmAssets(
 	tsTag: string, commit: string, directory: string, plannedIntegrity: string, token: string, request: Request = fetch,
+	wait: Wait = (milliseconds, signal) => sleep(milliseconds, undefined, { signal }),
 ): Promise<void> {
 	const candidate = await readNpmCandidate(tsTag, commit, directory, releaseAssetSizeLimit);
 	if (candidate.integrity !== plannedIntegrity) throw new Error('Certified npm archive differs from the publication plan');
-	if (await npmRegistryAction(candidate.version, candidate.integrity, request) !== 'existing') {
-		throw new Error('The exact npm SDK must be public before release attachment');
-	}
+	await confirmPublicNpmVersion(candidate.version, candidate.integrity, request, wait);
 
 	const repositoryPath = `/repos/${repository}`;
 	const api = `https://api.github.com${repositoryPath}`;
