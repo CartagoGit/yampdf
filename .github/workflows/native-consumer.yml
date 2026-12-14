@@ -22,8 +22,11 @@ on:
       - 'libs/native/worker-assets.service.ts'
       - 'libs/native/product-path.helper.ts'
       - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
+      - 'product/yampdf/core/toolchain/dart-sass.json'
       - 'product/yampdf/core/src/engine/**'
       - 'product/yampdf/core/src/render/**'
+      - 'product/yampdf/core/src/styles/**'
+      - 'product/yampdf/core/src/io/verified_download_service.rs'
       - 'product/yampdf/core/src/io/process_guard.rs'
       - 'product/yampdf/core/src/io/windows_browser_service.rs'
       - 'product/yampdf/core/tests/windows_engine_spec.rs'
@@ -65,18 +68,22 @@ jobs:
       matrix:
         include:
           - target: linux-x64
+            runtime_target: linux-x64-glibc
             runner: ubuntu-24.04
             machine: x86_64
             no_sandbox: '1'
           - target: linux-arm64
+            runtime_target: linux-arm64-glibc
             runner: ubuntu-24.04-arm
             machine: aarch64
             no_sandbox: '1'
           - target: macos-arm64
+            runtime_target: macos-arm64
             runner: macos-15
             machine: arm64
             no_sandbox: '0'
           - target: macos-x64
+            runtime_target: macos-x64
             runner: macos-15-intel
             machine: x86_64
             no_sandbox: '0'
@@ -105,6 +112,9 @@ jobs:
       - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
       - run: bun run fetch-engine
       - name: Install one SDK and provision the matching worker
+        env:
+          YAMPDF_EXPECTED_TARGET: ${{ matrix.runtime_target }}
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
         run: |
           mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
@@ -164,6 +174,9 @@ jobs:
           YAMPDF_NO_SANDBOX: '0'
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test windows_engine_spec -- --ignored --nocapture
       - name: Install one SDK and provision the matching worker
+        env:
+          YAMPDF_EXPECTED_TARGET: windows-x64
+          YAMPDF_NO_SANDBOX: '0'
         run: |
           $bin = (Get-Command node.exe).Source
           $env:YAMPDF_NPM_RUNTIME = $bin
