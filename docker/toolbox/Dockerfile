@@ -252,3 +252,11 @@ RUN set -eu; \
     for pack in Microsoft.NETCore.App.Ref Microsoft.AspNetCore.App.Ref Microsoft.NETCore.App.Host.linux-x64; do \
       ln -s "/opt/yampdf/toolchains/dotnet-legacy/packs/$pack"/8.0.* "/opt/dotnet/packs/$pack/"; \
     done
+
+# WeasyPrint 70 wheel installs require the pinned Pango FT2 and HarfBuzz
+# subset runtimes; Poppler supplies independent text, geometry and raster QA.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libpangoft2-1.0-0=1.50.12+ds-1 \
+      libharfbuzz-subset0=6.0.0+dfsg-3 \
+      poppler-utils=22.12.0-2+deb12u3 \
+    && rm -rf /var/lib/apt/lists/*
