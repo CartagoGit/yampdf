@@ -2,7 +2,7 @@
 id: f-818ca020
 title: "Share verified package download statistics between the CLI and Pages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-14
