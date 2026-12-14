@@ -1,15 +1,23 @@
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, readFile, realpath } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { BenchmarkEvidence } from '../../../../libs/benchmark-contract/benchmark.model.ts';
 import { comparisonStatus } from '../../../../libs/benchmark-contract/comparison.service.ts';
 import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import type { BenchmarkManifest, VerifiedBenchmarkRecord } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
-import { currentPlanKey, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { currentPlanKey, parseBenchmarkManifest, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { readBenchmarkFile, verifyBenchmarkArtifact } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
 import { BENCHMARK_WORKLOADS } from '../../../../libs/benchmark-contract/workload.registry.ts';
-import type { StudioComparison, StudioData, StudioParticipant, StudioSample, StudioVisual } from './studio.model.ts';
+import type { StudioComparison, StudioData, StudioLaneAttempt, StudioParticipant, StudioSample, StudioVisual } from './studio.model.ts';
 
 const PROJECTION_FILES = { manifest: 'manifest.json', attempt: 'attempt.json' } as const;
+const LANE_STATUS_FILE = 'lane-status.json';
+const MAX_LANE_RECEIPT_BYTES = 96 * 1024 * 1024;
+type StudioLanguage = StudioLaneAttempt['language'];
+interface LaneReceiptIndex {
+  schemaVersion: 1;
+  lanes: Array<{ language: StudioLanguage; receipt?: { attemptSha256: string; manifestSha256: string | null };
+    unavailable?: Pick<StudioLaneAttempt, 'status' | 'attemptedAt' | 'candidateVersion' | 'currentVersion' | 'reason'> }>;
+}
 
 export interface StudioSnapshot {
   root: string;
@@ -140,13 +148,96 @@ export function orderStudioRecords(manifest: BenchmarkManifest): VerifiedBenchma
 	return [...manifest.records].sort((left, right) => priority(left) - priority(right));
 }
 
+function languageForAttempt(attempt: NonNullable<StudioData['latestAttempt']>, manifest: BenchmarkManifest): StudioLanguage {
+	if (attempt.schemaVersion === 1) return 'javascript';
+	const record = manifest.records.find((candidate) => candidate.key === attempt.planKey || candidate.slotKey === attempt.slotKey);
+	return (record?.plan.participants.find(({ id }) => id === 'yampdf')?.language ?? 'javascript') as StudioLanguage;
+}
+
+async function readLaneReceiptFile(path: string): Promise<Buffer> {
+	const metadata = await lstat(path);
+	if (!metadata.isFile() || metadata.isSymbolicLink() || metadata.size > MAX_LANE_RECEIPT_BYTES || await realpath(path) !== path) {
+		throw new Error('Benchmark lane receipt is not a bounded regular file.');
+	}
+	return readFile(path);
+}
+
+function recordMetadataEqual(left: VerifiedBenchmarkRecord, right: VerifiedBenchmarkRecord): boolean {
+	return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function snapshotRecordsDoNotConflict(snapshot: BenchmarkManifest, aggregate: BenchmarkManifest): boolean {
+	for (const record of snapshot.records) {
+		const retained = aggregate.records.find(({ key }) => key === record.key);
+		if (retained && !recordMetadataEqual(record, retained)) return false;
+	}
+	return true;
+}
+
+export async function readStudioLaneAttempts(root: string, aggregate: BenchmarkManifest): Promise<StudioLaneAttempt[]> {
+	const indexPath = join(root, LANE_STATUS_FILE);
+	const hasIndex = await lstat(indexPath).then(() => true, (error: NodeJS.ErrnoException) => {
+		if (error.code !== 'ENOENT') throw error;
+		return false;
+	});
+	if (!hasIndex) return [];
+	const indexBytes = await readLaneReceiptFile(indexPath);
+	let index: LaneReceiptIndex;
+	try { index = JSON.parse(indexBytes.toString('utf8')) as LaneReceiptIndex; }
+	catch { throw new Error('Benchmark lane status index is invalid JSON.'); }
+	if (index.schemaVersion !== 1 || !Array.isArray(index.lanes) || index.lanes.length > 3) throw new Error('Benchmark lane status index has an unsupported schema.');
+	const languages = new Set<StudioLanguage>();
+	const statuses: StudioLaneAttempt[] = [];
+	for (const entry of index.lanes) {
+		if (!entry || !['javascript', 'python', 'php'].includes(entry.language) || languages.has(entry.language)) throw new Error('Benchmark lane status index has a duplicate or unsupported language.');
+		languages.add(entry.language);
+		if (entry.unavailable) {
+			const unavailable = entry.unavailable;
+			if (!unavailable || !['failed', 'awaiting-verification'].includes(unavailable.status)
+				|| !Number.isFinite(Date.parse(unavailable.attemptedAt)) || typeof unavailable.reason !== 'string' || !unavailable.reason
+				|| !(unavailable.candidateVersion === null || typeof unavailable.candidateVersion === 'string')
+				|| !(unavailable.currentVersion === null || typeof unavailable.currentVersion === 'string')) throw new Error('Unavailable benchmark lane status is invalid.');
+			if (!entry.receipt) { statuses.push({ language: entry.language, ...unavailable }); continue; }
+		}
+		const receipt = entry.receipt;
+		if (!receipt || !/^sha256:[a-f0-9]{64}$/u.test(receipt.attemptSha256) || !(receipt.manifestSha256 === null || /^sha256:[a-f0-9]{64}$/u.test(receipt.manifestSha256))) throw new Error('Benchmark lane receipt digest is invalid.');
+		const laneRoot = join(root, 'lane-attempts', entry.language);
+		const attemptBytes = await readLaneReceiptFile(join(laneRoot, 'attempt.json'));
+		if (sha256(attemptBytes) !== receipt.attemptSha256) throw new Error('Benchmark lane attempt file digest differs from its index.');
+		let wrapper: unknown;
+		try { wrapper = JSON.parse(attemptBytes.toString('utf8')) as unknown; }
+		catch { throw new Error('Benchmark lane attempt wrapper is invalid JSON.'); }
+		let snapshot: BenchmarkManifest | undefined;
+		if (receipt.manifestSha256) {
+			const manifestBytes = await readLaneReceiptFile(join(laneRoot, 'manifest.json'));
+			if (sha256(manifestBytes) !== receipt.manifestSha256) throw new Error('Benchmark lane manifest file digest differs from its index.');
+			try { snapshot = parseBenchmarkManifest(manifestBytes.toString('utf8')); }
+			catch { throw new Error('Benchmark lane snapshot is invalid.'); }
+			if (!snapshotRecordsDoNotConflict(snapshot, aggregate)) throw new Error('Benchmark lane snapshot conflicts with retained aggregate records.');
+		}
+		const attempt = verifyAttemptEnvelope(wrapper, snapshot);
+		if (!snapshot && (attempt.status === 'measured' || attempt.status === 'unchanged')) throw new Error('Successful benchmark lane attempt is missing its verified manifest snapshot.');
+		const laneRecord = snapshot?.records.find((record) => record.key === attempt.planKey || (attempt.slotKey !== undefined && record.slotKey === attempt.slotKey));
+		const laneLanguage = laneRecord?.plan.participants.find(({ id }) => id === 'yampdf')?.language ?? (laneRecord ? 'javascript' : undefined);
+		if (laneLanguage && laneLanguage !== entry.language) throw new Error('Benchmark lane attempt is assigned to a different SDK language.');
+		if (attempt.status === 'measured' || attempt.status === 'unchanged') {
+			if (!snapshot || !laneRecord || laneLanguage !== entry.language) throw new Error('Successful benchmark lane attempt does not identify its retained SDK record.');
+			const currentKey = attempt.schemaVersion === 2 && attempt.slotKey ? snapshot.current[attempt.slotKey] : currentPlanKey(snapshot, laneRecord.plan);
+			if (currentKey !== attempt.planKey) throw new Error('Successful benchmark lane attempt does not identify its retained language slot.');
+		}
+		statuses.push(entry.unavailable ? { language: entry.language, ...entry.unavailable } : { language: entry.language, status: attempt.status, attemptedAt: attempt.attemptedAt,
+			candidateVersion: attempt.candidateVersion, currentVersion: attempt.currentVersion, reason: attempt.reason });
+	}
+	return statuses;
+}
+
 export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> {
   const manifestPath = join(root, PROJECTION_FILES.manifest);
   const hasManifest = await lstat(manifestPath).then(() => true, (error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
     return false;
   });
-  if (!hasManifest) return { root, evidence: null, data: { status: 'missing', generatedAt: null, latestAttempt: null, comparisons: [] } };
+  if (!hasManifest) return { root, evidence: null, data: { status: 'missing', generatedAt: null, latestAttempt: null, comparisons: [], laneAttempts: [] } };
   const manifest = await verifyBenchmarkArtifact(root);
   const attempt = await readFile(join(root, PROJECTION_FILES.attempt), 'utf8').catch((error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
@@ -154,10 +245,13 @@ export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> 
   });
   const checkedAttempt = attempt ? verifyAttemptEnvelope(JSON.parse(attempt), manifest) : null;
   const latestAttempt = checkedAttempt ? { ...checkedAttempt, reason: null } : null;
+  const laneAttempts = await readStudioLaneAttempts(root, manifest);
+  if (laneAttempts.length === 0 && checkedAttempt) laneAttempts.push({ language: languageForAttempt(checkedAttempt, manifest), status: checkedAttempt.status,
+		attemptedAt: checkedAttempt.attemptedAt, candidateVersion: checkedAttempt.candidateVersion, currentVersion: checkedAttempt.currentVersion, reason: checkedAttempt.reason });
   const comparisons: StudioComparison[] = [];
   for (const record of orderStudioRecords(manifest)) {
     const summary = await readBenchmarkFile(root, record.summary);
     comparisons.push(projectBenchmarkComparison(manifest, record, JSON.parse(summary.toString('utf8'))));
   }
-  return { root, evidence: manifest, data: { status: 'verified', generatedAt: manifest.generatedAt, latestAttempt, comparisons } };
+  return { root, evidence: manifest, data: { status: 'verified', generatedAt: manifest.generatedAt, latestAttempt, comparisons, laneAttempts } };
 }
