@@ -31,7 +31,7 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
 - global_gate: none
 
 ### S1 — Prove the explicit Docs-to-Preview browser handoff
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/docs/tests/shell-handoff.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing built Docs and Preview browser harnesses and managed pinned engine. A real user click from a localized Docs route must open the explicitly configured local Preview and preserve locale, theme, operation, SDK language, and example selection. Assert that static Docs load and navigation make no loopback Preview request before the user chooses the handoff. Keep Docs and Preview build servers bounded and close them on all paths. This test is a single cross-app browser scenario; it does not replace the existing independent routing tests.
@@ -40,6 +40,9 @@ Docs runs a separate hosted workflow that tests and builds its site, but that wo
   - "`bun run validate` and `bun run typecheck` exit 0 with the new browser handoff test included in the repository checks."
 - criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
 - ledger: {"activeMs":107366,"agent":"gpt-6-luna","at":"2026-12-14T13:35:22.366Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-89d2e086-S1/certify-the-docs-shell-and-app-handoff-on-the","wallMs":107366}
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/docs/tests/shell-handoff.spec.ts @0fa2dc7
 
 ### S2 — Include Docs in exact-SHA cumulative CI certification
 - **Status**: pending
