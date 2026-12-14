@@ -2,7 +2,7 @@
 id: f-818ca020
 title: "Share verified package download statistics between the CLI and Pages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -33,12 +33,16 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - global_gate: none
 
 ### S1 — Define the canonical package identity and download evidence model
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:libs/package-downloads`, `new:tools/scripts/package/downloads-collect.script.ts`, `new:tools/scripts/package/downloads-collect.spec.ts`
 - **Gate**: type
 - **Decisions**: Resolve package IDs, current public release and destination links from releases/components.json, releases/state.json and the distribution catalog. Join immutable version history when x-422fe192 ships. First adapters use official npm statistics and GitHub Release assets read-only with explicit source keys. Model package, version and native asset counts separately. Define UTC start/end, interval, observedAt, confirmed complete days, source unit, coverage, provenance and digest. Support explicit zero, not yet published, unreported, stale, unavailable, partial and limited history. Provider-derived data may show total, daily or weekly windows, previous equal-window change, day peaks, eligible version shares and native platform counts only when the source provides those semantics. Treat dates, eventual consistency, counter decreases and resets explicitly. Plan optional public adapters for NuGet, crates.io and Packagist only after package identity and coverage are verified. The current static Composer feed does not inherit Packagist counters. PyPI may use public aggregated BigQuery evidence only with authorized no-cost access. Maven namespace totals and Go module metadata do not imply per-package counts. Sources: https://github.com/npm/registry/blob/main/docs/download-counts.md, https://docs.github.com/en/rest/releases/assets, https://learn.microsoft.com/en-us/nuget/api/search-query-service-resource, https://docs.pypi.org/about/pypi-statistics/, https://packagist.org/apidoc, https://static.crates.io/archive/version-downloads/, https://central.sonatype.org/publish/publish-portal-insights/, https://proxy.golang.org/.
 - acceptance:
   - "`bun test tools/scripts/package/downloads-collect.spec.ts --bail` verifies daily windows, exact identity and provenance, reportable zero, stale or absent states, partial version coverage, counter resets and no cross-source double counting."
+- review-state: in_review
+- review-implementer: openai-gpt-6
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @55c327d
+- ledger: {"activeMs":1109520,"agent":"openai-gpt-6","at":"2026-12-14T04:24:53.520Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/openai-gpt-6/f-818ca020-S1/share-verified-package-download-statistics","wallMs":2001520}
 
 ### S2 — Provide one bounded refresh pipeline and the public CLI command
 - **Status**: pending

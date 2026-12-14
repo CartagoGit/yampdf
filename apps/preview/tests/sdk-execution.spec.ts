@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { readdir, readFile, stat } from 'node:fs/promises';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import { authorizeSdkRenderJob, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
@@ -62,9 +63,10 @@ const planPath = process.env.YAMPDF_SDK_EXECUTION_TEST_PLAN;
 const proof = process.env.YAMPDF_SDK_EXECUTION_PROOF;
 interface ProofArchive { path: string; sha256: string }
 interface IntegrationPlan {
-	worker: SdkRenderEnvironment['worker'] & { archive?: ProofArchive };
+	worker: SdkRenderEnvironment['worker'] & { releaseTag: string; manifestPath: string; manifestSha256: string; revision: string };
 	engine: SdkRenderEnvironment['engine'];
 	installations: Record<'ts' | 'php' | 'python', SdkRenderEnvironment['installation'] & { archive?: ProofArchive }>;
+	observedRuntimes: Record<'node' | 'python' | 'php', { runtimeVersion: string; architecture: string; system: string }>;
 }
 
 async function verifyArchive(archive: ProofArchive | undefined): Promise<ProofArchive> {
@@ -89,13 +91,42 @@ async function verifyInstalledFile(archive: ProofArchive, member: string, instal
 	}
 }
 
+async function ownedProofPath(value: string, proofRoot: string, kind: 'file' | 'directory'): Promise<void> {
+	if (!isAbsolute(value)) throw new Error('Packaged SDK proof paths must be absolute');
+	const lexical = relative(proofRoot, resolve(value));
+	if (!lexical || lexical === '..' || lexical.startsWith(`..${sep}`) || isAbsolute(lexical)) {
+		throw new Error('Packaged SDK proof path leaves its owned staging directory');
+	}
+	const info = await lstat(value);
+	if (info.isSymbolicLink() || (kind === 'file' ? !info.isFile() : !info.isDirectory())) {
+		throw new Error('Packaged SDK proof path is not a regular staged artifact');
+	}
+	const canonical = await realpath(value);
+	const canonicalRelative = relative(proofRoot, canonical);
+	if (!canonicalRelative || canonicalRelative === '..' || canonicalRelative.startsWith(`..${sep}`) || isAbsolute(canonicalRelative)) {
+		throw new Error('Packaged SDK proof path resolves outside its owned staging directory');
+	}
+}
+
 async function loadExecutionPlan(): Promise<IntegrationPlan> {
 	if (!planPath) throw new Error('Explicit SDK proof requires YAMPDF_SDK_EXECUTION_TEST_PLAN');
-	const plan = await Bun.file(planPath).json() as IntegrationPlan;
+	const absolutePlanPath = resolve(planPath);
+	const proofRoot = await realpath(dirname(absolutePlanPath));
+	const allowedRoot = resolve(repositoryPath, '.cache/yampdf');
+	const relativeProofRoot = relative(allowedRoot, proofRoot);
+	if (basename(absolutePlanPath) !== 'plan.json' || !relativeProofRoot || relativeProofRoot === '..'
+		|| relativeProofRoot.startsWith(`..${sep}`) || isAbsolute(relativeProofRoot)) {
+		throw new Error('Packaged SDK execution plans must come from an owned .cache/yampdf proof directory');
+	}
+	await ownedProofPath(absolutePlanPath, proofRoot, 'file');
+	await ownedProofPath(join(proofRoot, 'preview-publication.json'), proofRoot, 'file');
+	const plan = await Bun.file(absolutePlanPath).json() as IntegrationPlan;
 	if (proof !== 'package' && proof !== 'workspace') throw new Error('Set YAMPDF_SDK_EXECUTION_PROOF=package or workspace');
 	for (const [component, installation] of Object.entries(plan.installations)) {
 		if (installation.origin !== proof) throw new Error(`SDK proof origin differs for ${component}`);
 		if (installation.origin !== 'package') continue;
+		await ownedProofPath(installation.directory, proofRoot, 'directory');
+		await ownedProofPath(installation.archive?.path ?? '', proofRoot, 'file');
 		const archive = await verifyArchive(installation.archive);
 		const directory = component === 'php' ? 'src' : 'yampdf';
 		const members = component === 'ts' ? ['package.json', 'dist/index.cjs']
@@ -108,9 +139,28 @@ async function loadExecutionPlan(): Promise<IntegrationPlan> {
 		}
 	}
 	if (proof === 'package') {
-		const nativeArchive = await verifyArchive(plan.worker.archive);
-		await verifyInstalledFile(nativeArchive, 'package/yampdf-worker', plan.worker.path);
-		await verifyInstalledFile(nativeArchive, 'package/package.json', join(dirname(plan.worker.path), 'package.json'));
+		await ownedProofPath(plan.worker.path, proofRoot, 'file');
+		await ownedProofPath(plan.worker.manifestPath, proofRoot, 'file');
+		await ownedProofPath(plan.engine.path, proofRoot, 'file');
+		const manifestBytes = await readFile(plan.worker.manifestPath);
+		const manifest = JSON.parse(manifestBytes.toString('utf8')) as {
+			releaseTag?: string; revision?: string; coreVersion?: string;
+			assets?: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
+		};
+		const asset = manifest.assets?.find(({ target }) => target === nativeTargetForCurrentRuntime()?.id);
+		const workerBytes = await readFile(plan.worker.path);
+		if (createHash('sha256').update(manifestBytes).digest('hex') !== plan.worker.manifestSha256
+			|| manifest.releaseTag !== plan.worker.releaseTag || manifest.revision !== plan.worker.revision
+			|| manifest.coreVersion !== plan.worker.version || !asset || asset.filename !== basename(plan.worker.path)
+			|| asset.bytes !== workerBytes.length || asset.sha256 !== plan.worker.sha256
+			|| createHash('sha256').update(workerBytes).digest('hex') !== asset.sha256) {
+			throw new Error('Packaged worker did not match its exact project release manifest');
+		}
+		const packageManifest = JSON.parse(await readFile(join(dirname(plan.worker.path), 'package.json'), 'utf8')) as { name?: string; version?: string };
+		const target = nativeTargetForCurrentRuntime();
+		if (!target || packageManifest.name !== target.packageName || packageManifest.version !== manifest.coreVersion) {
+			throw new Error('Packaged worker proof does not match the current native target identity');
+		}
 	}
 	return plan;
 }
@@ -180,7 +230,8 @@ async function checkParity(plan: IntegrationPlan, job: object, pages: number, ex
 		expect(raster).toEqual(expectedRaster);
 		expect(result.execution).toMatchObject({ sdkVersion: installation.version, source: installation.origin, sdkRevision: installation.revision, system: 'linux',
 			worker: { version: worker.version, sha256: worker.sha256 }, engine: { version: engine.version, sha256: engine.sha256 } });
-		expect(result.execution.runtimeVersion).toMatch(/^[0-9]+\.[0-9]+\.[0-9]+/u);
+		const runtime = language === 'php' ? 'php' : language === 'python' ? 'python' : 'node';
+		expect(result.execution).toMatchObject(plan.observedRuntimes[runtime]);
 		console.log(JSON.stringify({ operation: (job as { operation: string }).operation, pages, bytes: result.pdf.byteLength, raster, ...result.execution }));
 	}
 }

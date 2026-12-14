@@ -2,7 +2,7 @@
 id: c-dcb9be63
 title: "Record the certified YamPdf 0.22.0 Git release"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -29,7 +29,7 @@ Protected promotion PR 49 merged certified candidate f9cfb227d into main at 8d46
 - global_gate: none
 
 ### S1 — Reconcile the promoted revision and record the annotated release
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Merge the exact origin/main promotion into the owned unit, run the existing Release Engine recorder against the verified annotated project tag, and integrate through certified DelendAI publication.
@@ -37,6 +37,9 @@ Protected promotion PR 49 merged certified candidate f9cfb227d into main at 8d46
   - "`git merge-base --is-ancestor 8d46f9ab64a19f29fb4889c9d61b401c3a111e91 HEAD` proves that the recording unit includes the promoted revision."
   - "`bun tools/scripts/release/engine/record.script.ts --revision=8d46f9ab64a19f29fb4889c9d61b401c3a111e91 --tag=v0.22.0` is idempotent and preserves the published registry map."
   - "`bun run validate` succeeds after recording the exact tag."
+- shipped-in: `e567b40ae934`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
