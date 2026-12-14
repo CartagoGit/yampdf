@@ -5,11 +5,10 @@
 //! comment; and a head whose attribute holds a `>` ended in the middle of
 //! the attribute value, so the styles landed inside the attribute.
 //!
-//! cargo test --release --test render_stage_structural_spec -- --test-threads=1
-
-use std::path::PathBuf;
+//! cargo test --release --test render_stage_structural_spec
 
 use yampdf::contract::job_contract::{RenderJob, StyleSpec};
+use yampdf::io::process_guard::TempDir;
 use yampdf::render_service::stage_html;
 
 /// A render job with one inline stylesheet.
@@ -32,12 +31,11 @@ fn job(html: &str, css: &str) -> RenderJob {
 
 /// Stage the document and read it back.
 fn staged(html: &str, css: &str) -> String {
-    let dir: PathBuf = std::env::temp_dir().join(format!("yampdf-struct-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).expect("the staging directory must be creatable");
-    let path = stage_html(&job(html, css), &dir).expect("the document must be staged");
-    let text = std::fs::read_to_string(&path).expect("the staged document must be readable");
-    let _ = std::fs::remove_dir_all(&dir);
-    text
+    let dir = TempDir::create(&std::env::temp_dir(), "yampdf-struct-")
+        .expect("the staging directory must be creatable");
+    let path = stage_html(&job(html, css), &dir.path().to_path_buf())
+        .expect("the document must be staged");
+    std::fs::read_to_string(&path).expect("the staged document must be readable")
 }
 
 #[test]

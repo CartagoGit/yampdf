@@ -3,6 +3,12 @@
 	"$id": "https://yampdf.dev/schemas/job/v0.json",
 	"title": "YamPdf render job (provisional neutral contract v0)",
 	"description": "Versioned neutral job contract (v0, pre-alpha): fields may change before v1; the version field gates compatibility. Merge and inspect support bounded inline PDF bytes; optional signature verification uses the shared inline PDF limit for bytes and a separate limit for regular files.",
+	"x-yampdf-render-source-limits": {
+		"htmlBytes": 33554432,
+		"stylesheetBytes": 16777216,
+		"aggregateStylesheetBytes": 67108864,
+		"stylesheets": 1024
+	},
 	"x-yampdf-inline-pdf-limits": {
 		"decodedPdfBytes": 33554432,
 		"aggregateDecodedBytes": 134217728,
