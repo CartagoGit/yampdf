@@ -6,10 +6,16 @@ import { parseWorkerAssetManifest, type WorkerAsset, type WorkerAssetManifest } 
 import { git } from '../release/engine/git.helper.ts';
 import { githubReleaseRevisionPattern } from './release-asset-plan.service.ts';
 
-export function npmCoreVersionAt(commit: string): string {
+export function npmReleaseVersionsAt(commit: string, root?: string): Readonly<Record<string, string>> {
 	if (!githubReleaseRevisionPattern.test(commit)) throw new Error('Expected the certified commit SHA');
-	const state = JSON.parse(git(['show', `${commit}:releases/state.json`])) as { versions: { core: string } };
-	return state.versions.core;
+	const state = JSON.parse(git(['show', `${commit}:releases/state.json`], root)) as { versions: Record<string, string> };
+	return state.versions;
+}
+
+export function npmCoreVersionAt(commit: string): string {
+	const version = npmReleaseVersionsAt(commit).core;
+	if (!version) throw new Error('The certified commit has no recorded core version');
+	return version;
 }
 
 export async function readNpmWorkerManifest(directory: string, revision: string, coreVersion: string): Promise<WorkerAssetManifest> {

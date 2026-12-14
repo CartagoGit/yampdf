@@ -10,11 +10,12 @@ internal static class WorkerEnvironment
     internal static readonly string[] Keys = ["PATH", "HOME", "USERPROFILE", "LOCALAPPDATA", "SystemRoot", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "XDG_CACHE_HOME", "YAMPDF_HOME", "YAMPDF_ENGINE", "YAMPDF_CHROME", "YAMPDF_NO_SANDBOX", "YAMPDF_SASS_COMPILER", "YAMPDF_SASS_TIMEOUT_MS", "YAMPDF_ENGINE_URL", "YAMPDF_ENGINE_SHA256", "YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS", "YAMPDF_ENGINE_VERIFY_TIMEOUT_MS", "YAMPDF_ENGINE_DIGEST_TIMEOUT_MS", "YAMPDF_OFFLINE"];
     internal static Dictionary<string, string?> Filtered()
     {
-        var result = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        var windows = OperatingSystem.IsWindows();
+        var result = new Dictionary<string, string?>(StringComparer.Ordinal);
         foreach (System.Collections.DictionaryEntry entry in Environment.GetEnvironmentVariables())
         {
             var key = (string)entry.Key;
-            foreach (var allowed in Keys) if (string.Equals(key, allowed, StringComparison.OrdinalIgnoreCase)) { result[key] = (string?)entry.Value; break; }
+            foreach (var allowed in Keys) if (string.Equals(key, allowed, windows ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) { result[windows ? allowed : key] = (string?)entry.Value; break; }
         }
         return result;
     }

@@ -31,6 +31,18 @@ function invoke(runner: CommandRunner, command: string, args: readonly string[])
 	return result.stdout.trim();
 }
 
+function fetchOriginTags(runner: CommandRunner): void {
+	const args = ['fetch', 'origin', '--tags'];
+	try {
+		invoke(runner, 'git', args);
+	} catch (error) {
+		const trackingRefRace = /error: cannot lock ref 'refs\/remotes\/origin\/(?:main|develop)': is at [a-f0-9]{40} but expected [a-f0-9]{40}(?:\r?\n|$)/u;
+		if (!(error instanceof Error) || !trackingRefRace.test(error.message)) throw error;
+		// A separate fetch won the local ref update. Re-read before checking the release identity.
+		invoke(runner, 'git', args);
+	}
+}
+
 function parseJson<T>(raw: string, label: string): T {
 	try { return JSON.parse(raw) as T; }
 	catch { throw new Error(`${label} did not return valid JSON`); }
@@ -262,7 +274,7 @@ function openPromotion(runner: CommandRunner, candidateSha: string, version: str
 }
 
 function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta'): void {
-	invoke(runner, 'git', ['fetch', 'origin', '--tags']);
+	fetchOriginTags(runner);
 	const candidateSha = assertCleanDevelopCandidate(runner);
 	invoke(runner, 'delendai', ['validate']);
 	const plan = releasePlan(runner, candidateSha, prerelease);
@@ -383,7 +395,7 @@ export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
 
 function finish(runner: CommandRunner, requestedVersion: string): void {
 	assertVersion(requestedVersion);
-	invoke(runner, 'git', ['fetch', 'origin', '--tags']);
+	fetchOriginTags(runner);
 	const pr = getMergedPromotion(runner, requestedVersion);
 	const candidateSha = pr.headRefOid;
 	const mainSha = pr.mergeCommit?.oid;
