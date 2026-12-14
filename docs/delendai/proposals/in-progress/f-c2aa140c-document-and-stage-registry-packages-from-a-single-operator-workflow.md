@@ -48,6 +48,7 @@ The owner is preparing registry access. Existing release tooling is Git-only and
 - acceptance:
   - "`bun test tools/scripts/package/composer-feed.spec.ts --bail` proves version indexing, archive integrity and conflict rejection."
   - "`bun run validate` passes; a clean Composer install from the staged repository runs native PDF inspection and merge."
+- criterion-evidence: 1 pass tools/scripts/package/composer-feed.spec.ts @97d94ba
 
 ## acceptance
 
