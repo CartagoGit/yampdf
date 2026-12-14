@@ -37,6 +37,7 @@ The review of f-3918e099 S3 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'selected SDK|documentation links' --timeout 120000 --bail` proves desktop and mobile EN/ES label the actual final execution, supported and unavailable selections remain distinguishable, dark/reduced-motion controls remain usable, stale previous provenance cannot be silently replaced and explicit Render is required after handoff. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/sdk-execution.spec.ts, libs/capabilities/sdk-operation-examples.service.spec.ts, apps/docs/tests/playground.spec.ts"
+- shipped-in: `93a56683e5c3`
 
 ## acceptance
 
