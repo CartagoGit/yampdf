@@ -134,6 +134,8 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun test apps/docs/tests/site-build.spec.ts apps/docs/tests/site-shell.spec.ts --bail` proves file-based Sass compilation resolves shared tokens and semantic Docs navigation/keyboard behavior meets WCAG AA contrast for documented text and control pairs in each supported theme."
   - "`bun run validate` and `bun run typecheck` exit 0."
   - "The Docs workflow provisions the repository-managed browser before browser-backed site-shell tests and reuses its existing Rust build/cache; it does not rely on a host browser or hidden network setup."
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
 
 ## acceptance
 
