@@ -40,6 +40,7 @@ Lifecycle stage: pre-alpha.
 - Keep cached download evidence and GitHub pages coherent
 - Create private cache before locking
 - Secure existing cache and lock paths
+- Use monotonic worker deadlines
 
 ## [0.22.0] - 2026-12-14
 
