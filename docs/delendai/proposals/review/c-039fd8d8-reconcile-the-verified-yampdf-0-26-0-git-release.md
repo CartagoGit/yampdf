@@ -2,7 +2,7 @@
 id: c-039fd8d8
 title: "Reconcile the verified YamPdf 0.26.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -30,7 +30,7 @@ The exact v0.26.0 Git promotion records the Benchmarks and Downloads releases. D
 - global_gate: none
 
 ### S1 — Follow the certified main promotion and record the Git receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Verify the v0.26.0 project tag and both app tags against the validated main promotion. Include the exact promoted commit in the owned unit and record the Git release with Release Engine while preserving the separately measured registry evidence.
@@ -38,6 +38,9 @@ The exact v0.26.0 Git promotion records the Benchmarks and Downloads releases. D
   - "`git merge-base --is-ancestor 4f4f18a094a4cd5186dc30f0c1799ba53feed18a HEAD` proves the unit includes the promoted revision."
   - "`bun tools/scripts/release/engine/record.script.ts --revision=4f4f18a094a4cd5186dc30f0c1799ba53feed18a --tag=v0.26.0` writes the exact Git receipt, preserves registry data and repeats byte-for-byte."
   - "`bun run validate` and `bun run typecheck` pass. The certified develop delivery includes the promoted revision and records the matching release ledger."
+- shipped-in: `b2e45a12d31b`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -48,4 +51,4 @@ The exact v0.26.0 Git promotion records the Benchmarks and Downloads releases. D
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T19:07:37.431Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/c-039fd8d8-all-G2/reconcile-0-26-0-git"}
+- ledger: {"activeMs":185000,"agent":"gpt-6-luna","at":"2026-12-14T19:07:37.431Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/c-039fd8d8-all-G2/reconcile-0-26-0-git","wallMs":185000}
