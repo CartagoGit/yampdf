@@ -26,14 +26,16 @@ function run(args: string[]): number {
 
 switch (cmd) {
 	case 'build': {
-		const pin = JSON.parse(readFileSync(join(PRODUCT.core, 'toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+		const manifest = JSON.parse(readFileSync(join(PRODUCT.core, 'toolchain/dart-sass.json'), 'utf8')) as {
 			version: string;
-			archiveSha256: string;
+			targets: Record<string, { archiveSha256: string }>;
 		};
+		const pin = manifest.targets['linux-x64-glibc'];
+		if (!pin) throw new Error('Dart Sass manifest has no Linux x64 glibc target');
 		const javaPom = readFileSync(join(ROOT, 'product/yampdf/bindings/java/pom.xml'), 'utf8');
 		const { jacksonCoreVersion: jacksonVersion, jacksonCoreSha256: jacksonSha256 } = parseJavaToolchainPin(javaPom);
 		process.exit(run(['build', '-t', IMAGE,
-			'--build-arg', `SASS_VERSION=${pin.version}`,
+			'--build-arg', `SASS_VERSION=${manifest.version}`,
 			'--build-arg', `SASS_ARCHIVE_SHA256=${pin.archiveSha256}`,
 			'--build-arg', `JACKSON_CORE_VERSION=${jacksonVersion}`,
 			'--build-arg', `JACKSON_CORE_SHA256=${jacksonSha256}`,

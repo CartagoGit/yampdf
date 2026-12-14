@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
+import { previewSdkExecution } from '../../../apps/preview/src/server/sdk-execution-config.service.ts';
 import { buildSdkProof, type SdkProofServices } from './preview-sdk-proof.service.ts';
 
 const root = join(import.meta.dir, '../../..');
@@ -136,6 +137,7 @@ test('builds package and Preview proof manifests from one verified, mutually con
 	expect(result.preview.observedRuntimes.node.runtimeVersion).toBe('24.0.0');
 	const savedPlan = JSON.parse(await readFile(join(output, 'plan.json'), 'utf8')) as typeof result.plan;
 	const savedPreview = JSON.parse(await readFile(join(output, 'preview-publication.json'), 'utf8')) as typeof result.preview;
+	await previewSdkExecution(root, join(output, 'preview-publication.json'));
 	expect(savedPlan.worker).toEqual(savedPreview.worker);
 	expect(savedPlan.engine).toEqual(savedPreview.engine);
 	expect(savedPlan.observedRuntimes).toEqual(savedPreview.observedRuntimes);
@@ -201,4 +203,53 @@ test('refuses idempotent overwrite and stale or partial output directories', asy
 	const next = join(fixtureRoot, 'fresh-output');
 	await mkdir(join(fixtureRoot, '.fresh-output.partial-stale'));
 	await expect(buildSdkProof(input(next), syntheticServices())).rejects.toThrow('Proof output or a stale partial output already exists');
+});
+
+test('stages a project rehearsal without registry-publishing provenance', async () => {
+	const request = { ...input(), projectRelease: { tag: 'v0.1.0', pullRequest: 1 } };
+	const services: SdkProofServices = {
+		...syntheticServices(),
+		verifyProjectRelease: (project) => ({ ...project, kind: 'preview-project-rehearsal',
+			commit, certifiedCandidate: 'a'.repeat(40), versions: { ts: '0.1.0', python: '0.1.0', php: '0.1.0' } }),
+		verifyTaggedProvenance: () => { throw new Error('Registry provenance must not be used in a project rehearsal'); },
+	};
+	const file = join(receipts, 'php/receipt.json');
+	const original = await readFile(file, 'utf8');
+	await rm(join(receipts, 'php/provenance.json'));
+	await expect(buildSdkProof(input(), services)).rejects.toThrow();
+	await writeFile(file, JSON.stringify({ ...JSON.parse(original), commit: 'b'.repeat(40) }));
+	await expect(buildSdkProof(request, services)).rejects.toThrow('certified project rehearsal revision or ledger version');
+	await writeFile(file, JSON.stringify({ ...JSON.parse(original), version: '0.1.1' }));
+	await expect(buildSdkProof(request, services)).rejects.toThrow('certified project rehearsal revision or ledger version');
+	await writeFile(file, original);
+	const result = await buildSdkProof(request, services);
+	const evidence = await readFile(join(output, 'project-rehearsal.json'), 'utf8').then(JSON.parse);
+	expect(evidence.kind).toBe('preview-project-rehearsal');
+	expect(evidence.installations).toEqual(result.plan.installations);
+	expect(evidence.worker).toEqual(result.plan.worker);
+	expect(await Bun.file(join(output, 'rehearsal-receipts/php/receipt.json')).exists()).toBe(true);
+	expect(await Bun.file(join(output, 'provenance/php/provenance.json')).exists()).toBe(false);
+});
+
+test('keeps the managed Chromium support files and distinguishes archive and executable hashes', async () => {
+	const directory = join(fixtureRoot, 'chromium');
+	const browserPath = join(directory, 'chrome-headless-shell');
+	const executable = Buffer.from('synthetic pinned browser executable');
+	const archiveSha256 = 'f'.repeat(64);
+	await mkdir(directory);
+	await writeFile(browserPath, executable, { mode: 0o700 });
+	for (const file of ['headless_command_resources.pak', 'headless_lib_data.pak', 'headless_lib_strings.pak', 'icudtl.dat', 'v8_context_snapshot.bin']) {
+		await writeFile(join(directory, file), 'synthetic browser companion');
+	}
+	for (const file of ['hyphen-data/en.hyb', 'locales/en-US.pak']) {
+		await mkdir(join(directory, file.split('/')[0]!), { recursive: true });
+		await writeFile(join(directory, file), 'synthetic browser companion');
+	}
+	const services: SdkProofServices = {
+		...syntheticServices(),
+		verifyEngine: () => ({ version: '1.2.3', sha256: hash(executable), archiveSha256 }),
+	};
+	const result = await buildSdkProof({ ...input(), enginePath: browserPath }, services);
+	expect(result.plan.engine).toMatchObject({ sha256: hash(executable), archiveSha256 });
+	expect(await readFile(join(output, 'engine/icudtl.dat'), 'utf8')).toBe('synthetic browser companion');
 });

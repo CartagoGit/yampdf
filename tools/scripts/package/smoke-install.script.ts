@@ -45,10 +45,17 @@ function smokeNodeArchive(packageRoot: string): void {
 	}
 
 	const sassRoot = join(packageRoot, 'runtime/dart-sass/src');
-	const pin = JSON.parse(readFileSync(join(packageRoot, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8'));
-	for (const [file, sha256] of [['dart', pin.dartSha256], ['sass.snapshot', pin.snapshotSha256]]) {
-		const actual = createHash('sha256').update(readFileSync(join(sassRoot, file))).digest('hex');
-		check(actual === sha256, `packaged ${file} matches the canonical Dart Sass checksum`);
+	const manifest = JSON.parse(readFileSync(join(packageRoot, 'core/toolchain/dart-sass.json'), 'utf8'));
+	const pin = manifest.targets?.['linux-x64-glibc'];
+	if (!pin) throw new Error('Dart Sass manifest has no Linux x64 glibc target');
+	for (const [file, expectedBytes, expectedSha256] of [
+		['dart', pin.runtimeBytes, pin.runtimeSha256],
+		['sass.snapshot', pin.snapshotBytes, pin.snapshotSha256],
+		['LICENSE', pin.licenseBytes, pin.licenseSha256],
+	] as const) {
+		const actual = readFileSync(join(sassRoot, file));
+		check(actual.byteLength === expectedBytes, `packaged ${file} matches the canonical Dart Sass size`);
+		check(createHash('sha256').update(actual).digest('hex') === expectedSha256, `packaged ${file} matches the canonical Dart Sass checksum`);
 	}
 	check(/Dart Sass license/.test(readFileSync(join(sassRoot, 'LICENSE'), 'utf8')), 'upstream Dart Sass license is bundled');
 

@@ -4,13 +4,34 @@
 
 The toolbox verifies its pinned Dart Sass and Node archives against the
 publishers' SHA-256 values before extraction. It retries transient HTTP
-failures within a bounded window. The pins and hashes live in
-`docker/toolbox/Dockerfile` and must be updated together.
+failures within a bounded window. The consumer Dart Sass pins live in the
+Rust-owned `product/yampdf/core/toolchain/dart-sass.json`; the toolbox and slim
+Linux package read their Linux x64 projection from that manifest.
 The CSS specification is not executable. The engine implements the real capabilities. Updates must select the latest compatible and validated version, never download and run the latest arbitrary version without control. Core/wrapper versions are not self-replaced behind the dependency manager's back.
 
 Modes: `auto` (proposed default, latest approved, check at render start if TTL expired); strict `latest-compatible` (check before the job, download and validate if applicable); `pinned` (exact version + lock and pinned resources); `offline` (no queries/downloads). Explicit configuration, respect corporate policies and proxies. Proposed TTL 24h, configurable; do not make a network call per label. Short timeout for metadata. A job pins its version at start. No resident update processes. The first download may be slow and is not part of the warm benchmark. Allow pre-provisioning via a library function or optional tool.
 
 Managed engine downloads use a 120-second request budget for headers and the full response body. Set `YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS` to a positive millisecond value to shorten it. The TCP connection has a separate budget of at most 30 seconds, capped by the request budget. The body budget covers the whole transfer, including pauses between chunks.
+
+Dart Sass is provisioned only when an SCSS or Sass style needs a compiler.
+Plain CSS never invokes the Sass provisioner. A consumer downloads only its
+manifest-pinned OS/architecture/libc archive into the per-user cache
+(`XDG_CACHE_HOME` or `~/.cache` on Linux, `~/Library/Caches` on macOS, and
+`LOCALAPPDATA` on Windows). The archive length and SHA-256, strict ZIP or tar.gz
+entry/type/expansion bounds, and the runtime, snapshot and license member
+lengths and hashes must pass before atomic activation. Concurrent callers share
+the kernel-backed provision lock. A verified cache is rechecked before reuse.
+`enginePolicy: offline` and `YAMPDF_OFFLINE=1` use only that verified cache, an
+approved compiler override, or the existing Linux slim bundle; a cache miss or
+corruption fails without a request. The operator override `YAMPDF_SASS_COMPILER`
+continues to take precedence.
+
+On Unix, the Sass cache, version/target directories and lock directories must
+belong to the current user. Existing user-owned cache directories with broader
+permissions are tightened to mode `0700`; an unowned or symlinked cache or lock
+path fails with an actionable diagnostic before lock acquisition. The Rust
+runtime does not inspect Windows ACL entries; Windows cache directories rely
+on the inherited per-user ACL under `LOCALAPPDATA`.
 
 In the pinned HTTP client, TCP timeout takes precedence during connection setup, including after redirects. TLS negotiation uses socket timeouts, and system DNS resolution can outlast the request budget. YamPdf rejects late results once control returns from the client. [ureq 2.12.1 request timeouts](https://github.com/algesten/ureq/blob/2.12.1/src/agent.rs#L405) · [ureq 2.12.1 TLS setup](https://github.com/algesten/ureq/blob/2.12.1/src/rtls.rs#L89).
 

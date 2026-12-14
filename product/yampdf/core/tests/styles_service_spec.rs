@@ -123,6 +123,12 @@ fn a_missing_stylesheet_is_still_refused() {
     );
 }
 
+#[test]
+fn plain_css_returns_verbatim_without_needing_a_sass_compiler() {
+    let style = StyleSpec { kind: "css".into(), content: Some("p { color: red; }".into()), file: None };
+    assert_eq!(compile_style(&style, None).unwrap(), "p { color: red; }");
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 fn sass_resolves_inline_and_nested_modules_from_the_caller_base() {
