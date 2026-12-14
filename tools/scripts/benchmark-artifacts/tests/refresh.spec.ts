@@ -5,8 +5,17 @@ import { join } from 'node:path';
 import type { BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../benchmark-artifacts.model.ts';
 import { EMPTY_BENCHMARK_MANIFEST } from '../benchmark-artifacts.model.ts';
 import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../refresh.service.ts';
+import { parseVerifyArgs } from '../verify.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
+
+describe('offline verifier arguments', () => {
+	test('the acceptance command selects the documented local artifact by default', () => {
+		expect(parseVerifyArgs(['--profile=smoke'])).toEqual({
+			profile: 'smoke', artifact: join(process.cwd(), '.cache/yampdf/benchmark-refresh-local'), attempt: null, lastGoodArtifact: null,
+		});
+	});
+});
 
 function plan(version = '0.11.5'): BenchmarkPlan {
 	return {

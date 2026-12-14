@@ -15,10 +15,10 @@ For an explicit local run, build the existing toolbox and run:
 ```text
 bun run toolbox build
 bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=.cache/yampdf/benchmark-refresh-local
-bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=.cache/yampdf/benchmark-refresh-local
+bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke
 ```
 
-A local record is partitioned as `local`; it cannot replace or be compared with the hosted dataset. Verification is offline and can also validate a downloaded GitHub artifact:
+A local record is partitioned as `local`; it cannot replace or be compared with the hosted dataset. Verification is offline and defaults to `.cache/yampdf/benchmark-refresh-local`. It can also validate a downloaded GitHub artifact:
 
 ```text
 bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=/path/to/benchmark-evidence
