@@ -46,7 +46,7 @@ jobs:
         with:
           node-version-file: .github/.node-lts-version
           package-manager-cache: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.99.0
       - name: Fetch certified project evidence
         id: project
         env:
@@ -78,17 +78,19 @@ jobs:
           bun install --frozen-lockfile
           bun run toolbox build
           bun run build
-          bun run fetch-engine
+          (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$RUNNER_TEMP/yampdf-proof-workers" \
+            bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts")
+          mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
+          ln -s "$source/.cache/yampdf/engine" "$GITHUB_WORKSPACE/.cache/yampdf/engine"
           docker_args=(--rm --pull=never --user "$(id -u):$(id -g)" -e HOME=/tmp
-            -e CARGO_HOME=/dependency-seed/cargo -e YAMPDF_RELEASE_WORKER_DIR=/release-worker-assets
-            -v "$source:/work" -v "$seed:/dependency-seed"
-            -v "$RUNNER_TEMP/yampdf-proof-workers:/release-worker-assets:ro" -w /work)
+            -e CARGO_HOME=/dependency-seed/cargo
+            -v "$source:/work" -v "$seed:/dependency-seed" -w /work)
           docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
             cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
-            bun install --frozen-lockfile
           '
           docker run "${docker_args[@]}" --network none yampdf-toolbox bash -euc '
-            for component in ts python php; do
+            bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts
+            for component in python php; do
               bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
             done
           '
