@@ -2,7 +2,7 @@
 id: f-60715921
 title: "f-3918e099 S2 follow-up: Bind the selected SDK and its execution evidence to final publication"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
