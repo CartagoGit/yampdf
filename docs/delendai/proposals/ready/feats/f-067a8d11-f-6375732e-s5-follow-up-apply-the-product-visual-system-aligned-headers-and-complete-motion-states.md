@@ -37,7 +37,7 @@ The review of f-6375732e S5 delegated these criteria here (follow-up), so the re
 
 ### S1 — Apply the product visual system, aligned headers and complete motion states
 - **Status**: pending
-- **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
