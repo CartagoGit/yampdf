@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import {
 	assertMergedPromotion,
 	assertSameTree,
-	verifyHostedCertification,
+	verifyTaggedCandidateCertification,
 	verifyPrChecks,
 	type CommandRunner,
 	type Promotion,
@@ -70,7 +70,7 @@ export function verifyPreviewProjectRehearsal(
 	assertMergedPromotion(promotion, promotion.headRefOid, commit);
 	assertSameTree(execute('git', ['rev-parse', `${promotion.headRefOid}^{tree}`]), execute('git', ['rev-parse', `${commit}^{tree}`]));
 	verifyPrChecks(runner, promotion);
-	verifyHostedCertification(runner, promotion.headRefOid);
+	verifyTaggedCandidateCertification(runner, promotion.headRefOid);
 	return {
 		kind: 'preview-project-rehearsal', tag, pullRequest, commit, certifiedCandidate: promotion.headRefOid,
 		versions: Object.fromEntries(entries) as PreviewProjectRehearsal['versions'],
