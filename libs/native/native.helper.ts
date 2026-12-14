@@ -1005,7 +1005,7 @@ export function nativeEngineStatus(): NativeEngineStatus {
 	return decodeEngineStatus(result.stdout);
 }
 
-async function nativeEngineStatusAsync(signal: AbortSignal): Promise<NativeEngineStatus> {
+export async function nativeEngineStatusAsync(signal: AbortSignal): Promise<NativeEngineStatus> {
 	if (!existsSync(ENGINE_BIN)) {
 		await runNativeAuxiliaryAsync('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
 			cwd: CRATE,
