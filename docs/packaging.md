@@ -110,14 +110,15 @@ use the exact component history and link the associated project changelog.
 `bun run release reconcile --json` previews the work for tags already on
 origin. `bun run release reconcile --apply` creates missing GitHub Releases
 and fills empty notes while preserving existing tag objects and written notes.
-The GitHub Release entries publish metadata only.
+The [project policy](delendai/PROJECT-POLICY.md#2-releases-always-no-exceptions) defines the certified worker assets and npm tarball attached to their corresponding GitHub Releases.
 
 ## Registry publication
 
-None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
-the owner's explicit approval; Go module publication likewise requires the
-separate nested module tag and an explicit owner-authorized publication step.
-All package builds and consumer smokes remain local/TAR-only. Java's archive JAR is not a Maven publication.
+Use the [distribution guide](distribution.md) for registry status, exact candidate
+archives, consumer checks, and publication steps. The [release ledger](../releases/state.json)
+records verified registry publications. The public npm SDK uses the approved
+Trusted Publishing workflow. Each additional registry follows the authorization
+requirements in the [project policy](delendai/PROJECT-POLICY.md).
 
 ### Optional signing archive
 
