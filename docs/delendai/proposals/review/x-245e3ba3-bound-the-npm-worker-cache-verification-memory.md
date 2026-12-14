@@ -2,7 +2,7 @@
 id: x-245e3ba3
 title: "Bound the npm worker cache verification memory"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: product
 date: 2026-12-14
@@ -29,13 +29,16 @@ The Node and Bun SDK synchronously verifies every cached release worker. It curr
 - global_gate: none
 
 ### S1 — Hash cached worker files in fixed-size chunks
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/worker-download.service.ts`, `product/yampdf/bindings/ts/test/worker-provision.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the open descriptor and preserve regular-file, identity, executable-mode, exact length and SHA-256 verification. Check a multi-chunk fixture with valid and corrupted tail bytes and capture warm verification memory against the previous buffer strategy.
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/worker-provision.spec.ts --bail` proves existing cache and download integrity behavior plus valid and corrupted multi-chunk assets."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `24190d4d9208`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
