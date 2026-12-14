@@ -2,7 +2,7 @@
 id: x-417afa2a
 title: "x-26c7fcd3 S1 follow-up: Repair all direct RenderJob test initializers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-13
