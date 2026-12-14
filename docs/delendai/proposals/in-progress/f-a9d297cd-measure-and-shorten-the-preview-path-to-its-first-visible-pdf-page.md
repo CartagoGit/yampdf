@@ -2,7 +2,7 @@
 id: f-a9d297cd
 title: "Measure and shorten the Preview path to its first visible PDF page"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
