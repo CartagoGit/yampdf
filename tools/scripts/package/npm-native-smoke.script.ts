@@ -65,61 +65,43 @@ function decodedPdfStreams(pdf: Buffer): string[] {
 	return decoded;
 }
 
-function cmapText(hex: string): string {
-	const bytes = Buffer.from(hex, 'hex');
-	let output = '';
-	for (let index = 0; index + 1 < bytes.length; index += 2) output += String.fromCharCode(bytes.readUInt16BE(index));
-	return output;
+const pdfTextScript = String.raw`
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { pathToFileURL } from 'node:url';
+const pdfModule = createRequire(process.argv[1]).resolve('pdfjs-dist/legacy/build/pdf.mjs');
+const { getDocument } = await import(pathToFileURL(pdfModule));
+const task = getDocument({ data: new Uint8Array(readFileSync(0)), isEvalSupported: false });
+try {
+	const document = await task.promise;
+	const pages = [];
+	for (let index = 1; index <= document.numPages; index++) {
+		const page = await document.getPage(index);
+		const content = await page.getTextContent();
+		pages.push(content.items.map(item => 'str' in item ? item.str : '').join(' '));
+	}
+	console.log(JSON.stringify({ pages }));
+} finally {
+	await task.destroy();
 }
+`;
 
 function extractedPdfText(pdf: Buffer): string {
-	const streams = decodedPdfStreams(pdf);
-	const mappings = new Map<string, string>();
-	for (const stream of streams) {
-		for (const block of stream.matchAll(/beginbfchar([\s\S]*?)endbfchar/gu)) {
-			const content = block[1];
-			if (!content) continue;
-			for (const entry of content.matchAll(/<([a-f\d]+)>\s*<([a-f\d]+)>/giu)) {
-				const source = entry[1];
-				const destination = entry[2];
-				if (source && destination) mappings.set(source.toUpperCase(), cmapText(destination));
-			}
-		}
-		for (const block of stream.matchAll(/beginbfrange([\s\S]*?)endbfrange/gu)) {
-			const content = block[1];
-			if (!content) continue;
-			for (const entry of content.matchAll(/<([a-f\d]+)>\s*<([a-f\d]+)>\s*<([a-f\d]+)>/giu)) {
-				const source = entry[1];
-				const sourceEnd = entry[2];
-				const destinationHex = entry[3];
-				if (!source || !sourceEnd || !destinationHex) continue;
-				const first = Number.parseInt(source, 16);
-				const last = Number.parseInt(sourceEnd, 16);
-				const destination = Number.parseInt(destinationHex, 16);
-				for (let code = first; code <= last; code++) {
-					const key = code.toString(16).padStart(source.length, '0').toUpperCase();
-					const value = (destination + code - first).toString(16).padStart(destinationHex.length, '0');
-					mappings.set(key, cmapText(value));
-				}
-			}
-		}
+	const result = spawnSync(nodeExecutable, ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
+		input: pdf, encoding: 'utf8', env: process.env, timeout: 30_000, maxBuffer: 1024 * 1024,
+	});
+	if (result.error || result.status !== 0) {
+		throw new Error(`PDF.js text extraction failed: ${result.error?.message ?? (result.stderr || result.stdout)}`);
 	}
-	let output = '';
-	for (const stream of streams) {
-		for (const token of stream.matchAll(/<([a-f\d]+)>\s*Tj/giu)) {
-			const content = token[1];
-			if (!content) continue;
-			for (let index = 0; index < content.length; index += 4) output += mappings.get(content.slice(index, index + 4).toUpperCase()) ?? '';
-		}
-	}
-	return output;
+	const report = JSON.parse(result.stdout.trim().split('\n').at(-1)!) as { pages: string[] };
+	return report.pages.join(' ');
 }
 
-function assertStyledSassPdf(pdf: Buffer, label: string): void {
+async function assertStyledSassPdf(pdf: Buffer, label: string): Promise<void> {
 	const streams = decodedPdfStreams(pdf);
 	const pageContent = streams.filter((stream) => stream.includes('BT')).join('\n');
-	const marker = extractedPdfText(pdf).replace(/\s+/gu, '');
-	if (!marker.includes('SASSPROOFMARKER')) throw new Error(`${label} PDF did not retain the extracted Sass marker`);
+	const marker = (await extractedPdfText(pdf)).replace(/\s+/gu, '');
+	if (!marker.includes('SASSPROOFMARKER')) throw new Error(`${label} PDF did not retain the PDF.js-extracted Sass marker: ${JSON.stringify(marker.slice(0, 200))}`);
 	const redFill = /([\d.]+)\s+([\d.]+)\s+([\d.]+)\s+rg\b/gu;
 	const isRed = [...pageContent.matchAll(redFill)].some((match) =>
 		Math.abs(Number(match[1]) - 230 / 255) < 0.003
@@ -326,7 +308,7 @@ try {
 	const coldSass = renderSassConsumer('scss-cold', 'scss', sassHome, false);
 	if (coldSass.result.status !== 0 || !coldSass.report.ok || coldSass.report.pages !== 1) throw new Error(`cold external SCSS render failed: ${coldSass.result.stderr || JSON.stringify(coldSass.report)}`);
 	const coldPdf = readFileSync(coldSass.pdfPath);
-	assertStyledSassPdf(coldPdf, 'cold SCSS');
+	await assertStyledSassPdf(coldPdf, 'cold SCSS');
 	const activationPath = join(sassCacheFor(sassHome), sassManifest.version, target.id, 'sass.lock.json');
 	if (!existsSync(activationPath)) throw new Error('cold SCSS render did not activate its verified Sass cache');
 	const activation = JSON.parse(readFileSync(activationPath, 'utf8')) as { version: string; target: string; archive_sha256: string; runtime_sha256: string; snapshot_sha256: string; license_sha256: string };
@@ -337,10 +319,10 @@ try {
 	}
 	const warmScss = renderSassConsumer('scss-warm-offline', 'scss', sassHome, true);
 	if (warmScss.result.status !== 0 || !warmScss.report.ok || warmScss.report.pages !== 1) throw new Error(`warm offline SCSS render failed: ${warmScss.result.stderr || JSON.stringify(warmScss.report)}`);
-	assertStyledSassPdf(readFileSync(warmScss.pdfPath), 'warm offline SCSS');
+	await assertStyledSassPdf(readFileSync(warmScss.pdfPath), 'warm offline SCSS');
 	const warmSass = renderSassConsumer('sass-warm-offline', 'sass', sassHome, true);
 	if (warmSass.result.status !== 0 || !warmSass.report.ok || warmSass.report.pages !== 1) throw new Error(`warm offline indented Sass render failed: ${warmSass.result.stderr || JSON.stringify(warmSass.report)}`);
-	assertStyledSassPdf(readFileSync(warmSass.pdfPath), 'warm offline indented Sass');
+	await assertStyledSassPdf(readFileSync(warmSass.pdfPath), 'warm offline indented Sass');
 	const invalidSass = renderSassConsumer('scss-invalid-offline', 'invalid', sassHome, true);
 	if (invalidSass.result.status === 0 || invalidSass.report.ok || invalidSass.report.code !== 'COMPILE_FAILED') throw new Error(`invalid SCSS was not rejected by the packaged worker: ${JSON.stringify(invalidSass.report)}`);
 	const coldMiss = renderSassConsumer('scss-cold-offline-miss', 'scss', sassMissHome, true);
