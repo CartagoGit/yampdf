@@ -2,12 +2,14 @@
 id: x-efeef226
 title: "Give the offline Composer integration test an explicit budget"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T20:56:26.228Z
+shipped-in:
+  - "587d790f1cb6"
 ---
 
 # x-efeef226 — Give the offline Composer integration test an explicit budget
@@ -29,7 +31,7 @@ At 81bc753217aa the bindings-tier1 job killed a dangling Docker process at Bun's
 - global_gate: none
 
 ### S1 — Set the timeout at the Composer integration test
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/composer-root-compatibility.spec.ts`
 - **Gate**: type
 - **Decisions**: Specify a 60-second timeout on this one integration test so every test entrypoint uses the same budget and Bun still bounds the full fixture.
@@ -37,8 +39,10 @@ At 81bc753217aa the bindings-tier1 job killed a dangling Docker process at Bun's
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` completes all assertions using the repository toolbox and the fixture remains offline."
   - "`bun run validate` passes."
 - shipped-in: `587d790f1cb6`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 587d790f1cb6, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Ran exactly as declared in the g74 review worktree at the tree containing delivery 587d790f1cb6 (ancestor of HEAD): exit 0, 1 pass, 0 fail (14 expect calls, 3.… (2) Ran exactly as declared in the same worktree: exit 0, 'validate: PASS'. — Delivery 587d790f1cb6 verified: a one-line change setting the explicit 60-second timeout on the single Composer integration test (documenting the offline fixture budget of the five Toolbox containers) — both gates green on first attempt. No defects.
 
 ## acceptance
 

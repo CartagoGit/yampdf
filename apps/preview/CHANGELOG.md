@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.8 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.11.2.
+
+### Fixed
+
+- Improve empty viewer contrast
+- Preserve renders during startup validation
+- Preserve default projection across startup
+
 ## 0.5.7 - 2026-12-14
 
 ### Changed
