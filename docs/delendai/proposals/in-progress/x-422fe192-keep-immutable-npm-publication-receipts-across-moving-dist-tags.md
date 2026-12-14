@@ -36,6 +36,7 @@ record-npm.script.ts verifies a specific certified tarball but rejects it when t
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/record-npm.spec.ts --bail` proves delayed older receipt after newer same-channel release, exact byte proof, no pointer regression, ledger migration, idempotency and concurrent conflicts."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-npm.spec.ts @8ec80fd
 
 ## acceptance
 
