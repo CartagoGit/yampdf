@@ -16,7 +16,7 @@ import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
-import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
@@ -1952,6 +1952,7 @@ function observePreviewRequests(client: OwnedPreviewBrowser['client'], origin: s
 
 type StartupMode = 'cold-profile' | 'warm-navigation';
 const startupRepetitions = process.env.YAMPDF_PREVIEW_STARTUP_BASELINE === '1' ? 3 : 1;
+const synchronousStartupHealth = process.env.YAMPDF_PREVIEW_STARTUP_SYNC_HEALTH === '1';
 const startupViewports = [[1440, 900], [390, 844]] as const;
 const startupModes: readonly StartupMode[] = ['cold-profile', 'warm-navigation'];
 const startupTimings = [
@@ -2043,7 +2044,10 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 	const samples: Awaited<ReturnType<typeof observeStartupCanvas>>[] = [];
 	const finalGenerations: { width: number; height: number; renderDurationMs: number; pdfSha256: string }[] = [];
 	for (let repetition = 0; repetition < startupRepetitions; repetition++) {
-		const startupServer = await createPreviewServer({ port: 0 });
+		const startupServer = await createPreviewServer({
+			port: 0,
+			...(synchronousStartupHealth ? { readEngineStatus: async () => nativeEngineStatus() } : {}),
+		});
 		try {
 			for (const [width, height] of startupViewports) {
 				const owned = await openOwnedPreviewBrowser({
@@ -2165,7 +2169,9 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 	}));
 	console.info('Preview startup receipt', JSON.stringify({
 		revision, browser, draftWorkerSha256, pdfJsWorkerSha256,
-		workspace: 'default-empty-template', samples, medians, finalGenerations,
+		workspace: 'default-empty-template',
+		healthMode: synchronousStartupHealth ? 'synchronous-control' : 'asynchronous',
+		samples, medians, finalGenerations,
 	}));
 }, startupRepetitions * 90_000);
 

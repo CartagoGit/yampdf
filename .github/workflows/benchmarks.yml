@@ -48,11 +48,16 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Build the cumulative benchmark toolbox
         run: bun run toolbox build
+      - name: Define benchmark artifact paths
+        id: paths
+        run: |
+          echo "evidence=$RUNNER_TEMP/benchmark-evidence" >> "$GITHUB_OUTPUT"
+          echo "previous=$RUNNER_TEMP/benchmark-previous" >> "$GITHUB_OUTPUT"
       - name: Restore the latest successful verified snapshot
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
-          BENCHMARK_PREVIOUS: ${{ runner.temp }}/benchmark-previous
+          BENCHMARK_PREVIOUS: ${{ steps.paths.outputs.previous }}
         run: |
           previous_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow benchmarks.yml --branch "$BENCHMARK_BRANCH" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [ -z "$previous_run" ]; then
@@ -74,17 +79,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_ACTIONS: 'true'
           PREVIOUS_AVAILABLE: ${{ steps.previous.outputs.available }}
-          BENCHMARK_OUTPUT: ${{ runner.temp }}/benchmark-evidence
-          BENCHMARK_PREVIOUS: ${{ runner.temp }}/benchmark-previous
+          BENCHMARK_OUTPUT: ${{ steps.paths.outputs.evidence }}
+          BENCHMARK_PREVIOUS: ${{ steps.paths.outputs.previous }}
       - name: Verify the selected evidence offline
         if: steps.refresh.outcome == 'success'
+        env:
+          BENCHMARK_OUTPUT: ${{ steps.paths.outputs.evidence }}
         run: bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact="$BENCHMARK_OUTPUT"
       - name: Retain current verified manifest and raw receipts
         if: steps.refresh.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-evidence
-          path: ${{ runner.temp }}/benchmark-evidence
+          path: ${{ steps.paths.outputs.evidence }}
           if-no-files-found: error
           retention-days: 90
       - name: Retain a failed or awaiting-verification refresh marker
@@ -92,6 +99,6 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: benchmark-attempt-${{ github.run_id }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/benchmark-evidence/attempt.json
+          path: ${{ steps.paths.outputs.evidence }}/attempt.json
           if-no-files-found: warn
           retention-days: 90
