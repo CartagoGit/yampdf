@@ -38,15 +38,27 @@ The old apps/yampdf path does not tell contributors the app runs local scripts. 
   - "`bun install --frozen-lockfile` and `bun run validate` pass with only the new active workspace paths."
   - "`bun test apps/runner/tests apps/external-mcp/tests libs/package-downloads/tests --timeout 60000 --bail` proves both existing application entrypoints and the downloads command still work."
   - "`bun test tools/scripts/release/engine/tests/path-migration.spec.ts tools/scripts/ci/certification.spec.ts --bail` verifies unchanged identities for a pure runner move and routing of the renamed app paths to their original CI surfaces."
-- shipped-in: `10d148a00a65`
+- shipped-in: `5e24b2817de3`
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/path-migration.spec.ts @106769c
+
+### S2 — Recognize generated dependency residue after app moves
+- **Status**: done
+- **Files**: `tools/scripts/validate/validate.script.ts`
+- **Gate**: type
+- **Decisions**: Ignore a directory with no manifest only when its sole entry is a generated node_modules directory or link. Continue to require every directory containing application material to declare its workspace manifest.
+- acceptance:
+  - "`bun run validate` passes with a synthetic old app directory holding only node_modules and rejects the same directory when application source exists without a manifest."
+- review-state: delegated
+- follow-up: r-e0edeff8
 
 ## acceptance
 
 - `bun install --frozen-lockfile` and `bun run validate` pass with only the new active workspace paths.
 - `bun test apps/runner/tests apps/external-mcp/tests libs/package-downloads/tests --timeout 60000 --bail` proves both existing application entrypoints and the downloads command still work.
 - `bun test tools/scripts/release/engine/tests/path-migration.spec.ts tools/scripts/ci/certification.spec.ts --bail` verifies unchanged identities for a pure runner move and routing of the renamed app paths to their original CI surfaces.
+- `bun run validate` passes with a synthetic old app directory holding only node_modules and rejects the same directory when application source exists without a manifest.
 
 ## Ledger
 
