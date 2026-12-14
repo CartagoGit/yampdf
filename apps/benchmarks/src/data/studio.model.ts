@@ -5,6 +5,16 @@ export interface StudioData {
   generatedAt: string | null;
   latestAttempt: BenchmarkAttempt | null;
   comparisons: StudioComparison[];
+  laneAttempts?: StudioLaneAttempt[];
+}
+
+export interface StudioLaneAttempt {
+  language: 'javascript' | 'python' | 'php';
+  status: BenchmarkAttempt['status'];
+  attemptedAt: string;
+  candidateVersion: string | null;
+  currentVersion: string | null;
+  reason: string | null;
 }
 
 export interface StudioSample {
