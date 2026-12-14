@@ -2,7 +2,7 @@
 id: f-818ca020
 title: "Share verified package download statistics between the CLI and Pages"
 kind: feat
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -66,7 +66,7 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - review-log: approved by mai-code-2-flash — verified at 311212da1617, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 1/1: (1) Ran exactly as declared in the review worktree: exit 0 with 9 pass, 0 fail, 44 expect() calls (3.24s) — the filtering, JSON/human output parity, explicit and o… — Gate type green in the same worktree: bun run typecheck exit 0, bun run validate exit 0 with verdict "validate: PASS". Non-goals hold: the CLI is read-only against declared snapshots, bounded refresh only, no worker startup in the command path.
 
 ### S3 — Deliver the package downloads app and Pages dashboard surface
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `new:apps/downloads`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `new:apps/docs/tests/downloads.spec.ts`, `releases/components.json`, `bun.lock`, `libs/package-downloads/downloads-cli.service.ts`, `libs/package-downloads/downloads.registry.ts`, `new:libs/package-downloads/downloads-query.service.ts`, `.github/workflows/docs.yml`, `releases/compatibility.json`
 - **Gate**: type
@@ -76,9 +76,13 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
 - ledger: {"activeMs":1398944,"agent":"gpt-6-luna","at":"2026-12-14T06:07:32.944Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-818ca020-S3/downloads-dashboard","wallMs":1398944}
 - shipped-in: `6de9d4ec6db4`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
+- criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
+- review-log: approved by mai-code-2-flash — verified at 6de9d4ec6db4, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 1/1: (1) Ran exactly as declared in the review worktree: exit 0 with 2 pass, 0 fail, 19 expect() calls (245ms) — the fixture-backed Pages build consuming exactly the CL… — Gate type green in the same worktree: bun run typecheck exit 0, bun run validate exit 0 with verdict "validate: PASS". Non-goals hold: the dashboard is a static Pages surface over the CLI snapshot, no live querying, i18n keys stay en/es parity as declared.
 
 ## acceptance
 
