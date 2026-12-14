@@ -2,7 +2,7 @@
 id: c-5bbc1685
 title: "Prepare the pre-alpha release for the shared design system"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
