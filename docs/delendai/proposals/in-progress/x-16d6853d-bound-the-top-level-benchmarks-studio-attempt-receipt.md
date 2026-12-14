@@ -38,6 +38,7 @@ Studio currently reads attempt.json without a size or file-kind check. This file
 - acceptance:
   - "`bun test apps/benchmarks/tests/studio.spec.ts --bail` proves valid and missing optional attempts work, over-limit attempts are rejected before parsing, and non-regular attempt paths are rejected using benign fixtures."
   - "`bun run validate` and `bun run typecheck` pass."
+- criterion-evidence: 1 pass apps/benchmarks/tests/studio.spec.ts @ff7991e
 
 ## acceptance
 
