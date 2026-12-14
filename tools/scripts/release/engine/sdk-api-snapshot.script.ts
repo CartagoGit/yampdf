@@ -51,7 +51,7 @@ const command = [
 	'printf "%s  /opt/yampdf/java/jackson-core.jar\\n" "$JACKSON_CORE_SHA256" | sha256sum --check -',
 	'rm -rf -- "$JAVA_SDK_CLASSES" "$JAVA_TOOL_CLASSES"',
 	'mkdir -p "$JAVA_SDK_CLASSES" "$JAVA_TOOL_CLASSES"',
-	'javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d "$JAVA_SDK_CLASSES" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/InlinePdfLimitsConstant.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/YamPdfException.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/WorkerTransportService.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/YamPdfClient.java"',
+	'javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d "$JAVA_SDK_CLASSES" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/InlinePdfLimitsConstant.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/YamPdfException.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/WorkerEnvironmentConstant.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/WorkerTransportService.java" "$JAVA_SOURCE_ROOT/src/main/java/io/yampdf/YamPdfClient.java"',
 	'javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d "$JAVA_TOOL_CLASSES" /work/tools/java/api-snapshot/ApiSnapshot.java',
 	`java -cp "$JAVA_TOOL_CLASSES:$JAVA_SDK_CLASSES:/opt/yampdf/java/jackson-core.jar" ApiSnapshot "$JAVA_SDK_CLASSES" > ${javaSnapshot}`,
 ].join('\n');
