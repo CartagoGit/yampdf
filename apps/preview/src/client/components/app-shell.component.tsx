@@ -1,4 +1,5 @@
 import { AppFooter, AppHeader, AppIdentity } from '../../../../../libs/app-shell/app-header.component.tsx';
+import { AppPanel } from '../../../../../libs/app-shell/app-panel.component.tsx';
 import { PreferenceControls } from '../../../../../libs/app-shell/preferences.component.tsx';
 import { EditorComponent } from './editor.component.tsx';
 import { PdfViewerComponent } from './pdf-viewer.component.tsx';
@@ -19,12 +20,12 @@ export function AppShellComponent() {
 				<PreferenceControls translateInPlace />
 			} />
 			<main className="workspace app-shell__workspace">
-				<section id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle">
+				<AppPanel id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle">
 					<EditorComponent />
-				</section>
-				<section id="pdfPanel" className="panel result-panel" aria-labelledby="resultTitle">
+				</AppPanel>
+				<AppPanel id="pdfPanel" className="panel result-panel" aria-labelledby="resultTitle">
 					<PdfViewerComponent />
-				</section>
+				</AppPanel>
 			</main>
 			<AppFooter id="appFooter" />
 		</>

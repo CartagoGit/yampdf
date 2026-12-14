@@ -353,7 +353,10 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(roots).toContain(hex);
 		}
-		expect(brand).toContain('--ACCENT: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-BRAND: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
+		expect(roots).toContain('--THEME-SWATCH-DARK: #3FE0D0');
+		expect(brand).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');
 		expect(brand).toContain('--ACCENT-2: #7898C8');
 	});
 	test('light and dark themes exist besides brand', () => {
@@ -430,7 +433,8 @@ describe('custom animated dropdowns', () => {
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
-		expect(html).toContain('data-swatch="#7FD6CC"');
+		expect(html).toContain('data-swatch="brand"');
+		expect(html).not.toMatch(/data-swatch="#[0-9a-f]{6}"/i);
 		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
 		expect(dd).toContain('technology-icon');
 		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");

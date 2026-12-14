@@ -42,6 +42,44 @@ describe('byte size formatting', () => {
 	});
 });
 
+describe('shared app-shell primitives', () => {
+	test('keeps AppPanel and action wrappers semantic and forwards their original attributes', () => {
+		const source = readPreviewViewSource();
+		const appShell = source.slice(source.indexOf('export function AppPanel'), source.indexOf('export function AppActionButton'));
+		const actions = source.slice(source.indexOf('export function AppActionButton'));
+		expect(source).toContain("type PanelElement = 'section' | 'article' | 'div'");
+		expect(appShell).toContain('h(Element as never, props as never)');
+		expect(actions).toContain('<button {...props} />');
+		expect(actions).toContain('<a {...props} />');
+		expect(source).toContain('id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle"');
+		expect(source).toContain('id="pdfPanel" className="panel result-panel" aria-labelledby="resultTitle"');
+		expect(source).toContain('id="render" className="icon-btn primary"');
+		expect(source).toContain('id="downloadPdf" className="icon-btn disabled"');
+	});
+
+	test('shared panel and action Sass contains mixins without adding global selectors', () => {
+		const source = readFileSync(join(root, 'libs/app-shell/_primitives.scss'), 'utf8');
+		expect(source).toContain('@mixin panel-surface');
+		expect(source).toContain('@mixin action-control');
+		expect(source).not.toMatch(/(?:^|\n)\s*(?:html|body|section|button|a|\.[\w-]+|#[\w-]+)\s*[{,]/m);
+		const style = readFileSync(join(root, 'apps/preview/src/client/styles/components/_workspace.scss'), 'utf8');
+		expect(style).toContain('@include primitives.panel-surface(transparent, 0, 0, none)');
+		expect(style).toContain('.panel {');
+	});
+
+	test('preference swatches use only theme token keys sourced once from shared Sass', () => {
+		const preferences = readFileSync(join(root, 'libs/app-shell/preferences.component.tsx'), 'utf8');
+		const dropdown = readFileSync(join(root, 'libs/app-shell/dropdown.ui.ts'), 'utf8');
+		const theme = readFileSync(join(root, 'libs/app-shell/_theme.scss'), 'utf8');
+		expect(preferences).toContain('data-swatch={theme}');
+		expect(preferences).not.toMatch(/#[0-9a-f]{6}/i);
+		expect(dropdown).toContain("value === 'brand' || value === 'light' || value === 'dark'");
+		for (const token of ['brand', 'light', 'dark']) {
+			expect(theme.match(new RegExp(`--theme-swatch-${token}:\\s*#[0-9a-f]{6}`, 'gi'))).toHaveLength(1);
+		}
+	});
+});
+
 describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	test('every key has BOTH en and es non-empty', () => {
 		for (const key of Object.keys(STRINGS) as (keyof typeof STRINGS)[]) {
@@ -69,7 +107,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(rootBlock.toUpperCase(), `canonical brand token missing ${hex}`).toContain(hex);
 		}
-		expect(brandBlock.toUpperCase()).toContain('--ACCENT: #7FD6CC');
+		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-BRAND: #7FD6CC');
+		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
+		expect(rootBlock.toUpperCase()).toContain('--THEME-SWATCH-DARK: #3FE0D0');
+		expect(brandBlock.toUpperCase()).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');
 		expect(brandBlock.toUpperCase()).toContain('--ACCENT-2: #7898C8');
 		expect(brandBlock.toUpperCase()).not.toContain('--ACCENT: #3FE0D0');
 		expect(brandBlock.toUpperCase()).not.toContain('--DANGER: #E63946');
@@ -149,14 +190,17 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 						return cssText.slice(start, start + 1 + rest.indexOf('\n}'));
 				};
 				const token = (block: string, name: string): string => {
-						const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
+						const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6}|var\\(--[\\w-]+\\))`).exec(block);
 						expect(m, `${name} not declared`).not.toBeNull();
-						return m![1]!;
+						const value = m![1]!;
+						if (!value.startsWith('var(')) return value;
+						const referenced = value.slice(4, -1);
+						const rootToken = new RegExp(`${referenced}:\\s*(#[0-9a-fA-F]{6})`).exec(cssText);
+						expect(rootToken, `${referenced} is not declared`).not.toBeNull();
+						return rootToken![1]!;
 				};
-				// The base button declaration starts at a line boundary; nested
-				// .panel-actions button rules are intentionally compact overrides.
-				const btn = /(?:^|\n)button\s*\{([^}]*)\}/.exec(cssText);
-				expect(btn, 'button rule missing').not.toBeNull();
+				const btn = /@mixin action-control\s*\{([^}]*)\}/.exec(cssText);
+				expect(btn, 'shared action mixin missing').not.toBeNull();
 				const btnCss = btn![1]!;
 				expect(btnCss, 'the button must use the --accent-ink token').toContain('color: var(--accent-ink)');
 				expect(btnCss, 'the button gradient must stay in the accent family')
@@ -184,7 +228,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		});
 	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
 		const cssText = readPreviewStyleSource();
-		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
+		expect(cssText).toContain('@include primitives.action-control');
+		expect(cssText).toMatch(/@mixin action-control\s*\{[^}]*transition:/s);
 		expect(cssText).toContain('button:hover');
 		expect(cssText).toContain('button:active');
 		expect(cssText).toContain(':focus-visible');
