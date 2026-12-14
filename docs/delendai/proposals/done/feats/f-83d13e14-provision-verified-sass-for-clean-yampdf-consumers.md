@@ -2,7 +2,7 @@
 id: f-83d13e14
 title: "Provision verified Sass for clean YamPdf consumers"
 kind: feat
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -10,6 +10,7 @@ delendai-version: 0.4.24
 createdAt: 2026-12-14T03:18:29.433Z
 shipped-in:
   - "3ee143541d02286c25a593c8118901b5b1a94dff"
+  - "d309eb1e510a"
 ---
 
 # f-83d13e14 — Provision verified Sass for clean YamPdf consumers
@@ -31,7 +32,7 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
 - global_gate: none
 
 ### S1 — Implement verified Sass provisioning and unify the manifest
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/toolchain/dart-sass.json`, `product/yampdf/core/src/styles/mod.rs`, `product/yampdf/core/src/styles/sass_toolchain.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/styles/sass_provision_service.rs`, `product/yampdf/core/src/engine/provision_lock_service.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/mod.rs`, `product/yampdf/core/src/io/verified_download_service.rs`, `product/yampdf/core/tests/sass_toolchain_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`, `product/yampdf/core/tests/styles_package_spec.rs`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`, `docs/distribution.md`, `docs/packaging.md`, `docs/planning/05-runtime-security.md`
 - **Gate**: type
 - **Decisions**: Cold online Sass lazily downloads exactly the current host target from the manifest URL into the per-user YamPdf cache. Archive SHA-256, strict archive entry/type/size/expansion limits, and runtime/snapshot/license SHA-256 checks all pass before atomic activation. ZIP uses the existing zip crate; tar.gz is parsed in-process using the locked flate2 dependency. Sass shares the engine provision lock implementation but uses an independent cache namespace. Offline policy is threaded from render job and YAMPDF_OFFLINE; verified prewarmed cache or explicit compiler/package only. CSS is network-independent. Existing YAMPDF_SASS_COMPILER and Linux x64 slim layout remain intact.
@@ -41,8 +42,10 @@ Exact public yampdf 0.11.4 plus its verified Linux x64 glibc worker outside the 
   - "`bun run typecheck`, `bun run validate`, and package/runtime smoke unit checks pass; all eight pinned manifest targets remain exact projections of reviewed upstream evidence."
 - ledger: {"activeMs":1446461,"agent":"gpt-6-luna","at":"2026-12-14T05:51:48.461Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-83d13e14-S1/provision-verified-sass-for-clean-yampdf","wallMs":3847461}
 - shipped-in: `d309eb1e510a`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at d309eb1e510a, validate exit 0 and tests 31/31 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g51): exit 0 with 14 passed, 0 failed, 90 filtered out (2.40s, fully offline) — the … (2) Both ran exactly as declared: the lib filter exit 0 with 1 passed, 0 failed (explicit job offline policy / YAMPDF_OFFLINE fallback); and `cargo test --offline … (3) bun run typecheck exit 0 (bun x tsc --noEmit); bun run validate exit 0 with verdict "validate: PASS"; package/runtime smoke unit checks: `bun test tools/script… — All gates executed verbatim in the review worktree at the tree containing delivery d309eb1e510a (ancestor of HEAD): archive14/14, policy1/1, sass+styles specs13/13 (31 countable tests), smoke3/3, typecheck0, validate PASS, we-check exit0, manifest8/8 exact. Non-goals hold: provisioning stays offline-bounded with verified downloads, no fallback bypasses the verified cache, the manifest pins only official upstream artifacts.
 
 ### S2 — Qualify an exact slim package with real styled output outside the checkout
 - **Status**: done
