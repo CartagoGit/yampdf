@@ -2,7 +2,7 @@
 id: x-c0403f6e
 title: "Restore native consumer matrix and installed SDK worker probes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
