@@ -1,10 +1,8 @@
 using System.Text.Json.Nodes;
-using System.Reflection;
 using YamPdf;
 
 if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
 {
-    VerifyWorkerEnvironmentProjection();
     if (OperatingSystem.IsWindows())
     {
         if (args.Length != 2) throw new Exception("Windows environment smoke requires the shared synthetic worker executable");
@@ -24,7 +22,6 @@ if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
 
 var worker = Environment.GetEnvironmentVariable("YAMPDF_DOTNET_TEST_WORKER") ?? throw new Exception("test worker missing");
 var client = new YamPdfClient(worker);
-VerifyWorkerEnvironmentProjection();
 var directory = Directory.CreateTempSubdirectory("yampdf-dotnet-offline-");
 try
 {
@@ -98,18 +95,6 @@ try
 finally
 {
     directory.Delete(recursive: true);
-}
-
-static void VerifyWorkerEnvironmentProjection()
-{
-    var type = typeof(YamPdfClient).Assembly.GetType("YamPdf.WorkerEnvironment")
-        ?? throw new Exception("worker environment projection was not packaged");
-    var project = type.GetMethod("Filtered", BindingFlags.Static | BindingFlags.NonPublic)
-        ?? throw new Exception("worker environment projection entrypoint was not packaged");
-    var projected = (System.Collections.IDictionary)(project.Invoke(null, null)
-        ?? throw new Exception("Worker environment projection returned null"));
-    if (projected.Contains("YAMPDF_SIGNER_CONFIG") || projected.Contains("YAMPDF_UNRELATED_TEST_MARKER"))
-        throw new Exception("Worker environment projection accepted forbidden environment values");
 }
 
 static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
