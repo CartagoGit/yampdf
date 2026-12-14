@@ -20,6 +20,7 @@
     "toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
     "fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
     "distribution": "bun tools/scripts/package/distribution-operator.script.ts",
+    "benchmarks": "bun apps/benchmarks/src/server/studio.script.ts",
     "release:registry-candidate": "bun tools/scripts/package/registry-candidate.script.ts",
     "release:compatibility": "bun tools/scripts/release/engine/compatibility.script.ts",
     "release:sdk-api-snapshot": "bun tools/scripts/release/engine/sdk-api-snapshot.script.ts",

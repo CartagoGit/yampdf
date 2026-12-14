@@ -52,6 +52,21 @@ export const SURFACES = [
 		requiredJobNames: ['preview-suite'],
 	},
 	{
+		name: 'docs',
+		pathPatterns: [
+			'apps/docs/**', 'apps/benchmarks/**', 'apps/preview/src/**', 'apps/preview/tests/devtools-*.helper.ts',
+			'assets/branding/**', 'assets/preview/**', 'fixtures/**',
+			'libs/app-shell/tests/**', 'libs/native/chrome-toolchain.helper.ts',
+			'product/yampdf/core/**', 'product/yampdf/bindings/**',
+			'tools/scripts/docs/**', 'tools/scripts/engine/**',
+			'docker/**', 'docs/planning/support-matrix.json', 'releases/**',
+			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*', 'LICENSE',
+			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**',
+		],
+		productionInputs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/capabilities', 'libs/package-downloads'],
+		requiredJobNames: ['docs-suite'],
+	},
+	{
 		name: 'mcp',
 		pathPatterns: [
 			'apps/yampdf-mcp/tests/**',

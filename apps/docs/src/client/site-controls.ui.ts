@@ -1,24 +1,24 @@
-import { PREVIEW_LINK_THEMES } from "../../../../libs/capabilities/preview-link.model.ts";
+import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
+import { isAppTheme, readAppTheme, saveAppTheme } from "../../../../libs/app-shell/preferences.service.ts";
+import type { PreviewLinkTheme } from "../../../../libs/capabilities/preview-link.model.ts";
 
 const root = document.documentElement;
-const key = "yampdf-docs-theme";
-const isPreviewTheme = (value: string | null | undefined): value is (typeof PREVIEW_LINK_THEMES)[number] =>
-  typeof value === "string" && PREVIEW_LINK_THEMES.some((theme) => theme === value);
-const stored = window.localStorage.getItem(key);
-if (isPreviewTheme(stored))
-  root.dataset.theme = stored;
+const themeButtons = document.querySelectorAll<HTMLButtonElement>(".site-controls__themes button[data-theme]");
+function applyTheme(theme: PreviewLinkTheme): void {
+  root.dataset.theme = theme;
+  for (const button of themeButtons) button.setAttribute("aria-pressed", String(button.dataset.theme === theme));
+}
+applyTheme(readAppTheme());
 let refreshPlaygroundLink = (): void => {};
-document
-  .querySelectorAll<HTMLButtonElement>("button[data-theme]")
-  .forEach((button) =>
-    button.addEventListener("click", () => {
-      const theme = button.dataset.theme;
-      if (!isPreviewTheme(theme)) return;
-      root.dataset.theme = theme;
-      window.localStorage.setItem(key, theme);
-      refreshPlaygroundLink();
-    }),
-  );
+for (const button of themeButtons) {
+  button.addEventListener("click", () => {
+    const theme = button.dataset.theme;
+    if (!isAppTheme(theme)) return;
+    applyTheme(theme);
+    saveAppTheme(theme);
+    refreshPlaygroundLink();
+  });
+}
 
 const playground = document.querySelector<HTMLElement>("[data-playground]");
 if (playground) {
@@ -86,11 +86,11 @@ if (playground) {
       setup.textContent = record.dataset.setup || "—";
       const query = record.dataset.previewQuery;
       if (!query) return;
-      const params = new URLSearchParams(query.startsWith("?") ? query.slice(1) : query);
+      const params = new URLSearchParams(query);
       const locale = root.lang === "es" ? "es" : "en";
       const theme = root.dataset.theme;
       params.set("locale", locale);
-      params.set("theme", isPreviewTheme(theme) ? theme : "brand");
+      params.set("theme", isAppTheme(theme) ? theme : "brand");
       if (executionSelect && executionField) {
         const targets = (record.dataset.executionTargets ?? "").split(" ").filter(Boolean);
         const selection = targets.includes(executionSelect.value) ? executionSelect.value : "";
@@ -100,9 +100,9 @@ if (playground) {
         }
         executionField.hidden = targets.length === 0;
         if (selection) params.set("execution", selection);
+        else params.delete("execution");
       }
-      const origin = playground.dataset.previewOrigin;
-      if (origin === "http://127.0.0.1:4780/") previewLink.href = `${origin}?${params.toString()}`;
+      previewLink.href = localPreviewHref(params);
     };
 
     const refreshChoices = (): void => {

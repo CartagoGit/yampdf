@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { manifestDigest, verifyAttemptEnvelope } from './refresh.service.ts';
-import { verifyBenchmarkArtifact } from './verify.service.ts';
+import { manifestDigest, verifyAttemptEnvelope } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { verifyBenchmarkArtifact } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 

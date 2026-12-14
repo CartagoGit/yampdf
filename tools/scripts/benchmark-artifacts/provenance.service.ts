@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { npmPackageIntegrityMatches, sha256 as digestBytes } from '../benchmark/benchmark.service.ts';
-import type { BenchmarkIdentity, Sha256 } from './benchmark-artifacts.model.ts';
+import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
 const MAX_PACKAGE_BYTES = 128 * 1024 * 1024;

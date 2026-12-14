@@ -1,0 +1,99 @@
+import { expect, test } from 'bun:test';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { BenchmarkEvidence } from '../../../libs/benchmark-contract/benchmark.model.ts';
+import type { BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { projectBenchmarkComparison, readStudioSnapshot } from '../src/data/studio-evidence.service.ts';
+
+const digest: Sha256 = `sha256:${'a'.repeat(64)}`;
+const other: Sha256 = `sha256:${'b'.repeat(64)}`;
+const profile = { id: 'memory-cold', input: 'memory', boundary: 'cold-process', concurrency: 1 } as const;
+const identity = {
+  workloadDigest: digest, inputDigest: digest, semanticsDigest: digest, profile,
+  environment: { platform: 'linux', architecture: 'x64', cpu: 'fixture', logicalCpus: 1, memoryBytes: 1024,
+    toolboxDigest: digest, resourcePolicyDigest: digest },
+};
+const plan: BenchmarkPlan = {
+  schemaVersion: 1, environment: 'local', profile: 'smoke',
+  workload: { id: 'merge-10-ordered-memory', version: 1, digest, semanticsDigest: digest },
+  participants: [
+    { id: 'yampdf', version: '0.1.0', source: 'public-release', artifact: 'fixture-a', sha256: digest },
+    { id: 'pdf-lib', version: '0.2.0', source: 'public-registry', artifact: 'fixture-b', sha256: other },
+  ],
+  packageClosure: [], toolbox: { imageId: digest, dockerfileSha256: digest, platform: 'linux-x64' }, runnerDigest: digest,
+};
+const summary = { path: 'runs/fixture/summary.json', sha256: digest, bytes: 42 };
+const record: VerifiedBenchmarkRecord = {
+  key: digest, profile: 'smoke', workloadId: plan.workload.id, createdAt: '2026-12-01T00:00:00.000Z',
+  runId: 'fixture', plan, summary, files: [summary],
+};
+const manifest: BenchmarkManifest = { schemaVersion: 1, generatedAt: record.createdAt, current: { [record.workloadId]: digest }, records: [record] };
+
+function fixture(participant: BenchmarkPlan['participants'][number], pair: number, inputs = identity): BenchmarkEvidence {
+  return {
+    schemaVersion: 1, identity: inputs,
+    participant: { language: 'javascript', library: participant.id, version: participant.version,
+      packageDigest: participant.sha256, runtime: 'synthetic', engine: null, source: 'public-release' },
+    result: { status: 'measured', failedAttempts: 0, observations: [{
+      sample: { pair, wallMs: 1, peakProcessTreeBytes: null, cpuMs: null, scratchBytes: null,
+        outputBytes: 12, outputDigest: digest }, oracleReceiptDigest: digest,
+    }] },
+  };
+}
+
+test('projects measured observations only for the same verified input, environment and pair', () => {
+  const left = fixture(plan.participants[0]!, 1);
+  const right = fixture(plan.participants[1]!, 1);
+  const project = (comparator: BenchmarkEvidence) => projectBenchmarkComparison(manifest, record, {
+    identity, participants: { yampdf: { evidence: left }, 'pdf-lib': { evidence: comparator } },
+  });
+  const comparable = project(right);
+  expect(comparable.status).toBe('comparable');
+  expect(comparable.left.observations).toHaveLength(1);
+  expect(comparable.right.version).toBe('0.2.0');
+  expect(comparable.visuals).toEqual([]);
+  expect(project(fixture(plan.participants[1]!, 2))).toMatchObject({
+    status: 'incompatible', left: { observations: [] }, right: { observations: [] },
+  });
+  expect(project(fixture(plan.participants[1]!, 1, { ...identity, inputDigest: other })).status).toBe('incompatible');
+});
+
+test('rejects repeated pair IDs even when both participants repeat the same ID', () => {
+  const duplicate = (participant: BenchmarkPlan['participants'][number]): BenchmarkEvidence => {
+    const evidence = fixture(participant, 1);
+    if (evidence.result.status !== 'measured') throw new Error('Expected measured fixture.');
+    const observation = evidence.result.observations[0]!;
+    return { ...evidence, result: { ...evidence.result, observations: [observation, observation] } };
+  };
+  const comparison = projectBenchmarkComparison(manifest, record, {
+    identity, participants: { yampdf: { evidence: duplicate(plan.participants[0]!) },
+      'pdf-lib': { evidence: duplicate(plan.participants[1]!) } },
+  });
+  expect(comparison).toMatchObject({ status: 'incompatible', left: { observations: [] }, right: { observations: [] } });
+});
+
+test('distinguishes an absent artifact from a malformed artifact', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'yampdf-empty-benchmark-'));
+  try {
+    const { data } = await readStudioSnapshot(root);
+    expect(data).toEqual({ status: 'missing', generatedAt: null, latestAttempt: null, comparisons: [] });
+    await Bun.write(join(root, 'manifest.json'), '{}');
+    await expect(readStudioSnapshot(root)).rejects.toThrow('schema');
+  } finally {
+    await rm(root, { force: true, recursive: true });
+  }
+});
+
+const artifact = process.env.YAMPDF_BENCHMARK_ARTIFACT;
+test.skipIf(!artifact)('admits a real benchmark artifact without changing the paired measurements', async () => {
+  const snapshot = await readStudioSnapshot(artifact!);
+  expect(snapshot.data.status).toBe('verified');
+  expect(snapshot.evidence?.records.length).toBe(snapshot.data.comparisons.length);
+  const current = snapshot.data.comparisons.find(({ current }) => current);
+  expect(current?.status).toBe('comparable');
+  expect(current?.left.library).toBe('yampdf');
+  expect(current?.left.observations.length).toBe(current?.right.observations.length);
+  expect(current?.left.observations.length).toBeGreaterThan(0);
+  expect(current?.visuals.every(({ left, right }) => left !== right)).toBe(true);
+});
