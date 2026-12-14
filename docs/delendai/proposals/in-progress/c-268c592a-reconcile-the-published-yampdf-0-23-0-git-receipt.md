@@ -2,7 +2,7 @@
 id: c-268c592a
 title: "Reconcile the published YamPdf 0.23.0 Git receipt"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
