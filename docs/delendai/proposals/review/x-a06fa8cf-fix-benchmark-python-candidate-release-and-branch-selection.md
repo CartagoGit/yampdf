@@ -2,7 +2,7 @@
 id: x-a06fa8cf
 title: "fix benchmark Python candidate release and branch selection"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: all
 date: 2026-12-14
@@ -31,12 +31,16 @@ The benchmark workflow queried registry candidates on main although normal candi
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/benchmarks.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` and the workflow audit test pass; the Python candidate lookup uses github.event.repository.default_branch, resolves the unique annotated exact project tag before gh release view, excludes component aliases, and preserves all checksum/provenance/worker gates."
+- ledger: {"activeMs":343808,"agent":"gpt-5.6-luna","at":"2026-12-14T18:52:47.808Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-a06fa8cf-all/benchmark-python-candidate","wallMs":343808}
+- shipped-in: `9b07c5861306`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
