@@ -7,6 +7,7 @@ import { loadRegistryAt } from './registry.helper.ts';
 import { componentVersionAt, manifestVersion } from './planner.service.ts';
 import { parseCoreRange, satisfiesRange } from './compatibility.service.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
+import { hashJson } from './hash.helper.ts';
 import { verifiedPackagistPublicationReceipt, type PackagistPublicationReceipt, type PackagistVersionReceipt } from '../../../../libs/package-downloads/downloads.registry.ts';
 
 const repository = 'CartagoGit/yampdf';
@@ -94,14 +95,17 @@ function verifiedTags(projectTag: string, phpTag: string, root: string): Packagi
 	const releasePhpManifest = projectManifest(root, projectCommit, 'product/yampdf/bindings/php/composer.json');
 	if (rootManifest.name !== packageName) throw new Error(`Root Composer manifest must declare ${packageName}`);
 	if (phpManifest.name !== packageName || releasePhpManifest.name !== packageName) throw new Error(`PHP component manifest must declare ${packageName}`);
+	if (hashJson(phpManifest) !== hashJson(releasePhpManifest)) throw new Error('PHP component manifest changed between its component and project tags');
 	if (componentVersionAt(phpCommit, 'php', phpDefinition, root) !== phpVersion
 		|| phpManifest.version !== phpVersion || releasePhpManifest.version !== phpVersion) {
 		throw new Error(`PHP component manifest does not match ${phpTag} at the project release`);
 	}
-	const coreVersion = manifestVersion(phpCommit, coreDefinition, root);
-	const coreRange = parseCoreRange(readFile(phpCommit, phpDefinition.manifest, root) ?? '', phpDefinition.kind);
-	if (!tryParseVersion(coreVersion) || !coreRange || !satisfiesRange(coreVersion, coreRange)) {
-		throw new Error('PHP component does not declare a compatible core version at its release tag');
+	const componentCoreVersion = manifestVersion(phpCommit, coreDefinition, root);
+	const coreVersion = manifestVersion(projectCommit, coreDefinition, root);
+	const coreRange = parseCoreRange(readFile(projectCommit, phpDefinition.manifest, root) ?? '', phpDefinition.kind);
+	if (!tryParseVersion(componentCoreVersion) || !tryParseVersion(coreVersion) || !coreRange
+		|| !satisfiesRange(componentCoreVersion, coreRange) || !satisfiesRange(coreVersion, coreRange)) {
+		throw new Error('PHP component does not declare a compatible core version at both release tags');
 	}
 	return { projectTag, projectCommit, projectVersion, phpTag, phpCommit, phpVersion, coreVersion };
 }
