@@ -791,13 +791,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			if (footerState) statusStates.add(footerState);
 			if (progressState) progressStates.add(progressState);
 		};
+		const waitForWorkbenchPanelEntrance = async () => waitFor(() => {
+			const panels = [document.querySelector('.editor-panel'), document.querySelector('.result-panel')];
+			if (panels.some((panel) => !panel)) throw new Error('Missing workbench panel for entrance check');
+			return panels.every((panel) => {
+				const riseAnimations = panel.getAnimations({ subtree: false })
+					.filter((animation) => animation.animationName === 'rise');
+				if (riseAnimations.length === 0) {
+					const animationNames = getComputedStyle(panel).animationName.split(',').map((name) => name.trim());
+					return matchMedia('(prefers-reduced-motion: reduce)').matches
+						|| animationNames.every((name) => name === 'none');
+				}
+				return riseAnimations.every((animation) => {
+					const endTime = animation.effect?.getComputedTiming().endTime;
+					return Number.isFinite(endTime) && !animation.pending && animation.playState === 'finished';
+				});
+			});
+		}, 5000, 'workbench-panel-entrance-settled');
 		const stateObserver = new MutationObserver(captureStates);
 		stateObserver.observe(byId('footerStatusMount'), { attributes: true, childList: true, subtree: true });
 		stateObserver.observe(byId('viewerProgressMount'), { attributes: true, childList: true, subtree: true });
 		captureStates();
 		click('editorTabHtml');
 		byId('editorTabHtml').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-		await wait(40);
+		await waitForWorkbenchPanelEntrance();
 		const editorTabPersists = localStorage.getItem('yampdf-editor-tab') === 'styles';
 		const editorTabsKeyboard = byId('editorTabStyles').getAttribute('aria-selected') === 'true'
 			&& !byId('editorStylesPanel').hidden

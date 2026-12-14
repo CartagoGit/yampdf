@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { selectWorkload } from '../benchmark/benchmark.service.ts';
-import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256 } from './refresh.service.ts';
+import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { AwaitingPublicationVerification, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type PublicationReceipt } from './provenance.service.ts';
-import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from './benchmark-artifacts.model.ts';
-import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from './verify.service.ts';
+import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const MAX_PREVIOUS_BYTES = 96 * 1024 * 1024;
@@ -56,6 +56,33 @@ async function hashFiles(paths: readonly string[], root = ROOT): Promise<Sha256>
 	return sha256(JSON.stringify(values));
 }
 
+export const BENCHMARK_RUNNER_INPUT_FILES = [
+	'libs/benchmark-contract/benchmark.model.ts',
+	'libs/benchmark-contract/workload.registry.ts',
+	'libs/benchmark-contract/corpus.service.ts',
+	'libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts',
+	'libs/benchmark-contract/artifacts/refresh.service.ts',
+	'libs/benchmark-contract/artifacts/verify.service.ts',
+	'libs/native/native.helper.ts',
+	'tools/scripts/benchmark/run.script.ts',
+	'tools/scripts/benchmark/benchmark.service.ts',
+	'tools/scripts/benchmark/participant_helper.py',
+	'tools/scripts/benchmark/js-participant-helper.script.mjs',
+	'tools/scripts/benchmark/php-participant-helper.script.php',
+	'tools/scripts/benchmark/raster_oracle_helper.py',
+	'tools/scripts/benchmark/npm-packages.registry.json',
+	'tools/scripts/benchmark/php-packages.registry.json',
+	'tools/scripts/benchmark/weasyprint-wheels.registry.json',
+	'tools/scripts/benchmark-artifacts/provenance.service.ts',
+	'tools/scripts/benchmark-artifacts/refresh.script.ts',
+	'docker/toolbox/Dockerfile',
+	'product/yampdf/core/toolchain/chrome-headless-shell.json',
+] as const;
+
+export function benchmarkRunnerInputDigest(root = ROOT): Promise<Sha256> {
+	return hashFiles(BENCHMARK_RUNNER_INPUT_FILES, root);
+}
+
 async function atomicJson(path: string, value: unknown): Promise<void> {
 	await mkdir(dirname(path), { recursive: true });
 	const temporary = `${path}.${process.pid}.tmp`;
@@ -94,12 +121,6 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 	const workload = selectWorkload('merge-10-ordered-memory');
 	const identity = workloadIdentity(workload);
 	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
-	const files = [
-		'libs/benchmark-contract/workload.registry.ts', 'libs/benchmark-contract/corpus.service.ts',
-		'tools/scripts/benchmark/run.script.ts', 'tools/scripts/benchmark/benchmark.service.ts',
-		'tools/scripts/benchmark/js-participant-helper.script.mjs', 'tools/scripts/benchmark/npm-packages.registry.json',
-		'docker/toolbox/Dockerfile',
-	];
 	return {
 		schemaVersion: 1,
 		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
@@ -108,7 +129,7 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
 		packageClosure: resolved.lock.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: `sha256:${pkg.sha256}` as Sha256, integrity: pkg.integrity })),
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
-		runnerDigest: await hashFiles(files, root),
+		runnerDigest: await benchmarkRunnerInputDigest(root),
 	};
 }
 
@@ -118,12 +139,66 @@ function previousVersion(manifest: BenchmarkManifest | null, workloadId: string)
 	return record?.plan.participants.find(({ id }) => id === 'yampdf')?.version ?? null;
 }
 
-async function stageRunRecord(sourceRunDirectory: string, artifactRoot: string, plan: BenchmarkPlan): Promise<Omit<import('./benchmark-artifacts.model.ts').VerifiedBenchmarkRecord, 'key' | 'plan' | 'profile' | 'workloadId'>> {
+interface VisualAttempt {
+	participant: string;
+	pair: number;
+	outputPath: string;
+	outputBytes: number;
+	outputDigest: string;
+	oracle?: { evidence?: { actual?: { boxes?: number[][] } } };
+}
+
+async function visualizeMeasuredPair(sourceRunDirectory: string, runId: string, summary: Record<string, unknown>, plan: BenchmarkPlan) {
+	const pair = (summary.attempts as VisualAttempt[]).filter(({ pair }) => pair === 1);
+	const left = pair.find(({ participant }) => participant === 'yampdf');
+	const right = pair.find(({ participant }) => participant === plan.participants[1]?.id);
+	if (!left || !right) return [];
+	const directories = { outputs: join(sourceRunDirectory, 'outputs'), visuals: join(sourceRunDirectory, 'visuals') };
+	await mkdir(directories.visuals);
+	const localUser = typeof process.getuid === 'function' && typeof process.getgid === 'function'
+		? ['--user', `${process.getuid()}:${process.getgid()}`] : [];
+	for (const [label, attempt] of [['yampdf', left], ['comparator', right]] as const) {
+		const filename = basename(attempt.outputPath);
+		if (resolve(attempt.outputPath) !== join(directories.outputs, filename) || !filename.endsWith('.pdf')) {
+			throw new Error('Benchmark image source must be a measured PDF in the run output directory.');
+		}
+		const source = join(directories.outputs, filename);
+		const metadata = await stat(source);
+		if (!metadata.isFile() || metadata.size !== attempt.outputBytes || metadata.size > 8 * 1024 * 1024
+			|| sha256(await readFile(source)) !== `sha256:${attempt.outputDigest}`) {
+			throw new Error('Benchmark image source differs from the measured PDF receipt.');
+		}
+		const raster = spawnSync('/usr/bin/docker', [
+			'run', '--rm', '--network', 'none', '--read-only', ...localUser,
+			'-v', `${directories.outputs}:/input:ro`, '-v', `${directories.visuals}:/visuals:rw`,
+			plan.toolbox.imageId, 'pdftoppm', '-f', '1', '-l', '10', '-scale-to', '1024', '-png',
+			`/input/${filename}`, `/visuals/${label}`,
+		], { cwd: sourceRunDirectory, encoding: 'utf8', timeout: 45_000, maxBuffer: 128 * 1024 });
+		if (raster.status !== 0) throw new Error(`Benchmark page rasterization failed: ${raster.error?.message ?? raster.stderr}`);
+	}
+	const files = await readdir(directories.visuals);
+	const leftBoxes = left.oracle?.evidence?.actual?.boxes;
+	const rightBoxes = right.oracle?.evidence?.actual?.boxes;
+	return files.flatMap((file) => {
+		const match = /^yampdf-(\d+)\.png$/u.exec(file);
+		const rightName = file.replace(/^yampdf-/u, 'comparator-');
+		if (!match || !files.includes(rightName)) return [];
+		const page = Number(match[1]);
+		const a = leftBoxes?.[page - 1];
+		const b = rightBoxes?.[page - 1];
+		return [{ page, left: `runs/${runId}/visuals/${file}`, right: `runs/${runId}/visuals/${rightName}`,
+			overlay: a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b) }];
+	});
+}
+
+async function stageRunRecord(sourceRunDirectory: string, artifactRoot: string, plan: BenchmarkPlan): Promise<Omit<import('../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts').VerifiedBenchmarkRecord, 'key' | 'plan' | 'profile' | 'workloadId'>> {
 	const summaryPath = join(sourceRunDirectory, 'summary.json');
 	const summary = parseJson<Record<string, unknown>>(await readFile(summaryPath, 'utf8'), 'Benchmark summary');
 	verifyRunSummary(summary, plan);
 	const runId = String(summary.runId);
 	if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/iu.test(runId)) throw new Error('Benchmark runner emitted an invalid run id.');
+	const visuals = await visualizeMeasuredPair(sourceRunDirectory, runId, summary, plan);
+	if (visuals.length > 0) await atomicJson(summaryPath, { ...summary, visuals });
 	const sourceFiles = await listRunEvidenceFiles(sourceRunDirectory);
 	const files: BenchmarkFileReceipt[] = [];
 	for (const item of sourceFiles) {

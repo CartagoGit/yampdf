@@ -28,6 +28,7 @@ export function SiteLayout({
     distribution: t.navDistribution,
     playground: t.navPlayground,
     downloads: t.navDownloads,
+    benchmarks: t.navBenchmarks,
   });
   return (
     <html lang={locale} data-theme="brand">

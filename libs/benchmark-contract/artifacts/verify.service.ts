@@ -1,12 +1,13 @@
-import { createHash } from 'node:crypto';
-import { lstat, readFile, readdir } from 'node:fs/promises';
-import { dirname, join, relative, resolve, sep } from 'node:path';
+import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
+import { join, relative, resolve, sep } from 'node:path';
+import { evidenceDigest } from '../corpus.service.ts';
 import type { BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from './benchmark-artifacts.model.ts';
 import { benchmarkPlanKey, parseBenchmarkManifest, sha256 } from './refresh.service.ts';
 
 const MAX_FILE_BYTES = 8 * 1024 * 1024;
 const MAX_RUN_BYTES = 64 * 1024 * 1024;
 const MAX_RUN_FILES = 2_000;
+const SMOKE_PAIRS = 3;
 
 function object(value: unknown): Record<string, unknown> | null {
 	return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
@@ -21,10 +22,6 @@ function normalizedDigest(value: unknown): Sha256 | null {
 	if (/^sha256:[a-f0-9]{64}$/u.test(value)) return value as Sha256;
 	if (/^[a-f0-9]{64}$/u.test(value)) return `sha256:${value}`;
 	return null;
-}
-
-function integrity(bytes: Uint8Array): Sha256 {
-	return `sha256:${createHash('sha256').update(bytes).digest('hex')}`;
 }
 
 function participantEvidence(summary: Record<string, unknown>, id: string): { version: string; digest: Sha256; integrity: string | null; status: string; failedAttempts: number; packages: Array<Record<string, unknown>> } {
@@ -60,7 +57,84 @@ function participantEvidence(summary: Record<string, unknown>, id: string): { ve
 	return { version, digest, integrity: typeof packageIntegrity === 'string' ? packageIntegrity : null, status, failedAttempts: failedAttempts as number, packages: packageRows };
 }
 
-export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan): void {
+function boundedOrdinal(value: unknown, count: number): value is number {
+	return typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= count;
+}
+
+function nonnegative(value: unknown): value is number {
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0;
+}
+
+function sampleFor(attempt: Record<string, unknown>, pair: number, version: string): Record<string, unknown> | null {
+	const sampler = object(attempt.sampler);
+	const digest = normalizedDigest(attempt.outputDigest);
+	if (!sampler || sampler.participant !== attempt.participant || sampler.version !== version || !digest
+		|| !nonnegative(sampler.wallMs) || sampler.wallMs !== attempt.wallMs
+		|| !nonnegative(attempt.outputBytes) || !Number.isSafeInteger(attempt.outputBytes) || attempt.outputBytes !== sampler.outputBytes) return null;
+	return {
+		wallMs: sampler.wallMs, cpuMs: nonnegative(sampler.processTreeCpuMs) ? sampler.processTreeCpuMs : null,
+		peakProcessTreeBytes: nonnegative(sampler.peakProcessTreeBytes) ? sampler.peakProcessTreeBytes : null,
+		scratchBytes: null, outputBytes: attempt.outputBytes, outputDigest: digest, pair,
+	};
+}
+
+function verifyPairedSamples(
+	summary: Record<string, unknown>,
+	plan: BenchmarkPlan,
+	attempts: Record<string, unknown>[],
+	raw?: ReadonlyMap<string, unknown>,
+): void {
+	const participants = object(summary.participants);
+	const orders = new Set<number>();
+	const expectedReceipts = new Set<string>();
+	for (const participant of plan.participants) {
+		const selected = attempts.filter((attempt) => attempt.participant === participant.id);
+		const result = object(object(object(participants?.[participant.id])?.evidence)?.result);
+		const observations = result?.observations;
+		if (selected.length !== SMOKE_PAIRS || !Array.isArray(observations) || observations.length !== SMOKE_PAIRS) {
+			throw new Error(`Benchmark participant ${participant.id} must have ${SMOKE_PAIRS} paired observations.`);
+		}
+		const pairs = new Set<number>();
+		for (const attempt of selected) {
+			const { pair, order } = attempt;
+			if (!boundedOrdinal(pair, SMOKE_PAIRS) || !boundedOrdinal(order, attempts.length)
+				|| pairs.has(pair) || orders.has(order) || attempt.workloadId !== plan.workload.id || attempt.valid !== true) {
+				throw new Error(`Benchmark participant ${participant.id} has invalid or duplicate invocation identities.`);
+			}
+			pairs.add(pair);
+			orders.add(order);
+			const oracle = object(attempt.oracle);
+			const sample = sampleFor(attempt, pair, participant.version);
+			const matching = observations.map(object).filter((entry) => object(entry?.sample)?.pair === pair);
+			if (!sample || !oracle || !normalizedDigest(oracle.receiptDigest) || matching.length !== 1
+				|| evidenceDigest(matching[0]?.sample) !== evidenceDigest(sample)
+				|| matching[0]?.oracleReceiptDigest !== oracle.receiptDigest) {
+				throw new Error(`Summary sample for ${participant.id} pair ${pair} differs from its invocation or oracle.`);
+			}
+			if (raw) {
+				const name = `${plan.workload.id}-${participant.id}-${String(pair).padStart(2, '0')}`;
+				const attemptPath = `attempts/${String(order).padStart(2, '0')}-${name}.json`;
+				const oraclePath = `oracles/${name}.qpdf.json`;
+				const rawAttempt = raw.get(attemptPath);
+				const rawOracle = object(raw.get(oraclePath));
+				const { receiptDigest: digest, receiptPath: _path, receiptWriteError: error, passed, ...oracleEvidence } = oracle;
+				if (!rawAttempt || evidenceDigest(rawAttempt) !== evidenceDigest(attempt)) {
+					throw new Error(`Summary invocation differs from its raw receipt: ${attemptPath}`);
+				}
+				if (!rawOracle || rawOracle.oracle !== 'qpdf' || passed !== true || error !== null
+					|| evidenceDigest(rawOracle) !== evidenceDigest(oracleEvidence)
+					|| evidenceDigest({ ...rawOracle, receiptWriteError: error }) !== digest) {
+					throw new Error(`Summary oracle differs from its independent raw receipt: ${oraclePath}`);
+				}
+				expectedReceipts.add(attemptPath);
+				expectedReceipts.add(oraclePath);
+			}
+		}
+	}
+	if (raw && raw.size !== expectedReceipts.size) throw new Error('Artifact contains unexpected attempt or oracle receipts.');
+}
+
+export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan, raw?: ReadonlyMap<string, unknown>): void {
 	const summary = object(summaryValue);
 	if (!summary || summary.schemaVersion !== 1 || typeof summary.runId !== 'string' || !summary.runId
 		|| !Array.isArray(summary.attempts)) throw new Error('Benchmark run summary has an unsupported schema.');
@@ -91,7 +165,7 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan): vo
 		}
 	}
 	const attempts = summary.attempts.map(object);
-	if (attempts.length !== 6 || attempts.some((attempt) => !attempt
+	if (attempts.length !== SMOKE_PAIRS * plan.participants.length || attempts.some((attempt) => !attempt
 		|| attempt.exitCode !== 0 || attempt.timedOut !== false
 		|| object(attempt.containerCleanup)?.ok !== true
 		|| string(object(attempt.oracle)?.status) !== 'validated'
@@ -100,6 +174,7 @@ export function verifyRunSummary(summaryValue: unknown, plan: BenchmarkPlan): vo
 	}
 	const oracles = object(summary.oracles);
 	if (!oracles || oracles.independent !== true || oracles.checked !== attempts.length) throw new Error('Run summary does not account for every independent qpdf output check.');
+	verifyPairedSamples(summary, plan, attempts.filter((attempt) => attempt !== null), raw);
 }
 
 async function filesUnder(directory: string, root: string, result: BenchmarkFileReceipt[], total: { bytes: number }): Promise<void> {
@@ -107,13 +182,14 @@ async function filesUnder(directory: string, root: string, result: BenchmarkFile
 		const fullPath = join(directory, entry.name);
 		if (entry.isSymbolicLink()) throw new Error('Benchmark evidence cannot contain symbolic links.');
 		if (entry.isDirectory()) { await filesUnder(fullPath, root, result, total); continue; }
-		if (!entry.isFile() || !entry.name.endsWith('.json')) continue;
+		if (!entry.isFile() || !(entry.name.endsWith('.json')
+			|| (entry.name.endsWith('.png') && relative(root, directory) === 'visuals'))) continue;
 		const metadata = await lstat(fullPath);
 		if (metadata.size > MAX_FILE_BYTES) throw new Error(`Benchmark evidence file exceeds 8 MiB: ${relative(root, fullPath)}`);
 		const bytes = await readFile(fullPath);
 		total.bytes += bytes.byteLength;
 		if (total.bytes > MAX_RUN_BYTES || result.length >= MAX_RUN_FILES) throw new Error('Benchmark evidence run exceeds its bounded retention budget.');
-		result.push({ path: relative(root, fullPath).split(sep).join('/'), bytes: bytes.byteLength, sha256: integrity(bytes) });
+		result.push({ path: relative(root, fullPath).split(sep).join('/'), bytes: bytes.byteLength, sha256: sha256(bytes) });
 	}
 }
 
@@ -121,7 +197,7 @@ export async function listRunEvidenceFiles(runDirectory: string): Promise<Benchm
 	const root = resolve(runDirectory);
 	const result: BenchmarkFileReceipt[] = [];
 	const total = { bytes: 0 };
-	for (const name of ['summary.json', 'attempts', 'oracles', 'inputs']) {
+	for (const name of ['summary.json', 'attempts', 'oracles', 'inputs', 'visuals']) {
 		const path = join(root, name);
 		try {
 			const info = await lstat(path);
@@ -129,7 +205,7 @@ export async function listRunEvidenceFiles(runDirectory: string): Promise<Benchm
 				if (info.size > MAX_FILE_BYTES) throw new Error('Benchmark summary exceeds 8 MiB.');
 				const bytes = await readFile(path);
 				total.bytes += bytes.byteLength;
-				result.push({ path: 'summary.json', bytes: bytes.byteLength, sha256: integrity(bytes) });
+				result.push({ path: 'summary.json', bytes: bytes.byteLength, sha256: sha256(bytes) });
 			} else if (info.isDirectory()) await filesUnder(path, root, result, total);
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
@@ -139,30 +215,58 @@ export async function listRunEvidenceFiles(runDirectory: string): Promise<Benchm
 	return result.sort((left, right) => left.path.localeCompare(right.path));
 }
 
+export async function readBenchmarkFile(root: string, receipt: BenchmarkFileReceipt): Promise<Buffer> {
+	const rootPath = await realpath(root);
+	const { path: relativePath, bytes: expectedBytes, sha256: expectedDigest } = receipt;
+	if (relativePath.includes('\\') || relativePath.includes(':')
+		|| relativePath.split('/').some((part) => part === '..' || part === '' || part === '.')) {
+		throw new Error('Benchmark evidence path is not a safe relative path.');
+	}
+	const path = resolve(rootPath, relativePath);
+	const metadata = await lstat(path);
+	if (!metadata.isFile() || await realpath(path) !== path) throw new Error(`Benchmark evidence path is not a regular file: ${relativePath}`);
+	if (expectedBytes < 0 || expectedBytes > MAX_FILE_BYTES || metadata.size !== expectedBytes) {
+		throw new Error(`Benchmark raw receipt failed its size: ${relativePath}`);
+	}
+	const bytes = await readFile(path);
+	if (bytes.byteLength !== expectedBytes || sha256(bytes) !== expectedDigest) {
+		throw new Error(`Benchmark raw receipt failed its digest: ${relativePath}`);
+	}
+	return bytes;
+}
+
 export async function verifyBenchmarkArtifact(root: string, profile?: string): Promise<BenchmarkManifest> {
 	const manifestPath = join(resolve(root), 'manifest.json');
+	const metadata = await lstat(manifestPath);
+	if (!metadata.isFile() || metadata.size > MAX_FILE_BYTES) throw new Error('Benchmark manifest is not a bounded regular file.');
 	const manifest = parseBenchmarkManifest(await readFile(manifestPath, 'utf8'));
 	if (profile && manifest.records.some((record) => record.profile !== profile)) throw new Error(`Benchmark artifact contains records outside profile ${profile}.`);
 	const environmentPartitions = new Set(manifest.records.map((record) => record.plan.environment));
 	if (environmentPartitions.size > 1) throw new Error('Benchmark artifact mixes local and hosted evidence partitions.');
-	const rootPath = resolve(root);
 	for (const record of manifest.records) {
 		if (record.key !== benchmarkPlanKey(record.plan)) throw new Error('Benchmark run record does not match its plan identity.');
 		const fileReceipts = new Map(record.files.map((file) => [file.path, file]));
-		if (record.summary.path !== `runs/${record.runId}/summary.json` || !fileReceipts.has(record.summary.path)) throw new Error('Benchmark run summary is not linked by the raw evidence manifest.');
-		for (const file of record.files) {
-			if (file.path.startsWith('/') || file.path.split('/').some((part) => part === '..' || part === '' || part === '.')) throw new Error('Benchmark evidence path is not a safe relative path.');
-			const path = resolve(rootPath, file.path);
-			if (!path.startsWith(`${rootPath}${sep}`)) throw new Error('Benchmark evidence path escapes its artifact.');
-			const fileMetadata = await lstat(path);
-			if (!fileMetadata.isFile() || fileMetadata.isSymbolicLink()) throw new Error(`Benchmark evidence path is not a regular file: ${file.path}`);
-			const bytes = await readFile(path);
-			if (bytes.byteLength !== file.bytes || integrity(bytes) !== file.sha256) throw new Error(`Benchmark raw receipt failed its digest: ${file.path}`);
+		if (fileReceipts.size !== record.files.length || record.files.length > MAX_RUN_FILES
+			|| record.files.reduce((sum, file) => sum + file.bytes, 0) > MAX_RUN_BYTES) {
+			throw new Error('Benchmark evidence run exceeds its bounded retention budget or contains duplicate receipts.');
 		}
-		const summaryBytes = await readFile(join(rootPath, record.summary.path));
-		const summary = JSON.parse(summaryBytes.toString('utf8')) as unknown;
-		if (integrity(summaryBytes) !== record.summary.sha256) throw new Error('Benchmark summary digest differs from its manifest record.');
-		verifyRunSummary(summary, record.plan);
+		const runPrefix = `runs/${record.runId}/`;
+		const summary = fileReceipts.get(record.summary.path);
+		if (!summary || record.summary.path !== `${runPrefix}summary.json`
+			|| summary.sha256 !== record.summary.sha256 || summary.bytes !== record.summary.bytes
+			|| record.files.some((file) => !file.path.startsWith(runPrefix))) {
+			throw new Error('Benchmark run summary is not linked by the raw evidence manifest.');
+		}
+		const raw = new Map<string, unknown>();
+		let report: unknown;
+		for (const receipt of record.files) {
+			const bytes = await readBenchmarkFile(root, receipt);
+			const name = receipt.path.slice(runPrefix.length);
+			if (receipt.path === summary.path) report = JSON.parse(bytes.toString('utf8'));
+			else if (name.startsWith('attempts/') || name.startsWith('oracles/')) raw.set(name, JSON.parse(bytes.toString('utf8')));
+		}
+		if (object(report)?.runId !== record.runId) throw new Error('Benchmark manifest and summary run IDs differ.');
+		verifyRunSummary(report, record.plan, raw);
 	}
 	return manifest;
 }

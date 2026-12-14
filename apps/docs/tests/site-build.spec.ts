@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDocs } from "../src/server/build.script";
@@ -35,6 +36,24 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(matrix).toContain("linux-x64-gnu");
   expect(matrix).toContain("/yampdf/es/distribution/");
   expect(matrix).not.toContain("<style>");
+});
+
+test("public Docs CLI builds the shared Preact header with its configured base path", () => {
+  const repositoryRoot = join(import.meta.dir, "../../..");
+  const result = spawnSync("bun", ["run", "docs:build"], {
+    cwd: repositoryRoot,
+    encoding: "utf8",
+    env: { ...process.env, DOCS_BASE: "/yampdf/" },
+    timeout: 30_000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).toBe(0);
+  expect(`${result.stdout}\n${result.stderr}`).not.toContain("ReferenceError");
+
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  expect(home).toContain('<header class="site-header">');
+  expect(home).toContain('class="site-header__navigation"');
+  expect(home).toContain("/yampdf/assets/site.css");
 });
 
 test.each(["en", "es"] as const)("shows catalog runtime and planned registry evidence in %s", (locale) => {

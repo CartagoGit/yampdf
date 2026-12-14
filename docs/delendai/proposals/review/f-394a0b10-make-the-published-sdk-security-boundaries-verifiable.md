@@ -2,7 +2,7 @@
 id: f-394a0b10
 title: "Make the published SDK security boundaries verifiable"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-14
@@ -40,6 +40,7 @@ The historical Socket report lists network, subprocess, debugging, environment, 
   - "`bun run validate` passes with the policy and cross-links."
   - "`bun run typecheck` passes. Security and packaging text agrees with the canonical policy and actual released channel."
 - ledger: {"activeMs":94094,"agent":"gpt-6-luna","at":"2026-12-14T06:48:06.094Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-394a0b10-S1/published-sdk-security-policy","wallMs":94094}
+- shipped-in: `e082a6348b98`
 
 ### S2 — Verify inert imports from the installed artifact
 - **Status**: pending
@@ -49,6 +50,8 @@ The historical Socket report lists network, subprocess, debugging, environment, 
 - acceptance:
   - "`bun run validate` and `bun run typecheck` pass."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves use and import of an exact installed artifact, with evidence for supported host measurements."
+- ledger: {"activeMs":205531,"agent":"gpt-6-luna","at":"2026-12-14T14:30:43.531Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-394a0b10-S2/inert-npm-imports","wallMs":205531}
+- shipped-in: `1b74f02e6fc9`
 
 ## acceptance
 

@@ -68,8 +68,8 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             locale: document.documentElement.lang,
             active: document.querySelector('header nav [aria-current="page"]')?.getAttribute('href'),
             alternate: document.querySelector('.site-controls__locale')?.getAttribute('href'),
-            benchmarks: document.querySelector('header nav a[href*="benchmarks"]') !== null,
-          }))()`)).toEqual({ locale, active: base + route, alternate: base + alternate, benchmarks: false });
+            benchmarks: document.querySelector('header nav a[href*="benchmarks"]')?.getAttribute('href'),
+          }))()`)).toEqual({ locale, active: base + route, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
 
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");

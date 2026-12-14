@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'bun:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import type { BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../benchmark-artifacts.model.ts';
-import { EMPTY_BENCHMARK_MANIFEST } from '../benchmark-artifacts.model.ts';
-import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../refresh.service.ts';
+import { dirname, join } from 'node:path';
+import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
+import type { BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
@@ -98,24 +99,45 @@ describe('benchmark refresh and retention', () => {
 	});
 });
 
-import { verifyBenchmarkArtifact, verifyRunSummary } from '../verify.service.ts';
+import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 function summaryFor(planValue: BenchmarkPlan) {
+	const rawOracle = { oracle: 'qpdf', status: 'validated' };
+	const oracle = { ...rawOracle, passed: true, receiptWriteError: null,
+		receiptDigest: evidenceDigest({ ...rawOracle, receiptWriteError: null }) };
+	const workloadId = planValue.workload.id;
+	const sample = { wallMs: 1, cpuMs: 2, peakProcessTreeBytes: 3, scratchBytes: null, outputBytes: 4, outputDigest: digest('4') };
+	const observations = () => Array.from({ length: 3 }, (_, index) => ({
+		sample: { ...sample, pair: index + 1 }, oracleReceiptDigest: oracle.receiptDigest,
+	}));
 	return {
 		schemaVersion: 1, runId: '01234567-89ab-cdef-0123-456789abcdef',
-		workload: { id: planValue.workload.id, version: planValue.workload.version },
+		workload: { id: workloadId, version: planValue.workload.version },
 		identity: { workloadDigest: planValue.workload.digest, semanticsDigest: planValue.workload.semanticsDigest, inputDigest: digest('8') },
 		toolbox: { imageId: planValue.toolbox.imageId, buildEvidence: { dockerfileSha256: planValue.toolbox.dockerfileSha256 } },
 		participants: {
-			yampdf: { package: { version: planValue.participants[0]!.version, sha256: planValue.participants[0]!.sha256, integrity: planValue.participants[0]!.integrity }, evidence: { result: { status: 'measured', failedAttempts: 0 } } },
-			'pdf-lib': { comparator: { packages: planValue.packageClosure.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: pkg.sha256, integrity: pkg.integrity })) }, evidence: { result: { status: 'measured', failedAttempts: 0 } } },
+			yampdf: { package: { version: planValue.participants[0]!.version, sha256: planValue.participants[0]!.sha256, integrity: planValue.participants[0]!.integrity }, evidence: { result: { status: 'measured', failedAttempts: 0, observations: observations() } } },
+			'pdf-lib': { comparator: { packages: planValue.packageClosure.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: pkg.sha256, integrity: pkg.integrity })) }, evidence: { result: { status: 'measured', failedAttempts: 0, observations: observations() } } },
 		},
-		attempts: Array.from({ length: 6 }, (_, index) => ({
-			participant: index % 2 ? 'yampdf' : 'pdf-lib', exitCode: 0, timedOut: false,
-			containerCleanup: { ok: true }, oracle: { status: 'validated' }, pairOracle: { status: 'validated' },
-		})),
+		attempts: Array.from({ length: 6 }, (_, index) => {
+			const participant = planValue.participants[index % 2]!;
+			return { participant: participant.id, workloadId, pair: Math.floor(index / 2) + 1, order: index + 1,
+				wallMs: sample.wallMs, exitCode: 0, timedOut: false, valid: true, outputDigest: sample.outputDigest, outputBytes: sample.outputBytes,
+				sampler: { participant: participant.id, version: participant.version, wallMs: sample.wallMs, processTreeCpuMs: sample.cpuMs, peakProcessTreeBytes: sample.peakProcessTreeBytes, outputBytes: sample.outputBytes },
+				containerCleanup: { ok: true }, oracle: { ...oracle }, pairOracle: null };
+		}),
 		oracles: { independent: true, checked: 6 },
 	};
+}
+
+function rawFor(summary: ReturnType<typeof summaryFor>): Map<string, unknown> {
+	const result = new Map<string, unknown>();
+	for (const attempt of summary.attempts) {
+		const name = `${attempt.workloadId}-${attempt.participant}-${String(attempt.pair).padStart(2, '0')}`;
+		result.set(`attempts/${String(attempt.order).padStart(2, '0')}-${name}.json`, structuredClone(attempt));
+		result.set(`oracles/${name}.qpdf.json`, { oracle: attempt.oracle.oracle, status: attempt.oracle.status });
+	}
+	return result;
 }
 
 describe('offline benchmark artifact verification', () => {
@@ -140,24 +162,53 @@ describe('offline benchmark artifact verification', () => {
 
 
 describe('retained benchmark artifact digests', () => {
-	test('verifies a self-contained summary and fails closed if a retained raw receipt changes', async () => {
+	test('rejects repeated, fabricated, absent, or discordant paired measurement receipts', () => {
+		const planValue = plan();
+		const summary = summaryFor(planValue);
+		const raw = rawFor(summary);
+		expect(() => verifyRunSummary(summary, planValue, raw)).not.toThrow();
+		const duplicate = structuredClone(summary);
+		duplicate.attempts[2]!.pair = duplicate.attempts[0]!.pair;
+		expect(() => verifyRunSummary(duplicate, planValue)).toThrow('duplicate invocation');
+		const fabricated = structuredClone(summary);
+		fabricated.participants.yampdf.evidence.result.observations[0]!.sample.wallMs = 100;
+		expect(() => verifyRunSummary(fabricated, planValue, raw)).toThrow('differs from its invocation or oracle');
+		const attemptPath = `attempts/01-${planValue.workload.id}-yampdf-01.json`;
+		const oraclePath = `oracles/${planValue.workload.id}-yampdf-01.qpdf.json`;
+		expect(() => verifyRunSummary(summary, planValue, new Map(raw).set(attemptPath, { ...summary.attempts[0], outputBytes: 12 }))).toThrow('differs from its raw receipt');
+		expect(() => verifyRunSummary(summary, planValue, new Map(raw).set(oraclePath, { oracle: 'qpdf', status: 'invalid-output' }))).toThrow('differs from its independent raw receipt');
+		raw.delete(attemptPath);
+		expect(() => verifyRunSummary(summary, planValue, raw)).toThrow('differs from its raw receipt');
+	});
+
+	test('verifies a complete artifact and rejects raw changes even when the file digests are updated', async () => {
 		const directory = await mkdtemp(join(tmpdir(), 'yampdf-benchmark-artifact-'));
 		try {
 			const planValue = plan();
-			const runId = '01234567-89ab-cdef-0123-456789abcdef';
-			const summaryPath = join(directory, 'runs', runId, 'summary.json');
-			const summaryValue = summaryFor(planValue);
-			const bytes = Buffer.from(`${JSON.stringify(summaryValue)}\n`);
-			await mkdir(join(directory, 'runs', runId), { recursive: true });
-			await writeFile(summaryPath, bytes);
-			const summaryReceipt = { path: `runs/${runId}/summary.json`, bytes: bytes.byteLength, sha256: sha256(bytes) };
-			const manifest = createVerifiedManifest(null, planValue, {
-				createdAt: '2026-12-15T00:00:00.000Z', runId, summary: summaryReceipt, files: [summaryReceipt],
-			});
-			await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
+			const summary = summaryFor(planValue);
+			const runDirectory = join(directory, 'runs', summary.runId);
+			const prefix = `runs/${summary.runId}/`;
+			const raw = rawFor(summary);
+			for (const [path, value] of [['summary.json', summary] as const, ...raw]) {
+				const filename = join(runDirectory, path);
+				await mkdir(dirname(filename), { recursive: true });
+				await writeFile(filename, `${JSON.stringify(value)}\n`);
+			}
+			const writeManifest = async () => {
+				const files = (await listRunEvidenceFiles(runDirectory)).map((file) => ({ ...file, path: prefix + file.path }));
+				const manifest = createVerifiedManifest(null, planValue, {
+					createdAt: '2026-12-15T00:00:00.000Z', runId: summary.runId,
+					summary: files.find((file) => file.path === `${prefix}summary.json`)!, files,
+				});
+				await writeFile(join(directory, 'manifest.json'), JSON.stringify(manifest));
+			};
+			await writeManifest();
 			expect((await verifyBenchmarkArtifact(directory, 'smoke')).records).toHaveLength(1);
-			await writeFile(summaryPath, `${JSON.stringify({ ...summaryValue, runId: 'fedcba98-7654-3210-fedc-ba9876543210' })}\n`);
-			await expect(verifyBenchmarkArtifact(directory, 'smoke')).rejects.toThrow('raw receipt failed its digest');
+			const attemptPath = [...raw.keys()].find((path) => path.startsWith('attempts/'))!;
+			await writeFile(join(runDirectory, attemptPath), '{}');
+			await expect(verifyBenchmarkArtifact(directory, 'smoke')).rejects.toThrow('raw receipt failed its size');
+			await writeManifest();
+			await expect(verifyBenchmarkArtifact(directory, 'smoke')).rejects.toThrow('differs from its raw receipt');
 		} finally {
 			await rm(directory, { recursive: true, force: true });
 		}
