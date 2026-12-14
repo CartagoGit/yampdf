@@ -2,6 +2,9 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { npmPackageIntegrityMatches, parseToolboxPins, sha256 as digestBytes } from '../benchmark/benchmark.service.ts';
+import { git } from '../release/engine/git.helper.ts';
+import { tryParseVersion } from '../release/engine/version.helper.ts';
+import { npmReleaseVersionsAt } from '../package/npm-worker-input.service.ts';
 import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
@@ -20,6 +23,7 @@ export interface PublicationReceipt {
 	sha256: string;
 	integrity: string;
 	tarball: string;
+	workflow: { repository: string; path: string; run: number; attempt: number; artifactDigest: string };
 }
 
 export interface NpmPackageLock {
@@ -217,27 +221,47 @@ async function stageWorkerRelease(projectTag: string, commit: string, coreVersio
 	return { workerPath, manifestPath, workerHash: `sha256:${workerHash}` as Sha256, manifest };
 }
 
-export async function resolveCurrentPublicNpmInputs(root: string, publicationValue: unknown, lockValue: unknown): Promise<ResolvedNpmInputs> {
-	const receipt = object(publicationValue) as unknown as PublicationReceipt | null;
-	const lock = object(lockValue) as unknown as NpmPackageLock | null;
-	if (!receipt || !lock || receipt.registry !== 'npm' || receipt.package !== 'yampdf' || lock.schemaVersion !== 1
-		|| lock.comparator !== 'pdf-lib' || lock.registry !== 'https://registry.npmjs.org' || !Array.isArray(lock.packages)) {
-		throw new Error('The verified TypeScript publication or comparator package lock is invalid.');
-	}
-	const releaseState = object(JSON.parse(await readFile(join(root, 'releases/state.json'), 'utf8')));
-	const lastRelease = object(releaseState?.lastRelease);
-	const components = object(releaseState?.components);
-	const tsComponent = object(components?.ts);
-	const published = object(releaseState?.published);
-	const coreComponent = object(components?.core);
-	if (receipt.file !== `yampdf-${receipt.version}.tgz` || receipt.tarball !== `https://registry.npmjs.org/yampdf/-/${receipt.file}`
+export function verifyCurrentPublicNpmReceipt(root: string, ledgerValue: unknown): { receipt: PublicationReceipt; coreVersion: string } {
+	const ledger = object(ledgerValue);
+	const receipt = object(object(ledger?.publicationReceipts)?.ts) as unknown as PublicationReceipt | null;
+	const component = object(object(ledger?.components)?.ts);
+	const published = object(ledger?.published);
+	const workflow = receipt?.workflow;
+	if (!receipt || receipt.registry !== 'npm' || receipt.package !== 'yampdf'
+		|| typeof receipt.version !== 'string' || !tryParseVersion(receipt.version)
+		|| receipt.version !== component?.publishedVersion || receipt.version !== published?.ts
+		|| typeof receipt.projectTag !== 'string' || !receipt.projectTag.startsWith('v') || !tryParseVersion(receipt.projectTag.slice(1))
+		|| receipt.componentTag !== `ts/v${receipt.version}` || !/^[a-f0-9]{40}$/u.test(receipt.commit)
+		|| receipt.file !== `yampdf-${receipt.version}.tgz` || receipt.tarball !== `https://registry.npmjs.org/yampdf/-/${receipt.file}`
 		|| !/^[a-f0-9]{64}$/u.test(receipt.sha256) || !/^sha512-[A-Za-z0-9+/]+={0,2}$/u.test(receipt.integrity)
-		|| !Number.isSafeInteger(receipt.bytes) || !/^[a-f0-9]{40}$/u.test(receipt.commit)
-		|| receipt.projectTag !== lastRelease?.tag || receipt.commit !== lastRelease?.revision
-		|| receipt.commit !== tsComponent?.releasedCommit || receipt.version !== tsComponent?.publishedVersion || receipt.version !== published?.ts
-		|| receipt.componentTag !== `ts/v${receipt.version}` || typeof coreComponent?.releasedVersion !== 'string') {
-		throw new Error('The TypeScript publication receipt does not match the current certified release ledger.');
+		|| !Number.isSafeInteger(receipt.bytes) || receipt.bytes <= 0
+		|| workflow?.repository !== 'CartagoGit/yampdf' || workflow.path !== '.github/workflows/publish-npm.yml'
+		|| !Number.isSafeInteger(workflow.run) || workflow.run < 1 || !Number.isSafeInteger(workflow.attempt) || workflow.attempt < 1
+		|| !/^sha256:[a-f0-9]{64}$/u.test(workflow.artifactDigest)) {
+		throw new Error('The TypeScript publication receipt does not match the current certified npm publication.');
 	}
+	for (const tag of [receipt.projectTag, receipt.componentTag]) {
+		const ref = `refs/tags/${tag}`;
+		if (git(['cat-file', '-t', ref], root).trim() !== 'tag'
+			|| git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim() !== receipt.commit) {
+			throw new Error('The npm publication tags must be annotated and point to their certified publication commit.');
+		}
+	}
+	git(['merge-base', '--is-ancestor', receipt.commit, 'refs/remotes/origin/main'], root);
+	const versions = npmReleaseVersionsAt(receipt.commit, root);
+	if (versions.ts !== receipt.version || !versions.core || !tryParseVersion(versions.core)) {
+		throw new Error('The certified npm publication commit lacks the recorded TypeScript or core version.');
+	}
+	return { receipt, coreVersion: versions.core };
+}
+
+export async function resolveCurrentPublicNpmInputs(root: string, ledgerValue: unknown, lockValue: unknown): Promise<ResolvedNpmInputs> {
+	const lock = object(lockValue) as unknown as NpmPackageLock | null;
+	if (!lock || lock.schemaVersion !== 1 || lock.comparator !== 'pdf-lib'
+		|| lock.registry !== 'https://registry.npmjs.org' || !Array.isArray(lock.packages)) {
+		throw new Error('The comparator package lock is invalid.');
+	}
+	const { receipt, coreVersion } = verifyCurrentPublicNpmReceipt(root, ledgerValue);
 	const latest = parsePublishedNpmRelease(await getJson('https://registry.npmjs.org/yampdf'));
 	if (latest.latestVersion !== receipt.version || latest.latestTarball !== receipt.tarball || latest.latestIntegrity !== receipt.integrity) {
 		throw new AwaitingPublicationVerification(latest.latestVersion, receipt.version);
@@ -253,7 +277,7 @@ export async function resolveCurrentPublicNpmInputs(root: string, publicationVal
 		}
 	}
 	return {
-		receipt, lock, coreVersion: coreComponent.releasedVersion,
+		receipt, lock, coreVersion,
 		packageIdentity: { id: 'yampdf', language: 'javascript', version: receipt.version, artifact: receipt.file, sha256: `sha256:${receipt.sha256}` as Sha256, source: 'public-registry', integrity: receipt.integrity },
 		comparatorIdentity: { id: 'pdf-lib', language: 'javascript', version: comparator.version, artifact: comparator.filename, sha256: `sha256:${comparator.sha256}` as Sha256, source: 'public-registry', integrity: comparator.integrity },
 	};
