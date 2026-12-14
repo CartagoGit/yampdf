@@ -10,13 +10,16 @@ test('preserves the path and active section across Docs locales on repository Pa
   expect(docsHref('/yampdf/', 'es')).toBe('/yampdf/es/');
   expect(docsLocaleSwitch('/yampdf', 'en', 'downloads/npm')).toBe('/yampdf/es/downloads/npm/');
   expect(docsLocaleSwitch('/yampdf', 'es', 'es/downloads/npm')).toBe('/yampdf/downloads/npm/');
-  const labels = { distribution: 'Distribución', playground: 'Área de pruebas', downloads: 'Descargas' };
+  const labels = { distribution: 'Distribución', playground: 'Área de pruebas', downloads: 'Descargas', benchmarks: 'Comparativas' };
   expect(docsNavigation('/yampdf', 'es', 'es/downloads/npm', labels)).toEqual([
     { href: '/yampdf/es/distribution/', label: labels.distribution },
     { href: '/yampdf/es/playground/', label: labels.playground },
     { href: '/yampdf/es/downloads/', label: labels.downloads, current: 'location' },
+    { href: '/yampdf/es/benchmarks/', label: labels.benchmarks },
   ]);
   expect(docsNavigation('/yampdf', 'es', 'es/playground', labels)[1]?.current).toBe('page');
+  expect(docsLocaleSwitch('/yampdf', 'es', 'es/benchmarks')).toBe('/yampdf/benchmarks/');
+  expect(docsNavigation('/yampdf', 'es', 'es/benchmarks', labels).at(-1)?.current).toBe('page');
 });
 
 test('shares validated preferences with existing Docs and Preview sessions', () => {

@@ -3,7 +3,7 @@ name: docs
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: [package downloads]
+    workflows: [package downloads, Verified benchmark refresh]
     types: [completed]
 
 permissions:
@@ -18,8 +18,12 @@ jobs:
   build:
     if: >-
       github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.head_branch == github.event.repository.default_branch &&
+      ((github.event.workflow_run.conclusion == 'success' ||
+        (github.event.workflow_run.name == 'Verified benchmark refresh' && github.event.workflow_run.conclusion == 'failure')) &&
+       (github.event.workflow_run.head_branch == github.event.repository.default_branch ||
+        (github.event.workflow_run.name == 'Verified benchmark refresh' &&
+         (github.event.workflow_run.head_branch == 'main' ||
+          startsWith(github.event.workflow_run.head_branch, 'v')))) &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
     steps:
