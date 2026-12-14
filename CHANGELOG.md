@@ -6,6 +6,41 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.10.3. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.6. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.3. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.3. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.12. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.12. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.9. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.5. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.6. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf package downloads 0.1.0. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Add verified package download collector S1
+- Prepare exact packaged SDK proof manifests
+- Add offline package download reports and collection
+- Publish a localized package statistics dashboard from verified snapshots
+- Admit locally rehearsed SDKs by certified project release
+- Centralize verified target manifest
+- Provision verified runtime on first use
+
+### Fixed
+
+- Restrict worker subprocess environments
+- Validate package download source evidence
+- Bind release identity to package projection
+- Share the restricted worker environment with Python and PHP
+- Keep cached download evidence and GitHub pages coherent
+- Create private cache before locking
+- Secure existing cache and lock paths
+
 ## [0.22.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.

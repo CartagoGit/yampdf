@@ -1,3 +1,22 @@
-# YamPdf package downloads changelog
+# YamPdf package downloads — changelog
 
-The Release Engine records issued component versions and their changes here.
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan;
+nothing here is typed by hand.
+
+## 0.1.0 - 2026-12-14
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Add verified package download collector S1
+- Add offline package download reports and collection
+- Publish a localized package statistics dashboard from verified snapshots
+
+### Fixed
+
+- Validate package download source evidence
+- Bind release identity to package projection
+- Keep cached download evidence and GitHub pages coherent
