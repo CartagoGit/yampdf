@@ -2,7 +2,7 @@
 id: f-e77e85d2
 title: "f-458c2f99 S8 follow-up: Prove cross-language parity, graph-linear performance and document the binary API"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-13
@@ -31,12 +31,17 @@ The review of f-458c2f99 S8 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Prove cross-language parity, graph-linear performance and document the binary API
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/quality.md`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/sdk-language-files.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bun test product/yampdf/bindings/ts --bail` exits 0, `bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and `bun run validate` exits 0. — proven by apps/preview/tests/merge-performance.spec.ts, apps/preview/tests/performance.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/merge-performance.spec.ts @350aac9
+- ledger: {"activeMs":1045316,"agent":"gpt-6-luna","at":"2026-12-14T11:42:31.316Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-e77e85d2-S1/f-458c2f99-s8-follow-up-prove-cross-language","wallMs":4104316}
+- shipped-in: `270caa1aecb6`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/merge-performance.spec.ts @350aac9
 
 ## acceptance
