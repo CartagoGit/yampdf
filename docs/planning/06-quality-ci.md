@@ -19,7 +19,11 @@ artifacts), `release.yml` (workflow_dispatch only, dry-run artifacts, no
 publication). Structural audit: `bun tools/scripts/ci/workflows.script.ts`.
 The table below is the design contract the workflows implement.
 The support matrix (`docs/planning/support-matrix.json`) records the target
-runtimes and platforms. The PR workflow uses the surface rules in
+runtimes and platforms. Its `ciTiers.nightly.platform` and
+`ciTiers.notInNightlyMatrix` fields describe nightly workflow execution only;
+they do not override the exact, surface-specific receipts in
+`verifiedCombinations` or claim that all SDKs are qualified on those platforms.
+The PR workflow uses the surface rules in
 `tools/scripts/ci/certification.script.ts`. A core or ABI change selects every
 Tier-1 consumer. A docs-only follow-up can skip a functional suite if the
 suite's coverage has remained continuous since its last fully certified SHA.

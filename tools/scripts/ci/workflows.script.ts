@@ -22,6 +22,31 @@ let failures = 0;
 const ok = (m: string) => console.log(`  ok  ${m}`);
 const fail = (m: string) => { console.error(`FAIL  ${m}`); failures++; };
 
+function auditNightlyPlatformMetadata(): void {
+	const supportPath = join(ROOT, 'docs/planning/support-matrix.json');
+	try {
+		const support = JSON.parse(readFileSync(supportPath, 'utf8')) as {
+			plannedTargets?: { id: string }[];
+			ciTiers?: { nightly?: { platform?: string }; notInNightlyMatrix?: string[]; unverified?: string[] };
+		};
+		const nightlyPlatform = support.ciTiers?.nightly?.platform;
+		const excluded = support.ciTiers?.notInNightlyMatrix;
+		const planned = support.plannedTargets?.map(({ id }) => id);
+		if (support.ciTiers?.unverified || !nightlyPlatform || !Array.isArray(excluded) || !planned) {
+			fail('support-matrix.json: nightly platform coverage must use platform + notInNightlyMatrix, not global unverified');
+			return;
+		}
+		const expected = planned.filter((platform) => platform !== nightlyPlatform).sort();
+		if (new Set(excluded).size !== excluded.length || JSON.stringify([...excluded].sort()) !== JSON.stringify(expected)) {
+			fail('support-matrix.json: notInNightlyMatrix must equal planned targets outside the nightly platform');
+			return;
+		}
+		ok('support-matrix separates nightly execution from surface-specific platform evidence');
+	} catch (error) {
+		fail(`support-matrix.json: could not audit nightly platform metadata: ${error}`);
+	}
+}
+
 function read(name: string): string | null {
 	const p = join(WF, name);
 	if (!existsSync(p)) { fail(`${name} missing`); return null; }
@@ -357,6 +382,7 @@ if (pr) {
 }
 
 // 2. Nightly level: schedule + declared matrix + package smoke + bench.
+auditNightlyPlatformMetadata();
 const nightly = read('nightly.yml');
 if (nightly) {
 	if (!/schedule:\s*\n\s*- cron:/.test(nightly)) fail('nightly.yml: no schedule cron');
@@ -368,7 +394,7 @@ if (nightly) {
 	// Platform CLAIMS are runs-on/matrix entries, not honest comment mentions.
 	const claimLines = nightly.split('\n').filter((l) => /^\s*(runs-on:|.*- (macos|windows))/i.test(l) || /matrix:.*\b(macos|windows)\b/i.test(l));
 	if (claimLines.some((l) => /macos|windows/i.test(l))) fail('nightly.yml: claims unverified platforms in runs-on/matrix (no native runners)');
-	else ok('nightly.yml claims only linux (macOS/Windows honestly unverified)');
+	else ok('nightly.yml executes only Linux; other platform receipts remain surface-specific');
 }
 
 // 3. Release level: owner-gated dispatch only, dry-run artifacts, NO publication.

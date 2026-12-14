@@ -1,7 +1,8 @@
 # Tiered CI — NIGHTLY level (docs/planning/06-quality-ci.md).
-# Covers the DECLARED support matrix only (support-matrix.json): Tier-1
-# linux-x64 glibc with node/bun/python/php. macOS/Windows stay unverified —
-# no native runners claimed. Heavy tests + package smoke + comparable bench.
+# Covers the declared nightly CI matrix only (support-matrix.json): Tier-1
+# linux-x64 glibc with node/bun/python/php. Other targets are not run nightly;
+# any native evidence is recorded per surface in verifiedCombinations.
+# Heavy tests + package smoke + comparable bench.
 name: nightly
 
 on:
