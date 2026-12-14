@@ -325,6 +325,31 @@ async function openPerformanceBrowser(
 
 type PerformanceBrowser = OwnedPreviewBrowser;
 
+test('Summary export waits for a delayed final publication', async () => {
+	server = await createPreviewServer({ port: 0 });
+	const browser = await openPerformanceBrowser(server.url);
+	try {
+		await waitFor(async () => await browser.client.evaluate(`
+			document.getElementById('status').textContent.includes('Empty document loaded') ? true : null
+		`));
+		expect(await browser.client.evaluate(`(() => {
+			const live = document.getElementById('livePreview');
+			live.checked = false;
+			live.dispatchEvent(new Event('change', { bubbles: true }));
+			const html = document.getElementById('html');
+			html.value = '<main>Delayed Summary publication</main>';
+			html.dispatchEvent(new Event('input', { bubbles: true }));
+			setTimeout(() => document.getElementById('render').click(), 250);
+			return document.getElementById('copySummary').disabled;
+		})()`)).toBe(true);
+		const summary = await captureProjectSummary(browser);
+		expect(Object.values(summary.files)).toContain(summary.copied);
+		expect(Object.values(summary.files).some((source) => source.includes('Delayed Summary publication'))).toBe(true);
+	} finally {
+		await browser.close();
+	}
+}, 60_000);
+
 async function captureProjectSummary(browser: PerformanceBrowser) {
 	await browser.client.evaluate(`(() => {
 		const tab = document.getElementById('editorTabSummary');
@@ -337,7 +362,7 @@ async function captureProjectSummary(browser: PerformanceBrowser) {
 		const copy = document.getElementById('copySummary');
 		const project = document.getElementById('downloadSummaryProject');
 		return !copy.disabled && !project.hidden && !project.disabled && document.getElementById('summarySource').textContent.length > 0;
-	})()`) as boolean, 5_000);
+	})()`) === true ? true : null, 5_000);
 	const result = await browser.client.evaluate(`(async () => {
 		const byId = (id) => document.getElementById(id);
 		const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
