@@ -111,6 +111,7 @@ test('native target selection distinguishes libc and uses the Windows executable
 test('worker environments keep only purpose-specific controls', () => {
 	const source = {
 		PATH: '/usr/bin', HOME: '/tmp/home', YAMPDF_WORKER_CACHE: '/tmp/cache', YAMPDF_OFFLINE: '1',
+		XDG_CACHE_HOME: '/tmp/xdg-cache',
 		HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_EXTRA_CA_CERTS: '/tmp/ca.pem',
 		NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1',
 		YAMPDF_HOME: '/tmp/yampdf', YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json',
@@ -120,11 +121,13 @@ test('worker environments keep only purpose-specific controls', () => {
 	expect(provisioner).toMatchObject({ YAMPDF_WORKER_CACHE: '/tmp/cache', YAMPDF_OFFLINE: '1', HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1' });
 	expect(provisioner).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
 	expect(provisioner).not.toHaveProperty('NODE_OPTIONS');
+	expect(provisioner).not.toHaveProperty('XDG_CACHE_HOME');
 	const probe = workerEnvironment('probe', { source });
 	expect(probe).not.toHaveProperty('YAMPDF_ENGINE');
 	expect(probe).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
+	expect(probe).not.toHaveProperty('XDG_CACHE_HOME');
 	const worker = workerEnvironment('worker', { source, needsSigner: true, overrides: { TMPDIR: '/preview', YAMPDF_SIGNER_CONFIG: '/override' } });
-	expect(worker).toMatchObject({ YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json', TMPDIR: '/preview' });
+	expect(worker).toMatchObject({ YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json', TMPDIR: '/preview', XDG_CACHE_HOME: '/tmp/xdg-cache' });
 	expect(worker).not.toHaveProperty('NODE_USE_ENV_PROXY');
 	expect(worker).not.toHaveProperty('NODE_USE_SYSTEM_CA');
 	expect(worker).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
