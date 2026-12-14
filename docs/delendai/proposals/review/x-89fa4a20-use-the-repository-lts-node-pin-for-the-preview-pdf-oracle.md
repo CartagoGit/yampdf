@@ -2,7 +2,7 @@
 id: x-89fa4a20
 title: "Use the repository LTS Node pin for the Preview PDF oracle"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -30,13 +30,18 @@ Hosted run 49224844542 at 311212da passed release evidence, package preparation 
 - global_gate: none
 
 ### S1 — Use the existing LTS setup file for the host raster oracle
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/preview-sdk-proof.yml`
 - **Gate**: type
 - **Decisions**: Use .github/.node-lts-version, already used by the release and nightly jobs. Keep the dedicated workflow read-only and keep the SDK tests executing within the pinned toolbox. Verify the YAML and rerun the hosted package SDK proof for project v0.22.0 / promotion 49.
 - acceptance:
   - "`bun run validate` passes with the dedicated Preview workflow reading the repository LTS pin."
   - "`bun test apps/preview/tests/sdk-execution.spec.ts --bail` with exact installed package proof and the repository LTS host Node runs real PDF.js raster comparison."
+- criterion-evidence: 2 pass apps/preview/tests/sdk-execution.spec.ts @a087b06
+- ledger: {"activeMs":53327,"agent":"gpt-6-luna","at":"2026-12-14T06:27:09.327Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-89fa4a20-S1/preview-oracle-node-lts","wallMs":53327}
+- shipped-in: `d8ba9db40662`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 2 pass apps/preview/tests/sdk-execution.spec.ts @a087b06
 
 ## acceptance
