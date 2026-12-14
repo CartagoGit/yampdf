@@ -9,7 +9,22 @@ import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const WORKER = join(ROOT, 'product/yampdf/core/target/release/yampdf-worker');
 let server: PreviewServer | null = null;
+
+// Prepare the native fixture before Bun enters the five-second beforeAll hook.
+// A clean worktree can otherwise spend over a minute compiling the worker while
+// createPreviewServer is starting, producing a false hook timeout before any
+// browser assertion runs. Warm worktrees pay no cost here.
+if (!existsSync(WORKER)) {
+	const started = performance.now();
+	const build = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-worker', '--manifest-path', join(ROOT, 'product/yampdf/core/Cargo.toml')], {
+		cwd: ROOT, encoding: 'utf8', timeout: 180_000, maxBuffer: 64 * 1024,
+	});
+	if (build.error || build.status !== 0 || !existsSync(WORKER)) {
+		throw new Error(`capability fixture worker preparation failed after ${Math.round(performance.now() - started)}ms: ${build.stderr || build.error?.message || `exit ${build.status}`}`);
+	}
+}
 
 async function evaluateCapabilityUi(
 	url: string,
