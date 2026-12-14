@@ -213,9 +213,9 @@ for (const width of [1440, 390]) {
 			expect(second.generation.execution.language).toBe('js');
 			expect(second.generation.publicationId).not.toBe(first.generation.publicationId);
 		} finally {
-			await browser?.close();
-			await server.stop();
 			stylesheet?.restore();
+			try { await browser?.close(); }
+			finally { await server.stop(); }
 		}
 	}, 120_000);
 }
@@ -337,9 +337,12 @@ async function waitForNextOwnedNavigation(client: CdpClient, previous: OwnedNavi
 }
 
 async function evaluateAtOwnedNavigation(client: CdpClient, navigation: OwnedNavigation, expression: string, timeout = 30_000): Promise<unknown> {
+	const deadline = performance.now() + timeout;
 	return waitFor(async () => {
 		if (!client.navigation.isReady(navigation)) return null;
-		const value = await client.evaluate(expression);
+		const remaining = Math.ceil(deadline - performance.now());
+		if (remaining <= 0) return null;
+		const value = await client.evaluate(expression, Math.min(remaining, 2_000));
 		return client.navigation.isReady(navigation) && value !== null && value !== false ? value : null;
 	}, timeout, () => {
 		if (client.socket.readyState !== WebSocket.OPEN || !client.navigation.isAttached) throw new Error(`Owned CDP target ${client.targetId} detached while evaluating navigation`);

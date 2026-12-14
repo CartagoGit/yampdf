@@ -2,7 +2,12 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h } from "preact";
-import { compileString } from "sass";
+import { compile, compileString } from "sass";
+import { SiteLayout } from "../components/site-layout.component";
+import { DownloadsView, downloadsPackageId, type DownloadsData } from "../../../downloads/src/components/downloads-view.component.tsx";
+import { downloadsCopy } from "../../../downloads/src/components/downloads-copy.constant.ts";
+import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloads-cli.service.ts";
+import { resolvePackageIdentities } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
@@ -19,6 +24,62 @@ const appRoot = resolve(import.meta.dir, "../..");
 const output = join(appRoot, "dist");
 const distribution = loadDistribution();
 const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
+
+async function writePage(output: string, route: string, html: string): Promise<void> {
+  const directory = join(output, route);
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, "index.html"), `<!doctype html>${html}`);
+}
+
+export async function buildDownloadsPages(
+  repositoryRoot: string,
+  siteOutput: string,
+  base: string,
+  snapshotPath = resolve(repositoryRoot, process.env.YAMPDF_DOWNLOADS_SNAPSHOT ?? "data/package-downloads/latest.json"),
+): Promise<number> {
+  const catalog = resolvePackageIdentities(repositoryRoot);
+  const snapshot = await readDownloadSnapshot(snapshotPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") console.warn("Package downloads snapshot rejected", error.message);
+    return null;
+  });
+  const data: DownloadsData = { catalog, snapshot };
+  const assets = join(siteOutput, "assets");
+  await mkdir(assets, { recursive: true });
+  await writeFile(join(assets, "downloads-data.json"), JSON.stringify(data));
+  const client = await Bun.build({
+    entrypoints: [join(repositoryRoot, "apps/downloads/src/client/downloads.ui.tsx")],
+    outdir: assets,
+    target: "browser",
+    minify: true,
+  });
+  if (!client.success) throw new Error("Could not build package download controls");
+
+  const packageIds = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId)).map(({ componentId }) => componentId);
+  let routes = 0;
+  for (const locale of ["en", "es"] as const) {
+    const prefix = locale === "en" ? base : `${base}es/`;
+    const route = locale === "en" ? "downloads" : "es/downloads";
+    for (const packageId of [undefined, ...packageIds]) {
+      const routePath = packageId ? `${route}/${packageId}` : route;
+      const title = packageId ? catalog.find(({ componentId }) => componentId === packageId)?.title : downloadsCopy[locale].title;
+      const view = h(DownloadsView, { locale, prefix, ...data, ...(packageId && { packageId }) });
+      const html = render(h(SiteLayout, {
+        locale, base, routePath, title: `YamPdf · ${title}`,
+        children: [
+          h("div", {
+            "data-downloads-source": `${base}assets/downloads-data.json`,
+            "data-locale-prefix": prefix,
+            "data-package": packageId,
+          }, view),
+          h("script", { src: `${base}assets/downloads.ui.js`, type: "module" }),
+        ],
+      }));
+      await writePage(siteOutput, routePath, html);
+      routes += 1;
+    }
+  }
+  return routes;
+}
 
 export async function buildDocs(
   docsBase = process.env.DOCS_BASE ?? "/",
@@ -41,7 +102,9 @@ export async function buildDocs(
   ).css;
   await rm(output, { recursive: true, force: true });
   await mkdir(join(output, "assets"), { recursive: true });
-  await writeFile(join(output, "assets/site.css"), styles);
+  const downloadsStyles = compile(join(repositoryRoot, "apps/downloads/src/styles/downloads.scss")).css;
+  await writeFile(join(output, "assets/site.css"), `${styles}
+${downloadsStyles}`);
   if (playgroundOutputs) {
     const directory = join(output, "assets/playground-output");
     await mkdir(directory);
@@ -138,13 +201,10 @@ export async function buildDocs(
             routePath: route.path,
             examples: playgroundExamples,
           }));
-    const directory = join(output, route.path);
-    await mkdir(directory, { recursive: true });
-    await writeFile(join(directory, "index.html"), `<!doctype html>${html}`);
+    await writePage(output, route.path, html);
   }
-  console.log(
-    `Built ${routes.length} static docs routes at ${output} with base ${base}`,
-  );
+  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base);
+  console.log(`Built ${routes.length + downloadsRoutes} static routes at ${output} with base ${base}`);
 }
 
 if (import.meta.main) await buildDocs();

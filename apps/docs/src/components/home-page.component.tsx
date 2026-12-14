@@ -31,14 +31,16 @@ export function HomePage({
       </section>
       <section class="cards">
         <article>
-          <span class="mark">01</span>
           <h2>{t.support}</h2>
           <p>{t.supportNote}</p>
         </article>
         <article>
-          <span class="mark">02</span>
           <h2>{t.operations}</h2>
           <p>{t.operationsNote}</p>
+        </article>
+        <article>
+          <h2><a href={`${prefix}downloads/`}>{t.navDownloads}</a></h2>
+          <p>{t.downloadsNote}</p>
         </article>
       </section>
     </SiteLayout>
