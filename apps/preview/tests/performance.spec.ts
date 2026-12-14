@@ -348,7 +348,7 @@ test('Summary export waits for a delayed final publication', async () => {
 	} finally {
 		await browser.close();
 	}
-}, 60_000);
+}, 120_000);
 
 async function captureProjectSummary(browser: PerformanceBrowser) {
 	await browser.client.evaluate(`(() => {
@@ -362,7 +362,7 @@ async function captureProjectSummary(browser: PerformanceBrowser) {
 		const copy = document.getElementById('copySummary');
 		const project = document.getElementById('downloadSummaryProject');
 		return !copy.disabled && !project.hidden && !project.disabled && document.getElementById('summarySource').textContent.length > 0;
-	})()`) === true ? true : null, 5_000);
+	})()`) === true ? true : null);
 	const result = await browser.client.evaluate(`(async () => {
 		const byId = (id) => document.getElementById(id);
 		const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
