@@ -25,7 +25,7 @@ const BENCHMARK_ONLY_PATHS = [
 	'tools/scripts/benchmark-artifacts/**',
 ];
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
-const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
+const BINDING_PATHS = [...CORE_PATHS, 'composer.json', 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
 const runner = components.runner;
 const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
@@ -54,7 +54,7 @@ export const SURFACES = [
 	},
 	{
 		name: 'preview',
-		pathPatterns: [...BINDING_PATHS, 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
+		pathPatterns: [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**', 'apps/preview/**', 'assets/preview/**', 'assets/branding/**'],
 		excludedPathPatterns: BENCHMARK_ONLY_PATHS,
 		productionInputs: preview ? productionInputPaths(preview) : [],
 		requiredJobNames: ['preview-suite'],
@@ -78,13 +78,13 @@ export const SURFACES = [
 	{
 		name: 'mcp',
 		pathPatterns: [
-			'apps/yampdf-mcp/tests/**',
+			'apps/external-mcp/tests/**',
 			'product/yampdf/bindings/*/capability.json',
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*',
 			'.github/workflows/pr.yml', 'tools/scripts/ci/**',
 		],
 		productionInputs: [
-			'apps/yampdf-mcp',
+			'apps/external-mcp',
 			'libs/capabilities',
 			'libs/native/product-path.helper.ts',
 			'product/yampdf/bindings/ts/src/version.constant.ts',

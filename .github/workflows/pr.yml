@@ -139,6 +139,8 @@ jobs:
         run: bun run build
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
         run: bun run toolbox build
+      - name: Composer root package compatibility
+        run: bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail
       - name: Check Go and .NET API snapshots from source
         run: bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check
       - uses: actions/setup-node@v7
@@ -148,7 +150,7 @@ jobs:
       - name: TS binding contract suite (native worker)
         run: bun test product/yampdf/bindings/ts --timeout 60000
       - name: Local script runner contract
-        run: bun test apps/yampdf/tests/ --timeout 60000
+        run: bun test apps/runner/tests/ --timeout 60000
       - name: Offline Node 18 npm install
         run: |
           export YAMPDF_CHROME="$PWD/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
@@ -214,7 +216,7 @@ jobs:
       - name: Build native capability worker
         run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker
       - name: Exercise MCP stdio with the native worker
-        run: bun test apps/yampdf-mcp/tests/ --timeout 60000
+        run: bun test apps/external-mcp/tests/ --timeout 60000
 
   # Relevant core/CI change → PDF-only worker contract on native public runners.
   # This suite deliberately avoids the browser engine, Sass, Docker and artifacts.

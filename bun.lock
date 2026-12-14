@@ -34,6 +34,15 @@
         "preact": "catalog:",
       },
     },
+    "apps/external-mcp": {
+      "name": "@yampdf/mcp",
+      "dependencies": {
+        "@modelcontextprotocol/server": "2.5.0",
+      },
+      "devDependencies": {
+        "@modelcontextprotocol/client": "2.5.0",
+      },
+    },
     "apps/preview": {
       "name": "@yampdf/preview",
       "dependencies": {
@@ -49,17 +58,8 @@
         "@types/less": "3.0.8",
       },
     },
-    "apps/yampdf": {
+    "apps/runner": {
       "name": "@yampdf/local-runner",
-    },
-    "apps/yampdf-mcp": {
-      "name": "@yampdf/mcp",
-      "dependencies": {
-        "@modelcontextprotocol/server": "2.5.0",
-      },
-      "devDependencies": {
-        "@modelcontextprotocol/client": "2.5.0",
-      },
     },
     "libs/app-shell": {
       "name": "@yampdf/app-shell",
@@ -146,9 +146,9 @@
 
     "@yampdf/downloads": ["@yampdf/downloads@workspace:apps/downloads"],
 
-    "@yampdf/local-runner": ["@yampdf/local-runner@workspace:apps/yampdf"],
+    "@yampdf/local-runner": ["@yampdf/local-runner@workspace:apps/runner"],
 
-    "@yampdf/mcp": ["@yampdf/mcp@workspace:apps/yampdf-mcp"],
+    "@yampdf/mcp": ["@yampdf/mcp@workspace:apps/external-mcp"],
 
     "@yampdf/preview": ["@yampdf/preview@workspace:apps/preview"],
 

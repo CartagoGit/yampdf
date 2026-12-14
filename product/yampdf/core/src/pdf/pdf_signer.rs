@@ -13,7 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::{
     contract::errors_constant::YamPdfError,
-    io::save_service::{save_atomic, SaveOptions},
+    io::save_service::{save, SaveOptions},
     pdf::{
         signature_cms_service::{verify_detached_cms, MAX_VERIFIED_CONTENT},
         signature_service::DetachedPdfSignature,
@@ -80,7 +80,7 @@ impl SignedPdf {
 
     /// Publish this verified signed PDF as a complete atomic file.
     pub fn save(&self, path: &str, options: &SaveOptions) -> Result<PathBuf, YamPdfError> {
-        save_atomic(&self.bytes, path, options)
+        save(&self.bytes, path, options)
     }
 }
 
