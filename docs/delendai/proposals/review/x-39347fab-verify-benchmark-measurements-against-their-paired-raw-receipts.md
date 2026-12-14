@@ -2,7 +2,7 @@
 id: x-39347fab
 title: "Verify benchmark measurements against their paired raw receipts"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-14
@@ -38,6 +38,9 @@ Independent review of f-b2fa9836 S4 found that duplicate pair numbers can be pro
   - "`bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` rejects duplicate pairs and divergent sample, raw attempt and independent oracle receipts, and verifies a consistent artifact."
   - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact=<retained-artifact>` verifies previously valid hosted and local visual evidence without regenerating either."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @498128a
+- ledger: {"activeMs":181684,"agent":"gpt-6-luna","at":"2026-12-14T14:23:50.684Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-39347fab-S1/paired-benchmark-receipts","wallMs":181684}
+- shipped-in: `761ceac9d701`
 
 ## acceptance
 
