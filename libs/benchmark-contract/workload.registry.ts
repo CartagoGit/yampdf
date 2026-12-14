@@ -28,6 +28,7 @@ export interface BenchmarkWorkload {
 
 export const BENCHMARK_PROFILES = {
 	coldMemory: { id: 'memory-cold', input: 'memory', boundary: 'cold-process', concurrency: 1 },
+	coldFiles: { id: 'file-cold', input: 'file', boundary: 'cold-process', concurrency: 1 },
 	warmMemory: { id: 'memory-warm', input: 'memory', boundary: 'warm-session', concurrency: 1 },
 	batchFiles: { id: 'file-batch', input: 'file', boundary: 'batch', concurrency: 1 },
 	concurrentFiles: { id: 'file-batch-4', input: 'file', boundary: 'batch', concurrency: 4 },
@@ -71,6 +72,9 @@ const repeatedLabel = {
 export const BENCHMARK_WORKLOADS: readonly BenchmarkWorkload[] = [
 	...renderWorkloads,
 	...mergeWorkloads,
+	register({ id: 'merge-10-ordered-file', operation: 'mergeFiles', profile: BENCHMARK_PROFILES.coldFiles,
+		corpus: { ...corpus('label', 10), pdfTraits: ['mixed-boxes'] },
+		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 } }),
 	register({ id: 'render-batch-invoices', operation: 'renderBatch', profile: BENCHMARK_PROFILES.concurrentFiles,
 		corpus: corpus('invoice', 100), semantics: { oracles: renderingOracles, outputPageCount: 100 } }),
 	register({ id: 'split-report', operation: 'split', profile: BENCHMARK_PROFILES.batchFiles,
