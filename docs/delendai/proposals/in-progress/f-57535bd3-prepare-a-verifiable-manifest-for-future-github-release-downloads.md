@@ -2,7 +2,7 @@
 id: f-57535bd3
 title: "Prepare a verifiable manifest for future GitHub Release downloads"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
