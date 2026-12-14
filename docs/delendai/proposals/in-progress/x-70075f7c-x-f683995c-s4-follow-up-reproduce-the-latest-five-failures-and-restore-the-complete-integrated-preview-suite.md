@@ -2,7 +2,7 @@
 id: x-70075f7c
 title: "x-f683995c S4 follow-up: Reproduce the latest five failures and restore the complete integrated preview suite"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
