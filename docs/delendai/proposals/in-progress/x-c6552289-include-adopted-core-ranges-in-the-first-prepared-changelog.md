@@ -2,7 +2,7 @@
 id: x-c6552289
 title: "Include adopted core ranges in the first prepared changelog"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
