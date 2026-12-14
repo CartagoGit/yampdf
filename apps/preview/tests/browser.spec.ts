@@ -58,6 +58,83 @@ test('validated documentation links restore the operation SDK example, locale, a
 	}
 }, 60_000);
 
+for (const execution of [undefined, 'python'] as const) {
+	test(`SDK deep link ${execution ?? 'control'} keeps the final action truthful during delayed capabilities`, async () => {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const query = createPreviewLinkQuery({
+			locale: 'en', operation: 'render', language: 'ts', theme: 'brand', example: 'render-label', execution,
+		}, catalog);
+		if (!query) throw new Error('SDK deep link fixture is missing from the capability catalog');
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(execution ? new URL(query, server.url).href : server.url, 1440, 900);
+			const { client } = browser;
+			await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+				const fetchFromBrowser = window.fetch;
+				const capabilities = new Promise(resolve => { window.releaseSdkCapabilities = resolve; });
+				window.finalRenderTargets = [];
+				window.fetch = async (...args) => {
+					const path = new URL(String(args[0]), location.href).pathname;
+					if (path === '/api/capabilities') {
+						window.sdkCapabilitiesWaiting = true;
+						await capabilities;
+					}
+					if (path === '/api/render') window.finalRenderTargets.push(JSON.parse(args[1].body).sdkExecution ?? null);
+					return fetchFromBrowser(...args);
+				};
+			})()` });
+			await client.send('Page.reload', { ignoreCache: true });
+			await evaluateEventually(client, `Boolean(window.sdkCapabilitiesWaiting && document.getElementById('render'))`);
+			const wasDisabled = await client.evaluate(`(() => {
+				const set = (id, value, event = 'input') => {
+					const control = document.getElementById(id);
+					if (typeof value === 'boolean') control.checked = value;
+					else control.value = value;
+					control.dispatchEvent(new Event(event, { bubbles: true }));
+				};
+				set('livePreview', false, 'change');
+				set('size', 'css', 'change');
+				set('html', '<main>SDK deep link render</main>');
+				set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}');
+				if (!${JSON.stringify(execution ?? null)}) {
+					set('repeatEnabled', true, 'change');
+					set('repeatCount', '1');
+					set('allowLargeOutput', true, 'change');
+				}
+				const render = document.getElementById('render');
+				const disabled = render.disabled;
+				if (disabled) render.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+				else render.click();
+				return disabled;
+			})()`);
+			expect(wasDisabled).toBe(execution !== undefined);
+			if (execution) {
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([]);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: false });
+			} else {
+				await evaluateEventually(client, 'window.finalRenderTargets.length === 1');
+			}
+			await client.evaluate('window.releaseSdkCapabilities()');
+			if (execution) {
+				await evaluateEventually(client, `document.getElementById('sdkExecution').value === 'python' && !document.getElementById('render').disabled`);
+				await client.evaluate(`document.getElementById('render').click()`);
+				await evaluateEventually(client, `window.finalRenderTargets.length === 1`);
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual(['python']);
+				await evaluateEventually(client, `document.getElementById('status').classList.contains('error') && !document.getElementById('render').disabled`);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: false });
+			} else {
+				await evaluateEventually(client, `Boolean(document.querySelector('#pages canvas')) && document.getElementById('status').classList.contains('ok')`, 30_000);
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([null]);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: true });
+			}
+		} finally {
+			await browser?.close();
+			await server.stop();
+		}
+	}, 90_000);
+}
+
 test('documentation links distinguish an unavailable selected SDK without submitting a job', async () => {
 	const catalog = await compileCapabilityCatalog(ROOT);
 	const query = createPreviewLinkQuery({

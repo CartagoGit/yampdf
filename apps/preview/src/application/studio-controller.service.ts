@@ -1383,6 +1383,8 @@ sdkExecutionSelect.addEventListener('change', () => {
 	refreshPreviewRevision();
 	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
 });
+const executionInLink = new URLSearchParams(location.search).has('execution');
+if (executionInLink) previewCommand.setExecutionSelectionPending(true);
 await installPreviewCapabilities();
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
@@ -1421,6 +1423,7 @@ syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
+if (executionInLink) previewCommand.setExecutionSelectionPending(false);
 wirePreviewHotReload();
 scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
