@@ -32,7 +32,7 @@ proposal-input.json was generated intake data with no repository consumer; the c
 
 ### S1 — Remove intake artifact
 - **Status**: pending
-- **Files**: `proposal-input.json`
+- **Files**: `proposal-input.json`, `cleanup-input.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
@@ -43,7 +43,9 @@ proposal-input.json was generated intake data with no repository consumer; the c
 ## acceptance
 
 - `test ! -e proposal-input.json` proves the redundant intake file is absent
+- `test ! -e cleanup-input.json` proves the temporary proposal request file is absent
 - `test -f docs/delendai/proposals/done/fixes/x-7c4f9a21-prebuild-the-native-worker-for-clean-capability-e2e-entry.md` proves the canonical proposal remains
+- `test -f docs/delendai/proposals/in-progress/c-4b7e9c20-remove-redundant-proposal-intake-scratch-file.md` proves this cleanup record remains
 - `bun run validate` passes
 
 ## Ledger
