@@ -17,8 +17,26 @@ class SourceHttpError extends Error {
 	}
 }
 
-async function fetchBounded(fetcher: Fetcher, url: string, headers: HeadersInit): Promise<Response> {
-	return fetcher(url, { headers, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+function retryDelay(response: Response, attempt: number): number {
+	const retryAfter = response.headers.get('retry-after');
+	if (retryAfter !== null) {
+		const seconds = Number(retryAfter);
+		const requested = Number.isFinite(seconds) ? seconds * 1000 : Date.parse(retryAfter) - Date.now();
+		if (Number.isFinite(requested) && requested >= 0) return Math.min(3_000, requested);
+	}
+	return 200 * (2 ** attempt);
+}
+
+async function fetchBounded(fetcher: Fetcher, url: string, headers: HeadersInit, etag: string | null = null): Promise<Response> {
+	const requestHeaders = new Headers(headers);
+	if (etag) requestHeaders.set('if-none-match', etag);
+	for (let attempt = 0; attempt <= 2; attempt++) {
+		const response = await fetcher(url, { headers: requestHeaders, redirect: 'error', signal: AbortSignal.timeout(15_000) });
+		if ((response.status < 500 && response.status !== 429) || attempt === 2) return response;
+		await response.body?.cancel();
+		await new Promise((resolve) => setTimeout(resolve, retryDelay(response, attempt)));
+	}
+	throw new Error('Provider request exhausted bounded retries');
 }
 
 function validDay(day: string): boolean {
@@ -36,7 +54,18 @@ function dateRange(window: DownloadWindow): string[] {
 	return Array.from({ length: count }, (_, index) => new Date(first + index * 86_400_000).toISOString().slice(0, 10));
 }
 
-async function readJson(response: Response): Promise<{ value: unknown; digest: string }> {
+interface JsonResponse {
+	readonly value: unknown;
+	readonly digest: string | null;
+	readonly etag: string | null;
+	readonly notModified: boolean;
+}
+
+async function readJson(response: Response): Promise<JsonResponse> {
+	if (response.status === 304) {
+		await response.body?.cancel();
+		return { value: null, digest: null, etag: response.headers.get('etag'), notModified: true };
+	}
 	if (!response.ok) {
 		await response.body?.cancel();
 		throw new SourceHttpError(response.status);
@@ -60,7 +89,19 @@ async function readJson(response: Response): Promise<{ value: unknown; digest: s
 		reader.releaseLock();
 	}
 	const bytes = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)));
-	return { value: JSON.parse(bytes.toString('utf8')) as unknown, digest: createHash('sha256').update(bytes).digest('hex') };
+	return { value: JSON.parse(bytes.toString('utf8')) as unknown, digest: createHash('sha256').update(bytes).digest('hex'), etag: response.headers.get('etag'), notModified: false };
+}
+
+function cachedProviderObservations(previous: DownloadSnapshot | null | undefined, url: string, observedAt: string, etag: string | null): DownloadObservation[] {
+	return (previous?.observations ?? []).filter((item) => item.provenance?.url === url).map((item) => ({
+		...item,
+		observedAt,
+		provenance: item.provenance ? { ...item.provenance, retrievedAt: observedAt, etag: etag ?? item.provenance.etag ?? null } : null,
+	}));
+}
+
+function etagForUrl(previous: DownloadSnapshot | null | undefined, url: string): string | null {
+	return previous?.observations.find((item) => item.provenance?.url === url && item.provenance.etag)?.provenance?.etag ?? null;
 }
 
 function record(value: unknown): Record<string, unknown> | null {
@@ -89,12 +130,18 @@ function unavailable(identity: PackageIdentity, observedAt: string, registry: 'n
 	});
 }
 
-async function collectNpmVersionObservations(identity: PackageIdentity, fetcher: Fetcher, observedAt: string): Promise<DownloadObservation[]> {
+async function collectNpmVersionObservations(identity: PackageIdentity, fetcher: Fetcher, observedAt: string, previous?: DownloadSnapshot | null): Promise<DownloadObservation[]> {
 	if (!identity.packageName || !identity.currentVersion || !identity.published) return [];
 	const observations: DownloadObservation[] = [];
 	const url = npmVersionsUrl(identity.packageName);
 	try {
-		const { value, digest } = await readJson(await fetchBounded(fetcher, url, { accept: 'application/json' }));
+		const response = await readJson(await fetchBounded(fetcher, url, { accept: 'application/json' }, etagForUrl(previous, url)));
+		if (response.notModified) {
+			const cached = cachedProviderObservations(previous, url, observedAt, response.etag);
+			if (cached.length === 0) throw new Error('npm returned 304 without cached observations');
+			return cached;
+		}
+		const { value, digest, etag } = response;
 		const payload = record(value);
 		const reported = record(payload?.downloads);
 		if (!payload || payload.package !== identity.packageName || !reported) throw new Error('npm version response identity is invalid');
@@ -103,7 +150,7 @@ async function collectNpmVersionObservations(identity: PackageIdentity, fetcher:
 			if (!version || !Number.isSafeInteger(count) || (count as number) < 0) throw new Error('npm version response contains invalid data');
 			counts.set(version, count as number);
 		}
-		const provenance = { source: 'npm' as const, url, responseSha256: digest, retrievedAt: observedAt };
+		const provenance = { source: 'npm' as const, url, responseSha256: digest!, retrievedAt: observedAt, etag };
 		const expected = identity.knownVersions.length ? identity.knownVersions : [identity.currentVersion];
 		const missing = expected.filter((version) => !counts.has(version));
 		const coverage = missing.length ? `partial; ${counts.size} returned, ${missing.length} expected published versions absent from seven-day window` : 'reported versions within npm seven-day window; older history unavailable';
@@ -136,7 +183,7 @@ async function collectNpmVersionObservations(identity: PackageIdentity, fetcher:
 export async function collectDownloadSnapshot(
 	packages: readonly PackageIdentity[],
 	window: DownloadWindow,
-	options: { fetch?: Fetcher; now?: () => Date; projectReleaseIdentity?: ProjectReleaseIdentity | null } = {},
+	options: { fetch?: Fetcher; now?: () => Date; projectReleaseIdentity?: ProjectReleaseIdentity | null; previous?: DownloadSnapshot | null } = {},
 ): Promise<DownloadSnapshot> {
 	const fetcher = options.fetch ?? fetch;
 	const generatedAt = (options.now?.() ?? new Date()).toISOString();
@@ -155,7 +202,13 @@ export async function collectDownloadSnapshot(
 			}
 			const rangeUrl = npmRangeUrl(identity.packageName, window.start, window.end);
 			try {
-				const { value, digest } = await readJson(await fetchBounded(fetcher, rangeUrl, { accept: 'application/json' }));
+				const response = await readJson(await fetchBounded(fetcher, rangeUrl, { accept: 'application/json' }, etagForUrl(options.previous, rangeUrl)));
+				if (response.notModified) {
+					const cached = cachedProviderObservations(options.previous, rangeUrl, generatedAt, response.etag);
+					if (cached.length === 0) throw new Error('npm returned 304 without cached observations');
+					observations.push(...cached);
+				} else {
+				const { value, digest, etag } = response;
 				const payload = record(value);
 				const returned = Array.isArray(payload?.downloads) ? payload.downloads : null;
 				if (!payload || payload.package !== identity.packageName || payload.start !== window.start || payload.end !== window.end || !returned) {
@@ -170,7 +223,7 @@ export async function collectDownloadSnapshot(
 					values.set(item.day, item.downloads as number);
 				}
 				const retrievedAt = generatedAt;
-				const provenance = { source: 'npm' as const, url: rangeUrl, responseSha256: digest, retrievedAt };
+				const provenance = { source: 'npm' as const, url: rangeUrl, responseSha256: digest!, retrievedAt, etag };
 				const coverage = values.size === days.length ? 'complete-requested-window' : `${values.size}/${days.length}-requested-days`;
 				for (const day of days) {
 					const count = values.get(day);
@@ -184,6 +237,7 @@ export async function collectDownloadSnapshot(
 						note: count === undefined ? 'npm did not return this day; absence is not zero.' : complete ? null : 'Recent day is provisional until the aggregation window has elapsed.',
 					}, provenance, complete ? [day] : []));
 				}
+				}
 			} catch (error) {
 				if (error instanceof SourceHttpError && error.status === 404) {
 					for (const day of days) observations.push(observation({
@@ -195,7 +249,7 @@ export async function collectDownloadSnapshot(
 					}));
 				} else observations.push(unavailable(identity, generatedAt, 'npm', error instanceof Error ? error.message : String(error)));
 			}
-			observations.push(...await collectNpmVersionObservations(identity, fetcher, generatedAt));
+			observations.push(...await collectNpmVersionObservations(identity, fetcher, generatedAt, options.previous));
 		}
 		if (identity.componentId === 'ts') {
 			const approvedRelease = options.projectReleaseIdentity ?? null;
@@ -214,7 +268,7 @@ export async function collectDownloadSnapshot(
 			const url = githubReleaseUrl(tag);
 			try {
 				const headers = { accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' };
-				const { value, digest } = await readJson(await fetchBounded(fetcher, url, headers));
+				const { value, digest, etag } = await readJson(await fetchBounded(fetcher, url, headers));
 				const release = record(value);
 				const publishedAt = parsePublicTimestamp(release?.published_at);
 				const canonicalHtmlUrl = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/${tag}`;
@@ -223,12 +277,19 @@ export async function collectDownloadSnapshot(
 					|| !Number.isFinite(publishedAt) || publishedAt > Date.parse(generatedAt)) {
 					throw new Error('GitHub release is not a published release for the approved canonical tag');
 				}
-				const assets: { asset: Record<string, unknown>; url: string; digest: string }[] = [];
+				const assets: { asset: Record<string, unknown>; url: string; digest: string; etag: string | null }[] = [];
 				const assetIds = new Set<number>();
 				const assetNames = new Set<string>();
 				for (let page = 1; page <= 10; page++) {
 					const assetsUrl = githubReleaseAssetsUrl(release.id as number, page);
-					const response = await readJson(await fetchBounded(fetcher, assetsUrl, headers));
+					const response = await readJson(await fetchBounded(fetcher, assetsUrl, headers, etagForUrl(options.previous, assetsUrl)));
+					if (response.notModified) {
+						const cached = cachedProviderObservations(options.previous, assetsUrl, generatedAt, response.etag);
+						if (cached.length === 0) throw new Error('GitHub returned 304 without cached observations');
+						observations.push(...cached);
+						if (page === 10) break;
+						continue;
+					}
 					if (!Array.isArray(response.value)) throw new Error('GitHub release asset page is not an array');
 					for (const entry of response.value) {
 						const asset = record(entry);
@@ -238,12 +299,12 @@ export async function collectDownloadSnapshot(
 						}
 						assetIds.add(asset.id as number);
 						assetNames.add(asset.name);
-						assets.push({ asset, url: assetsUrl, digest: response.digest });
+						assets.push({ asset, url: assetsUrl, digest: response.digest!, etag: response.etag });
 					}
 					if (response.value.length < 100) break;
 					if (page === 10) throw new Error('GitHub release exceeds the bounded 1,000-asset scan');
 				}
-				for (const { asset, url: assetsUrl, digest: assetsDigest } of assets) {
+				for (const { asset, url: assetsUrl, digest: assetsDigest, etag: assetsEtag } of assets) {
 					if (typeof asset.name !== 'string' || !Number.isSafeInteger(asset.download_count) || (asset.download_count as number) < 0) throw new Error('GitHub release response contains invalid asset counters');
 					const name = asset.name;
 					const isNativeWorker = nativePlatformTargets().some(({ id }) => name === workerAssetFilename(id));
@@ -256,7 +317,7 @@ export async function collectDownloadSnapshot(
 						interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
 						completeThrough: null, coverage: 'release-asset-lifetime-counter; history unavailable',
 						note: 'GitHub reports a cumulative asset counter; it is not a daily interval and must not be added to registry package downloads.',
-					}, { source: 'github', url: assetsUrl, responseSha256: assetsDigest, retrievedAt: generatedAt }));
+					}, { source: 'github', url: assetsUrl, responseSha256: assetsDigest, retrievedAt: generatedAt, etag: assetsEtag }));
 				}
 				if (!observations.some((item) => item.componentId === 'project' && item.registry === 'github' && item.level === 'native-asset')) {
 					observations.push(observation({
@@ -264,7 +325,7 @@ export async function collectDownloadSnapshot(
 						level: 'native-asset', assetName: null, registry: 'github', status: 'unreported', downloads: null,
 						interval: 'cumulative', start: null, end: null, observedAt: generatedAt,
 						completeThrough: null, coverage: 'no matching native release assets', note: 'No eligible assets were returned; this is not zero downloads.',
-					}, { source: 'github', url, responseSha256: digest, retrievedAt: generatedAt }));
+					}, { source: 'github', url, responseSha256: digest!, retrievedAt: generatedAt, etag }));
 				}
 			} catch (error) {
 				observations.push(observation({
@@ -312,6 +373,60 @@ export function detectCumulativeCounterResets(previous: DownloadSnapshot, curren
 				counterReset: { previous: before.downloads, current: item.downloads },
 				note: 'The cumulative source counter decreased. Preserve the observed value and do not report a negative delta.',
 			};
+		}),
+	};
+}
+
+function observationKey(item: DownloadObservation): string {
+	return [item.componentId, item.packageName, item.level, item.version, item.sourceReleaseTag ?? '', item.assetName ?? '', item.registry ?? '', item.interval ?? '', item.start ?? '', item.end ?? ''].join('\0');
+}
+
+/** Merge one fresh collection into a bounded last-good snapshot without adding counts across sources. */
+export function mergeDownloadSnapshots(
+	previous: DownloadSnapshot | null,
+	current: DownloadSnapshot,
+	now: Date,
+	retentionDays = 90,
+): DownloadSnapshot {
+	if (!Number.isSafeInteger(retentionDays) || retentionDays < 1 || retentionDays > 365) throw new RangeError('retentionDays must be an integer from 1 to 365');
+	if (!previous) return current;
+	const cutoff = now.getTime() - retentionDays * 86_400_000;
+	const currentByKey = new Map(current.observations.map((item) => [observationKey(item), item]));
+	const githubObservations = current.observations.filter(({ registry }) => registry === 'github');
+	const githubHasNoCurrentCounts = githubObservations.length > 0 && githubObservations.every(({ downloads }) => downloads === null);
+	const merged = new Map<string, DownloadObservation>();
+	for (const item of previous.observations) {
+		if (Date.parse(item.observedAt) < cutoff) continue;
+		const key = observationKey(item);
+		const fresh = currentByKey.get(key);
+		if (fresh) {
+			if ((fresh.status === 'unreported' || fresh.status === 'unavailable') && item.downloads !== null) {
+				merged.set(key, {
+					...item,
+					status: 'stale',
+					note: `Latest refresh was ${fresh.status}; retaining the last verified count observed at ${item.observedAt}.`,
+				});
+			} else merged.set(key, fresh);
+			continue;
+		}
+		if (item.registry === 'github' && item.level === 'native-asset') {
+			merged.set(key, githubHasNoCurrentCounts ? {
+				...item, status: 'stale', note: `The latest GitHub refresh had no verified counters; retaining the last verified count observed at ${item.observedAt}.`,
+			} : item);
+			continue;
+		}
+		if (item.interval === 'daily' && item.start !== null && item.start >= current.requestedWindow.start) merged.set(key, item);
+		else if (item.interval !== 'daily' && Date.parse(item.observedAt) >= cutoff) merged.set(key, item);
+	}
+	for (const item of current.observations) {
+		const key = observationKey(item);
+		if (!merged.has(key)) merged.set(key, item);
+	}
+	return {
+		...current,
+		observations: [...merged.values()].sort((left, right) => {
+			const keyOrder = observationKey(left).localeCompare(observationKey(right));
+			return keyOrder || left.observedAt.localeCompare(right.observedAt);
 		}),
 	};
 }
