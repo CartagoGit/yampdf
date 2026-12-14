@@ -78,6 +78,15 @@ The Linux worker build receipts report the newest required glibc ABI (at most
 2.35) or a static musl binary. Chromium availability and HTML rendering are
 qualified separately from the native PDF operations.
 
+To verify the published worker bundle, download `SHA256SUMS`, `worker-assets.json`,
+`worker-builds.json`, the notices archive, and all worker binaries from the same
+project release into one empty directory. From that directory, run
+`sha256sum --strict --check SHA256SUMS` with GNU coreutils, or
+`shasum -a 256 -c SHA256SUMS` on macOS. Match the revision in both JSON receipts to
+the project tag's peeled commit. Each target's filename, byte count and hash
+must agree across the manifest and build receipts. The `inspectionPages` field
+records the one-page fixture inspection performed on that target's native runner.
+
 To reproduce the candidate preparation locally after verifying and downloading the release assets, run:
 
 ```sh

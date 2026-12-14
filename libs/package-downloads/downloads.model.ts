@@ -34,6 +34,7 @@ export interface DownloadProvenance {
 	readonly url: string;
 	readonly responseSha256: string;
 	readonly retrievedAt: string;
+	readonly etag?: string | null;
 }
 
 export interface DownloadObservation {

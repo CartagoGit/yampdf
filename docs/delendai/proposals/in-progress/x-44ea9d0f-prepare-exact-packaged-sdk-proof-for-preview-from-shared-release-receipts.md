@@ -30,7 +30,7 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
 - global_gate: none
 
 ### S1 — Build both manifests from one verified fixture staging operation
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/package/preview-sdk-proof.script.ts`, `new:tools/scripts/package/preview-sdk-proof.service.ts`, `new:tools/scripts/package/preview-sdk-proof.spec.ts`, `apps/preview/tests/sdk-execution.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse candidate receipt verification, public archive identities and pinned worker/engine inspection. Stage exact package installs in owned scratch outside the document workspace. Add an exact candidate worker manifest proof for the current single-package distribution; reject missing, mismatched and legacy-incompatible evidence with a bounded message. Use one owned staging root and atomic output. Record actual runtime observations for the two manifest projections. Allow a synthetic verification fixture for unit tests only.
@@ -39,6 +39,10 @@ f-0a6ce284, f-60715921 and x-b30494fa require plan.json or preview-publication.j
   - "`bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @9ae7429
 - ledger: {"activeMs":344322,"agent":"gpt-6-luna","at":"2026-12-14T04:31:57.322Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-44ea9d0f-S1/prepare-exact-packaged-sdk-proof-for-preview","wallMs":1744322}
+- shipped-in: `6f3c7f5ec2fb`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @9ae7429
 
 ### S2 — Run explicit packaged selected-SDK browser and loopback proof in CI
 - **Status**: pending

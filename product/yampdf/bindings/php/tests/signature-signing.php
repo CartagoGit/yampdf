@@ -8,13 +8,21 @@ if (!mkdir($dir, 0700)) { throw new RuntimeException('could not create test dire
 $worker = $dir . '/fake-worker.php';
 $capture = $dir . '/request.json';
 $cwdCapture = $dir . '/cwd.txt';
-file_put_contents($worker, <<<'PHPWORKER'
+$envCapture = $dir . '/env.json';
+$workerSource = <<<'PHPWORKER'
 #!/usr/bin/env php
 <?php
 $line = fgets(STDIN);
-file_put_contents(getenv('YAMPDF_CAPTURE'), $line === false ? '' : $line);
-file_put_contents(getenv('YAMPDF_CWD_CAPTURE'), getcwd());
-if (getenv('YAMPDF_FAKE_FAILURE') === '1') {
+file_put_contents(__CAPTURE__, $line === false ? '' : $line);
+file_put_contents(__CWD_CAPTURE__, getcwd());
+$keys = ['YAMPDF_TEST_UNRELATED_PARENT', 'NODE_OPTIONS', 'GITHUB_TOKEN', 'PATH', 'YAMPDF_SIGNER_CONFIG', 'YAMPDF_OFFLINE'];
+$observed = [];
+foreach ($keys as $key) {
+    $observed[$key] = getenv($key) !== false;
+}
+file_put_contents(__ENV_CAPTURE__, json_encode($observed, JSON_THROW_ON_ERROR));
+$job = json_decode((string) $line, true, 512, JSON_THROW_ON_ERROR);
+if (($job['signerAlias'] ?? null) === 'missing') {
     $header = ['ok' => false, 'code' => 'SECURITY_POLICY', 'operation' => 'signPdf', 'message' => 'signer alias is not authorized', 'payloadLength' => 0];
     $payload = '';
 } else {
@@ -23,17 +31,26 @@ if (getenv('YAMPDF_FAKE_FAILURE') === '1') {
 }
 $encoded = json_encode($header, JSON_THROW_ON_ERROR);
 fwrite(STDOUT, pack('N', strlen($encoded)) . $encoded . $payload);
-PHPWORKER
-);
+PHPWORKER;
+file_put_contents($worker, strtr($workerSource, [
+    '__CAPTURE__' => var_export($capture, true),
+    '__CWD_CAPTURE__' => var_export($cwdCapture, true),
+    '__ENV_CAPTURE__' => var_export($envCapture, true),
+]));
 chmod($worker, 0700);
-$oldWorker = getenv('YAMPDF_WORKER');
-$oldCapture = getenv('YAMPDF_CAPTURE');
-$oldFailure = getenv('YAMPDF_FAKE_FAILURE');
-$oldCwdCapture = getenv('YAMPDF_CWD_CAPTURE');
-putenv('YAMPDF_WORKER=' . $worker);
-putenv('YAMPDF_CAPTURE=' . $capture);
-putenv('YAMPDF_CWD_CAPTURE=' . $cwdCapture);
-putenv('YAMPDF_FAKE_FAILURE');
+$environment = [
+    'YAMPDF_WORKER' => $worker,
+    'YAMPDF_SIGNER_CONFIG' => '/synthetic/config.json',
+    'YAMPDF_TEST_UNRELATED_PARENT' => 'synthetic-marker',
+    'NODE_OPTIONS' => 'synthetic-marker',
+    'GITHUB_TOKEN' => 'synthetic-marker',
+    'YAMPDF_OFFLINE' => '1',
+];
+$previous = [];
+foreach ($environment as $key => $value) {
+    $previous[$key] = getenv($key);
+    putenv($key . '=' . $value);
+}
 try {
     $client = new \YamPdf\Client();
     $signed = \YamPdf\signPdf('source.pdf', 'operator', 'approval', 'product', 'signed.pdf', true, $client);
@@ -53,7 +70,19 @@ try {
         throw new RuntimeException('byte signing request leaked configuration or lost the PDF bytes');
     }
 
-    putenv('YAMPDF_FAKE_FAILURE=1');
+    $observed = json_decode((string) file_get_contents($envCapture), true, 512, JSON_THROW_ON_ERROR);
+    if ($observed !== [
+        'YAMPDF_TEST_UNRELATED_PARENT' => false, 'NODE_OPTIONS' => false, 'GITHUB_TOKEN' => false,
+        'PATH' => true, 'YAMPDF_SIGNER_CONFIG' => true, 'YAMPDF_OFFLINE' => true,
+    ]) {
+        throw new RuntimeException('worker environment did not preserve the signing allowlist');
+    }
+    \YamPdf\renderJob(['contractVersion' => 0, 'operation' => 'render', 'content' => ['operation' => 'signPdf']], $client);
+    $observed = json_decode((string) file_get_contents($envCapture), true, 512, JSON_THROW_ON_ERROR);
+    if ($observed['YAMPDF_SIGNER_CONFIG'] !== false) {
+        throw new RuntimeException('nested signing data exposed signer configuration');
+    }
+
     try {
         \YamPdf\signPdf('source.pdf', 'missing', client: new \YamPdf\Client());
         throw new RuntimeException('unauthorized alias was accepted');
@@ -62,11 +91,12 @@ try {
     }
     echo "signature signing adapter contract passed\n";
 } finally {
-    foreach (['YAMPDF_WORKER' => $oldWorker, 'YAMPDF_CAPTURE' => $oldCapture, 'YAMPDF_FAKE_FAILURE' => $oldFailure, 'YAMPDF_CWD_CAPTURE' => $oldCwdCapture] as $name => $value) {
+    foreach ($previous as $name => $value) {
         putenv($value === false ? $name : $name . '=' . $value);
     }
     @unlink($worker);
     @unlink($capture);
     @unlink($cwdCapture);
+    @unlink($envCapture);
     @rmdir($dir);
 }
