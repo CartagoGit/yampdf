@@ -39,14 +39,12 @@ The dashboard offers 90 days while scheduled snapshots request 30. A direct offi
   - "`bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts --bail` proves a 90-day selection with full and partial legacy snapshots, honest source and scope, and compatible exported rows."
   - "`bun test tools/scripts/package/downloads-collect.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts --bail` proves mixed provider success, per-source failure, unchanged conditional responses, and partial restoration without fresh-looking stale rows."
   - "A browser check at 320, 390, and 1440 px with 90 daily npm observations keeps the page within the viewport and exports every daily observation."
-- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @e5ea008
-- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @e5ea008
 - ledger: {"activeMs":168275,"agent":"gpt-5.6-luna","at":"2026-12-14T09:53:33.275Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-952026a6-S1/expose-actual-download-coverage-and-provider","wallMs":168275}
 - shipped-in: `6e9f698d589f`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @e5ea008
-- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @e5ea008
+- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @121ffef
+- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @121ffef
 
 ## acceptance
 
