@@ -2,7 +2,7 @@
 id: x-fc631845
 title: "deploy verified release dashboard to GitHub Pages"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-14
