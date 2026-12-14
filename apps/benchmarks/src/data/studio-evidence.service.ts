@@ -1,4 +1,6 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, readFile, realpath } from 'node:fs/promises';
+import type { FileHandle } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import type { BenchmarkEvidence } from '../../../../libs/benchmark-contract/benchmark.model.ts';
 import { comparisonStatus } from '../../../../libs/benchmark-contract/comparison.service.ts';
@@ -12,6 +14,7 @@ import type { StudioComparison, StudioData, StudioLaneAttempt, StudioParticipant
 const PROJECTION_FILES = { manifest: 'manifest.json', attempt: 'attempt.json' } as const;
 const LANE_STATUS_FILE = 'lane-status.json';
 const MAX_LANE_RECEIPT_BYTES = 96 * 1024 * 1024;
+const MAX_STUDIO_ATTEMPT_BYTES = 64 * 1024;
 type StudioLanguage = StudioLaneAttempt['language'];
 interface LaneReceiptIndex {
   schemaVersion: 1;
@@ -162,6 +165,61 @@ async function readLaneReceiptFile(path: string): Promise<Buffer> {
 	return readFile(path);
 }
 
+async function readOptionalStudioAttempt(path: string): Promise<string | null> {
+	const beforeOpen = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === 'ENOENT') return null;
+		throw error;
+	});
+	if (!beforeOpen) return null;
+	if (!beforeOpen.isFile() || beforeOpen.isSymbolicLink()) throw new Error('Benchmark attempt marker is not a regular file.');
+	let handle: FileHandle;
+	try {
+		handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0));
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
+		throw error;
+	}
+	try {
+		const metadata = await handle.stat();
+		const currentPath = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === 'ENOENT') return null;
+			throw error;
+		});
+		if (!currentPath) return null;
+		if (!metadata.isFile() || currentPath.isSymbolicLink() || !currentPath.isFile()
+			|| metadata.dev !== beforeOpen.dev || metadata.ino !== beforeOpen.ino
+			|| metadata.dev !== currentPath.dev || metadata.ino !== currentPath.ino) {
+			throw new Error('Benchmark attempt marker is not a stable regular file.');
+		}
+		if (metadata.size > MAX_STUDIO_ATTEMPT_BYTES) throw new Error('Benchmark attempt marker exceeds 64 KiB.');
+
+		const buffer = Buffer.alloc(MAX_STUDIO_ATTEMPT_BYTES + 1);
+		let bytesRead = 0;
+		while (bytesRead < buffer.length) {
+			const result = await handle.read(buffer, bytesRead, buffer.length - bytesRead, bytesRead);
+			if (result.bytesRead === 0) break;
+			bytesRead += result.bytesRead;
+		}
+		if (bytesRead > MAX_STUDIO_ATTEMPT_BYTES) throw new Error('Benchmark attempt marker exceeds 64 KiB.');
+		const afterRead = await handle.stat();
+		if (bytesRead !== metadata.size || afterRead.size !== metadata.size
+			|| afterRead.mtimeMs !== metadata.mtimeMs || afterRead.ctimeMs !== metadata.ctimeMs) {
+			throw new Error('Benchmark attempt marker changed while being read.');
+		}
+		const finalPath = await lstat(path).catch((error: NodeJS.ErrnoException) => {
+			if (error.code === 'ENOENT') return null;
+			throw error;
+		});
+		if (!finalPath) return null;
+		if (finalPath.isSymbolicLink() || !finalPath.isFile() || finalPath.dev !== metadata.dev || finalPath.ino !== metadata.ino) {
+			throw new Error('Benchmark attempt marker changed while being read.');
+		}
+		return buffer.subarray(0, bytesRead).toString('utf8');
+	} finally {
+		await handle.close();
+	}
+}
+
 function recordMetadataEqual(left: VerifiedBenchmarkRecord, right: VerifiedBenchmarkRecord): boolean {
 	return JSON.stringify(left) === JSON.stringify(right);
 }
@@ -239,10 +297,7 @@ export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> 
   });
   if (!hasManifest) return { root, evidence: null, data: { status: 'missing', generatedAt: null, latestAttempt: null, comparisons: [], laneAttempts: [] } };
   const manifest = await verifyBenchmarkArtifact(root);
-  const attempt = await readFile(join(root, PROJECTION_FILES.attempt), 'utf8').catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'ENOENT') throw error;
-    return null;
-  });
+  const attempt = await readOptionalStudioAttempt(join(root, PROJECTION_FILES.attempt));
   const checkedAttempt = attempt ? verifyAttemptEnvelope(JSON.parse(attempt), manifest) : null;
   const latestAttempt = checkedAttempt ? { ...checkedAttempt, reason: null } : null;
   const laneAttempts = await readStudioLaneAttempts(root, manifest);

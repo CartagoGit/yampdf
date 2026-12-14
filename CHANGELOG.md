@@ -6,6 +6,39 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.27.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.11.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.9. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.6. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.6. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.15. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.15. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.12. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.8. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.9. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.3. See [component changelog](apps/benchmarks/CHANGELOG.md).
+
+### Added
+
+- Plan verified component release downloads
+
+### Changed
+
+- Name runner and external MCP app directories
+
+### Fixed
+
+- Improve empty viewer contrast
+- Publish saved PDFs atomically with private staging
+- Bind download plans to local release tags
+- Bound Studio attempt receipt reads
+- Reject attempt marker races
+- Preserve renders during startup validation
+- Preserve default projection across startup
+
 ## [0.26.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.
@@ -34,7 +67,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.14. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.11. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.7. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.8. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.8. See [component changelog](apps/runner/CHANGELOG.md).
 - YamPdf Benchmarks Studio 0.1.1. See [component changelog](apps/benchmarks/CHANGELOG.md).
 
 ### Added
@@ -60,7 +93,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.13. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.10. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.6. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.7. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.7. See [component changelog](apps/runner/CHANGELOG.md).
 - YamPdf Benchmarks Studio 0.1.0. See [component changelog](apps/benchmarks/CHANGELOG.md).
 - YamPdf package downloads 0.1.1. See [component changelog](apps/downloads/CHANGELOG.md).
 
@@ -113,7 +146,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.12. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.9. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.5. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.6. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.6. See [component changelog](apps/runner/CHANGELOG.md).
 - YamPdf package downloads 0.1.0. See [component changelog](apps/downloads/CHANGELOG.md).
 
 ### Added
@@ -143,7 +176,7 @@ Lifecycle stage: pre-alpha.
 
 - YamPdf TypeScript/JavaScript binding 0.11.5. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
 - YamPdf Preview 0.5.4. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.5. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.5. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Changed
 
@@ -161,7 +194,7 @@ Lifecycle stage: pre-alpha.
 Lifecycle stage: pre-alpha.
 
 - YamPdf TypeScript/JavaScript binding 0.11.4. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
-- YamPdf local script runner 0.1.4. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.4. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Changed
 
@@ -176,7 +209,7 @@ Lifecycle stage: pre-alpha.
 
 - YamPdf TypeScript/JavaScript binding 0.11.3. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
 - YamPdf Preview 0.5.3. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.3. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.3. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Added
 
@@ -201,7 +234,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.11. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.8. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.2. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.2. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.2. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Fixed
 
@@ -223,7 +256,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.10. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.7. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.1. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.1. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.1. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Changed
 
@@ -254,7 +287,7 @@ Lifecycle stage: pre-alpha.
 - YamPdf .NET SDK (source distribution candidate) 0.1.9. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
 - YamPdf Java SDK (source distribution candidate) 0.1.6. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.5.0. See [component changelog](apps/preview/CHANGELOG.md).
-- YamPdf local script runner 0.1.0. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf local script runner 0.1.0. See [component changelog](apps/runner/CHANGELOG.md).
 
 ### Added
 
