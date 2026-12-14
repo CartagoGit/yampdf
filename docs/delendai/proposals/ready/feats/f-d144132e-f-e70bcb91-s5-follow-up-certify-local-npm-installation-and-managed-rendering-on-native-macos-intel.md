@@ -37,6 +37,7 @@ The review of f-e70bcb91 S5 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy. — proven by tools/scripts/rust/chrome-toolchain.spec.ts"
+- shipped-in: `14bdca8010e1`
 
 ## acceptance
 
