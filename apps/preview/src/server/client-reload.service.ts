@@ -71,6 +71,8 @@ export function createClientReload(options: ClientReloadOptions) {
 	let checkTimer: ReturnType<typeof setTimeout> | null = null;
 	let reconcileTimer: ReturnType<typeof setInterval> | null = null;
 	let building = false;
+	let buildFinished: Promise<void> = Promise.resolve();
+	let resolveBuildFinished: (() => void) | null = null;
 	let pendingInputs = false;
 	let pendingPublic = false;
 	let stopped = false;
@@ -102,6 +104,7 @@ export function createClientReload(options: ClientReloadOptions) {
 
 	async function rebuild(inputs: ClientInputWatches, before: InputSnapshot): Promise<void> {
 		building = true;
+		buildFinished = new Promise<void>((resolve) => { resolveBuildFinished = resolve; });
 		const publicChanged = pendingPublic;
 		pendingPublic = false;
 		pendingInputs = false;
@@ -114,6 +117,8 @@ export function createClientReload(options: ClientReloadOptions) {
 			if (!stopped) options.reportError(error);
 		} finally {
 			building = false;
+			resolveBuildFinished?.();
+			resolveBuildFinished = null;
 			if (!stopped) {
 				// Check the pre-build graph before rebasing to the successful or
 				// recovery graph. Registering new watches must not hide edits.
@@ -176,5 +181,6 @@ export function createClientReload(options: ClientReloadOptions) {
 			clearPendingCheck();
 			stopReconciliation();
 		},
+		waitForIdle() { return building ? buildFinished : Promise.resolve(); },
 	};
 }

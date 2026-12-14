@@ -18,6 +18,7 @@ export function capturePreviewStylesheet() {
 	const copiedBrand = join(fixtureRoot, 'libs/app-shell/_brand.scss');
 	const servers: PreviewServer[] = [];
 	let cleaned = false;
+	let cleanupPromise: Promise<void> | null = null;
 
 	function copyScssTree(source: string, destination: string): void {
 		mkdirSync(destination, { recursive: true });
@@ -49,15 +50,18 @@ export function capturePreviewStylesheet() {
 			throw new Error('The stylesheet test modified the tracked Preview Sass source');
 		}
 	};
-	const cleanup = (): void => {
-		if (cleaned) return;
+	const cleanup = (): Promise<void> => {
+		if (cleanupPromise) return cleanupPromise;
 		cleaned = true;
-		try {
-			for (const server of servers.splice(0).reverse()) server.stop();
-		} finally {
-			try { assertSourceStylesheetUnchanged(); }
-			finally { rmSync(fixtureRoot, { recursive: true, force: true }); }
-		}
+		cleanupPromise = (async () => {
+			try {
+				for (const server of servers.splice(0).reverse()) await server.stopAndWaitForClientBuild();
+			} finally {
+				try { assertSourceStylesheetUnchanged(); }
+				finally { rmSync(fixtureRoot, { recursive: true, force: true }); }
+			}
+		})();
+		return cleanupPromise;
 	};
 
 	return {
@@ -69,7 +73,7 @@ export function capturePreviewStylesheet() {
 				servers.push(server);
 				return server;
 			} catch (error) {
-				cleanup();
+				await cleanup();
 				throw error;
 			}
 		},

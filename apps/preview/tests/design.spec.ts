@@ -2344,7 +2344,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 			}
 		}
 	} finally {
-		stylesheet.cleanup();
+		await stylesheet.cleanup();
 	}
 }, 120_000);
 

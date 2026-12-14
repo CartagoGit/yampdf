@@ -217,7 +217,7 @@ for (const width of [1440, 390]) {
 		} finally {
 			try { await browser?.close(); }
 			finally {
-				if (stylesheet) stylesheet.cleanup();
+				if (stylesheet) await stylesheet.cleanup();
 				else server.stop();
 			}
 		}
@@ -1289,7 +1289,7 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 	} finally {
 		try { await browser?.close(); }
 		finally {
-			stylesheet.cleanup();
+			await stylesheet.cleanup();
 		}
 	}
 }, 90_000);
@@ -1373,7 +1373,7 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 	} finally {
 		try { await browser?.close(); }
 		finally {
-			stylesheet.cleanup();
+			await stylesheet.cleanup();
 		}
 	}
 }, 180_000);
@@ -2176,7 +2176,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 		} finally {
 			try { await browser?.close(); }
 			finally {
-				stylesheet.cleanup();
+				await stylesheet.cleanup();
 			}
 		}
 	}, 180_000);
@@ -2249,7 +2249,7 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 	} finally {
 		try { await browser?.close(); }
 		finally {
-			stylesheet.cleanup();
+			await stylesheet.cleanup();
 		}
 	}
 }, 90_000);
