@@ -223,16 +223,17 @@ export function planRelease(
 		const beforeApi: ApiSurface = extractSurface(baseline, id, baselineDef.kind, baselineDef.publicApi, headerOf(baselineDef), { strict: false }, root);
 		const apiChange = diffApi(beforeApi, api);
 
-		const implNow = implementationHash(target, def, root);
-		const implBefore = implementationHash(baseline, baselineDef, root);
+		const classificationId = id === 'preview' ? 'preview' : def.kind === 'typescript' ? 'ts' : id;
+		const implNow = implementationHash(target, def, root, classificationId);
+		const implBefore = implementationHash(baseline, baselineDef, root, classificationId);
 		const apiHashNow = hashFiles(api.symbols.map((s) => ({ path: s.name, content: s.signature })));
 		const apiHashBefore = hashFiles(beforeApi.symbols.map((s) => ({ path: s.name, content: s.signature })));
 		const contractNow = contractHash(target, def, root);
 		const contractBefore = contractHash(baseline, baselineDef, root);
 		const depsNow = dependenciesHash(target, def, root);
 		const depsBefore = dependenciesHash(baseline, baselineDef, root);
-		const pkgNow = packageHash(target, def, root);
-		const pkgBefore = packageHash(baseline, baselineDef, root);
+		const pkgNow = packageHash(target, def, root, classificationId);
+		const pkgBefore = packageHash(baseline, baselineDef, root, classificationId);
 
 		const delta: FingerprintDelta = {
 			implementationChanged: implNow !== implBefore,

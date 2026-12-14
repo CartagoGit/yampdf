@@ -506,6 +506,8 @@ test.each([
 	['libs/package-downloads/downloads-cli.service.ts', ['docs']],
 	['apps/yampdf/src/host.service.ts', ['bindings']],
 	['apps/yampdf/tests/host.spec.ts', ['bindings']],
+	['composer.json', ['bindings']],
+	['tools/scripts/package/composer-root-compatibility.spec.ts', ['bindings', 'core', 'preview']],
 	['apps/yampdf/CHANGELOG.md', []],
 	['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
 	['apps/yampdf-mcp/tests/mcp.spec.ts', ['mcp']],

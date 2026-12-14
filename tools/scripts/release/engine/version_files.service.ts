@@ -87,6 +87,11 @@ export function versionFileSource(entry: CompatibilityEntry): string {
 
 /** The path of the generated file for a component (null when it has none). */
 export function versionFilePath(entry: CompatibilityEntry): string | null {
-	const file = versionFileSpec(entry);
-	return file ? `${entry.path}/${file.path}` : null;
+	return versionFilePathFor(entry.component, entry.path);
+}
+
+/** Resolve the generated version path without fabricating compatibility data. */
+export function versionFilePathFor(component: string, path: string): string | null {
+	const file = VERSION_FILES[component === 'ts' ? 'typescript' : component];
+	return file ? `${path}/${file.path}` : null;
 }
