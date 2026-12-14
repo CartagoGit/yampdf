@@ -2,7 +2,7 @@
 id: x-bd58b776
 title: "Fix installed Java worker environment fixture"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: security
 date: 2026-12-14
@@ -30,12 +30,16 @@ The hosted installed Java consumer still calls a removed projectWorkerEnvironmen
 - global_gate: none
 
 ### S1 — Repair Java installed environment smoke
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `tools/scripts/package/java-sdk-smoke.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --installed` and `bun tools/scripts/package/java-sdk-smoke.script.ts --installed-environment` compile and execute the packaged Java consumer with separate logs and explicit synthetic worker."
+- ledger: {"activeMs":125123,"agent":"gpt-5.6-luna","at":"2026-12-14T13:50:04.123Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-bd58b776-S1/java-fixture-repair","wallMs":125123}
+- shipped-in: `9db1b02e1bdd`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
