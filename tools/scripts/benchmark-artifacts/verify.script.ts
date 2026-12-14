@@ -33,7 +33,9 @@ async function main() {
 		try {
 			const wrapper = JSON.parse(await readFile(attemptPath, 'utf8')) as unknown;
 			const parsedAttempt = verifyAttemptEnvelope(wrapper, manifest ?? undefined);
-			if (manifest && parsedAttempt.status === 'measured' && parsedAttempt.planKey !== manifest.current[parsedAttempt.workloadId]) {
+			if (manifest && parsedAttempt.status === 'measured'
+				&& (parsedAttempt.schemaVersion === 1 ? parsedAttempt.planKey !== manifest.current[parsedAttempt.workloadId]
+					: parsedAttempt.planKey !== manifest.current[parsedAttempt.slotKey ?? ''])) {
 				throw new Error('Measured attempt does not point at the retained current record.');
 			}
 			if (isObject(wrapper) && isDigest(wrapper.lastGoodManifestSha256) && manifest && wrapper.lastGoodManifestSha256 !== manifestDigest(manifest)) {
