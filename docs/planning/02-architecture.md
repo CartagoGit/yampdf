@@ -40,15 +40,24 @@ Candidate qpdf (Apache-2.0 C++ library) for structural operations. Compare with 
 ## Repository layout
 
 ```text
-product/yampdf/core/          # Rust crate, C header and neutral contract
-product/yampdf/bindings/      # TypeScript, Python, PHP, Go, .NET and Java adapters
-apps/preview/                 # Local document authoring and inspection
-apps/yampdf/                  # Optional local script runner
-apps/yampdf-mcp/               # Capability and SDK guide over stdio
-libs/                         # Shared capability and native runtime helpers
-fixtures/                     # Test inputs shared across consumers
-tools/scripts/                # Build, package, release and validation commands
-.github/workflows/            # CI and release gates
+product/yampdf/core/      # Rust crate, C header and neutral contract
+product/yampdf/bindings/  # Language adapters
+apps/preview/             # Local document authoring and inspection
+apps/docs/                # Documentation website
+apps/benchmarks/          # Verified performance comparisons
+apps/downloads/           # Package distribution and download statistics
+apps/external-mcp/        # Capability and SDK guide for external agents over stdio
+apps/runner/              # Local TypeScript script runner
+libs/app-shell/           # Shared web application components and styles
+libs/benchmark-contract/  # Benchmark inputs and measured result models
+libs/capabilities/        # Shared capability catalog projections
+libs/native/              # Native toolchain and platform helpers
+libs/package-downloads/   # Registry identity and download data services
+fixtures/                 # Test inputs shared across consumers
+tools/scripts/            # Build, package, release and validation commands
+releases/                 # Component versions, compatibility and distribution
+docs/                     # Planning, architecture decisions and proposals
+.github/workflows/        # CI and release gates
 ```
 The script runner calls the same TypeScript SDK and Rust worker as application code. Preview and the MCP guide share the capability catalog owned by the core and bindings. The [repository policy](../delendai/PROJECT-POLICY.md) defines application manifests, tests and dependency direction.
 
