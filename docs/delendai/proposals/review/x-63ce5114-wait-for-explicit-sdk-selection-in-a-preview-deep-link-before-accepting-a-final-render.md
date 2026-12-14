@@ -2,7 +2,7 @@
 id: x-63ce5114
 title: "Wait for explicit SDK selection in a Preview deep link before accepting a final render"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -38,6 +38,7 @@ On the 0.27.0 integrated product tree, a real browser with /api/capabilities del
   - "`bun test apps/preview/tests/browser.spec.ts --bail --test-name-pattern 'SDK deep link'` proves that delayed capability loading never causes the final render to fall back to an unrequested SDK or leave the viewer stuck after activation. Exercise an explicit execution intent, an ordinary-link control, and recovery after a failed catalogue through a deliberate native choice."
   - "`bun test apps/preview/tests/preview-command-timing.spec.ts --bail` preserves generation and viewer timing."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `b4ae236bfd31`
 
 ## acceptance
 
@@ -48,4 +49,4 @@ On the 0.27.0 integrated product tree, a real browser with /api/capabilities del
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T21:51:06.430Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-63ce5114-all-G2/preview-deeplink-catalog-delay"}
+- ledger: {"activeMs":590000,"agent":"gpt-6-luna","at":"2026-12-14T21:51:06.430Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-63ce5114-all-G2/preview-deeplink-catalog-delay","wallMs":2443000}
