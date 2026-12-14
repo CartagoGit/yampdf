@@ -2,7 +2,7 @@
 id: x-89d2e086
 title: "Certify the Docs shell and app handoff on the exact candidate SHA"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-14
