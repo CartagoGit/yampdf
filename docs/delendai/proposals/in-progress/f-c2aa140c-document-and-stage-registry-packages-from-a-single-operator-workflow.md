@@ -38,6 +38,7 @@ The owner is preparing registry access. Existing release tooling is Git-only and
 - acceptance:
   - "`bun test tools/scripts/package/distribution-operator.spec.ts --bail` verifies plan-only default, valid staging parameters, unsupported component and version rejection, and no credentials or write workflow in the staging route."
   - "`bun run distribution -- --help`, `bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
 
 ### S2 — Stage a static Composer package repository from certified PHP releases
 - **Status**: pending
