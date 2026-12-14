@@ -33,7 +33,7 @@ A deterministic browser probe delayed `/api/capabilities`, started an opted-in 2
 - **Status**: pending
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
-- **Decisions**: The 400,000-page viewer scenario remains an existing independent regression test and is not an S1 acceptance claim. Its latest run published the exact 400,000-page file-backed PDF, but CDP timed out waiting for viewer completion; a separate follow-up will diagnose viewer/harness progress while preserving its existing assertions.
+- **Decisions**: The focused delayed-capabilities regression is the acceptance for this startup race. The original 400,000-page viewer test and its assertions remain unchanged; a later run on exact source passed 1/33 in 10.8 seconds, but does not hold capabilities during startup and is supporting independent evidence only. The earlier CDP timeout was not reproducible in that later run.
 - acceptance:
   - "bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'late capability startup preserves an accepted file-backed render' passes with capabilities held while the user render starts, request signal remains live, user-entered values survive startup, and publication succeeds."
   - "bun test apps/preview/tests/preview-command-timing.spec.ts apps/preview/tests/preview-ui.unit.spec.ts --bail passes and existing cancellation/source ownership behavior remains intact."
