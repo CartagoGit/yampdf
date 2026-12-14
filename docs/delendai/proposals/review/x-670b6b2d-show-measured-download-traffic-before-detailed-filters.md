@@ -2,7 +2,7 @@
 id: x-670b6b2d
 title: "Show measured download traffic before detailed filters"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: downloads
 date: 2026-12-14
@@ -30,13 +30,16 @@ On the prepared 0.24.0 Docs artifact from 00b31273 (GitHub Actions 49322421940),
 - global_gate: none
 
 ### S1 — Expose comparable daily source measurements with compact controls
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/styles/downloads.scss`, `apps/docs/tests/downloads.spec.ts`
 - **Gate**: type
 - **Decisions**: Render the selected daily series headline and chart close to the title. Keep qualified measured days and date bounds visible. Reuse the current filtered report and present other source observations and methodology in an accessible collapsible section, where unavailable sources retain their separate state. Localize the full surface and keep existing theme, keyboard, reduced-motion and JSON export behavior.
 - acceptance:
   - "`bun test apps/docs/tests/downloads.spec.ts --bail` proves the selected daily result is visible within the first viewport on EN1440 and ES390, no overflow, filtered totals stay aligned with the report, and unavailable providers retain their state."
   - "`bun run validate` and `bun run typecheck` pass."
+- shipped-in: `0d7d01e00db8`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
@@ -46,4 +49,4 @@ On the prepared 0.24.0 Docs artifact from 00b31273 (GitHub Actions 49322421940),
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T15:46:20.245Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-670b6b2d-all-G2/downloads-measurements-first"}
+- ledger: {"activeMs":996622,"agent":"gpt-6-luna","at":"2026-12-14T15:46:20.245Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-670b6b2d-all-G2/downloads-measurements-first","wallMs":8883622}
