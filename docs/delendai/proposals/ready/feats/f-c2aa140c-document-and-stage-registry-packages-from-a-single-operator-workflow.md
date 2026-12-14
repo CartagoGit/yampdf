@@ -39,10 +39,22 @@ The owner is preparing registry access. Existing release tooling is Git-only and
   - "`bun test tools/scripts/package/distribution-operator.spec.ts --bail` verifies plan-only default, valid staging parameters, unsupported component and version rejection, and no credentials or write workflow in the staging route."
   - "`bun run distribution -- --help`, `bun run typecheck` and `bun run validate` exit 0."
 
+### S2 — Stage a static Composer package repository from certified PHP releases
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `docs/distribution.md`, `new:tools/scripts/package/composer-feed.script.ts`, `new:tools/scripts/package/composer-feed.spec.ts`
+- **Gate**: type
+- **Decisions**: Use the existing PHP registry candidate ZIP and verified receipt as the source for Composer packages.json. Stage a self-contained static feed suitable for the existing GitHub Pages site, with a versioned ZIP per exact candidate. Keep one public source repository and one package for PHP, Symfony and Laravel. Stage locally without a registry write or Pages deployment.
+- acceptance:
+  - "`bun test tools/scripts/package/composer-feed.spec.ts --bail` proves version indexing, archive integrity and conflict rejection."
+  - "`bun run validate` passes; a clean Composer install from the staged repository runs native PDF inspection and merge."
+
 ## acceptance
 
 - `bun test tools/scripts/package/distribution-operator.spec.ts --bail` verifies plan-only default, valid staging parameters, unsupported component and version rejection, and no credentials or write workflow in the staging route.
 - `bun run distribution -- --help`, `bun run typecheck` and `bun run validate` exit 0.
+- `bun test tools/scripts/package/composer-feed.spec.ts --bail` proves version indexing, archive integrity and conflict rejection.
+- `bun run validate` passes; a clean Composer install from the staged repository runs native PDF inspection and merge.
 
 ## Ledger
 
