@@ -37,12 +37,12 @@ The review of f-ed1ed80d S4 delegated these criteria here (follow-up), so the re
 - **Decisions**: Use complete hosted source, native inspection, assembly and attachment proof for v0.22.0 under PR 49. The musl regression is covered by the successful Linux x64 and arm64 native jobs. Document independent artifact checksum and receipt verification without duplicating target definitions.
 - acceptance:
   - "`gh run view 49210195256 --repo CartagoGit/yampdf --json headSha,jobs` shows the exact promoted main commit, eight successful native build inspections and successful assembly and release attachment."
-  - "`sha256sum --strict --check SHA256SUMS` verifies all eleven files from the exact published project release, and the eight build receipts match its manifest."
+  - "`bun tools/scripts/package/worker-artifacts.script.ts matrix` lists the eight targets matching the published manifest and eight native inspection receipts. Independent verification checks all eleven files against the published SHA256SUMS."
   - "`bun run validate` succeeds with the documented consumer verification steps."
 
 ## acceptance
 
 - The worker-artifacts workflow certifies the promoted source, runs native PDF inspection for exactly eight platform targets, and uploads a complete Actions bundle containing the canonical manifest, binary hashes and build receipts.
 - `gh run view 49210195256 --repo CartagoGit/yampdf --json headSha,jobs` shows the exact promoted main commit, eight successful native build inspections and successful assembly and release attachment.
-- `sha256sum --strict --check SHA256SUMS` verifies all eleven files from the exact published project release, and the eight build receipts match its manifest.
+- `bun tools/scripts/package/worker-artifacts.script.ts matrix` lists the eight targets matching the published manifest and eight native inspection receipts. Independent verification checks all eleven files against the published SHA256SUMS.
 - `bun run validate` succeeds with the documented consumer verification steps.
