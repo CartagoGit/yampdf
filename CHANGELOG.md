@@ -20,10 +20,15 @@ Lifecycle stage: pre-alpha.
 - YamPdf Preview 0.5.8. See [component changelog](apps/preview/CHANGELOG.md).
 - YamPdf local script runner 0.1.9. See [component changelog](apps/yampdf/CHANGELOG.md).
 
+### Added
+
+- Plan verified component release downloads
+
 ### Fixed
 
 - Improve empty viewer contrast
 - Publish saved PDFs atomically with private staging
+- Bind download plans to local release tags
 
 ## [0.26.0] - 2026-12-14
 
