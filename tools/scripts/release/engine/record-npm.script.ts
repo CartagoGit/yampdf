@@ -195,20 +195,20 @@ async function publicPublication(release: ReturnType<typeof taggedRelease>, cand
 interface Ledger {
 	published: Record<string, string>;
 	components: { ts: { releasedVersion: string; releasedCommit: string; publishedVersion: string | null } };
- publicationReceipts?: Record<string, PublicationReceipt & {
-  versions?: Record<string, PublicationReceipt>;
-  channelObservation?: { channel: string; version: string; latest: string; observedAt: string };
- }>;
+	publicationReceipts?: Record<string, PublicationReceipt & {
+		versions?: Record<string, PublicationReceipt>;
+		channelObservation?: { channel: string; version: string; latest: string; observedAt: string };
+	}>;
 }
 
 interface PublicationReceipt {
- version: string;
- commit: string;
- sha256: string;
- channel?: string;
- channelVersion?: string;
- latest?: string;
- [key: string]: unknown;
+	version: string;
+	commit: string;
+	sha256: string;
+	channel?: string;
+	channelVersion?: string;
+	latest?: string;
+	[key: string]: unknown;
 }
 
 function recordReceipt(root: string, receipt: PublicationReceipt): boolean {
@@ -244,44 +244,45 @@ function updateLedger(path: string, receipt: PublicationReceipt): boolean {
 		throw new Error('The verified npm version must already have a matching Git release in the ledger');
 	}
 	const established = existingVersions[receipt.version];
- if (established && (established.commit !== receipt.commit || established.sha256 !== receipt.sha256)) {
+	if (established && (established.commit !== receipt.commit || established.sha256 !== receipt.sha256)) {
 		throw new Error('The verified npm receipt conflicts with the existing version');
 	}
- const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
- const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
-  if (value.channel && ['prealpha', 'alpha', 'beta', 'stable'].includes(value.channel)) return value.channel as Parameters<typeof npmLatest>[2];
-  if (typeof value.projectTag === 'string') {
-   try { return npmChannel(value.projectTag); } catch { return undefined; }
-  }
-  return undefined;
- };
- const verifiedByChannel = new Map<string, PublicationReceipt>();
- for (const candidate of Object.values(versions)) {
-  const channel = channelOf(candidate);
-  if (!channel) continue;
-  const prior = verifiedByChannel.get(channel);
-  if (!prior || compareVersions(candidate.version, prior.version) > 0) verifiedByChannel.set(channel, candidate);
- }
- const observedTags: Record<string, unknown> = {};
- for (const [channel, candidate] of verifiedByChannel) observedTags[channel] = candidate.version;
- const currentVersion = npmLatest(observedTags, '0.0.0', 'prealpha');
- const nextCurrent = [...verifiedByChannel.values()].find((candidate) => candidate.version === currentVersion)
-  ?? established ?? receipt;
- const priorObservation = previous?.channelObservation;
+	const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
+	const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
+		if (value.channel && ['prealpha', 'alpha', 'beta', 'stable'].includes(value.channel)) return value.channel as Parameters<typeof npmLatest>[2];
+		if (typeof value.projectTag === 'string') {
+			try { return npmChannel(value.projectTag); } catch { return undefined; }
+		}
+		return undefined;
+	};
+	const verifiedByChannel = new Map<string, PublicationReceipt>();
+	for (const candidate of Object.values(versions)) {
+		const channel = channelOf(candidate);
+		if (!channel) continue;
+		const prior = verifiedByChannel.get(channel);
+		if (!prior || compareVersions(candidate.version, prior.version) > 0) verifiedByChannel.set(channel, candidate);
+	}
+	const observedTags: Record<string, unknown> = {};
+	for (const [channel, candidate] of verifiedByChannel) observedTags[channel] = candidate.version;
+	const seed = [...verifiedByChannel.values()][0] ?? receipt;
+	const selectedVersion = npmLatest(observedTags, seed.version, channelOf(seed) ?? 'prealpha');
+	const nextCurrent = [...verifiedByChannel.values()].find((candidate) => candidate.version === selectedVersion)
+		?? established ?? receipt;
+	const priorObservation = previous?.channelObservation;
 	const observedVersion = receipt.channelVersion ?? receipt.version;
 	const observation = priorObservation && priorObservation.channel === (receipt.channel ?? 'unknown')
 		&& (compareVersions(observedVersion, priorObservation.version) < 0
 			|| (compareVersions(observedVersion, priorObservation.version) === 0 && priorObservation.latest === (receipt.latest ?? receipt.version)))
-  ? priorObservation
-  : {
+		? priorObservation
+		: {
 			channel: receipt.channel ?? 'unknown',
 			version: observedVersion,
-   latest: receipt.latest ?? receipt.version,
-   observedAt: new Date().toISOString(),
-  };
+			latest: receipt.latest ?? receipt.version,
+			observedAt: new Date().toISOString(),
+		};
 	ledger.published.ts = nextCurrent.version;
- component.publishedVersion = ledger.published.ts;
- ledger.publicationReceipts = { ...ledger.publicationReceipts, ts: { ...nextCurrent, versions, channelObservation: observation } };
+	component.publishedVersion = ledger.published.ts;
+	ledger.publicationReceipts = { ...ledger.publicationReceipts, ts: { ...nextCurrent, versions, channelObservation: observation } };
 	const after = `${JSON.stringify(ledger, null, 2)}\n`;
 	if (after === before) return false;
 	const pending = mkdtempSync(join(dirname(path), '.record-npm-'));
