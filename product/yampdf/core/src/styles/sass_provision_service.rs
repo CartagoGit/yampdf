@@ -14,6 +14,7 @@ use crate::io::process_guard::TempDir;
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_EXPANDED_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 256;
+const MAX_ACTIVATION_BYTES: u64 = 4096;
 const DOWNLOAD_TIMEOUT_MS: u64 = 120_000;
 const CONNECT_TIMEOUT_MS: u64 = 30_000;
 
@@ -68,9 +69,52 @@ fn hex(bytes: &[u8]) -> String {
 
 fn activation_path(root: &Path) -> PathBuf { root.join("sass.lock.json") }
 
+fn activation_size(metadata: &fs::Metadata) -> io::Result<usize> {
+    let regular = metadata.is_file();
+    #[cfg(windows)]
+    let regular = {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        regular && metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
+    };
+    if !regular || metadata.len() > MAX_ACTIVATION_BYTES {
+        return Err(io::Error::other("Sass activation record has an unexpected type or size"));
+    }
+    Ok(metadata.len() as usize)
+}
+
+fn open_activation(path: &Path) -> io::Result<(File, usize)> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    let size = activation_size(&file.metadata()?)?;
+    Ok((file, size))
+}
+
+fn read_activation(path: &Path) -> io::Result<Activation> {
+    activation_size(&fs::symlink_metadata(path)?)?;
+    let (file, size) = open_activation(path)?;
+    let mut bytes = Vec::with_capacity(size);
+    file.take(MAX_ACTIVATION_BYTES + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_ACTIVATION_BYTES {
+        return Err(io::Error::other("Sass activation record exceeds its byte limit"));
+    }
+    serde_json::from_slice(&bytes).map_err(io::Error::other)
+}
+
 fn verify_activation(root: &Path, version: &str, key: &str, pin: &SassTarget) -> io::Result<()> {
-    let record: Activation = serde_json::from_slice(&fs::read(activation_path(root))?)
-        .map_err(io::Error::other)?;
+    let record = read_activation(&activation_path(root))?;
     if record.version != version || record.target != key
         || record.archive_sha256 != pin.archive_sha256
         || record.runtime_sha256 != pin.runtime_sha256
@@ -85,6 +129,12 @@ fn verify_activation(root: &Path, version: &str, key: &str, pin: &SassTarget) ->
     Ok(())
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+fn unix_cache_base(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    xdg.filter(|path| path.is_absolute())
+        .or_else(|| home.filter(|path| !path.as_os_str().is_empty()).map(|path| path.join(".cache")))
+}
+
 /// A stable per-user cache independent of the installed package's writability.
 pub(crate) fn user_cache_root() -> Option<PathBuf> {
     #[cfg(test)]
@@ -96,9 +146,10 @@ pub(crate) fn user_cache_root() -> Option<PathBuf> {
     #[cfg(target_os = "macos")]
     let base = std::env::var_os("HOME").filter(|value| !value.is_empty()).map(PathBuf::from)?.join("Library/Caches");
     #[cfg(all(unix, not(target_os = "macos")))]
-    let base = std::env::var_os("XDG_CACHE_HOME").filter(|value| !value.is_empty()).map(PathBuf::from).or_else(|| {
-        std::env::var_os("HOME").filter(|value| !value.is_empty()).map(|home| PathBuf::from(home).join(".cache"))
-    })?;
+    let base = unix_cache_base(
+        std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+    )?;
     Some(base.join("yampdf/sass"))
 }
 
@@ -489,6 +540,62 @@ mod archive_tests {
         let mut encoder = GzEncoder::new(file, Compression::default());
         encoder.write_all(bytes).unwrap();
         encoder.finish().unwrap();
+    }
+
+    #[test]
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn configured_cache_requires_an_absolute_xdg_path() {
+        let home = PathBuf::from("/home/consumer");
+        assert_eq!(
+            unix_cache_base(Some(PathBuf::from("/cache/configured")), None),
+            Some(PathBuf::from("/cache/configured")),
+        );
+        for xdg in [None, Some(PathBuf::new()), Some(PathBuf::from("relative"))] {
+            assert_eq!(unix_cache_base(xdg, Some(home.clone())), Some(home.join(".cache")));
+        }
+        assert_eq!(unix_cache_base(Some(PathBuf::from("relative")), None), None);
+    }
+
+    #[test]
+    fn activation_records_reject_oversized_and_non_regular_entries() {
+        let temp = temp();
+        let path = activation_path(temp.path());
+        File::create(&path).unwrap().set_len(MAX_ACTIVATION_BYTES + 1).unwrap();
+        assert!(read_activation(&path).unwrap_err().to_string().contains("unexpected type or size"));
+        fs::remove_file(&path).unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(read_activation(&path).unwrap_err().to_string().contains("unexpected type or size"));
+    }
+
+    #[test]
+    #[cfg(any(unix, windows))]
+    fn activation_records_reject_symlinks_to_regular_files() {
+        let temp = temp();
+        let (pin, _) = fixture_target();
+        let record = Activation {
+            version: "test-version".into(),
+            target: "synthetic".into(),
+            archive_sha256: pin.archive_sha256,
+            runtime_sha256: pin.runtime_sha256,
+            snapshot_sha256: pin.snapshot_sha256,
+            license_sha256: pin.license_sha256,
+        };
+        let target = temp.path().join("regular-record.json");
+        fs::write(&target, serde_json::to_vec(&record).unwrap()).unwrap();
+        assert_eq!(read_activation(&target).unwrap().target, "synthetic");
+        let path = activation_path(temp.path());
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &path).unwrap();
+        #[cfg(windows)]
+        if let Err(error) = std::os::windows::fs::symlink_file(&target, &path) {
+            if error.raw_os_error() == Some(1314) {
+                eprintln!("Windows fixture skipped: symlink creation requires Developer Mode or the create-symlink privilege");
+                return;
+            }
+            panic!("cannot create activation symlink fixture: {error}");
+        }
+        assert!(read_activation(&path).unwrap_err().to_string().contains("unexpected type or size"));
+        assert!(open_activation(&path).is_err(), "opening after the initial metadata check must also reject the link");
     }
 
     #[test]

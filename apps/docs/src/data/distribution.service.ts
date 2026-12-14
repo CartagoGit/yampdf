@@ -38,6 +38,7 @@ type State = {
       publishedVersion: string | null;
     }
   >;
+  publicationReceipts?: Record<string, { version?: string; channelObservation?: { version?: string; latest?: string } }>;
 };
 type Compatibility = {
   components: Record<
@@ -120,8 +121,11 @@ export function loadDistribution(): DistributionModel {
       const version =
         compatibility.components[id]?.version ?? state.versions[id] ?? "0.0.0";
       const record = state.components[id];
+      // The component pointer is the current published projection. Immutable
+      // version receipts are historical evidence and never select a newer Git
+      // release or regress this pointer.
       const publishedVersion =
-        record?.publishedVersion ?? state.published[id] ?? null;
+        record?.publishedVersion ?? state.published[id] ?? state.publicationReceipts?.[id]?.version ?? null;
       const releasedVersion = record?.releasedVersion ?? null;
       const stateValue = publishedVersion
         ? "published"

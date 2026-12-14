@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
-import { copyFile, cp, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -15,12 +15,12 @@ import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/versio
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
-import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
+import { npmCoreVersionAt, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
-import versions from '../../../releases/compatibility.json';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
+import { githubReleaseRevisionPattern, releaseAssetChecksum, releaseAssetSizeLimit } from './release-asset-plan.service.ts';
 
 interface CandidateIdentity {
 	readonly component: string;
@@ -346,7 +346,9 @@ async function prepareNpmReceipt(base: string, identity: CandidateIdentity): Pro
 }
 
 async function verifyNativeNpmReceipt(directory: string, receipt: CandidateReceipt): Promise<void> {
-	if (receipt.artifacts.length !== 1) throw new Error('Expected exactly one yampdf npm registry archive');
+	if (receipt.artifacts.length !== 1 || receipt.artifacts[0]?.file !== `yampdf-${receipt.version}.tgz`) {
+		throw new Error('Expected exactly one yampdf npm registry archive');
+	}
 	const archive = await archivePath(directory, receipt.artifacts[0]!.file);
 	const readMember = (name: string) => execFileSync('tar', ['-xOf', archive, `package/${name}`], { maxBuffer: receiptByteLimit });
 	const sdk = JSON.parse(readMember('package.json').toString('utf8')) as {
@@ -361,13 +363,56 @@ async function verifyNativeNpmReceipt(directory: string, receipt: CandidateRecei
 	}
 	if (!readMember('LICENSE').equals(await readFile(join(ROOT, 'LICENSE')))) throw new Error('The npm archive lacks the canonical license');
 	const manifest = parseWorkerAssetManifest(JSON.parse(readMember('dist/worker-assets.json').toString('utf8')));
-	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, versions.components.core.version);
+	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, npmCoreVersionAt(receipt.commit));
 }
 
 async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
 	const receipt = await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
 	if (identity.component === 'ts') await verifyNativeNpmReceipt(directory, receipt);
 	return receipt;
+}
+
+export async function planRegistryReleaseAssets(
+	directory: string,
+	expected: CandidateIdentity & { readonly tag: string; readonly promotion: number },
+) {
+	const provenance = record(await readRegistryReceipt(join(directory, 'provenance.json')));
+	const commit = stringField(provenance, 'commit');
+	const certifiedCandidate = stringField(provenance, 'certifiedCandidate');
+	if (provenance.schemaVersion !== 1 || !githubReleaseRevisionPattern.test(commit) || !githubReleaseRevisionPattern.test(certifiedCandidate)
+		|| provenance.component !== expected.component || provenance.version !== expected.version
+		|| commit !== expected.commit || provenance.tag !== expected.tag || provenance.pullRequest !== expected.promotion) {
+		throw new Error('Registry candidate provenance differs from the requested release');
+	}
+
+	const receipt = parseReceipt(await readRegistryReceipt(join(directory, 'receipt.json')));
+	const mavenArchives: readonly string[] | undefined = expected.component === 'java'
+		? mavenBundleLayout(expected.version).files : undefined;
+	const archives = mavenArchives
+		? receipt.artifacts.filter(({ file }) => mavenArchives.includes(file)) : receipt.artifacts;
+	const names = new Set<string>();
+	const assets = archives.flatMap(({ file, bytes, sha256 }) => {
+		if (!/^[A-Za-z0-9][A-Za-z0-9._+-]*$/u.test(file)) throw new Error(`Invalid release asset name: ${file}`);
+		if (bytes >= releaseAssetSizeLimit) throw new Error('A GitHub Release asset must be under 2 GiB');
+		const checksum = releaseAssetChecksum(file, sha256);
+		for (const name of [file, checksum.name]) {
+			const key = name.toLowerCase();
+			if (names.has(key)) throw new Error(`Conflicting release asset name: ${name}`);
+			names.add(key);
+		}
+		return [
+			{ kind: 'archive' as const, name: file, bytes, sha256 },
+			{ kind: 'checksum' as const, ...checksum },
+		];
+	});
+	await Promise.all(archives.map(async ({ file }) => {
+		if (!(await lstat(join(directory, file))).isFile()) {
+			throw new Error(`Expected a regular release file: ${file}`);
+		}
+	}));
+	const verified = await verifyRegistryReceipt(directory, expected, receipt);
+	if (expected.component === 'ts') await verifyNativeNpmReceipt(directory, verified);
+	return { commit, certifiedCandidate, assets, status: 'awaiting-registry-verification' as const };
 }
 
 const pythonConsumer = `
