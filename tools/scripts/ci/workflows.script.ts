@@ -682,6 +682,24 @@ if (registryCandidate) {
 	} else ok('registry-candidate.yml keeps native npm preparation and offline receipt verification');
 }
 
+const npmPublisher = read('publish-npm.yml');
+const packagedPreview = read('preview-sdk-proof.yml');
+if (npmPublisher && packagedPreview) {
+	type Job = { needs?: readonly string[]; uses?: string; with?: Record<string, string>; permissions?: Record<string, string> };
+	const { jobs } = Bun.YAML.parse(npmPublisher) as { jobs: Record<string, Job> };
+	const proof = jobs['packaged-preview-proof'];
+	const publisher = jobs['publish-npm'];
+	const { permissions } = Bun.YAML.parse(packagedPreview) as { permissions: Record<string, string> };
+	const usesExactCandidate = proof?.uses === './.github/workflows/preview-sdk-proof.yml'
+		&& proof.needs?.includes('attach-worker-assets') && proof.needs.includes('registry-candidate')
+		&& proof.with?.npm_candidate_artifact === '${{ needs.registry-candidate.outputs.artifact_name }}';
+	const readOnly = [permissions, proof?.permissions].every((grants) => grants
+		&& Object.values(grants).every((grant) => grant === 'read'));
+	if (!usesExactCandidate || !readOnly || !publisher?.needs?.includes('packaged-preview-proof')) {
+		fail('publish-npm.yml: require a read-only packaged Preview proof using the exact candidate before publishing');
+	} else ok('publish-npm.yml gates registry writes on the packaged Preview proof of the same candidate');
+}
+
 // 5. The monolithic validate.yml is retired.
 if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
 else ok('monolithic validate.yml retired');
