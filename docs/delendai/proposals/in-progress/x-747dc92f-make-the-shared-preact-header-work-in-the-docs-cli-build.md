@@ -2,7 +2,7 @@
 id: x-747dc92f
 title: "Make the shared Preact header work in the Docs CLI build"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-14
