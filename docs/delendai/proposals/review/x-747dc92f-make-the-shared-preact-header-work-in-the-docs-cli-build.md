@@ -2,7 +2,7 @@
 id: x-747dc92f
 title: "Make the shared Preact header work in the Docs CLI build"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2026-12-14
@@ -31,7 +31,7 @@ Hosted Docs run 49299215741 on a750aa477 failed at bun run docs:build with Refer
 - global_gate: none
 
 ### S1 — Bind Preact JSX in the shared header and test the public Docs CLI
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/app-shell/app-header.component.tsx`, `apps/docs/tests/site-build.spec.ts`
 - **Gate**: type
 - **Decisions**: Bind the classic JSX factory h explicitly in the shared Preact header using a file-local approach that works when compiled by the Docs classic JSX configuration and remains valid under Preview's automatic Preact JSX configuration. Add regression coverage that invokes the same public Docs CLI command used by CI, with DOCS_BASE=/yampdf/ and a clean output state. Keep repository-wide JSX settings unchanged.
@@ -39,6 +39,11 @@ Hosted Docs run 49299215741 on a750aa477 failed at bun run docs:build with Refer
   - "`bun run docs:build` with DOCS_BASE=/yampdf/ exits zero and produces the static site without a runtime JSX factory error."
   - "`bun test apps/docs/tests/site-build.spec.ts --bail` invokes the public `bun run docs:build` command with the `/yampdf/` base path and verifies the generated shared header and navigation; it also passes the existing direct buildDocs checks."
   - "`bun run typecheck` and `bun run validate` pass, and the Preview browser suite exercising the shared header passes."
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @4863fdf
+- ledger: {"activeMs":60523,"agent":"gpt-6-luna","at":"2026-12-14T13:56:24.523Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-747dc92f-S1/docs-cli-preact-h","wallMs":60523}
+- shipped-in: `abd4e004a20a`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @4863fdf
 
 ## acceptance
