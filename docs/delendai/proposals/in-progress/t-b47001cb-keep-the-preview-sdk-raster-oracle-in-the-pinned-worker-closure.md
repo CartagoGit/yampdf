@@ -38,6 +38,8 @@ The hosted v0.22.0 Preview proof has equal page geometry but different exact pix
 - acceptance:
   - "`apps/preview/tests/sdk-execution.spec.ts`: the independent direct worker PDF is generated inside the same pinned toolbox image, with the exact plan worker and engine; geometry and pixel hashes still match all real SDK outputs exactly."
   - "`bun test apps/preview/tests/sdk-execution.spec.ts --bail` in `.github/workflows/preview-sdk-proof.yml` passes with the exact package proof plan for render, repeat, and heterogeneous renderBatch."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @90ea6e4
+- criterion-evidence: 2 pass apps/preview/tests/sdk-execution.spec.ts @90ea6e4
 
 ## acceptance
 
