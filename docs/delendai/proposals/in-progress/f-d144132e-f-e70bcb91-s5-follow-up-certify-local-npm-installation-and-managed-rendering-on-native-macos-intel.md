@@ -2,7 +2,7 @@
 id: f-d144132e
 title: "f-e70bcb91 S5 follow-up: Certify local npm installation and managed rendering on native macOS Intel"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-13
