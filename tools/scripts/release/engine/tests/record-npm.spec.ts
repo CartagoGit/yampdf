@@ -36,7 +36,7 @@ function fixture() {
 	for (const tag of [request.projectTag, request.tsTag]) git('tag', '-a', tag, '-m', tag);
 
 	const otherReceipt = { package: 'yampdf', sha256: 'python proof' };
-	const ledger = {
+	const ledger: any = {
 		versions: { ts: version, python: '0.8.0' },
 		lastRelease: { tag: request.projectTag, revision: commit, versions: { ts: version, python: '0.8.0' } },
 		published: { python: '0.7.0' } as Record<string, string>,
@@ -137,11 +137,20 @@ test('records only the exact public SDK and preserves prior release evidence on 
 	expect(statSync(setup.statePath).ino).toBe(inode);
 });
 
-test('rejects a downgrade even if the exact older archive is publicly available', async () => {
+test('records a delayed older receipt without regressing the current pointer', async () => {
 	const setup = fixture();
 	setup.ledger.published.ts = '0.1.4';
+	setup.ledger.components.ts.publishedVersion = '0.1.4';
+	setup.ledger.publicationReceipts.ts = { version: '0.1.4', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'prealpha', channelVersion: '0.1.4', latest: '0.1.4' };
 	setup.save();
-	await rejectsWithoutWriting(setup, 'downgrade');
+	const before = setup.state();
+	expect(await setup.record()).toBe(true);
+	const ledger = JSON.parse(setup.state());
+	expect(ledger.published.ts).toBe('0.1.4');
+	expect(ledger.components.ts.publishedVersion).toBe('0.1.4');
+	expect(ledger.publicationReceipts.ts.version).toBe('0.1.4');
+	expect(ledger.publicationReceipts.ts.versions[version]).toMatchObject({ version, sha256: artifactHash });
+	expect(setup.state()).not.toBe(before);
 });
 
 test.each(['name', 'version', 'integrity', 'tarball'] as const)('rejects mismatched npm %s', async (field) => {
