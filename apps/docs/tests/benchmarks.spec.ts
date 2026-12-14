@@ -25,7 +25,9 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
     }
     if (data.status === "missing") return;
     if (data.comparisons.length === 0) throw new Error("Verified Studio data contains no comparisons.");
-    const comparison = data.comparisons.find(({ current }) => current) ?? data.comparisons[0]!;
+    const comparison = data.comparisons.find(({ current, language }) => current && language === "javascript")
+      ?? data.comparisons.find(({ current }) => current) ?? data.comparisons[0]!;
+    const pythonComparison = data.comparisons.find(({ current, language }) => current && language === "python");
     expect(await Bun.file(join(output, "assets/benchmarks/evidence", comparison.summaryPath)).exists()).toBe(true);
     for (const pair of comparison.visuals) {
       expect(await Bun.file(join(output, "assets/benchmarks/evidence", pair.left)).exists()).toBe(true);
@@ -44,8 +46,8 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
     try {
       const enginePath = ensureTestChrome(root);
       for (const { width, route, locale } of [
-        { width: 1440, route: "benchmarks/", locale: "en" },
         { width: 390, route: "es/benchmarks/", locale: "es" },
+        { width: 1440, route: "benchmarks/", locale: "en" },
       ]) {
         const browser = await openOwnedPreviewBrowser({
           root, enginePath, url: new URL(base + route, server.url).href, profilePrefix: "docs-benchmarks-",
@@ -61,7 +63,39 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             language: document.querySelector('#bench-language').value,
             workload: document.querySelector('#bench-workload').value,
             fitsViewport: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
-          }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true });
+            canonicalWorkload: document.querySelector('[data-testid=bench-studio-record-status]').dataset.workloadId,
+            firstSummaryVisible: (() => { const r = document.querySelector('.bench-studio__metric-card').getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 48; })(),
+          }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true,
+            canonicalWorkload: comparison.workloadId, firstSummaryVisible: true });
+          if (pythonComparison) {
+            const pythonSelection = await browser.client.evaluate(`(async () => {
+              const select = document.querySelector('#bench-language');
+              select.value = 'python';
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+              const record = document.querySelector('[data-testid=bench-studio-record-status]');
+              const metric = document.querySelector('.bench-studio__metric-card').getBoundingClientRect();
+              const url = new URL(location.href);
+              return { language: select.value, workload: document.querySelector('#bench-workload').value,
+                canonicalWorkload: record.dataset.workloadId, profileId: record.dataset.profileId,
+                sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Candidato sin publicar" : "Unpublished candidate")}),
+                firstSummaryVisible: Math.min(metric.bottom, innerHeight) - Math.max(metric.top, 0) >= 48,
+                canonicalQuery: url.searchParams.get('workload') === ${JSON.stringify(pythonComparison.workloadId)}
+                  && url.searchParams.get('comparison') === ${JSON.stringify(pythonComparison.key)}
+                  && url.searchParams.get('alternative') === ${JSON.stringify(`${pythonComparison.right.library}@${pythonComparison.right.version}`)},
+                fitsViewport: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+            })()`);
+            expect(pythonSelection).toEqual({ language: 'python', workload: pythonComparison.workloadId,
+              canonicalWorkload: pythonComparison.workloadId, profileId: pythonComparison.profileTitle,
+              sourceVisible: true, firstSummaryVisible: true, canonicalQuery: true, fitsViewport: true });
+            expect(await browser.client.evaluate(`(async () => {
+              const select = document.querySelector('#bench-language');
+              select.value = ${JSON.stringify(comparison.language)};
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+              return new URL(location.href).searchParams.get('comparison');
+            })()`)).toBe(comparison.key);
+          }
           await browser.client.evaluate("document.querySelector('#bench-language').focus()");
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
           await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
