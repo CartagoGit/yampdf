@@ -8,6 +8,8 @@ track: benchmarks
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T15:10:01.870Z
+shipped-in:
+  - "af95757b4132"
 ---
 
 # f-6da5194d — Retain independent benchmark comparisons across SDKs and providers
@@ -31,7 +33,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
 - global_gate: none
 
 ### S1 — Preserve independent comparison slots and admit installed Python evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/tests/studio.spec.ts`, `libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts`, `libs/benchmark-contract/artifacts/refresh.service.ts`, `libs/benchmark-contract/artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/benchmark-artifacts/verify.script.ts`, `tools/scripts/benchmark/run.script.ts`, `new:tools/scripts/benchmark-artifacts/tests/fixtures/legacy-hosted-manifest.json`, `new:tools/scripts/benchmark-artifacts/tests/fixtures/legacy-hosted-attempt.json`
 - **Gate**: e2e
 - **Decisions**: Use a canonical comparison slot derived from validated participant, language, operation, semantic, comparable resource, measured environment/platform and source-trust identities. Versions and exact input/toolbox digests identify an individual plan, while slot identity lets a compatible successor replace only its own current pointer. Bound retention without evicting current records from unrelated slots. Explicitly support legacy schema-1 artifacts and preserve their original plan and attempt digest linkage. Read legacy artifacts to validate their evidence before an explicit new manifest schema writes a fresh receipt, without rewriting historical published archives. Expose one authoritative current-state projection to both CLI and Studio; preserve locale, theme and other query state. Reuse the existing pinned offline Python ordered-memory benchmark runner, its immutable wheel and worker admission, and its seeded paired attempts. Keep candidate and public registry identities explicit, obtain package identity from the admitted distribution receipt, and validate both participants' observations against invocation, input, output and independent oracle receipts before promoting a slot. Preserve rendering and warm-session data as separate typed profiles and keep other languages available for the same adapter contract when evidence is admitted.
@@ -42,9 +44,13 @@ The current manifest stores exactly one current plan per workload ID. The persis
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
 - ledger: {"activeMs":399196,"agent":"gpt-6-luna","at":"2026-12-14T16:16:26.196Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S1/benchmark-comparison-slots","wallMs":2804196}
 - shipped-in: `adc52c70f27a`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
+- review-log: approved by deepseek-v4.1-flash — verified at af95757b4132, validate exit 0 and tests 23/24 claimed, no recorded run cited; acceptance 3/3: (1) ran once in G13: exit 0, 23 pass / 0 fail across 24 tests loaded in 2 files (one explicit skip in the suite); cases include independent language/source slots, … (2) ran each once in G13 after af95757b4132: both exit 0; validate ended in validate: PASS and typecheck completed bun x tsc --noEmit with no diagnostics. (3) provisioned the default .cache/yampdf/benchmark-refresh-local from retained verified local benchmark evidence, then ran the exact command: exit 0, status verif… — Re-approved on af95757b4132, the newer merge delivery that changed S1-declared files. It descends from adc52c70f27a and is the merge of S2 on develop; the earlier approval attempt at adc52c70f27a was correctly refused by the stale-delivery guard.
 
 ### S2 — Refresh verified comparisons independently and surface their real provenance
 - **Status**: review
