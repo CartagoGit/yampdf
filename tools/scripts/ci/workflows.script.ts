@@ -685,6 +685,12 @@ if (nativeConsumer) {
 const registryCandidate = read('registry-candidate.yml');
 if (registryCandidate) {
 	const stage = new Map(jobsOf(registryCandidate)).get('stage-candidate') ?? '';
+	const preflight = stage.slice(stage.indexOf('id: provenance'), stage.indexOf('uses: actions/setup-node@'));
+	const exactToolPreflight = preflight.includes('git cat-file -t "$commit:$tool"')
+		&& preflight.includes('required_tools=(tools/scripts/package/registry-candidate.script.ts)')
+		&& preflight.includes('required_tools+=(tools/scripts/package/prepare-npm-candidate.script.ts)');
+	if (!exactToolPreflight) fail('registry-candidate.yml: verify candidate tooling in the certified tree before setting up builds');
+	else ok('registry-candidate.yml checks for the exact tagged tools before build setup');
 	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
 	const offlineVerification = /docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox[^\n]*\n\s*bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/.test(stage);
 	if (!nativePreparation || !offlineVerification) {

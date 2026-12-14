@@ -71,7 +71,18 @@ jobs:
           bun tools/scripts/package/registry-candidate-provenance.script.ts \
             "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
             > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
-          echo "commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")" >> "$GITHUB_OUTPUT"
+          commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")
+          required_tools=(tools/scripts/package/registry-candidate.script.ts)
+          if [[ "$CANDIDATE_COMPONENT" == ts ]]; then
+            required_tools+=(tools/scripts/package/prepare-npm-candidate.script.ts)
+          fi
+          for tool in "${required_tools[@]}"; do
+            if [[ "$(git cat-file -t "$commit:$tool" 2>/dev/null)" != blob ]]; then
+              echo "Certified tag $CANDIDATE_TAG lacks candidate tooling $tool ($commit). Select a release that includes its candidate tooling or use existing verified artifacts." >&2
+              exit 1
+            fi
+          done
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         if: inputs.component == 'ts'
         with:
