@@ -2,7 +2,7 @@
 id: f-c2aa140c
 title: "Document and stage registry packages from a single operator workflow"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -31,7 +31,7 @@ The owner is preparing registry access. Existing release tooling is Git-only and
 - global_gate: none
 
 ### S1 — Provide an exact setup guide and terminal staging command
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/distribution.md`, `package.json`, `new:tools/scripts/package/distribution-operator.script.ts`, `new:tools/scripts/package/distribution-operator.spec.ts`
 - **Gate**: type
 - **Decisions**: Document verified click paths for npm and its worker packages, PyPI, Packagist, Maven Central, crates.io, Go and NuGet, GitHub environments, planned vs existing workflows and shellEnvs placeholders. Cover access, first use, ongoing publishing, authentication method, safe account details to share, exact archive checks and a no-upload terminal preparation route. Read real component IDs, tag prefixes and formats from existing release catalogs. A plan writes nothing to the forge; an explicit terminal dispatch invokes the existing read-only registry-candidate workflow with its actual inputs.
@@ -39,9 +39,14 @@ The owner is preparing registry access. Existing release tooling is Git-only and
   - "`bun test tools/scripts/package/distribution-operator.spec.ts --bail` verifies plan-only default, valid staging parameters, unsupported component and version rejection, and no credentials or write workflow in the staging route."
   - "`bun run distribution -- --help`, `bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
+- ledger: {"activeMs":16870,"agent":"gpt-6-luna","at":"2026-12-14T00:32:39.870Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-c2aa140c-S1-G2/registry-operator","wallMs":1094870}
+- shipped-in: `24e6ad218251`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/package/distribution-operator.spec.ts @24e6ad2
 
 ### S2 — Stage a static Composer package repository from certified PHP releases
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `docs/distribution.md`, `new:tools/scripts/package/composer-feed.script.ts`, `new:tools/scripts/package/composer-feed.spec.ts`
 - **Gate**: type
@@ -51,6 +56,10 @@ The owner is preparing registry access. Existing release tooling is Git-only and
   - "`bun run validate` passes; a clean Composer install from the staged repository runs native PDF inspection and merge."
 - criterion-evidence: 1 pass tools/scripts/package/composer-feed.spec.ts @97d94ba
 - ledger: {"activeMs":159741,"agent":"gpt-6-luna","at":"2026-12-14T00:09:49.741Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-c2aa140c-S2/composer-in-yampdf","wallMs":159741}
+- shipped-in: `fccb624eb391`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/package/composer-feed.spec.ts @97d94ba
 
 ## acceptance
 
