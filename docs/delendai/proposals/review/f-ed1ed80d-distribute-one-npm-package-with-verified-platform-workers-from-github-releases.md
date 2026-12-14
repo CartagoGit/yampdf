@@ -11,6 +11,7 @@ createdAt: 2026-12-13T20:00:18.670Z
 shipped-in:
   - "6555bfde0f0e0b4abbe726f557b7d6048f7b0347"
   - "a8d3be9e3edf212ae07a9814096203154c9fdb42"
+  - "5107eb033421cfb7ef00122041be1a8a232f0e5e"
 ---
 
 # f-ed1ed80d — Distribute one npm package with verified platform workers from GitHub Releases
@@ -71,7 +72,7 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
 - review-attribution: gpt-6-luna from commit a8d3be9e3edf names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package (a8d3be9e3edf212ae07a9814096203154c9fdb42), opened by deepseek-v4.1-flash
 
 ### S3 — Stage only the npm SDK and verify clean installs across supported targets
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/package/npm-native-pack.script.ts`, `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `.github/workflows/native-consumer.yml`, `docs/distribution.md`, `bun.lock`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/package/consumer-runtime-profiles.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `product/yampdf/bindings/ts/package.json`, `.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/npm-worker-input.service.ts`, `package.json`, `product/yampdf/bindings/ts/README.md`
 - **Gate**: type
@@ -81,6 +82,11 @@ The owner chose one npm package. The v0.20.1 SDK uses eight platform npm names. 
   - "`bun run typecheck` and `bun run validate` exit 0, and the native consumer workflow exercises the declared representative platform matrix."
 - ledger: {"activeMs":622323,"agent":"gpt-6-luna","at":"2026-12-13T20:28:57.323Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-ed1ed80d-S3/stage-one-certified-npm-package","wallMs":622323}
 - shipped-in: `a8d3be9e3edf`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- review-log: approved by deepseek-v4.1-flash — verified at 5107eb033421, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Ran once at this delivery; exit 0, result passed: coreVersion 0.10.2, four consumer formats including ESM warm offline, onePageCount 1 and mergedPages 2 in eac… (2) typecheck exit 0 and validate: PASS. native-consumer.yml declares linux-x64, linux-arm64, macos-arm64, macos-x64 npm/managed-renderer jobs plus windows-rendere… — Approved f-ed1ed80d S3 at the current delivery 5107eb033421: npm native smoke passed with offline reuse and no residual worker; typecheck/validate pass and the native consumer matrix is exercised hosted. The musl proof failure in worker-artifacts is S4's, not this slice's.
+- review-attribution: gpt-6-luna from commit 5107eb033421 names refs/heads/wip/implement/gpt-6-luna/f-ed1ed80d-S4/certify-native-worker-matrix (5107eb033421cfb7ef00122041be1a8a232f0e5e), opened by deepseek-v4.1-flash
 
 ### S4 — Certify the eight release workers from their native build targets
 - **Status**: pending
