@@ -54,6 +54,11 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   ```sh
   YAMPDF_PREVIEW_STARTUP_BASELINE=1 bun test apps/preview/tests/design.spec.ts --test-name-pattern 'fresh workspaces reach the canvas' --bail
   ```
+  Add `YAMPDF_PREVIEW_STARTUP_SYNC_HEALTH=1` to that command for the
+  synchronous health control. Both modes use the same verified engine,
+  workload and asset bundle. The default asynchronous status check shares
+  only an in-flight verification and releases it on completion, so each
+  later request reads fresh engine status.
 - **Adaptive PDF.js raster policy**: the viewer scales its raster allowance
   from the measured CSS viewport, device-pixel ratio, the browser's optional
   `deviceMemory` hint and active-versus-idle interaction state. The allowance

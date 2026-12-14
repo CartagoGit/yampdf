@@ -24,6 +24,7 @@ import {
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
+import type { NativeEngineStatus } from '../../../libs/native/native.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -1172,6 +1173,43 @@ lifetimeStressTest('100 real publications release prior viewer resources and pre
 		if (browser) await closePerformanceBrowser(browser);
 	}
 }, 1_200_000);
+
+test('engine health verification leaves the current session responsive', async () => {
+	const started = Promise.withResolvers<AbortSignal>();
+	const pendingStatus = Promise.withResolvers<NativeEngineStatus>();
+	const verified: NativeEngineStatus = {
+		available: true, version: '1.2.3', path: null, policy: 'pinned', state: 'verified',
+	};
+	let reads = 0;
+	server = await createPreviewServer({
+		port: 0,
+		readEngineStatus: async (signal) => {
+			reads++;
+			started.resolve(signal);
+			return pendingStatus.promise;
+		},
+	});
+	const health = fetch(`${server.url}/api/health`, { signal: AbortSignal.timeout(10_000) });
+	void health.catch(() => undefined);
+	try {
+		const signal = await started.promise;
+		const session = await fetch(`${server.url}/api/session`, { signal: AbortSignal.timeout(5_000) });
+		expect(session.status).toBe(200);
+		expect(await session.json()).toMatchObject({ revision: 0, hasPdf: false, generation: null });
+		pendingStatus.resolve(verified);
+		expect(await (await health).json()).toMatchObject({ engine: { available: true, state: 'verified' } });
+
+		const fresh = await fetch(`${server.url}/api/health`);
+		expect(fresh.status).toBe(200);
+		await fresh.arrayBuffer();
+		expect(reads).toBe(2);
+		server.stop();
+		expect(signal.aborted).toBe(true);
+	} finally {
+		pendingStatus.resolve(verified);
+		await health.catch(() => undefined);
+	}
+}, 30_000);
 
 test('a report draft leaves session requests responsive and never publishes a final PDF', async () => {
 	server = await createPreviewServer({ port: 0 });
