@@ -2,7 +2,7 @@
 id: f-6da5194d
 title: "Retain independent benchmark comparisons across SDKs and providers"
 kind: feat
-status: review
+status: done
 type: proposal
 track: benchmarks
 date: 2026-12-14
@@ -53,7 +53,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
 - review-log: approved by deepseek-v4.1-flash — verified at af95757b4132, validate exit 0 and tests 23/24 claimed, no recorded run cited; acceptance 3/3: (1) ran once in G13: exit 0, 23 pass / 0 fail across 24 tests loaded in 2 files (one explicit skip in the suite); cases include independent language/source slots, … (2) ran each once in G13 after af95757b4132: both exit 0; validate ended in validate: PASS and typecheck completed bun x tsc --noEmit with no diagnostics. (3) provisioned the default .cache/yampdf/benchmark-refresh-local from retained verified local benchmark evidence, then ran the exact command: exit 0, status verif… — Re-approved on af95757b4132, the newer merge delivery that changed S1-declared files. It descends from adc52c70f27a and is the merge of S2 on develop; the earlier approval attempt at adc52c70f27a was correctly refused by the stale-delivery guard.
 
 ### S2 — Refresh verified comparisons independently and surface their real provenance
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/benchmarks.yml`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/styles/studio.scss`, `apps/docs/tests/benchmarks.spec.ts`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/src/data/studio.model.ts`, `apps/benchmarks/src/data/studio-evidence.service.ts`, `apps/benchmarks/tests/studio.spec.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`
 - **Gate**: e2e
@@ -64,9 +64,13 @@ The current manifest stores exactly one current plan per workload ID. The persis
 - criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
 - ledger: {"activeMs":172832,"agent":"gpt-6-luna","at":"2026-12-14T18:04:37.832Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-6da5194d-S2/benchmark-studio-localized-lanes","wallMs":6143832}
 - shipped-in: `d32a1aba263e`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
+- criterion-evidence: 1 pass apps/docs/tests/benchmarks.spec.ts @2da099b
+- review-log: approved by deepseek-v4.1-flash — verified at af95757b4132, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) ran once in G13: exit 0, 1 pass / 0 fail; the test exercised EN1440 and ES390, independent JS/Python selection, source/provenance text, canonical workload/comp… (2) ran once in G13: exit 0; JSON output showed verified status, JavaScript and Python multi-slot current/comparable records, independent laneAttempts for Python m… — Verified at af95757b4132, the merge delivery of S2 and the S1 re-delivery. It includes d32a1aba263e test repair and is ancestor of the G13 worktree HEAD.
 
 ## acceptance
 
