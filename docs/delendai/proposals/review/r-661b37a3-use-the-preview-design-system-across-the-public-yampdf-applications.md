@@ -2,7 +2,7 @@
 id: r-661b37a3
 title: "Use the Preview design system across the public YamPdf applications"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -37,6 +37,7 @@ The current site uses a separate palette and header style despite storing the sa
 - acceptance:
   - "`bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts --bail` proves all themes and localized navigation on desktop and mobile, consistent brand chrome and correct Pages asset paths."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `e721851ef5eb`
 
 ## acceptance
 
@@ -46,4 +47,4 @@ The current site uses a separate palette and header style despite storing the sa
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T22:40:43.020Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/r-661b37a3-all-G2/shared-app-shell-branding"}
+- ledger: {"activeMs":216000,"agent":"gpt-6-luna","at":"2026-12-14T22:40:43.020Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/r-661b37a3-all-G2/shared-app-shell-branding","wallMs":1341000}
