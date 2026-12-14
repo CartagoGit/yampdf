@@ -36,7 +36,7 @@ for (const { label, large, repaint, lang, expected } of scenarios) {
 		};
 		const statuses: unknown[][] = [];
 		const finalRenderActivity: boolean[] = [];
-		const controls = { addEventListener: noop, classList: { add: noop, remove: noop } };
+		const controls = { addEventListener: noop, setAttribute: noop, classList: { toggle: noop }, dataset: {} };
 		const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document');
 		Object.defineProperty(globalThis, 'document', {
 			configurable: true,
