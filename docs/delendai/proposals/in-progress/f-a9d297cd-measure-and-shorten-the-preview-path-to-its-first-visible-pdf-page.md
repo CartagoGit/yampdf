@@ -64,6 +64,8 @@ The current managed Chrome design proof at develop f088fcc2e reported first canv
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/performance.spec.ts --bail` produces before and after receipts that identify the reduced phase and the confirmed reduction in work or bytes under the same corpus and pinned toolchain."
   - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/capabilities.spec.ts --bail` verifies desktop and mobile layouts across brand, light and dark themes, including delayed requests, stale results, cancellation and exports."
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @a945900
+- criterion-evidence: 2 pass apps/preview/tests/browser.spec.ts @a945900
 
 ## acceptance
 
