@@ -2,7 +2,7 @@
 id: x-e4e16fd6
 title: "Measure aligned Preview workbench headers after their entrance animations"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -29,13 +29,19 @@ Exact cumulative CI run 49305763485 / job 151714478549 failed its 1280px design 
 - global_gate: none
 
 ### S1 — Wait on both owned panel entrance animations before geometry capture
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing bounded browser polling helper to wait on the two panels' own finite entrance animations before obtaining their absolute rectangles. Preserve the strict title and toolbar alignment checks, mobile stacked handling and reduced-motion behavior.
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'template/data studio is operable'` passes the existing desktop and mobile geometry assertions with the pinned managed browser."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @33bd8f8
+- ledger: {"activeMs":206480,"agent":"gpt-6-luna","at":"2026-12-14T14:42:54.480Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-e4e16fd6-S1/wait-for-preview-panel-entrance-before-geometry","wallMs":206480}
+- shipped-in: `12343f273de2`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @33bd8f8
 
 ## acceptance
 
