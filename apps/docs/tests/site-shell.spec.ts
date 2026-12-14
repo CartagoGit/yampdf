@@ -67,43 +67,62 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           expect(await browser.client.evaluate(`(() => ({
             locale: document.documentElement.lang,
             active: document.querySelector('header nav [aria-current="page"]')?.getAttribute('href'),
-            alternate: document.querySelector('.site-controls__locale')?.getAttribute('href'),
+            logo: document.querySelector('header .app-shell__logo')?.getAttribute('src'),
+            footer: document.querySelector('footer')?.classList.contains('app-shell__footer'),
+            alternate: document.querySelector('#lang option[data-href]')?.getAttribute('data-href'),
             benchmarks: document.querySelector('header nav a[href*="benchmarks"]')?.getAttribute('href'),
-          }))()`)).toEqual({ locale, active: base + route, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
+          }))()`)).toEqual({ locale, active: base + route, logo: base + "assets/branding/favicon.svg", footer: true, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
 
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
           await press(browser.client, "Enter", "Enter", 13);
           expect(await browser.client.evaluate('document.activeElement?.id')).toBe("site-content");
 
-          for (const theme of ["brand", "light", "dark"]) {
-            await browser.client.evaluate(`document.querySelector('button[data-theme="${theme}"]').focus()`);
+          expect(await browser.client.evaluate(`getComputedStyle(document.querySelector('header nav a')).transitionProperty`)).toContain("color");
+          const resultAnimation = `(() => {
+            const result = document.createElement('div');
+            result.className = 'playground__verified';
+            document.body.append(result);
+            const name = getComputedStyle(result).animationName;
+            result.remove();
+            return name;
+          })()`;
+          expect(await browser.client.evaluate(resultAnimation)).toBe("playground-result-in");
+          await browser.client.send("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+          });
+          expect(await browser.client.evaluate(resultAnimation)).toBe("none");
+          const themes = ["brand", "light", "dark"] as const;
+          for (const [index, theme] of themes.entries()) {
+            await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
             await press(browser.client, " ", "Space", 32);
+            await press(browser.client, "Home", "Home", 36);
+            for (let offset = 0; offset < index; offset++) await press(browser.client, "ArrowDown", "ArrowDown", 40);
+            await press(browser.client, "Enter", "Enter", 13);
             expect(await browser.client.evaluate('document.documentElement.dataset.theme')).toBe(theme);
-            expect(await browser.client.evaluate('document.querySelector("button[aria-pressed=true]")?.dataset.theme')).toBe(theme);
+            expect(await browser.client.evaluate('document.getElementById("theme").value')).toBe(theme);
             const result = await browser.client.evaluate(`(() => {
               const background = getComputedStyle(document.documentElement).backgroundColor;
               const styles = (selector) => getComputedStyle(document.querySelector(selector));
               const action = styles('[data-playground-preview]');
-              const control = styles('button[aria-pressed=true]');
-              const ordinaryControl = styles('button[aria-pressed=false]');
+              const control = styles('#theme + [role=combobox]');
               return {
                 text: {
                   introduction: [styles('.lede').color, background],
                   eyebrow: [styles('.eyebrow').color, background],
                   navigation: [styles('header nav a').color, background],
                   previewAction: [action.color, action.backgroundColor],
-                  selectedTheme: [control.color, control.backgroundColor],
-                  ordinaryTheme: [ordinaryControl.color, ordinaryControl.backgroundColor],
+                  themeControl: [control.color, control.backgroundColor],
                 },
                 nonText: {
-                  themeBorder: [ordinaryControl.borderTopColor, background],
-                  keyboardFocus: [control.outlineColor, background],
+                  keyboardFocus: [control.borderTopColor, background],
                 },
-                focusStyle: control.outlineStyle,
+                focusRing: control.boxShadow,
+                sharedSurface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim().toLowerCase(),
               };
-            })()`) as { text: Record<string, [string, string]>; nonText: Record<string, [string, string]>; focusStyle: string };
-            expect(result.focusStyle).toBe("solid");
+            })()`) as { text: Record<string, [string, string]>; nonText: Record<string, [string, string]>; focusRing: string; sharedSurface: string };
+            expect(result.focusRing).not.toBe("none");
+            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c" })[theme]);
             for (const [pairs, minimum] of [[result.text, 4.5], [result.nonText, 3]] as const) {
               const failures = Object.entries(pairs).filter(([, pair]) => contrast(...pair) < minimum);
               expect({ locale, theme, minimum, failures }).toEqual({ locale, theme, minimum, failures: [] });
@@ -119,6 +138,27 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               overflow: document.documentElement.scrollWidth > window.innerWidth,
             };
           })()`)).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "dark", accessed: false, overflow: false });
+
+          await browser.client.evaluate(`(() => {
+            history.replaceState(null, '', '?source=dashboard#site-content');
+            document.getElementById('lang').closest('.dd').querySelector('[role="combobox"]').focus();
+          })()`);
+          await press(browser.client, " ", "Space", 32);
+          if (locale === "en") await press(browser.client, "End", "End", 35);
+          else await press(browser.client, "Home", "Home", 36);
+          await press(browser.client, "Enter", "Enter", 13);
+          const targetLocale = locale === "en" ? "es" : "en";
+          let navigated: unknown;
+          for (let attempt = 0; attempt < 40; attempt++) {
+            navigated = await browser.client.evaluate(`({
+              path: location.pathname, query: location.search, fragment: location.hash,
+              locale: document.documentElement.lang, theme: document.documentElement.dataset.theme
+            })`).catch(() => undefined);
+            if ((navigated as { locale?: string; theme?: string } | undefined)?.locale === targetLocale
+                && (navigated as { theme?: string }).theme === "dark") break;
+            await Bun.sleep(50);
+          }
+          expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: "dark" });
         } finally {
           await browser.close();
         }
