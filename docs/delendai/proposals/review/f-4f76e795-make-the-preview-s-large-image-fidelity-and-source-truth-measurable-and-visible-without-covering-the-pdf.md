@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T19:14:33.876Z
 shipped-in:
   - "6788a6bae06d20ff76efd4680577ad8710c9b8c0"
+  - "514bb76879cd678554058f94dabfe1b1287235a0"
 ---
 
 # f-4f76e795 — Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF
@@ -123,6 +124,15 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 4 fail apps/preview/tests/editor.spec.ts @20a2153
 - ledger: {"activeMs":307037,"agent":"gpt-6.2-sol","at":"2026-12-11T12:48:47.037Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S4/keep-exact-final-stylesheet-source","wallMs":307037}
 - shipped-in: `21fc14e1b52d`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: deepseek-v4.1-flash
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @20a2153
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @20a2153
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @20a2153
+- criterion-evidence: 4 fail apps/preview/tests/editor.spec.ts @20a2153
+- review-log: approved by deepseek-v4.1-flash — verified at 514bb76879cd, validate exit 0 and tests 64/64 claimed, no recorded run cited; acceptance 4/4: (1) Ran once at the current delivery together with document-state.spec.ts; exit 0, 64 tests passed, 0 failed, including stylesheet compile-failure diagnostics that… (2) Same single run; exit 0 with 64/64 passing. (3) Same single run; document-state cases passed, including immutable publication and restored-final metadata separation. (4) Same single run; exit 0, 0 failures across both files. — Approved f-4f76e795 S4 at the current delivery 514bb76879cd: editor.spec.ts and document-state.spec.ts passed 64/64 with exit 0.
+- review-attribution: gpt-6.2-sol from commit 514bb76879cd names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail (514bb76879cd678554058f94dabfe1b1287235a0), opened by deepseek-v4.1-flash
 
 ### S5 — Reconstruct separate-file Summary without job.json
 - **Status**: done

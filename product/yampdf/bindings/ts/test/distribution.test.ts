@@ -12,6 +12,7 @@ import {
 	NATIVE_NOTICE_PATHS,
 } from '../../../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../../../libs/native/worker-assets.service.ts';
+import { signingJobs, workerEnvironment } from '../src/worker-environment.service.ts';
 
 const packageRoot = resolve(import.meta.dir, '..');
 const productRoot = resolve(packageRoot, '../..');
@@ -107,6 +108,31 @@ test('native target selection distinguishes libc and uses the Windows executable
 	expect(nativeTargetFor({ platform: 'linux', arch: 'x64' })).toBeNull();
 });
 
+test('worker environments keep only purpose-specific controls', () => {
+	const source = {
+		PATH: '/usr/bin', HOME: '/tmp/home', YAMPDF_WORKER_CACHE: '/tmp/cache', YAMPDF_OFFLINE: '1',
+		HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_EXTRA_CA_CERTS: '/tmp/ca.pem',
+		NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1',
+		YAMPDF_HOME: '/tmp/yampdf', YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json',
+		NODE_OPTIONS: '--require=secret', AWS_SECRET_ACCESS_KEY: 'synthetic-secret',
+	} satisfies NodeJS.ProcessEnv;
+	const provisioner = workerEnvironment('provisioner', { source });
+	expect(provisioner).toMatchObject({ YAMPDF_WORKER_CACHE: '/tmp/cache', YAMPDF_OFFLINE: '1', HTTPS_PROXY: 'https://proxy.invalid', http_proxy: 'http://proxy.invalid', NODE_USE_ENV_PROXY: '1', NODE_USE_SYSTEM_CA: '1' });
+	expect(provisioner).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
+	expect(provisioner).not.toHaveProperty('NODE_OPTIONS');
+	const probe = workerEnvironment('probe', { source });
+	expect(probe).not.toHaveProperty('YAMPDF_ENGINE');
+	expect(probe).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
+	const worker = workerEnvironment('worker', { source, needsSigner: true, overrides: { TMPDIR: '/preview', YAMPDF_SIGNER_CONFIG: '/override' } });
+	expect(worker).toMatchObject({ YAMPDF_ENGINE: '/tmp/chrome', YAMPDF_SIGNER_CONFIG: '/tmp/signer.json', TMPDIR: '/preview' });
+	expect(worker).not.toHaveProperty('NODE_USE_ENV_PROXY');
+	expect(worker).not.toHaveProperty('NODE_USE_SYSTEM_CA');
+	expect(worker).not.toHaveProperty('AWS_SECRET_ACCESS_KEY');
+	expect(workerEnvironment('worker', { source, needsSigner: false })).not.toHaveProperty('YAMPDF_SIGNER_CONFIG');
+	expect(signingJobs([{ operation: 'render', nested: { operation: 'signPdf' } }])).toBe(false);
+	expect(signingJobs([{ operation: 'signPdf' }])).toBe(true);
+});
+
 test('built entrypoints and declarations support ESM and CommonJS on Node 18', () => {
 	const node = process.env.YAMPDF_NODE_RUNTIME ?? 'node';
 	const build = spawnSync('bun', ['tools/scripts/package/build-ts-binding.script.ts'], { cwd: repoRoot, encoding: 'utf8', timeout: 15_000 });
@@ -177,6 +203,10 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 		const received = join(consumer, 'worker-job.json');
 		writeFileSync(worker, `#!/usr/bin/env node
 const fs = require('node:fs');
+if (process.env.YAMPDF_UNRELATED_TEST_MARKER || process.env.YAMPDF_SIGNER_CONFIG) {
+  process.stderr.write('forbidden environment crossed worker boundary');
+  process.exit(91);
+}
 let input = '';
 process.stdin.setEncoding('utf8');
 process.stdin.on('data', (chunk) => { input += chunk; });
@@ -235,9 +265,9 @@ process.stdin.on('end', () => {
 				.catch((error) => { console.error(error); process.exitCode = 1; });
 		`;
 		const esm = spawnSync(node, ['--input-type=module', '-e', `const fs = await import('node:fs'); const api = await import('yampdf'); ${assertApi}`],
-			{ cwd: consumer, encoding: 'utf8', timeout: 5_000, env: { ...process.env, YAMPDF_WORKER: worker } });
+			{ cwd: consumer, encoding: 'utf8', timeout: 5_000, env: { ...process.env, YAMPDF_WORKER: worker, YAMPDF_UNRELATED_TEST_MARKER: 'synthetic-marker', YAMPDF_SIGNER_CONFIG: '/synthetic/signer.json' } });
 		const cjs = spawnSync(node, ['-e', `const fs = require('node:fs'); const api = require('yampdf'); ${assertApi}`],
-			{ cwd: consumer, encoding: 'utf8', timeout: 5_000, env: { ...process.env, YAMPDF_WORKER: worker } });
+			{ cwd: consumer, encoding: 'utf8', timeout: 5_000, env: { ...process.env, YAMPDF_WORKER: worker, YAMPDF_UNRELATED_TEST_MARKER: 'synthetic-marker', YAMPDF_SIGNER_CONFIG: '/synthetic/signer.json' } });
 		for (const result of [esm, cjs]) {
 			if (result.status !== 0) throw new Error(result.stderr || String(result.error));
 			expect(JSON.parse(result.stdout.trim())).toEqual({ names, diagnostic: 'UNSUPPORTED_CAPABILITY', repeat: true });
