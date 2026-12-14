@@ -1428,7 +1428,7 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 					cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 					peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 					scratchBytes: null,
-					outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`,
+					outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`, pair: attempt.pair,
 				} satisfies BenchmarkSample,
 				oracleReceiptDigest: String((attempt.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
 			})),
