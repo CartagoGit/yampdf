@@ -67,7 +67,8 @@ try {
 `;
 
 function inspectPdf(pdf: Buffer): { text: string; fillColors: string[] } {
-	const result = spawnSync(nodeExecutable, ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
+	// PDF.js runs on the tooling host. The separately selected consumer may use the SDK's older runtime floor.
+	const result = spawnSync('node', ['--input-type=module', '--eval', pdfTextScript, join(root, 'apps/preview/package.json')], {
 		input: pdf, encoding: 'utf8', env: process.env, timeout: 30_000, maxBuffer: 1024 * 1024,
 	});
 	if (result.error || result.status !== 0) {
