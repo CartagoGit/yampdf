@@ -180,21 +180,36 @@ async function publicPublication(release: ReturnType<typeof taggedRelease>, cand
 	const tagsResponse = await readRegistry(`${registry}/-/package/yampdf/dist-tags`, request);
 	if (!tagsResponse.ok) throw new Error(`Could not read public npm dist-tags (HTTP ${tagsResponse.status})`);
 	const tags = await tagsResponse.json() as Record<string, unknown>;
-	if (tags[channel] !== version) throw new Error(`Public npm ${channel} tag does not point at the certified SDK`);
+	const channelVersion = tags[channel];
+	if (typeof channelVersion !== 'string' || !tryParseVersion(channelVersion)
+		|| compareVersions(channelVersion, version) < 0) {
+		throw new Error(`Public npm ${channel} tag does not point at or beyond the certified SDK`);
+	}
 	const { latest } = tags;
-	if (typeof latest !== 'string' || latest !== npmLatest(tags, version, channel)) {
+	if (typeof latest !== 'string' || latest !== npmLatest(tags, channelVersion, channel)) {
 		throw new Error('Public npm latest tag disagrees with the verified lifecycle channels');
 	}
-	return { tarball, channel, channelVersion: version, latest };
+	return { tarball, channel, channelVersion, latest };
 }
 
 interface Ledger {
 	published: Record<string, string>;
 	components: { ts: { releasedVersion: string; releasedCommit: string; publishedVersion: string | null } };
-	publicationReceipts?: Record<string, { version: string; commit: string; sha256: string }>;
+ publicationReceipts?: Record<string, PublicationReceipt & {
+  versions?: Record<string, PublicationReceipt>;
+  channelObservation?: { channel: string; version: string; latest: string; observedAt: string };
+ }>;
 }
 
-interface PublicationReceipt { version: string; commit: string; sha256: string; [key: string]: unknown }
+interface PublicationReceipt {
+ version: string;
+ commit: string;
+ sha256: string;
+ channel?: string;
+ channelVersion?: string;
+ latest?: string;
+ [key: string]: unknown;
+}
 
 function recordReceipt(root: string, receipt: PublicationReceipt): boolean {
 	const lockDirectory = join(root, '.cache', 'yampdf', 'locks');
@@ -222,20 +237,35 @@ function updateLedger(path: string, receipt: PublicationReceipt): boolean {
 	const before = readFileSync(path, 'utf8');
 	const ledger = JSON.parse(before) as Ledger;
 	const component = ledger.components.ts;
-	const previous = ledger.publicationReceipts?.ts;
-	for (const version of [ledger.published.ts, component.publishedVersion, previous?.version]) {
-		if (version && compareVersions(receipt.version, version) < 0) throw new Error('Refusing to downgrade the recorded npm version');
-	}
+ const previous = ledger.publicationReceipts?.ts;
+ const existingVersions = previous?.versions ?? (previous?.version ? { [previous.version]: previous } : {});
 	const releaseOrder = compareVersions(receipt.version, component.releasedVersion);
 	if (releaseOrder > 0 || (releaseOrder === 0 && component.releasedCommit !== receipt.commit)) {
 		throw new Error('The verified npm version must already have a matching Git release in the ledger');
 	}
-	if (previous?.version === receipt.version && (previous.commit !== receipt.commit || previous.sha256 !== receipt.sha256)) {
+ const established = existingVersions[receipt.version];
+ if (established && (established.commit !== receipt.commit || established.sha256 !== receipt.sha256)) {
 		throw new Error('The verified npm receipt conflicts with the existing version');
 	}
-	ledger.published.ts = receipt.version;
-	component.publishedVersion = receipt.version;
-	ledger.publicationReceipts = { ...ledger.publicationReceipts, ts: receipt };
+ const currentVersion = [ledger.published.ts, component.publishedVersion, previous?.version].filter((value): value is string => Boolean(value)).sort(compareVersions).at(-1);
+ const current = currentVersion && previous?.versions?.[currentVersion] ? previous.versions[currentVersion] : previous;
+ const nextCurrent = current && compareVersions(receipt.version, current.version) < 0 ? current : receipt;
+ const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
+ const priorObservation = previous?.channelObservation;
+ const observation = priorObservation
+  && (priorObservation.channel !== receipt.channel
+   || compareVersions(receipt.channelVersion ?? receipt.version, priorObservation.version) < 0
+   || (compareVersions(receipt.channelVersion ?? receipt.version, priorObservation.version) === 0 && priorObservation.latest === receipt.latest))
+  ? priorObservation
+  : {
+   channel: receipt.channel ?? 'unknown',
+   version: receipt.channelVersion ?? receipt.version,
+   latest: receipt.latest ?? receipt.version,
+   observedAt: new Date().toISOString(),
+  };
+ ledger.published.ts = currentVersion && compareVersions(receipt.version, currentVersion) < 0 ? currentVersion : receipt.version;
+ component.publishedVersion = ledger.published.ts;
+ ledger.publicationReceipts = { ...ledger.publicationReceipts, ts: { ...nextCurrent, versions, channelObservation: observation } };
 	const after = `${JSON.stringify(ledger, null, 2)}\n`;
 	if (after === before) return false;
 	const pending = mkdtempSync(join(dirname(path), '.record-npm-'));
