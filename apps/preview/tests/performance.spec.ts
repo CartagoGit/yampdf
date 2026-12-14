@@ -24,7 +24,7 @@ import {
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
-import type { NativeEngineStatus } from '../../../libs/native/native.helper.ts';
+import { NativeError, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -1186,6 +1186,9 @@ test('engine health verification leaves the current session responsive', async (
 		readEngineStatus: async (signal) => {
 			reads++;
 			started.resolve(signal);
+			if (reads === 3) throw new NativeError({
+				ok: false, code: 'RENDER_TIMEOUT', operation: 'engine.status', message: 'status probe expired',
+			});
 			return pendingStatus.promise;
 		},
 	});
@@ -1203,6 +1206,11 @@ test('engine health verification leaves the current session responsive', async (
 		expect(fresh.status).toBe(200);
 		await fresh.arrayBuffer();
 		expect(reads).toBe(2);
+		const unavailable = await fetch(`${server.url}/api/health`);
+		expect(unavailable.status).toBe(400);
+		expect(await unavailable.json()).toMatchObject({
+			ok: false, code: 'ENGINE_UNAVAILABLE', operation: 'engine.status', message: 'status probe expired',
+		});
 		server.stop();
 		expect(signal.aborted).toBe(true);
 	} finally {

@@ -396,7 +396,13 @@ export async function createPreviewServer(opts: {
 	const readEngineStatus = opts.readEngineStatus ?? nativeEngineStatusAsync;
 	let pendingHealth: Promise<NativeEngineStatus> | null = null;
 	function engineHealth(): Promise<NativeEngineStatus> {
-		pendingHealth ??= readEngineStatus(healthLifetime.signal).finally(() => { pendingHealth = null; });
+		pendingHealth ??= readEngineStatus(healthLifetime.signal)
+			.catch((error: unknown) => {
+				// Keep the health endpoint's established diagnostic for a failed status probe.
+				if (!(error instanceof NativeError) || error.diagnostic.code === 'ENGINE_UNAVAILABLE') throw error;
+				throw new NativeError({ ...error.diagnostic, code: 'ENGINE_UNAVAILABLE' });
+			})
+			.finally(() => { pendingHealth = null; });
 		return pendingHealth;
 	}
 	let mergeUploading = false;
