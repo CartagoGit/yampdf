@@ -100,18 +100,27 @@ finally
 static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
 {
     if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("shell fixture requires Linux");
+    var previousPath = Environment.GetEnvironmentVariable("PATH");
+    var previousLowerPath = Environment.GetEnvironmentVariable("path");
+    Environment.SetEnvironmentVariable("PATH", "/usr/bin:/bin");
+    Environment.SetEnvironmentVariable("path", "/synthetic/lowercase-path");
     var environmentWorker = Path.Join(directory, "environment-worker");
     await File.WriteAllTextAsync(environmentWorker,
-        "#!/bin/sh\ncat >/dev/null\n"
+        "#!/bin/sh\n/bin/cat >/dev/null\n"
         + "[ \"$YAMPDF_OFFLINE\" = 1 ] || exit 20\n"
         + "[ -n \"$TMPDIR\" ] || exit 21\n"
-        + "[ -n \"$PATH\" ] || exit 24\n"
+        + "[ \"$PATH\" = /usr/bin:/bin ] || exit 24\n"
         + "[ -z \"$path\" ] || exit 25\n"
         + "[ -z \"$YAMPDF_SIGNER_CONFIG\" ] || exit 22\n"
         + "[ -z \"$YAMPDF_UNRELATED_TEST_MARKER\" ] || exit 23\n"
         + "printf '\\000\\000\\000\\052%s' '{\"ok\":true,\"kind\":\"pdf\",\"payloadLength\":0}'\n");
     File.SetUnixFileMode(environmentWorker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-    await RunEnvironmentWorker(environmentWorker, input);
+    try { await RunEnvironmentWorker(environmentWorker, input); }
+    finally
+    {
+        Environment.SetEnvironmentVariable("PATH", previousPath);
+        Environment.SetEnvironmentVariable("path", previousLowerPath);
+    }
 }
 
 static async Task RunEnvironmentWorker(string worker, ReadOnlyMemory<byte> input)
