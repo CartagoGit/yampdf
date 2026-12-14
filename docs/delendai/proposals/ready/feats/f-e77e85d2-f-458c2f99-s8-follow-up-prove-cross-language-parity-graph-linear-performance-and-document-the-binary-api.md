@@ -32,7 +32,7 @@ The review of f-458c2f99 S8 delegated these criteria here (follow-up), so the re
 
 ### S1 — Prove cross-language parity, graph-linear performance and document the binary API
 - **Status**: pending
-- **Files**: `new:product/yampdf/core/tests/merge_binary_performance_spec.rs`, `new:apps/preview/tests/merge-performance.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`, `docs/quality.md`, `product/yampdf/core/README.md`, `product/yampdf/bindings/README.md`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/tests/worker_contract_spec.rs`, `new:tools/scripts/bindings/parity-cross-binding.script.ts`, `tools/scripts/bindings/test-bindings.script.ts`, `.github/workflows/pr.yml`, `apps/preview/src/server/preview.script.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/performance.spec.ts`
+- **Files**: `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
