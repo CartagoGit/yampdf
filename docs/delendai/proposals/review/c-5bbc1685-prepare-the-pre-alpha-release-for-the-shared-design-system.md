@@ -2,7 +2,7 @@
 id: c-5bbc1685
 title: "Prepare the pre-alpha release for the shared design system"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -38,6 +38,7 @@ Preview, the dashboard and the public applications now use the same application 
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` is byte-identical across repeated preparation and preserves publication receipts."
   - "`bun test tools/scripts/release/engine/tests --bail` verifies deterministic metadata and exact promotion guardrails."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `babfc8b25d1a`
 
 ## acceptance
 
@@ -48,4 +49,4 @@ Preview, the dashboard and the public applications now use the same application 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T23:25:19.697Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/c-5bbc1685-all-G2/prepare-ui-patch"}
+- ledger: {"activeMs":1532303,"agent":"gpt-6-luna","at":"2026-12-14T23:25:19.697Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/c-5bbc1685-all-G2/prepare-ui-patch","wallMs":1532303}
