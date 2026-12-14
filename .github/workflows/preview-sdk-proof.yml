@@ -44,7 +44,7 @@ jobs:
           bun-version: 1.4.3
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .github/.node-version
+          node-version-file: .github/.node-lts-version
           package-manager-cache: false
       - uses: dtolnay/rust-toolchain@stable
       - name: Fetch certified project evidence

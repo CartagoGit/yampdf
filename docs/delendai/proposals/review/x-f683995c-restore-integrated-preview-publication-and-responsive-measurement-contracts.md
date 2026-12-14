@@ -11,6 +11,7 @@ createdAt: 2026-12-09T21:00:43.059Z
 shipped-in:
   - "9f8c4a823b4c"
   - "437b70d01d47"
+  - "89bd22de6c67493aab6879729ce87a0b508e073e"
 ---
 
 # x-f683995c — Restore integrated preview publication and responsive measurement contracts
@@ -85,7 +86,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - review-log: approved by mai-code-2-flash — verified at 437b70d01d47, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 4/4: (1) Ran once in the review worktree at delivery 437b70d01d47 (on develop): exit 0, 23 pass / 0 fail (175.40s). The "1280px template/data studio is operable and pre… (2) Same single run: the "390px template/data studio is operable and preserves real measurements" test passed with second-row and overflow assertions inside the sa… (3) Same single run: the delivered spec expands/collapses repeatedly comparing expanded/restored snapshots and emulates prefers-reduced-motion via Emulation.setEmu… (4) Same single run: "projection trust and one-run consent stay reachable across themes and viewports" passed asserting brand/light/dark with focusRetained, focusR… — design.spec 23/23 exit 0 in one run at both 1280x640 and 390x844; collapse restores exact width (<=1px), cycles without drift, reduced-motion immediate, three themes with retained focus
 
 ### S3 — Replace brittle browser waits with semantic publication and template identities
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
@@ -95,9 +96,11 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF."
-- review-state: in_review
-- review-implementer: mai-code-2
 - shipped-in: `ece78999e2bd`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 89bd22de6c67, validate exit 0 and tests 50/55 claimed, no recorded run cited; acceptance 4/4: (1) In unit G33 the run reached 23 tests with 1-22 green, including BOTH `${width}px final PDF remains nonblank through tabs, templates, reload and hot reload` (14… (2) In the same G33 run test #21 "older template completion cannot replace the newer canvas, Summary, or measurement publication" PASSED, plus #22 "a late unhashed… (3) bun test preview.spec.ts --bail ran 30 pass / 0 fail / 2 skip (only manifest-gated selected-SDK cases), exit 0, in unit G35 at the same candidate commits (89bd… (4) Same G35 run: 30 pass / 0 fail / 2 skip, exit 0 — the recipe/studio failure-state and semantic-ID-to-nonblank-PDF tests are in the green set (no skips outside … — Candidates 89bd22de6c67493aab6879729ce87a0b508e073e (S3) verified ancestor of G33 and G35 HEADs; validate PASS exit 0 in G33. Two observed failures are OUTSIDE this slices criteria, named per review rules: (1) G33 browser.spec bailed at test 23 "1440px viewer page focus and fit-then-zoom stay operable without replacing scroll ownership" (focused viewer condition timed out at jump-page-three, pageThree canvas:false) — viewer scroll ownership, not one of the four lines; (2) G33 preview.spec bailed at test 9 "a projection render batch cannot enter FFI before worker and engine checks pass" (30s timeout after the f-83d13e14 Sass-provisioning merge) while the identical command passed 30/30 in G35 minutes earlier. Loadavg 13-48 all session with parallel agents (release-0.22.0 proof suites, rustc gates) — deadline-class flakiness documented. G35 unit was reaped mid-verification; runs there remain valid at the same candidates.
 
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending

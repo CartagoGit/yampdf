@@ -118,6 +118,7 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 	distribution,
 }): readonly PackageIdentity[] {
 	const manifests = inputs.manifests ?? loadPackageManifests(root);
+	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
 	return Object.entries(inputs.components.components).map(([id, definition]) => {
 		const componentId = id as ComponentId;
 		const candidate = inputs.distribution.candidateFormats[componentId as keyof typeof inputs.distribution.candidateFormats];
@@ -125,7 +126,7 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 			?? packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
 		const manifest = manifests[definition.manifest ?? ''];
 		const packageName = manifestName(manifest);
-		const componentState = inputs.state.components[componentId];
+		const componentState = releasedComponents[componentId];
 		const publishedVersion = componentState?.publishedVersion ?? inputs.state.published[componentId as keyof typeof inputs.state.published] ?? null;
 		const receipt = inputs.state.publicationReceipts?.[componentId as keyof typeof inputs.state.publicationReceipts] as Record<string, unknown> | undefined;
 		const verifiedPublication = registry === 'npm'
