@@ -2,7 +2,7 @@
 id: x-16d6853d
 title: "Bound the top-level Benchmarks Studio attempt receipt"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: benchmarks
 date: 2026-12-14
