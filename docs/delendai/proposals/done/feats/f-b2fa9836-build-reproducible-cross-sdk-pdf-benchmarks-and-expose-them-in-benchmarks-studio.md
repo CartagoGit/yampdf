@@ -2,7 +2,7 @@
 id: f-b2fa9836
 title: "Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio"
 kind: feat
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-13
@@ -11,6 +11,10 @@ createdAt: 2026-12-13T07:34:47.364Z
 shipped-in:
   - "3d631051546196f589108886efb6c91c96b02532"
   - "24601e17a7b8"
+  - "cd39754bf0cc"
+  - "7688fbb06556"
+  - "16ce634b827b"
+  - "864fecc99746"
 ---
 
 # f-b2fa9836 — Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio
@@ -98,7 +102,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-log: approved by mai-code-2-flash — verified at 24601e17a7b8, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 3/3: (1) Ran the exact named command in G59 at the re-delivered tree (24601e17a7b8 verified ancestor of G59 HEAD before the run):11 pass /0 fail, exit0 (36 expect() cal… (2) Ran the exact named command in G59: exit0 — after building the manifest with the local explicit run (refresh.script.ts --profile=smoke --output=.cache/yampdf/b… (3) bun run validate PASS exit0 AND bun run typecheck exit0 in G59 (after bun install --frozen-lockfile refreshed the unit for the new apps/benchmarks workspace — … — Gate e2e satisfied at the re-delivered commit24601e17a7b8 (the review tool reported the earlier5353e614ab39 was superseded by this delivery changing the same files; verified it is an ancestor of G59 HEAD BEFORE running the acceptance commands, so all evidence above is at the current delivery).11/11 refresh spec, offline smoke verify exit0, validate + typecheck green. The first verify attempt failed only because I passed the manifest FILE path as --output (the script treats --output as the artifact root) — rebuilt at the correct root and it passed; no slice defect. Competing suites0 at start.
 
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S7]
 - **Files**: `libs/app-shell`, `libs/benchmark-contract`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `.github/actions/build-docs/action.yml`, `bun.lock`, `releases/components.json`, `del:tools/scripts/benchmark-artifacts/benchmark-artifacts.model.ts`, `del:tools/scripts/benchmark-artifacts/refresh.service.ts`, `del:tools/scripts/benchmark-artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/verify.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `releases/compatibility.json`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: e2e
@@ -114,9 +118,17 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
 - ledger: {"activeMs":1066082,"agent":"gpt-6-luna","at":"2026-12-14T14:15:58.082Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio","wallMs":1066082}
 - shipped-in: `7688fbb06556`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @7688fbb
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @7688fbb
+- criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
+- review-log: approved by mai-code-2-flash — verified at 7688fbb06556, validate exit 0 and tests 18/18 claimed, no recorded run cited; acceptance 5/5: (1) Ran the exact named command in G60 at shipped-in:3 pass /0 fail, exit0 (18 expect() calls) — repository base-path routing and per-surface state across Docs, Pr… (2) Ran the exact named command in G60:10 pass /0 fail, exit0 (287 expect() calls) — the existing locale routes build and the examples round-trip green across both… (3) Ran the exact named command in G60:5 tests ran,0 fail, exit0 (studio.spec and apps/docs/tests/benchmarks.spec.ts) — language-first selection, real artifact rec… (4) Ran the exact named command in G60: first attempt exited1 with the scripts own guard ("No verified benchmark artifact found. Set YAMPDF_BENCHMARK_ARTIFACT...")… (5) bun run validate PASS exit0 AND bun run typecheck exit0 in G60 at shipped-in7688fbb06556 (fresh bun install --frozen-lockfile and cargo build of yampdf-engine/… — Gate e2e satisfied: all five criteria green in G60 (navigation3/3, site-build+playground10/10, studio+benchmarks5/50fail, benchmarks --check exit0 with the locally refreshed smoke artifacts, validate+typecheck exit0). Candidate7688fbb06556 verified ancestor of G60 HEAD. Competing suites0 at start.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio on develop (refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio) (7688fbb065561c27bb0656b249b808f78558c2df), opened by mai-code-2-flash
 
 ### S5 — Use runner temp paths only in supported workflow contexts
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `.github/workflows/benchmarks.yml`
 - **Gate**: e2e
@@ -127,9 +139,14 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
 - ledger: {"activeMs":57171,"agent":"gpt-6-luna","at":"2026-12-14T12:13:06.171Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S5/benchmark-workflow-runner-context","wallMs":57171}
 - shipped-in: `6cf5c88f89cf`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 16ce634b827b, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Verified in .github/workflows/benchmarks.yml at delivery 16ce634b827b (ancestor of HEAD): the job-level env block of the refresh job contains only YAMPDF_NO_SA… (2) Ran exactly as declared: exit 0 with verdict "validate: PASS". (3) Proven by GitHub Actions run https://github.com/CartagoGit/yampdf/actions/runs/49312802102: event=push on develop at sha 8e85645c4 which CONTAINS the fix (git … — All three acceptance items executed at the tree containing delivery 16ce634b827b (ancestor of HEAD): workflow context inspection + CI WORKFLOWS AUDIT PASS + validate PASS + the green push-triggered refresh run. Non-goals hold: no job-level runner.temp anywhere, the paths step only emits outputs, no behavior change beyond context correctness.
+- review-attribution: gpt-6-luna from commit 16ce634b827b names refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context (16ce634b827bcd397b08249e42836210bc10bf53), opened by mai-code-2-flash
 
 ### S6 — Share benchmark temporary paths across refresh, verify and retention steps
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S5]
 - **Files**: `.github/workflows/benchmarks.yml`
 - **Gate**: e2e
@@ -140,9 +157,14 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
 - shipped-in: `16ce634b827b`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 864fecc99746, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 3/3: (1) Verified in .github/workflows/benchmarks.yml at delivery 864fecc99746 (ancestor of HEAD): step "Define benchmark artifact paths" (line51) emits evidence=$RUNNE… (2) bun run validate exit 0 with verdict "validate: PASS"; YAML structure validated by `bun tools/scripts/ci/workflows.script.ts` exit 0 with verdict "CI WORKFLOWS… (3) GitHub Actions run https://github.com/CartagoGit/yampdf/actions/runs/49312802102 (event=push on develop at sha 8e85645c4, git merge-base --is-ancestor confirms… — All three acceptance items executed at the tree containing delivery 864fecc99746 (ancestor of HEAD): workflow structure inspection, validate + CI WORKFLOWS AUDIT PASS, and the hosted push run whose sha contains the fix with the full paths→restore→refresh→verify→retain chain green. Non-goals hold: paths are emitted once at step level, retention only writes on its declared condition, verify stays offline.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context on develop (refs/heads/wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context) (864fecc997461768e848c84b38710485d23189e0), opened by mai-code-2-flash
 
 ### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
-- **Status**: review
+- **Status**: done
 - **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `apps/preview/src/application/studio-controller.service.ts`, `new:libs/app-shell/tests/navigation.spec.ts`, `new:apps/docs/tests/site-shell.spec.ts`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Build a reusable Preact shell and semantic navigation/theme foundation for Docs and Preview only. Resolve repository Pages base paths and preserve locale/theme preferences through links; preserve Preview query state; expose local Preview handoff only after an explicit user action. Generate and validate the loopback Preview handoff through one safe shared helper used by site controls and the Playground page, rather than duplicating a hardcoded origin. Compile Docs Sass from its source file so shared tokens resolve. The shell may reserve a future Benchmarks route internally, but must render no Benchmarks link until S4 provides a working route. Keep this slice independent of benchmark reports, workers and S3. Use canonical brand tokens and semantic foreground/background pairs that meet WCAG AA for text and controls; do not use white text on turquoise for CTA copy. Use the existing managed browser and Rust build/cache in Docs CI, provisioning them before browser-backed tests.
@@ -154,11 +176,17 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
 - ledger: {"activeMs":332984,"agent":"gpt-6-luna","at":"2026-12-14T13:14:51.984Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S7/shared-app-shell","wallMs":332984}
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
 - shipped-in: `cd39754bf0cc`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+- review-log: approved by mai-code-2-flash — verified at cd39754bf0cc, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g60, delivery cd39754bf0cc ancestor of HEAD): exit 0 with 3 pass, 0 fail, 18 expect(… (2) Ran exactly as declared: exit 0 with 6 pass, 0 fail, 90 expect() calls (7.50s) — Sass compilation resolving shared tokens plus semantic navigation/keyboard and… (3) Both ran exactly as declared: bun run validate exit 0 with verdict "validate: PASS"; bun run typecheck exit 0 (bun x tsc --noEmit). (4) Verified in .github/actions/build-docs/action.yml (the action docs.yml invokes): line11 `uses: dtolnay/rust-toolchain@stable`, line12 `uses: Swatinem/rust-cach… — All four acceptance items executed at the tree containing delivery cd39754bf0cc (ancestor of HEAD): navigation3/3 + site-build/site-shell6/6 (9 countable tests), validate PASS, typecheck 0, workflow claim verified by file inspection. Non-goals hold: app-shell is shared code with explicit handoff, contrast pairs are tested not eyeballed, browser provisioning stays repository-pinned.
 
 ## acceptance
 
