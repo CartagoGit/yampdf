@@ -10,8 +10,9 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistryAt, type Registry } from './registry.helper.ts';
 import { componentReleasePaths, projectChangeNotes } from './project-changelog.service.ts';
-import { tagRevision } from './git.helper.ts';
+import { readFile, tagRevision } from './git.helper.ts';
 import { formatReleaseSection, replaceReleaseSection } from './changelog-section.service.ts';
+import { parseCoreRange, readCoreRequirement } from './compatibility.service.ts';
 
 /** The changelog of a component lives next to it. */
 export function changelogPath(componentPath: string): string {
@@ -110,20 +111,27 @@ export function writeComponentChangelogs(
 		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
 		const componentBaseline = plan.componentBaselines?.[entry.component];
 		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
+		const adoptedCore = def.dependsOn.includes('core') ? coreVersion : null;
+		let dependenciesChanged = entry.dependenciesChanged;
 		let notes: string | undefined;
 		if (baseline !== plan.target) {
 			if (!historicalRegistries.has(baseline)) historicalRegistries.set(baseline, loadRegistryAt(baseline, root));
 			const historical = historicalRegistries.get(baseline)?.components[entry.component];
 			const scope = { productionPaths: componentReleasePaths(def, historical) };
 			notes = projectChangeNotes(baseline, plan.target, scope, root) || undefined;
+			// Prepare builds its plan from Git before writing the adopted core range.
+			if (adoptedCore && !dependenciesChanged) {
+				const previousPath = historical?.manifest ?? def.manifest;
+				const previousManifest = previousPath ? readFile(baseline, previousPath, root) : null;
+				const previousRange = previousManifest === null ? null : parseCoreRange(previousManifest, historical?.kind ?? def.kind);
+				const preparedRange = readCoreRequirement(root, entry.component, def.kind, def.manifest).range;
+				dependenciesChanged = previousRange !== null && preparedRange !== null && previousRange !== preparedRange;
+			}
 		}
-		const facts = { ...entry, nextVersion: version, notes };
-		// The core does not adopt a core: it IS the core. Only a component
-		// that depends on it mentions the core version.
-		const adopts = def.dependsOn.includes('core') ? coreVersion : null;
+		const facts = { ...entry, nextVersion: version, notes, dependenciesChanged };
 		if (existing) {
 			const refreshed = replaceReleaseSection(
-				existing, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adopts),
+				existing, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adoptedCore),
 			);
 			if (refreshed !== null) {
 				if (refreshed !== existing) {
@@ -133,7 +141,7 @@ export function writeComponentChangelogs(
 				continue;
 			}
 		}
-		const text = renderChangelog(existing, facts, def.title, def.registry, adopts);
+		const text = renderChangelog(existing, facts, def.title, def.registry, adoptedCore);
 		writeFileSync(abs, text);
 		written.push(path);
 	}
