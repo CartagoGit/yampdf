@@ -20,12 +20,15 @@ class SignatureSigningAdapterTests(unittest.TestCase):
         self.worker = Path(self.temp.name) / "worker.py"
         self.capture = Path(self.temp.name) / "request.json"
         self.cwd_capture = Path(self.temp.name) / "cwd.txt"
+        self.env_capture = Path(self.temp.name) / "env.json"
         self.worker.write_text('''#!/usr/bin/env python3
 import json, os, struct, sys
 line = sys.stdin.readline()
-open(os.environ["YAMPDF_CAPTURE"], "w").write(line)
-open(os.environ["YAMPDF_CWD_CAPTURE"], "w").write(os.getcwd())
-if os.environ.get("YAMPDF_FAKE_FAILURE") == "1":
+open(__CAPTURE__, "w").write(line)
+open(__CWD_CAPTURE__, "w").write(os.getcwd())
+keys = ("YAMPDF_TEST_UNRELATED_PARENT", "NODE_OPTIONS", "GITHUB_TOKEN", "PATH", "YAMPDF_SIGNER_CONFIG", "YAMPDF_OFFLINE")
+open(__ENV_CAPTURE__, "w").write(json.dumps({key: key in os.environ for key in keys}))
+if json.loads(line).get("signerAlias") == "missing":
     header = {"ok": False, "code": "SECURITY_POLICY", "operation": "signPdf", "message": "signer alias is not authorized", "payloadLength": 0}
     payload = b""
 else:
@@ -33,13 +36,20 @@ else:
     header = {"ok": True, "kind": "pdf", "payloadLength": len(payload)}
 encoded = json.dumps(header, separators=(",", ":")).encode()
 sys.stdout.buffer.write(struct.pack(">I", len(encoded)) + encoded + payload)
-''', encoding="utf-8")
+'''.replace("__CAPTURE__", repr(str(self.capture)))
+                .replace("__CWD_CAPTURE__", repr(str(self.cwd_capture)))
+                .replace("__ENV_CAPTURE__", repr(str(self.env_capture))), encoding="utf-8")
         self.worker.chmod(0o755)
-        self.old = {name: os.environ.get(name) for name in ("YAMPDF_WORKER", "YAMPDF_CAPTURE", "YAMPDF_FAKE_FAILURE", "YAMPDF_CWD_CAPTURE")}
-        os.environ["YAMPDF_WORKER"] = str(self.worker)
-        os.environ["YAMPDF_CAPTURE"] = str(self.capture)
-        os.environ["YAMPDF_CWD_CAPTURE"] = str(self.cwd_capture)
-        os.environ.pop("YAMPDF_FAKE_FAILURE", None)
+        environment = {
+            "YAMPDF_WORKER": str(self.worker),
+            "YAMPDF_SIGNER_CONFIG": "/synthetic/config.json",
+            "YAMPDF_TEST_UNRELATED_PARENT": "synthetic-marker",
+            "NODE_OPTIONS": "synthetic-marker",
+            "GITHUB_TOKEN": "synthetic-marker",
+            "YAMPDF_OFFLINE": "1",
+        }
+        self.old = {name: os.environ.get(name) for name in environment}
+        os.environ.update(environment)
         self.addCleanup(self._restore_env)
 
     def _restore_env(self):
@@ -62,8 +72,16 @@ sys.stdout.buffer.write(struct.pack(">I", len(encoded)) + encoded + payload)
         self.assertEqual((byte_job["outputPath"], byte_job["overwrite"]), ("signed-bytes.pdf", False))
         self.assertFalse(any("private" in key.lower() or "config" in key.lower() for key in byte_job))
 
+    def test_worker_environment_follows_the_top_level_operation(self):
+        yampdf.sign_pdf("source.pdf", "operator")
+        self.assertEqual(json.loads(self.env_capture.read_text(encoding="utf-8")), {
+            "YAMPDF_TEST_UNRELATED_PARENT": False, "NODE_OPTIONS": False, "GITHUB_TOKEN": False,
+            "PATH": True, "YAMPDF_SIGNER_CONFIG": True, "YAMPDF_OFFLINE": True,
+        })
+        yampdf.render_job({"contractVersion": 0, "operation": "render", "content": {"operation": "signPdf"}})
+        self.assertFalse(json.loads(self.env_capture.read_text(encoding="utf-8"))["YAMPDF_SIGNER_CONFIG"])
+
     def test_worker_authorization_error_keeps_shared_diagnostic(self):
-        os.environ["YAMPDF_FAKE_FAILURE"] = "1"
         with self.assertRaises(yampdf.YamPdfError) as caught:
             yampdf.sign_pdf("source.pdf", "missing")
         self.assertEqual((caught.exception.code, caught.exception.operation, caught.exception.message), ("SECURITY_POLICY", "signPdf", "signer alias is not authorized"))

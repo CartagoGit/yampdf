@@ -26,6 +26,37 @@ $inputs = array_map('file_get_contents', array_slice($argv, 2));
 if (file_put_contents('merged.pdf', YamPdf\\mergeBytes($inputs)) === false) exit(1);
 `;
 
+const environmentProbeWorker = `#!/usr/bin/env python3
+import json, os, struct, sys
+job = json.loads(sys.stdin.readline())
+if any(key in os.environ for key in ('YAMPDF_TEST_UNRELATED_PARENT', 'NODE_OPTIONS', 'GITHUB_TOKEN')):
+    raise SystemExit('unrelated parent settings crossed the SDK worker boundary')
+if (job['operation'] == 'signPdf') != ('YAMPDF_SIGNER_CONFIG' in os.environ):
+    raise SystemExit('signer settings did not match the top-level operation')
+if os.environ.get('YAMPDF_OFFLINE') != '1' or not os.environ.get('TMPDIR'):
+    raise SystemExit('required offline or temporary directory settings missing')
+payload = b'%PDF-environment-probe'
+header = json.dumps({'ok': True, 'kind': 'pdf', 'payloadLength': len(payload)}).encode('utf-8')
+sys.stdout.buffer.write(struct.pack('>I', len(header)) + header + payload)
+`;
+const environmentProbes = {
+	python: `import sys
+sys.path.insert(0, sys.argv[1])
+from yampdf import render_job, sign_pdf
+if render_job({'contractVersion': 0, 'operation': 'render', 'html': '<p>Probe</p>'}) != b'%PDF-environment-probe':
+    raise SystemExit('render did not reach the synthetic worker')
+if sign_pdf('unused.pdf', 'synthetic') != b'%PDF-environment-probe':
+    raise SystemExit('signing did not reach the synthetic worker')
+`,
+	php: `<?php
+require $argv[1];
+if (YamPdf\\renderJob(['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>Probe</p>']) !== '%PDF-environment-probe'
+    || YamPdf\\signPdf('unused.pdf', 'synthetic') !== '%PDF-environment-probe') {
+    throw new RuntimeException('Request did not reach the synthetic worker');
+}
+`,
+} as const;
+
 function run(command: string, args: string[], cwd: string, input?: string): { stdout: Buffer; stderr: string } {
 	const result = spawnSync(command, args, { cwd, input, timeout: 120_000, maxBuffer: 8 * 1024 * 1024 });
 	if (result.status !== 0) {
@@ -94,12 +125,15 @@ try {
 		components: Record<Language, { version: string }>;
 	};
 
-	function inToolbox(cwd: string, args: string[], input?: string) {
+	function inToolbox(cwd: string, args: string[], input?: string, probeWorker?: string) {
 		return run('/usr/bin/docker', [
 			'run', '--rm', '--pull=never', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`, '-i',
 			'-v', `${packageRoot}:${packageRoot}:ro`, '-v', `${cwd}:${cwd}`, '-w', cwd,
 			...(toolchains ? ['-v', `${toolchains}:${toolchains}:ro`] : []),
-			'-e', `HOME=${cwd}`, '-e', `TMPDIR=${cwd}`, '-e', `YAMPDF_WORKER=${worker}`, toolboxImageId, ...args,
+			'-e', `HOME=${cwd}`, '-e', `TMPDIR=${cwd}`, '-e', `YAMPDF_WORKER=${probeWorker ?? worker}`,
+			...(probeWorker ? ['-e', 'YAMPDF_TEST_UNRELATED_PARENT=synthetic', '-e', 'NODE_OPTIONS=synthetic',
+				'-e', 'GITHUB_TOKEN=synthetic', '-e', 'YAMPDF_SIGNER_CONFIG=synthetic', '-e', 'YAMPDF_OFFLINE=1'] : []),
+			toolboxImageId, ...args,
 		], scratch, input);
 	}
 
@@ -152,12 +186,23 @@ try {
 			writeFileSync(join(cwd, 'consumer.php'), phpExample);
 			inToolbox(cwd, [command, '-n', 'consumer.php', join(bindings, 'php/src/functions.php'), ...names]);
 		}
+		if (language === 'python' || language === 'php') {
+			const syntheticWorker = join(cwd, 'environment-worker');
+			writeFileSync(syntheticWorker, environmentProbeWorker, { mode: 0o700 });
+			const probe = `environment-probe.${language === 'python' ? 'py' : 'php'}`;
+			writeFileSync(join(cwd, probe), environmentProbes[language]);
+			const invocation = language === 'python'
+				? [command, '-IB', probe, join(bindings, 'python/src')]
+				: [command, '-n', probe, join(bindings, 'php/src/functions.php')];
+			inToolbox(cwd, invocation, undefined, syntheticWorker);
+		}
 		const merged = inspect(cwd, 'merged.pdf');
 		if (merged.pages !== 2 || JSON.stringify(merged.boxesMm) !== orderedBoxes) {
 			throw new Error(`${language} ${version} did not preserve the two distinct input page geometries in order`);
 		}
 		inToolbox(cwd, ['qpdf', '--check', 'merged.pdf']);
-		return { language, version, sdkVersion: manifest.components[language].version, boxesMm: merged.boxesMm };
+		return { language, version, sdkVersion: manifest.components[language].version, boxesMm: merged.boxesMm,
+			...(language === 'java' ? {} : { workerEnvironmentVerified: true }) };
 	}));
 	if (digest(archive) !== archiveSha256 || digest(worker) !== workerSha256 || JSON.stringify(sourceDigests()) !== JSON.stringify(sdkSha256)) {
 		throw new Error('A runtime changed verified artifact bytes');

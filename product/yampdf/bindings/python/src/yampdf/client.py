@@ -26,6 +26,8 @@ from .version_constant import (
     WORKER_PROTOCOL_VERSION,
 )
 
+from .worker_environment_constant import DEVELOPMENT_KEYS, SIGNING_KEY, SIGNING_OPERATION, WORKER_KEYS
+
 import base64
 import json
 import os
@@ -198,7 +200,10 @@ def _execute_worker(command: list, payload: bytes, cwd: str, timeout: float,
 
 def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
          expected: Optional[int] = None, *, working_directory: Optional[str] = None) -> list:
-    env = dict(os.environ)
+    keys = WORKER_KEYS + (DEVELOPMENT_KEYS if _WORKING_DIRECTORY != _ROOT else ())
+    if any(job.get("operation") == SIGNING_OPERATION for job in jobs):
+        keys += (SIGNING_KEY,)
+    env = {key: os.environ[key] for key in keys if key in os.environ}
     if working_directory == "." and "YAMPDF_HOME" not in env:
         env["YAMPDF_HOME"] = str(_WORKING_DIRECTORY)
     if engine_path:
