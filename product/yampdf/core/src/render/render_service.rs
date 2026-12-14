@@ -6,7 +6,7 @@
 //! profile cleanup on close (no orphan processes — tested).
 
 use std::collections::{BTreeMap, HashSet};
-use std::io::{self, BufRead, BufReader, ErrorKind, Read, Write};
+use std::io::{self, BufReader, ErrorKind, Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
