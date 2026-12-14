@@ -2,7 +2,7 @@
 id: x-70075f7c
 title: "x-f683995c S4 follow-up: Reproduce the latest five failures and restore the complete integrated preview suite"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -33,7 +33,7 @@ The review of x-f683995c S4 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Reproduce the latest five failures and restore the complete integrated preview suite
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: none
@@ -41,6 +41,9 @@ The review of x-f683995c S4 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/performance.spec.ts, apps/preview/tests/reader.spec.ts, apps/preview/tests/repeat.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/hot-reload.spec.ts"
   - "`bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/performance.spec.ts, apps/preview/tests/reader.spec.ts, apps/preview/tests/repeat.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/hot-reload.spec.ts"
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/performance.spec.ts, apps/preview/tests/reader.spec.ts, apps/preview/tests/repeat.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/hot-reload.spec.ts"
+- shipped-in: `101c914a4080`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
