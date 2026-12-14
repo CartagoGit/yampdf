@@ -2,7 +2,7 @@
 id: x-952026a6
 title: "Expose actual download coverage and provider freshness"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: docs
 date: 2026-12-14
@@ -30,7 +30,7 @@ The dashboard offers 90 days while scheduled snapshots request 30. A direct offi
 - global_gate: none
 
 ### S1 — Collect and display honest coverage and freshness end to end
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/package-downloads.yml`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/downloads.spec.ts`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `libs/package-downloads/downloads-cli.service.ts`, `libs/package-downloads/downloads-query.service.ts`, `libs/package-downloads/downloads.service.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `tools/scripts/package/downloads-collect.script.ts`, `tools/scripts/package/downloads-collect.spec.ts`
 - **Gate**: type
 - **Decisions**: Collect one bounded 90-day range by default and distinguish requested calendar days, observed daily counts, and version or cumulative data. Apply the same query to CLI JSON, CLI text, and dashboard. Existing 30-day and partial snapshots remain readable, with selected coverage disclosed. Do not construct counts for missing dates. Derive source and scope coverage from validated observations. Preserve observation and payload timestamps on failure or conditional cache reuse. Distinguish stale fallback from omitted partial rows and distinguish snapshot creation from last successful provider evidence. Keep the existing provider failure, counter-reset, and historical receipt behavior. Size the bars within the chart, allow mobile site navigation to wrap, and leave the full history table scrollable inside its own panel.
@@ -39,6 +39,12 @@ The dashboard offers 90 days while scheduled snapshots request 30. A direct offi
   - "`bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts --bail` proves a 90-day selection with full and partial legacy snapshots, honest source and scope, and compatible exported rows."
   - "`bun test tools/scripts/package/downloads-collect.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts --bail` proves mixed provider success, per-source failure, unchanged conditional responses, and partial restoration without fresh-looking stale rows."
   - "A browser check at 320, 390, and 1440 px with 90 daily npm observations keeps the page within the viewport and exports every daily observation."
+- shipped-in: `6e9f698d589f`
+- ledger: {"activeMs":242000,"agent":"gpt-5.6-luna","at":"2026-12-14T09:53:33.275Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-952026a6-S1/expose-actual-download-coverage-and-provider","wallMs":242000}
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @73256d0
+- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @73256d0
 
 ## acceptance
 
