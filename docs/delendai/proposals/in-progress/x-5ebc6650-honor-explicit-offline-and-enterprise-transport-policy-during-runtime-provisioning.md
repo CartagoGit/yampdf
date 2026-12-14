@@ -42,7 +42,7 @@ The TypeScript worker resolver treats only 1 as offline while the native Sass pa
 
 ### S2 — Apply scoped proxy and additional trust to verified runtime downloads
 - **Status**: pending
-- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/verified_download_service.rs`, `product/yampdf/core/tests/fixtures/download/ca.pem`, `product/yampdf/core/tests/fixtures/download/server.pem`, `product/yampdf/core/tests/fixtures/download/server-key.pem`, `docs/planning/05-runtime-security.md`
+- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/src/io/verified_download_service.rs`, `product/yampdf/core/tests/fixtures/download/ca.pem`, `product/yampdf/core/tests/fixtures/download/wrong-ca.pem`, `product/yampdf/core/tests/fixtures/download/server.pem`, `product/yampdf/core/tests/fixtures/download/server-key.pem`, `docs/planning/05-runtime-security.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
