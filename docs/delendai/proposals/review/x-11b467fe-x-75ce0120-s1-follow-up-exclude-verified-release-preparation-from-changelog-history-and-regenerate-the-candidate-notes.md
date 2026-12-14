@@ -2,7 +2,7 @@
 id: x-11b467fe
 title: "x-75ce0120 S1 follow-up: Exclude verified release preparation from changelog history and regenerate the candidate notes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -31,12 +31,17 @@ The review of x-75ce0120 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Exclude verified release preparation from changelog history and regenerate the candidate notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves genuine changes survive, a historical preparation-only commit is excluded, and a similar subject with production-source edits remains visible. — proven by tools/scripts/release/engine/tests/project-changelog.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
+- ledger: {"activeMs":64464,"agent":"gpt-6-luna","at":"2026-12-14T08:51:42.464Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-11b467fe-S1/refresh-exact-release-notes","wallMs":64464}
+- shipped-in: `2f929ee3c173`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @6f92cb9
 
 ## acceptance
