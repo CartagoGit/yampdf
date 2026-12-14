@@ -61,6 +61,7 @@ A public probe resolved `yampdf@0.11.4` from npm while its weekly statistics end
 - **Decisions**: Use Preact and the shared navigation, theme, locale and style primitives associated with Benchmarks Studio f-b2fa9836. Provide one home dashboard with links to Docs, Preview, Benchmarks, Downloads and the available PDF review surface. Reuse the existing Preview review capability until a standalone Review surface owns it. Render generated static paths and per-package detail with correct registry and release deep links, supported date ranges, version and platform filters where available, a responsive chart with an accessible text table, and export of exactly the displayed dataset. Preserve EN/ES and theme across surfaces. Show limits and data age near each value with no fake or hard-coded usage totals. Collector snapshots are the only source; an unavailable feed must leave a usable static page and an explicit status. Version the Downloads app independently in the release matrix and write its changelog through the Release Engine. Use BEM Sass nesting with &__ and &-- and shared transition and reduced-motion behavior.
 - acceptance:
   - "`bun test apps/docs/tests/downloads.spec.ts --bail` proves a fixture-backed Pages build consumes exactly the CLI snapshot, supports scoped routes and deep links, preserves theme and locale, and displays measured, unavailable, stale and unpublished states."
+- criterion-evidence: 1 pass apps/docs/tests/downloads.spec.ts @5a6957a
 
 ## acceptance
 
