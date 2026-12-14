@@ -11,6 +11,7 @@ createdAt: 2026-12-09T19:14:33.876Z
 shipped-in:
   - "6788a6bae06d20ff76efd4680577ad8710c9b8c0"
   - "514bb76879cd678554058f94dabfe1b1287235a0"
+  - "4b5381ff4eb8"
 ---
 
 # f-4f76e795 — Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF
@@ -74,6 +75,11 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` preserves the full native rendering and merge suite."
 - ledger: {"activeMs":806240,"agent":"gpt-6.2-sol","at":"2026-12-11T11:01:10.240Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S1/prove-large-image-fidelity-using-shared-policy","wallMs":2626240}
 - shipped-in: `4b5381ff4eb8`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 4b5381ff4eb8, validate exit 0 and tests 15/15 claimed, no recorded run cited; acceptance 4/4: (1) Ran exactly as declared in the review worktree (mai-code-2-flash-batch-all-g35, worker provisioned; delivery 4b5381ff4eb8 verified ON develop): exit 0 with 10 … (2) Green in the same declared run (the command executes once and covers both acceptance lines): the unsupported/larger/expired-candidate rows asserting original P… (3) Both ran exactly as declared: image-corpus.script.ts --verify exit 0 with "image corpus verified at .../image-corpus/v1" (shared x-ee977e75 authority; git stat… (4) Ran exactly as declared: exit 0 with 58 test-result blocks all green (full native suite — rendering, merge, worker contract, transport, corpus — 0 failed in ev… — All four S1 gates executed verbatim in the review worktree; commitHash 4b5381ff4eb8 verified as an ancestor of origin/develop (the refusal against my claim commit d78f4342d was corrected to the landed delivery). tests 15/15 = the two named spec suites; the full-suite run is cited per criterion. Non-goals hold: no new corpus files, optimizer behavior limited to the policy spec's own candidates.
+- review-attribution: gpt-6.2-sol from commit 4b5381ff4eb8 names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S1/prove-large-image-fidelity-using-shared-policy (4b5381ff4eb80627709adc0866ca18e6af5c8016), opened by mai-code-2-flash
 
 ### S2 — Capture per-image fidelity evidence at the real render boundary
 - **Status**: done
@@ -89,6 +95,13 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
 - ledger: {"activeMs":66089,"agent":"gpt-6.2-sol","at":"2026-12-11T12:26:16.089Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S2/match-bounded-images-to-rendered-pages","wallMs":66089}
 - shipped-in: `9c30a4d94eab`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-1ffd8b34
+- criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
+- review-log: requested_changes by mai-code-2-flash — All behavioral evidence for S2 is GREEN at the current delivery 514bb76879cd in G38 (Rust evidence spec4/4, lib tests3/3, native.helper7/7, typecheck0, validate PASS —14/14 cited). This request_changes is purely the Files-amendment hop required by the stale-snapshot rule (declared tools/scripts/rust/native.helper.ts renamed by e5989dc190a4); after the Files amend the slice can be approved on this same evidence. Stale criterion-evidence marker @85e7284 predates shipped-in.; unmet: `bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass. => The commands themselves are green (native.helper.spec.ts 7 pass / 0 fail exit 0; typecheck exit 0; validate PASS) BUT the approve is blocked by a stale Files snapshot on this delivery: the slice declares tools/scripts/rust/native.helper.ts, which no longer exists on develop — relocated to libs/native/native.helper.ts by e5989dc190a4 (refactor: relocate shared native helpers into libs). Per the stale-snapshot rule the slice must be sent back naming 514bb76879cd so the implementer amends Files to the paths as they stand (tools/scripts/rust/native.helper.spec.ts still exists and its acceptance command runs as written; only the declared helper path is stale).
+- review-attribution: gpt-6.2-sol from commit 514bb76879cd names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail (514bb76879cd678554058f94dabfe1b1287235a0), opened by mai-code-2-flash
 
 ### S3 — Make image evidence part of the immutable final session publication
 - **Status**: done
@@ -106,6 +119,14 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 - ledger: {"activeMs":82310,"agent":"gpt-6.2-sol","at":"2026-12-11T12:28:53.310Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S3/freeze-image-evidence-with-session","wallMs":82310}
 - shipped-in: `d6a33346cca2`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 2 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- review-log: approved by mai-code-2-flash — verified at 514bb76879cd, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 4/4: (1) Ran the exact command at current delivery 514bb76879cd in G35: 2 pass / 0 fail, exit 0 (41 expect() calls, 26.6s); the staging/commit test asserts staged vs co… (2) Same green run: the test "stages and commits evidence with the exact PDF while failures and drafts preserve the prior publication" covers compiler/malformed/st… (3) Same green run: assertions at image-evidence.spec.ts:86-94 give placements length 2 with distinct sourceIds (0:img-000001, 0:img-000002) while source.sha256 ma… (4) bunx tsc --noEmit exit 0 in G35 (after bun install --frozen-lockfile refreshed deps for the newly landed apps/downloads whose stale types were the only earlier… — Approved at the current delivery 514bb76879cd (the later re-delivery that touched preview.script.ts/image-evidence.spec.ts; ancestor of G35 HEAD, which is what these runs executed). Original S3 shipped-in d6a33346cca2. validate PASS exit 0. Stale criterion-evidence fail markers @e52dd18 predate both deliveries and are superseded by this run.
+- review-attribution: gpt-6.2-sol from commit 514bb76879cd names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail (514bb76879cd678554058f94dabfe1b1287235a0), opened by mai-code-2-flash
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: done
@@ -152,6 +173,16 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @7b1b5df
 - ledger: {"activeMs":369518,"agent":"gpt-6.2-sol","at":"2026-12-11T13:13:08.518Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S5/export-exact-source-project-bundles","wallMs":369518}
 - shipped-in: `3c8a6f4b31c9`
+- review-state: delegated
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- follow-up: f-2046601a
+- criterion-evidence: 1 fail apps/preview/tests/summary-files.spec.ts @7b1b5df
+- criterion-evidence: 2 fail apps/preview/tests/summary-files.spec.ts @7b1b5df
+- criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @7b1b5df
+- criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @7b1b5df
+- review-log: requested_changes by mai-code-2-flash — At shipped-in 3c8a6f4b31c9 (ancestor of G35 HEAD where all runs executed). Only criterion 1 is unmet and its root cause is NOT this slices product code: the failing transport is the PHP worker env allowlist introduced by a different proposal (f-394a0b10 S1, commit 459b91ed4, landed today 06:10). The other proposal may also need a review note, but this slices acceptance test must be reconciled to carry its own proof. Criteria 2-5 are green as cited. Stale criterion-evidence fail markers @7b1b5df predate shipped-in.; unmet: `bun test apps/preview/tests/summary-files.spec.ts apps/preview/tests/summary-c-files.spec.ts apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-truth.spec.ts --bail` proves generated TS/JS, PHP, Python, C and browser modes reconstruct exact neutral jobs, including interleaved batches, nested data, ordered stylesheet slots, Unicode, BOM/CRLF and empty-source omission. => The command bails at its first executed file: sdk-language-files.spec.ts test 1 "both real interpreters reconstruct heterogeneous batches and repeat data exactly" fails with "php generated entrypoint failed: [IO_ERROR] worker: worker exit 1: KeyError: YAMPDF_CAPTURE" — the fake-worker cannot see YAMPDF_CAPTURE because Client.php workerEnvironment() (added by 459b91ed4, f-394a0b10 S1 published-sdk-security-policy, landed 06:10 today) forwards only WorkerEnvironmentConstant WORKER_KEYS plus DEVELOPMENT_KEYS, and neither list contains the test-only capture variable. The PHP reconstruction behavior itself is unreachable until this slices transport test is reconciled with the landed restricted-environment policy (route the capture through an allowed development channel, or restructure the harness). The other three files never ran because of the bail.
+- review-attribution: gpt-6.2-sol from commit 3c8a6f4b31c9 names refs/heads/wip/implement/gpt-6.2-sol/f-4f76e795-S5/export-exact-source-project-bundles (3c8a6f4b31c9dbbf03369044875e660aa4313f3a), opened by mai-code-2-flash
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
 - **Status**: done

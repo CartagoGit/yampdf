@@ -82,6 +82,7 @@ Recommended reading order:
 | [02-architecture](docs/planning/02-architecture.md) | Core, rendering and lifecycle |
 | [03-api-contract](docs/planning/03-api-contract.md) | Public contract and semantics |
 | [04-integrations](docs/planning/04-integrations.md) | Languages, distribution and compatibility |
+| [Security policy](SECURITY.md) | Private reporting and execution boundaries |
 | [05-runtime-security](docs/planning/05-runtime-security.md) | Updates, cache and security |
 | [06-quality-ci](docs/planning/06-quality-ci.md) | Tests, performance, CI and release |
 | [07-preview](docs/planning/07-preview.md) | Optional playground/preview and its limits |

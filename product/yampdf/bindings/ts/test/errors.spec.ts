@@ -175,16 +175,17 @@ test.skipIf(process.platform !== 'linux' || !existsSync(nativeWorker))('plain No
 		const bundle = await Bun.build({ entrypoints: [entry], outdir: dist, target: 'node', external: ['bun:ffi'] });
 		if (!bundle.success) throw new Error(bundle.logs.map(String).join('\n'));
 		const worker = join(dir, 'owned-worker');
-		writeFileSync(worker, '#!/bin/sh\nsleep 8 &\nchild=$!\ncat "/proc/$$/stat" "/proc/$child/stat" > "$YAMPDF_OWNED_WORKER_INFO"\nwait "$child"\n', { mode: 0o700 });
+		writeFileSync(worker, '#!/bin/sh\nsleep 8 &\nchild=$!\ncat "/proc/$$/stat" "/proc/$child/stat" > "$0.report"\nwait "$child"\n', { mode: 0o700 });
 		const fixture = join(import.meta.dir, '../../../core/tests/fixtures/signatures/certification.pdf');
-		const runNode = (operation: string, executable: string, report: string, timeout = 750) =>
+		const runNode = (operation: string, executable: string, timeout = 750) =>
 			spawnSync(process.env.YAMPDF_NODE_RUNTIME ?? 'node', [join(dist, 'probe.js'), operation, fixture, String(timeout)], {
 				encoding: 'utf8', timeout: 5_000,
-				env: { ...process.env, YAMPDF_WORKER: executable, YAMPDF_OWNED_WORKER_INFO: report },
+				env: { ...process.env, YAMPDF_WORKER: executable },
 			});
+		const report = `${worker}.report`;
 		for (const operation of ['render', 'split']) {
-			const report = join(dir, operation);
-			const result = runNode(operation, worker, report);
+			rmSync(report, { force: true });
+			const result = runNode(operation, worker);
 			const started = existsSync(report) ? readFileSync(report, 'utf8').trim().split('\n').map(identity) : [];
 			records.push(...started);
 			expect(result.status, result.stderr).toBe(0);
@@ -203,33 +204,32 @@ test.skipIf(process.platform !== 'linux' || !existsSync(nativeWorker))('plain No
 			expect(controlIdentity?.state).not.toBe('Z');
 		}
 		for (const [executable, code] of [[unstartableWorker(dir), 'ENGINE_UNAVAILABLE'], [failingWorker(dir), 'IO_ERROR']] as const) {
-			const result = runNode('render', executable, join(dir, 'failure'));
+			const result = runNode('render', executable);
 			expect(result.status, result.stderr).toBe(0);
 			expect(JSON.parse(result.stdout)).toMatchObject({ code, operation: 'worker' });
 		}
 
 		const helper = join(dir, 'yampdf-worker');
 		rmSync(helper);
-		writeFileSync(helper, '#!/bin/sh\ntrap "" TERM\nprintf started > "$YAMPDF_OWNED_WORKER_INFO.probe"\nwhile :; do :; done\n', { mode: 0o700 });
-		const hungReport = join(dir, 'hung');
-		const hung = runNode('render', worker, hungReport, 150);
+		writeFileSync(helper, '#!/bin/sh\ntrap "" TERM\nprintf started > "$0.probe"\nwhile :; do :; done\n', { mode: 0o700 });
+		rmSync(report, { force: true });
+		const hung = runNode('render', worker, 150);
 		expect(hung.status, hung.stderr).toBe(0);
 		const hungDiagnostic = JSON.parse(hung.stdout);
 		expect(hungDiagnostic).toMatchObject({ code: 'RENDER_TIMEOUT', operation: 'worker' });
 		expect(hungDiagnostic.elapsedMs).toBeLessThan(400);
-		expect(existsSync(hungReport + '.probe')).toBe(true);
-		expect(existsSync(hungReport)).toBe(false);
+		expect(existsSync(`${helper}.probe`)).toBe(true);
+		expect(existsSync(report)).toBe(false);
 
 		writeFileSync(helper, '#!/bin/sh\nsleep 0.25\n', { mode: 0o700 });
 		const legacyWorker = join(dir, 'legacy-worker');
-		writeFileSync(legacyWorker, '#!/bin/sh\nprintf started > "$YAMPDF_OWNED_WORKER_INFO"\nexec sleep 3\n', { mode: 0o700 });
-		const legacyReport = join(dir, 'legacy');
-		const legacy = runNode('render', legacyWorker, legacyReport, 450);
+		writeFileSync(legacyWorker, '#!/bin/sh\nprintf started > "$0.report"\nexec sleep 3\n', { mode: 0o700 });
+		const legacy = runNode('render', legacyWorker, 450);
 		expect(legacy.status, legacy.stderr).toBe(0);
 		const legacyDiagnostic = JSON.parse(legacy.stdout);
 		expect(legacyDiagnostic).toMatchObject({ code: 'RENDER_TIMEOUT', operation: 'worker' });
 		expect(legacyDiagnostic.elapsedMs).toBeLessThan(650);
-		expect(existsSync(legacyReport)).toBe(true);
+		expect(existsSync(`${legacyWorker}.report`)).toBe(true);
 	} finally {
 		control.kill('SIGKILL');
 		for (const record of records) {
