@@ -2,7 +2,7 @@
 id: c-fadeb9b9
 title: "Record the verified public npm receipt for YamPdf 0.11.6"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -30,7 +30,7 @@ YamPdf v0.23.0 is tagged at main d3f1a691 and PR #50 dispatched the approved OID
 - global_gate: none
 
 ### S1 — Record public npm 0.11.6 and retain immutable publication history
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Require the live public registry to match the successful OIDC workflow and attached release tarball, then run the Release Engine record-npm command. Preserve the prior immutable receipt and separate mutable tag observations from historical evidence.
@@ -38,6 +38,9 @@ YamPdf v0.23.0 is tagged at main d3f1a691 and PR #50 dispatched the approved OID
   - "`bun tools/scripts/release/engine/record-npm.script.ts v0.23.0 ts/v0.11.6 49253948496 1` verifies the exact OIDC receipt and writes npm 0.11.6 evidence. Repeating leaves identical checked-in bytes."
   - "`bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` verifies immutable versions, lifecycle priority and the shared Docs projection."
   - "`bun run validate` passes and the owned unit is integrated through certified DelendAI delivery."
+- shipped-in: `cf5b0651cb83`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 

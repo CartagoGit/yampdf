@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
@@ -14,6 +14,7 @@ let server: PreviewServer | null = null;
 async function evaluateCapabilityUi(
 	url: string,
 	width: number,
+	height: number,
 	expected: Awaited<ReturnType<typeof compileCapabilityCatalog>>,
 ): Promise<Record<string, unknown>> {
 	if (!existsSync(ENGINE)) {
@@ -27,7 +28,7 @@ async function evaluateCapabilityUi(
 		url,
 		profilePrefix: 'capability-browser-',
 		width,
-		height: width <= 640 ? 844 : 900,
+		height,
 		defaultEvaluateTimeoutMs: 30_000,
 		evaluateTimeoutMessage: () => 'Capability UI evaluation timed out',
 		startupStderr: 'capture',
@@ -44,6 +45,102 @@ async function evaluateCapabilityUi(
 	try {
 		return await browser.client.evaluate(`(async () => {
 			const byId = (id) => document.getElementById(id);
+			const rectsDoNotOverlap = (elements) => elements.every((element, index) => {
+				const rect = element.getBoundingClientRect();
+				return elements.slice(index + 1).every((next) => {
+					const other = next.getBoundingClientRect();
+					return rect.right <= other.left || other.right <= rect.left || rect.bottom <= other.top || other.bottom <= rect.top;
+				});
+			});
+			const fitsHorizontally = (elements) => elements.every((element) => {
+				const rect = element.getBoundingClientRect();
+				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth;
+			});
+			const scrollToAndCheckReachability = async (element) => {
+				element.focus({ preventScroll: true });
+				element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const rect = element.getBoundingClientRect();
+				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) return false;
+				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+					const style = getComputedStyle(ancestor);
+					if (![style.overflowX, style.overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
+					const clip = ancestor.getBoundingClientRect();
+					const left = clip.left + ancestor.clientLeft;
+					const top = clip.top + ancestor.clientTop;
+					if (rect.left < left || rect.top < top || rect.right > left + ancestor.clientWidth || rect.bottom > top + ancestor.clientHeight) return false;
+				}
+				return true;
+			};
+			const themeGeometry = {};
+			for (const themeName of ['brand', 'light', 'dark']) {
+				const themeSelect = byId('theme');
+				themeSelect.value = themeName;
+				themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const dataTab = byId('editorTabData');
+				dataTab.click();
+				await new Promise(requestAnimationFrame);
+				dataTab.focus();
+				dataTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const templateTab = byId('editorTabTemplates');
+				const keyboardFocusReachedTemplateTab = document.activeElement === templateTab
+					&& templateTab.getAttribute('aria-selected') === 'true' && templateTab.tabIndex === 0;
+				const tabs = [...document.querySelectorAll('.editor-tabs [role="tab"]')];
+				const operation = byId('operationType');
+				const template = byId('examples');
+				const render = byId('render');
+				const header = [operation.closest('.operation-workspace'), template.closest('.template-selector-field'), render, document.querySelector('.editor-tabs')];
+				const groupButtons = [...byId('templateOperationGroups').querySelectorAll('[data-operation-id]')];
+				const templateControls = [
+					byId('templateQuickSearch'), byId('templateQuickSearchClear'),
+					...byId('templateQuickList').querySelectorAll('button:not([hidden])'),
+				];
+				const templateControlsDoNotOverlap = rectsDoNotOverlap(templateControls);
+				const templateControlsFitViewport = fitsHorizontally(templateControls);
+				const representativeTemplate = byId('templateQuickList').querySelector('button:not([hidden])');
+				const representativeTemplateReachable = representativeTemplate
+					? await scrollToAndCheckReachability(representativeTemplate) : false;
+				const mergeGroup = byId('templateOperationGroups').querySelector('[data-operation-id="merge"]');
+				const operationGroupReachable = await scrollToAndCheckReachability(mergeGroup);
+				const focusOnOperationGroup = document.activeElement === mergeGroup;
+				mergeGroup.click();
+				await new Promise(requestAnimationFrame);
+				const transport = byId('templateTransportWorkspace');
+				const transportControls = [
+					transport.querySelector('.template-library__transport-copy'),
+					transport.querySelector('.template-library__operation-meta'),
+					byId('templateOpenMergeDialog'),
+				].filter((element) => element && !element.hidden);
+				const mergeAction = byId('templateOpenMergeDialog');
+				const mergeActionReachable = await scrollToAndCheckReachability(mergeAction);
+				themeGeometry[themeName] = {
+					themeApplied: document.documentElement.dataset.theme === themeName,
+					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
+					headerControlsFitViewport: fitsHorizontally(header),
+					tabsDoNotOverlap: rectsDoNotOverlap(tabs),
+					tabsFitViewport: fitsHorizontally(tabs),
+					keyboardFocusReachedTemplateTab,
+					operationGroupsDoNotOverlap: rectsDoNotOverlap(groupButtons),
+					operationGroupsFitViewport: fitsHorizontally(groupButtons),
+					templateControlsDoNotOverlap,
+					templateControlsFitViewport,
+					representativeTemplateReachable,
+					operationGroupReachable,
+					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
+					operationTransportFitsViewport: fitsHorizontally(transportControls),
+					mergeActionReachable,
+					operationGroupFocusReachedControl: focusOnOperationGroup,
+				};
+				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
+				byId('editorTabData').click();
+			}
+			byId('theme').value = 'brand';
+			byId('theme').dispatchEvent(new Event('change', { bubbles: true }));
 			const operation = byId('operationType');
 			const template = byId('examples');
 			const render = byId('render');
@@ -177,7 +274,7 @@ async function evaluateCapabilityUi(
 				restoredFocus,
 				cSuppressesCallbacks,
 				selectedOperation: initialOperation,
-				noOverlap, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
+				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
 			};
@@ -187,14 +284,19 @@ async function evaluateCapabilityUi(
 	}
 }
 
-afterEach(() => {
+beforeAll(async () => {
+	server = await createPreviewServer({ port: 0 });
+	});
+
+afterAll(() => {
 	server?.stop();
 	server = null;
 });
 
 test('the preview serves the exact compiled library capability catalog without an engine call', async () => {
-	server = await createPreviewServer({ port: 0 });
-	const response = await fetch(`${server.url}/api/capabilities`);
+	const runningServer = server;
+	if (!runningServer) throw new Error('Preview capability test server did not start');
+	const response = await fetch(`${runningServer.url}/api/capabilities`);
 	expect(response.status).toBe(200);
 	const received = await response.json();
 	const expected = await compileCapabilityCatalog(ROOT);
@@ -237,17 +339,46 @@ test('SDK-only worker languages stay out of executable projection runtime choice
 	expect(projectionLanguageRecords(catalog).some(({ id }) => id === 'go' || id === 'dotnet' || id === 'java')).toBe(false);
 });
 
-for (const width of [1440, 390] as const) {
-	test(`${width}px Preview renders operations and languages from the compiled catalog without overlap`, async () => {
-		server = await createPreviewServer({ port: 0 });
+const viewportCases = [
+	{ width: 1440, height: 900 },
+	{ width: 1280, height: 640 },
+	{ width: 390, height: 844 },
+] as const;
+
+for (const viewport of viewportCases) {
+	test(`${viewport.width}x${viewport.height} Preview renders operations and languages from the compiled catalog without overlap across themes`, async () => {
+		const runningServer = server;
+		if (!runningServer) throw new Error('Preview capability test server did not start');
 		const expected = await compileCapabilityCatalog(ROOT);
-		const result = await evaluateCapabilityUi(server.url, width, expected);
+		const result = await evaluateCapabilityUi(runningServer.url, viewport.width, viewport.height, expected);
 		expect([...(result.operationValues as string[])].sort()).toEqual(operationOptionRecords(expected).map(({ operation }) => operation.id).sort());
 		expect([...(result.languageValues as string[])].sort()).toEqual(projectionLanguageRecords(expected).map(({ id }) => id).sort());
 		expect([...(result.summaryLanguageValues as string[])].sort()).toEqual([...(result.languageValues as string[])].sort());
 		expect(result.operationChips).toBe(operationOptionRecords(expected).length);
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
+		const themeGeometry = result.themeGeometry as Record<string, Record<string, boolean>>;
+		expect(Object.keys(themeGeometry).sort()).toEqual(['brand', 'dark', 'light']);
+		for (const theme of ['brand', 'light', 'dark']) {
+			expect(themeGeometry[theme], `${viewport.width}x${viewport.height} ${theme} layout`).toEqual({
+				themeApplied: true,
+				headerControlsDoNotOverlap: true,
+				headerControlsFitViewport: true,
+				tabsDoNotOverlap: true,
+				tabsFitViewport: true,
+				keyboardFocusReachedTemplateTab: true,
+				operationGroupsDoNotOverlap: true,
+				operationGroupsFitViewport: true,
+				templateControlsDoNotOverlap: true,
+				templateControlsFitViewport: true,
+				representativeTemplateReachable: true,
+				operationGroupReachable: true,
+				operationTransportDoNotOverlap: true,
+				operationTransportFitsViewport: true,
+				mergeActionReachable: true,
+				operationGroupFocusReachedControl: true,
+			});
+		}
 		expect(result.referenceVisible).toBe(true);
 		expect(result.suggestionVisible).toBe(true);
 		expect(result.completedSource).toBe('return item;');
