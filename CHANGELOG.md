@@ -6,6 +6,29 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.11.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.11.8. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.11.5. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.10.5. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.14. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.14. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.11. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.5.7. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.8. See [component changelog](apps/yampdf/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.1. See [component changelog](apps/benchmarks/CHANGELOG.md).
+
+### Added
+
+- Retain independent sdk comparison slots
+
+### Fixed
+
+- Provision the pinned renderer before candidate smoke
+
 ## [0.24.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.
