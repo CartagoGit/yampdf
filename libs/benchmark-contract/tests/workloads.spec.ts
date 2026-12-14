@@ -80,6 +80,23 @@ test('only comparable input, semantics, profiles and environments pair measured 
 	expect(pairing({ inputDigest: '' })).toBe('invalid-evidence');
 });
 
+test('identical malformed machine or concurrency records do not become comparable', () => {
+	for (const environment of [
+		{ platform: '' }, { architecture: ' ' }, { cpu: '' },
+		{ logicalCpus: -2 }, { logicalCpus: 1.5 }, { memoryBytes: 0 },
+	]) {
+		const malformed = {
+			...evidence,
+			identity: { ...evidence.identity, environment: { ...evidence.identity.environment, ...environment } },
+		};
+		expect(comparisonStatus(malformed, malformed)).toBe('invalid-evidence');
+	}
+	const malformed = {
+		...evidence, identity: { ...evidence.identity, profile: { ...evidence.identity.profile, concurrency: 0 } },
+	};
+	expect(comparisonStatus(malformed, malformed)).toBe('invalid-evidence');
+});
+
 test('unsupported, missing, timed-out, failed and incorrect outputs do not become measurements', () => {
 	for (const status of ['unsupported', 'not-run', 'timed-out', 'failed'] as const) {
 		const result = { status, reason: 'Scenario test' };
