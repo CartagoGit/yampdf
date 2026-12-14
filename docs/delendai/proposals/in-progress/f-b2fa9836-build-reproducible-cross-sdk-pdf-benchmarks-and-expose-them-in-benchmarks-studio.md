@@ -94,6 +94,17 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route."
   - "`bun run validate` and `bun run typecheck` exit 0."
 
+### S5 — Use runner temp paths only in supported workflow contexts
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `.github/workflows/benchmarks.yml`
+- **Gate**: e2e
+- **Decisions**: Move BENCHMARK_OUTPUT to the refresh step and BENCHMARK_PREVIOUS to each step that needs it; retain existing action versions and read-only workflow permissions.
+- acceptance:
+  - "workflow env uses runner.temp only from supported step-level contexts; actionlint or equivalent workflow validation passes"
+  - "bun run validate exits 0"
+  - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
+
 ## acceptance
 
 - `bun test libs/benchmark-contract/tests/workloads.spec.ts --bail` proves corpus reproducibility, same semantics and compatible environment pairing, scale labels, and distinct treatment of missing/unsupported/failed output.
@@ -109,6 +120,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - `bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts --bail` proves language-first selection, matching real artifact records, missing/incompatible states, desktop/mobile order, keyboard use, locale/theme/route preservation and lazy comparison.
 - `bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route.
 - `bun run validate` and `bun run typecheck` exit 0.
+- workflow env uses runner.temp only from supported step-level contexts; actionlint or equivalent workflow validation passes
+- bun run validate exits 0
+- a pushed fix starts the benchmark refresh job instead of failing before job allocation
 
 ## Ledger
 
