@@ -4,6 +4,24 @@
   "workerProtocolVersion": 0,
   "abiVersion": 0,
   "components": {
+    "benchmarks": {
+      "component": "benchmarks",
+      "title": "YamPdf Benchmarks Studio",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "apps/benchmarks",
+      "coreVersion": "0.10.3",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "core": {
       "component": "core",
       "title": "YamPdf Rust core",

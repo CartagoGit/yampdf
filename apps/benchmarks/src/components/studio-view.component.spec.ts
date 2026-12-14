@@ -1,0 +1,56 @@
+import { expect, test } from 'bun:test';
+import { h } from 'preact';
+import { render } from 'preact-render-to-string';
+import { StudioView } from './studio-view.component.tsx';
+import type { StudioComparison, StudioData } from '../data/studio.model.ts';
+
+function comparison(status: StudioComparison['status'] = 'comparable', visuals: StudioComparison['visuals'] = []): StudioComparison {
+  return {
+    key: 'sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    workloadId: 'render-invoice', createdAt: '2026-12-14T12:00:00.000Z', language: 'javascript',
+    environment: 'local', platform: 'linux-x64', cpu: 'Synthetic test CPU', profileTitle: 'smoke',
+    sourceCount: 1, oracles: ['page-geometry', 'text', 'raster'], limitations: status === 'incompatible' ? ['Raster differs beyond the declared threshold.'] : [],
+    current: true, status,
+    left: { library: 'YamPdf', version: '0.11.5', source: 'public-release', runtime: 'Node 22', engine: 'Chrome 158', observations: [
+      { pair: 1, wallMs: 120, cpuMs: 95, peakProcessTreeBytes: 2_097_152, scratchBytes: 1024, outputBytes: 8192 },
+    ] },
+    right: { library: 'pdf-lib', version: '1.17.1', source: 'public-registry', runtime: 'Node 22', engine: null, observations: [
+      { pair: 1, wallMs: 90, cpuMs: 80, peakProcessTreeBytes: 1_048_576, scratchBytes: 0, outputBytes: 4096 },
+    ] },
+    summaryPath: 'runs/run-1/summary.json', manifestPath: 'manifest.json', visuals,
+  };
+}
+
+function data(record?: StudioComparison): StudioData {
+  return { status: record ? 'verified' : 'missing', generatedAt: record?.createdAt ?? null, latestAttempt: null, comparisons: record ? [record] : [] };
+}
+
+test('server view shows language-first paired evidence and translated headings', () => {
+  const english = render(h(StudioView, { locale: 'en', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
+  const spanish = render(h(StudioView, { locale: 'es', assetBase: '/assets/benchmarks/evidence/', data: data(comparison()) }));
+  expect(english).toContain('SDK language');
+  expect(english).toContain('javascript');
+  expect(english).toContain('Paired sample measurements');
+  expect(english).toContain('120 ms');
+  expect(english).toContain('90 ms');
+  expect(spanish).toContain('Lenguaje del SDK');
+  expect(spanish).toContain('Mediciones por pareja');
+});
+
+test('incompatible and missing states explain limits without substituting measurements', () => {
+  const incompatible = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: data(comparison('incompatible')) }));
+  expect(incompatible).toContain('Not directly comparable');
+  expect(incompatible).toContain('Raster differs beyond the declared threshold.');
+  const empty = render(h(StudioView, { locale: 'en', assetBase: '/evidence/', data: data() }));
+  expect(empty).toContain('No verified comparisons are available yet.');
+  expect(empty).not.toContain('120 ms');
+  expect(empty).not.toContain('winner');
+});
+
+test('visual evidence stays lazy and uses the verified artifact-relative paths', () => {
+  const record = comparison('comparable', [{ page: 1, left: 'runs/run-1/page-1-left.png', right: 'runs/run-1/page-1-right.png', overlay: true }]);
+  const html = render(h(StudioView, { locale: 'en', assetBase: '/assets/benchmarks/evidence/', data: data(record) }));
+  expect(html).toContain('loading="lazy"');
+  expect(html).toContain('/assets/benchmarks/evidence/runs/run-1/page-1-left.png');
+  expect(html).toContain('Show reversible overlay');
+});

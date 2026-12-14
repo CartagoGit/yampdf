@@ -2,7 +2,7 @@
 id: f-b2fa9836
 title: "Build reproducible cross-SDK PDF benchmarks and expose them in Benchmarks Studio"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-13
@@ -69,6 +69,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 - criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 - review-log: approved by gpt-5.6-luna — verified at 3d6310515461, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 6/6: (1) Review worktree execution: 16 pass, 0 fail, 101 expect() calls. (2) Checkpoint render-invoice-timer-fix run 83d51c5b-c7e9-43e2-b5c0-d748917945b8: 3 paired samples, geometry/text/raster oracle receipts, 0 failures. (3) Checkpoint python-warm run 02f8ec32-45da-490c-8761-38b8e9ad1440: 3 sessions x 1 warmup + 3 measured per participant, 9 observations each, qpdf receipts, 0 fail… (4) Checkpoint js-0115 run 9d7ac172-cc6e-4e29-81bb-71ace85604d3: 3 seeded pairs per participant, qpdf geometry/order/text, 0 failures. (5) Checkpoint php-0103 run c2736626-1f21-4ed3-abbf-10fb9246e386: 3 seeded pairs per participant, qpdf geometry/order/text including Form XObjects, 0 failures. (6) Review worktree: bunx tsc --noEmit exit 0 and bun run validate PASS.
+- shipped-in: `3d6310515461`
 
 ### S3 — Refresh, verify and retain benchmarks automatically
 - **Status**: review
@@ -90,7 +91,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
 - **Status**: pending
 - **DependsOn**: [S3, S7]
-- **Files**: `libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`
+- **Files**: `libs/app-shell`, `libs/benchmark-contract`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `new:apps/benchmarks`, `apps/docs/src/server/build.script.ts`, `new:apps/docs/tests/benchmarks.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `package.json`, `.github/workflows/docs.yml`, `.github/actions/build-docs/action.yml`, `bun.lock`, `releases/components.json`, `del:tools/scripts/benchmark-artifacts/benchmark-artifacts.model.ts`, `del:tools/scripts/benchmark-artifacts/refresh.service.ts`, `del:tools/scripts/benchmark-artifacts/verify.service.ts`, `tools/scripts/benchmark-artifacts/refresh.script.ts`, `tools/scripts/benchmark-artifacts/verify.script.ts`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `tools/scripts/benchmark-artifacts/tests/refresh.spec.ts`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `releases/compatibility.json`, `apps/docs/tests/site-shell.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Extract only the reusable Preact layout, semantic app navigation, theme tokens, locale/theme preference and validated handoff from existing apps. Use a single application graph with Docs home/dashboard, Docs sections, Benchmarks and an explicit local Preview handoff. Preserve repository Pages base paths, existing deep links, locale counts and theme choices across links, and avoid access to the local server from static Pages until the user chooses the handoff. Use accessible focus, contrast and reduced motion and reserve viewer-specific styling for Preview. Compile the existing Docs stylesheet from its own file so Sass can resolve the shared token module. Apply contrast to semantic accent foreground/background pairs. Create @yampdf/benchmarks in Preact/Sass with nested BEM &__ and &--. Give it a dedicated Docs route and local CLI, sharing the verified report schema and app shell. Expose language first, then eligible alternative and workload, with a copyable selection link and metadata showing source, exact versions, platform, corpus and timestamp. Use YamPdf left and selected peer right, stacking paired metrics and visual comparisons on narrow screens. Provide accessible tables and charts from identical raw evidence, lazy-load paired page images on demand, show fidelity/equivalence limitations and empty/failed/newer-version states, and preserve theme, locale, keyboard focus and reduced-motion behavior. Static site serves precomputed immutable evidence. Local run is opt-in in the runner, not triggered by browsing the dashboard. Include per-run downloads and reproduction commands. Register Benchmarks in the release component matrix and changelog flow so published app changes are traceable. Use equivalent accessible labels and panel ordering in both locale routes, allow viewing both rendered pages with synchronized page selection and reversible overlay when geometry permits, and keep structured metrics usable without charts.
 - acceptance:
@@ -99,6 +100,11 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun test apps/benchmarks/tests/studio.spec.ts apps/docs/tests/benchmarks.spec.ts --bail` proves language-first selection, matching real artifact records, missing/incompatible states, desktop/mobile order, keyboard use, locale/theme/route preservation and lazy comparison."
   - "`bun run benchmarks -- --check` proves the local entry and verifies the same evidence manifest consumed by the static Docs route."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @7688fbb
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @7688fbb
+- criterion-evidence: 3 pass apps/benchmarks/tests/studio.spec.ts @7688fbb
+- ledger: {"activeMs":1066082,"agent":"gpt-6-luna","at":"2026-12-14T14:15:58.082Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S4/benchmarks-studio","wallMs":1066082}
+- shipped-in: `7688fbb06556`
 
 ### S5 — Use runner temp paths only in supported workflow contexts
 - **Status**: pending
@@ -111,6 +117,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "bun run validate exits 0"
   - "a pushed fix starts the benchmark refresh job instead of failing before job allocation"
 - ledger: {"activeMs":57171,"agent":"gpt-6-luna","at":"2026-12-14T12:13:06.171Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S5/benchmark-workflow-runner-context","wallMs":57171}
+- shipped-in: `6cf5c88f89cf`
 
 ### S6 — Share benchmark temporary paths across refresh, verify and retention steps
 - **Status**: pending
@@ -123,6 +130,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "bun run validate and YAML workflow structure checks pass."
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
+- shipped-in: `16ce634b827b`
 
 ### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
 - **Status**: review
@@ -141,6 +149,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
+- shipped-in: `cd39754bf0cc`
 
 ## acceptance
 
