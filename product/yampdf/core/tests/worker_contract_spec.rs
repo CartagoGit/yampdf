@@ -8,10 +8,11 @@
 //! cargo test --release --test worker_contract_spec -- --test-threads=1
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::{self, Read, Write};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::sync::mpsc;
-use std::time::Duration;
+use std::sync::{mpsc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 use yampdf::transport::worker_service::handle;
 
 /// The diagnostic a frame carries, when the frame is a refusal.
@@ -141,22 +142,94 @@ fn refuse_worker(stdin: &mut ChildStdin, stdout: &mut ChildStdout, job: Value) -
     header
 }
 
+fn run_owned_worker_fixture(
+    child: Child,
+    timeout: Duration,
+    initial_phase: &'static str,
+    scenario: impl FnOnce(ChildStdin, ChildStdout, &Mutex<&'static str>) + Send,
+) -> Result<(), String> {
+    let deadline = Instant::now() + timeout;
+    let mut child = WorkerChild(child);
+    let stdin = child.0.stdin.take().expect("piped fixture stdin");
+    let stdout = child.0.stdout.take().expect("piped fixture stdout");
+    let mut stderr = child.0.stderr.take().expect("piped fixture stderr");
+    let phase = Mutex::new(initial_phase);
+    thread::scope(|scope| {
+        let diagnostic = scope.spawn(move || {
+            let mut prefix = Vec::new();
+            let _ = (&mut stderr).take(4 * 1024).read_to_end(&mut prefix);
+            let _ = io::copy(&mut stderr, &mut io::sink());
+            prefix
+        });
+        let (completed, result) = mpsc::channel();
+        let phase = &phase;
+        let driver = scope.spawn(move || {
+            scenario(stdin, stdout, phase);
+            let _ = completed.send(());
+        });
+
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        let failure = match result.recv_timeout(remaining) {
+            Ok(()) => loop {
+                match child.0.try_wait() {
+                    Ok(Some(status)) if status.success() => break None,
+                    Ok(Some(status)) => break Some(format!("owned worker exited with {status}")),
+                    Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+                    Ok(None) => break Some("owned worker did not exit after stdin closed".into()),
+                    Err(error) => break Some(format!("could not poll owned worker exit: {error}")),
+                }
+            },
+            Err(mpsc::RecvTimeoutError::Timeout) => {
+                let pending = *phase.lock().unwrap();
+                Some(format!("owned worker deadline exceeded during {pending}"))
+            }
+            Err(mpsc::RecvTimeoutError::Disconnected) => Some("worker scenario failed".into()),
+        };
+        if failure.is_some() {
+            let _ = child.0.kill();
+            let _ = child.0.wait();
+        }
+        let driven = driver.join();
+        let stderr = diagnostic.join().expect("owned worker diagnostic drain");
+        if let Some(reason) = failure {
+            let detail = driven.err().and_then(|payload| {
+                payload.downcast_ref::<String>().cloned()
+                    .or_else(|| payload.downcast_ref::<&str>().map(|message| (*message).to_owned()))
+            });
+            return Err(format!(
+                "{reason}: {}\nworker stderr: {}",
+                detail.unwrap_or_default(),
+                String::from_utf8_lossy(&stderr),
+            ));
+        }
+        Ok(())
+    })
+}
+
 #[test]
 fn owned_worker_probe_is_bounded_when_the_child_is_silent() {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null())
-        .spawn().expect("spawn silent worker probe");
-    let mut stdout = child.stdout.take().unwrap();
-    let (done_tx, done_rx) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut byte = [0u8; 1];
-        let result = stdout.read_exact(&mut byte);
-        let _ = done_tx.send(result.is_ok());
-    });
-    assert!(done_rx.recv_timeout(Duration::from_millis(250)).is_err(), "silent worker unexpectedly answered");
-    child.kill().expect("kill owned silent worker");
-    let status = child.wait().expect("reap owned silent worker");
-    assert!(!status.success(), "silent worker must be terminated by the bounded probe");
+    let child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn silent worker probe");
+    let result = run_owned_worker_fixture(
+        child,
+        Duration::from_millis(250),
+        "silent probe response",
+        |stdin, mut stdout, _| {
+            let mut byte = [0u8; 1];
+            let read = stdout.read(&mut byte).expect("read silent worker stdout");
+            assert_eq!(read, 0, "silent worker writes no output");
+            drop(stdin);
+        },
+    );
+    let failure = result.expect_err("the silent worker must exceed the deadline");
+    assert!(
+        failure.contains("owned worker deadline exceeded during silent probe response"),
+        "{failure}"
+    );
 }
 
 #[test]
@@ -753,8 +826,6 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     std::fs::create_dir_all(root.join("core")).expect("create isolated package home");
     let first = root.join("first.pdf");
     let second = root.join("second.pdf");
-    let merged_path = root.join("merged.pdf");
-    let composed_path = root.join("composed.pdf");
     std::fs::write(&first, minimal_pdf_with_width(400)).unwrap();
     std::fs::write(&second, minimal_pdf_with_width(600)).unwrap();
 
@@ -769,13 +840,31 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
         )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::piped())
         .spawn()
         .expect("spawn the real native worker");
-    let mut child = WorkerChild(child);
-    let mut stdin = child.0.stdin.take().unwrap();
-    let mut stdout = child.0.stdout.take().unwrap();
+    run_owned_worker_fixture(
+        child,
+        Duration::from_secs(30),
+        "PDF-only startup",
+        |stdin, stdout, phase| exercise_pdf_only_worker(root, stdin, stdout, phase),
+    )
+    .unwrap_or_else(|diagnostic| panic!("{diagnostic}"));
+    assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
+}
 
+fn exercise_pdf_only_worker(
+    root: &std::path::Path,
+    mut stdin: ChildStdin,
+    mut stdout: ChildStdout,
+    phase: &Mutex<&'static str>,
+) {
+    let first = root.join("first.pdf");
+    let second = root.join("second.pdf");
+    let merged_path = root.join("merged.pdf");
+    let composed_path = root.join("composed.pdf");
+
+    *phase.lock().unwrap() = "merge response";
     let merged = request_worker(
         &mut stdin,
         &mut stdout,
@@ -789,6 +878,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     )
     .remove(0);
 
+    *phase.lock().unwrap() = "save response";
     let saved = request_worker(
         &mut stdin,
         &mut stdout,
@@ -807,6 +897,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
         merged_path.canonicalize().unwrap()
     );
     assert_eq!(std::fs::read(&merged_path).unwrap(), merged);
+    *phase.lock().unwrap() = "existing destination refusal";
     let refusal = refuse_worker(
         &mut stdin,
         &mut stdout,
@@ -819,6 +910,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     assert_eq!(refusal["code"], "IO_ERROR");
     assert_eq!(std::fs::read(&merged_path).unwrap(), merged, "default save refusal preserves existing bytes");
 
+    *phase.lock().unwrap() = "merged PDF inspection";
     let inspected = request_worker(
         &mut stdin,
         &mut stdout,
@@ -835,6 +927,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     assert_eq!(inspected["pages"], 2);
     assert!(inspected["boxesMm"][0]["w"].as_f64().unwrap() < inspected["boxesMm"][1]["w"].as_f64().unwrap());
 
+    *phase.lock().unwrap() = "split responses";
     let split = request_worker(
         &mut stdin,
         &mut stdout,
@@ -848,6 +941,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
         "pdf",
     );
     assert_eq!(split.len(), 2);
+    *phase.lock().unwrap() = "split PDF inspection";
     for (index, pdf) in split.iter().enumerate() {
         let report = request_worker(
             &mut stdin,
@@ -868,6 +962,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
         assert!((actual_width - expected_width).abs() < 0.001);
     }
 
+    *phase.lock().unwrap() = "compose response";
     let composed = request_worker(
         &mut stdin,
         &mut stdout,
@@ -881,6 +976,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
         "pdf",
     )
     .remove(0);
+    *phase.lock().unwrap() = "composed PDF inspection";
     let composed_info = request_worker(
         &mut stdin,
         &mut stdout,
@@ -896,6 +992,7 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     let composed_info: Value = serde_json::from_slice(&composed_info).unwrap();
     assert_eq!(composed_info["pages"], 1);
 
+    *phase.lock().unwrap() = "composed PDF save response";
     request_worker(
         &mut stdin,
         &mut stdout,
@@ -908,11 +1005,6 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
         "json",
     );
     assert_eq!(std::fs::read(&composed_path).unwrap(), composed);
-
-    drop(stdin);
-    drop(stdout);
-    assert!(child.0.wait().unwrap().success(), "the worker exits cleanly after stdin closes");
-    assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
 }
 
 #[cfg(target_os = "linux")]

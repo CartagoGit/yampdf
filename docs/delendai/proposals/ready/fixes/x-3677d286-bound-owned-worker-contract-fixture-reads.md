@@ -18,7 +18,7 @@ Make the native worker contract fixture fail promptly with an operation and phas
 
 ## why
 
-The Windows fixture synchronously read_exact()s worker stdout with no deadline and discards stderr, so a stalled or partial worker consumes the entire job timeout without actionable evidence.
+The offline worker fixture synchronously reads worker stdout with no deadline and discards stderr. A stalled or partial worker can therefore consume the entire job budget without actionable evidence. An unusually long Windows run motivated this change; its cause has not yet been established.
 
 ## non-goals
 
@@ -34,13 +34,13 @@ The Windows fixture synchronously read_exact()s worker stdout with no deadline a
 - **Status**: pending
 - **Files**: `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: none
-- **Decisions**: none
+- **Decisions**: Give the whole fixture a 30-second budget including child shutdown. The test owns the child process while a scoped driver owns its pipes. Record the current operation and drain stderr while retaining only the first 4 KiB. Stop and reap the same child on expiry.
 - acceptance:
-  - "`cargo test --release --test worker_contract_spec -- --test-threads=1` keeps valid worker frames green and fails a synthetic silent child within a bounded deadline with owned kill/reap and an operation/phase diagnostic."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec -- --test-threads=1` keeps valid worker frames green and fails a synthetic silent child within a bounded deadline with owned kill/reap and an operation/phase diagnostic."
 
 ## acceptance
 
-- `cargo test --release --test worker_contract_spec -- --test-threads=1` keeps valid worker frames green and fails a synthetic silent child within a bounded deadline with owned kill/reap and an operation/phase diagnostic.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec -- --test-threads=1` keeps valid worker frames green and fails a synthetic silent child within a bounded deadline with owned kill/reap and an operation/phase diagnostic.
 
 ## Ledger
 
