@@ -32,22 +32,22 @@ The acceptance run at 8f64fdaef showed a real tracked style.scss diff while a br
 ### S1 — Use a private stylesheet fixture for each reload scenario
 - **Status**: pending
 - **Files**: `apps/preview/tests/preview-stylesheet.fixture.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/server/client-reload.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/client-reload.spec.ts`
-- **Gate**: Focused client reload regression, targeted browser/design coverage, typecheck, validate, and full bun run test:preview.
+- **Gate**: Focused client reload regression, fixture startup-disposal regression, targeted browser/design coverage, typecheck, validate, and full bun run test:preview.
 - **Decisions**: Prefer the existing clientSourceRoot option: create disposable fixture under the ignored workspace cache, reuse the real app JS entry via an import shim and snapshot only the relative Sass source set. Keep both test reads and the real file watch isolated per server; retain fixture until the owned server closes, then remove it even after startup or assertion failures. Preserve the selected SDK manifest, navigation and publication assertions. Do not edit the tracked stylesheet in any of these tests.
 - acceptance:
   - "Reload teardown stops new watcher scheduling and offers an awaitable quiescence path that resolves only after an active rebuild finishes."
-  - "The fixture cleanup awaits that path before removing its temporary Sass/client tree, including error paths."
-  - "A focused test holds an active rebuild, stops the reload service, proves quiescence remains pending, releases the build, and proves quiescence resolves without a second rebuild."
+  - "The fixture cleanup awaits active rebuilds and pending server creation before removing its temporary Sass/client tree, including error paths."
+  - "Focused tests prove a held rebuild blocks quiescence until release, and concurrent fixture disposal waits for startup and stops the server before cleanup."
   - "Existing targeted browser hot-reload, repeat-preset, selected SDK stylesheet, and design reload behavior remains correct; tracked style.scss stays unchanged."
-  - "bun run typecheck and bun run validate pass."
+  - "bun run typecheck and bun run validate pass; bun run test:preview passes."
 
 ## acceptance
 
 - Reload teardown stops new watcher scheduling and offers an awaitable quiescence path that resolves only after an active rebuild finishes.
-- The fixture cleanup awaits that path before removing its temporary Sass/client tree, including error paths.
-- A focused test holds an active rebuild, stops the reload service, proves quiescence remains pending, releases the build, and proves quiescence resolves without a second rebuild.
+- The fixture cleanup awaits active rebuilds and pending server creation before removing its temporary Sass/client tree, including error paths.
+- Focused tests prove a held rebuild blocks quiescence until release, and concurrent fixture disposal waits for startup and stops the server before cleanup.
 - Existing targeted browser hot-reload, repeat-preset, selected SDK stylesheet, and design reload behavior remains correct; tracked style.scss stays unchanged.
-- bun run typecheck and bun run validate pass.
+- bun run typecheck and bun run validate pass; bun run test:preview passes.
 
 ## Ledger
 
