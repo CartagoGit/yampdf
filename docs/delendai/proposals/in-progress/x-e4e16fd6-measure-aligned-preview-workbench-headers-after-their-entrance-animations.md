@@ -36,6 +36,7 @@ Exact cumulative CI run 49305763485 / job 151714478549 failed its 1280px design 
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'template/data studio is operable'` passes the existing desktop and mobile geometry assertions with the pinned managed browser."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @33bd8f8
 
 ## acceptance
 
