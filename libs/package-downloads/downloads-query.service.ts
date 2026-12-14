@@ -25,7 +25,29 @@ export interface DownloadsReport {
 	readonly filters: DownloadsFilters;
 	readonly packages: readonly PackageIdentity[];
 	readonly observations: readonly DownloadObservation[];
-	readonly coverage: { readonly requestedDays: number; readonly observedDailyDays: number; readonly measuredDailyDays: number; readonly sources: Readonly<Record<string, { readonly observations: number; readonly measured: number; readonly stale: number }>> };
+	readonly coverage: {
+		readonly selectedDays: number;
+		readonly requestedDays: number;
+		readonly observedDailyDays: number;
+		readonly measuredDailyDays: number;
+		readonly sources: Readonly<Record<string, {
+			readonly observations: number;
+			readonly measured: number;
+			readonly stale: number;
+			readonly partial: number;
+			readonly latestMeasuredAt: string | null;
+			readonly latestObservedAt: string | null;
+		}>>;
+	};
+}
+
+function hasFreshMeasuredValue(item: DownloadObservation): boolean {
+	return item.downloads !== null
+		&& (item.status === 'measured' || item.status === 'reportable-zero' || item.status === 'counter-reset');
+}
+
+function hasPartialValue(item: DownloadObservation): boolean {
+	return item.status === 'partial' || item.status === 'limited-history';
 }
 
 function object(value: unknown): Record<string, unknown> | null {
@@ -108,25 +130,41 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 		|| (item.packageName !== null && filters.packages.includes(item.packageName)));
 	const selectedIds = new Set(packages.map(({ componentId }) => componentId));
 	if (filters.packages.includes('project')) selectedIds.add('project');
-	const cutoff = filters.days === null ? null : new Date(Date.parse(`${snapshot.requestedWindow.end}T00:00:00.000Z`) - (filters.days - 1) * 86_400_000).toISOString().slice(0, 10);
+	const windowStartMs = Date.parse(`${snapshot.requestedWindow.start}T00:00:00.000Z`);
+	const windowEndMs = Date.parse(`${snapshot.requestedWindow.end}T00:00:00.000Z`);
+	const snapshotDays = Math.floor((windowEndMs - windowStartMs) / 86_400_000) + 1;
+	const selectedDays = filters.days ?? snapshotDays;
+	const requestedDays = Math.min(selectedDays, snapshotDays);
+	const cutoff = new Date(windowEndMs - (requestedDays - 1) * 86_400_000).toISOString().slice(0, 10);
 	const observations = snapshot.observations.filter((item) => {
 		if (filters.packages.length > 0 && !selectedIds.has(item.componentId)) return false;
 		if (filters.registry !== null && item.registry !== filters.registry) return false;
 		if (filters.version !== null && item.version !== filters.version && item.sourceReleaseTag !== filters.version) return false;
-		if (cutoff !== null && item.interval === 'daily' && item.start !== null && item.start < cutoff) return false;
+		if (item.interval === 'daily' && item.start !== null
+			&& (item.start < cutoff || item.start < snapshot.requestedWindow.start || item.start > snapshot.requestedWindow.end)) return false;
 		return true;
 	});
 	const dataAgeMs = Math.max(0, now.getTime() - Date.parse(snapshot.generatedAt));
-	const requestedDays = Math.floor((Date.parse(`${snapshot.requestedWindow.end}T00:00:00Z`) - Date.parse(`${snapshot.requestedWindow.start}T00:00:00Z`)) / 86_400_000) + 1;
 	const daily = observations.filter((item) => item.interval === 'daily' && item.start !== null);
-	const measuredDaily = daily.filter((item) => item.downloads !== null && (item.status === 'measured' || item.status === 'reportable-zero'));
-	const sources: Record<string, { observations: number; measured: number; stale: number }> = {};
+	const measuredDaily = daily.filter(hasFreshMeasuredValue);
+	const sources: Record<string, {
+		observations: number; measured: number; stale: number; partial: number;
+		latestMeasuredAt: string | null; latestObservedAt: string | null;
+	}> = {};
 	for (const item of observations) {
 		const source = item.registry ?? 'none';
-		const entry = sources[source] ??= { observations: 0, measured: 0, stale: 0 };
+		const entry = sources[source] ??= {
+			observations: 0, measured: 0, stale: 0, partial: 0,
+			latestMeasuredAt: null, latestObservedAt: null,
+		};
 		entry.observations++;
-		if (item.downloads !== null) entry.measured++;
+		if (entry.latestObservedAt === null || Date.parse(item.observedAt) > Date.parse(entry.latestObservedAt)) entry.latestObservedAt = item.observedAt;
 		if (item.status === 'stale') entry.stale++;
+		else if (hasPartialValue(item)) entry.partial++;
+		else if (hasFreshMeasuredValue(item)) {
+			entry.measured++;
+			if (entry.latestMeasuredAt === null || Date.parse(item.observedAt) > Date.parse(entry.latestMeasuredAt)) entry.latestMeasuredAt = item.observedAt;
+		}
 	}
 	return {
 		schemaVersion: 1,
@@ -137,6 +175,12 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 		filters,
 		packages,
 		observations,
-		coverage: { requestedDays, observedDailyDays: new Set(daily.map(({ start }) => start)).size, measuredDailyDays: new Set(measuredDaily.map(({ start }) => start)).size, sources },
+		coverage: {
+			selectedDays,
+			requestedDays,
+			observedDailyDays: new Set(daily.map(({ start }) => start)).size,
+			measuredDailyDays: new Set(measuredDaily.map(({ start }) => start)).size,
+			sources,
+		},
 	};
 }
