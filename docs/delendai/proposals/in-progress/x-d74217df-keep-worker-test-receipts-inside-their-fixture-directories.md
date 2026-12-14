@@ -2,7 +2,7 @@
 id: x-d74217df
 title: "Keep worker test receipts inside their fixture directories"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
