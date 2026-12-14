@@ -17,11 +17,18 @@ if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
             }
         if (systemRoot is null || originalSystemRootName is null) throw new Exception("SystemRoot missing");
         var previousHome = Environment.GetEnvironmentVariable("YAMPDF_HOME");
-        Environment.SetEnvironmentVariable(originalSystemRootName, null);
-        Environment.SetEnvironmentVariable("SystemRoot", null);
-        Environment.SetEnvironmentVariable("SYSTEMROOT", systemRoot);
-        Environment.SetEnvironmentVariable("YAMPDF_HOME", "__yampdf_dotnet_windows_casing__");
-        try { await RunEnvironmentWorker(args[1], new byte[] { 1 }); }
+        try
+        {
+            Environment.SetEnvironmentVariable(originalSystemRootName, null);
+            Environment.SetEnvironmentVariable("SystemRoot", null);
+            Environment.SetEnvironmentVariable("SYSTEMROOT", systemRoot);
+            Environment.SetEnvironmentVariable("YAMPDF_HOME", "__yampdf_dotnet_windows_casing__");
+            var injected = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
+                .SingleOrDefault(entry => entry.Key is string key && key.Equals("SYSTEMROOT", StringComparison.Ordinal));
+            if (injected.Key is not string || injected.Value as string != systemRoot)
+                throw new Exception("uppercase SYSTEMROOT injection was not preserved");
+            await RunEnvironmentWorker(args[1], new byte[] { 1 });
+        }
         finally
         {
             Environment.SetEnvironmentVariable("SystemRoot", null);
