@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
 import {
 	createSyntheticEngineFixture,
 	observeScopedEngineExit,
@@ -102,5 +102,48 @@ test('engine scan detects owned leftovers and ignores a concurrent unrelated eng
 		expect(unrelated.signalCode).toBeNull();
 	} finally {
 		clearTimeout(release);
+	}
+}, 10_000);
+
+const python = '/usr/bin/python3';
+test.skipIf(process.platform !== 'linux' || !existsSync(python))('a protected engine child is scoped through its engine ancestor', async () => {
+	const fixture = createSyntheticEngineFixture(python);
+	tempDir = fixture.directory;
+	const scope = `protected-engine-${process.pid}-${performance.now().toFixed(0)}`;
+	const engine = Bun.spawn([fixture.executablePath, '-c', `
+import ctypes, os, signal, sys
+
+ready, notify = os.pipe()
+child = os.fork()
+if child == 0:
+    os.close(ready)
+    PR_SET_DUMPABLE = 4
+    if ctypes.CDLL(None).prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) != 0:
+        os._exit(77)
+    os.write(notify, b'1')
+    os.close(notify)
+    signal.pause()
+else:
+    os.close(notify)
+    try:
+        if os.read(ready, 1) != b'1':
+            sys.exit(77)
+        print(child, flush=True)
+        sys.stdin.read(1)
+    finally:
+        os.kill(child, signal.SIGTERM)
+        os.waitpid(child, 0)
+`], { stdin: 'pipe', stdout: 'pipe', env: { YAMPDF_TEST_ENGINE_SCOPE: scope } });
+	try {
+		const ready = await engine.stdout.getReader().read();
+		const child = Number(new TextDecoder().decode(ready.value).trim());
+		expect(child).toBeGreaterThan(1);
+		expect(() => readFileSync(`/proc/${child}/environ`)).toThrow('EACCES');
+		expect(orphanEnginePidsForScope(scope).sort()).toEqual([engine.pid, child].sort());
+		expect(orphanEnginePidsForScope(`${scope}-unrelated`)).toEqual([]);
+	} finally {
+		engine.stdin.end();
+		expect(await engine.exited).toBe(0);
+		await observeScopedEngineExit(scope);
 	}
 }, 10_000);
