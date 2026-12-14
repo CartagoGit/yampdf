@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { readFile, readdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { mkdir, readFile, readdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { expect, test } from 'bun:test';
 import { nativePlatformTargets } from '../../../../../libs/native/platform-package.service.ts';
@@ -60,6 +60,27 @@ test('downloads the canonical asset, verifies the stream and reuses the exact ca
 			expect(await provisionWorker(manifest, target, { cacheDirectory: cache })).toBe(path);
 		});
 		expect(calls).toBe(1);
+	} finally {
+		await rm(cache, { recursive: true, force: true });
+	}
+});
+
+test('verifies a multi-chunk cached worker and rejects a changed tail of the same size', async () => {
+	const cache = await temporaryDirectory();
+	try {
+		const worker = Buffer.alloc(512 * 1024 + 1, 0xab);
+		worker[worker.length - 1] = 0x7f;
+		const sha256 = createHash('sha256').update(worker).digest('hex');
+		const asset = { target, filename: workerAssetFilename(target), bytes: worker.length, sha256 };
+		const workerManifest = { ...manifest, assets: [asset] };
+		const path = join(cache, manifest.releaseTag, sha256, asset.filename);
+		await mkdir(dirname(path), { recursive: true });
+		await writeFile(path, worker, { mode: 0o700 });
+		expect(cachedWorkerPath(workerManifest, target, cache)).toBe(path);
+
+		worker[worker.length - 1] = 0xff;
+		await writeFile(path, worker);
+		expect(cachedWorkerPath(workerManifest, target, cache)).toBeUndefined();
 	} finally {
 		await rm(cache, { recursive: true, force: true });
 	}
