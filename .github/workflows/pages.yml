@@ -12,12 +12,13 @@ on:
         type: string
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: pages
   cancel-in-progress: false
 jobs:
   build:
-    if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -29,11 +30,15 @@ jobs:
           DOCS_RUN_ID: ${{ inputs.docs_run_id }}
         run: |
           [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          [[ "$DOCS_RUN_ID" =~ ^[0-9]+$ ]]
           git fetch --tags origin main
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
           tag_sha=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
           git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main
+          release=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$RELEASE_TAG")
+          test "$(jq -r .draft <<<"$release")" = false
           run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$DOCS_RUN_ID")
-          test "$(jq -r .workflow_path <<<"$run")" = .github/workflows/docs.yml
+          test "$(jq -r .path <<<"$run")" = .github/workflows/docs.yml
           test "$(jq -r .head_branch <<<"$run")" = main
           test "$(jq -r .head_sha <<<"$run")" = "$tag_sha"
           test "$(jq -r .conclusion <<<"$run")" = success
