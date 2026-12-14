@@ -100,6 +100,13 @@ finally
 static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
 {
     if (!OperatingSystem.IsLinux()) throw new PlatformNotSupportedException("shell fixture requires Linux");
+    var lowerPath = Environment.GetEnvironmentVariable("path");
+    Environment.SetEnvironmentVariable("path", "/synthetic/lowercase-path");
+    try
+    {
+        if (WorkerEnvironment.Filtered().ContainsKey("path")) throw new Exception("Unix worker environment accepted lowercase PATH");
+    }
+    finally { Environment.SetEnvironmentVariable("path", lowerPath); }
     var environmentWorker = Path.Join(directory, "environment-worker");
     await File.WriteAllTextAsync(environmentWorker,
         "#!/bin/sh\ncat >/dev/null\n"
