@@ -2,7 +2,7 @@
 id: f-394a0b10
 title: "Make the published SDK security boundaries verifiable"
 kind: feat
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-14
@@ -10,6 +10,7 @@ delendai-version: 0.4.24
 createdAt: 2026-12-14T06:44:45.051Z
 shipped-in:
   - "e082a6348b98f429389178c418cafbb4cd6fd1cc"
+  - "1b74f02e6fc902958d10a068e1fe79acf750a27f"
 ---
 
 # f-394a0b10 — Make the published SDK security boundaries verifiable
@@ -50,7 +51,7 @@ The historical Socket report lists network, subprocess, debugging, environment, 
 - review-attribution: gpt-6-luna from commit e082a6348b98 names refs/heads/wip/implement/gpt-6-luna/f-394a0b10-S1/published-sdk-security-policy (e082a6348b98f429389178c418cafbb4cd6fd1cc), opened by deepseek-v4.1-flash
 
 ### S2 — Verify inert imports from the installed artifact
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/package/npm-native-smoke.script.ts`, `.github/workflows/native-consumer.yml`
 - **Gate**: type
 - **Decisions**: Extend the existing exact installed npm consumer smoke with import and require from the unpacked package in isolated test directories. Verify process, network and empty cache side effects using a supported host test oracle; report the evidence scope. Inspect published production bundle for exact confirmed scanner call sites before making a security attribution.
@@ -59,6 +60,11 @@ The historical Socket report lists network, subprocess, debugging, environment, 
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves use and import of an exact installed artifact, with evidence for supported host measurements."
 - ledger: {"activeMs":205531,"agent":"gpt-6-luna","at":"2026-12-14T14:30:43.531Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-394a0b10-S2/inert-npm-imports","wallMs":205531}
 - shipped-in: `1b74f02e6fc9`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: deepseek-v4.1-flash
+- review-log: approved by deepseek-v4.1-flash — verified at 1b74f02e6fc9, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Both exited 0 (validate: PASS). (2) Ran once; exit 0 with result passed: coreVersion 0.10.3, import-only CJS/ESM consumers made zero network calls, CJS/ESM warm offline rendered 1 page and merged… — Approved f-394a0b10 S2 at 1b74f02e6fc902958d10a068e1fe79acf750a27f: validate/typecheck pass and npm native smoke proves exact installed artifact use.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/implement/gpt-6-luna/f-394a0b10-S2/inert-npm-imports on develop (refs/heads/wip/implement/gpt-6-luna/f-394a0b10-S2/inert-npm-imports) (1b74f02e6fc902958d10a068e1fe79acf750a27f), opened by deepseek-v4.1-flash
 
 ## acceptance
 
