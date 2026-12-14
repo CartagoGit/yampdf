@@ -17,6 +17,8 @@ import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
 import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { git } from '../../../tools/scripts/release/engine/git.helper.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -1950,15 +1952,25 @@ function observePreviewRequests(client: OwnedPreviewBrowser['client'], origin: s
 
 type StartupMode = 'cold-profile' | 'warm-navigation';
 const startupRepetitions = process.env.YAMPDF_PREVIEW_STARTUP_BASELINE === '1' ? 3 : 1;
+const startupViewports = [[1440, 900], [390, 844]] as const;
+const startupModes: readonly StartupMode[] = ['cold-profile', 'warm-navigation'];
 const startupTimings = [
-	'navigationHeadersMs', 'bundleCompleteMs', 'draftHeadersMs', 'draftCompleteMs',
+	'navigationHeadersMs', 'bundleCompleteMs', 'draftRequestMs', 'draftHeadersMs', 'draftCompleteMs',
 	'pdfWorkerCompleteMs', 'canvasObservedMs',
 ] as const;
 
 async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width: number, mode: StartupMode) {
 	const sample = await waitFor(async () => await client.evaluate(`(() => {
 		const canvas = document.querySelector('#pages canvas');
-		if (!canvas?.width || !canvas.height) return null;
+		if (!canvas?.width || !canvas.height || !canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
+		const bounds = canvas.getBoundingClientRect();
+		const left = Math.max(bounds.left, 0), top = Math.max(bounds.top, 0);
+		const right = Math.min(bounds.right, innerWidth), bottom = Math.min(bounds.bottom, innerHeight);
+		if (right <= left || bottom <= top) return null;
+		const x = Math.floor(((left + right) / 2 - bounds.left) * canvas.width / bounds.width);
+		const y = Math.floor(((top + bottom) / 2 - bounds.top) * canvas.height / bounds.height);
+		// PDF.js paints an opaque white background even for the empty startup template.
+		if (!canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3]) return null;
 		const navigation = performance.getEntriesByType('navigation')[0];
 		const resources = performance.getEntriesByType('resource').filter(entry => new URL(entry.name).origin === location.origin);
 		const byPath = path => resources.find(entry => new URL(entry.name).pathname === path);
@@ -1972,6 +1984,7 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 			draftIdentity: document.getElementById('pages').dataset.pdfPublicationId ?? '',
 			navigationHeadersMs: navigation.responseStart,
 			bundleCompleteMs: app.responseEnd,
+			draftRequestMs: draft.requestStart,
 			draftHeadersMs: draft.responseStart,
 			draftCompleteMs: draft.responseEnd,
 			pdfWorkerCompleteMs: worker.responseEnd,
@@ -1986,6 +1999,7 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 		draftIdentity: string;
 		navigationHeadersMs: number;
 		bundleCompleteMs: number;
+		draftRequestMs: number;
 		draftHeadersMs: number;
 		draftCompleteMs: number;
 		pdfWorkerCompleteMs: number;
@@ -2001,6 +2015,8 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 	expect(metrics.draftBytes).toBeGreaterThan(0);
 	expect(Object.values(metrics).every((value) => Number.isFinite(value) && value >= 0)).toBe(true);
 	expect(metrics.navigationHeadersMs).toBeLessThanOrEqual(metrics.bundleCompleteMs);
+	expect(metrics.bundleCompleteMs).toBeLessThanOrEqual(metrics.draftRequestMs);
+	expect(metrics.draftRequestMs).toBeLessThanOrEqual(metrics.draftHeadersMs);
 	expect(metrics.draftHeadersMs).toBeLessThanOrEqual(metrics.draftCompleteMs);
 	expect(Math.max(metrics.bundleCompleteMs, metrics.draftCompleteMs, metrics.pdfWorkerCompleteMs))
 		.toBeLessThanOrEqual(metrics.canvasObservedMs);
@@ -2010,15 +2026,13 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 test('fresh workspaces reach the canvas before downloading editor tools and load them on first use', async () => {
 	const browser = verifyPinnedPreviewTestBrowser(enginePath);
 	const revision = git(['rev-parse', 'HEAD']).trim();
-	const workerName = process.platform === 'win32' ? 'yampdf-worker.exe' : 'yampdf-worker';
-	const workerSha256 = createHash('sha256')
-		.update(readFileSync(join(ROOT, 'product/yampdf/core/target/release', workerName))).digest('hex');
+	let pdfJsWorkerSha256: string | undefined;
 	const samples: Awaited<ReturnType<typeof observeStartupCanvas>>[] = [];
 	const finalGenerations: { width: number; height: number; renderDurationMs: number; pdfSha256: string }[] = [];
 	for (let repetition = 0; repetition < startupRepetitions; repetition++) {
 		const startupServer = await createPreviewServer({ port: 0 });
 		try {
-			for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+			for (const [width, height] of startupViewports) {
 				const owned = await openOwnedPreviewBrowser({
 					root: ROOT,
 					enginePath,
@@ -2111,20 +2125,32 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 					await owned.close();
 				}
 			}
+			const workerAsset = await fetch(new URL('/pdf.worker.js', startupServer.url));
+			expect(workerAsset.status).toBe(200);
+			const assetDigest = createHash('sha256').update(Buffer.from(await workerAsset.arrayBuffer())).digest('hex');
+			pdfJsWorkerSha256 ??= assetDigest;
+			expect(assetDigest).toBe(pdfJsWorkerSha256);
 		} finally {
 			startupServer.stop();
 		}
 	}
-	const groups = Map.groupBy(samples, ({ width, mode }) => `${width}:${mode}`);
-	const medians = [...groups].map(([group, entries]) => {
+	const workerName = process.platform === 'win32' ? 'yampdf-worker.exe' : 'yampdf-worker';
+	const nativeWorkerPath = process.platform === 'linux'
+		? (await provisionPackagedWorker(45_000)).cmd
+		: join(productPaths(ROOT).core, 'target/release', workerName);
+	const nativeWorkerSha256 = createHash('sha256').update(readFileSync(nativeWorkerPath)).digest('hex');
+	const medians = startupViewports.flatMap(([width, height]) => startupModes.map((mode) => {
+		const entries = samples.filter((entry) => entry.width === width && entry.mode === mode);
+		expect(entries).toHaveLength(startupRepetitions);
 		const phases = Object.fromEntries(startupTimings.map((phase) => {
 			const values = entries.map((entry) => entry[phase]).sort((a, b) => a - b);
 			return [phase, values[Math.floor(values.length / 2)]];
 		}));
-		return { group, sampleCount: entries.length, ...phases };
-	});
+		return { width, height, mode, sampleCount: entries.length, ...phases };
+	}));
 	console.info('Preview startup receipt', JSON.stringify({
-		revision, browser, workerSha256, workspace: 'default-empty-template', samples, medians, finalGenerations,
+		revision, browser, nativeWorkerSha256, pdfJsWorkerSha256,
+		workspace: 'default-empty-template', samples, medians, finalGenerations,
 	}));
 }, startupRepetitions * 90_000);
 

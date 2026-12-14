@@ -39,12 +39,14 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   and 390x844 with the managed browser and the default empty template. A
   cold sample starts a fresh browser profile. A warm sample navigates again
   in that profile with caching enabled. The receipt includes the source
-  revision, browser and worker digests, individual samples and per-phase
+  revision, browser, native worker and PDF.js worker digests, individual
+  samples and per-phase
   medians. Timings are relative to navigation start. The bundle, draft PDF
   and PDF.js worker milestones report response completion, and the canvas
-  milestone reports the first successful observation. Transferred bytes use
+  milestone reports the first observation of an opaque pixel in a visible
+  canvas. Transferred bytes use
   browser resource timing, which may report zero for a cache hit. The
-  separate final-generation receipt reports the native renderer's duration
+  separate mobile final-generation receipt reports the native renderer's duration
   and verifies the exported PDF against the committed digest. The standard
   design suite takes one sample of each kind per viewport. Take three
   samples of each kind with:
