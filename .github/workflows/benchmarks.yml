@@ -36,8 +36,6 @@ jobs:
     env:
       YAMPDF_NO_SANDBOX: '1'
       BENCHMARK_BRANCH: ${{ github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'v') && 'main' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name) }}
-      BENCHMARK_OUTPUT: ${{ runner.temp }}/benchmark-evidence
-      BENCHMARK_PREVIOUS: ${{ runner.temp }}/benchmark-previous
     steps:
       - uses: actions/checkout@v7
         with:
@@ -54,6 +52,7 @@ jobs:
         id: previous
         env:
           GH_TOKEN: ${{ github.token }}
+          BENCHMARK_PREVIOUS: ${{ runner.temp }}/benchmark-previous
         run: |
           previous_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow benchmarks.yml --branch "$BENCHMARK_BRANCH" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
           if [ -z "$previous_run" ]; then
@@ -75,6 +74,8 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_ACTIONS: 'true'
           PREVIOUS_AVAILABLE: ${{ steps.previous.outputs.available }}
+          BENCHMARK_OUTPUT: ${{ runner.temp }}/benchmark-evidence
+          BENCHMARK_PREVIOUS: ${{ runner.temp }}/benchmark-previous
       - name: Verify the selected evidence offline
         if: steps.refresh.outcome == 'success'
         run: bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact="$BENCHMARK_OUTPUT"
