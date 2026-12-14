@@ -106,8 +106,9 @@ jobs:
           env -u GH_TOKEN YAMPDF_SDK_EXECUTION_PROOF=package \
             YAMPDF_SDK_EXECUTION_TEST_PLAN="$output/plan.json" \
             YAMPDF_PREVIEW_SDK_TEST_MANIFEST="$output/preview-publication.json" \
-            bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts \
-              apps/preview/tests/browser.spec.ts --bail | tee "$RUNNER_TEMP/preview-sdk-test.log"
+            bun test --reporter=junit --reporter-outfile="$RUNNER_TEMP/preview-sdk-junit.xml" \
+              apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts \
+              apps/preview/tests/browser.spec.ts --bail 2>&1 | tee "$RUNNER_TEMP/preview-sdk-test.log"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -115,6 +116,7 @@ jobs:
           path: |
             ${{ runner.temp }}/yampdf-project-proof.json
             ${{ runner.temp }}/preview-sdk-test.log
+            ${{ runner.temp }}/preview-sdk-junit.xml
             .cache/yampdf/preview-sdk-release-proof/project-rehearsal.json
             .cache/yampdf/preview-sdk-release-proof/rehearsal-receipts
           include-hidden-files: true

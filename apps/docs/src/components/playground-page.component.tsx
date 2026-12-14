@@ -3,6 +3,7 @@
 import { Fragment, h } from "preact";
 import { SiteLayout } from "./site-layout.component";
 import { copy, playgroundTitlesEs, type Locale } from "../i18n/site.constant";
+import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
 
 export type PlaygroundResult = {
   sdkVersion: string;
@@ -79,7 +80,7 @@ export function PlaygroundPage({
         <h1>{t.playgroundTitle}</h1>
         <p class="lede">{t.playgroundIntro}</p>
       </section>
-      <section class="playground" data-playground data-preview-origin="http://127.0.0.1:4780/">
+      <section class="playground" data-playground>
         <div class="playground__controls">
           <label>
             <span>{t.playgroundOperation}</span>
@@ -143,7 +144,7 @@ export function PlaygroundPage({
               {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
             </select>
           </label>
-          <a class="button" data-playground-preview href={`http://127.0.0.1:4780/?${initialQuery.toString()}`} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a>
+          <a class="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a>
         </div>
         <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
       </section>
