@@ -52,6 +52,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "`bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves cold/warm boundaries, equivalent settings, resource attribution, honest unsupported and invalid states, process cleanup and cancellation."
   - "`bun tools/scripts/benchmark/run.script.ts --profile=smoke` runs installed packages for at least one render and one PDF-operation pair and validates both outputs with raw receipts."
   - "`bun run validate` and `bun run typecheck` exit 0."
+- criterion-evidence: 1 pass tools/scripts/benchmark/tests/runner.spec.ts @7199a6d
 
 ### S3 — Refresh, verify and retain benchmarks automatically
 - **Status**: pending
