@@ -96,7 +96,7 @@ export async function provisionPackagedWorker(timeoutMs: number, signal?: AbortS
 	try {
 		const path = await provisionWorker(resolution.manifest, resolution.target, {
 			cacheDirectory: resolution.cacheDirectory,
-			offline: process.env.YAMPDF_OFFLINE === '1',
+			offline: offlineRequested(),
 			timeoutMs: Math.min(timeoutMs, workerDownloadTimeoutMs),
 			signal,
 		});
@@ -110,7 +110,7 @@ export async function provisionPackagedWorker(timeoutMs: number, signal?: AbortS
 function synchronousWorkerCommand(timeoutMs: number): WorkerCommand {
 	const resolution = workerResolution();
 	if ('cmd' in resolution) return resolution;
-	if (process.env.YAMPDF_OFFLINE === '1') {
+	if (offlineRequested()) {
 		throw unavailableWorker('The YamPdf worker is absent from the offline cache; set YAMPDF_WORKER to a local binary');
 	}
 	const installer = join(packageRoot, 'dist/worker-provision.js');
@@ -128,6 +128,10 @@ function synchronousWorkerCommand(timeoutMs: number): WorkerCommand {
 	const path = cachedWorkerPath(resolution.manifest, resolution.target, resolution.cacheDirectory);
 	if (!path) throw unavailableWorker('The installer did not publish the verified YamPdf worker');
 	return workerCommand(path, true);
+}
+
+function offlineRequested(): boolean {
+	return ['1', 'true', 'yes'].includes((process.env.YAMPDF_OFFLINE ?? '').trim().toLowerCase());
 }
 
 function workerEnv(

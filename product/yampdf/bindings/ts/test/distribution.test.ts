@@ -172,9 +172,9 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 			const cachedWorker = join(cacheDirectory, releaseTag, sha256, workerAssetFilename(target.id));
 			mkdirSync(join(cacheDirectory, releaseTag, sha256), { recursive: true });
 			writeFileSync(cachedWorker, worker, { mode: 0o700 });
-			const setup = (override?: string) => spawnSync(node, [join(missingPackage, 'dist/worker-provision.js'), 'setup'], {
+			const setup = (offline = '1', override?: string) => spawnSync(node, [join(missingPackage, 'dist/worker-provision.js'), 'setup'], {
 				cwd: missingConsumer, encoding: 'utf8',
-				env: { ...env, YAMPDF_OFFLINE: '1', YAMPDF_WORKER_CACHE: cacheDirectory, ...(override ? { YAMPDF_WORKER: override } : {}) },
+				env: { ...env, YAMPDF_OFFLINE: offline, YAMPDF_WORKER_CACHE: cacheDirectory, ...(override ? { YAMPDF_WORKER: override } : {}) },
 			});
 			const manifestPath = join(missingPackage, 'dist/worker-assets.json');
 			expect(setup().stdout.trim()).toBe(legacyWorker);
@@ -182,16 +182,16 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 				schemaVersion: 1, releaseTag, revision: '1'.repeat(40), coreVersion,
 				assets: nativePlatformTargets().map(({ id }) => ({ target: id, filename: workerAssetFilename(id), bytes: worker.length, sha256 })),
 			}));
-			expect(setup().stdout.trim()).toBe(cachedWorker);
+			for (const offline of ['1', 'true', 'yes']) expect(setup(offline).stdout.trim()).toBe(cachedWorker);
 			writeFileSync(cachedWorker, Buffer.alloc(worker.length), { mode: 0o700 });
-			const corrupt = setup();
+			const corrupt = setup('yes');
 			expect(corrupt.status).toBe(1);
 			expect(corrupt.stderr).toMatch(/offline/i);
 			writeFileSync(manifestPath, '{');
-			const malformed = setup();
+			const malformed = setup('true');
 			expect(malformed.status).toBe(1);
 			expect(malformed.stderr).toContain('Invalid packaged worker asset manifest');
-			expect(setup(legacyWorker).stdout.trim()).toBe(legacyWorker);
+			expect(setup('yes', legacyWorker).stdout.trim()).toBe(legacyWorker);
 		}
 	} finally {
 		rmSync(missingConsumer, { recursive: true, force: true });
