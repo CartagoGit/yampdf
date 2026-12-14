@@ -78,13 +78,13 @@ export const SURFACES = [
 	{
 		name: 'mcp',
 		pathPatterns: [
-			'apps/yampdf-mcp/tests/**',
+			'apps/external-mcp/tests/**',
 			'product/yampdf/bindings/*/capability.json',
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*',
 			'.github/workflows/pr.yml', 'tools/scripts/ci/**',
 		],
 		productionInputs: [
-			'apps/yampdf-mcp',
+			'apps/external-mcp',
 			'libs/capabilities',
 			'libs/native/product-path.helper.ts',
 			'product/yampdf/bindings/ts/src/version.constant.ts',

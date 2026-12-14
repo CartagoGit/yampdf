@@ -62,7 +62,7 @@ function scenario(name: Scenario): {
 		git('init', '--quiet');
 		git('commit', '--allow-empty', '-m', 'Base');
 		const base = git('rev-parse', 'HEAD');
-		const functionalPath = name === 'skipped-mcp' ? 'apps/yampdf-mcp/src/server.script.ts' : 'package.json';
+		const functionalPath = name === 'skipped-mcp' ? 'apps/external-mcp/src/server.script.ts' : 'package.json';
 		const functionalFile = join(directory, functionalPath);
 		mkdirSync(dirname(functionalFile), { recursive: true });
 		writeFileSync(functionalFile, '{}');
@@ -279,7 +279,7 @@ if (pr) {
 	}
 	const mcp = workflow.jobs['mcp-suite'];
 	const buildMcpWorker = 'cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker';
-	const mcpTests = 'bun test apps/yampdf-mcp/tests/ --timeout 60000';
+	const mcpTests = 'bun test apps/external-mcp/tests/ --timeout 60000';
 	const workerBuildIndex = mcp?.steps?.findIndex((step) => step.run?.trim() === buildMcpWorker) ?? -1;
 	const mcpTestIndex = mcp?.steps?.findIndex((step) => step.run?.trim() === mcpTests) ?? -1;
 	if (workerBuildIndex < 0 || mcpTestIndex <= workerBuildIndex) {
@@ -295,7 +295,7 @@ if (pr) {
 		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'docs', 'preview']],
 		['releases/components.json', ['bindings', 'core', 'docs', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['docs', 'preview']],
-		['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
+		['apps/external-mcp/src/server.script.ts', ['mcp']],
 		['assets/preview/icons/typescript.svg', ['docs', 'preview']],
 		['assets/branding/logo.png', ['docs', 'preview']],
 		['libs/native/platform-package.service.ts', ['bindings', 'preview']],

@@ -189,7 +189,7 @@ const mcpRoot = join(STAGE, 'mcp');
 mkdirSync(mcpRoot, { recursive: true });
 const mcpMeta = join(DIST, `${NAME}-mcp-build.json`);
 try {
-	run('bun', ['build', 'apps/yampdf-mcp/src/server.script.ts', '--target=node', '--format=esm',
+	run('bun', ['build', 'apps/external-mcp/src/server.script.ts', '--target=node', '--format=esm',
 		'--outfile', join(mcpRoot, 'server.mjs'), `--metafile=${mcpMeta}`]);
 	copyMcpNotices(mcpMeta);
 } finally {
@@ -197,7 +197,7 @@ try {
 }
 const mcpCatalog = await compileCapabilityCatalog(ROOT);
 writeFileSync(join(mcpRoot, 'catalog.json'), `${JSON.stringify(mcpCatalog, null, 2)}\n`);
-copyFileSync(join(ROOT, 'apps/yampdf-mcp/README.md'), join(mcpRoot, 'README.md'));
+copyFileSync(join(ROOT, 'apps/external-mcp/README.md'), join(mcpRoot, 'README.md'));
 
 
 // 4. The one toolbox is the source of the checksum-pinned native Dart Sass
