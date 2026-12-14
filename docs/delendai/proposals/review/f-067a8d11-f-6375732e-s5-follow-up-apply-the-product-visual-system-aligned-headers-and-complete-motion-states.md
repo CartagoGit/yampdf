@@ -2,7 +2,7 @@
 id: f-067a8d11
 title: "f-6375732e S5 follow-up: Apply the product visual system, aligned headers and complete motion states"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -37,7 +37,7 @@ The review of f-6375732e S5 delegated these criteria here (follow-up), so the re
 
 ### S1 — Apply the product visual system, aligned headers and complete motion states
 - **Status**: pending
-- **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview-command-timing.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
@@ -47,6 +47,14 @@ The review of f-6375732e S5 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario each meaningful state transition proves tab, dropdown/options, panel, page-jump, scale, enabled/disabled, loading, modal, status, media/data-row and template-selection transitions occur and do not resize surrounding geometry. — proven by apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario `prefers-reduced-motion: reduce` disables or replaces non-essential tab, jump, scale, loading-perimeter and modal motion while state, focus and status remain visible and operable. — proven by apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario loading at desktop/mobile proves the viewer perimeter is substantially thicker than the idle border, is positioned over the reserved frame without layout shift, and settles to calm idle/success/error states in all three themes. — proven by apps/preview/tests/design.spec.ts"
+- ledger: {"activeMs":594656,"agent":"gpt-6-luna","at":"2026-12-14T02:35:08.656Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-067a8d11-S1/keep-final-render-perimeter","wallMs":2847656}
+- shipped-in: `1224fb64d7cc`
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 5 fail apps/preview/tests/design.spec.ts @f620e22
+- criterion-evidence: 6 fail apps/preview/tests/design.spec.ts @f620e22
 
 ## acceptance
 
