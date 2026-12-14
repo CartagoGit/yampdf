@@ -4,6 +4,7 @@
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,7 +17,6 @@ import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-br
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
 import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { git } from '../../../tools/scripts/release/engine/git.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
@@ -1970,7 +1970,7 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 		const x = Math.floor(((left + right) / 2 - bounds.left) * canvas.width / bounds.width);
 		const y = Math.floor(((top + bottom) / 2 - bounds.top) * canvas.height / bounds.height);
 		// PDF.js paints an opaque white background even for the empty startup template.
-		if (!canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3]) return null;
+		if (canvas.getContext('2d')?.getImageData(x, y, 1, 1).data[3] !== 255) return null;
 		const navigation = performance.getEntriesByType('navigation')[0];
 		const resources = performance.getEntriesByType('resource').filter(entry => new URL(entry.name).origin === location.origin);
 		const byPath = path => resources.find(entry => new URL(entry.name).pathname === path);
@@ -2007,7 +2007,20 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 		completedRequests: number;
 		transferredBytes: number;
 		draftBytes: number;
-	} | null);
+	} | null).catch(async (error: unknown) => {
+		const state = await client.evaluate(`(() => {
+			const canvas = document.querySelector('#pages canvas');
+			if (!canvas) return { canvas: false };
+			const { x, y, width, height } = canvas.getBoundingClientRect();
+			return {
+				x, y, width, height, viewport: [innerWidth, innerHeight],
+				visible: canvas.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+				alpha: canvas.getContext('2d')?.getImageData(0, 0, 1, 1).data[3],
+				publication: document.getElementById('pages').dataset.pdfPublicationId,
+			};
+		})()`).catch(() => null);
+		throw new Error(`Preview startup canvas missing at ${width}px (${mode}): ${JSON.stringify(state)}`, { cause: error });
+	});
 	const { html, draftIdentity, ...metrics } = sample;
 	expect(html).toBe('<main></main>\n');
 	expect(metrics.width).toBe(width);
@@ -2025,7 +2038,7 @@ async function observeStartupCanvas(client: OwnedPreviewBrowser['client'], width
 
 test('fresh workspaces reach the canvas before downloading editor tools and load them on first use', async () => {
 	const browser = verifyPinnedPreviewTestBrowser(enginePath);
-	const revision = git(['rev-parse', 'HEAD']).trim();
+	const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
 	let pdfJsWorkerSha256: string | undefined;
 	const samples: Awaited<ReturnType<typeof observeStartupCanvas>>[] = [];
 	const finalGenerations: { width: number; height: number; renderDurationMs: number; pdfSha256: string }[] = [];
@@ -2135,10 +2148,12 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 		}
 	}
 	const workerName = process.platform === 'win32' ? 'yampdf-worker.exe' : 'yampdf-worker';
-	const nativeWorkerPath = process.platform === 'linux'
+	// Linux draft rendering resolves the worker through the SDK; other hosts
+	// use the checkout's native worker to inspect the draft produced by the C ABI.
+	const draftWorkerPath = process.platform === 'linux'
 		? (await provisionPackagedWorker(45_000)).cmd
 		: join(productPaths(ROOT).core, 'target/release', workerName);
-	const nativeWorkerSha256 = createHash('sha256').update(readFileSync(nativeWorkerPath)).digest('hex');
+	const draftWorkerSha256 = createHash('sha256').update(readFileSync(draftWorkerPath)).digest('hex');
 	const medians = startupViewports.flatMap(([width, height]) => startupModes.map((mode) => {
 		const entries = samples.filter((entry) => entry.width === width && entry.mode === mode);
 		expect(entries).toHaveLength(startupRepetitions);
@@ -2149,7 +2164,7 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 		return { width, height, mode, sampleCount: entries.length, ...phases };
 	}));
 	console.info('Preview startup receipt', JSON.stringify({
-		revision, browser, nativeWorkerSha256, pdfJsWorkerSha256,
+		revision, browser, draftWorkerSha256, pdfJsWorkerSha256,
 		workspace: 'default-empty-template', samples, medians, finalGenerations,
 	}));
 }, startupRepetitions * 90_000);
