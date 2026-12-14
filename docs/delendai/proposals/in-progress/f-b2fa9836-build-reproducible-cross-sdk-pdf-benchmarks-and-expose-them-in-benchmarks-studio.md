@@ -116,6 +116,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
   - "A paths step emits RUNNER_TEMP evidence/previous paths once; restore, refresh, verify and artifact-retention steps consume those outputs, and no runner.temp is evaluated at job level."
   - "bun run validate and YAML workflow structure checks pass."
   - "A hosted run for the landed fix completes Refresh, offline Verify, and artifact retention successfully; the retained artifact verifies against the same manifest and raw sample receipts."
+- ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
 
 ## acceptance
 
