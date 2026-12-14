@@ -1,0 +1,48 @@
+---
+id: f-dac3fb45
+title: "support ordinary Packagist Composer installation from the monorepo root"
+kind: feat
+status: ready
+type: proposal
+track: pdf
+date: 2026-12-14
+delendai-version: 0.4.25
+createdAt: 2026-12-14T19:36:26.461Z
+---
+
+# f-dac3fb45 — support ordinary Packagist Composer installation from the monorepo root
+
+## goal
+
+Expose a minimal root composer.json for ordinary yampdf/yampdf Packagist installs while preserving the internal PHP binding package identity and component release metadata.
+
+## why
+
+Composer and Packagist inspect the repository root for ordinary project tags. The current PHP package lives under product/yampdf/bindings/php, so a root adapter is needed for `composer require yampdf/yampdf` without custom repositories.
+
+## non-goals
+
+- No Packagist registration or external publication
+- No change to product/yampdf/bindings/php/composer.json identity or version
+- No global source-archive filtering
+
+## slices
+
+- global_gate: none
+
+### S1 — S1
+- **Status**: pending
+- **Files**: `new:composer.json`, `docs/distribution.md`, `README.md`, `tools/scripts/package/composer-root-compatibility.spec.ts`
+- **Gate**: none
+- **Decisions**: none
+- acceptance:
+  - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` validates ordinary root-tag resolution, PSR-4/files entrypoints, component identity separation, and full-repository archive footprint through a network-disabled Docker toolbox; `bun run validate` passes."
+
+## acceptance
+
+- `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` validates ordinary root-tag resolution, PSR-4/files entrypoints, component identity separation, and full-repository archive footprint through a network-disabled Docker toolbox; `bun run validate` passes.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-14T19:36:31.127Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-5.6-luna/f-dac3fb45-all/composer-public-index"}
