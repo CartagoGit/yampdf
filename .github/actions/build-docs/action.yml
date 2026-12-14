@@ -22,6 +22,28 @@ runs:
     - name: Provision the pinned browser for the Docs shell
       shell: bash
       run: bun run fetch-engine
+    - name: Restore the latest verified benchmark evidence
+      env:
+        GH_TOKEN: ${{ github.token }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+      shell: bash
+      run: |
+        list_runs() {
+          gh run list --workflow benchmarks.yml --branch "$1" --status success --limit 3 --json databaseId,attempt || echo '[]'
+        }
+        runs=$(jq -sc 'add | unique_by(.databaseId) | sort_by(.databaseId) | reverse' < <(list_runs "$DEFAULT_BRANCH"; list_runs main))
+        while read -r run attempt; do
+          [[ $run =~ ^[0-9]+$ && $attempt =~ ^[0-9]+$ ]] || continue
+          directory="$RUNNER_TEMP/yampdf-benchmarks-$run-$attempt"
+          if gh run download "$run" --name benchmark-evidence --dir "$directory" &&
+            bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact="$directory"; then
+            echo "YAMPDF_BENCHMARK_ARTIFACT=$directory" >> "$GITHUB_ENV"
+            break
+          fi
+        done < <(jq -r '.[] | [.databaseId, .attempt] | @tsv' <<< "$runs")
+    - name: Test the benchmark evidence projection
+      shell: bash
+      run: bun test apps/benchmarks/tests/ --bail
     - name: Test the Docs shell, Playground and verified outputs
       shell: bash
       run: bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail

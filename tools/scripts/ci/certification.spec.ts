@@ -491,6 +491,8 @@ const ALL_BASELINES = SURFACES.map((surface) => record(surface, 'base'));
 
 test.each([
 	['apps/docs/src/styles/base.scss', ['docs']],
+	['apps/benchmarks/src/client/studio.ui.tsx', ['docs']],
+	['libs/benchmark-contract/artifacts/verify.service.ts', ['docs']],
 	['apps/docs/tests/shell-handoff.spec.ts', ['docs']],
 	['.github/actions/build-docs/action.yml', ['docs']],
 	['docs/planning/support-matrix.json', ['docs']],

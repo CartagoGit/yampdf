@@ -54,7 +54,7 @@ export const SURFACES = [
 	{
 		name: 'docs',
 		pathPatterns: [
-			'apps/docs/**', 'apps/preview/src/**', 'apps/preview/tests/devtools-*.helper.ts',
+			'apps/docs/**', 'apps/benchmarks/**', 'apps/preview/src/**', 'apps/preview/tests/devtools-*.helper.ts',
 			'assets/branding/**', 'assets/preview/**', 'fixtures/**',
 			'libs/app-shell/tests/**', 'libs/native/chrome-toolchain.helper.ts',
 			'product/yampdf/core/**', 'product/yampdf/bindings/**',
@@ -63,7 +63,7 @@ export const SURFACES = [
 			'package.json', 'bun.lock', 'tsconfig.json', 'rust-toolchain*', 'LICENSE',
 			'.github/workflows/pr.yml', '.github/workflows/docs.yml', '.github/actions/build-docs/**',
 		],
-		productionInputs: ['libs/app-shell', 'libs/capabilities', 'libs/package-downloads'],
+		productionInputs: ['libs/app-shell', 'libs/benchmark-contract', 'libs/capabilities', 'libs/package-downloads'],
 		requiredJobNames: ['docs-suite'],
 	},
 	{
