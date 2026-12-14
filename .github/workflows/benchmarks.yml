@@ -37,7 +37,6 @@ jobs:
     timeout-minutes: 30
     env:
       YAMPDF_NO_SANDBOX: '1'
-      BENCHMARK_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
       BENCHMARK_BRANCH: ${{ github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'v') && 'main' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name) }}
     steps:
       - uses: actions/checkout@v7
@@ -123,10 +122,11 @@ jobs:
             project_tags=()
             while read -r release_tag; do
               [ -n "$release_tag" ] || continue
+              [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || continue
               [ "$(git cat-file -t "refs/tags/$release_tag" 2>/dev/null || true)" = tag ] || continue
               [ "$(git rev-parse "refs/tags/$release_tag^{}" 2>/dev/null || true)" = "$commit" ] || continue
               project_tags+=("$release_tag")
-            done < <(git for-each-ref --format='%(refname:strip=2)' 'refs/tags/v*')
+            done < <(git tag --points-at "$commit" --list 'v[0-9]*')
             if [ "${#project_tags[@]}" -ne 1 ]; then reason='No unique locally annotated project tag points at the exact Python candidate commit.'; continue; fi
             tag="${project_tags[0]}"
             if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fx false >/dev/null; then reason='The unique exact project tag has no publicly visible non-draft release.'; continue; fi
