@@ -168,12 +168,42 @@ test('render comparator wheels and Chrome archive identity come from canonical l
 	expect(linux.sha256).toMatch(/^[a-f0-9]{64}$/u);
 });
 
+test('PHP comparator lock binds official FPDI and FPDF source archives with its scoped platform exception', async () => {
+	const root = new URL('../../../..', import.meta.url).pathname;
+	const lock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/php-packages.registry.json'), 'utf8')) as {
+		comparator: string; registry: string; packages: Array<{ name: string; version: string; archive: string; sourceCommit: string; sha256: string; license: string; requiredExtensions: string[]; measuredCorpusExtensionException?: { extension: string; reason: string } }>;
+	};
+	expect(lock.comparator).toBe('setasign/fpdi + setasign/fpdf');
+	expect(lock.registry).toBe('https://repo.packagist.org/p2');
+	expect(lock.packages.map(({ name, version }) => `${name}@${version}`)).toEqual(['setasign/fpdi@2.6.11', 'setasign/fpdf@1.9.0']);
+	for (const item of lock.packages) {
+		expect(item.archive).toContain(item.sourceCommit);
+		expect(item.sha256).toMatch(/^[a-f0-9]{64}$/u);
+		expect(item.license).toBe('MIT');
+	}
+	expect(lock.packages[0]?.requiredExtensions).toEqual(['zlib']);
+	expect(lock.packages[1]?.requiredExtensions).toEqual(['zlib', 'gd']);
+	expect(lock.packages[1]?.measuredCorpusExtensionException).toMatchObject({ extension: 'gd' });
+});
+
 test('independent qpdf oracle resolves page objects and validates geometry, text, and order', () => {
 	const valid = qpdfFixtureJson();
 	expect(parseQpdfPageEvidence(valid).markers).toHaveLength(10);
 	expect(verifyOutputEvidence(valid).passed).toBe(true);
 	expect(verifyOutputEvidence(qpdfFixtureJson([1, 0, 2, 3, 4, 5, 6, 7, 8, 9])).passed).toBe(false);
 	expect(() => parseQpdfPageEvidence('{"pages":[],"qpdf":[]}')).toThrow();
+});
+
+test('qpdf text oracle follows invoked Form XObjects for FPDI-rebuilt pages', () => {
+	const marker = 'YAMPDF_BENCH_PAGE_01';
+	const objectTable = {
+		'obj:3 0 R': { value: { '/Type': '/Page', '/MediaBox': [0, 0, 100, 150], '/Contents': '4 0 R', '/Resources': '5 0 R' } },
+		'obj:4 0 R': { stream: { data: Buffer.from('q /TPL0 Do Q').toString('base64'), dict: {} } },
+		'obj:5 0 R': { value: { '/XObject': { '/TPL0': '6 0 R' } } },
+		'obj:6 0 R': { stream: { data: Buffer.from(`BT (${marker}) Tj ET`).toString('base64'), dict: { '/Subtype': '/Form', '/Resources': {} } } },
+	};
+	const json = JSON.stringify({ pages: [{ object: '3 0 R', pageposfrom1: 1 }], qpdf: [{}, objectTable] });
+	expect(parseQpdfPageEvidence(json)).toEqual({ boxes: [[0, 0, 100, 150]], markers: [marker] });
 });
 
 

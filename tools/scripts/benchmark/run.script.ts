@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { cpus, totalmem, arch, platform, release } from 'node:os';
 import { chmod, copyFile, mkdir, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
@@ -26,7 +26,7 @@ const RENDER_RESOURCE_POLICY = {
 	pidsLimit: 256, tmpfsBytes: 128 * 1024 * 1024,
 };
 const RESOURCE_POLICY = PDF_OPERATION_RESOURCE_POLICY;
-type Participant = 'yampdf' | 'pypdf' | 'weasyprint' | 'pdf-lib';
+type Participant = 'yampdf' | 'pypdf' | 'weasyprint' | 'pdf-lib' | 'fpdi';
 type RenderParticipant = 'yampdf' | 'weasyprint';
 type RenderRasterReceipt = Record<string, unknown> & { status: 'validated' | 'invalid-output' | 'failed' | 'timed-out'; receiptPath?: string; receiptDigest?: string };
 interface RenderInvocation extends Invocation { participant: RenderParticipant; pairOracle: RenderRasterReceipt | null; }
@@ -38,13 +38,16 @@ function resourcePolicy(workload: BenchmarkWorkload) {
 interface Args {
 	profile: string;
 	workload: string;
-	language: 'python' | 'javascript';
+	language: 'python' | 'javascript' | 'php';
 	wheel: string;
 	wheelReceipt: string;
 	worker: string;
 	workerManifest: string;
 	npmTarball?: string;
 	npmPackageArchives?: string;
+	phpCandidateDir?: string;
+	phpCandidateArtifactZip?: string;
+	phpCandidateRun?: string;	phpPackageArchives?: string;
 	engine?: string;
 	weasyprintWheelhouse?: string;
 	output?: string;
@@ -68,6 +71,19 @@ interface JavaScriptBenchmarkState {
 	npmPackageArchivePaths: string[];
 	toolbox: { image: string; imageId: string; imageIdentity: ReturnType<typeof parseToolboxImageInspection>; qpdfVersion: string; nodeVersion: string; npmVersion: string; buildEvidence: Record<string, unknown> };
 }
+interface PhpPackagePin { name: string; version: string; filename: string; metadata: string; archive: string; sourceCommit: string; sha256: string; license: string; requiredExtensions: string[]; measuredCorpusExtensionException?: { extension: string; reason: string } }
+interface PhpPackageLock { schemaVersion: number; comparator: string; source: string; registry: string; resolvedAt: string; packages: PhpPackagePin[] }
+interface PhpCandidateReceipt { schemaVersion: number; component: string; commit: string; version: string; artifacts: Array<{ file: string; bytes: number; sha256: string }> }
+interface PhpCandidateProvenance { schemaVersion: number; component: string; tag: string; pullRequest: number; commit: string; version: string; certifiedCandidate: string }
+interface GitHubRunEvidence { databaseId: number; headSha: string; headBranch: string; workflowName: string; event: string; status: string; conclusion: string; url: string }
+interface GitHubArtifactEvidence { id: number; name: string; size_in_bytes: number; expired: boolean; digest: string; workflow_run: { id: number; head_branch: string; head_sha: string; repository_id: number } }
+interface PhpBenchmarkState {
+ candidateArchivePath: string; candidateDir: string; candidateArtifactZipPath: string; candidateReceipt: PhpCandidateReceipt; candidateProvenance: PhpCandidateProvenance; candidate: { version: string; commit: string; projectTag: string; promotionPullRequest: number; bytes: number; sha256: string; workflow: GitHubRunEvidence; artifact: GitHubArtifactEvidence; workflowArtifactSha256: string };
+ workerPath: string; workerManifest: WorkerManifest; worker: { bytes: number; sha256: string; version: string; revision: string; target: string; releaseTag: string };
+ packageLock: PhpPackageLock; packageArchivePaths: string[];
+ toolbox: { image: string; imageId: string; imageIdentity: ReturnType<typeof parseToolboxImageInspection>; qpdfVersion: string; phpVersion: string; composerVersion: string; buildEvidence: Record<string, unknown> };
+}
+interface PhpInstallState { candidateAutoload: string; comparatorAutoload: string; candidateProbe: Record<string, unknown>; comparatorProbe: Record<string, unknown>; candidateInstall: Record<string, unknown>; comparatorInstall: Record<string, unknown> }
 interface Invocation {
 	participant: Participant;
 	workloadId: string;
@@ -137,17 +153,22 @@ function parseArgs(argv: string[]): Args {
 		workerManifest: values.get('worker-manifest') ?? process.env.YAMPDF_BENCHMARK_WORKER_MANIFEST ?? '',
 		npmTarball: values.get('npm-tarball') ?? process.env.YAMPDF_BENCHMARK_NPM_TARBALL,
 		npmPackageArchives: values.get('npm-package-archives') ?? process.env.YAMPDF_BENCHMARK_NPM_PACKAGE_ARCHIVES,
+		phpCandidateDir: values.get('php-candidate-dir') ?? process.env.YAMPDF_BENCHMARK_PHP_CANDIDATE_DIR,
+		phpCandidateArtifactZip: values.get('php-candidate-artifact-zip') ?? process.env.YAMPDF_BENCHMARK_PHP_CANDIDATE_ARTIFACT_ZIP,
+		phpCandidateRun: values.get('php-candidate-run') ?? process.env.YAMPDF_BENCHMARK_PHP_CANDIDATE_RUN,
+		phpPackageArchives: values.get('php-package-archives') ?? process.env.YAMPDF_BENCHMARK_PHP_PACKAGE_ARCHIVES,
 		engine: values.get('engine') ?? process.env.YAMPDF_BENCHMARK_ENGINE,
 		weasyprintWheelhouse: values.get('weasyprint-wheelhouse') ?? process.env.YAMPDF_BENCHMARK_WEASYPRINT_WHEELHOUSE,
 		output: values.get('output') ?? process.env.YAMPDF_BENCHMARK_OUTPUT,
 	};
 	if (result.profile !== 'smoke') throw new Error('Only --profile=smoke is implemented in this slice.');
-	if (result.language !== 'python' && result.language !== 'javascript') throw new Error('Only the Python and JavaScript package profiles are implemented in this slice.');
+	if (result.language !== 'python' && result.language !== 'javascript' && result.language !== 'php') throw new Error('Only the Python, JavaScript, and PHP package profiles are implemented in this slice.');
 	if (result.workload === 'render-invoice' && (!result.engine || !result.weasyprintWheelhouse)) throw new Error('render-invoice requires --engine and --weasyprint-wheelhouse.');
 	for (const key of (result.language === 'python' ? ['wheel', 'wheelReceipt', 'worker', 'workerManifest'] as const : ['worker', 'workerManifest'] as const)) {
 		if (!result[key]) throw new Error(`Missing --${key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`)} input (or its YAMPDF_BENCHMARK_* environment variable).`);
 	}
 	if (result.language === 'javascript' && (!result.npmTarball || !result.npmPackageArchives)) throw new Error('The JavaScript profile requires --npm-tarball and --npm-package-archives.');
+	if (result.language === 'php' && (!result.phpCandidateDir || !result.phpCandidateArtifactZip || !result.phpCandidateRun || !result.phpPackageArchives)) throw new Error('The PHP profile requires --php-candidate-dir, --php-candidate-artifact-zip, --php-candidate-run, and --php-package-archives.');
 	return result;
 }
 
@@ -387,6 +408,163 @@ async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): 
 	};
 }
 
+async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise<PhpBenchmarkState> {
+	if (workload.id !== 'merge-10-ordered-memory' || workload.operation !== 'merge' || workload.profile.input !== 'memory' || workload.profile.boundary !== 'cold-process') {
+		throw new Error('PHP participants currently support the declared cold ten-source memory-merge workload only.');
+	}
+	if (!args.phpCandidateDir || !args.phpCandidateArtifactZip || !args.phpCandidateRun || !args.phpPackageArchives || !args.worker || !args.workerManifest) {
+		throw new Error('PHP candidate, comparator, worker, and candidate-run inputs are required.');
+	}
+	if (!/^[1-9][0-9]*$/u.test(args.phpCandidateRun)) throw new Error('PHP candidate run id must be a positive integer.');
+	const candidateDir = await realpath(args.phpCandidateDir);
+	const candidateArtifactZipPath = await realpath(args.phpCandidateArtifactZip);
+	const candidatePath = await realpath(join(candidateDir, 'yampdf-composer.zip'));
+	const receiptPath = await realpath(join(candidateDir, 'receipt.json'));
+	const provenancePath = await realpath(join(candidateDir, 'provenance.json'));
+	const sumsPath = await realpath(join(candidateDir, 'SHA256SUMS'));
+	const [candidateHash, candidateBytes, receiptText, provenanceText, sumsText, artifactZipHash] = await Promise.all([
+		hashFile(candidatePath), readFile(candidatePath), readFile(receiptPath, 'utf8'), readFile(provenancePath, 'utf8'), readFile(sumsPath, 'utf8'), hashFile(candidateArtifactZipPath),
+	]);
+	const receipt = parseJson<PhpCandidateReceipt>(receiptText, 'PHP candidate receipt');
+	const provenance = parseJson<PhpCandidateProvenance>(provenanceText, 'PHP candidate provenance');
+	const requiredFiles = ['SHA256SUMS', 'provenance.json', 'receipt.json', 'yampdf-composer.zip'];
+	const candidateFiles = (await readdir(candidateDir)).sort();
+	if (candidateFiles.length !== requiredFiles.length || candidateFiles.some((file, index) => file !== requiredFiles[index])) {
+		throw new Error('PHP candidate artifact directory must contain exactly the run receipt, provenance, checksum list, and Composer archive.');
+	}
+	const checksumEntries = new Map<string, string>();
+	for (const line of sumsText.trim().split(/\r?\n/u)) {
+		const match = /^([a-f0-9]{64})  ([A-Za-z0-9._-]+)$/u.exec(line);
+		if (!match || checksumEntries.has(match[2]!)) throw new Error('PHP candidate SHA256SUMS is malformed.');
+		checksumEntries.set(match[2]!, match[1]!);
+	}
+	if (checksumEntries.size !== 3 || checksumEntries.get('yampdf-composer.zip') !== candidateHash.sha256
+		|| checksumEntries.get('receipt.json') !== sha256(Buffer.from(receiptText))
+		|| checksumEntries.get('provenance.json') !== sha256(Buffer.from(provenanceText))) {
+		throw new Error('PHP candidate files do not match the workflow-provided SHA256SUMS.');
+	}
+	if (receipt.schemaVersion !== 1 || receipt.component !== 'php' || !/^[a-f0-9]{40}$/u.test(receipt.commit)
+		|| typeof receipt.version !== 'string' || !/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(receipt.version)
+		|| receipt.artifacts.length !== 1 || receipt.artifacts[0]?.file !== 'yampdf-composer.zip'
+		|| receipt.artifacts[0]?.bytes !== candidateHash.bytes || receipt.artifacts[0]?.sha256 !== candidateHash.sha256
+		|| provenance.schemaVersion !== 1 || provenance.component !== 'php' || provenance.commit !== receipt.commit
+		|| provenance.version !== receipt.version || provenance.tag !== `php/v${receipt.version}` || provenance.pullRequest !== 50
+		|| !/^[a-f0-9]{40}$/u.test(provenance.certifiedCandidate)) {
+		throw new Error('PHP candidate receipt and promotion provenance do not identify the same certified PHP package.');
+	}
+	const candidateManifestResult = run('unzip', ['-p', candidatePath, 'composer.json'], { timeout: 10_000, maxBuffer: 128 * 1024 });
+	const candidateManifest = parseJson<Record<string, unknown>>(candidateManifestResult.stdout, 'Candidate Composer manifest');
+	if (candidateManifestResult.status !== 0 || candidateManifest.name !== 'yampdf/yampdf' || candidateManifest.version !== receipt.version) {
+		throw new Error('PHP Composer candidate archive name or version disagrees with its verified workflow receipt.');
+	}
+	const workflowResult = run('gh', ['run', 'view', args.phpCandidateRun, '--repo', 'CartagoGit/yampdf', '--json', 'databaseId,headSha,headBranch,workflowName,event,status,conclusion,url'], { timeout: 20_000, maxBuffer: 1024 * 1024 });
+	if (workflowResult.status !== 0) throw new Error(`Could not verify the public PHP candidate workflow run: ${workflowResult.stderr || workflowResult.stdout}`);
+	const workflow = parseJson<GitHubRunEvidence>(workflowResult.stdout, 'PHP candidate workflow run');
+	const workflowRunId = Number(args.phpCandidateRun);
+	if (workflow.databaseId !== workflowRunId || workflow.headBranch !== 'develop' || workflow.workflowName !== 'Registry candidate'
+		|| workflow.event !== 'workflow_dispatch' || workflow.status !== 'completed' || workflow.conclusion !== 'success'
+		|| !/^[a-f0-9]{40}$/u.test(workflow.headSha)) {
+		throw new Error('The PHP registry candidate did not come from the exact successful read-only Registry candidate workflow run.');
+	}
+	const artifactsResult = run('gh', ['api', `repos/CartagoGit/yampdf/actions/runs/${args.phpCandidateRun}/artifacts`], { timeout: 20_000, maxBuffer: 2 * 1024 * 1024 });
+	if (artifactsResult.status !== 0) throw new Error(`Could not verify the PHP candidate workflow artifact: ${artifactsResult.stderr || artifactsResult.stdout}`);
+	const artifactsPayload = parseJson<{ artifacts: GitHubArtifactEvidence[] }>(artifactsResult.stdout, 'PHP candidate workflow artifacts');
+	const artifacts = artifactsPayload.artifacts.filter((artifact) => artifact.name.startsWith(`registry-candidate-${workflowRunId}-`));
+	if (artifacts.length !== 1) throw new Error('The candidate workflow run does not have exactly one canonical registry-candidate artifact.');
+	const workflowArtifact = artifacts[0]!;
+	if (workflowArtifact.expired || workflowArtifact.name !== `registry-candidate-${workflowRunId}-1`
+		|| workflowArtifact.digest !== `sha256:${artifactZipHash.sha256}` || workflowArtifact.workflow_run.id !== workflowRunId
+		|| workflowArtifact.workflow_run.head_sha !== workflow.headSha || workflowArtifact.workflow_run.head_branch !== workflow.headBranch) {
+		throw new Error('The downloaded PHP candidate artifact is not the exact non-expired artifact from the successful workflow run.');
+	}
+	const releaseResult = run('gh', ['release', 'view', 'v0.23.0', '--repo', 'CartagoGit/yampdf', '--json', 'tagName,isDraft,publishedAt'], { timeout: 20_000, maxBuffer: 256 * 1024 });
+	if (releaseResult.status !== 0) throw new Error(`Could not verify the public project release for the PHP candidate: ${releaseResult.stderr || releaseResult.stdout}`);
+	const publicRelease = parseJson<{ tagName: string; isDraft: boolean; publishedAt: string }>(releaseResult.stdout, 'Public PHP project release');
+	if (publicRelease.tagName !== 'v0.23.0' || publicRelease.isDraft !== false || !Number.isFinite(Date.parse(publicRelease.publishedAt))) {
+		throw new Error('The PHP candidate does not match the expected public project release.');
+	}
+	const workerPath = await realpath(args.worker);
+	const workerManifestText = await readFile(await realpath(args.workerManifest), 'utf8');
+	const workerManifest = parseJson<WorkerManifest>(workerManifestText, 'YamPdf worker manifest');
+	const workerHash = await hashFile(workerPath);
+	const workerAssets = workerManifest.assets.filter(({ target, filename }) => target === 'linux-x64-glibc' && filename === basename(workerPath));
+	if (workerManifest.schemaVersion !== 1 || workerManifest.releaseTag !== publicRelease.tagName || workerManifest.revision !== receipt.commit
+		|| !/^\d+\.\d+\.\d+$/u.test(workerManifest.coreVersion) || workerAssets.length !== 1
+		|| workerAssets[0]?.sha256 !== workerHash.sha256 || workerAssets[0]?.bytes !== workerHash.bytes) {
+		throw new Error('The PHP registry candidate and exact public release worker do not share the same source revision.');
+	}
+	const packageLock = parseJson<PhpPackageLock>(await readFile(join(ROOT, 'tools/scripts/benchmark/php-packages.registry.json'), 'utf8'), 'PHP comparator package lock');
+	if (packageLock.schemaVersion !== 1 || packageLock.comparator !== 'setasign/fpdi + setasign/fpdf'
+		|| packageLock.registry !== 'https://repo.packagist.org/p2' || packageLock.packages.length !== 2
+		|| packageLock.packages.map(({ name }) => name).join(',') !== 'setasign/fpdi,setasign/fpdf') {
+		throw new Error('The offline PHP comparator package lock is invalid or incomplete.');
+	}
+	const packageArchiveDirectory = await realpath(args.phpPackageArchives);
+	const packageArchivePaths = await Promise.all(packageLock.packages.map(async (entry) => {
+		if (!/^[a-f0-9]{40}$/u.test(entry.sourceCommit) || !/^[a-f0-9]{64}$/u.test(entry.sha256)
+			|| entry.archive !== `https://api.github.com/repos/Setasign/${entry.name === 'setasign/fpdi' ? 'FPDI' : 'FPDF'}/zipball/${entry.sourceCommit}`
+			|| entry.metadata !== `${packageLock.registry}/${entry.name}.json` || !entry.license) throw new Error(`Invalid official Composer pin for ${entry.name}@${entry.version}.`);
+		const archivePath = await realpath(join(packageArchiveDirectory, entry.filename));
+		if (dirname(archivePath) !== packageArchiveDirectory || (await hashFile(archivePath)).sha256 !== entry.sha256) {
+			throw new Error(`PHP comparator archive failed exact source-revision SHA-256 verification: ${entry.filename}`);
+		}
+		const listing = run('unzip', ['-Z', '-1', archivePath], { timeout: 10_000, maxBuffer: 1024 * 1024 });
+		const members = listing.stdout.trim().split(/\r?\n/u);
+		const sourceRoot = members[0]?.split('/')[0];
+		if (listing.status !== 0 || !sourceRoot?.endsWith(entry.sourceCommit.slice(0, 7)) || !members.includes(`${sourceRoot}/composer.json`)) {
+			throw new Error(`PHP comparator archive is not the exact pinned Git source revision: ${entry.filename}`);
+		}
+		const manifestResult = run('unzip', ['-p', archivePath, `${sourceRoot}/composer.json`], { timeout: 10_000, maxBuffer: 128 * 1024 });
+		const manifest = parseJson<Record<string, unknown>>(manifestResult.stdout, `${entry.name} Composer manifest`);
+		const packageRequired = manifest.require && typeof manifest.require === 'object' ? manifest.require as Record<string, unknown> : {};
+		if (manifestResult.status !== 0 || manifest.name !== entry.name || !Array.isArray(manifest.license) && manifest.license !== entry.license
+			|| Array.isArray(manifest.license) && !manifest.license.includes(entry.license)) throw new Error(`Packagist package metadata disagrees with its exact source manifest: ${entry.name}.`);
+		for (const extension of entry.requiredExtensions) if (packageRequired[`ext-${extension}`] === undefined) throw new Error(`The Composer lock omits required PHP extension ext-${extension} for ${entry.name}.`);
+		return archivePath;
+	}));
+	const dockerfile = await readFile(join(ROOT, 'docker/toolbox/Dockerfile'), 'utf8');
+	const composerVersion = dockerfile.match(/^ARG COMPOSER_VERSION=([^\r\n]+)$/mu)?.[1];
+	const composerSha256 = dockerfile.match(/^ARG COMPOSER_SHA256=([^\r\n]+)$/mu)?.[1];
+	if (!composerVersion || !composerSha256) throw new Error('The toolbox Dockerfile does not pin Composer.');
+	const dockerfileSha256 = sha256(Buffer.from(dockerfile, 'utf8'));
+	const dockerfileWorkingBlob = run('git', ['hash-object', '--', 'docker/toolbox/Dockerfile']);
+	const dockerfileCommittedBlob = run('git', ['rev-parse', 'HEAD:docker/toolbox/Dockerfile']);
+	const inspect = run('/usr/bin/docker', ['image', 'inspect', TOOLBOX], { maxBuffer: 8 * 1024 * 1024 });
+	if (inspect.status !== 0) throw new Error(`Toolbox image is unavailable: ${inspect.stderr || inspect.stdout}`);
+	const image = parseToolboxImageInspection(inspect.stdout);
+	const probe = async (label: string, command: string, commandArgs: string[]) => {
+		const name = `yampdf-bench-php-probe-${label}-${randomUUID()}`;
+		return runNamedContainer(name, ['run', '--name', name, '--rm', '--network', 'none', '--read-only', '--pids-limit=64',
+			'--tmpfs', '/tmp:rw,noexec,nosuid,size=32m', '-e', 'HOME=/tmp', image.id, command, ...commandArgs], { timeout: 20_000 });
+	};
+	const [phpProbe, composerProbe, qpdfProbe] = await Promise.all([
+		probe('php', 'php', ['-r', 'echo PHP_VERSION, "\\n";']), probe('composer', 'composer', ['--version', '--no-ansi']), probe('qpdf', 'qpdf', ['--version']),
+	]);
+	const phpVersion = phpProbe.stdout.trim();
+	const composerVersionObserved = /^Composer version ([^ ]+)/u.exec(composerProbe.stdout.trim())?.[1];
+	const qpdfVersion = qpdfProbe.stdout.trim().split('\n')[0];
+	if (phpProbe.status !== 0 || !/^\d+\.\d+\.\d+$/u.test(phpVersion) || !phpProbe.cleanup.ok
+		|| composerProbe.status !== 0 || composerVersionObserved !== composerVersion || !composerProbe.cleanup.ok
+		|| qpdfProbe.status !== 0 || !qpdfVersion || !qpdfProbe.cleanup.ok) {
+		throw new Error('The toolbox PHP/Composer/qpdf runtime does not match the pinned image identity or could not be observed.');
+	}
+	return {
+		candidateArchivePath: candidatePath, candidateDir, candidateArtifactZipPath, candidateReceipt: receipt, candidateProvenance: provenance,
+		candidate: { version: receipt.version, commit: receipt.commit, projectTag: publicRelease.tagName, promotionPullRequest: provenance.pullRequest,
+			bytes: candidateHash.bytes, sha256: candidateHash.sha256, workflow, artifact: workflowArtifact, workflowArtifactSha256: artifactZipHash.sha256 },
+		workerPath, workerManifest,
+		worker: { bytes: workerHash.bytes, sha256: workerHash.sha256, version: workerManifest.coreVersion, revision: workerManifest.revision,
+			target: workerAssets[0]!.target, releaseTag: workerManifest.releaseTag },
+		packageLock, packageArchivePaths,
+		toolbox: { image: TOOLBOX, imageId: image.id, imageIdentity: image, qpdfVersion, phpVersion, composerVersion,
+			buildEvidence: { dockerfileSha256, dockerfileWorkingGitBlob: dockerfileWorkingBlob.status === 0 ? dockerfileWorkingBlob.stdout.trim() : null,
+				dockerfileCommittedGitBlob: dockerfileCommittedBlob.status === 0 ? dockerfileCommittedBlob.stdout.trim() : null,
+				dockerfileMatchesCommitted: dockerfileWorkingBlob.status === 0 && dockerfileCommittedBlob.status === 0 && dockerfileWorkingBlob.stdout.trim() === dockerfileCommittedBlob.stdout.trim(),
+				baseImage: parseToolboxPins(dockerfile).baseImage, composerSha256,
+				observed: { phpVersion, composerVersion: composerVersionObserved, qpdfVersion } } },
+	};
+}
+
 function seededOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'pypdf'> }> {
 	let state = 0x5eed2026;
 	const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state; };
@@ -439,6 +617,78 @@ async function installJavaScriptPackages(state: JavaScriptBenchmarkState, runDir
 		throw new Error(`Installed offline npm packages do not match their receipts or expose the expected APIs: ${probe.stderr || probe.stdout}`);
 	}
 	return { target: installDir, probe: versions, install: { exitCode: installed.status, stdout: installed.stdout, stderr: installed.stderr, cleanup: installed.cleanup } };
+}
+
+async function installPhpPackages(state: PhpBenchmarkState, runDir: string, uid: number, gid: number, runId: string): Promise<PhpInstallState> {
+	const installDir = join(runDir, 'php-install');
+	const sourcesDir = join(installDir, 'sources');
+	const projectsDir = join(installDir, 'projects');
+	const helperDir = join(installDir, 'benchmark');
+	await Promise.all([
+		mkdir(join(sourcesDir, 'yampdf'), { recursive: true }), mkdir(join(sourcesDir, 'fpdi'), { recursive: true }),
+		mkdir(join(sourcesDir, 'fpdf'), { recursive: true }), mkdir(join(projectsDir, 'candidate'), { recursive: true }),
+		mkdir(join(projectsDir, 'comparator'), { recursive: true }), mkdir(helperDir, { recursive: true }),
+	]);
+	const candidateUnzip = run('unzip', ['-q', state.candidateArchivePath, '-d', join(sourcesDir, 'yampdf')], { timeout: 20_000 });
+	if (candidateUnzip.status !== 0) throw new Error(`Could not extract the certified PHP candidate package: ${candidateUnzip.stderr || candidateUnzip.stdout}`);
+	const sourceRoots: Record<string, string> = {};
+	for (const [index, packagePin] of state.packageLock.packages.entries()) {
+		const archivePath = state.packageArchivePaths[index]!;
+		const target = join(sourcesDir, packagePin.name === 'setasign/fpdi' ? 'fpdi' : 'fpdf');
+		const extracted = run('unzip', ['-q', archivePath, '-d', target], { timeout: 20_000 });
+		if (extracted.status !== 0) throw new Error(`Could not extract verified PHP comparator archive ${packagePin.filename}: ${extracted.stderr || extracted.stdout}`);
+		const entries = await readdir(target, { withFileTypes: true });
+		const packageRoot = entries.length === 1 && entries[0]!.isDirectory() ? join(target, entries[0]!.name) : target;
+		if (!(await Bun.file(join(packageRoot, 'composer.json')).exists())) throw new Error(`Verified Composer source package has no root composer.json: ${packagePin.name}`);
+		sourceRoots[packagePin.name] = packageRoot;
+	}
+	await copyFile(join(ROOT, 'tools/scripts/benchmark/php-participant-helper.script.php'), join(helperDir, 'participant.php'));
+	const writeProject = async (directory: string, name: string, repositories: Array<Record<string, unknown>>, requires: Record<string, string>) => {
+		const composerJson = { name, version: '0.0.0', repositories: [...repositories, { 'packagist.org': false }], require: requires, config: { 'allow-plugins': false, 'preferred-install': 'dist', 'sort-packages': true } };
+		await writeFile(join(directory, 'composer.json'), `${JSON.stringify(composerJson, null, 2)}\n`);
+	};
+	const candidateSource = '/install/sources/yampdf';
+	await writeProject(join(projectsDir, 'candidate'), 'yampdf/benchmark-candidate', [
+		{ type: 'path', url: candidateSource, options: { symlink: false, versions: { 'yampdf/yampdf': state.candidate.version } } },
+	], { 'yampdf/yampdf': state.candidate.version });
+	const comparatorRepositories = state.packageLock.packages.map((packagePin) => ({
+		type: 'path', url: `/install/${relative(installDir, sourceRoots[packagePin.name]!)}`,
+		options: { symlink: false, versions: { [packagePin.name]: packagePin.version } },
+	}));
+	await writeProject(join(projectsDir, 'comparator'), 'yampdf/benchmark-fpdi-comparator', comparatorRepositories, Object.fromEntries(state.packageLock.packages.map(({ name, version }) => [name, version])));
+	const projectInstall = async (label: string, project: string, ignoreGd: boolean) => {
+		const containerName = `yampdf-bench-php-install-${label}-${runId}`;
+		const installArgs = ['run', '--name', containerName, '--rm', '--network', 'none', '--read-only', '--memory=512m', '--memory-swap=512m', '--cpus=1', '--pids-limit=64',
+			'--tmpfs', '/tmp:rw,noexec,nosuid,size=64m', '--user', `${uid}:${gid}`, '-e', 'HOME=/tmp', '-e', 'COMPOSER_HOME=/install/composer-home',
+			'-e', 'COMPOSER_CACHE_DIR=/install/composer-cache', '-e', 'COMPOSER_DISABLE_NETWORK=1', '-v', `${installDir}:/install:rw`, '-w', `/install/projects/${project}`,
+			state.toolbox.imageId, 'composer', 'install', '--no-interaction', '--no-scripts', '--no-plugins', '--no-dev', '--prefer-dist', '--no-progress',
+			...(ignoreGd ? ['--ignore-platform-req=ext-gd'] : [])];
+		const installed = runNamedContainer(containerName, installArgs, { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+		if (installed.status !== 0 || !installed.cleanup.ok) throw new Error(`Offline Composer staging failed for ${label}: ${installed.stderr || installed.stdout || installed.cleanup.stderr}`);
+		return { exitCode: installed.status, stdout: installed.stdout, stderr: installed.stderr, cleanup: installed.cleanup,
+			lock: await hashFile(join(projectsDir, project, 'composer.lock')) };
+	};
+	const candidateInstall = await projectInstall('candidate', 'candidate', false);
+	const comparatorInstall = await projectInstall('comparator', 'comparator', true);
+	const probe = async (participant: 'yampdf' | 'fpdi', project: string) => {
+		const name = `yampdf-bench-php-probe-${participant}-${runId}`;
+		const result = runNamedContainer(name, ['run', '--name', name, '--rm', '--network', 'none', '--read-only', '--pids-limit=64',
+			'-v', `${installDir}:/install:ro`, '-v', `${helperDir}/participant.php:/participant.php:ro`, state.toolbox.imageId, 'php', '/participant.php', '--probe', participant,
+			`/install/projects/${project}/vendor/autoload.php`], { timeout: 20_000, maxBuffer: 1024 * 1024 });
+		if (result.status !== 0 || !result.cleanup.ok) throw new Error(`Installed PHP package probe failed for ${participant}: ${result.stderr || result.stdout || result.cleanup.stderr}`);
+		return parseJson<Record<string, unknown>>(result.stdout.trim(), `${participant} Composer install probe`);
+	};
+	const [candidateProbe, comparatorProbe] = await Promise.all([probe('yampdf', 'candidate'), probe('fpdi', 'comparator')]);
+	if (candidateProbe.schemaVersion !== 1 || candidateProbe.version !== state.candidate.version || candidateProbe.phpVersion !== state.toolbox.phpVersion
+		|| candidateProbe.api !== 'YamPdf\\mergeBytes' || comparatorProbe.schemaVersion !== 1
+		|| comparatorProbe.version !== `${state.packageLock.packages[0]!.version} + FPDF ${state.packageLock.packages[1]!.version}`
+		|| comparatorProbe.phpVersion !== state.toolbox.phpVersion) {
+		throw new Error('Offline PHP installations do not match the candidate/comparator receipts or expected APIs.');
+	}
+	return {
+		candidateAutoload: join(projectsDir, 'candidate/vendor/autoload.php'), comparatorAutoload: join(projectsDir, 'comparator/vendor/autoload.php'),
+		candidateProbe, comparatorProbe, candidateInstall, comparatorInstall,
+	};
 }
 
 async function installWeasyComparator(render: NonNullable<Awaited<ReturnType<typeof verifyInputs>>['render']>, imageId: string, installDir: string, uid: number, gid: number, runId: string) {
@@ -844,6 +1094,75 @@ async function invokeJavaScriptParticipant(participant: 'yampdf' | 'pdf-lib', pa
 	return invocation;
 }
 
+async function invokePhpParticipant(participant: 'yampdf' | 'fpdi', pair: number, order: number, state: PhpBenchmarkState, install: PhpInstallState, runDir: string, uid: number, gid: number, runId: string, workload: typeof smokeWorkload): Promise<Invocation> {
+	const sampleName = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
+	const outputDir = join(runDir, 'outputs');
+	const scratchDir = join(runDir, 'scratch', sampleName);
+	await Promise.all([mkdir(outputDir, { recursive: true }), mkdir(join(scratchDir, 'tmp'), { recursive: true })]);
+	const outputPath = join(outputDir, `${sampleName}.pdf`);
+	const containerName = `yampdf-bench-php-${runId}-${participant}-${String(pair).padStart(2, '0')}`;
+	const autoload = participant === 'yampdf' ? '/install/projects/candidate/vendor/autoload.php' : '/install/projects/comparator/vendor/autoload.php';
+	const dockerArgs = [
+		'run', '--name', containerName, '--rm', '--network', 'none', '--read-only',
+		`--memory=${Math.floor(PDF_OPERATION_RESOURCE_POLICY.memoryBytes / 1024 / 1024)}m`, `--memory-swap=${Math.floor(PDF_OPERATION_RESOURCE_POLICY.memorySwapBytes / 1024 / 1024)}m`,
+		`--cpus=${PDF_OPERATION_RESOURCE_POLICY.cpuCount}`, `--pids-limit=${PDF_OPERATION_RESOURCE_POLICY.pidsLimit}`, '--ulimit', `nofile=${PDF_OPERATION_RESOURCE_POLICY.nofile}:${PDF_OPERATION_RESOURCE_POLICY.nofile}`,
+		'--user', `${uid}:${gid}`, '--tmpfs', `/tmp:rw,noexec,nosuid,size=${Math.floor(PDF_OPERATION_RESOURCE_POLICY.tmpfsBytes / 1024 / 1024)}m`,
+		'-v', `${join(runDir, 'inputs')}:/input:ro`, '-v', `${outputDir}:/output:rw`, '-v', `${scratchDir}:/scratch:rw`,
+		'-v', `${join(runDir, 'php-install')}:/install:ro`, '-v', `${join(runDir, 'php-install/benchmark/participant.php')}:/participant.php:ro`,
+		'-e', 'TMPDIR=/scratch/tmp',
+	];
+	if (participant === 'yampdf') {
+		dockerArgs.push('-v', `${state.workerPath}:/worker/yampdf-worker:ro`, '-e', 'YAMPDF_WORKER=/worker/yampdf-worker', '-e', 'YAMPDF_OFFLINE=1', '-e', 'YAMPDF_WORKER_CACHE=/tmp/yampdf-worker-cache');
+	}
+	dockerArgs.push(state.toolbox.imageId, 'php', '/participant.php', participant, '/input/manifest.json', `/output/${basename(outputPath)}`, autoload);
+	let runResult: ReturnType<typeof runNamedContainer>;
+	try {
+		runResult = runNamedContainer(containerName, dockerArgs, { timeout: DEFAULT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024 });
+	} catch (error) {
+		const failure = error instanceof Error ? error.message : String(error);
+		runResult = { status: null, signal: null, stdout: '', stderr: failure, wallMs: 0,
+			cleanup: { exitCode: null, stdout: '', stderr: 'No container cleanup result was produced.', ok: false }, timedOut: false } as ReturnType<typeof runNamedContainer>;
+	}
+	let sampler: Record<string, unknown> | null = null;
+	try {
+		const parsed = parseJson<Record<string, unknown>>(runResult.stdout.trim(), `${participant} PHP sampler receipt`);
+		const expectedVersion = participant === 'yampdf' ? state.candidate.version : install.comparatorProbe.version;
+		if (parsed.schemaVersion !== 1 || parsed.participant !== participant || parsed.version !== expectedVersion || parsed.runtime !== `PHP ${state.toolbox.phpVersion}`) {
+			throw new Error('PHP participant or runtime identity does not match the admitted package and toolbox.');
+		}
+		sampler = parsed;
+	} catch { /* raw child streams below preserve missing or invalid sampler evidence */ }
+	let outputBytes: number | null = null;
+	let outputDigest: string | null = null;
+	try { const output = await hashFile(outputPath); outputBytes = output.bytes; outputDigest = output.sha256; }
+	catch { /* missing output is an attributable failed attempt */ }
+	let oracle: Record<string, unknown> | null = null;
+	let oracleStatus: Invocation['oracleStatus'] = null;
+	if (runResult.status === 0 && outputBytes !== null && outputDigest !== null) {
+		try {
+			oracle = await qpdfOracle(outputPath, runDir, uid, gid, runId, sampleName, state.toolbox.imageId, state.toolbox.qpdfVersion, workload);
+			oracleStatus = oracle.status as Invocation['oracleStatus'];
+		} catch (error) {
+			oracleStatus = 'failed';
+			const failure = qpdfExecutionFailureReceipt({ version: state.toolbox.qpdfVersion, workloadId: workload.id, pair, participant, outputPath, outputBytes, outputDigest,
+				error: error instanceof Error ? error.message : String(error) });
+			const receiptPath = join(runDir, 'oracles', `${sampleName}.qpdf.json`);
+			let receiptWriteError: string | null = null;
+			try { await writeFile(receiptPath, `${JSON.stringify(failure, null, 2)}\n`); }
+			catch (writeError) { receiptWriteError = writeError instanceof Error ? writeError.message : String(writeError); }
+			oracle = { ...failure, receiptPath: receiptWriteError ? null : receiptPath, receiptWriteError };
+		}
+	}
+	const invocation: Invocation = {
+		participant, workloadId: workload.id, pair, order, wallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
+		timedOut: runResult.timedOut, stdout: runResult.stdout, stderr: runResult.stderr, containerCleanup: runResult.cleanup,
+		sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus,
+		pairOracle: null, pairOracleStatus: null, valid: oracleStatus === 'validated' && runResult.cleanup.ok && sampler !== null,
+	};
+	await writeFile(join(runDir, 'attempts', `${String(order).padStart(2, '0')}-${sampleName}.json`), `${JSON.stringify(invocation, null, 2)}\n`);
+	return invocation;
+}
+
 function warmSessionOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'pypdf'> }> {
 	let state = 0x5741524d;
 	const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state; };
@@ -1216,10 +1535,135 @@ async function runJavaScriptWorkload(args: Args, workload: BenchmarkWorkload) {
 	if (!statuses.every((status) => status === 'measured')) process.exitCode = 1;
 }
 
+function seededPhpOrder(): Array<{ pair: number; participants: Array<'yampdf' | 'fpdi'> }> {
+	let state = 0x50485042;
+	const next = () => { state = (state * 1664525 + 1013904223) >>> 0; return state; };
+	return Array.from({ length: SAMPLE_COUNT }, (_, pair) => ({
+		pair: pair + 1,
+		participants: next() & 1 ? ['yampdf', 'fpdi'] : ['fpdi', 'yampdf'],
+	}));
+}
+
+function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], state: PhpBenchmarkState, install: PhpInstallState, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: BenchmarkWorkload) {
+	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true
+		&& attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null);
+	const invalid = attempts.find((attempt) => attempt.oracleStatus === 'invalid-output');
+	const timedOut = attempts.some((attempt) => attempt.timedOut || attempt.oracleStatus === 'timed-out');
+	const failedAttempts = attempts.length - good.length;
+	const isYampdf = participant === 'yampdf';
+	const version = isYampdf ? state.candidate.version : String(install.comparatorProbe.version);
+	const packageDigest = isYampdf ? state.candidate.sha256 : evidenceDigest(state.packageLock.packages.map(({ name, version: packageVersion, sha256: packageSha256 }) => ({ name, version: packageVersion, sha256: packageSha256 })));
+	const result: BenchmarkEvidence['result'] = invalid ? {
+		status: 'invalid-output', reason: `qpdf rejected or mismatched output in pair ${invalid.pair}.`,
+		oracleReceiptDigest: String((invalid.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
+	} : timedOut ? { status: 'timed-out', reason: 'A PHP participant or qpdf child exceeded its bounded timeout.' }
+		: failedAttempts > 0 ? { status: 'failed', reason: `${failedAttempts} of ${attempts.length} PHP child invocations, cleanups, or qpdf checks failed.` }
+		: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({
+			sample: {
+				wallMs: attempt.wallMs,
+				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
+				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
+				scratchBytes: null, outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`, pair: attempt.pair,
+			} satisfies BenchmarkSample,
+			oracleReceiptDigest: String((attempt.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
+		})) };
+	const walls = good.map(({ wallMs }) => wallMs);
+	return {
+		evidence: {
+			schemaVersion: 1,
+			identity: { ...identity, inputDigest, profile: workload.profile, environment: environmentRecord },
+			participant: {
+				language: 'php', library: isYampdf ? 'yampdf' : 'setasign/fpdi + setasign/fpdf', version,
+				packageDigest: `sha256:${packageDigest}`, runtime: `PHP ${state.toolbox.phpVersion}`, engine: null,
+				source: isYampdf ? 'unreleased-candidate' : 'public-release',
+			},
+			result,
+		},
+		stats: {
+			measuredSamples: good.length, failedAttempts, medianWallMs: walls.length ? median(walls) : null,
+			minWallMs: walls.length ? Math.min(...walls) : null, maxWallMs: walls.length ? Math.max(...walls) : null,
+			spread: 'sample min/max across three paired cold-process operations; not a confidence interval',
+			throughputOperationsPerSecond: walls.length && walls.reduce((sum, value) => sum + value, 0) > 0
+				? walls.length * 1000 / walls.reduce((sum, value) => sum + value, 0) : null,
+		},
+	};
+}
+
+async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
+	const state = await verifyPhpInputs(args, workload);
+	const runId = randomUUID();
+	const runDir = resolve(args.output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-php-${runId}`));
+	await mkdir(runDir, { recursive: true });
+	await Promise.all(['inputs', 'outputs', 'scratch', 'attempts', 'oracles', 'admission'].map((name) => mkdir(join(runDir, name), { recursive: true })));
+	await Promise.all([
+		copyFile(join(state.candidateDir, 'yampdf-composer.zip'), join(runDir, 'admission/yampdf-composer.zip')),
+		copyFile(join(state.candidateDir, 'receipt.json'), join(runDir, 'admission/receipt.json')),
+		copyFile(join(state.candidateDir, 'provenance.json'), join(runDir, 'admission/provenance.json')),
+		copyFile(join(state.candidateDir, 'SHA256SUMS'), join(runDir, 'admission/SHA256SUMS')),
+		copyFile(state.candidateArtifactZipPath, join(runDir, 'admission/workflow-artifact.zip')),
+	]);
+	const { manifest, digest: inputDigest } = await writeInputs(join(runDir, 'inputs'), workload);
+	await writeFile(join(runDir, 'inputs/manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+	const workerPath = join(runDir, 'worker/yampdf-worker');
+	await mkdir(dirname(workerPath), { recursive: true });
+	await copyFile(state.workerPath, workerPath);
+	await chmod(workerPath, 0o755);
+	state.workerPath = workerPath;
+	const uid = process.getuid?.() ?? 1000;
+	const gid = process.getgid?.() ?? 1000;
+	const install = await installPhpPackages(state, runDir, uid, gid, runId);
+	const order = seededPhpOrder();
+	const attempts: Invocation[] = [];
+	let sequence = 0;
+	for (const pair of order) {
+		for (const participant of pair.participants) {
+			sequence += 1;
+			attempts.push(await invokePhpParticipant(participant, pair.pair, sequence, state, install, runDir, uid, gid, runId, workload as typeof smokeWorkload));
+		}
+	}
+	const identity = workloadIdentity(workload);
+	const env = environment(state.toolbox.imageId, workload);
+	const yampdf = evidenceForPhp('yampdf', attempts.filter(({ participant }) => participant === 'yampdf'), state, install, identity, inputDigest, env, workload);
+	const fpdi = evidenceForPhp('fpdi', attempts.filter(({ participant }) => participant === 'fpdi'), state, install, identity, inputDigest, env, workload);
+	const receipt = {
+		schemaVersion: 1, runId, createdAt: new Date().toISOString(),
+		workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics },
+		identity: { ...identity, inputDigest, environment: env },
+		participants: {
+			yampdf: { evidence: yampdf.evidence, stats: yampdf.stats, candidate: state.candidate, candidateReceipt: state.candidateReceipt,
+				provenance: state.candidateProvenance, worker: state.worker, installation: install.candidateInstall },
+			fpdi: { evidence: fpdi.evidence, stats: fpdi.stats, comparator: state.packageLock, packageArchives: state.packageLock.packages,
+				platformException: state.packageLock.packages.find(({ name }) => name === 'setasign/fpdf')?.measuredCorpusExtensionException,
+				installation: install.comparatorInstall, installedPackages: install.comparatorProbe },
+		},
+		admission: { candidateRun: state.candidate.workflow, artifact: state.candidate.artifact, workflowArtifactSha256: state.candidate.workflowArtifactSha256,
+			copiedEvidenceDirectory: join(runDir, 'admission') },
+		pairing: { seed: '0x50485042', order, sampleCount: SAMPLE_COUNT, warmups: 0,
+			boundary: 'fresh PHP process and fresh constrained offline container per participant operation',
+			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
+		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
+		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
+		limitations: [
+			'This PHP comparison measures the certified but unpublished yampdf/yampdf 0.10.3 candidate against FPDI 2.6.11 with FPDF 1.9.0; it is not a public PHP registry result.',
+			'YamPdf mergeBytes sends the ten in-memory PDF strings to its native worker. FPDI reads those same strings with StreamReader::createByString, imports each page into an FPDF template, and reserializes the output; worker startup is inside YamPdf timing.',
+			'The comparator rebuilds pages as templates and this text-only corpus does not exercise links, forms, annotations, signatures, encrypted inputs, images, or non-visual PDF structure.',
+			'FPDF declares ext-gd but the toolbox lacks GD. Composer ignores only that platform requirement for this scoped text-only corpus; the FPDF image API is not called. Results do not claim image-input performance or support.',
+			'All packages are staged from SHA-256-verified certified candidate or Packagist-linked Git source archives; installation is offline and measured containers have network disabled.',
+			'HTML/PHP rendering and other PDF operations remain unmeasured. Host filesystem cache state is uncontrolled; cold means a fresh PHP process and constrained container per operation.',
+		],
+	};
+	const summaryPath = join(runDir, 'summary.json');
+	await writeFile(summaryPath, `${JSON.stringify(receipt, null, 2)}\n`);
+	const statuses = [yampdf.evidence.result.status, fpdi.evidence.result.status];
+	console.log(JSON.stringify({ runId, runDir, summaryPath, status: statuses.every((status) => status === 'measured') ? 'measured' : 'failed-or-invalid', sampleCountPerParticipant: SAMPLE_COUNT, qpdfVersion: state.toolbox.qpdfVersion }, null, 2));
+	if (!statuses.every((status) => status === 'measured')) process.exitCode = 1;
+}
+
 async function main() {
 	const args = parseArgs(Bun.argv.slice(2));
 	const workload = selectWorkload(args.workload);
 	if (args.language === 'javascript') { await runJavaScriptWorkload(args, workload); return; }
+	if (args.language === 'php') { await runPhpWorkload(args, workload); return; }
 	const state = await verifyInputs(args, workload);
 	const runId = randomUUID();
 	const runDir = resolve(args.output ?? join(ROOT, '.cache/yampdf/benchmarks', `smoke-${runId}`));

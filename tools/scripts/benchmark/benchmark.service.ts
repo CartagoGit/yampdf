@@ -55,15 +55,44 @@ export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; ma
 		throw new Error('qpdf JSON does not contain page and object evidence');
 	}
 	const objectTable = root.qpdf[1] as Record<string, unknown>;
+	const record = (value: unknown): Record<string, unknown> | null => value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+	const resolveObject = (value: unknown): Record<string, unknown> | null => {
+		if (typeof value !== 'string' || !/^\d+\s+\d+\s+R$/u.test(value)) return record(value);
+		const entry = record(objectTable[`obj:${value}`]);
+		return entry ? record(entry.value) : null;
+	};
+	const readStream = (reference: string, inheritedResources: unknown, visited: Set<string>): string => {
+		if (visited.has(reference)) return '';
+		visited.add(reference);
+		const object = record(objectTable[`obj:${reference}`]);
+		const stream = record(object?.stream);
+		const data = stream?.data;
+		if (!stream || typeof data !== 'string') throw new Error(`qpdf content stream ${reference} is missing or not inline-decoded`);
+		const content = Buffer.from(data, 'base64').toString('ascii');
+		const streamDict = record(stream.dict);
+		const resources = resolveObject(streamDict?.['/Resources'] ?? inheritedResources);
+		const xObjects = resolveObject(resources?.['/XObject']);
+		if (!xObjects) return content;
+		const nested: string[] = [];
+		for (const match of content.matchAll(/\/([A-Za-z0-9._-]+)\s+Do\b/gu)) {
+			const referenceValue = xObjects[`/${match[1]}`];
+			if (typeof referenceValue !== 'string' || !/^\d+\s+\d+\s+R$/u.test(referenceValue)) continue;
+			const xObject = record(objectTable[`obj:${referenceValue}`]);
+			const xObjectStream = record(xObject?.stream);
+			const xObjectDict = record(xObjectStream?.dict);
+			if (xObjectDict?.['/Subtype'] === '/Image') continue;
+			nested.push(readStream(referenceValue, xObjectDict?.['/Resources'] ?? resources, visited));
+		}
+		return [content, ...nested].join('\n');
+	};
 	const boxes: number[][] = [];
 	const markers: string[] = [];
 	for (const [index, rawPage] of root.pages.entries()) {
 		if (!rawPage || typeof rawPage !== 'object' || Array.isArray(rawPage)) throw new Error(`qpdf page ${index + 1} is invalid`);
 		const page = rawPage as { object?: unknown };
 		if (typeof page.object !== 'string') throw new Error(`qpdf page ${index + 1} lacks an object reference`);
-		const entry = objectTable[`obj:${page.object}`];
-		if (!entry || typeof entry !== 'object' || !('value' in entry)) throw new Error(`qpdf page object ${page.object} is missing`);
-		const value = (entry as { value?: Record<string, unknown> }).value;
+		const pageObject = record(objectTable[`obj:${page.object}`]);
+		const value = record(pageObject?.value);
 		const box = value?.['/MediaBox'];
 		if (!Array.isArray(box) || box.length !== 4 || box.some((part) => typeof part !== 'number' || !Number.isFinite(part))) {
 			throw new Error(`qpdf page ${index + 1} has no concrete media box`);
@@ -72,13 +101,8 @@ export function parseQpdfPageEvidence(jsonText: string): { boxes: number[][]; ma
 		const rawContents = value?.['/Contents'];
 		const references = typeof rawContents === 'string' ? [rawContents]
 			: Array.isArray(rawContents) && rawContents.every((part) => typeof part === 'string') ? rawContents as string[] : [];
-		const decoded = references.map((reference) => {
-			const stream = objectTable[`obj:${reference}`];
-			if (!stream || typeof stream !== 'object' || !('stream' in stream)) throw new Error(`qpdf content stream ${reference} is missing`);
-			const data = (stream as { stream?: { data?: unknown } }).stream?.data;
-			if (typeof data !== 'string') throw new Error(`qpdf content stream ${reference} is not inline-decoded`);
-			return Buffer.from(data, 'base64').toString('ascii');
-		}).join('\n');
+		const resources = value?.['/Resources'];
+		const decoded = references.map((reference) => readStream(reference, resources, new Set<string>())).join('\n');
 		const marker = decoded.match(/YAMPDF_BENCH_PAGE_[0-9]{2}/u)?.[0];
 		if (!marker) throw new Error(`qpdf page ${index + 1} has no expected text marker`);
 		markers.push(marker);
@@ -328,7 +352,7 @@ export function qpdfExecutionFailureReceipt(input: {
 	version: string;
 	workloadId: string;
 	pair: number;
-	participant: 'yampdf' | 'pypdf' | 'pdf-lib';
+	participant: 'yampdf' | 'pypdf' | 'pdf-lib' | 'fpdi';
 	outputPath: string;
 	outputBytes: number;
 	outputDigest: string;
