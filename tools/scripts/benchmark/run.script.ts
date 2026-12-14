@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark-contract/benchmark.model.ts';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -25,6 +26,9 @@ const RENDER_RESOURCE_POLICY = {
 };
 const RESOURCE_POLICY = PDF_OPERATION_RESOURCE_POLICY;
 type Participant = 'yampdf' | 'pypdf' | 'weasyprint';
+type RenderParticipant = 'yampdf' | 'weasyprint';
+type RenderRasterReceipt = Record<string, unknown> & { status: 'validated' | 'invalid-output' | 'failed' | 'timed-out'; receiptPath?: string; receiptDigest?: string };
+interface RenderInvocation extends Invocation { participant: RenderParticipant; pairOracle: RenderRasterReceipt | null; }
 
 function resourcePolicy(workload: BenchmarkWorkload) {
 	return workload.operation === 'render' ? RENDER_RESOURCE_POLICY : PDF_OPERATION_RESOURCE_POLICY;
@@ -171,26 +175,24 @@ async function verifyInputs(args: Args, workload: BenchmarkWorkload) {
 		if (!args.engine || !args.weasyprintWheelhouse) throw new Error('render-invoice requires the admitted Chrome executable and offline WeasyPrint wheelhouse.');
 		const enginePath = await realpath(args.engine);
 		const engineHash = await hashFile(enginePath);
-		const [engineReceiptText, engineManifestText, wheelLockText] = await Promise.all([
-			readFile(join(dirname(dirname(enginePath)), 'engine.lock.json'), 'utf8'),
+		const [engineManifestText, wheelLockText] = await Promise.all([
 			readFile(join(ROOT, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8'),
 			readFile(join(ROOT, 'tools/scripts/benchmark/weasyprint-wheels.registry.json'), 'utf8'),
 		]);
-		const engineReceipt = parseJson<{version:string;sha256:string;binarySha256:string}>(engineReceiptText, 'Verified Chrome engine receipt');
 		const officialEngine = parseJson<EngineManifest>(engineManifestText, 'Chrome official toolchain manifest');
 		const target = officialEngine.targets['linux-x64-glibc'];
-		if (!target || engineReceipt.version !== officialEngine.version || engineReceipt.sha256 !== target.sha256 || basename(enginePath) !== target.executable || dirname(enginePath).split('/').at(-1) !== target.archiveRoot || engineHash.sha256 !== engineReceipt.binarySha256) throw new Error('Chrome executable and adjacent verified lock do not match the canonical Linux archive manifest.');
+		const engineProof = verifyPinnedPreviewTestBrowser(enginePath);
+		if (!target || engineProof.version !== officialEngine.version || engineProof.sha256 !== target.sha256 || basename(enginePath) !== target.executable || dirname(enginePath).split('/').at(-1) !== target.archiveRoot) throw new Error('Chrome executable is not the currently verified managed pin used by Preview.');
 		const wheelLock = parseJson<WeasyWheelLock>(wheelLockText, 'WeasyPrint wheel registry');
-		if (wheelLock.schemaVersion !== 1 || wheelLock.comparator !== 'weasyprint' || wheelLock.version !== '70.0' || wheelLock.target !== 'cpython-3.11-linux-x86_64-glibc' || !Array.isArray(wheelLock.wheels) || wheelLock.wheels.length !== 13 || new Set(wheelLock.wheels.map(({filename}) => filename)).size !== 13 || wheelLock.wheels.some((entry) => !/^[a-f0-9]{64}$/u.test(entry.sha256) || new URL(entry.url).origin !== 'https://files.pythonhosted.org' || basename(new URL(entry.url).pathname) !== entry.filename)) throw new Error('WeasyPrint wheel lock is invalid or incomplete.');
+		const comparatorWheel = wheelLock.wheels?.find(({ name }) => name.toLowerCase() === 'weasyprint');
+		if (wheelLock.schemaVersion !== 1 || wheelLock.comparator !== 'weasyprint' || !/^\d+(?:\.\d+){1,2}$/u.test(wheelLock.version) || wheelLock.target !== 'cpython-3.11-linux-x86_64-glibc' || !Array.isArray(wheelLock.wheels) || wheelLock.wheels.length === 0 || !comparatorWheel || comparatorWheel.version !== wheelLock.version || new Set(wheelLock.wheels.map(({filename}) => filename)).size !== wheelLock.wheels.length || wheelLock.wheels.some((entry) => !/^[a-f0-9]{64}$/u.test(entry.sha256) || new URL(entry.url).origin !== 'https://files.pythonhosted.org' || basename(new URL(entry.url).pathname) !== entry.filename)) throw new Error('WeasyPrint wheel lock is invalid or incomplete.');
 		const wheelhouse = await realpath(args.weasyprintWheelhouse);
 		const wheelPaths = await Promise.all(wheelLock.wheels.map(async (entry) => {
 			const path = await realpath(join(wheelhouse, entry.filename));
 			if (basename(path) !== entry.filename || (await hashFile(path)).sha256 !== entry.sha256) throw new Error(`Offline comparator wheel failed its locked SHA-256: ${entry.filename}`);
 			return path;
 		}));
-		const installedEngineVersion = run(enginePath, ['--version'], { timeout: 10_000 });
-		if (installedEngineVersion.status !== 0 || !installedEngineVersion.stdout.includes(engineReceipt.version)) throw new Error('Chrome executable version does not match the admitted registry.');
-		render = { enginePath, engineVersion: engineReceipt.version, engineSha256: engineHash.sha256, archiveSha256: engineReceipt.sha256, wheelLock, wheelPaths };
+		render = { enginePath, engineVersion: engineProof.version, engineSha256: engineHash.sha256, archiveSha256: engineProof.sha256, wheelLock, wheelPaths };
 	}
 	const pins = parseToolboxPins(dockerfile);
 	const dockerfileSha256 = sha256(Buffer.from(dockerfile, 'utf8'));
@@ -288,7 +290,7 @@ function renderOrder() {
 	return Array.from({ length: SAMPLE_COUNT }, (_, index) => ({ pair: index + 1, participants: next() & 1 ? ['yampdf', 'weasyprint'] as const : ['weasyprint', 'yampdf'] as const }));
 }
 
-async function invokeRenderParticipant(participant: 'yampdf' | 'weasyprint', pair: number, order: number, workload: BenchmarkWorkload, manifestPath: string, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWheel>>, comparatorInstall: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, uid: number, gid: number, runId: string) {
+async function invokeRenderParticipant(participant: RenderParticipant, pair: number, order: number, workload: BenchmarkWorkload, manifestPath: string, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWheel>>, comparatorInstall: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, uid: number, gid: number, runId: string): Promise<RenderInvocation> {
 	const sampleName = `${workload.id}-${participant}-${String(pair).padStart(2, '0')}`;
 	const outputDir = join(runDir, 'outputs');
 	const scratchDir = join(runDir, 'scratch', sampleName);
@@ -347,22 +349,26 @@ async function invokeRenderParticipant(participant: 'yampdf' | 'weasyprint', pai
 	return invocation;
 }
 
-async function rasterPairOracle(yampdf: any, weasyprint: any, pair: number, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, runId: string) {
+async function rasterPairOracle(yampdf: RenderInvocation & { outputPath: string }, weasyprint: RenderInvocation & { outputPath: string }, pair: number, state: Awaited<ReturnType<typeof verifyInputs>>, install: Awaited<ReturnType<typeof installWeasyComparator>>, runDir: string, runId: string) {
 	const outputDir = join(runDir, 'outputs');
 	const name = `yampdf-bench-raster-${runId}-${String(pair).padStart(2, '0')}`;
 	const helper = join(ROOT, 'tools/scripts/benchmark/raster_oracle_helper.py');
 	const tolerance = renderSmokeWorkload.semantics.rasterTolerance!;
 	const args = ['run', '--name', name, '--rm', '--network', 'none', '--read-only', '--memory=768m', '--memory-swap=768m', '--cpus=1', '--pids-limit=256', '--tmpfs', '/tmp:rw,noexec,nosuid,size=128m',
-		'-v', `${outputDir}:/output:rw`, '-v', `${install.target}:/install:ro`, '-v', `${helper}:/raster_oracle.py:ro`, '-e', 'PYTHONPATH=/install', state.toolbox.imageId, 'sh', '-c',
-		`pdftoppm -f 1 -l 1 -r ${tolerance.dpi} -singlefile -png '/output/${basename(yampdf.outputPath)}' '/output/render-${pair}-yampdf' >/dev/null 2>&1 && pdftoppm -f 1 -l 1 -r ${tolerance.dpi} -singlefile -png '/output/${basename(weasyprint.outputPath)}' '/output/render-${pair}-weasyprint' >/dev/null 2>&1 && python3 /raster_oracle.py --yampdf '/output/render-${pair}-yampdf.png' --comparator '/output/render-${pair}-weasyprint.png' --dpi ${tolerance.dpi} --max-mean-luma-difference ${tolerance.maxMeanLumaDifference} --max-pixels-over-16-ratio ${tolerance.maxPixelsOver16Ratio}`];
+		'-v', `${outputDir}:/output:rw`, '-v', `${install.target}:/install:ro`, '-v', `${helper}:/raster_oracle.py:ro`, '-e', 'PYTHONPATH=/install', state.toolbox.imageId,
+		'python3', '/raster_oracle.py', '--yampdf-pdf', `/output/${basename(yampdf.outputPath)}`, '--comparator-pdf', `/output/${basename(weasyprint.outputPath)}`, '--output-dir', '/output', '--pair', String(pair), '--dpi', String(tolerance.dpi), '--max-mean-luma-difference', String(tolerance.maxMeanLumaDifference), '--max-pixels-over-16-ratio', String(tolerance.maxPixelsOver16Ratio)];
 	const result = runNamedContainer(name, args, { timeout: 30_000, maxBuffer: 2 * 1024 * 1024 });
 	let parsed: Record<string, unknown> = { status: result.timedOut ? 'timed-out' : 'failed', error: result.stderr || result.stdout };
 	try { parsed = parseJson<Record<string, unknown>>(result.stdout.trim(), 'Raster oracle receipt'); } catch { /* raw output retained */ }
-	const status = result.status === 0 && result.cleanup.ok && parsed.status === 'validated' ? 'validated' : parsed.status === 'invalid-output' ? 'invalid-output' : result.timedOut ? 'timed-out' : 'failed';
+	const status: RenderRasterReceipt['status'] = result.status === 0 && result.cleanup.ok && parsed.status === 'validated' ? 'validated' : parsed.status === 'invalid-output' ? 'invalid-output' : result.timedOut ? 'timed-out' : 'failed';
 	const receipt = { oracle: 'Poppler raster + Pillow', status, version: state.toolbox.buildEvidence.observed.popplerVersion ?? 'not observed', exitCode: result.status, stdout: result.stdout, stderr: result.stderr, cleanup: result.cleanup, result: parsed };
 	const path = join(runDir, 'oracles', `render-pair-${pair}.raster.json`);
 	await writeFile(path, `${JSON.stringify(receipt, null, 2)}\n`);
 	return { ...receipt, receiptPath: path, receiptDigest: evidenceDigest(receipt), status };
+}
+
+function hasRenderOutput(attempt: RenderInvocation): attempt is RenderInvocation & { outputPath: string; outputBytes: number; outputDigest: string } {
+	return attempt.outputPath !== null && attempt.outputBytes !== null && attempt.outputDigest !== null;
 }
 
 async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<ReturnType<typeof verifyInputs>>, runDir: string, runId: string) {
@@ -375,19 +381,19 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	const manifestPath = join(runDir, 'inputs/manifest.json'); await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 	const install = await installWheel(state.wheelPath, state.wheelFilename, state.toolbox.imageId, runDir, uid, gid, runId);
 	const comparatorInstall = await installWeasyComparator(state.render!, state.toolbox.imageId, install, uid, gid, runId);
-	const attempts: any[] = [];
+	const attempts: RenderInvocation[] = [];
 	let order = 0;
 	const pairs = renderOrder();
 	for (const pair of pairs) {
-		const pairAttempts: any[] = [];
+		const pairAttempts: RenderInvocation[] = [];
 		for (const participant of pair.participants) {
 			order += 1;
 			pairAttempts.push(await invokeRenderParticipant(participant, pair.pair, order, workload, manifestPath, state, install, comparatorInstall, runDir, uid, gid, runId));
 		}
 		const yampdf = pairAttempts.find((entry) => entry.participant === 'yampdf');
 		const weasy = pairAttempts.find((entry) => entry.participant === 'weasyprint');
-		let pairOracle: any = { status: 'failed', error: 'One or both participant outputs were unavailable.' };
-		if (yampdf?.outputPath && weasy?.outputPath && yampdf.oracleStatus === 'validated' && weasy.oracleStatus === 'validated') pairOracle = await rasterPairOracle(yampdf, weasy, pair.pair, state, comparatorInstall, runDir, runId);
+		let pairOracle: RenderRasterReceipt = { status: 'failed', error: 'One or both participant outputs were unavailable.' };
+		if (yampdf && weasy && hasRenderOutput(yampdf) && hasRenderOutput(weasy) && yampdf.oracleStatus === 'validated' && weasy.oracleStatus === 'validated') pairOracle = await rasterPairOracle(yampdf, weasy, pair.pair, state, comparatorInstall, runDir, runId);
 		for (const attempt of pairAttempts) {
 			attempt.pairOracle = pairOracle; attempt.pairOracleStatus = pairOracle.status;
 			attempt.valid = attempt.valid === true && pairOracle.status === 'validated';
@@ -400,7 +406,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	const packageDigest = evidenceDigest(state.render!.wheelLock.wheels.map(({ filename, sha256 }) => ({ filename, sha256 })));
 	const evidence = (participant: 'yampdf' | 'weasyprint') => {
 		const selected = attempts.filter((attempt) => attempt.participant === participant);
-		const good = selected.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.valid && attempt.oracleStatus === 'validated' && attempt.pairOracleStatus === 'validated' && attempt.outputDigest);
+		const good = selected.filter((attempt): attempt is RenderInvocation & { outputBytes: number; outputDigest: string; outputPath: string } => hasRenderOutput(attempt) && attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.pairOracleStatus === 'validated');
 		const invalid = selected.find((attempt) => attempt.oracleStatus === 'invalid-output' || attempt.pairOracleStatus === 'invalid-output');
 		const failed = selected.length - good.length;
 		const version = participant === 'yampdf' ? state.receipt.version : state.render!.wheelLock.version;

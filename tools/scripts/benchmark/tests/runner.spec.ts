@@ -90,16 +90,20 @@ test('render fidelity oracle checks qpdf geometry, Poppler text, and declared ra
 test('render comparator wheels and Chrome archive identity come from canonical locks', async () => {
 	const root = new URL('../../../..', import.meta.url).pathname;
 	const wheelLock = JSON.parse(await readFile(join(root, 'tools/scripts/benchmark/weasyprint-wheels.registry.json'), 'utf8')) as {
-		version: string; target: string; wheels: Array<{ filename: string; url: string; sha256: string }>;
+		version: string; target: string; wheels: Array<{ name: string; version: string; filename: string; url: string; sha256: string }>;
 	};
 	const chromeLock = JSON.parse(await readFile(join(root, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8')) as {
 		version: string; targets: Record<string, { url: string; sha256: string; archiveRoot: string; executable: string }>;
 	};
 	const linux = chromeLock.targets['linux-x64-glibc'];
 	if (!linux) throw new Error('Canonical Linux Chrome pin is missing');
-	expect(wheelLock).toMatchObject({ version: '70.0', target: 'cpython-3.11-linux-x86_64-glibc' });
-	expect(wheelLock.wheels).toHaveLength(13);
-	expect(new Set(wheelLock.wheels.map(({ filename }) => filename)).size).toBe(13);
+	const comparator = wheelLock.wheels.find(({ name }) => name.toLowerCase() === 'weasyprint');
+	expect(wheelLock.version).toMatch(/^\d+(?:\.\d+){1,2}$/u);
+	expect(wheelLock.target).toBe('cpython-3.11-linux-x86_64-glibc');
+	expect(comparator?.filename).toContain(wheelLock.version);
+	expect(comparator?.version).toBe(wheelLock.version);
+	expect(wheelLock.wheels.length).toBeGreaterThan(0);
+	expect(new Set(wheelLock.wheels.map(({ filename }) => filename)).size).toBe(wheelLock.wheels.length);
 	expect(wheelLock.wheels.every(({ url, sha256 }) => new URL(url).origin === 'https://files.pythonhosted.org' && /^[a-f0-9]{64}$/u.test(sha256))).toBe(true);
 	expect(linux).toMatchObject({ url: expect.stringContaining(chromeLock.version), archiveRoot: 'chrome-headless-shell-linux64', executable: 'chrome-headless-shell' });
 	expect(linux.sha256).toMatch(/^[a-f0-9]{64}$/u);
