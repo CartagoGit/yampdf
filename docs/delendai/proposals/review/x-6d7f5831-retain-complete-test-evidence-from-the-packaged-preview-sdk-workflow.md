@@ -2,7 +2,7 @@
 id: x-6d7f5831
 title: "Retain complete test evidence from the packaged Preview SDK workflow"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-14
@@ -30,13 +30,19 @@ YamPdf's read-only packaged Preview qualification 49268648374 passed 75 tests wi
 - global_gate: none
 
 ### S1 — Capture stdout, stderr and the Bun JUnit summary
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/preview-sdk-proof.yml`
 - **Gate**: type
 - **Decisions**: Keep the pinned Bun test invocation and release receipts. Write the Bun JUnit report and capture both console streams in the existing log, upload both via the same read-only artifact, and preserve the original pipeline failure with the workflow Bash shell's pipefail.
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'selected SDK publication refuses' --bail --reporter=junit --reporter-outfile=/tmp/yampdf-preview-sdk-junit.xml` emits the selected case in the report and includes pass/fail lines when both streams are captured."
   - "`bun run validate` passes, and a controlled failing Bun fixture piped through the same Bash tee pattern retains the failing status and log."
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @0b5f77d
+- ledger: {"activeMs":330616,"agent":"gpt-6-luna","at":"2026-12-14T12:43:10.616Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-6d7f5831-S1/retain-complete-test-evidence-from-the-packaged","wallMs":330616}
+- shipped-in: `44e6011f851b`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @0b5f77d
 
 ## acceptance
 
