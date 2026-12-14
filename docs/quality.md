@@ -237,6 +237,19 @@ regenerates and verifies these canonical fixtures before the native test.
 The full performance and design suites also cover publication, responsive
 layout and error preservation.
 
+### Rust core test profile
+
+The PR workflow runs every Rust core test target with the optimized
+`ci-test` profile and one test thread. The profile inherits `release` and
+disables link-time optimization for the test executables. Engine status,
+shared contract fixtures and qpdf parity still exercise release-profile
+artifacts. Packaging and registry candidate workflows build those artifacts
+with the Thin LTO release profile.
+
+```text
+cargo test --locked --profile ci-test --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
+```
+
 ### Optional certification and approval memory
 
 The local Linux x64 signing profile uses 160,000 regular fixture PDFs

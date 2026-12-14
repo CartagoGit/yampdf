@@ -47,7 +47,8 @@
       ],
       "productionInputs": [
         "libs/native/platform-package.service.ts",
-        "product/yampdf/core/contract/job.schema.json"
+        "product/yampdf/core/contract/job.schema.json",
+        "tools/scripts/package/prepare-npm-candidate.script.ts"
       ],
       "validations": [
         "ts-suite",
