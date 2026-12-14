@@ -392,7 +392,7 @@ function hasRenderOutput(attempt: RenderInvocation): attempt is RenderInvocation
 }
 
 function qpdfRenderPageCount(attempt: RenderInvocation): number | null {
-	const semantic = attempt.oracle?.semantic;
+	const semantic = attempt.oracle?.evidence;
 	if (!semantic || typeof semantic !== 'object' || Array.isArray(semantic)) return null;
 	const count = (semantic as Record<string, unknown>).pageCount;
 	return typeof count === 'number' && Number.isSafeInteger(count) ? count : null;

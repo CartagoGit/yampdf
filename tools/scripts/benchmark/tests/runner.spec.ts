@@ -84,7 +84,7 @@ test('render fidelity oracle checks qpdf geometry, Poppler text, and declared ra
 	});
 	const validEvidence = verifyRenderOutputEvidence(qpdf, 'Invoice\n163901-1-1', input);
 	expect(validEvidence.passed).toBe(true);
-	expect(renderOracleHasExpectedPageCount({ semantic: validEvidence }, 1)).toBe(true);
+	expect(renderOracleHasExpectedPageCount({ evidence: validEvidence }, 1)).toBe(true);
 	expect(verifyRenderOutputEvidence(qpdf, 'Invoice', input).missingText).toEqual(['163901-1-1']);
 	const twoPageRoot = JSON.parse(qpdf) as { pages: Array<{ object: string }>; qpdf: Array<Record<string, unknown>> };
 	twoPageRoot.pages.push({ object: '3 0 R' });
@@ -92,7 +92,7 @@ test('render fidelity oracle checks qpdf geometry, Poppler text, and declared ra
 	const extraPageEvidence = verifyRenderOutputEvidence(JSON.stringify(twoPageRoot), 'Invoice\n163901-1-1', input);
 	expect(extraPageEvidence.pageCount).toBe(2);
 	expect(extraPageEvidence.passed).toBe(false);
-	expect(renderOracleHasExpectedPageCount({ semantic: extraPageEvidence }, 1)).toBe(false);
+	expect(renderOracleHasExpectedPageCount({ evidence: extraPageEvidence }, 1)).toBe(false);
 	const invalidReceipt = createRenderSemanticOracleReceipt({ participant: 'yampdf', pair: 1, status: 'invalid-output', output: { path: '/out.pdf', bytes: 42, sha256: 'a'.repeat(64) }, qpdfVersion: 'qpdf test', exitCode: 0, cleanupOk: true, evidence: extraPageEvidence, rawEvidence: { qpdfJson: JSON.stringify(twoPageRoot), extractedText: 'Invoice\n163901-1-1', stdout: 'raw stdout', stderr: '' } });
 	expect(invalidReceipt.receipt.status).toBe('invalid-output');
 	expect(invalidReceipt.receiptDigest).toBe(evidenceDigest(invalidReceipt.receipt));

@@ -182,7 +182,7 @@ export function rasterOracleIdentityMatches(input: {
 }
 
 export function renderOracleHasExpectedPageCount(oracle: Record<string, unknown>, expectedPageCount: number): boolean {
-	const evidence = oracle.semantic;
+	const evidence = oracle.evidence;
 	if (!evidence || typeof evidence !== 'object' || Array.isArray(evidence)) return false;
 	const semantic = evidence as Record<string, unknown>;
 	return semantic.passed === true && semantic.pageCount === expectedPageCount;
