@@ -4,7 +4,7 @@ import type { BenchmarkEvidence } from '../../../../libs/benchmark-contract/benc
 import { comparisonStatus } from '../../../../libs/benchmark-contract/comparison.service.ts';
 import { evidenceDigest } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import type { BenchmarkManifest, VerifiedBenchmarkRecord } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
-import { verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { currentPlanKey, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { readBenchmarkFile, verifyBenchmarkArtifact } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
 import { BENCHMARK_WORKLOADS } from '../../../../libs/benchmark-contract/workload.registry.ts';
 import type { StudioComparison, StudioData, StudioParticipant, StudioSample, StudioVisual } from './studio.model.ts';
@@ -121,7 +121,7 @@ export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: 
     sourceCount: workload?.corpus.sourceCount ?? null,
     oracles: [...(workload?.semantics.oracles ?? [])],
     limitations: strings(summary.limitations),
-    current: manifest.current[record.workloadId] === record.key,
+    current: currentPlanKey(manifest, record.plan) === record.key,
     status: paired ? 'comparable' : 'incompatible',
     left: participant(left, recordedLeft, paired?.left ?? []),
     right: participant(right, recordedRight, paired?.right ?? []),
@@ -129,6 +129,15 @@ export function projectBenchmarkComparison(manifest: BenchmarkManifest, record: 
     summaryPath: record.summary.path,
     visuals: paired ? visualsFor(summary.visuals, record) : [],
   };
+}
+
+export function orderStudioRecords(manifest: BenchmarkManifest): VerifiedBenchmarkRecord[] {
+	const priority = (record: VerifiedBenchmarkRecord) => {
+		if (currentPlanKey(manifest, record.plan) !== record.key) return 2;
+		const packageLanguage = record.plan.participants.find(({ id }) => id === 'yampdf')?.language ?? 'javascript';
+		return packageLanguage === 'javascript' ? 0 : 1;
+	};
+	return [...manifest.records].sort((left, right) => priority(left) - priority(right));
 }
 
 export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> {
@@ -146,7 +155,7 @@ export async function readStudioSnapshot(root: string): Promise<StudioSnapshot> 
   const checkedAttempt = attempt ? verifyAttemptEnvelope(JSON.parse(attempt), manifest) : null;
   const latestAttempt = checkedAttempt ? { ...checkedAttempt, reason: null } : null;
   const comparisons: StudioComparison[] = [];
-  for (const record of manifest.records) {
+  for (const record of orderStudioRecords(manifest)) {
     const summary = await readBenchmarkFile(root, record.summary);
     comparisons.push(projectBenchmarkComparison(manifest, record, JSON.parse(summary.toString('utf8'))));
   }

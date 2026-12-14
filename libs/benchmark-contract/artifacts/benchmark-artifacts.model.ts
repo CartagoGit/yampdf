@@ -3,6 +3,8 @@ export type ParticipantId = 'yampdf' | 'pdf-lib' | 'pypdf' | 'weasyprint' | 'fpd
 
 export interface BenchmarkIdentity {
 	readonly id: ParticipantId;
+	/** Present in current plan records; omitted only in immutable schema-1 history. */
+	readonly language?: 'javascript' | 'python' | 'php';
 	readonly version: string;
 	readonly artifact: string;
 	readonly sha256: Sha256;
@@ -19,10 +21,12 @@ export interface PackagePin {
 }
 
 export interface BenchmarkPlan {
-	readonly schemaVersion: 1;
+	readonly schemaVersion: 1 | 2;
 	readonly environment: 'hosted' | 'local';
 	readonly profile: string;
 	readonly workload: { readonly id: string; readonly version: number; readonly digest: Sha256; readonly semanticsDigest: Sha256 };
+	/** Present in current plans; exact input bytes distinguish individual runs but not comparison slots. */
+	readonly inputDigest?: Sha256;
 	readonly participants: readonly BenchmarkIdentity[];
 	readonly packageClosure: readonly PackagePin[];
 	readonly toolbox: { readonly imageId: Sha256; readonly dockerfileSha256: Sha256; readonly platform: string };
@@ -37,6 +41,8 @@ export interface BenchmarkFileReceipt {
 
 export interface VerifiedBenchmarkRecord {
 	readonly key: Sha256;
+	/** Current manifest comparison-slot identity; absent in immutable schema-1 records. */
+	readonly slotKey?: Sha256;
 	readonly profile: string;
 	readonly workloadId: string;
 	readonly createdAt: string;
@@ -47,18 +53,20 @@ export interface VerifiedBenchmarkRecord {
 }
 
 export interface BenchmarkManifest {
-	readonly schemaVersion: 1;
+	readonly schemaVersion: 1 | 2;
 	readonly generatedAt: string;
 	readonly current: Readonly<Record<string, Sha256>>;
 	readonly records: readonly VerifiedBenchmarkRecord[];
 }
 
 export interface BenchmarkAttempt {
-	readonly schemaVersion: 1;
+	readonly schemaVersion: 1 | 2;
 	readonly attemptedAt: string;
 	readonly profile: string;
 	readonly workloadId: string;
 	readonly planKey: Sha256;
+	/** Present in current refresh receipts; schema-1 attempts retain workload linkage. */
+	readonly slotKey?: Sha256;
 	readonly status: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification';
 	readonly reason: string | null;
 	readonly candidateVersion: string | null;
@@ -66,7 +74,7 @@ export interface BenchmarkAttempt {
 }
 
 export const EMPTY_BENCHMARK_MANIFEST: BenchmarkManifest = {
-	schemaVersion: 1,
+	schemaVersion: 2,
 	generatedAt: '1970-01-01T00:00:00.000Z',
 	current: {},
 	records: [],
