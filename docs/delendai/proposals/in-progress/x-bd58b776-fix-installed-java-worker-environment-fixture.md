@@ -2,7 +2,7 @@
 id: x-bd58b776
 title: "Fix installed Java worker environment fixture"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-14
