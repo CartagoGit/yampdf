@@ -264,7 +264,7 @@ describe('hosted registry candidate provenance', () => {
 		if (argv[0] === 'run' && argv[1] === 'download') {
 			writeFileSync(join(args(argv, '--dir')!, 'yampdf-certification.json'), JSON.stringify({
 				candidateSha: promotion.headRefOid, covered: true,
-				surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+				surfaces: SURFACES.filter(({ name }) => name !== 'docs').map(({ name }) => ({ name, covered: true })),
 			}));
 			return json(null);
 		}
@@ -274,6 +274,8 @@ describe('hosted registry candidate provenance', () => {
 	beforeEach(async () => {
 		directory = await mkdtemp(join(tmpdir(), 'yampdf-registry-promotion-'));
 		await mkdir(join(directory, 'releases'));
+		await mkdir(join(directory, '.github/workflows'), { recursive: true });
+		await writeFile(join(directory, '.github/workflows/pr.yml'), 'jobs:\n  gate: {}\n  ci:\n    needs: [gate]\n');
 		await mkdir(join(directory, 'product/yampdf/bindings/ts'), { recursive: true });
 		await writeFile(join(directory, 'releases/components.json'), JSON.stringify(registry));
 		await writeFile(join(directory, 'releases/state.json'), JSON.stringify({ versions: { ts: version } }));

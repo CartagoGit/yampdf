@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { componentVersionAt } from '../release/engine/planner.service.ts';
 import { goModuleTagAt, loadTargetRegistry, ROOT } from '../release/engine/registry.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
-import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verifyPrChecks } from '../release/release.script.ts';
+import { assertMergedPromotion, assertSameTree, verifyTaggedCandidateCertification, verifyPrChecks } from '../release/release.script.ts';
 import type { CommandRunner, Promotion } from '../release/release.script.ts';
 import distribution from '../../../releases/distribution.json';
 
@@ -62,7 +62,7 @@ export function verifyRegistryCandidateProvenance(
 	assertMergedPromotion(promotion, promotion.headRefOid, commit);
 	assertSameTree(execute('git', ['rev-parse', `${promotion.headRefOid}^{tree}`]), execute('git', ['rev-parse', `${commit}^{tree}`]));
 	verifyPrChecks(runner, promotion);
-	verifyHostedCertification(runner, promotion.headRefOid);
+	verifyTaggedCandidateCertification(runner, promotion.headRefOid);
 	return { schemaVersion: 1, component, tag, pullRequest, commit, version, certifiedCandidate: promotion.headRefOid };
 }
 

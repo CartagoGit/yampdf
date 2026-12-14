@@ -168,7 +168,7 @@ if (pr) {
 				'fail-fast'?: boolean;
 				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
 			};
-			steps?: Array<{ name?: string; if?: string; run?: string; 'continue-on-error'?: boolean | string }>;
+			steps?: Array<{ name?: string; if?: string; run?: string; uses?: string; 'continue-on-error'?: boolean | string }>;
 		}>;
 	};
 	const concurrency = workflow.concurrency;
@@ -202,6 +202,41 @@ if (pr) {
 			}
 		}
 	}
+	const docsJob = workflow.jobs['docs-suite'];
+	const docsAction = './.github/actions/build-docs';
+	const docsWorkflow = read('docs.yml');
+	const docsBuild = Bun.YAML.parse(readFileSync(join(ROOT, docsAction, 'action.yml'), 'utf8')) as {
+		runs?: { using?: string; steps?: Array<{
+			run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
+			with?: { path?: string; 'if-no-files-found'?: string };
+		}> };
+	};
+	const docsSteps = docsBuild.runs?.steps ?? [];
+	const docsCommands = [
+		'bun install --frozen-lockfile',
+		'bun run fetch-engine',
+		'bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail',
+		'bun run toolbox build',
+		'bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"',
+		'bun run docs:build',
+		'bun run validate',
+	];
+	const orderedDocsSteps = docsCommands.map((command) => docsSteps.findIndex((step) =>
+		step.run === command && step.shell === 'bash' && !step.if && !step['continue-on-error']));
+	const docsCheckout = docsJob?.steps?.findIndex(({ uses }) => uses?.startsWith('actions/checkout@')) ?? -1;
+	const actionSteps = docsJob?.steps?.filter(({ uses }) => uses === docsAction) ?? [];
+	const docsActionIndex = docsJob?.steps?.findIndex(({ uses }) => uses === docsAction) ?? -1;
+	if (docsJob?.name || docsJob?.needs !== 'changes' || docsJob?.['continue-on-error']
+		|| docsCheckout < 0 || actionSteps.length !== 1 || actionSteps[0]?.if || actionSteps[0]?.['continue-on-error']
+		|| docsActionIndex <= docsCheckout
+		|| !docsWorkflow?.includes(`uses: ${docsAction}`) || /^(  push|  pull_request):/mu.test(docsWorkflow)
+		|| docsBuild.runs?.using !== 'composite'
+		|| orderedDocsSteps.some((index, i) => index < 0 || (i > 0 && index <= orderedDocsSteps[i - 1]!))
+		|| !docsSteps.slice((orderedDocsSteps.at(-1) ?? -1) + 1).some((step) =>
+			step.uses?.startsWith('actions/upload-artifact@') && !step.if && !step['continue-on-error']
+			&& step.with?.path === 'apps/docs/dist/' && step.with['if-no-files-found'] === 'error')) {
+		fail('Docs certification must keep the exact docs-suite job, run the shared browser and static build action once, and retain its artifact');
+	} else ok('Docs shares one checked browser and static build across certification and snapshot refreshes');
 	const offline = workflow.jobs['offline-platform-suite'];
 	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
 	const expectedPlatformRunners = [
@@ -255,16 +290,16 @@ if (pr) {
 		fail('pr.yml: mcp-suite must avoid browser, toolbox and artifact provisioning');
 	}
 	for (const [path, expected] of [
-		['docker/toolbox/Dockerfile', ['bindings', 'core', 'preview']],
-		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'mcp', 'offlinePlatform', 'preview']],
-		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'preview']],
-		['releases/components.json', ['bindings', 'core', 'preview']],
-		['apps/preview/src/client/app.ui.tsx', ['preview']],
+		['docker/toolbox/Dockerfile', ['bindings', 'core', 'docs', 'preview']],
+		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'docs', 'mcp', 'offlinePlatform', 'preview']],
+		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'docs', 'preview']],
+		['releases/components.json', ['bindings', 'core', 'docs', 'preview']],
+		['apps/preview/src/client/app.ui.tsx', ['docs', 'preview']],
 		['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
-		['assets/preview/icons/typescript.svg', ['preview']],
-		['assets/branding/logo.png', ['preview']],
+		['assets/preview/icons/typescript.svg', ['docs', 'preview']],
+		['assets/branding/logo.png', ['docs', 'preview']],
 		['libs/native/platform-package.service.ts', ['bindings', 'preview']],
-		['libs/capabilities/sdk-source.registry.ts', ['mcp', 'preview']],
+		['libs/capabilities/sdk-source.registry.ts', ['docs', 'mcp', 'preview']],
 		['libs/capabilities/operation-field-metadata.service.spec.ts', []],
 		['docs/quality.md', []],
 	] as const) {

@@ -42,9 +42,14 @@ export interface CertificationRecord {
 	readonly surfaces: readonly { readonly name: string; readonly covered: boolean }[];
 }
 
+const CERTIFICATION_SURFACES = SURFACES.map(({ name }) => name).sort();
+
 export function assertCertification(raw: string, expectedSha: string): CertificationRecord {
+	return assertCertificationSurfaces(raw, expectedSha, CERTIFICATION_SURFACES);
+}
+
+function assertCertificationSurfaces(raw: string, expectedSha: string, expectedSurfaces: readonly string[]): CertificationRecord {
 	const record = parseJson<CertificationRecord>(raw, 'CI certification artifact');
-	const expectedSurfaces = SURFACES.map((surface) => surface.name).sort();
 	const actualSurfaces = Array.isArray(record.surfaces) ? record.surfaces.map((surface) => surface.name).sort() : [];
 	if (record.candidateSha !== expectedSha || record.covered !== true || !Array.isArray(record.surfaces)
 		|| actualSurfaces.length !== expectedSurfaces.length
@@ -148,6 +153,29 @@ function findFiles(directory: string): string[] {
 }
 
 export function verifyHostedCertification(runner: CommandRunner, candidateSha: string): void {
+	verifyCertification(runner, candidateSha, CERTIFICATION_SURFACES);
+}
+
+// Historical package consumers reach this function only after verifying the tag,
+// merged promotion and exact tree. Check the original workflow's scope, never an
+// expected surface set inferred from the received receipt.
+export function verifyTaggedCandidateCertification(runner: CommandRunner, candidateSha: string): void {
+	if (!SHA.test(candidateSha)) throw new Error('Invalid tagged certification candidate');
+	const source = invoke(runner, 'git', ['show', `${candidateSha}:.github/workflows/pr.yml`]);
+	const workflow = Bun.YAML.parse(source) as { jobs?: Record<string, { needs?: readonly string[] }> } | null;
+	const jobs = workflow?.jobs;
+	const ciNeeds = jobs?.ci?.needs;
+	if (!jobs?.gate || !Array.isArray(ciNeeds)) throw new Error('Invalid tagged candidate certification workflow');
+	const docsJobs = SURFACES.find(({ name }) => name === 'docs')!.requiredJobNames;
+	const docsDeclared = docsJobs.some((job) => Object.hasOwn(jobs, job) || ciNeeds.includes(job));
+	if (docsDeclared && !docsJobs.every((job) => Object.hasOwn(jobs, job) && ciNeeds.includes(job))) {
+		throw new Error('Tagged candidate does not require the declared Docs certification jobs');
+	}
+	const expected = docsDeclared ? CERTIFICATION_SURFACES : CERTIFICATION_SURFACES.filter((name) => name !== 'docs');
+	verifyCertification(runner, candidateSha, expected);
+}
+
+function verifyCertification(runner: CommandRunner, candidateSha: string, expectedSurfaces: readonly string[]): void {
 	const runs = parseJson<Array<{
 		databaseId: number; attempt: number; headSha: string; event: string;
 		status: string; conclusion: string; workflowName: string;
@@ -176,7 +204,7 @@ export function verifyHostedCertification(runner: CommandRunner, candidateSha: s
 			'--name', `yampdf-certification-v1-${run.attempt}`, '--dir', directory]);
 		const artifact = findFiles(directory).find((path) => path.endsWith('yampdf-certification.json'));
 		if (!artifact) throw new Error('CI certification artifact does not contain yampdf-certification.json');
-		assertCertification(readFileSync(artifact, 'utf8'), candidateSha);
+		assertCertificationSurfaces(readFileSync(artifact, 'utf8'), candidateSha, expectedSurfaces);
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
