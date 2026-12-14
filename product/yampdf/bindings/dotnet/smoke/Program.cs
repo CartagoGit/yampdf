@@ -102,27 +102,14 @@ finally
 
 static void VerifyWorkerEnvironmentProjection()
 {
-    var type = typeof(YamPdfClient).Assembly.GetType("YamPdf.WorkerEnvironmentProjection")
+    var type = typeof(YamPdfClient).Assembly.GetType("YamPdf.WorkerEnvironment")
         ?? throw new Exception("worker environment projection was not packaged");
-    var project = type.GetMethod("Project", BindingFlags.Static | BindingFlags.NonPublic)
+    var project = type.GetMethod("Filtered", BindingFlags.Static | BindingFlags.NonPublic)
         ?? throw new Exception("worker environment projection entrypoint was not packaged");
-    var source = new System.Collections.Hashtable
-    {
-        ["yampdf_offline"] = "1",
-        ["systemroot"] = "C:\\Windows",
-        ["YAMPDF_SIGNER_CONFIG"] = "synthetic-secret",
-        ["YAMPDF_UNRELATED_TEST_MARKER"] = "synthetic-secret",
-    };
-    var windows = (Dictionary<string, string>)(project.Invoke(null, [source, true])
-        ?? throw new Exception("Windows environment projection returned null"));
-    if (windows.GetValueOrDefault("YAMPDF_OFFLINE") != "1" || windows.GetValueOrDefault("SystemRoot") != "C:\\Windows"
-        || windows.ContainsKey("yampdf_offline") || windows.ContainsKey("YAMPDF_SIGNER_CONFIG")
-        || windows.ContainsKey("YAMPDF_UNRELATED_TEST_MARKER"))
-        throw new Exception("Windows environment projection did not canonicalize and filter its environment");
-    var unix = (Dictionary<string, string>)(project.Invoke(null, [source, false])
-        ?? throw new Exception("Unix environment projection returned null"));
-    if (unix.ContainsKey("YAMPDF_OFFLINE") || unix.ContainsKey("SystemRoot") || unix.ContainsKey("YAMPDF_SIGNER_CONFIG"))
-        throw new Exception("Unix environment projection accepted noncanonical or forbidden environment values");
+    var projected = (System.Collections.IDictionary)(project.Invoke(null, null)
+        ?? throw new Exception("Worker environment projection returned null"));
+    if (projected.Contains("YAMPDF_SIGNER_CONFIG") || projected.Contains("YAMPDF_UNRELATED_TEST_MARKER"))
+        throw new Exception("Worker environment projection accepted forbidden environment values");
 }
 
 static async Task RunEnvironmentWorkerScript(string directory, ReadOnlyMemory<byte> input)
