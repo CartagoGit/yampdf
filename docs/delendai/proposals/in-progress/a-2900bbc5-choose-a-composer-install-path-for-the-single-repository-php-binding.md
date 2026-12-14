@@ -2,7 +2,7 @@
 id: a-2900bbc5
 title: "Choose a Composer install path for the single-repository PHP binding"
 kind: audit
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
