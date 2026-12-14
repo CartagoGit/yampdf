@@ -2,11 +2,13 @@
 id: c-c764a900
 title: "c-97a0a9a6 S1 follow-up: Upgrade serde_json to the RustSec patched release"
 kind: chore
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-14
 follows: c-97a0a9a6 S1
+shipped-in:
+  - "bcdb6021cdf7"
 ---
 
 # c-c764a900 — c-97a0a9a6 S1 follow-up: Upgrade serde_json to the RustSec patched release
@@ -31,7 +33,7 @@ The review of c-97a0a9a6 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Verify the patched serde_json dependency on the current checkout
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/quality.md`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
 - **Gate**: e2e
 - **Decisions**: none
@@ -40,8 +42,10 @@ The review of c-97a0a9a6 S1 delegated these criteria here (follow-up), so the re
   - "The follow-up records the audited manifest and lockfile, the shipped commit, and why the historical proposal path moved."
 - ledger: {"activeMs":382723,"agent":"gpt-6-luna","at":"2026-12-14T10:08:18.723Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-c764a900-S1/c-97a0a9a6-s1-follow-up-upgrade-serde-json-to","wallMs":382723}
 - shipped-in: `bcdb6021cdf7`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at bcdb6021cdf7, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Ran the exact command in G47: exit 0, the inverse tree shows exactly one node "serde_json v1.0.157" with yampdf v0.10.3 as its only dependent (normal and build… (2) The shipped commit bcdb6021cdf7 adds the "Rust dependency verification" section to docs/quality.md that records all three: it names the audited manifest and co… — Candidate bcdb6021cdf7 verified ancestor of G47 HEAD. Gate e2e satisfied by the cargo tree command itself (exit 0, single version); docs criterion verified against the shipped diff (docs/quality.md +9 lines). No test suites required beyond the dependency-tree check.
 
 ## acceptance
 

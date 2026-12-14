@@ -1,0 +1,96 @@
+name: Verified benchmark refresh
+
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [develop, main]
+    paths:
+      - '.github/workflows/benchmarks.yml'
+      - 'docker/toolbox/Dockerfile'
+      - 'releases/components.json'
+      - 'releases/state.json'
+      - 'libs/benchmark-contract/**'
+      - 'fixtures/benchmarks/**'
+      - 'tools/scripts/benchmark/**'
+      - 'tools/scripts/benchmark-artifacts/**'
+  workflow_run:
+    workflows:
+      - 'Publish certified npm SDK'
+      - 'Native worker artifacts'
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: benchmark-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+      BENCHMARK_BRANCH: ${{ github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'v') && 'main' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name) }}
+      BENCHMARK_OUTPUT: ${{ runner.temp }}/benchmark-evidence
+      BENCHMARK_PREVIOUS: ${{ runner.temp }}/benchmark-previous
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked workspace
+        run: bun install --frozen-lockfile
+      - name: Build the cumulative benchmark toolbox
+        run: bun run toolbox build
+      - name: Restore the latest successful verified snapshot
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          previous_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow benchmarks.yml --branch "$BENCHMARK_BRANCH" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$previous_run" ]; then
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$BENCHMARK_PREVIOUS"
+          gh run download "$previous_run" --repo "$GITHUB_REPOSITORY" --name benchmark-evidence --dir "$BENCHMARK_PREVIOUS"
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+      - name: Refresh or preserve the last verified benchmark
+        id: refresh
+        run: |
+          if [ "$PREVIOUS_AVAILABLE" = true ]; then
+            bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output="$BENCHMARK_OUTPUT" --previous="$BENCHMARK_PREVIOUS"
+          else
+            bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output="$BENCHMARK_OUTPUT"
+          fi
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTIONS: 'true'
+          PREVIOUS_AVAILABLE: ${{ steps.previous.outputs.available }}
+      - name: Verify the selected evidence offline
+        if: steps.refresh.outcome == 'success'
+        run: bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact="$BENCHMARK_OUTPUT"
+      - name: Retain current verified manifest and raw receipts
+        if: steps.refresh.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-evidence
+          path: ${{ runner.temp }}/benchmark-evidence
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain a failed or awaiting-verification refresh marker
+        if: always() && steps.refresh.outcome == 'failure'
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-attempt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-evidence/attempt.json
+          if-no-files-found: warn
+          retention-days: 90
