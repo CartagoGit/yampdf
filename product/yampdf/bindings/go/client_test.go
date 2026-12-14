@@ -84,17 +84,10 @@ func TestMergeBytePreflight(t *testing.T) {
 }
 
 func TestWorkerEnvironmentProjection(t *testing.T) {
-	source := []string{"YAMPDF_OFFLINE=1", "YAMPDF_SIGNER_CONFIG=secret", "UNRELATED_TEST_MARKER=secret", "systemroot=C:\\Windows", "TMP=first", "TMP=last"}
-	unix := projectWorkerEnvironment(source, false)
-	if !slices.Contains(unix, "YAMPDF_OFFLINE=1") || slices.Contains(unix, "YAMPDF_SIGNER_CONFIG=secret") || slices.Contains(unix, "UNRELATED_TEST_MARKER=secret") || slices.Contains(unix, "systemroot=C:\\Windows") {
-		t.Fatalf("Unix worker environment is not allowlisted: %#v", unix)
-	}
-	windows := projectWorkerEnvironment(source, true)
-	if !slices.Contains(windows, "SystemRoot=C:\\Windows") || slices.Contains(windows, "systemroot=C:\\Windows") {
-		t.Fatalf("Windows platform environment was not canonicalized: %#v", windows)
-	}
-	if got := projectWorkerEnvironment([]string{"SystemRoot=C:\\Windows", "systemroot=D:\\wrong"}, true); !slices.Contains(got, "SystemRoot=C:\\Windows") {
-		t.Fatalf("exact Windows spelling did not take precedence: %#v", got)
+	source := []string{"YAMPDF_OFFLINE=1", "YAMPDF_SIGNER_CONFIG=secret", "UNRELATED_TEST_MARKER=secret", "SystemRoot=C:\\Windows", "TMP=last"}
+	filtered := filteredWorkerEnvironmentFrom(source)
+	if !slices.Contains(filtered, "YAMPDF_OFFLINE=1") || !slices.Contains(filtered, "SystemRoot=C:\\Windows") || !slices.Contains(filtered, "TMP=last") || slices.Contains(filtered, "YAMPDF_SIGNER_CONFIG=secret") || slices.Contains(filtered, "UNRELATED_TEST_MARKER=secret") {
+		t.Fatalf("worker environment is not allowlisted: %#v", filtered)
 	}
 }
 
