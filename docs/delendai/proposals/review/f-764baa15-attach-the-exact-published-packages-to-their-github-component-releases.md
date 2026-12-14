@@ -8,6 +8,8 @@ track: release
 date: 2026-12-14
 delendai-version: 0.4.24
 createdAt: 2026-12-14T02:04:54.894Z
+shipped-in:
+  - "9473d4b1662e40aedf8dd2feb6625ac120a4ae8d"
 ---
 
 # f-764baa15 — Attach the exact published packages to their GitHub component releases
@@ -29,7 +31,7 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - global_gate: none
 
 ### S1 — Attach the certified npm tarball after confirming its registry integrity
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/publish-npm.yml`, `tools/scripts/package/npm-release.script.ts`, `tools/scripts/package/npm-release.spec.ts`, `docs/distribution.md`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: type
 - **Decisions**: Record the owner-requested narrow component archive attachment in the release policy before activating the attachment job. Reuse the existing registry candidate receipt and one tarball. Verify planned SHA-512 against public npm dist.integrity and the certified receipt, then attach those bytes and a component-specific checksum file to the exact ts/v tag. Reuse the worker manifest upload's existing asset digest comparison and no-overwrite behavior, with a paginated asset count check for the documented allowance. Place contents:write only in a dedicated attachment job with no id-token; preserve the separately protected npm OIDC job and skip bootstrap before the package is published. Resolve exact tagged commit and release identity before writes, keep matching assets on retry, fail on conflicts or when a required upload exceeds GitHub's limits, and check the returned asset digests. The project release already links its component releases. Never create a second archive for the same package version.
@@ -39,9 +41,13 @@ The public v0.21.0 project release has eight platform workers and their manifest
 - criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
 - ledger: {"activeMs":287817,"agent":"gpt-6.2-sol","at":"2026-12-14T02:27:00.817Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-764baa15-S1/attach-the-exact-published-packages-to-their","wallMs":962817}
 - shipped-in: `7bf6f51ec858`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
+- criterion-evidence: 1 pass tools/scripts/package/npm-release.spec.ts @b4970b4
+- review-log: approved by mai-code-2-flash — verified at 9473d4b1662e, validate exit 0 and tests 14/14 claimed, no recorded run cited; acceptance 2/2: (1) Ran the exact named command in G64 at shipped-in:14 pass /0 fail, exit0 (342 expect() calls) — the suite covers all six named behaviors: exact registry and Git… (2) bun run typecheck exit0 AND bun run validate exit0 (validate: PASS) in G64 at shipped-in9473d4b1662e. Review of .github/workflows/publish-npm.yml confirms the … — Gate type satisfied: acceptance tests green (14/14) plus zero-exit typecheck and validate. Both slice candidate commits verified ancestors of G64 HEAD. npm-release.spec covers the identities/bytes/assets/retry/limits/no-side-effects matrix the criterion names. Note: the follow-up line x-921f6b02 (reconcile version resolution and verify both publications in one green dispatch) remains the natural next slice for this track.
 
 ### S2 — Reuse the same release asset checks for future registry publishers
 - **Status**: review
