@@ -2,7 +2,7 @@
 id: x-18c90c9c
 title: "Use the certified worker ahead of legacy npm candidates"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: distribution
 date: 2026-12-14
@@ -30,13 +30,17 @@ A clean outside-workspace installation of public yampdf 0.11.4 successfully rend
 - global_gate: none
 
 ### S1 — Prefer the manifest for modern npm distribution and preserve manifestless layouts
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `tools/scripts/package/npm-native-smoke.script.ts`
 - **Gate**: type
 - **Decisions**: Resolve an explicit override first under its existing contract. If a target is supported and the package carries a release manifest, verify it and choose cache or download under the existing integrity rules before probing any legacy binary. Retain legacy and slim/workspace resolution only for an absent manifest. Missing, corrupt or incompatible manifested worker receipts must fail closed instead of reverting to a guessed executable. Test a genuine local package in an isolated consumer with a synthetic legacy binary that must never execute.
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves certified worker wins, corrupt manifest is rejected, and explicit and manifestless paths retain behavior."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- ledger: {"activeMs":458896,"agent":"gpt-6-luna","at":"2026-12-14T03:27:27.896Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-18c90c9c-S1/certified-worker-precedence","wallMs":458896}
+- shipped-in: `467de81caa03`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
