@@ -38,6 +38,7 @@ The current runner digest omits Python participant and raster oracle helper sour
 - acceptance:
   - "`bun test tools/scripts/benchmark-artifacts/tests/runner-fingerprint.spec.ts --bail` proves changing participant and raster-oracle helper inputs changes runnerDigest and the resulting benchmark plan key, while identical inputs remain stable."
   - "`bun run typecheck` exits 0."
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/runner-fingerprint.spec.ts @7c688da
 
 ## acceptance
 
