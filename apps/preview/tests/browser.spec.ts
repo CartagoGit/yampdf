@@ -97,6 +97,7 @@ for (const { name, execution, catalogFailure } of sdkDeepLinkCases) {
 			})()` });
 			await client.send('Page.reload', { ignoreCache: true });
 			await evaluateEventually(client, `Boolean(window.sdkCapabilitiesWaiting && document.getElementById('render'))`);
+			expect(await client.evaluate(`document.getElementById('sdkExecution').disabled`)).toBe(execution !== undefined);
 			const wasDisabled = await client.evaluate(`(() => {
 				const set = (id, value, event = 'input') => {
 					const control = document.getElementById(id);

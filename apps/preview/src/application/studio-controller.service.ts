@@ -383,6 +383,7 @@ async function installPreviewCapabilities(): Promise<boolean> {
 				if (examplePanel) examplePanel.dataset.selectedExample = deepLink.example;
 			}
 		}
+		// The public link parser has already validated this execution target against the catalog.
 		return deepLink?.execution !== undefined;
 	} catch (error) {
 		console.error('[preview capabilities]', error);
@@ -1381,7 +1382,7 @@ void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
-	if (sdkExecutionSelect.selectedIndex < 0) return;
+	if (sdkExecutionSelect.disabled || sdkExecutionSelect.selectedIndex < 0) return;
 	if (sdkExecutionLinkUnresolved) {
 		sdkExecutionLinkUnresolved = false;
 		previewCommand.setExecutionSelectionBlock(null);
@@ -1393,7 +1394,10 @@ sdkExecutionSelect.addEventListener('change', () => {
 	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
 });
 const executionInLink = new URLSearchParams(location.search).has('execution');
-if (executionInLink) previewCommand.setExecutionSelectionBlock('sdkExecutionChecking');
+if (executionInLink) {
+	sdkExecutionSelect.disabled = true;
+	previewCommand.setExecutionSelectionBlock('sdkExecutionChecking');
+}
 const resolvedExecutionLink = await installPreviewCapabilities();
 sdkExecutionLinkUnresolved = executionInLink && !resolvedExecutionLink;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
@@ -1433,9 +1437,10 @@ syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
-if (executionInLink) previewCommand.setExecutionSelectionBlock(
-	sdkExecutionLinkUnresolved ? 'sdkExecutionLinkUnresolved' : null,
-);
+if (executionInLink) {
+	sdkExecutionSelect.disabled = false;
+	previewCommand.setExecutionSelectionBlock(sdkExecutionLinkUnresolved ? 'sdkExecutionLinkUnresolved' : null);
+}
 wirePreviewHotReload();
 scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
