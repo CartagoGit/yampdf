@@ -40,6 +40,21 @@ Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.
 2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below.
 3. Review the exact archive SHA-256, license and clean-consumer receipt for each target platform. A ZIP regenerated from equivalent files can differ due to packaging timestamps. Preserve the verified archives for approval and upload.
 
+## Plan downloadable component assets
+
+For a component whose exact release is already recorded in `releases/state.json`, the offline planner verifies the local candidate's provenance, receipt, archive names, byte counts and SHA-256 values before producing a deterministic asset plan. It binds the plan to the annotated component tag and commit, which must be present in and reachable from the current checkout. The plan includes a `.sha256` companion for every archive and for its provenance JSON companion, and reports the registry component/version reference with its published or candidate-unpublished state. A `plannedRegistry` destination is descriptive only and does not authorize publishing there. The planner makes no network request and cannot attach or publish files.
+
+```sh
+bun tools/scripts/package/release-download-plan.script.ts --help
+bun tools/scripts/package/release-download-plan.script.ts \
+  --component=php \
+  --candidate=/path/to/verified-registry-candidate
+```
+
+The output is a plan for owner review, not a release upload. Downloadable binaries are separate from GitHub's automatic source archives. GitHub allows at most 1000 assets per release, and every asset must be under 2 GiB; GitHub documents no aggregate release-size limit. The planner counts each archive and its checksum, plus the provenance manifest and its checksum, against that per-release asset cap and rejects filename collisions or an oversized archive. [GitHub release limits](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases) · [Managing releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository).
+
+For an immutable release, prepare the draft and verify its notes, tag, plan and checksums before publishing it. Publishing or attaching assets requires a separate owner-authorized workflow. Do not copy signing keys, temporary intermediates or files that are not in the verified registry receipt into the release assets.
+
 ## Stage the verified artifacts in GitHub Actions
 
 Run the operator without `--stage` to print the workflow, component tag, archive format and promotion number. Supply the component version and the pull request that merged that component's release into `main`.
@@ -103,23 +118,26 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. Keep the package source in `product/yampdf/bindings/php` and stage the static Composer feed for the YamPdf Pages site. Packagist.org reads the manifest at the Git repository root and derives package versions from ordinary SemVer-compatible tags. A root manifest would couple package versions to project tags and make VCS installs archive the entire repository. The static feed reads the SDK manifest from its certified ZIP and lets the PHP component release independently. Find `components.php.releasedVersion` in the [release ledger](../releases/state.json) and use it in the `php/vVERSION` tag. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
+YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. The repository-root `composer.json` is a minimal Packagist adapter: it exposes the PHP source under `product/yampdf/bindings/php` through the same public `YamPdf\` namespace and functions file, but deliberately has no explicit version.
+
+For an eligible project tag, a repository owner can register the public package by signing into Packagist with GitHub, selecting **Submit**, entering `https://github.com/CartagoGit/yampdf`, and submitting it once. Check the package list afterward to confirm automatic GitHub synchronization; see [Packagist's GitHub hook instructions](https://packagist.org/about#github-hook). This is an owner setup step. Consumer projects do not need Packagist credentials or a custom Composer repository.
+
+After Packagist indexes an eligible project tag, consumers can install the package with:
+
+```sh
+composer require yampdf/yampdf
+```
+
+The binding's own `product/yampdf/bindings/php/composer.json` remains the internal component manifest and keeps its `yampdf-core` compatibility metadata and `php/vVERSION` release tag. The root adapter does not claim that registration or a public release has happened yet. Keep the source archive whole; the Composer adapter only remaps autoload paths and does not globally filter GitHub archives. The static feed remains an operator-only rehearsal before Packagist indexing. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
 
 1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
-2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Pass the HTTPS URL where the site's `composer/` directory will be served.
+2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Keep this as an operator artifact until a publication host is authorized, then check the generated checksums. The [Composer feed test](../tools/scripts/package/composer-feed.spec.ts) exercises a loopback serving fixture for URL verification.
 
    ```sh
    bun tools/scripts/package/composer-feed.script.ts \
-     .cache/composer-feed https://cartagogit.github.io/yampdf/composer/ \
+     .cache/composer-feed https://operator.invalid/yampdf/composer/ \
      /path/to/verified-php-candidate
    (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
-   ```
-
-3. After the site serves the staged feed, configure this source once in the consuming project. PHP, Symfony and Laravel use the same commands and the same package.
-
-   ```sh
-   composer config repositories.yampdf composer https://cartagogit.github.io/yampdf/composer/
-   composer require 'yampdf/yampdf:VERSION'
    ```
 
 Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.

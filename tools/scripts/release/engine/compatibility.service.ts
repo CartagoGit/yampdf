@@ -70,22 +70,26 @@ export function readCoreRequirement(root: string, componentId: string, kind: str
 	if (!manifestPath) return { range: null, source };
 	const abs = join(root, manifestPath);
 	if (!existsSync(abs)) return { range: null, source };
-	const raw = readFileSync(abs, 'utf8');
+	return { range: parseCoreRange(readFileSync(abs, 'utf8'), kind), source };
+}
+
+/** Read the declared range from a working or historical manifest. */
+export function parseCoreRange(raw: string, kind: string): string | null {
 	if (kind === 'typescript') {
 		const m = /"yampdfCore"\s*:\s*"([^"]+)"/.exec(raw);
-		return { range: m ? m[1]! : null, source };
+		return m?.[1] ?? null;
 	}
 	if (kind === 'python') {
 		// [tool.yampdf] section, `core = "..."` (PEP 440 or npm style).
 		const section = /\[tool\.yampdf\]([\s\S]*?)(?=\n\[|$)/.exec(raw);
 		const m = section ? /core\s*=\s*"([^"]+)"/.exec(section[1]!) : null;
-		return { range: m ? m[1]! : null, source };
+		return m?.[1] ?? null;
 	}
 	if (kind === 'php') {
 		const m = /"yampdf-core"\s*:\s*"([^"]+)"/.exec(raw);
-		return { range: m ? m[1]! : null, source };
+		return m?.[1] ?? null;
 	}
-	return { range: null, source };
+	return null;
 }
 
 /**

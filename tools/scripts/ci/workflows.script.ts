@@ -62,7 +62,7 @@ function scenario(name: Scenario): {
 		git('init', '--quiet');
 		git('commit', '--allow-empty', '-m', 'Base');
 		const base = git('rev-parse', 'HEAD');
-		const functionalPath = name === 'skipped-mcp' ? 'apps/yampdf-mcp/src/server.script.ts' : 'package.json';
+		const functionalPath = name === 'skipped-mcp' ? 'apps/external-mcp/src/server.script.ts' : 'package.json';
 		const functionalFile = join(directory, functionalPath);
 		mkdirSync(dirname(functionalFile), { recursive: true });
 		writeFileSync(functionalFile, '{}');
@@ -185,6 +185,16 @@ if (pr) {
 		|| !gate.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === toolingTests)) {
 		fail('pr.yml: ci must wait for an unconditional gate that runs the shared capability and Java toolchain tests');
 	}
+	const bindingsJob = workflow.jobs['bindings-tier1'];
+	const bindingsSteps = bindingsJob?.steps ?? [];
+	const toolboxBuildIndexes = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun run toolbox build' ? [index] : []);
+	const composerCompatibilitySteps = bindingsSteps.flatMap((step, index) => step.run?.trim() === 'bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail' ? [{ step, index }] : []);
+	const composerCompatibility = composerCompatibilitySteps[0];
+	if (toolboxBuildIndexes.length !== 1 || composerCompatibilitySteps.length !== 1
+		|| composerCompatibility === undefined || composerCompatibility.index <= toolboxBuildIndexes[0]!
+		|| composerCompatibility.step.if || composerCompatibility.step['continue-on-error']) {
+		fail('pr.yml: bindings-tier1 must run the unconditional Composer root compatibility fixture after building its existing toolbox image exactly once');
+	} else ok('Composer root compatibility runs after the existing bindings toolbox build');
 	for (const { name, requiredJobNames } of SURFACES) {
 		if (workflow.jobs.changes?.outputs?.[name] !== `\${{ steps.certification.outputs.${name} }}`) {
 			fail(`pr.yml: changes must expose the cumulative ${name} selection`);
@@ -279,7 +289,7 @@ if (pr) {
 	}
 	const mcp = workflow.jobs['mcp-suite'];
 	const buildMcpWorker = 'cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker';
-	const mcpTests = 'bun test apps/yampdf-mcp/tests/ --timeout 60000';
+	const mcpTests = 'bun test apps/external-mcp/tests/ --timeout 60000';
 	const workerBuildIndex = mcp?.steps?.findIndex((step) => step.run?.trim() === buildMcpWorker) ?? -1;
 	const mcpTestIndex = mcp?.steps?.findIndex((step) => step.run?.trim() === mcpTests) ?? -1;
 	if (workerBuildIndex < 0 || mcpTestIndex <= workerBuildIndex) {
@@ -295,7 +305,7 @@ if (pr) {
 		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'docs', 'preview']],
 		['releases/components.json', ['bindings', 'core', 'docs', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['docs', 'preview']],
-		['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
+		['apps/external-mcp/src/server.script.ts', ['mcp']],
 		['assets/preview/icons/typescript.svg', ['docs', 'preview']],
 		['assets/branding/logo.png', ['docs', 'preview']],
 		['libs/native/platform-package.service.ts', ['bindings', 'preview']],

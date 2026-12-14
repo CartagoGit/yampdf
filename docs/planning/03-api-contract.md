@@ -61,7 +61,7 @@ failures retain the stylesheet compilation diagnostic.
 | split | Explicit ranges, public indexing from 1 -> list of PDFs. Each output preserves selected pages and their resources. Document metadata, global attachments, named destinations, and interactive form configuration are omitted. |
 | compose | Imposition of pages/labels onto sheets, physical size and separation; no implicit scaling |
 | inspect | Pages, dimensions, boxes, rotation and supported metadata |
-| save | Explicitly write the binary; do not overwrite by default; atomic write when possible |
+| save | Stage and publish the complete PDF atomically. Existing files require explicit overwrite permission. If the destination cannot publish atomically, return `IO_ERROR`. Unix saves use private file permissions. |
 
 Optional `Document` class: stores definitions and runs the same planner only when render is called; importing or instantiating does not load Chromium.
 

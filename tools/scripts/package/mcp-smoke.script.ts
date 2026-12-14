@@ -1,2 +1,2 @@
 #!/usr/bin/env bun
-import '../../../apps/yampdf-mcp/tests/archive-smoke.helper.ts';
+import '../../../apps/external-mcp/tests/archive-smoke.helper.ts';
