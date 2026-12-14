@@ -1,0 +1,243 @@
+import { createHash } from 'node:crypto';
+import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import { selectWorkload } from '../benchmark/benchmark.service.ts';
+import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256 } from './refresh.service.ts';
+import { AwaitingPublicationVerification, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type PublicationReceipt } from './provenance.service.ts';
+import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from './benchmark-artifacts.model.ts';
+import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from './verify.service.ts';
+
+const ROOT = resolve(import.meta.dir, '../../..');
+const MAX_PREVIOUS_BYTES = 96 * 1024 * 1024;
+const MAX_RUNNER_OUTPUT = 12_000;
+
+interface ReleaseState {
+	published: { ts?: string };
+	lastRelease: { tag: string; revision: string };
+	components: { ts: Record<string, unknown>; core: Record<string, unknown> };
+	publicationReceipts: { ts: PublicationReceipt };
+}
+
+interface Args { readonly profile: string; readonly output: string; readonly previous?: string; }
+
+function parseArgs(argv: readonly string[]): Args {
+	const values = new Map<string, string>();
+	for (const token of argv) {
+		if (!token.startsWith('--') || !token.includes('=')) throw new Error(`Invalid argument: ${token}`);
+		const [key, ...parts] = token.slice(2).split('=');
+		if (!key) throw new Error(`Invalid argument: ${token}`);
+		values.set(key, parts.join('='));
+	}
+	if ([...values.keys()].some((key) => !['profile', 'output', 'previous'].includes(key))) throw new Error('Unknown benchmark refresh option.');
+	const profile = values.get('profile') ?? '';
+	const output = values.get('output') ?? '';
+	if (profile !== 'smoke' || !output) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--previous=<verified-artifact-dir>]');
+	return { profile, output: resolve(ROOT, output), ...(values.has('previous') ? { previous: resolve(ROOT, values.get('previous')!) } : {}) };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseJson<T>(text: string, label: string): T {
+	try { return JSON.parse(text) as T; }
+	catch { throw new Error(`${label} is invalid JSON.`); }
+}
+
+async function hashFile(path: string): Promise<Sha256> {
+	return sha256(await readFile(path));
+}
+
+async function hashFiles(paths: readonly string[], root = ROOT): Promise<Sha256> {
+	const values: Array<[string, string]> = [];
+	for (const path of [...paths].sort()) values.push([path, await hashFile(join(root, path))]);
+	return sha256(JSON.stringify(values));
+}
+
+async function atomicJson(path: string, value: unknown): Promise<void> {
+	await mkdir(dirname(path), { recursive: true });
+	const temporary = `${path}.${process.pid}.tmp`;
+	await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { flag: 'wx' });
+	await rename(temporary, path);
+}
+
+async function copyPreviousArtifact(previous: string | undefined, output: string): Promise<BenchmarkManifest | null> {
+	if (!previous) return null;
+	let metadata;
+	try { metadata = await stat(join(previous, 'manifest.json')); }
+	catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null; throw error; }
+	if (!metadata.isFile() || metadata.size > MAX_PREVIOUS_BYTES) throw new Error('Previous benchmark artifact is not a bounded manifest file.');
+	const manifest = await verifyBenchmarkArtifact(previous, 'smoke');
+	await mkdir(output, { recursive: true });
+	for (const record of manifest.records) {
+		for (const file of record.files) {
+			const source = join(previous, file.path);
+			const target = join(output, file.path);
+			await mkdir(dirname(target), { recursive: true });
+			await cp(source, target, { force: false, errorOnExist: true, dereference: false });
+		}
+	}
+	await atomicJson(join(output, 'manifest.json'), manifest);
+	return manifest;
+}
+
+async function dockerImageId(): Promise<Sha256> {
+	const result = spawnSync('/usr/bin/docker', ['image', 'inspect', '--format={{.Id}}', 'yampdf-toolbox'], { cwd: ROOT, encoding: 'utf8', timeout: 15_000 });
+	const imageId = result.status === 0 ? result.stdout.trim() : '';
+	if (!/^sha256:[a-f0-9]{64}$/u.test(imageId)) throw new Error(`Pinned toolbox image is unavailable: ${result.stderr.trim()}`);
+	return imageId as Sha256;
+}
+
+async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublicNpmInputs>>, root = ROOT): Promise<BenchmarkPlan> {
+	const workload = selectWorkload('merge-10-ordered-memory');
+	const identity = workloadIdentity(workload);
+	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
+	const files = [
+		'libs/benchmark-contract/workload.registry.ts', 'libs/benchmark-contract/corpus.service.ts',
+		'tools/scripts/benchmark/run.script.ts', 'tools/scripts/benchmark/benchmark.service.ts',
+		'tools/scripts/benchmark/js-participant-helper.script.mjs', 'tools/scripts/benchmark/npm-packages.registry.json',
+		'docker/toolbox/Dockerfile',
+	];
+	return {
+		schemaVersion: 1,
+		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
+		profile: 'smoke',
+		workload: { id: workload.id, version: workload.version, digest: identity.workloadDigest as Sha256, semanticsDigest: identity.semanticsDigest as Sha256 },
+		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
+		packageClosure: resolved.lock.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: `sha256:${pkg.sha256}` as Sha256, integrity: pkg.integrity })),
+		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
+		runnerDigest: await hashFiles(files, root),
+	};
+}
+
+function previousVersion(manifest: BenchmarkManifest | null, workloadId: string): string | null {
+	if (!manifest) return null;
+	const record = manifest.records.find((item) => item.key === manifest.current[workloadId]);
+	return record?.plan.participants.find(({ id }) => id === 'yampdf')?.version ?? null;
+}
+
+async function stageRunRecord(sourceRunDirectory: string, artifactRoot: string, plan: BenchmarkPlan): Promise<Omit<import('./benchmark-artifacts.model.ts').VerifiedBenchmarkRecord, 'key' | 'plan' | 'profile' | 'workloadId'>> {
+	const summaryPath = join(sourceRunDirectory, 'summary.json');
+	const summary = parseJson<Record<string, unknown>>(await readFile(summaryPath, 'utf8'), 'Benchmark summary');
+	verifyRunSummary(summary, plan);
+	const runId = String(summary.runId);
+	if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/iu.test(runId)) throw new Error('Benchmark runner emitted an invalid run id.');
+	const sourceFiles = await listRunEvidenceFiles(sourceRunDirectory);
+	const files: BenchmarkFileReceipt[] = [];
+	for (const item of sourceFiles) {
+		const relativeSource = item.path;
+		const destinationPath = `runs/${runId}/${relativeSource}`;
+		const source = join(sourceRunDirectory, relativeSource);
+		const destination = join(artifactRoot, destinationPath);
+		await mkdir(dirname(destination), { recursive: true });
+		await cp(source, destination, { force: false, errorOnExist: true, dereference: false });
+		files.push({ ...item, path: destinationPath });
+	}
+	const summaryReceipt = files.find(({ path }) => path === `runs/${runId}/summary.json`);
+	if (!summaryReceipt) throw new Error('Benchmark summary is absent from the retained raw evidence.');
+	return { createdAt: String(summary.createdAt), runId, summary: summaryReceipt, files };
+}
+
+async function writeGitHubOutput(name: string, value: string): Promise<void> {
+	const path = process.env.GITHUB_OUTPUT;
+	if (path) await writeFile(path, `${name}=${value}\n`, { flag: 'a' });
+}
+
+function createAttempt(plan: BenchmarkPlan | null, status: BenchmarkAttempt['status'], reason: string, candidateVersion: string | null, currentVersion: string | null): BenchmarkAttempt {
+	return {
+		schemaVersion: 1, attemptedAt: new Date().toISOString(), profile: 'smoke',
+		workloadId: plan?.workload.id ?? 'merge-10-ordered-memory',
+		planKey: plan ? benchmarkPlanKey(plan) : sha256(reason), status, reason,
+		candidateVersion, currentVersion,
+	};
+}
+
+async function appendEvidenceAttempt(output: string, attempt: BenchmarkAttempt, previous: BenchmarkManifest | null, stdout = '', stderr = '') {
+	const manifest = previous ? JSON.parse(await readFile(join(output, 'manifest.json'), 'utf8')) as unknown : null;
+	await atomicJson(join(output, 'attempt.json'), {
+		attempt, lastGoodManifestSha256: manifest ? manifestDigest(manifest as BenchmarkManifest) : null,
+		runnerStdout: stdout.slice(0, MAX_RUNNER_OUTPUT), runnerStderr: stderr.slice(0, MAX_RUNNER_OUTPUT),
+	});
+}
+
+export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outcome: 'measured' | 'unchanged' | 'failed' | 'awaiting-verification'; output: string; attempt: BenchmarkAttempt }> {
+	const output = resolve(args.output);
+	await mkdir(output, { recursive: true });
+	let previous: BenchmarkManifest | null = null;
+	let plan: BenchmarkPlan | null = null;
+	let staged: Awaited<ReturnType<typeof stageResolvedPublicNpmInputs>> | null = null;
+	let runnerStdout = '';
+	let runnerStderr = '';
+	let candidateVersion: string | null = null;
+	try {
+		const previousPath = args.previous ?? (await stat(join(output, 'manifest.json')).then(() => output).catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? undefined : Promise.reject(error)));
+		previous = previousPath === output ? await verifyBenchmarkArtifact(output, 'smoke') : await copyPreviousArtifact(previousPath, output);
+		const state = parseJson<ReleaseState>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
+		const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
+		const stageDir = join(output, 'staging');
+		const resolved = await resolveCurrentPublicNpmInputs(root, state.publicationReceipts.ts, lock);
+		candidateVersion = resolved.packageIdentity.version;
+		plan = await makePlan(resolved, root);
+		if (previous?.current[plan.workload.id] === benchmarkPlanKey(plan)) {
+			const outcome = await refreshPlan(previous, plan, async () => { throw new Error('Idempotency guard executed the runner unexpectedly.'); });
+			await rm(join(output, 'staging'), { recursive: true, force: true });
+			await appendEvidenceAttempt(output, outcome.attempt, previous);
+			await writeGitHubOutput('changed', 'false');
+			return { outcome: 'unchanged', output, attempt: outcome.attempt };
+		}
+		staged = await stageResolvedPublicNpmInputs(resolved, stageDir);
+		const runnerDirectory = join(output, '.runner-work');
+		const runner = spawnSync(process.execPath, [
+			join(root, 'tools/scripts/benchmark/run.script.ts'), '--profile=smoke', '--language=javascript',
+			'--workload=merge-10-ordered-memory', `--npm-tarball=${staged.tarball}`,
+			`--npm-package-archives=${staged.archivesDirectory}`, `--worker=${staged.worker}`,
+			`--worker-manifest=${staged.workerManifest}`, `--output=${runnerDirectory}`,
+		], { cwd: root, encoding: 'utf8', timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+		runnerStdout = runner.stdout ?? '';
+		runnerStderr = runner.stderr ?? '';
+		const measured = await refreshPlan(previous, plan, async () => {
+			if (runner.status !== 0 || runner.signal || runner.error) throw new Error(`Benchmark runner failed (${runner.status ?? runner.signal ?? 'spawn'}): ${(runnerStderr || runner.error?.message || runnerStdout).slice(0, 4_000)}`);
+			return await stageRunRecord(runnerDirectory, output, plan!);
+		});
+		await rm(runnerDirectory, { recursive: true, force: true });
+		await rm(join(output, 'staging'), { recursive: true, force: true });
+		if (measured.outcome !== 'measured') {
+			await appendEvidenceAttempt(output, measured.attempt, previous, runnerStdout, runnerStderr);
+			await writeGitHubOutput('changed', 'false');
+			return { ...measured, outcome: 'failed', output };
+		}
+		await pruneOrphanRunDirectories(output, measured.manifest);
+		await atomicJson(join(output, 'manifest.json'), measured.manifest);
+		await verifyBenchmarkArtifact(output, 'smoke');
+		await appendEvidenceAttempt(output, measured.attempt, measured.manifest, runnerStdout, runnerStderr);
+		await writeGitHubOutput('changed', 'true');
+		return { outcome: 'measured', output, attempt: measured.attempt };
+	} catch (error) {
+		const status = error instanceof AwaitingPublicationVerification ? 'awaiting-verification' : 'failed';
+		if (error instanceof AwaitingPublicationVerification) candidateVersion = error.candidateVersion;
+		const attempt = createAttempt(plan, status, error instanceof Error ? error.message : String(error), candidateVersion, previousVersion(previous, plan?.workload.id ?? 'merge-10-ordered-memory'));
+		await rm(join(output, 'staging'), { recursive: true, force: true });
+		await appendEvidenceAttempt(output, attempt, previous, runnerStdout, runnerStderr);
+		await writeGitHubOutput('changed', 'false');
+		return { outcome: status, output, attempt };
+	}
+}
+
+async function pruneOrphanRunDirectories(root: string, manifest: BenchmarkManifest) {
+	const keep = new Set(manifest.records.map(({ runId }) => runId));
+	const runs = join(root, 'runs');
+	for (const entry of await readdir(runs, { withFileTypes: true }).catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? [] : Promise.reject(error))) {
+		if (entry.isDirectory() && !keep.has(entry.name)) await rm(join(runs, entry.name), { recursive: true, force: true });
+	}
+}
+
+async function main() {
+	const args = parseArgs(Bun.argv.slice(2));
+	const result = await refreshBenchmarks(args);
+	console.log(JSON.stringify({ outcome: result.outcome, output: result.output, planKey: result.attempt.planKey, status: result.attempt.status, currentVersion: result.attempt.currentVersion, candidateVersion: result.attempt.candidateVersion }, null, 2));
+	if (result.outcome === 'failed' || result.outcome === 'awaiting-verification') process.exitCode = 1;
+}
+
+if (import.meta.main) main().catch((error) => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; });

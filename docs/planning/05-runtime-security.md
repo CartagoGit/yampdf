@@ -85,6 +85,17 @@ The TypeScript SDK applies a separate allowlist to its installer, supervisor pro
 
 How the two "unless authorized" halves are met today: JavaScript is disabled unless the job sets `js: true`, and the NETWORK is disabled unless the job sets `network: true`. With the network disabled the renderer blocks the network schemes (http, https, ws, wss, ftp) through the DevTools protocol before the document is navigated to, so a reference to an external URL fails to load instead of being fetched; the local schemes keep working, because the document itself is navigated to as a file and a `data:` resource is part of the document rather than of the network. `waitForNetwork` keeps its own meaning — whether to WAIT for the network to settle — and it only matters once the network is authorized. The rest of this paragraph is not yet met: the local resources are not limited to explicit roots, the URLs are not validated against redirects and private addresses, and the process/OS isolation is not in place. The network blocking above is the CDP half of the promise, not a substitute for that isolation.
 
+### Render source budget
+
+The [render source limits](03-api-contract.md#render-source-limits) apply before
+document staging. Local HTML and CSS file reads reject oversized sources and
+limit the bytes read from the open file. Sass and SCSS explicit source lengths
+are checked before starting the compiler and compiler output capture is
+bounded. The renderer accounts for the CSS it stages, caps local stylesheet
+URL rebasing and bounds each private snapshot read before Base64 encoding
+for Chromium. Browser resources, compiler module discovery and total process
+memory have their own execution boundaries.
+
 ### Preview server projection boundary
 
 Server TypeScript, JavaScript, Python and PHP run inside the YamPdf toolbox container. The policy in [projection-boundary.model.ts](../../apps/preview/src/server/projection-boundary.model.ts) supplies the runtime allowlist, environment, resource limits and mount layout. If the toolbox is unavailable, the request returns a diagnostic and leaves host interpreter execution disabled. Browser projections use the browser runtime.
