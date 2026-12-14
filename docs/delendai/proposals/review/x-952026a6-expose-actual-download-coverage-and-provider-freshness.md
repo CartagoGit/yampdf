@@ -40,11 +40,11 @@ The dashboard offers 90 days while scheduled snapshots request 30. A direct offi
   - "`bun test tools/scripts/package/downloads-collect.spec.ts libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/downloads.spec.ts --bail` proves mixed provider success, per-source failure, unchanged conditional responses, and partial restoration without fresh-looking stale rows."
   - "A browser check at 320, 390, and 1440 px with 90 daily npm observations keeps the page within the viewport and exports every daily observation."
 - shipped-in: `6e9f698d589f`
+- ledger: {"activeMs":242000,"agent":"gpt-5.6-luna","at":"2026-12-14T09:53:33.275Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-952026a6-S1/expose-actual-download-coverage-and-provider","wallMs":242000}
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @121ffef
-- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @121ffef
-- ledger: {"activeMs":242000,"agent":"gpt-5.6-luna","at":"2026-12-14T09:53:33.275Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-952026a6-S1/expose-actual-download-coverage-and-provider","wallMs":242000}
+- criterion-evidence: 2 pass libs/package-downloads/tests/downloads-cli.spec.ts @73256d0
+- criterion-evidence: 3 pass tools/scripts/package/downloads-collect.spec.ts @73256d0
 
 ## acceptance
 
