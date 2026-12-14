@@ -11,14 +11,14 @@ function git(directory: string, ...args: string[]): string {
 }
 
 function composer(directory: string, ...args: string[]): string {
-	return execFileSync('/usr/bin/docker', [
+	return execFileSync('docker', [
 		'run', '--rm', '--network', 'none', '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 		'-v', `${directory}:/work`, '-w', '/work', toolbox, 'composer', ...args,
 	], { encoding: 'utf8' });
 }
 
 function php(directory: string, ...args: string[]): string {
-	return execFileSync('/usr/bin/docker', [
+	return execFileSync('docker', [
 		'run', '--rm', '--network', 'none', '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 		'-v', `${directory}:/work`, '-w', '/work', toolbox, 'php', ...args,
 	], { encoding: 'utf8' });
