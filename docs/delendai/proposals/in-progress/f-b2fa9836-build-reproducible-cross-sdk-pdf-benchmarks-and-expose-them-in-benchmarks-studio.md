@@ -33,7 +33,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - global_gate: none
 
 ### S1 — Define versioned workloads, comparability and raw evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:libs/benchmark-contract`, `new:fixtures/benchmarks`, `new:docs/planning/09-benchmarks.md`
 - **Gate**: type
 - **Decisions**: Use typed scenario and report schemas as the single source for the CLI, CI, comparisons and capability views. Select operations from the product capability contract and distinguish full/partial/unsupported/not-run/timed-out/invalid evidence. Version workload baselines and fixture hashes. Generate deterministic synthetic data and record its generation seed, dimensions, layout requirements and distributions. Cover HTML invoice/label/report, multilingual/RTL and accessible text, fonts/SVG/raster assets, page-breaks and advanced CSS; merge on-disk and memory with 10/1,000/150,000 distinct inputs and repeated controls, including mixed boxes, rotation, links and forms; split, select, arrange, repeat, inspect, compose/impose, authorized synthetic sign/verify and repeat at 400,000 pages. Separate file-backed and in-memory, generation and lazy viewing, cold/batch/warm and concurrency profiles. Compare only common output semantics/config or label the intentional capability difference. Keep API ergonomics, install footprint, platform/license eligibility and feature coverage factual and versioned without combining them into a speed score. Separate capability coverage, expected visual tolerance and identical output claims; retain intentional PDF dialect, compression and semantic differences as evidence. Record interpretable installation prerequisites, public API usage examples and reproducible commands per version.
@@ -43,6 +43,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass libs/benchmark-contract/tests/workloads.spec.ts @c9c7a21
 - ledger: {"activeMs":261974,"agent":"gpt-6-luna","at":"2026-12-14T03:08:00.974Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S1-G2/benchmark-evidence-contract","wallMs":261974}
 - shipped-in: `3f528f3aa86b`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass libs/benchmark-contract/tests/workloads.spec.ts @c9c7a21
 
 ### S2 — Implement the real offline runner, adapters, oracles and statistics
 - **Status**: done
@@ -68,7 +71,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - review-log: approved by gpt-5.6-luna — verified at 3d6310515461, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 6/6: (1) Review worktree execution: 16 pass, 0 fail, 101 expect() calls. (2) Checkpoint render-invoice-timer-fix run 83d51c5b-c7e9-43e2-b5c0-d748917945b8: 3 paired samples, geometry/text/raster oracle receipts, 0 failures. (3) Checkpoint python-warm run 02f8ec32-45da-490c-8761-38b8e9ad1440: 3 sessions x 1 warmup + 3 measured per participant, 9 observations each, qpdf receipts, 0 fail… (4) Checkpoint js-0115 run 9d7ac172-cc6e-4e29-81bb-71ace85604d3: 3 seeded pairs per participant, qpdf geometry/order/text, 0 failures. (5) Checkpoint php-0103 run c2736626-1f21-4ed3-abbf-10fb9246e386: 3 seeded pairs per participant, qpdf geometry/order/text including Form XObjects, 0 failures. (6) Review worktree: bunx tsc --noEmit exit 0 and bun run validate PASS.
 
 ### S3 — Refresh, verify and retain benchmarks automatically
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `new:.github/workflows/benchmarks.yml`, `new:tools/scripts/benchmark-artifacts`
 - **Gate**: e2e
@@ -80,6 +83,9 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
 - ledger: {"activeMs":608521,"agent":"gpt-6-luna","at":"2026-12-14T12:00:46.521Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S3/build-reproducible-cross-sdk-pdf-benchmarks-and","wallMs":608521}
 - shipped-in: `5353e614ab39`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @168c681
 
 ### S4 — Deliver the shared app shell and responsive Benchmarks Studio
 - **Status**: pending
