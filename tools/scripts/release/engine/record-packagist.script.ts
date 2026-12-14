@@ -1,11 +1,19 @@
 #!/usr/bin/env bun
+import { createHash } from 'node:crypto';
+import { closeSync, mkdirSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { git, newestComponentTag, readFile, ROOT } from './git.helper.ts';
-import { tryParseVersion } from './version.helper.ts';
+import { loadRegistryAt } from './registry.helper.ts';
+import { componentVersionAt, manifestVersion } from './planner.service.ts';
+import { parseCoreRange, satisfiesRange } from './compatibility.service.ts';
+import { compareVersions, tryParseVersion } from './version.helper.ts';
+import { verifiedPackagistPublicationReceipt, type PackagistPublicationReceipt, type PackagistVersionReceipt } from '../../../../libs/package-downloads/downloads.registry.ts';
 
 const repository = 'CartagoGit/yampdf';
 const packageName = 'yampdf/yampdf';
 const packageUrl = 'https://packagist.org/packages/yampdf/yampdf.json';
 const sha = /^[a-f0-9]{40}$/u;
+const SHA256 = /^[a-f0-9]{64}$/u;
 const maxMetadataBytes = 4 * 1024 * 1024;
 
 type RegistryRead = (url: string, options: RequestInit) => Promise<Response>;
@@ -27,12 +35,13 @@ export interface PackagistExpectation {
 	phpTag: string;
 	phpCommit: string;
 	phpVersion: string;
+	coreVersion: string;
 }
 
 export type PackagistEvidence =
 	| { status: 'not-indexed'; package: string; projectTag: string; projectVersion: string; phpTag: string; phpVersion: string }
 	| { status: 'version-not-listed'; package: string; projectTag: string; projectVersion: string; phpTag: string; phpVersion: string }
-	| { status: 'verified'; package: string; repository: string; projectTag: string; projectCommit: string; registryVersion: string; phpTag: string; phpCommit: string; phpVersion: string; sourceReference: string; distReference: string };
+	| { status: 'verified'; package: string; repository: string; projectTag: string; projectCommit: string; registryVersion: string; phpTag: string; phpCommit: string; phpVersion: string; coreVersion: string; sourceReference: string; distReference: string; metadataSha256: string; endpoint: typeof packageUrl; observedAt: string; lastModified: string | null; recorded?: boolean };
 
 function normalizedRepository(value: unknown): string | null {
 	if (typeof value !== 'string') return null;
@@ -72,13 +81,29 @@ function verifiedTags(projectTag: string, phpTag: string, root: string): Packagi
 	git(['merge-base', '--is-ancestor', projectCommit, 'refs/remotes/origin/main'], root);
 	git(['merge-base', '--is-ancestor', phpCommit, projectCommit], root);
 	if (newestComponentTag('php', projectCommit, root, true) !== phpTag) throw new Error('PHP tag is not the latest released component tag at the project release');
+	const registryAtRelease = loadRegistryAt(projectCommit, root);
+	const phpDefinition = registryAtRelease?.components.php;
+	const coreDefinition = registryAtRelease?.components.core;
+	if (phpDefinition?.registry !== 'packagist' || phpDefinition.tagPrefix !== 'php/v'
+		|| phpDefinition.manifest !== 'product/yampdf/bindings/php/composer.json' || phpDefinition.versionField !== 'version'
+		|| !coreDefinition?.manifest || !coreDefinition.versionField) {
+		throw new Error('Release Engine registry does not declare the canonical Packagist PHP component and core');
+	}
 	const rootManifest = projectManifest(root, projectCommit, 'composer.json');
 	const phpManifest = projectManifest(root, phpCommit, 'product/yampdf/bindings/php/composer.json');
 	const releasePhpManifest = projectManifest(root, projectCommit, 'product/yampdf/bindings/php/composer.json');
 	if (rootManifest.name !== packageName) throw new Error(`Root Composer manifest must declare ${packageName}`);
 	if (phpManifest.name !== packageName || releasePhpManifest.name !== packageName) throw new Error(`PHP component manifest must declare ${packageName}`);
-	if (phpManifest.version !== phpVersion || releasePhpManifest.version !== phpVersion) throw new Error(`PHP component manifest does not match ${phpTag} at the project release`);
-	return { projectTag, projectCommit, projectVersion, phpTag, phpCommit, phpVersion };
+	if (componentVersionAt(phpCommit, 'php', phpDefinition, root) !== phpVersion
+		|| phpManifest.version !== phpVersion || releasePhpManifest.version !== phpVersion) {
+		throw new Error(`PHP component manifest does not match ${phpTag} at the project release`);
+	}
+	const coreVersion = manifestVersion(phpCommit, coreDefinition, root);
+	const coreRange = parseCoreRange(readFile(phpCommit, phpDefinition.manifest, root) ?? '', phpDefinition.kind);
+	if (!tryParseVersion(coreVersion) || !coreRange || !satisfiesRange(coreVersion, coreRange)) {
+		throw new Error('PHP component does not declare a compatible core version at its release tag');
+	}
+	return { projectTag, projectCommit, projectVersion, phpTag, phpCommit, phpVersion, coreVersion };
 }
 
 function packagistVersion(document: PackagistDocument, expected: PackagistExpectation): PackagistVersion | null {
@@ -92,10 +117,14 @@ function packagistVersion(document: PackagistDocument, expected: PackagistExpect
 	return entries[0] ?? null;
 }
 
-export function calculatePackagistEvidence(document: PackagistDocument, expected: PackagistExpectation): PackagistEvidence {
+export function calculatePackagistEvidence(
+	document: PackagistDocument,
+	expected: PackagistExpectation,
+	observation?: { metadataSha256: string; observedAt: string; lastModified: string | null },
+): PackagistEvidence {
 	if (expected.projectVersion !== versionForTag(expected.projectTag, 'v')
 		|| expected.phpVersion !== versionForTag(expected.phpTag, 'php/v')
-		|| !sha.test(expected.projectCommit) || !sha.test(expected.phpCommit)) {
+		|| !tryParseVersion(expected.coreVersion) || !sha.test(expected.projectCommit) || !sha.test(expected.phpCommit)) {
 		throw new Error('Packagist evidence requires valid, exact project and PHP tag identities');
 	}
 	const entry = packagistVersion(document, expected);
@@ -111,15 +140,24 @@ export function calculatePackagistEvidence(document: PackagistDocument, expected
 		|| entry.dist.url !== expectedDistUrl || distReference !== expected.projectCommit) {
 		throw new Error('Packagist source or distribution reference does not match the exact project tag commit');
 	}
+	if (!observation || !SHA256.test(observation.metadataSha256) || !Number.isFinite(Date.parse(observation.observedAt))) {
+		throw new Error('Verified Packagist evidence requires a digest-bound metadata observation');
+	}
 	return {
 		status: 'verified', package: packageName, repository, projectTag: expected.projectTag,
 		projectCommit: expected.projectCommit, registryVersion: expected.projectVersion,
-		phpTag: expected.phpTag, phpCommit: expected.phpCommit, phpVersion: expected.phpVersion,
-		sourceReference, distReference,
+		phpTag: expected.phpTag, phpCommit: expected.phpCommit, phpVersion: expected.phpVersion, coreVersion: expected.coreVersion,
+		sourceReference, distReference, metadataSha256: observation.metadataSha256, endpoint: packageUrl,
+		observedAt: observation.observedAt, lastModified: observation.lastModified,
 	};
 }
 
-async function publicMetadata(fetchRegistry: RegistryRead): Promise<PackagistDocument | null> {
+async function publicMetadata(fetchRegistry: RegistryRead): Promise<{
+	document: PackagistDocument;
+	metadataSha256: string;
+	observedAt: string;
+	lastModified: string | null;
+} | null> {
 	const response = await fetchRegistry(packageUrl, { method: 'GET', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000) });
 	if (response.status === 404) {
 		await response.body?.cancel();
@@ -140,7 +178,13 @@ async function publicMetadata(fetchRegistry: RegistryRead): Promise<PackagistDoc
 	} finally {
 		await reader.cancel();
 	}
-	return JSON.parse(Buffer.concat(chunks).toString('utf8')) as PackagistDocument;
+	const body = Buffer.concat(chunks);
+	return {
+		document: JSON.parse(body.toString('utf8')) as PackagistDocument,
+		metadataSha256: createHash('sha256').update(body).digest('hex'),
+		observedAt: new Date().toISOString(),
+		lastModified: response.headers.get('last-modified'),
+	};
 }
 
 export async function inspectPackagistPublication(
@@ -149,19 +193,120 @@ export async function inspectPackagistPublication(
 	{ root = ROOT, fetchRegistry = fetch }: { root?: string; fetchRegistry?: RegistryRead } = {},
 ): Promise<PackagistEvidence> {
 	const expected = verifiedTags(projectTag, phpTag, root);
-	const metadata = await publicMetadata(fetchRegistry);
-	if (!metadata) return {
+	const observation = await publicMetadata(fetchRegistry);
+	if (!observation) return {
 		status: 'not-indexed', package: packageName, projectTag, projectVersion: expected.projectVersion,
 		phpTag, phpVersion: expected.phpVersion,
 	};
-	return calculatePackagistEvidence(metadata, expected);
+	return calculatePackagistEvidence(observation.document, expected, observation);
+}
+
+function versionReceipt(evidence: Extract<PackagistEvidence, { status: 'verified' }>): PackagistVersionReceipt {
+	return {
+		registry: 'packagist', package: packageName, version: evidence.registryVersion,
+		projectTag: evidence.projectTag, commit: evidence.projectCommit,
+		componentTag: evidence.phpTag, componentVersion: evidence.phpVersion, componentCommit: evidence.phpCommit,
+		coreVersion: evidence.coreVersion, sourceReference: evidence.sourceReference, distReference: evidence.distReference,
+		metadataSha256: evidence.metadataSha256, endpoint: evidence.endpoint,
+		observedAt: evidence.observedAt, lastModified: evidence.lastModified,
+	};
+}
+
+interface PackagistLedger {
+	published: Record<string, string>;
+	components: Record<string, { releasedVersion?: string; releasedCommit?: string; publishedVersion?: string | null }>;
+	publicationReceipts?: Record<string, unknown>;
+}
+
+function samePublishedIdentity(left: PackagistVersionReceipt, right: PackagistVersionReceipt): boolean {
+	return left.registry === right.registry && left.package === right.package && left.version === right.version
+		&& left.projectTag === right.projectTag && left.commit === right.commit && left.componentTag === right.componentTag
+		&& left.componentVersion === right.componentVersion && left.componentCommit === right.componentCommit
+		&& left.coreVersion === right.coreVersion && left.sourceReference === right.sourceReference
+		&& left.distReference === right.distReference;
+}
+
+function updateLedger(path: string, receipt: PackagistVersionReceipt): boolean {
+	const before = readFileSync(path, 'utf8');
+	const ledger = JSON.parse(before) as PackagistLedger;
+	const component = ledger.components?.php;
+	if (!component || !ledger.published || !tryParseVersion(receipt.version) || !tryParseVersion(receipt.componentVersion)) {
+		throw new Error('Release ledger does not contain a valid PHP publication target');
+	}
+	const oldValue = ledger.publicationReceipts?.php;
+	if (!oldValue && (ledger.published.php || component.publishedVersion)) {
+		throw new Error('Existing PHP published version lacks a verified Packagist receipt');
+	}
+	const previous = oldValue
+		? verifiedPackagistPublicationReceipt(oldValue, component.publishedVersion, ledger.published.php)
+		: null;
+	if (oldValue && !previous) throw new Error('Existing Packagist ledger receipt is invalid; refusing to overwrite it');
+	const versions = { ...(previous?.versions ?? {}) };
+	const established = versions[receipt.version];
+	if (established && !samePublishedIdentity(established, receipt)) {
+		throw new Error(`Packagist ${receipt.version} conflicts with its existing verified source identity`);
+	}
+	if (!established) versions[receipt.version] = receipt;
+	const selected = Object.values(versions).sort((left, right) => compareVersions(left.version, right.version)).at(-1);
+	if (!selected) throw new Error('No verified Packagist version remains in the publication ledger');
+	const nextReceipt: PackagistPublicationReceipt = { ...selected, versions };
+	ledger.published.php = selected.componentVersion;
+	component.publishedVersion = selected.componentVersion;
+	ledger.publicationReceipts = { ...ledger.publicationReceipts, php: nextReceipt };
+	const after = `${JSON.stringify(ledger, null, 2)}\n`;
+	if (after === before) return false;
+	const pending = join(dirname(path), '.record-packagist-pending');
+	mkdirSync(pending, { recursive: true });
+	const temporaryPath = join(pending, `state-${process.pid}-${Date.now()}.json`);
+	try {
+		writeFileSync(temporaryPath, after, { flag: 'wx' });
+		renameSync(temporaryPath, path);
+	} finally {
+		rmSync(temporaryPath, { force: true });
+	}
+	return true;
+}
+
+function recordReceipt(root: string, receipt: PackagistVersionReceipt): boolean {
+	const lockDirectory = join(root, '.cache', 'yampdf', 'locks');
+	mkdirSync(lockDirectory, { recursive: true });
+	const lockPath = join(lockDirectory, 'record-packagist.lock');
+	let fd: number;
+	try {
+		fd = openSync(lockPath, 'wx');
+	} catch (error) {
+		if (error instanceof Error && 'code' in error && error.code === 'EEXIST') throw new Error(`The Packagist ledger lock is held at ${lockPath}`);
+		throw error;
+	}
+	try {
+		writeFileSync(fd, `${process.pid}\n`);
+		return updateLedger(join(root, 'releases/state.json'), receipt);
+	} finally {
+		closeSync(fd);
+		rmSync(lockPath, { force: true });
+	}
+}
+
+/** Record only a verified public receipt; registry requests remain read-only. */
+export async function recordPackagistPublication(
+	projectTag: string,
+	phpTag: string,
+	{ root = ROOT, fetchRegistry = fetch }: { root?: string; fetchRegistry?: RegistryRead } = {},
+): Promise<PackagistEvidence> {
+	const evidence = await inspectPackagistPublication(projectTag, phpTag, { root, fetchRegistry });
+	if (evidence.status !== 'verified') return evidence;
+	return { ...evidence, recorded: recordReceipt(root, versionReceipt(evidence)) };
 }
 
 if (import.meta.main) {
 	try {
-		const [projectTag, phpTag, ...extra] = process.argv.slice(2);
-		if (!projectTag || !phpTag || extra.length) throw new Error('Usage: record-packagist.script.ts PROJECT_TAG PHP_TAG');
-		const evidence = await inspectPackagistPublication(projectTag, phpTag);
+		const args = process.argv.slice(2);
+		const record = args.at(-1) === '--record';
+		const [projectTag, phpTag, ...extra] = record ? args.slice(0, -1) : args;
+		if (!projectTag || !phpTag || extra.length) throw new Error('Usage: record-packagist.script.ts PROJECT_TAG PHP_TAG [--record]');
+		const evidence = record
+			? await recordPackagistPublication(projectTag, phpTag)
+			: await inspectPackagistPublication(projectTag, phpTag);
 		console.log(JSON.stringify(evidence, null, 2));
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));

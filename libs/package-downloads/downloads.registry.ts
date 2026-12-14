@@ -41,9 +41,91 @@ function repositoryFromManifest(value: unknown): string | null {
 
 export interface DistributionInputs {
 	readonly components: typeof components;
-	readonly state: typeof state;
+	readonly state: ReleaseState;
 	readonly distribution: typeof distribution;
 	readonly manifests: Readonly<Record<string, unknown>>;
+}
+
+export interface PackagistVersionReceipt {
+	readonly registry: 'packagist';
+	readonly package: 'yampdf/yampdf';
+	/** The version Composer resolves from the root project tag. */
+	readonly version: string;
+	readonly projectTag: string;
+	readonly commit: string;
+	/** The independently tagged PHP component carried by that project release. */
+	readonly componentTag: string;
+	readonly componentVersion: string;
+	readonly componentCommit: string;
+	readonly coreVersion: string;
+	readonly sourceReference: string;
+	readonly distReference: string;
+	readonly metadataSha256: string;
+	readonly endpoint: 'https://packagist.org/packages/yampdf/yampdf.json';
+	readonly observedAt: string;
+	readonly lastModified: string | null;
+}
+
+export interface PackagistPublicationReceipt extends PackagistVersionReceipt {
+	readonly versions: Readonly<Record<string, PackagistVersionReceipt>>;
+}
+
+interface ReleaseState {
+	readonly versions: Record<string, string>;
+	readonly published: Record<string, string>;
+	readonly lastRelease: { readonly tag: string; readonly revision: string };
+	readonly components: Record<string, { readonly releasedVersion?: string; readonly releasedCommit?: string; readonly publishedVersion?: string | null }>;
+	readonly publicationReceipts?: Readonly<Record<string, unknown>>;
+}
+
+const VERSION = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
+const SHA = /^[a-f0-9]{40}$/u;
+const SHA256 = /^[a-f0-9]{64}$/u;
+
+function verifiedPackagistVersion(value: unknown, key?: string): value is PackagistVersionReceipt {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	const receipt = value as Partial<PackagistVersionReceipt>;
+	return receipt.registry === 'packagist' && receipt.package === 'yampdf/yampdf'
+		&& typeof receipt.version === 'string' && VERSION.test(receipt.version) && (!key || key === receipt.version)
+		&& receipt.projectTag === `v${receipt.version}` && typeof receipt.commit === 'string' && SHA.test(receipt.commit)
+		&& typeof receipt.componentVersion === 'string' && VERSION.test(receipt.componentVersion)
+		&& receipt.componentTag === `php/v${receipt.componentVersion}`
+		&& typeof receipt.componentCommit === 'string' && SHA.test(receipt.componentCommit)
+		&& typeof receipt.coreVersion === 'string' && VERSION.test(receipt.coreVersion)
+		&& receipt.sourceReference === receipt.commit && receipt.distReference === receipt.commit
+		&& typeof receipt.metadataSha256 === 'string' && SHA256.test(receipt.metadataSha256)
+		&& receipt.endpoint === 'https://packagist.org/packages/yampdf/yampdf.json'
+		&& typeof receipt.observedAt === 'string' && Number.isFinite(Date.parse(receipt.observedAt))
+		&& (receipt.lastModified === null || (typeof receipt.lastModified === 'string' && Number.isFinite(Date.parse(receipt.lastModified))));
+}
+
+function samePackagistVersion(left: PackagistVersionReceipt, right: PackagistVersionReceipt): boolean {
+	return left.registry === right.registry && left.package === right.package && left.version === right.version
+		&& left.projectTag === right.projectTag && left.commit === right.commit && left.componentTag === right.componentTag
+		&& left.componentVersion === right.componentVersion && left.componentCommit === right.componentCommit
+		&& left.coreVersion === right.coreVersion && left.sourceReference === right.sourceReference
+		&& left.distReference === right.distReference && left.metadataSha256 === right.metadataSha256
+		&& left.endpoint === right.endpoint && left.observedAt === right.observedAt && left.lastModified === right.lastModified;
+}
+
+/** Accept a Packagist version only when the complete registry receipt matches the released PHP component identity. */
+export function verifiedPackagistPublicationReceipt(
+	value: unknown,
+	componentPublishedVersion: string | null | undefined,
+	topLevelPublishedVersion: string | undefined,
+): PackagistPublicationReceipt | null {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	const receipt = value as Partial<PackagistPublicationReceipt>;
+	console.log('gate-debug', verifiedPackagistVersion(receipt), componentPublishedVersion, receipt.componentVersion, topLevelPublishedVersion, receipt.versions);
+	if (!verifiedPackagistVersion(receipt) || !componentPublishedVersion
+		|| componentPublishedVersion !== receipt.componentVersion || topLevelPublishedVersion !== receipt.componentVersion
+		|| !receipt.versions || typeof receipt.versions !== 'object' || Array.isArray(receipt.versions)) return null;
+	const history = Object.entries(receipt.versions);
+	if (!history.length || history.some(([version, item]) => !verifiedPackagistVersion(item, version))) return null;
+	const current = receipt.versions[receipt.version];
+	if (!current || !verifiedPackagistVersion(current, receipt.version)
+		|| !samePackagistVersion(current, receipt as PackagistVersionReceipt)) return null;
+	return value as PackagistPublicationReceipt;
 }
 
 function parseManifestText(path: string, text: string): unknown {
@@ -91,7 +173,7 @@ export interface ProjectReleaseIdentity {
 	readonly source: 'verified-npm-publication' | 'latest-git-release';
 }
 
-function projectReleaseIdentity(releaseState: typeof state): ProjectReleaseIdentity | null {
+function projectReleaseIdentity(releaseState: ReleaseState): ProjectReleaseIdentity | null {
 	const receipt = releaseState.publicationReceipts?.ts as Record<string, unknown> | undefined;
 	const publishedVersion = releaseState.components.ts?.publishedVersion ?? releaseState.published.ts ?? null;
 	if (receipt?.registry === 'npm' && receipt.package === 'yampdf' && typeof receipt.version === 'string'
@@ -109,7 +191,7 @@ function projectReleaseIdentity(releaseState: typeof state): ProjectReleaseIdent
 }
 
 export function approvedProjectReleaseIdentity(): ProjectReleaseIdentity | null {
-	return projectReleaseIdentity(state);
+	return projectReleaseIdentity(state as unknown as ReleaseState);
 }
 
 export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<DistributionInputs, 'manifests'> & { readonly manifests?: Readonly<Record<string, unknown>> } = {
@@ -118,7 +200,6 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 	distribution,
 }): readonly PackageIdentity[] {
 	const manifests = inputs.manifests ?? loadPackageManifests(root);
-	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
 	return Object.entries(inputs.components.components).map(([id, definition]) => {
 		const componentId = id as ComponentId;
 		const candidate = inputs.distribution.candidateFormats[componentId as keyof typeof inputs.distribution.candidateFormats];
@@ -126,14 +207,22 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 			?? packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
 		const manifest = manifests[definition.manifest ?? ''];
 		const packageName = manifestName(manifest);
-		const componentState = releasedComponents[componentId];
+		const componentState = inputs.state.components[componentId];
 		const publishedVersion = componentState?.publishedVersion ?? inputs.state.published[componentId as keyof typeof inputs.state.published] ?? null;
-		const receipt = inputs.state.publicationReceipts?.[componentId as keyof typeof inputs.state.publicationReceipts] as Record<string, unknown> | undefined;
+		const receipt = inputs.state.publicationReceipts?.[componentId];
+		const packagistReceipt = componentId === 'php'
+			? verifiedPackagistPublicationReceipt(receipt, componentState?.publishedVersion, inputs.state.published.php)
+			: null;
 		const verifiedPublication = registry === 'npm'
-			? componentId === 'ts' && receipt?.registry === 'npm' && receipt.package === packageName
-				&& receipt.version === publishedVersion && typeof receipt.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(receipt.sha256)
+			? componentId === 'ts' && Boolean(receipt && typeof receipt === 'object' && !Array.isArray(receipt)
+				&& (receipt as Record<string, unknown>).registry === 'npm' && (receipt as Record<string, unknown>).package === packageName
+				&& (receipt as Record<string, unknown>).version === publishedVersion && typeof (receipt as Record<string, unknown>).sha256 === 'string'
+				&& SHA256.test((receipt as Record<string, unknown>).sha256 as string))
+			: registry === 'packagist'
+				? componentId === 'php' && Boolean(packagistReceipt)
 			: Boolean(publishedVersion);
 		const published = Boolean(candidate && registry && packageName && publishedVersion && verifiedPublication);
+		if (componentId === 'php') console.log('debug-packagist', Boolean(candidate), registry, packageName, publishedVersion, inputs.state.published.php, verifiedPublication, Boolean(packagistReceipt), receipt, componentState);
 		const releaseTag = projectReleaseIdentity(inputs.state);
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
@@ -143,9 +232,10 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 			title: definition.title,
 			registry,
 			packageName,
-			currentVersion: published ? publishedVersion : null,
+			currentVersion: published ? packagistReceipt?.version ?? publishedVersion : null,
 			releasedVersion: componentState?.releasedVersion ?? null,
-			knownVersions: published && publishedVersion ? [publishedVersion] : [],
+			knownVersions: published && packagistReceipt ? Object.keys(packagistReceipt.versions)
+				: published && publishedVersion ? [publishedVersion] : [],
 			published,
 			registryUrl: registryUrl(registry, packageName),
 			projectReleaseTag: releaseTag?.tag ?? null,

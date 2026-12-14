@@ -3,9 +3,18 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { calculatePackagistEvidence, inspectPackagistPublication } from '../record-packagist.script.ts';
+import { calculatePackagistEvidence, inspectPackagistPublication, recordPackagistPublication } from '../record-packagist.script.ts';
+import { resolvePackageIdentities, verifiedPackagistPublicationReceipt, type DistributionInputs } from '../../../../../libs/package-downloads/downloads.registry.ts';
+import components from '../../../../../releases/components.json';
+import distribution from '../../../../../releases/distribution.json';
 
 const roots: string[] = [];
+
+interface FixtureLedger {
+	published: Record<string, string>;
+	components: Record<string, { releasedVersion?: string; releasedCommit?: string; publishedVersion?: string | null; adoptedCoreVersion?: string }>;
+	publicationReceipts: Record<string, unknown>;
+}
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
 const projectTag = 'v0.27.0';
@@ -19,18 +28,35 @@ function fixture(phpName = packageName) {
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Release Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
 	git('init', '-q');
 	mkdirSync(join(root, 'product/yampdf/bindings/php'), { recursive: true });
-	writeFileSync(join(root, 'product/yampdf/bindings/php/composer.json'), JSON.stringify({ name: phpName, version: '0.10.5' }));
+	mkdirSync(join(root, 'product/yampdf/core'), { recursive: true });
+	mkdirSync(join(root, 'releases'), { recursive: true });
+	const registry = { schemaVersion: 1, components: {
+		core: { title: 'Fixture core', path: 'product/yampdf/core', kind: 'rust', registry: 'crates.io', manifest: 'product/yampdf/core/Cargo.toml', versionField: 'package.version', tagPrefix: 'core/v', dependsOn: [], publishable: true, publicApi: [], validations: [] },
+		php: { title: 'Fixture PHP', path: 'product/yampdf/bindings/php', kind: 'php', registry: 'packagist', manifest: 'product/yampdf/bindings/php/composer.json', versionField: 'version', tagPrefix: 'php/v', dependsOn: ['core'], publishable: true, publicApi: [], validations: [], productionInputs: ['composer.json'] },
+	} };
+	writeFileSync(join(root, 'releases/components.json'), JSON.stringify(registry));
+	writeFileSync(join(root, 'product/yampdf/core/Cargo.toml'), '[package]\nname="yampdf-core"\nversion="0.11.1"\n');
+	writeFileSync(join(root, 'product/yampdf/bindings/php/composer.json'), JSON.stringify({ name: phpName, version: '0.10.5', extra: { 'yampdf-core': '>=0.11.0 <0.12.0' } }));
 	git('add', '.');
 	git('commit', '-qm', 'PHP component release');
 	const phpCommit = git('rev-parse', 'HEAD');
 	git('tag', '-a', phpTag, '-m', phpTag);
 	writeFileSync(join(root, 'composer.json'), JSON.stringify({ name: packageName }));
+	const statePath = join(root, 'releases/state.json');
+	writeFileSync(statePath, JSON.stringify({
+		versions: { php: '0.10.5', core: '0.11.1' }, published: { ts: '0.11.8' },
+		components: { php: { releasedVersion: '0.10.5', releasedCommit: phpCommit, publishedVersion: null, adoptedCoreVersion: '0.11.1' } },
+		publicationReceipts: { ts: { registry: 'npm', package: 'yampdf', version: '0.11.8', sha256: 'a'.repeat(64) } },
+	}));
 	git('add', '.');
 	git('commit', '-qm', 'Root Composer project release');
 	const projectCommit = git('rev-parse', 'HEAD');
 	git('tag', '-a', projectTag, '-m', projectTag);
 	git('update-ref', 'refs/remotes/origin/main', projectCommit);
-	const expected = { projectTag, projectCommit, projectVersion: '0.27.0', phpTag, phpCommit, phpVersion: '0.10.5' };
+	const currentState = JSON.parse(readFileSync(statePath, 'utf8')) as Record<string, unknown>;
+	currentState.lastRelease = { tag: projectTag, revision: projectCommit };
+	writeFileSync(statePath, `${JSON.stringify(currentState, null, 2)}\n`);
+	const expected = { projectTag, projectCommit, projectVersion: '0.27.0', phpTag, phpCommit, phpVersion: '0.10.5', coreVersion: '0.11.1' };
 	const metadata = {
 		package: {
 			name: packageName,
@@ -47,9 +73,10 @@ function fixture(phpName = packageName) {
 	const read = async (value: unknown, status = 200) => async (url: string, options: RequestInit) => {
 		expect(url).toBe('https://packagist.org/packages/yampdf/yampdf.json');
 		expect(options).toMatchObject({ method: 'GET', cache: 'no-store', redirect: 'error' });
-		return status === 404 ? new Response(null, { status }) : Response.json(value, { status });
+		expect(options.body).toBeUndefined();
+		return status === 404 ? new Response(null, { status }) : Response.json(value, { status, headers: { 'last-modified': 'Mon, 14 Dec 2026 20:00:00 GMT' } });
 	};
-	return { root, git, expected, metadata, read };
+	return { root, git, expected, metadata, read, statePath };
 }
 
 test('verifies Packagist against the project tag while retaining the distinct PHP component version', async () => {
@@ -57,8 +84,10 @@ test('verifies Packagist against the project tag while retaining the distinct PH
 	const evidence = await inspectPackagistPublication(projectTag, phpTag, { root: setup.root, fetchRegistry: await setup.read(setup.metadata) });
 	expect(evidence).toEqual({
 		status: 'verified', package: packageName, repository, projectTag, projectCommit: setup.expected.projectCommit,
-		registryVersion: '0.27.0', phpTag, phpCommit: setup.expected.phpCommit, phpVersion: '0.10.5',
+		registryVersion: '0.27.0', phpTag, phpCommit: setup.expected.phpCommit, phpVersion: '0.10.5', coreVersion: '0.11.1',
 		sourceReference: setup.expected.projectCommit, distReference: setup.expected.projectCommit,
+		metadataSha256: expect.any(String), endpoint: 'https://packagist.org/packages/yampdf/yampdf.json',
+		observedAt: expect.any(String), lastModified: 'Mon, 14 Dec 2026 20:00:00 GMT',
 	});
 	expect(evidence.status === 'verified' && evidence.registryVersion).toBe('0.27.0');
 	expect(evidence.status === 'verified' && evidence.phpVersion).toBe('0.10.5');
@@ -110,4 +139,60 @@ test('rejects a PHP component manifest for a different Composer package', async 
 	const setup = fixture('other/php-binding');
 	await expect(inspectPackagistPublication(projectTag, phpTag, { root: setup.root, fetchRegistry: await setup.read(setup.metadata) }))
 		.rejects.toThrow('PHP component manifest must declare yampdf/yampdf');
+});
+
+test('records digest-bound registry versions separately from PHP versions and preserves npm evidence', async () => {
+	const setup = fixture();
+	const before = readFileSync(setup.statePath, 'utf8');
+	const record = async () => recordPackagistPublication(projectTag, phpTag, { root: setup.root, fetchRegistry: await setup.read(setup.metadata) });
+	const first = await record();
+	expect(first).toMatchObject({ status: 'verified', recorded: true, registryVersion: '0.27.0', phpVersion: '0.10.5' });
+	const after = readFileSync(setup.statePath, 'utf8');
+	expect(after).not.toBe(before);
+	const ledger = JSON.parse(after) as FixtureLedger;
+	expect(ledger.published).toEqual({ ts: '0.11.8', php: '0.10.5' });
+	expect(ledger.components.php.publishedVersion).toBe('0.10.5');
+	expect(ledger.publicationReceipts.ts).toMatchObject({ registry: 'npm', package: 'yampdf', version: '0.11.8' });
+	const packagistReceipt = ledger.publicationReceipts.php as Record<string, unknown>;
+	expect(verifiedPackagistPublicationReceipt(packagistReceipt, ledger.components.php?.publishedVersion, ledger.published.php)).not.toBeNull();
+	expect(packagistReceipt).toMatchObject({
+		registry: 'packagist', package: packageName, version: '0.27.0', projectTag,
+		componentVersion: '0.10.5', componentTag: phpTag, coreVersion: '0.11.1',
+		commit: setup.expected.projectCommit, componentCommit: setup.expected.phpCommit,
+		sourceReference: setup.expected.projectCommit, distReference: setup.expected.projectCommit,
+		metadataSha256: expect.any(String), endpoint: 'https://packagist.org/packages/yampdf/yampdf.json',
+	});
+	expect((packagistReceipt.versions as Record<string, { version: string }>)['0.27.0']!.version).toBe('0.27.0');
+
+	const identities = resolvePackageIdentities(setup.root, {
+		components,
+		distribution,
+		state: ledger as unknown as DistributionInputs['state'],
+		manifests: {
+			'product/yampdf/bindings/ts/package.json': { name: 'yampdf', repository: { url: 'https://github.com/CartagoGit/yampdf.git' } },
+			'product/yampdf/bindings/php/composer.json': { name: packageName },
+		},
+	});
+	console.log({ published: ledger.published, php: ledger.components.php, identity: identities.find(({ componentId }) => componentId === 'php') });
+	expect(identities.find(({ componentId }) => componentId === 'php')).toMatchObject({
+		currentVersion: '0.27.0', releasedVersion: '0.10.5', knownVersions: ['0.27.0'], published: true,
+	});
+
+	const retry = await record();
+	expect(retry).toMatchObject({ status: 'verified', recorded: false });
+	expect(readFileSync(setup.statePath, 'utf8')).toBe(after);
+});
+
+test('does not make a PHP package appear published from a version string without a verified receipt', () => {
+	const setup = fixture();
+	const ledger = JSON.parse(readFileSync(setup.statePath, 'utf8')) as FixtureLedger;
+	ledger.published.php = '0.10.5';
+	ledger.components.php.publishedVersion = '0.10.5';
+	const identities = resolvePackageIdentities(setup.root, {
+		components,
+		distribution,
+		state: ledger as unknown as DistributionInputs['state'],
+		manifests: { 'product/yampdf/bindings/php/composer.json': { name: packageName } },
+	});
+	expect(identities.find(({ componentId }) => componentId === 'php')).toMatchObject({ currentVersion: null, published: false, knownVersions: [] });
 });
