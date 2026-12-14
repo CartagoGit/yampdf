@@ -39,6 +39,7 @@ The current manifest stores exactly one current plan per workload ID. The persis
   - "`bun test tools/scripts/benchmark-artifacts/tests/refresh.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` verifies distinct slots at the same workload ID, independent promotion, failure and idempotence; rejects conflicting keys and tests retention and the legacy real hosted manifest digest and attempt linkage."
   - "`bun run validate` and `bun run typecheck` exit zero."
   - "`bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke` accepts an actual newly built Python/pypdf artifact alongside the previously certified JavaScript/pdf-lib artifact and rejects relabelled source, substituted wheel or mismatched individual samples."
+- criterion-evidence: 1 pass tools/scripts/benchmark-artifacts/tests/refresh.spec.ts @7cdd708
 
 ### S2 — Refresh verified comparisons independently and surface their real provenance
 - **Status**: pending
