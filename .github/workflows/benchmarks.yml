@@ -103,6 +103,7 @@ jobs:
           available=false
           reason='No unexpired successful Python registry-candidate artifact was found.'
           candidate_version=''
+          candidate_tag=''
           candidate_root=''
           while read -r run_id attempt; do
             [ -n "$run_id" ] || continue
@@ -133,13 +134,17 @@ jobs:
             worker_dir="$BENCHMARK_PYTHON_INPUTS/worker-release"
             rm -rf "$worker_dir"
             mkdir -p "$worker_dir"
-            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$worker_dir" --pattern worker-assets.json --pattern yampdf-worker-linux-x64-glibc; then reason='The matching published release is missing its Linux worker assets.'; continue; fi
+            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$worker_dir" --pattern worker-assets.json --pattern SHA256SUMS --pattern yampdf-worker-linux-x64-glibc; then reason='The matching published release is missing its Linux worker assets or SHA256SUMS.'; continue; fi
             if ! worker_name=$(jq -er '.assets[] | select(.target == "linux-x64-glibc") | .filename' "$worker_dir/worker-assets.json"); then reason='The matching worker asset manifest is invalid.'; continue; fi
             worker_path="$worker_dir/$worker_name"
             if ! wheel_name=$(jq -er '.artifacts[] | select(.file | endswith(".whl")) | .file' "$staged/receipt.json"); then reason='Python candidate receipt has no wheel archive.'; continue; fi
             case "$worker_name" in yampdf-worker-linux-x64-glibc) ;; *) reason='Worker release manifest has an unexpected target filename.'; continue ;; esac
             case "$wheel_name" in yampdf-*.whl) ;; *) reason='Python receipt has an unexpected wheel filename.'; continue ;; esac
             case "$wheel_name" in */*) reason='Python receipt wheel filename is not a plain archive name.'; continue ;; esac
+            if ! jq -e --arg tag "$tag" --arg commit "$commit" '.schemaVersion == 1 and .releaseTag == $tag and .revision == $commit' "$worker_dir/worker-assets.json" >/dev/null; then reason='The worker manifest does not match the exact selected project release tag and candidate commit.'; continue; fi
+            if ! grep -Eq '^[0-9a-f]{64}  worker-assets\.json$' "$worker_dir/SHA256SUMS" \
+              || ! grep -Eq "^[0-9a-f]{64}  $worker_name\$" "$worker_dir/SHA256SUMS" \
+              || ! (cd "$worker_dir" && sha256sum --ignore-missing --check SHA256SUMS); then reason='Selected worker release assets failed their SHA256SUMS check.'; continue; fi
             if ! cp -- "$staged/$wheel_name" "$BENCHMARK_PYTHON_INPUTS/" \
               || ! cp -- "$staged/receipt.json" "$BENCHMARK_PYTHON_INPUTS/" \
               || ! cp -- "$staged/provenance.json" "$BENCHMARK_PYTHON_INPUTS/" \
@@ -147,12 +152,14 @@ jobs:
               || ! cp -- "$worker_path" "$BENCHMARK_PYTHON_INPUTS/"; then reason='Exact staged Python candidate files could not be copied safely.'; continue; fi
             available=true
             candidate_version="$version"
+            candidate_tag="$tag"
             candidate_root="$BENCHMARK_PYTHON_INPUTS"
             reason=''
             break
           done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow registry-candidate.yml --branch main --status success --limit 30 --json databaseId,attempt --jq '.[] | "\(.databaseId) \(.attempt)"')
           echo "available=$available" >> "$GITHUB_OUTPUT"
           echo "version=$candidate_version" >> "$GITHUB_OUTPUT"
+          echo "tag=$candidate_tag" >> "$GITHUB_OUTPUT"
           echo "reason=$reason" >> "$GITHUB_OUTPUT"
           echo "root=$candidate_root" >> "$GITHUB_OUTPUT"
       - name: Refresh the Python comparison lane when exact candidate inputs exist
@@ -160,6 +167,7 @@ jobs:
         env:
           PYTHON_AVAILABLE: ${{ steps.python-candidate.outputs.available }}
           PYTHON_ROOT: ${{ steps.python-candidate.outputs.root }}
+          PYTHON_TAG: ${{ steps.python-candidate.outputs.tag }}
           PYTHON_OUTPUT: ${{ steps.paths.outputs.python }}
           JAVASCRIPT_OUTPUT: ${{ steps.paths.outputs.javascript }}
         run: |
@@ -167,6 +175,7 @@ jobs:
             set +e
             bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=python \
               --output="$PYTHON_OUTPUT" --previous="$JAVASCRIPT_OUTPUT" \
+              --worker-tag="$PYTHON_TAG" \
               --wheel="$(find "$PYTHON_ROOT" -maxdepth 1 -type f -name 'yampdf-*.whl' -print -quit)" \
               --wheel-receipt="$PYTHON_ROOT/receipt.json" \
               --worker="$(find "$PYTHON_ROOT" -maxdepth 1 -type f -name 'yampdf-worker-linux-x64-glibc' -print -quit)" \

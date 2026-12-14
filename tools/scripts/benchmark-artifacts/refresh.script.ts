@@ -30,9 +30,10 @@ interface Args {
 	readonly wheelReceipt?: string;
 	readonly worker?: string;
 	readonly workerManifest?: string;
+	readonly workerTag?: string;
 }
 
-function parseArgs(argv: readonly string[]): Args {
+export function parseArgs(argv: readonly string[]): Args {
 	const values = new Map<string, string>();
 	for (const token of argv) {
 		if (!token.startsWith('--') || !token.includes('=')) throw new Error(`Invalid argument: ${token}`);
@@ -40,11 +41,11 @@ function parseArgs(argv: readonly string[]): Args {
 		if (!key) throw new Error(`Invalid argument: ${token}`);
 		values.set(key, parts.join('='));
 	}
-	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest'].includes(key))) throw new Error('Unknown benchmark refresh option.');
+	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag'].includes(key))) throw new Error('Unknown benchmark refresh option.');
 	const profile = values.get('profile') ?? '';
 	const output = values.get('output') ?? '';
 	const languageValue = values.get('language') ?? 'javascript';
-	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python] [--previous=<verified-artifact-dir>]');
+	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python] [--previous=<verified-artifact-dir>] [Python: --wheel= --wheel-receipt= --worker= --worker-manifest= --worker-tag=]');
 	const language: Args['language'] = languageValue;
 	const pathOption = (key: string) => values.has(key) ? resolve(ROOT, values.get(key)!) : undefined;
 	const result = {
@@ -54,9 +55,10 @@ function parseArgs(argv: readonly string[]): Args {
 		...(pathOption('wheel-receipt') ? { wheelReceipt: pathOption('wheel-receipt') } : {}),
 		...(pathOption('worker') ? { worker: pathOption('worker') } : {}),
 		...(pathOption('worker-manifest') ? { workerManifest: pathOption('worker-manifest') } : {}),
+		...(values.has('worker-tag') ? { workerTag: values.get('worker-tag')! } : {}),
 	};
-	if (language === 'python' && (!result.wheel || !result.wheelReceipt || !result.worker || !result.workerManifest)) throw new Error('Python refresh requires --wheel, --wheel-receipt, --worker, and --worker-manifest exact local inputs.');
-	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
+	if (language === 'python' && (!result.wheel || !result.wheelReceipt || !result.worker || !result.workerManifest || !result.workerTag)) throw new Error('Python refresh requires exact --wheel, --wheel-receipt, --worker, --worker-manifest, and --worker-tag inputs.');
+	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest', 'worker-tag'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
 	return result;
 }
 
@@ -404,7 +406,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 		const stageDir = join(output, 'staging');
 		let pythonInputs: ResolvedPythonInputs | null = null;
 		if (args.language === 'python') {
-			pythonInputs = await resolveCertifiedPythonInputs(args.wheel!, args.wheelReceipt!, args.worker!, args.workerManifest!);
+			pythonInputs = await resolveCertifiedPythonInputs(args.wheel!, args.wheelReceipt!, args.worker!, args.workerManifest!, args.workerTag!);
 			candidateVersion = pythonInputs.packageIdentity.version;
 			const inputProof = await writeInputs(join(output, '.plan-inputs'), selectWorkload('merge-10-ordered-memory'));
 			plan = await makePythonPlan(pythonInputs, inputProof.digest, root);

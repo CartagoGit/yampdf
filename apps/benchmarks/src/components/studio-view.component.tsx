@@ -329,14 +329,18 @@ function writeCopy(text: string): Promise<void> {
 
 function initialSelection(data: StudioData): Selection {
   const actual = selectionFromUrl(data.comparisons);
-  const defaultItem = data.comparisons.find((item) => item.current) ?? data.comparisons[0];
-  const languageMatches = actual.language ? data.comparisons.filter((item) => item.language === actual.language) : [];
-  const candidates = languageMatches.length ? languageMatches : data.comparisons.filter((item) => item.language === defaultItem?.language);
+  const defaultItem = data.comparisons.find((item) => item.language === 'javascript' && item.current)
+    ?? data.comparisons.find((item) => item.language === 'javascript')
+    ?? data.comparisons.find((item) => item.current) ?? data.comparisons[0];
+  const defaultLanguage = defaultItem?.language ?? (data.laneAttempts?.some(({ language }) => language === 'javascript') ? 'javascript' : undefined);
+  const requestedLanguage = actual.language && (data.comparisons.some((item) => item.language === actual.language)
+    || data.laneAttempts?.some(({ language }) => language === actual.language)) ? actual.language : defaultLanguage;
+  const candidates = data.comparisons.filter((item) => item.language === requestedLanguage);
   const preferred = candidates.find((item) => item.key === actual.comparison)
     ?? candidates.find((item) => item.workloadId === actual.workload && alternativeId(item) === actual.alternative)
     ?? candidates.find((item) => item.current) ?? candidates[0] ?? defaultItem;
-  if (!preferred && actual.language && data.laneAttempts?.some(({ language }) => language === actual.language)) {
-    return { language: actual.language, alternative: '', workload: '', comparison: '' };
+  if (!preferred && requestedLanguage && data.laneAttempts?.some(({ language }) => language === requestedLanguage)) {
+    return { language: requestedLanguage, alternative: '', workload: '', comparison: '' };
   }
   return {
     language: preferred?.language ?? '',
@@ -347,7 +351,12 @@ function initialSelection(data: StudioData): Selection {
 }
 
 function defaultSelection(data: StudioData): Selection {
-  const preferred = data.comparisons.find((item) => item.current) ?? data.comparisons[0];
+  const javascript = data.comparisons.find((item) => item.language === 'javascript' && item.current)
+    ?? data.comparisons.find((item) => item.language === 'javascript')
+  if (!javascript && data.laneAttempts?.some(({ language }) => language === 'javascript')) {
+    return { language: 'javascript', alternative: '', workload: '', comparison: '' };
+  }
+  const preferred = javascript ?? data.comparisons.find((item) => item.current) ?? data.comparisons[0];
   return {
     language: preferred?.language ?? data.laneAttempts?.find(({ language }) => language === 'javascript')?.language ?? data.laneAttempts?.[0]?.language ?? '',
     alternative: preferred ? alternativeId(preferred) : '',

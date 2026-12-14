@@ -68,7 +68,7 @@ export class AwaitingPublicationVerification extends Error {
 	}
 }
 
-export async function resolveCertifiedPythonInputs(wheelInput: string, receiptInput: string, workerInput: string, manifestInput: string): Promise<ResolvedPythonInputs> {
+export async function resolveCertifiedPythonInputs(wheelInput: string, receiptInput: string, workerInput: string, manifestInput: string, expectedWorkerReleaseTag: string): Promise<ResolvedPythonInputs> {
 	const paths = await Promise.all([wheelInput, receiptInput, workerInput, manifestInput].map(async (path) => {
 		const actual = await realpath(path);
 		const metadata = await lstat(path);
@@ -94,11 +94,12 @@ export async function resolveCertifiedPythonInputs(wheelInput: string, receiptIn
 	if (receipt?.schemaVersion !== 1 || receipt.component !== 'python' || typeof receipt.commit !== 'string' || !/^[a-f0-9]{40}$/u.test(receipt.commit)
 		|| typeof receipt.version !== 'string' || !versionPattern.test(receipt.version) || receipt.commit !== manifest?.revision
 		|| manifest?.schemaVersion !== 1 || typeof manifest.releaseTag !== 'string' || !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(manifest.releaseTag)
+		|| !/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/u.test(expectedWorkerReleaseTag) || manifest.releaseTag !== expectedWorkerReleaseTag
 		|| typeof manifest.coreVersion !== 'string' || !versionPattern.test(manifest.coreVersion)
 		|| !wheelAsset || wheelAsset.file !== basename(wheel) || wheelAsset.bytes !== wheelBytes.byteLength || wheelAsset.sha256 !== wheelSha256
 		|| !workerAsset || workerAsset.bytes !== workerBytes.byteLength || workerAsset.sha256 !== workerSha256
 		|| !consumer || !Array.isArray(consumer.archives) || !consumer.archives.includes(wheelSha256)) {
-		throw new Error('Python wheel receipt, Linux worker manifest, and exact artifact bytes do not form one candidate identity.');
+		throw new Error('Python wheel receipt, selected release tag, Linux worker manifest, and exact artifact bytes do not form one candidate identity.');
 	}
 	const pins = parseToolboxPins(dockerfile);
 	return {
