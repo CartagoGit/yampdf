@@ -208,6 +208,10 @@ test('release certification requires the exact candidate and every recorded surf
 	expect(() => assertCertification(valid, 'b'.repeat(40))).toThrow('exact candidate');
 	expect(() => assertCertification(JSON.stringify({
 		candidateSha: candidate, covered: true,
+		surfaces: SURFACES.filter(({ name }) => name !== 'docs').map(({ name }) => ({ name, covered: true })),
+	}), candidate)).toThrow('exact candidate');
+	expect(() => assertCertification(JSON.stringify({
+		candidateSha: candidate, covered: true,
 		surfaces: SURFACES.map(({ name }) => ({ name, covered: name !== 'preview' })),
 	}), candidate)).toThrow('exact candidate');
 });
@@ -220,6 +224,7 @@ test('release checks recognize skipped certification surfaces by their actual wo
 		{ name: 'bindings-tier1', state: 'SKIPPED' },
 		{ name: 'core-suite', state: 'SKIPPED' },
 		{ name: 'preview-suite', state: 'SKIPPED' },
+		{ name: 'docs-suite', state: 'SKIPPED' },
 		{ name: 'mcp-suite', state: 'SKIPPED' },
 		{ name: 'Offline PDF-only worker (${{ matrix.platform }})', state: 'SKIPPED' },
 		{ name: 'Offline PDF-only worker (windows-x64)', state: 'SKIPPING' },
