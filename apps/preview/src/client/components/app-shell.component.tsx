@@ -1,10 +1,11 @@
+import { AppHeader } from '../../../../../libs/app-shell/app-header.component.tsx';
 import { EditorComponent } from './editor.component.tsx';
 import { PdfViewerComponent } from './pdf-viewer.component.tsx';
 
 export function AppShellComponent() {
 	return (
 		<>
-			<header className="topbar app-bar app-shell__bar app-shell__bar--sticky">
+			<AppHeader className="topbar app-bar app-shell__bar app-shell__bar--sticky" identity={
 				<div className="header-identity app-shell__identity">
 					<div className="brandline app-shell__brand">
 						<span className="brand-mark app-shell__mark" aria-hidden="true">
@@ -19,6 +20,7 @@ export function AppShellComponent() {
 						</div>
 					</div>
 				</div>
+			} controls={
 				<div className="header-tools app-shell__tools">
 					<div className="global-controls app-shell__controls app-shell__controls--compact">
 						<label className="field field-compact">
@@ -44,7 +46,7 @@ export function AppShellComponent() {
 						</label>
 					</div>
 				</div>
-			</header>
+			} />
 			<main className="workspace app-shell__workspace">
 				<section id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle">
 					<EditorComponent />
