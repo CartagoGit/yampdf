@@ -37,6 +37,7 @@ The review of f-4f76e795 S6 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves the evidence region shares grid/stacked space, never uses position:absolute, never intersects a PDF canvas and collapse returns the exact prior viewer width within 1 CSS pixel without moving page ownership elsewhere. — proven by apps/preview/tests/browser.spec.ts, tools/scripts/rust/native.helper.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @4863a40
 
 ## acceptance
 
