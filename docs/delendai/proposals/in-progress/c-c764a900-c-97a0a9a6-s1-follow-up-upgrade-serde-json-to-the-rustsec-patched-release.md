@@ -32,7 +32,7 @@ The review of c-97a0a9a6 S1 delegated these criteria here (follow-up), so the re
 
 ### S1 — Verify the patched serde_json dependency on the current checkout
 - **Status**: pending
-- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
+- **Files**: `docs/quality.md`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
