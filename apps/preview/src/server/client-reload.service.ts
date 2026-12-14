@@ -10,6 +10,10 @@ export type ClientInputWatches = ReadonlyMap<string, ClientInputWatch>;
 
 export type ClientDirectoryWatcher = (directory: string, onChange: (name: string | null) => void) => { close(): void };
 
+export type ClientReloadActivity =
+	| { readonly kind: 'scan'; readonly sourceCount: number; readonly elapsedMs: number }
+	| { readonly kind: 'build' };
+
 type InputSnapshot = ReadonlyMap<string, string>;
 
 const DEBOUNCE_MS = 50;
@@ -58,6 +62,7 @@ interface ClientReloadOptions {
 	readonly watchedInputs: () => ClientInputWatches;
 	readonly rebuild: (publicChanged: boolean) => Promise<void>;
 	readonly reportError: (error: unknown) => void;
+	readonly observe?: (activity: ClientReloadActivity) => void;
 }
 
 /** Owns debounce, optional reconciliation and at most one active rebuild. */
@@ -69,6 +74,23 @@ export function createClientReload(options: ClientReloadOptions) {
 	let pendingInputs = false;
 	let pendingPublic = false;
 	let stopped = false;
+
+	function captureInputs(inputs: ClientInputWatches): InputSnapshot {
+		const observe = options.observe;
+		if (!observe) return snapshot(inputs);
+		let sourceCount = 0;
+		for (const watch of inputs.values()) sourceCount += watch.files.size;
+		const started = performance.now();
+		const result = snapshot(inputs);
+		observe({ kind: 'scan', sourceCount, elapsedMs: performance.now() - started });
+		return result;
+	}
+
+	function clearPendingCheck(): void {
+		if (checkTimer === null) return;
+		clearTimeout(checkTimer);
+		checkTimer = null;
+	}
 
 	function requestCheck(): void {
 		if (stopped || checkTimer !== null) return;
@@ -85,6 +107,7 @@ export function createClientReload(options: ClientReloadOptions) {
 		pendingInputs = false;
 		let built = false;
 		try {
+			options.observe?.({ kind: 'build' });
 			await options.rebuild(publicChanged);
 			built = true;
 		} catch (error) {
@@ -94,7 +117,7 @@ export function createClientReload(options: ClientReloadOptions) {
 			if (!stopped) {
 				// Check the pre-build graph before rebasing to the successful or
 				// recovery graph. Registering new watches must not hide edits.
-				const after = snapshot(inputs);
+				const after = captureInputs(inputs);
 				pendingInputs ||= !sameInputs(before, after);
 				const current = options.watchedInputs();
 				observed = after;
@@ -103,7 +126,7 @@ export function createClientReload(options: ClientReloadOptions) {
 					// to watch it. Confirm the graph once with those files
 					// in the pre-build snapshot.
 					pendingInputs ||= built && discoveredInputs(current, before);
-					observed = snapshot(current);
+					observed = captureInputs(current);
 					for (const [path, identity] of observed) {
 						if (before.has(path) && before.get(path) !== identity) {
 							pendingInputs = true;
@@ -118,8 +141,11 @@ export function createClientReload(options: ClientReloadOptions) {
 
 	function checkInputs(): void {
 		if (stopped) return;
+		// A reconciliation scan also consumes any filesystem hint queued
+		// before it. Keep a single pending check for both sources.
+		clearPendingCheck();
 		const inputs = options.watchedInputs();
-		const current = snapshot(inputs);
+		const current = captureInputs(inputs);
 		pendingInputs ||= observed !== undefined && !sameInputs(observed, current);
 		observed = current;
 		if (!building && (pendingInputs || pendingPublic)) void rebuild(inputs, current);
@@ -132,7 +158,7 @@ export function createClientReload(options: ClientReloadOptions) {
 	}
 
 	return {
-		initialize() { observed = snapshot(options.watchedInputs()); },
+		initialize() { observed = captureInputs(options.watchedInputs()); },
 		inputHint: requestCheck,
 		publicHint() {
 			if (stopped) return;
@@ -147,7 +173,7 @@ export function createClientReload(options: ClientReloadOptions) {
 		},
 		stop() {
 			stopped = true;
-			if (checkTimer !== null) clearTimeout(checkTimer);
+			clearPendingCheck();
 			stopReconciliation();
 		},
 	};
