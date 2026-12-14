@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.1 - 2026-12-14
+
+### Added
+
+- Retain independent sdk comparison slots
+
 ## 0.1.0 - 2026-12-14
 
 ### Compatibility

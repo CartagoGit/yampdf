@@ -1,6 +1,6 @@
 [package]
 name = "yampdf"
-version = "0.11.0"
+version = "0.11.1"
 edition = "2021"
 license = "BSD-3-Clause"
 description = "YamPdf core — neutral contract v0, CDP render over the pinned headless engine, lopdf PDF ops, imposition, C ABI + worker transport."
@@ -55,6 +55,10 @@ path = "src/bin/yampdf_engine/main.rs"
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+[profile.ci-test]
+inherits = "release"
+lto = "off"
 
 [dev-dependencies]
 # The trust-boundary spec computes the digest of its fixture engine with the

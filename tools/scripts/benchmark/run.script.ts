@@ -8,6 +8,7 @@ import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -59,8 +60,6 @@ interface WeasyWheel { name: string; version: string; filename: string; url: str
 interface WeasyWheelLock { schemaVersion: number; comparator: string; version: string; target: string; source: string; wheels: WeasyWheel[] }
 interface NpmPackagePin { name: string; version: string; filename: string; tarball: string; integrity: string; sha256: string; license: string }
 interface NpmPackageLock { schemaVersion: number; comparator: string; version: string; source: string; registry: string; resolvedAt: string; packages: NpmPackagePin[] }
-interface NpmPublicationReceipt { registry: string; package: string; version: string; commit: string; projectTag: string; componentTag: string; file: string; bytes: number; sha256: string; integrity: string; tarball: string; workflow: { repository?: string; path?: string; run?: number; attempt?: number; artifactId?: number; artifactDigest?: string } }
-interface NpmReleaseState { published: Record<string, string>; lastRelease: { tag: string; revision: string; versions: Record<string, string> }; components: Record<string, { releasedVersion: string; releasedCommit: string; publishedVersion: string | null; adoptedCoreVersion?: string }>; publicationReceipts: Record<string, NpmPublicationReceipt> }
 interface JavaScriptBenchmarkState {
 	npmTarballPath: string;
 	npmPackage: { version: string; commit: string; projectTag: string; componentTag: string; bytes: number; sha256: string; integrity: string; tarball: string; workflow: unknown };
@@ -319,21 +318,12 @@ async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): 
 		throw new Error('JavaScript participants currently support the declared cold memory-merge workload only.');
 	}
 	if (!args.npmTarball || !args.npmPackageArchives || !args.worker || !args.workerManifest) throw new Error('JavaScript npm, worker, and package-lock inputs are required.');
-	const releaseState = parseJson<NpmReleaseState>(await readFile(join(ROOT, 'releases/state.json'), 'utf8'), 'Release ledger');
-	const publication = releaseState.publicationReceipts.ts;
-	const typescriptComponent = releaseState.components.ts;
+	const releaseState = parseJson<unknown>(await readFile(join(ROOT, 'releases/state.json'), 'utf8'), 'Release ledger');
+	const { receipt: publication, coreVersion } = verifyCurrentPublicNpmReceipt(ROOT, releaseState);
 	const packagePath = await realpath(args.npmTarball);
 	const packageHash = await hashFile(packagePath);
 	const packageBytes = await readFile(packagePath);
-	if (!publication || publication.registry !== 'npm' || publication.package !== 'yampdf'
-		|| publication.version !== releaseState.published.ts || publication.version !== typescriptComponent?.publishedVersion
-		|| publication.componentTag !== `ts/v${publication.version}` || publication.commit !== typescriptComponent.releasedCommit
-		|| publication.projectTag !== releaseState.lastRelease.tag || releaseState.lastRelease.revision !== publication.commit
-		|| publication.tarball !== `https://registry.npmjs.org/yampdf/-/yampdf-${publication.version}.tgz`
-		|| publication.file !== `yampdf-${publication.version}.tgz` || publication.workflow.repository !== 'CartagoGit/yampdf'
-		|| publication.workflow.path !== '.github/workflows/publish-npm.yml' || !Number.isSafeInteger(publication.workflow.run) || !Number.isSafeInteger(publication.workflow.attempt)
-		|| typeof publication.workflow.artifactDigest !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(publication.workflow.artifactDigest)
-		|| basename(packagePath) !== publication.file
+	if (basename(packagePath) !== publication.file
 		|| packageHash.bytes !== publication.bytes || packageHash.sha256 !== publication.sha256
 		|| !npmPackageIntegrityMatches(packageBytes, publication.integrity)) {
 		throw new Error('The passed YamPdf npm tarball does not match the current certified public publication receipt.');
@@ -361,8 +351,8 @@ async function verifyJavaScriptInputs(args: Args, workload: BenchmarkWorkload): 
 	const workerManifest = parseJson<WorkerManifest>(workerManifestText, 'YamPdf worker manifest');
 	const workerHash = await hashFile(workerPath);
 	const workerAsset = workerManifest.assets.filter(({ target, filename }) => target === 'linux-x64-glibc' && filename === basename(workerPath));
-	if (workerManifest.schemaVersion !== 1 || workerManifest.releaseTag !== releaseState.lastRelease.tag
-		|| workerManifest.revision !== publication.commit || workerManifest.coreVersion !== typescriptComponent.adoptedCoreVersion
+	if (workerManifest.schemaVersion !== 1 || workerManifest.releaseTag !== publication.projectTag
+		|| workerManifest.revision !== publication.commit || workerManifest.coreVersion !== coreVersion
 		|| workerAsset.length !== 1 || workerAsset[0]?.sha256 !== workerHash.sha256 || workerAsset[0]?.bytes !== workerHash.bytes) {
 		throw new Error('The staged Linux worker does not match the public npm release and its adopted core identity.');
 	}
