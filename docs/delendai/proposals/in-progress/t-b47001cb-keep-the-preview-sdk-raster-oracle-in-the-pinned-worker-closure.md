@@ -2,7 +2,7 @@
 id: t-b47001cb
 title: "Keep the Preview SDK raster oracle in the pinned worker closure"
 kind: test
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-14
