@@ -125,7 +125,7 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - ledger: {"activeMs":118482,"agent":"gpt-6-luna","at":"2026-12-14T12:25:26.482Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S6/benchmark-workflow-runner-context","wallMs":118482}
 
 ### S7 — Build the shared Docs and Preview app shell and accessible theme foundation
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:libs/app-shell`, `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/_foundation.scss`, `apps/preview/src/application/studio-controller.service.ts`, `new:libs/app-shell/tests/navigation.spec.ts`, `new:apps/docs/tests/site-shell.spec.ts`, `.github/workflows/docs.yml`, `bun.lock`, `releases/components.json`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Build a reusable Preact shell and semantic navigation/theme foundation for Docs and Preview only. Resolve repository Pages base paths and preserve locale/theme preferences through links; preserve Preview query state; expose local Preview handoff only after an explicit user action. Generate and validate the loopback Preview handoff through one safe shared helper used by site controls and the Playground page, rather than duplicating a hardcoded origin. Compile Docs Sass from its source file so shared tokens resolve. The shell may reserve a future Benchmarks route internally, but must render no Benchmarks link until S4 provides a working route. Keep this slice independent of benchmark reports, workers and S3. Use canonical brand tokens and semantic foreground/background pairs that meet WCAG AA for text and controls; do not use white text on turquoise for CTA copy. Use the existing managed browser and Rust build/cache in Docs CI, provisioning them before browser-backed tests.
@@ -137,6 +137,10 @@ The nightly parity job records cold/warm timing in rust-parity.json and the larg
 - criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
 - criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
 - ledger: {"activeMs":332984,"agent":"gpt-6-luna","at":"2026-12-14T13:14:51.984Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-b2fa9836-S7/shared-app-shell","wallMs":332984}
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @38a19f2
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @38a19f2
 
 ## acceptance
 
