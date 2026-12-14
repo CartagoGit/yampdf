@@ -4,6 +4,20 @@ import { basename } from 'node:path';
 import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 
+export function participantElapsedMs(sampler: Record<string, unknown> | null): number | null {
+	if (!sampler) return null;
+	const value = sampler.apiWallMs ?? sampler.wallMs;
+	return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+export function sampleWallRange(values: number[]) {
+	return {
+		minWallMs: values.length ? Math.min(...values) : null,
+		maxWallMs: values.length ? Math.max(...values) : null,
+		spread: 'sample min/max only; three smoke pairs are not a confidence interval',
+	};
+}
+
 export const smokeWorkloads = BENCHMARK_WORKLOADS.filter(({ id }) => id === 'merge-10-ordered-file' || id === 'merge-10-ordered-memory' || id === 'merge-10-ordered-memory-warm' || id === 'render-invoice');
 if (smokeWorkloads.length !== 4) throw new Error('The benchmark contract is missing a bounded cold, warm, or render smoke workload');
 export const smokeWorkload = smokeWorkloads.find(({ id }) => id === 'merge-10-ordered-file')!;

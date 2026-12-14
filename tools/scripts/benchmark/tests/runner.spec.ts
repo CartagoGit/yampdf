@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, pdfPageFixture, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import { createHash } from 'node:crypto';
 
@@ -20,6 +20,14 @@ function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)
 	});
 	return JSON.stringify({ pages, qpdf: [{}, objectTable] });
 }
+
+test('cold sample timing uses each participant helper clock and retains container wall separately', () => {
+	expect(participantElapsedMs({ apiWallMs: 42, wallMs: 43 })).toBe(42);
+	expect(participantElapsedMs({ wallMs: 17 })).toBe(17);
+	expect(participantElapsedMs({ wallMs: Number.NaN })).toBeNull();
+	expect(sampleWallRange([20, 10, 30])).toEqual({ minWallMs: 10, maxWallMs: 30, spread: 'sample min/max only; three smoke pairs are not a confidence interval' });
+	expect(sampleWallRange([])).toMatchObject({ minWallMs: null, maxWallMs: null });
+});
 
 test('benchmark contract declares the exact bounded merge workload', () => {
 	expect(smokeWorkload).toMatchObject({

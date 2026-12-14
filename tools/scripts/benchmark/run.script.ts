@@ -8,7 +8,7 @@ import type { BenchmarkEvidence, BenchmarkSample } from '../../../libs/benchmark
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
+import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const TOOLBOX = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -91,6 +91,7 @@ interface Invocation {
 	pair: number;
 	order: number;
 	wallMs: number;
+	containerWallMs: number;
 	exitCode: number | null;
 	signal: string | null;
 	timedOut: boolean;
@@ -802,10 +803,10 @@ async function invokeRenderParticipant(participant: RenderParticipant, pair: num
 		oracle = { ...rawReceipt.receipt, receiptPath: receiptWriteError ? null : oraclePath, receiptDigest: receiptWriteError ? null : rawReceipt.receiptDigest, receiptWriteError };
 
 	}
-	const invocation = { participant, workloadId: workload.id, pair, order, wallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
+	const invocation = { participant, workloadId: workload.id, pair, order, wallMs: participantElapsedMs(sampler) ?? runResult.wallMs, containerWallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
 		timedOut: runResult.timedOut, stdout: runResult.stdout, stderr: runResult.stderr, containerCleanup: runResult.cleanup,
 		sampler, outputPath: output ? outputPath : null, outputBytes: output?.bytes ?? null, outputDigest: output?.sha256 ?? null,
-		oracle, oracleStatus, pairOracle: null, pairOracleStatus: null, valid: oracleStatus === 'validated' && runResult.cleanup.ok };
+		oracle, oracleStatus, pairOracle: null, pairOracleStatus: null, valid: oracleStatus === 'validated' && runResult.cleanup.ok && participantElapsedMs(sampler) !== null };
 	await writeFile(join(runDir, 'attempts', `${String(order).padStart(2, '0')}-${sampleName}.json`), `${JSON.stringify(invocation, null, 2)}\n`);
 	return invocation;
 }
@@ -900,7 +901,7 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 	const packageDigest = wheelLockPackageDigest(state.render!.wheelLock.wheels);
 	const evidence = (participant: 'yampdf' | 'weasyprint') => {
 		const selected = attempts.filter((attempt) => attempt.participant === participant);
-		const good = selected.filter((attempt): attempt is RenderInvocation & { outputBytes: number; outputDigest: string; outputPath: string } => hasRenderOutput(attempt) && attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.pairOracleStatus === 'validated');
+		const good = selected.filter((attempt): attempt is RenderInvocation & { outputBytes: number; outputDigest: string; outputPath: string } => hasRenderOutput(attempt) && attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.pairOracleStatus === 'validated' && participantElapsedMs(attempt.sampler) !== null);
 		const invalid = selected.find((attempt) => attempt.oracleStatus === 'invalid-output' || attempt.pairOracleStatus === 'invalid-output');
 		const failed = selected.length - good.length;
 		const version = participant === 'yampdf' ? state.receipt.version : state.render!.wheelLock.version;
@@ -912,16 +913,16 @@ async function runRenderWorkload(workload: BenchmarkWorkload, state: Awaited<Ret
 		const result: BenchmarkEvidence['result'] = invalid && typeof invalidReceiptDigest === 'string' ? { status: 'invalid-output', reason: `Geometry, text, or raster oracle failed for pair ${invalid.pair}.`, oracleReceiptDigest: invalidReceiptDigest }
 			: selected.some((attempt) => attempt.timedOut || attempt.pairOracleStatus === 'timed-out') ? { status: 'timed-out', reason: 'A participant or bounded oracle child timed out.' }
 			: failed > 0 ? { status: 'failed', reason: `${failed} of ${selected.length} render invocations did not pass all independent oracles and cleanup.` }
-			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { wallMs: attempt.wallMs,
+			: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({ sample: { wallMs: participantElapsedMs(attempt.sampler)!,
 				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 				scratchBytes: null, outputBytes: attempt.outputBytes, outputDigest: `sha256:${attempt.outputDigest}` }, oracleReceiptDigest: String(attempt.pairOracle?.receiptDigest) })) };
-		return { evidence: { schemaVersion: 1 as const, identity: { ...identity, inputDigest, profile: workload.profile, environment: env }, participant: participantRecord, result }, stats: { measuredSamples: good.length, failedAttempts: failed, medianWallMs: good.length ? median(good.map((entry) => entry.wallMs)) : null } };
+		return { evidence: { schemaVersion: 1 as const, identity: { ...identity, inputDigest, profile: workload.profile, environment: env }, participant: participantRecord, result }, stats: { measuredSamples: good.length, failedAttempts: failed, medianWallMs: good.length ? median(good.map((entry) => participantElapsedMs(entry.sampler)!)) : null, ...sampleWallRange(good.map((entry) => participantElapsedMs(entry.sampler)!)) } };
 	};
 	const yampdf = evidence('yampdf'); const weasyprint = evidence('weasyprint');
 	const summary = { schemaVersion: 1, runId, createdAt: new Date().toISOString(), workload: { id: workload.id, version: workload.version, operation: workload.operation, profile: workload.profile, corpus: workload.corpus, semantics: workload.semantics }, identity: { ...identity, inputDigest, environment: env },
 		participants: { yampdf: { ...yampdf, package: state.wheel, worker: state.worker }, weasyprint: { ...weasyprint, comparator: state.render!.wheelLock, installation: comparatorInstall, packageDigest } },
-		pairing: { seed: '0x72656e64', order: pairs, sampleCount: SAMPLE_COUNT, warmups: 0, boundary: 'fresh constrained offline container per participant' }, attempts, toolbox: state.toolbox, resourcePolicy: RENDER_RESOURCE_POLICY,
+		pairing: { seed: '0x72656e64', order: pairs, sampleCount: SAMPLE_COUNT, warmups: 0, boundary: 'fresh constrained offline container per participant', sampleClock: 'participant helper monotonic elapsed time (package loading and operation); outer containerWallMs is retained in each attempt but excluded from samples' }, attempts, toolbox: state.toolbox, resourcePolicy: RENDER_RESOURCE_POLICY,
 		engine: { version: state.render!.engineVersion, archiveSha256: state.render!.archiveSha256, executableSha256: state.render!.engineSha256 }, limitations: ['One deterministic invoice workload and three cold pairs; this does not represent whole-tree SDK performance.', 'Raster tolerance is the declared 96dpi invoice threshold; links, forms, complex CSS and multipage pagination remain uncovered.', 'Comparator package source is official PyPI; the comparison is offline after verified wheel staging.'] };
 	await writeFile(join(runDir, 'summary.json'), `${JSON.stringify(summary, null, 2)}\n`);
 	const statuses = [yampdf.evidence.result.status, weasyprint.evidence.result.status];
@@ -1047,7 +1048,7 @@ async function invokeParticipant(participant: 'yampdf' | 'pypdf', pair: number, 
 		}
 	}
 	const invocation: Invocation = {
-		participant, workloadId: workload.id, pair, order, wallMs: result.wallMs, exitCode: result.status, signal: result.signal ?? null,
+		participant, workloadId: workload.id, pair, order, wallMs: participantElapsedMs(sampler) ?? result.wallMs, containerWallMs: result.wallMs, exitCode: result.status, signal: result.signal ?? null,
 		timedOut: result.timedOut, stdout: result.stdout, stderr: preparationError ? `${result.stderr}\n${preparationError}`.trim() : result.stderr,
 		containerCleanup: result.cleanup, sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus, pairOracle: null, pairOracleStatus: null, valid,
 	};
@@ -1105,7 +1106,7 @@ async function invokeJavaScriptParticipant(participant: 'yampdf' | 'pdf-lib', pa
 		}
 	}
 	const invocation: Invocation = {
-		participant, workloadId: workload.id, pair, order, wallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
+		participant, workloadId: workload.id, pair, order, wallMs: participantElapsedMs(sampler) ?? runResult.wallMs, containerWallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
 		timedOut: runResult.timedOut, stdout: runResult.stdout, stderr: runResult.stderr, containerCleanup: runResult.cleanup,
 		sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus,
 		pairOracle: null, pairOracleStatus: null, valid: oracleStatus === 'validated' && runResult.cleanup.ok,
@@ -1174,7 +1175,7 @@ async function invokePhpParticipant(participant: 'yampdf' | 'fpdi', pair: number
 		}
 	}
 	const invocation: Invocation = {
-		participant, workloadId: workload.id, pair, order, wallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
+		participant, workloadId: workload.id, pair, order, wallMs: participantElapsedMs(sampler) ?? runResult.wallMs, containerWallMs: runResult.wallMs, exitCode: runResult.status, signal: runResult.signal ?? null,
 		timedOut: runResult.timedOut, stdout: runResult.stdout, stderr: runResult.stderr, containerCleanup: runResult.cleanup,
 		sampler, outputPath: outputBytes === null ? null : outputPath, outputBytes, outputDigest, oracle, oracleStatus,
 		pairOracle: null, pairOracleStatus: null, valid: oracleStatus === 'validated' && runResult.cleanup.ok && sampler !== null,
@@ -1397,7 +1398,7 @@ function environment(toolboxId: string, workload: BenchmarkWorkload = smokeWorkl
 }
 
 function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], state: Awaited<ReturnType<typeof verifyInputs>>, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: typeof smokeWorkload): { evidence: BenchmarkEvidence; stats: Record<string, unknown> } {
-	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null);
+	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true && attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null && participantElapsedMs(attempt.sampler) !== null);
 	const invalid = attempts.find((attempt) => attempt.oracleStatus === 'invalid-output');
 	const timedOut = attempts.some((attempt) => attempt.timedOut || attempt.oracleStatus === 'timed-out');
 	const failedAttempts = attempts.length - good.length;
@@ -1423,7 +1424,7 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 			status: 'measured', failedAttempts: 0,
 			observations: good.map((attempt) => ({
 				sample: {
-					wallMs: attempt.wallMs,
+					wallMs: participantElapsedMs(attempt.sampler)!,
 					cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 					peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 					scratchBytes: null,
@@ -1433,7 +1434,7 @@ function evidenceFor(participant: 'yampdf' | 'pypdf', attempts: Invocation[], st
 			})),
 		},
 	};
-	const wallValues = good.map(({ wallMs }) => wallMs);
+	const wallValues = good.map(({ sampler }) => participantElapsedMs(sampler)!);
 	return {
 		evidence,
 		stats: {
@@ -1455,7 +1456,7 @@ function seededJavaScriptOrder(): Array<{ pair: number; participants: Array<'yam
 
 function evidenceForJavaScript(participant: 'yampdf' | 'pdf-lib', attempts: Invocation[], state: JavaScriptBenchmarkState, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: BenchmarkWorkload) {
 	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true
-		&& attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null);
+		&& attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null && participantElapsedMs(attempt.sampler) !== null);
 	const invalid = attempts.find((attempt) => attempt.oracleStatus === 'invalid-output');
 	const timedOut = attempts.some((attempt) => attempt.timedOut || attempt.oracleStatus === 'timed-out');
 	const failedAttempts = attempts.length - good.length;
@@ -1469,14 +1470,14 @@ function evidenceForJavaScript(participant: 'yampdf' | 'pdf-lib', attempts: Invo
 		: failedAttempts > 0 ? { status: 'failed', reason: `${failedAttempts} of ${attempts.length} JavaScript child invocations, cleanups, or qpdf checks failed.` }
 		: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({
 			sample: {
-				wallMs: attempt.wallMs,
+				wallMs: participantElapsedMs(attempt.sampler)!,
 				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 				scratchBytes: null, outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`, pair: attempt.pair,
 			} satisfies BenchmarkSample,
 			oracleReceiptDigest: String((attempt.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
 		})) };
-	const walls = good.map(({ wallMs }) => wallMs);
+	const walls = good.map(({ sampler }) => participantElapsedMs(sampler)!);
 	return {
 		evidence: {
 			schemaVersion: 1,
@@ -1537,6 +1538,7 @@ async function runJavaScriptWorkload(args: Args, workload: BenchmarkWorkload) {
 		},
 		pairing: { seed: '0x4a535041', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh Node process and fresh constrained offline container per participant operation',
+			sampleClock: 'participant helper monotonic time includes package loading and operation; containerWallMs is retained in attempts and excluded from samples',
 			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
@@ -1545,7 +1547,7 @@ async function runJavaScriptWorkload(args: Args, workload: BenchmarkWorkload) {
 			'Each participant receives the same ten deterministic single-page PDFs as memory buffers. qpdf independently checks every output page geometry, source order, and text marker.',
 			'YamPdf uses the worker asset tied to its exact public npm publication receipt; the worker starts once per operation inside the timed container invocation.',
 			'Packages are staged from registry-SRI-verified archives and all measured containers have network disabled. No browser, HTML pipeline, or device aggregation is included.',
-			'Host filesystem cache state is uncontrolled; the cold boundary means a fresh Node process and constrained container per operation.',
+			'Host filesystem cache state is uncontrolled. Each operation uses a fresh Node process and constrained container; reported wall time includes package loading and the merge operation, while containerWallMs records outer orchestration separately.'
 		],
 	};
 	const summaryPath = join(runDir, 'summary.json');
@@ -1566,7 +1568,7 @@ function seededPhpOrder(): Array<{ pair: number; participants: Array<'yampdf' | 
 
 function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], state: PhpBenchmarkState, install: PhpInstallState, identity: ReturnType<typeof workloadIdentity>, inputDigest: string, environmentRecord: ReturnType<typeof environment>, workload: BenchmarkWorkload) {
 	const good = attempts.filter((attempt) => attempt.exitCode === 0 && attempt.containerCleanup.ok && attempt.sampler !== null && attempt.valid === true
-		&& attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null);
+		&& attempt.oracleStatus === 'validated' && attempt.outputBytes !== null && attempt.outputDigest !== null && participantElapsedMs(attempt.sampler) !== null);
 	const invalid = attempts.find((attempt) => attempt.oracleStatus === 'invalid-output');
 	const timedOut = attempts.some((attempt) => attempt.timedOut || attempt.oracleStatus === 'timed-out');
 	const failedAttempts = attempts.length - good.length;
@@ -1580,14 +1582,14 @@ function evidenceForPhp(participant: 'yampdf' | 'fpdi', attempts: Invocation[], 
 		: failedAttempts > 0 ? { status: 'failed', reason: `${failedAttempts} of ${attempts.length} PHP child invocations, cleanups, or qpdf checks failed.` }
 		: { status: 'measured', failedAttempts: 0, observations: good.map((attempt) => ({
 			sample: {
-				wallMs: attempt.wallMs,
+				wallMs: participantElapsedMs(attempt.sampler)!,
 				cpuMs: typeof attempt.sampler?.processTreeCpuMs === 'number' ? attempt.sampler.processTreeCpuMs : null,
 				peakProcessTreeBytes: typeof attempt.sampler?.peakProcessTreeBytes === 'number' ? attempt.sampler.peakProcessTreeBytes : null,
 				scratchBytes: null, outputBytes: attempt.outputBytes!, outputDigest: `sha256:${attempt.outputDigest}`, pair: attempt.pair,
 			} satisfies BenchmarkSample,
 			oracleReceiptDigest: String((attempt.oracle as { receiptDigest?: unknown } | null)?.receiptDigest ?? 'unavailable'),
 		})) };
-	const walls = good.map(({ wallMs }) => wallMs);
+	const walls = good.map(({ sampler }) => participantElapsedMs(sampler)!);
 	return {
 		evidence: {
 			schemaVersion: 1,
@@ -1660,6 +1662,7 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 			copiedEvidenceDirectory: join(runDir, 'admission') },
 		pairing: { seed: '0x50485042', order, sampleCount: SAMPLE_COUNT, warmups: 0,
 			boundary: 'fresh PHP process and fresh constrained offline container per participant operation',
+			sampleClock: 'participant helper monotonic time includes autoload and operation; containerWallMs is retained in attempts and excluded from samples',
 			inputBoundary: 'same ten memory-backed synthetic PDFs in the same declared order for each paired operation' },
 		attempts, toolbox: state.toolbox, resourcePolicy: PDF_OPERATION_RESOURCE_POLICY,
 		oracles: { qpdfVersion: state.toolbox.qpdfVersion, independent: true, expectedPageCount: workload.semantics.outputPageCount, checked: attempts.length },
