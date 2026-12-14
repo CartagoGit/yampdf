@@ -2,7 +2,7 @@
 id: x-9f7265d1
 title: "Preserve canonical Windows paths at the Dart Sass argument boundary"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-14
