@@ -2,12 +2,14 @@
 id: x-9ce02848
 title: "Keep download statistics tests independent of published version changes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-14
 delendai-version: 0.4.24
 createdAt: 2026-12-14T04:30:50.659Z
+shipped-in:
+  - "207b21595b1c"
 ---
 
 # x-9ce02848 — Keep download statistics tests independent of published version changes
@@ -29,7 +31,7 @@ After recording npm 0.11.5 in 32d3e9741, the Downloads spec failed at the live-l
 - global_gate: none
 
 ### S1 — Compare the real projection with the canonical publication receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/downloads-collect.spec.ts`
 - **Gate**: type
 - **Decisions**: Resolve expectations for the repository ledger from that ledger and its verified npm receipt. Keep fixed values exclusively in intentionally synthetic historical fixtures. Preserve publication and provenance assertions.
@@ -39,9 +41,13 @@ After recording npm 0.11.5 in 32d3e9741, the Downloads spec failed at the live-l
 - criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
 - ledger: {"activeMs":206774,"agent":"gpt-6-luna","at":"2026-12-14T04:36:47.774Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-9ce02848-S1/keep-download-statistics-tests-independent-of","wallMs":206774}
 - shipped-in: `207b21595b1c`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
+- criterion-evidence: 1 pass tools/scripts/package/downloads-collect.spec.ts @565897f
+- review-log: approved by gpt-5.6-luna — verified at 207b21595b1c, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) bun test tools/scripts/package/downloads-collect.spec.ts --bail passed 10 tests, 0 failures against the current receipt and historical fixture cases (2) bun run typecheck exited 0 and bun run validate exited 0 with validate: PASS — Independent review in gpt-5.6-luna-batch-all-g26; the delivered spec resolves live ledger/receipt values while retaining fixed historical fixture expectations and provenance assertions.
 
 ## acceptance
 
