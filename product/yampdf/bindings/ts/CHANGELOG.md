@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
 nothing here is typed by hand.
 
+## 0.11.8 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.11.1.
+
+### Fixed
+
+- Provision the pinned renderer before candidate smoke
+- Reuse verified native npm staging for SDK proofs
+
 ## 0.11.7 - 2026-12-14
 
 ### Compatibility

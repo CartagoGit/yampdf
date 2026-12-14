@@ -72,6 +72,13 @@ jobs:
             "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
             > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
           echo "commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        if: inputs.component == 'ts'
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@1.99.0
+        if: inputs.component == 'ts'
       - name: Build and verify the exact registry candidate
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,9 +99,7 @@ jobs:
             -v "$candidate:/work" -v "$seed:/dependency-seed" -w /work)
           docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
             cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
-            if [[ "$1" == ts ]]; then
-              bun install --frozen-lockfile
-            elif [[ "$1" == java ]]; then
+            if [[ "$1" == java ]]; then
               mvn --batch-mode --strict-checksums --no-transfer-progress \
                 "-Dmaven.repo.local=$YAMPDF_MAVEN_LOCAL_REPOSITORY" -DskipTests \
                 --file product/yampdf/bindings/java/pom.xml install
@@ -111,10 +116,12 @@ jobs:
             worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
             mkdir -p "$worker_inputs"
             gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'
-            docker_args+=(-e YAMPDF_RELEASE_WORKER_DIR=/release-worker-assets -v "$worker_inputs:/release-worker-assets:ro")
+            (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
+              bun tools/scripts/package/prepare-npm-candidate.script.ts)
+          else
+            docker run "${docker_args[@]}" --network none yampdf-toolbox \
+              bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
           fi
-          docker run "${docker_args[@]}" --network none yampdf-toolbox \
-            bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
           docker run "${docker_args[@]}" --network none yampdf-toolbox \
             bun tools/scripts/package/registry-candidate.script.ts "--verify-component=$component" > "$staged/receipt.json"
           jq -e --arg commit "$commit" --arg component "$component" --arg version "$version" \

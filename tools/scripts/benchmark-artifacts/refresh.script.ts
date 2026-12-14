@@ -3,9 +3,9 @@ import { cp, mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:
 import { basename, dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
-import { selectWorkload } from '../benchmark/benchmark.service.ts';
-import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
-import { AwaitingPublicationVerification, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type PublicationReceipt } from './provenance.service.ts';
+import { parseToolboxPins, selectWorkload, writeInputs } from '../benchmark/benchmark.service.ts';
+import { benchmarkComparisonSlotKey, benchmarkPlanKey, currentPlanKey, manifestDigest, refreshPlan, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
+import { AwaitingPublicationVerification, resolveCertifiedPythonInputs, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type ResolvedNpmInputs, type ResolvedPythonInputs } from './provenance.service.ts';
 import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
@@ -13,14 +13,16 @@ const ROOT = resolve(import.meta.dir, '../../..');
 const MAX_PREVIOUS_BYTES = 96 * 1024 * 1024;
 const MAX_RUNNER_OUTPUT = 12_000;
 
-interface ReleaseState {
-	published: { ts?: string };
-	lastRelease: { tag: string; revision: string };
-	components: { ts: Record<string, unknown>; core: Record<string, unknown> };
-	publicationReceipts: { ts: PublicationReceipt };
+interface Args {
+	readonly profile: string;
+	readonly output: string;
+	readonly previous?: string;
+	readonly language: 'javascript' | 'python';
+	readonly wheel?: string;
+	readonly wheelReceipt?: string;
+	readonly worker?: string;
+	readonly workerManifest?: string;
 }
-
-interface Args { readonly profile: string; readonly output: string; readonly previous?: string; }
 
 function parseArgs(argv: readonly string[]): Args {
 	const values = new Map<string, string>();
@@ -30,11 +32,24 @@ function parseArgs(argv: readonly string[]): Args {
 		if (!key) throw new Error(`Invalid argument: ${token}`);
 		values.set(key, parts.join('='));
 	}
-	if ([...values.keys()].some((key) => !['profile', 'output', 'previous'].includes(key))) throw new Error('Unknown benchmark refresh option.');
+	if ([...values.keys()].some((key) => !['profile', 'output', 'previous', 'language', 'wheel', 'wheel-receipt', 'worker', 'worker-manifest'].includes(key))) throw new Error('Unknown benchmark refresh option.');
 	const profile = values.get('profile') ?? '';
 	const output = values.get('output') ?? '';
-	if (profile !== 'smoke' || !output) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--previous=<verified-artifact-dir>]');
-	return { profile, output: resolve(ROOT, output), ...(values.has('previous') ? { previous: resolve(ROOT, values.get('previous')!) } : {}) };
+	const languageValue = values.get('language') ?? 'javascript';
+	if (profile !== 'smoke' || !output || (languageValue !== 'javascript' && languageValue !== 'python')) throw new Error('Usage: bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output=<artifact-dir> [--language=javascript|python] [--previous=<verified-artifact-dir>]');
+	const language: Args['language'] = languageValue;
+	const pathOption = (key: string) => values.has(key) ? resolve(ROOT, values.get(key)!) : undefined;
+	const result = {
+		profile, output: resolve(ROOT, output), language,
+		...(values.has('previous') ? { previous: resolve(ROOT, values.get('previous')!) } : {}),
+		...(pathOption('wheel') ? { wheel: pathOption('wheel') } : {}),
+		...(pathOption('wheel-receipt') ? { wheelReceipt: pathOption('wheel-receipt') } : {}),
+		...(pathOption('worker') ? { worker: pathOption('worker') } : {}),
+		...(pathOption('worker-manifest') ? { workerManifest: pathOption('worker-manifest') } : {}),
+	};
+	if (language === 'python' && (!result.wheel || !result.wheelReceipt || !result.worker || !result.workerManifest)) throw new Error('Python refresh requires --wheel, --wheel-receipt, --worker, and --worker-manifest exact local inputs.');
+	if (language === 'javascript' && ['wheel', 'wheel-receipt', 'worker', 'worker-manifest'].some((key) => values.has(key))) throw new Error('Local artifact inputs require --language=python.');
+	return result;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -117,15 +132,16 @@ async function dockerImageId(): Promise<Sha256> {
 	return imageId as Sha256;
 }
 
-async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublicNpmInputs>>, root = ROOT): Promise<BenchmarkPlan> {
+async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublicNpmInputs>>, inputDigest: string, root = ROOT): Promise<BenchmarkPlan> {
 	const workload = selectWorkload('merge-10-ordered-memory');
 	const identity = workloadIdentity(workload);
 	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
 	return {
-		schemaVersion: 1,
+		schemaVersion: 2,
 		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
 		profile: 'smoke',
 		workload: { id: workload.id, version: workload.version, digest: identity.workloadDigest as Sha256, semanticsDigest: identity.semanticsDigest as Sha256 },
+		inputDigest: inputDigest as Sha256,
 		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
 		packageClosure: resolved.lock.packages.map((pkg) => ({ name: pkg.name, version: pkg.version, filename: pkg.filename, sha256: `sha256:${pkg.sha256}` as Sha256, integrity: pkg.integrity })),
 		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
@@ -133,9 +149,27 @@ async function makePlan(resolved: Awaited<ReturnType<typeof resolveCurrentPublic
 	};
 }
 
-function previousVersion(manifest: BenchmarkManifest | null, workloadId: string): string | null {
+async function makePythonPlan(resolved: ResolvedPythonInputs, inputDigest: string, root = ROOT): Promise<BenchmarkPlan> {
+	const workload = selectWorkload('merge-10-ordered-memory');
+	const identity = workloadIdentity(workload);
+	const dockerfile = await readFile(join(root, 'docker/toolbox/Dockerfile'), 'utf8');
+	const pins = parseToolboxPins(dockerfile);
+	return {
+		schemaVersion: 2,
+		environment: process.env.GITHUB_ACTIONS === 'true' ? 'hosted' : 'local',
+		profile: 'smoke', workload: { id: workload.id, version: workload.version, digest: identity.workloadDigest as Sha256, semanticsDigest: identity.semanticsDigest as Sha256 },
+		inputDigest: inputDigest as Sha256,
+		participants: [resolved.packageIdentity, resolved.comparatorIdentity],
+		packageClosure: [{ name: 'pypdf', version: pins.pypdfVersion, filename: pins.pypdfWheelFilename, sha256: resolved.comparatorIdentity.sha256, integrity: `sha256:${pins.pypdfWheelSha256}` }],
+		toolbox: { imageId: await dockerImageId(), dockerfileSha256: sha256(dockerfile), platform: `${process.platform}-${process.arch}` },
+		runnerDigest: await benchmarkRunnerInputDigest(root),
+	};
+}
+
+function previousVersion(manifest: BenchmarkManifest | null, workloadId: string, language: Args['language'] = 'javascript'): string | null {
 	if (!manifest) return null;
-	const record = manifest.records.find((item) => item.key === manifest.current[workloadId]);
+	const current = manifest.records.filter((record) => record.workloadId === workloadId && currentPlanKey(manifest, record.plan) === record.key);
+	const record = current.find((candidate) => candidate.plan.participants.some((participant) => participant.id === 'yampdf' && (participant.language ?? 'javascript') === language));
 	return record?.plan.participants.find(({ id }) => id === 'yampdf')?.version ?? null;
 }
 
@@ -222,9 +256,9 @@ async function writeGitHubOutput(name: string, value: string): Promise<void> {
 
 function createAttempt(plan: BenchmarkPlan | null, status: BenchmarkAttempt['status'], reason: string, candidateVersion: string | null, currentVersion: string | null): BenchmarkAttempt {
 	return {
-		schemaVersion: 1, attemptedAt: new Date().toISOString(), profile: 'smoke',
+		schemaVersion: plan ? 2 : 1, attemptedAt: new Date().toISOString(), profile: 'smoke',
 		workloadId: plan?.workload.id ?? 'merge-10-ordered-memory',
-		planKey: plan ? benchmarkPlanKey(plan) : sha256(reason), status, reason,
+		planKey: plan ? benchmarkPlanKey(plan) : sha256(reason), ...(plan ? { slotKey: benchmarkComparisonSlotKey(plan) } : {}), status, reason,
 		candidateVersion, currentVersion,
 	};
 }
@@ -243,33 +277,54 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 	let previous: BenchmarkManifest | null = null;
 	let plan: BenchmarkPlan | null = null;
 	let staged: Awaited<ReturnType<typeof stageResolvedPublicNpmInputs>> | null = null;
+	let npmInputs: ResolvedNpmInputs | null = null;
 	let runnerStdout = '';
 	let runnerStderr = '';
 	let candidateVersion: string | null = null;
 	try {
 		const previousPath = args.previous ?? (await stat(join(output, 'manifest.json')).then(() => output).catch((error: NodeJS.ErrnoException) => error.code === 'ENOENT' ? undefined : Promise.reject(error)));
 		previous = previousPath === output ? await verifyBenchmarkArtifact(output, 'smoke') : await copyPreviousArtifact(previousPath, output);
-		const state = parseJson<ReleaseState>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
-		const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
 		const stageDir = join(output, 'staging');
-		const resolved = await resolveCurrentPublicNpmInputs(root, state.publicationReceipts.ts, lock);
-		candidateVersion = resolved.packageIdentity.version;
-		plan = await makePlan(resolved, root);
-		if (previous?.current[plan.workload.id] === benchmarkPlanKey(plan)) {
+		let pythonInputs: ResolvedPythonInputs | null = null;
+		if (args.language === 'python') {
+			pythonInputs = await resolveCertifiedPythonInputs(args.wheel!, args.wheelReceipt!, args.worker!, args.workerManifest!);
+			candidateVersion = pythonInputs.packageIdentity.version;
+			const inputProof = await writeInputs(join(output, '.plan-inputs'), selectWorkload('merge-10-ordered-memory'));
+			plan = await makePythonPlan(pythonInputs, inputProof.digest, root);
+		} else {
+			const state = parseJson<unknown>(await readFile(join(root, 'releases/state.json'), 'utf8'), 'Certified release ledger');
+			const lock = parseJson<NpmPackageLock>(await readFile(join(root, 'tools/scripts/benchmark/npm-packages.registry.json'), 'utf8'), 'Comparator package lock');
+			npmInputs = await resolveCurrentPublicNpmInputs(root, state, lock);
+			candidateVersion = npmInputs.packageIdentity.version;
+			const inputProof = await writeInputs(join(output, '.plan-inputs'), selectWorkload('merge-10-ordered-memory'));
+			plan = await makePlan(npmInputs, inputProof.digest, root);
+		}
+		if (previous && currentPlanKey(previous, plan) === benchmarkPlanKey(plan)) {
 			const outcome = await refreshPlan(previous, plan, async () => { throw new Error('Idempotency guard executed the runner unexpectedly.'); });
 			await rm(join(output, 'staging'), { recursive: true, force: true });
 			await appendEvidenceAttempt(output, outcome.attempt, previous);
 			await writeGitHubOutput('changed', 'false');
 			return { outcome: 'unchanged', output, attempt: outcome.attempt };
 		}
-		staged = await stageResolvedPublicNpmInputs(resolved, stageDir);
 		const runnerDirectory = join(output, '.runner-work');
-		const runner = spawnSync(process.execPath, [
-			join(root, 'tools/scripts/benchmark/run.script.ts'), '--profile=smoke', '--language=javascript',
-			'--workload=merge-10-ordered-memory', `--npm-tarball=${staged.tarball}`,
-			`--npm-package-archives=${staged.archivesDirectory}`, `--worker=${staged.worker}`,
-			`--worker-manifest=${staged.workerManifest}`, `--output=${runnerDirectory}`,
-		], { cwd: root, encoding: 'utf8', timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
+		let runnerArgs: string[];
+		if (pythonInputs) {
+			runnerArgs = [
+				join(root, 'tools/scripts/benchmark/run.script.ts'), '--profile=smoke', '--language=python',
+				'--workload=merge-10-ordered-memory', `--wheel=${pythonInputs.wheel}`, `--wheel-receipt=${pythonInputs.receiptPath}`,
+				`--worker=${pythonInputs.worker}`, `--worker-manifest=${pythonInputs.workerManifestPath}`, `--output=${runnerDirectory}`,
+			];
+		} else {
+			if (!npmInputs) throw new Error('Verified npm benchmark inputs disappeared before staging.');
+			staged = await stageResolvedPublicNpmInputs(npmInputs, stageDir);
+			runnerArgs = [
+				join(root, 'tools/scripts/benchmark/run.script.ts'), '--profile=smoke', '--language=javascript',
+				'--workload=merge-10-ordered-memory', `--npm-tarball=${staged.tarball}`,
+				`--npm-package-archives=${staged.archivesDirectory}`, `--worker=${staged.worker}`,
+				`--worker-manifest=${staged.workerManifest}`, `--output=${runnerDirectory}`,
+			];
+		}
+		const runner = spawnSync(process.execPath, runnerArgs, { cwd: root, encoding: 'utf8', timeout: 10 * 60_000, maxBuffer: 16 * 1024 * 1024 });
 		runnerStdout = runner.stdout ?? '';
 		runnerStderr = runner.stderr ?? '';
 		const measured = await refreshPlan(previous, plan, async () => {
@@ -292,7 +347,7 @@ export async function refreshBenchmarks(args: Args, root = ROOT): Promise<{ outc
 	} catch (error) {
 		const status = error instanceof AwaitingPublicationVerification ? 'awaiting-verification' : 'failed';
 		if (error instanceof AwaitingPublicationVerification) candidateVersion = error.candidateVersion;
-		const attempt = createAttempt(plan, status, error instanceof Error ? error.message : String(error), candidateVersion, previousVersion(previous, plan?.workload.id ?? 'merge-10-ordered-memory'));
+		const attempt = createAttempt(plan, status, error instanceof Error ? error.message : String(error), candidateVersion, previousVersion(previous, plan?.workload.id ?? 'merge-10-ordered-memory', args.language));
 		await rm(join(output, 'staging'), { recursive: true, force: true });
 		await appendEvidenceAttempt(output, attempt, previous, runnerStdout, runnerStderr);
 		await writeGitHubOutput('changed', 'false');
