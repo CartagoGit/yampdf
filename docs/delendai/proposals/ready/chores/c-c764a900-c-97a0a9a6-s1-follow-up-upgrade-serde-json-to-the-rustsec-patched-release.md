@@ -30,14 +30,17 @@ The review of c-97a0a9a6 S1 delegated these criteria here (follow-up), so the re
 
 - global_gate: none
 
-### S1 — Repair the review scope for the verified serde_json upgrade
+### S1 — Verify the patched serde_json dependency on the current checkout
 - **Status**: pending
-- **Files**: `docs/delendai/proposals/review/c-97a0a9a6-c-222078ef-s1-follow-up-upgrade-serde-json-to-the-rustsec-patched-release.md`
+- **Files**: `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
-  - "`cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157. — proven by a spec `delendai work deliver` runs"
+  - "cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json resolves only serde_json 1.0.157."
+  - "The follow-up records the audited manifest and lockfile, the shipped commit, and why the historical proposal path moved."
 
 ## acceptance
 
 - `cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
+- cargo tree --locked --manifest-path product/yampdf/core/Cargo.toml -i serde_json resolves only serde_json 1.0.157.
+- The follow-up records the audited manifest and lockfile, the shipped commit, and why the historical proposal path moved.
