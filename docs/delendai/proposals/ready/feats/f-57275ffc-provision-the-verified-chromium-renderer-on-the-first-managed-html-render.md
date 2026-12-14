@@ -40,6 +40,7 @@ The published worker can run PDF-only operations and the separate native engine 
   - "`bun run validate` verifies the neutral schema and generated projections agree with the new policy."
 
 ### S2 — Certify managed HTML render from the normal installed PHP SDK
+- **Depends on**: S1
 - **Status**: pending
 - **Files**: `product/yampdf/bindings/php/src/functions.php`, `new:tools/scripts/package/composer-first-render.spec.ts`, `docs/distribution.md`
 - **Gate**: e2e
