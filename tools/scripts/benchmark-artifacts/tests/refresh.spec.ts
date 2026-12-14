@@ -2,9 +2,9 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../benchmark-artifacts.model.ts';
-import { EMPTY_BENCHMARK_MANIFEST } from '../benchmark-artifacts.model.ts';
-import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../refresh.service.ts';
+import type { BenchmarkPlan, Sha256, VerifiedBenchmarkRecord } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { EMPTY_BENCHMARK_MANIFEST } from '../../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256, verifyAttemptEnvelope } from '../../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { parseVerifyArgs } from '../verify.script.ts';
 
 const digest = (char: string): Sha256 => `sha256:${char.repeat(64)}` as Sha256;
@@ -98,7 +98,7 @@ describe('benchmark refresh and retention', () => {
 	});
 });
 
-import { verifyBenchmarkArtifact, verifyRunSummary } from '../verify.service.ts';
+import { verifyBenchmarkArtifact, verifyRunSummary } from '../../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 function summaryFor(planValue: BenchmarkPlan) {
 	return {

@@ -4,10 +4,10 @@ import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { selectWorkload } from '../benchmark/benchmark.service.ts';
-import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256 } from './refresh.service.ts';
+import { benchmarkPlanKey, createVerifiedManifest, manifestDigest, parseBenchmarkManifest, refreshPlan, sha256 } from '../../../libs/benchmark-contract/artifacts/refresh.service.ts';
 import { AwaitingPublicationVerification, resolveCurrentPublicNpmInputs, stageResolvedPublicNpmInputs, type NpmPackageLock, type PublicationReceipt } from './provenance.service.ts';
-import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from './benchmark-artifacts.model.ts';
-import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from './verify.service.ts';
+import type { BenchmarkAttempt, BenchmarkFileReceipt, BenchmarkManifest, BenchmarkPlan, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
+import { listRunEvidenceFiles, verifyBenchmarkArtifact, verifyRunSummary } from '../../../libs/benchmark-contract/artifacts/verify.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const MAX_PREVIOUS_BYTES = 96 * 1024 * 1024;
@@ -118,7 +118,7 @@ function previousVersion(manifest: BenchmarkManifest | null, workloadId: string)
 	return record?.plan.participants.find(({ id }) => id === 'yampdf')?.version ?? null;
 }
 
-async function stageRunRecord(sourceRunDirectory: string, artifactRoot: string, plan: BenchmarkPlan): Promise<Omit<import('./benchmark-artifacts.model.ts').VerifiedBenchmarkRecord, 'key' | 'plan' | 'profile' | 'workloadId'>> {
+async function stageRunRecord(sourceRunDirectory: string, artifactRoot: string, plan: BenchmarkPlan): Promise<Omit<import('../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts').VerifiedBenchmarkRecord, 'key' | 'plan' | 'profile' | 'workloadId'>> {
 	const summaryPath = join(sourceRunDirectory, 'summary.json');
 	const summary = parseJson<Record<string, unknown>>(await readFile(summaryPath, 'utf8'), 'Benchmark summary');
 	verifyRunSummary(summary, plan);
