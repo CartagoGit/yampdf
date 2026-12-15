@@ -8,6 +8,9 @@
 
 }
 
+/* SSR keeps a stable replacement marker without adding a flex-layout wrapper. */
+#preview-chrome { display: contents; }
+
 /* health pill */
 .health {
 	display: inline-flex;
