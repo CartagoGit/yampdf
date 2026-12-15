@@ -369,6 +369,47 @@ try {
     unlink($legacyInspectWorker);
 }
 
+$pdfOnlyWorker = getenv('YAMPDF_WORKER');
+$pdfOnlyOutput = $dir . '/must-not-be-published.pdf';
+try {
+    putenv('YAMPDF_WORKER=' . $dir . '/worker-does-not-exist');
+    try {
+        render(['html' => '<p>x</p>', 'includeImageEvidence' => true], $client);
+        check(false, 'PHP render refuses image evidence before worker launch');
+    } catch (YamPdfException $error) {
+        check($error->errorCode === 'INVALID_INPUT', 'PHP render refuses image evidence before worker launch');
+    }
+    try {
+        renderJob(['contractVersion' => 0, 'operation' => 'repeat', 'repeat' => ['count' => 1, 'allowLargeOutput' => true], 'outputPath' => $pdfOnlyOutput], $client);
+        check(false, 'PHP renderJob refuses file receipt before worker launch');
+    } catch (YamPdfException $error) {
+        check($error->errorCode === 'INVALID_INPUT', 'PHP renderJob refuses file receipt before worker launch');
+    }
+    check(!file_exists($pdfOnlyOutput), 'PHP refused render does not publish output');
+} finally {
+    putenv($pdfOnlyWorker === false ? 'YAMPDF_WORKER' : 'YAMPDF_WORKER=' . $pdfOnlyWorker);
+}
+
+$jsonPayload = '{}';
+$jsonHeader = json_encode(['ok' => true, 'kind' => 'json', 'payloadLength' => strlen($jsonPayload)], JSON_THROW_ON_ERROR);
+$jsonFrame = $dir . '/json-frame.bin';
+$jsonWorker = $dir . '/json-frame-worker';
+file_put_contents($jsonFrame, pack('N', strlen($jsonHeader)) . $jsonHeader . $jsonPayload);
+file_put_contents($jsonWorker, "#!/usr/bin/env php\n<?php echo file_get_contents(" . var_export($jsonFrame, true) . ");");
+chmod($jsonWorker, 0755);
+$pdfOnlyWorker = getenv('YAMPDF_WORKER');
+try {
+    putenv('YAMPDF_WORKER=' . $jsonWorker);
+    try {
+        renderJob(['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>'], new Client($engine));
+        check(false, 'PHP renderJob refuses a non-PDF frame');
+    } catch (YamPdfException $error) {
+        check($error->errorCode === 'IO_ERROR', 'PHP renderJob refuses a non-PDF frame');
+    }
+} finally {
+    putenv($pdfOnlyWorker === false ? 'YAMPDF_WORKER' : 'YAMPDF_WORKER=' . $pdfOnlyWorker);
+}
+
 
 $arrangeSource = renderBatch([
     ['html' => '<main>A</main>', 'size' => ['100mm', '60mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:100mm 60mm;margin:0}']]],
