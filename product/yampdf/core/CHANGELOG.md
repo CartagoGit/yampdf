@@ -1,8 +1,18 @@
 # YamPdf Rust core — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
+
+## 0.11.3 - 2026-12-15
+
+### Changed
+
+- Buffer bulk PDF staging writes
+
+### Fixed
+
+- Preserve text AcroForms in file-backed merges
 
 ## 0.11.2 - 2026-12-14
 

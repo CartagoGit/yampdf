@@ -21,7 +21,7 @@ export function changelogPath(componentPath: string): string {
 
 /** The header every component changelog starts with. */
 function header(title: string, registry: string | null): string {
-	const where = registry ? ` (published on ${registry})` : '';
+	const where = registry ? ` (distribution registry: ${registry})` : '';
 	return `# ${title} — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
@@ -31,10 +31,13 @@ nothing here is typed by hand.
 }
 
 /** Consumer-facing body for one component release. */
-function changelogBody(plan: ChangelogFacts, adoptedCore: string | null): string {
+function changelogBody(plan: ChangelogFacts, adoptedCore: string | null, previousAdoptedCore?: string | null): string {
 	const lines: string[] = [];
 	const changed: string[] = [];
-	if (adoptedCore) changed.push(`Updated YamPdf Core to ${adoptedCore}.`);
+	if (adoptedCore && (previousAdoptedCore === undefined
+		|| (previousAdoptedCore !== null && previousAdoptedCore !== adoptedCore))) {
+		changed.push(`Updated YamPdf Core to ${adoptedCore}.`);
+	}
 	if (plan.dependenciesChanged) changed.push('Changed production dependency requirements or locked versions.');
 	if (plan.apiChange.added.length) changed.push(`Added: ${plan.apiChange.added.join(', ')}.`);
 	if (plan.apiChange.changed.length) changed.push(`Changed: ${plan.apiChange.changed.join(', ')}.`);
@@ -69,6 +72,7 @@ export function renderChangelog(
 	title: string,
 	registry: string | null,
 	adoptedCore: string | null,
+	previousAdoptedCore?: string | null,
 ): string {
 	const head = header(title, registry);
 	// Keep the PREVIOUS ENTRIES only: everything up to the first version
@@ -78,7 +82,7 @@ export function renderChangelog(
 	const firstVersion = previous.indexOf('\n## ');
 	const body = firstVersion >= 0 ? previous.slice(firstVersion + 1) : '';
 	const heading = `## ${plan.nextVersion} - ${new Date().toISOString().slice(0, 10)}`;
-	return `${head}\n${formatReleaseSection(heading, changelogBody(plan, adoptedCore))}${body ? `\n${body}` : ''}`;
+	return `${head}\n${formatReleaseSection(heading, changelogBody(plan, adoptedCore, previousAdoptedCore))}${body ? `\n${body}` : ''}`;
 }
 
 /**
@@ -91,7 +95,11 @@ export function renderChangelog(
  * changelog reads as its own release line.
  */
 export function writeComponentChangelogs(
-	plan: { baseline: string; target: string; componentBaselines?: Record<string, string>; components: Array<{ component: string } & Omit<ChangelogFacts, 'nextVersion'>> },
+	plan: { baseline: string; target: string; componentBaselines?: Record<string, string>; components: Array<{
+		component: string;
+		adoptedCoreVersion?: string | null;
+		previousAdoptedCoreVersion?: string | null;
+	} & Omit<ChangelogFacts, 'nextVersion'>> },
 	registry: Registry,
 	versions: Record<string, string>,
 	coreVersion: string | null,
@@ -111,7 +119,10 @@ export function writeComponentChangelogs(
 		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
 		const componentBaseline = plan.componentBaselines?.[entry.component];
 		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
-		const adoptedCore = def.dependsOn.includes('core') ? coreVersion : null;
+		const adoptedCore = def.dependsOn.includes('core')
+			? (entry.adoptedCoreVersion !== undefined ? entry.adoptedCoreVersion : coreVersion)
+			: null;
+		const previousAdoptedCore = entry.previousAdoptedCoreVersion;
 		let dependenciesChanged = entry.dependenciesChanged;
 		let notes: string | undefined;
 		if (baseline !== plan.target) {
@@ -131,7 +142,7 @@ export function writeComponentChangelogs(
 		const facts = { ...entry, nextVersion: version, notes, dependenciesChanged };
 		if (existing) {
 			const refreshed = replaceReleaseSection(
-				existing, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adoptedCore),
+				existing, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adoptedCore, previousAdoptedCore),
 			);
 			if (refreshed !== null) {
 				if (refreshed !== existing) {
@@ -141,7 +152,7 @@ export function writeComponentChangelogs(
 				continue;
 			}
 		}
-		const text = renderChangelog(existing, facts, def.title, def.registry, adoptedCore);
+		const text = renderChangelog(existing, facts, def.title, def.registry, adoptedCore, previousAdoptedCore);
 		writeFileSync(abs, text);
 		written.push(path);
 	}

@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.10 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.11.3.
+
+### Fixed
+
+- Defer pdfjs until viewer use
+- Retry lazy pdfjs loads safely
+- Close ranged load abort race
+- Preserve configured pdf worker source
+
 ## 0.5.9 - 2026-12-14
 
 ### Compatibility
