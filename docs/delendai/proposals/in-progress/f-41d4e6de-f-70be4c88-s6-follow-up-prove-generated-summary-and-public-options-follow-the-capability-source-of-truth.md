@@ -37,6 +37,7 @@ The review of f-70be4c88 S6 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass. — proven by apps/preview/tests/capabilities.spec.ts, apps/preview/tests/capability-options.spec.ts, libs/capabilities/sdk-operation-examples.service.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/sdk-language-files.spec.ts @6b582fa
 
 ## acceptance
 
