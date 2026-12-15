@@ -1,4 +1,5 @@
 import { Fragment, h } from 'preact';
+import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioSample, StudioVisual } from '../data/studio.model.ts';
 
@@ -270,10 +271,10 @@ function VisualComparison({ visuals, assetBase, t }: { visuals: readonly StudioV
   const canOverlay = visual.overlay;
   return (
     <section class="bench-studio__visuals" data-testid="bench-studio-visuals" aria-labelledby="bench-visuals-title">
-      <div class="bench-studio__section-heading"><h2 id="bench-visuals-title">{t.visuals}</h2><label>{t.page}<select data-testid="bench-studio-page-selector" value={visual.page} onChange={(event) => {
+      <div class="bench-studio__section-heading"><h2 id="bench-visuals-title">{t.visuals}</h2><label>{t.page}<AppSelect data-testid="bench-studio-page-selector" value={visual.page} onChange={(event) => {
         const page = Number((event.currentTarget as HTMLSelectElement).value);
         setActiveIndex(Math.max(0, visuals.findIndex((entry) => entry.page === page)));
-      }}>{visuals.map((entry) => <option value={entry.page} key={entry.page}>{entry.page}</option>)}</select></label></div>
+      }}>{visuals.map((entry) => <option value={entry.page} key={entry.page}>{entry.page}</option>)}</AppSelect></label></div>
       {canOverlay && <label class="bench-studio__toggle"><input type="checkbox" data-testid="bench-studio-visual-overlay-toggle" checked={overlay} onChange={(event) => setOverlay((event.currentTarget as HTMLInputElement).checked)} />{overlay ? t.showSideBySide : t.showOverlay}</label>}
       <div class={`bench-studio__visual-pair${overlay && canOverlay ? ' bench-studio__visual-pair--overlay' : ''}`}>
         <figure><figcaption>{t.left} · {t.page} {visual.page}</figcaption><img src={artifactHref(assetBase, visual.left)} alt={`${t.left}, ${t.page} ${visual.page}`} loading="lazy" /></figure>
@@ -443,15 +444,15 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
       <section class="bench-studio__selection" aria-label={t.selectedData}>
-        <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><select id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
+        <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
           {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
-        </select></div>
-        <div class="bench-studio__select-field"><label for="bench-alternative">{t.comparison}</label><select id="bench-alternative" value={selection.alternative} disabled={!alternatives.length} onChange={(event) => chooseAlternative((event.currentTarget as HTMLSelectElement).value)}>
+        </AppSelect></div>
+        <div class="bench-studio__select-field"><label for="bench-alternative">{t.comparison}</label><AppSelect id="bench-alternative" value={selection.alternative} disabled={!alternatives.length} onChange={(event) => chooseAlternative((event.currentTarget as HTMLSelectElement).value)}>
           {alternatives.length ? alternatives.map((item) => <option value={alternativeId(item)} key={alternativeId(item)}>{item.right.library} {item.right.version}</option>) : <option value="">{t.choose}</option>}
-        </select></div>
-        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><select id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
+        </AppSelect></div>
+        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
           {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
-        </select></div>
+        </AppSelect></div>
         <div class="bench-studio__share"><button type="button" class="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</button><span aria-live="polite">{notice || t.shareHint}</span></div>
       </section>
 

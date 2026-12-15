@@ -195,10 +195,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const htmlText = readPreviewViewSource();
 		expect(htmlText).toContain('id="lang"');
 		expect(htmlText).toContain('id="theme"');
-		expect(htmlText).toContain('value="es"');
-		expect(htmlText).toContain('value="brand"');
-		expect(htmlText).toContain('value="light"');
-		expect(htmlText).toContain('value="dark"');
+		expect(htmlText).toContain('PREVIEW_LINK_LOCALES.map');
+		expect(htmlText).toContain('PREVIEW_LINK_THEMES.map');
 		expect(htmlText).toContain('id="examples"');
 		expect(htmlText).toContain('id="formatHtml"');
 		expect(htmlText).toContain('id="formatCss"');
@@ -377,9 +375,12 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
 		expect(appText).toContain("t('viewerError', lang)");
 		expect(commandText).toContain("if (mode !== 'data' && !state.html.trim())");
-		expect(commandText.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()')).toBeLessThan(commandText.indexOf('this.renderButton.disabled = true'));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = commandText.slice(commandText.indexOf('async renderFinalDocument'), commandText.indexOf('async bootstrapFinalSession'));
+		const validation = renderHandler.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()');
+		const startRender = renderHandler.indexOf('this.setFinalController(controller)');
+		expect(validation).toBeGreaterThanOrEqual(0);
+		expect(validation).toBeLessThan(startRender);
 		const prepare = renderHandler.indexOf('const stagedViewer = await this.prepareFinalViewer({');
 		const commit = renderHandler.indexOf('commitStagedPdf(stagedToken');
 		const publish = renderHandler.indexOf('pdfViewer.publish({');

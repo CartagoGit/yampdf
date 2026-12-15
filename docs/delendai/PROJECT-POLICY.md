@@ -147,3 +147,5 @@ Everything visual in the project (web docs, the PDF playground/preview of `docs/
   compilation on the merge candidate. Missing merge context runs Cargo.
 - `delendai work publish` runs the gate on the merge candidate; nothing lands uncertified.
 - Release PRs to `main` must pass the same gate and the repo CI once it exists.
+
+Pages exception: the owner explicitly authorizes the public YamPdf dashboard deployment only through the dedicated Pages workflow, from an exact released project tag verified against `main`. This does not authorize other deployments, registry publication, settings changes, or secrets.

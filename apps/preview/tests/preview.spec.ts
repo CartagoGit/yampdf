@@ -1078,7 +1078,7 @@ describe('preview server (localhost only, real core)', () => {
 	test('preloads every technology mark while flags remain native image assets', async () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const iconsText = readFileSync(join(import.meta.dir, '../src/client/icons.ui.ts'), 'utf8');
-		const dropdownText = readFileSync(join(import.meta.dir, '../src/client/dropdown.ui.ts'), 'utf8');
+		const dropdownText = readFileSync(join(import.meta.dir, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 		for (const source of [...Object.values(TECHNOLOGY_ICON_PATHS), LANGUAGE_FLAG_PATHS.en, LANGUAGE_FLAG_PATHS.es]) {
 			const response = await fetch(`${server.url}${source}`);
 			expect(response.status).toBe(200);

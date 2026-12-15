@@ -1,3 +1,5 @@
+import { PREFERENCE_TRANSLATIONS } from '../../../../libs/app-shell/preferences.service.ts';
+
 // YamPdf preview inspector — i18n dictionaries (PROJECT-POLICY §4: every
 // visual surface multi-language en/es). Complete key parity is tested.
 export const LANGS = ['en', 'es'] as const;
@@ -165,11 +167,7 @@ export const STRINGS = {
 	viewerError: { en: 'The PDF was generated, but the in-page viewer could not display it.', es: 'El PDF se generó, pero el visor interno no pudo mostrarlo.' },
 	errorPrefix: { en: 'Error', es: 'Error' },
 	serverDown: { en: 'Cannot reach the preview server. Start it with: bun run preview', es: 'No se puede contactar con el servidor. Arráncalo con: bun run preview' },
-	themeBrand: { en: 'Brand', es: 'Marca' },
-	themeLight: { en: 'Light', es: 'Claro' },
-	themeDark: { en: 'Dark', es: 'Oscuro' },
-	language: { en: 'Language', es: 'Idioma' },
-	theme: { en: 'Theme', es: 'Tema' },
+	...PREFERENCE_TRANSLATIONS,
 	previewFrame: { en: 'PDF preview', es: 'Vista previa del PDF' },
 	pageSingular: { en: 'page', es: 'página' },
 	pagePlural: { en: 'pages', es: 'páginas' },
@@ -200,6 +198,7 @@ export const STRINGS = {
 	summaryFiles: { en: 'Separate files', es: 'Archivos separados' },
 	summarySetup: { en: 'Setup steps', es: 'Pasos de preparación' },
 	summaryUnavailable: { en: 'Render a final PDF to generate source.', es: 'Genera un PDF final para crear el código.' },
+	summaryLanguageUnavailable: { en: 'The export language is unavailable.', es: 'El lenguaje de exportación no está disponible.' },
 	summaryCurrent: { en: 'Exact final revision', es: 'Revisión final exacta' },
 	summaryPrevious: { en: 'Previous final revision', es: 'Revisión final anterior' },
 	summarySourceLanguage: { en: 'Export language', es: 'Lenguaje de exportación' },
@@ -207,6 +206,7 @@ export const STRINGS = {
 	sdkExecutionNative: { en: 'YamPdf native renderer', es: 'Motor nativo de YamPdf' },
 	sdkExecutionHint: { en: 'Applies when you choose Render PDF. Projection code and export examples have separate controls.', es: 'Se aplica al pulsar Generar PDF. La proyección y los ejemplos de exportación tienen controles propios.' },
 	sdkExecutionChecking: { en: 'Checking local SDKs…', es: 'Comprobando los SDK locales…' },
+	sdkExecutionLinkUnresolved: { en: 'The link’s SDK could not be verified. Choose an engine in Summary.', es: 'No se pudo verificar el SDK del enlace. Elige un motor en Resumen.' },
 	sdkExecutionConfigured: { en: 'Configured locally', es: 'Configurado en local' },
 	sdkExecutionUnavailable: { en: 'Local installation unavailable', es: 'Instalación local no disponible' },
 	sdkExecutionUnsupported: { en: 'Unavailable for this operation', es: 'No disponible para esta operación' },
