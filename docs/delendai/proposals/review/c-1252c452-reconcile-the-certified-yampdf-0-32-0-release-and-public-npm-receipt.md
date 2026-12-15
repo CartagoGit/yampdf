@@ -2,7 +2,7 @@
 id: c-1252c452
 title: "Reconcile the certified YamPdf 0.32.0 release and public npm receipt"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -42,6 +42,8 @@ Protected promotion #59 merged the reviewed candidate fba85a7d4 into main at 762
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.32.0 ts/v0.13.1 49635551142 1` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
 - criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @fb03982
+- ledger: {"activeMs":755763,"agent":"gpt-6.2-sol","at":"2026-12-15T20:56:43.763Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-1252c452-S1/reconcile-the-certified-yampdf-0-32-0-release","wallMs":3092763}
+- shipped-in: `98338010e586`
 
 ## acceptance
 
