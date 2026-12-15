@@ -2,12 +2,14 @@
 id: x-67b11c43
 title: "Certify the npm candidate with its pinned native renderer and cold Sass runtime"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T16:28:35.500Z
+shipped-in:
+  - "72ac5d7ceaea"
 ---
 
 # x-67b11c43 — Certify the npm candidate with its pinned native renderer and cold Sass runtime
