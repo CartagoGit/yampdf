@@ -46,6 +46,14 @@ pub fn validate_catalog_sources(catalog: &Value, schema: &Value) -> Result<(), Y
         return Err(YamPdfError::new(IO_ERROR, "capabilities", "catalog contractVersion does not match the core contract"));
     }
 
+    let mut schema_ids = HashSet::new();
+    for operation in schema_operations {
+        let id = operation
+            .as_str()
+            .ok_or_else(|| YamPdfError::new(IO_ERROR, "capabilities", "job schema operation id must be a string"))?;
+        schema_ids.insert(id);
+    }
+
     let mut catalog_ids = HashSet::new();
     for operation in operations {
         let id = operation
@@ -55,12 +63,29 @@ pub fn validate_catalog_sources(catalog: &Value, schema: &Value) -> Result<(), Y
         if !catalog_ids.insert(id) {
             return Err(YamPdfError::new(IO_ERROR, "capabilities", format!("duplicate operation: {id}")));
         }
-        for key in ["group", "title", "description", "resultKind", "bindingExport", "source"] {
+        let source = if schema_ids.contains(id) {
+            "job"
+        } else if id == "save" {
+            "transport"
+        } else {
+            return Err(YamPdfError::new(
+                IO_ERROR,
+                "capabilities",
+                format!("catalog operation {id} is not declared by the core contract"),
+            ));
+        };
+        if operation.get("source").and_then(Value::as_str) != Some(source) {
+            return Err(YamPdfError::new(
+                IO_ERROR,
+                "capabilities",
+                format!("operation {id} has invalid source: expected {source}"),
+            ));
+        }
+        for key in ["group", "title", "description", "resultKind", "bindingExport"] {
             if operation.get(key).and_then(Value::as_str).is_none_or(str::is_empty) {
                 return Err(YamPdfError::new(IO_ERROR, "capabilities", format!("operation {id} has invalid {key}")));
             }
         }
-        let source = operation.get("source").and_then(Value::as_str).unwrap_or_default();
         for field_name in ["requiredFields", "optionalFields"] {
             let fields = operation
                 .get(field_name)
@@ -88,18 +113,6 @@ pub fn validate_catalog_sources(catalog: &Value, schema: &Value) -> Result<(), Y
         }
     }
 
-    let mut schema_ids = HashSet::new();
-    for operation in schema_operations {
-        let id = operation
-            .as_str()
-            .ok_or_else(|| YamPdfError::new(IO_ERROR, "capabilities", "job schema operation id must be a string"))?;
-        schema_ids.insert(id);
-    }
-    for id in &catalog_ids {
-        if !schema_ids.contains(*id) && *id != "save" {
-            return Err(YamPdfError::new(IO_ERROR, "capabilities", format!("catalog operation {id} is not declared by the core contract")));
-        }
-    }
     for id in &schema_ids {
         if !catalog_ids.contains(*id) {
             return Err(YamPdfError::new(IO_ERROR, "capabilities", format!("job operation {id} is missing from the catalog")));
