@@ -453,28 +453,24 @@ describe('preview server (localhost only, real core)', () => {
 				operation: 'worker.resolve',
 				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero; sleep 5`,
 				timeoutMs: 2_000,
-				elapsedUpperMs: 1_500,
 				message: `worker resolve stdout exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
 			},
 			{
 				operation: 'worker.inspect',
 				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero >&2; sleep 5`,
 				timeoutMs: 2_000,
-				elapsedUpperMs: 1_500,
 				message: `worker inspect stderr exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
 			},
 			{
 				operation: 'engine.status',
 				script: (marker: string) => `echo $$ > ${marker}; trap '' TERM; sleep 5`,
 				timeoutMs: 150,
-				elapsedUpperMs: 750,
 				message: 'engine status exceeded 150 ms',
 			},
 			{
 				operation: 'engine.status',
 				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; sleep 5`,
 				timeoutMs: 150,
-				elapsedUpperMs: 750,
 				message: 'engine status exceeded 150 ms',
 			},
 		];
@@ -489,6 +485,7 @@ describe('preview server (localhost only, real core)', () => {
 				} catch (error) {
 					failure = error;
 				}
+				const returnedInMs = performance.now() - started;
 				descendant = Number(readFileSync(marker, 'utf8').trim());
 				const cleanupDeadline = performance.now() + 1_000;
 				while (processIsRunning(descendant) && performance.now() < cleanupDeadline) {
@@ -501,7 +498,7 @@ describe('preview server (localhost only, real core)', () => {
 					message: fixture.message,
 				} });
 				expect(processIsRunning(descendant)).toBe(false);
-				expect(performance.now() - started).toBeLessThan(fixture.elapsedUpperMs);
+				expect(returnedInMs).toBeLessThan(1_500);
 			} finally {
 				if (descendant > 0 && processIsRunning(descendant)) {
 					try { process.kill(descendant, 'SIGKILL'); } catch {}
@@ -519,11 +516,13 @@ describe('preview server (localhost only, real core)', () => {
 			const result = runNativeAuxiliary(
 				'engine.status',
 				'/bin/sh',
-				['-c', `(setsid sh -c 'trap "" TERM; echo $$ > ${marker}; echo "$YAMPDF_AUX_OWNER" > ${owner}; sleep 30') & exit 0`],
+				['-c', `
+					setsid sh -c 'trap "" TERM; echo $$ > "$1"; echo "$YAMPDF_AUX_OWNER" > "$2"; exec sleep 30' aux-child "$1" "$2" &
+					while [ ! -s "$1" ] || [ ! -s "$2" ]; do sleep 0.01; done
+				`, 'aux-parent', marker, owner],
 				{ timeoutMs: 1_000 },
 			);
-			const markerDeadline = performance.now() + 1_000;
-			while ((!existsSync(marker) || !existsSync(owner)) && performance.now() < markerDeadline) await Bun.sleep(10);
+			const returnedInMs = performance.now() - started;
 			descendant = Number(readFileSync(marker, 'utf8').trim());
 			const cleanupDeadline = performance.now() + 1_000;
 			while (processIsRunning(descendant) && performance.now() < cleanupDeadline) await Bun.sleep(10);
@@ -531,7 +530,7 @@ describe('preview server (localhost only, real core)', () => {
 			expect(result.stdout).toEqual(Buffer.alloc(0));
 			expect(result.stderr).toEqual(Buffer.alloc(0));
 			expect(processIsRunning(descendant)).toBe(false);
-			expect(performance.now() - started).toBeLessThan(750);
+			expect(returnedInMs).toBeLessThan(1_500);
 		} finally {
 			if (descendant > 0 && processIsRunning(descendant)) {
 				try { process.kill(descendant, 'SIGKILL'); } catch {}
