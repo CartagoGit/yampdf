@@ -45,6 +45,21 @@ The current benchmark runner rejects non-smoke profiles even though the contract
 - `bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records both full 150,000-input workloads and their independent semantic checks on the declared platform.
 - `bun run typecheck` and `bun run validate` pass.
 
+## Implementation evidence
+
+The stress CLI lists all six declared workloads before attempting release admission. The focused runner suite passed 20 tests. It checks release and worker identity rejection, ordered corpus materialization and the independent distinct and repeated workload selection.
+
+The public [v0.29.0 worker](https://github.com/CartagoGit/yampdf/releases/tag/v0.29.0) completed both full workloads on Linux x64 glibc. The annotated tag resolves to `576fd38866553fbbf3cbfca8ae78238ef88fb3a7` and identifies core `0.11.3`. The admitted worker SHA-256 is `3662a74fe079516b643f91366357fbc7b2f482f63fec458f9fc0897b16e62564`. The worker asset manifest SHA-256 is `ed664a0ebaa6ecc5e183f3b82520118ac13ac320b56ac6ed3a38631226d89209`. Release checksums and all target build receipts matched the asset manifest.
+
+| Workload | Physical files | Setup wall | Worker elapsed | Worker peak RSS | Oracle elapsed |
+|---|---:|---:|---:|---:|---:|
+| `merge-150000-distinct-file` | 150,000 | 38.032 s | 9.979 s | 73,720 KiB | 126.245 s |
+| `merge-150000-repeated-file` | 1 | 5.308 s | 11.285 s | 73,968 KiB | 131.928 s |
+
+Both receipts record 150,000 ordered logical inputs and 150,000 verified pages. qpdf 11.3.0 confirmed page count and strict pypdf 7.3.1 checked page geometry, rotation, ordered text, direct link destinations and distinct editable text fields across every placement. Each container had one CPU. The worker had 1 GiB and the oracle had 2 GiB. Input directories and containers were removed after use. The v0.27.0 negative control passed provenance admission and the merge, then failed the semantic check because its output lacked the registered AcroForm.
+
+The ordered corpus SHA-256 values are `d997aca9c168f7eb95f37fe96a7d7a503803c8f91dc2b67bf5d5a8bdb994e947` for distinct inputs and `9622ab2bd74e38a70ef33748a324f561b784e0f4e8ad91e0d0b3d05ec28997b3` for repeated inputs. The independently rehashed output SHA-256 values are `85767c2ce15214b0667d58d61f2c5953e3f2d800de372115adef09335a8db718` and `fce79b8fc14060641acb180adfe6a07ecbc614bbe25450a37ad8a2a11d9ca16a` respectively. The full local receipts are retained under the ignored `.cache/yampdf/checkpoints/release-0.29.0/f6-published-worker-audit/v0.29-official-pbfBIr/` directory.
+
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
