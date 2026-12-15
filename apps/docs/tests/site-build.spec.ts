@@ -1,0 +1,103 @@
+import { beforeAll, expect, test } from "bun:test";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, brandLogoSrcSet } from "../../../libs/app-shell/brand-assets.constant.ts";
+import { buildBrandLogoVariants } from "../../../libs/app-shell/brand-variants.service.ts";
+import { buildDocs } from "../src/server/build.script";
+import { copy } from "../src/i18n/site.constant";
+import support from "../../../docs/planning/support-matrix.json";
+import catalog from "../../../releases/distribution.json";
+
+const dist = join(import.meta.dir, "../dist");
+
+beforeAll(async () => {
+  await buildDocs("/");
+  await buildDocs("/yampdf");
+});
+
+test("static docs output contains both locales and every route", () => {
+  for (const route of ["", "distribution", "es", "es/distribution"]) {
+    expect(existsSync(join(dist, route, "index.html"))).toBe(true);
+  }
+  expect(existsSync(join(dist, "assets/site-controls.ui.js"))).toBe(true);
+  const spanish = readFileSync(join(dist, "es/index.html"), "utf8");
+  expect(spanish).toContain('lang="es"');
+  expect(spanish).toContain("Documentación y herramientas");
+});
+
+test("base-path build keeps links and matrix facts inside the configured path", () => {
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  const matrix = readFileSync(join(dist, "distribution/index.html"), "utf8");
+  expect(home).toContain("/yampdf/assets/site-controls.ui.js");
+  expect(home).toContain("/yampdf/distribution/");
+  expect(home).toContain("/yampdf/es/");
+  expect(home).toContain('value="light"');
+  expect(home).toContain('value="dark"');
+  expect(home).toContain('data-theme="brand"');
+  expect(home).toContain('class="app-panel dashboard__destination"');
+  expect(matrix).toContain("linux-x64-gnu");
+  expect(matrix).toContain('class="app-panel runtime-matrix__component"');
+  expect(matrix).toContain("/yampdf/es/distribution/");
+  expect(matrix).not.toContain("<style>");
+});
+
+test("public Docs CLI builds the shared Preact header with its configured base path", async () => {
+  const repositoryRoot = join(import.meta.dir, "../../..");
+  const result = spawnSync("bun", ["run", "docs:build"], {
+    cwd: repositoryRoot,
+    encoding: "utf8",
+    env: { ...process.env, DOCS_BASE: "/yampdf/" },
+    timeout: 30_000,
+  });
+  expect(result.error).toBeUndefined();
+  expect(result.status).toBe(0);
+  expect(`${result.stdout}\n${result.stderr}`).not.toContain("ReferenceError");
+
+  const home = readFileSync(join(dist, "index.html"), "utf8");
+  expect(home).toContain('<header class="site-header app-shell__bar app-shell__bar--with-navigation">');
+  expect(home).toContain('class="app-shell__navigation"');
+  expect(home).toContain('class="app-footer app-shell__footer site-footer"');
+  for (const { filename } of Object.values(BRAND_ASSETS)) {
+    const source = readFileSync(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename));
+    const published = readFileSync(join(dist, BRAND_ASSET_DIRECTORY, filename));
+    expect(published.equals(source), filename).toBe(true);
+  }
+  for (const { filename, bytes } of await buildBrandLogoVariants(repositoryRoot)) {
+    const published = readFileSync(join(dist, BRAND_ASSET_DIRECTORY, filename));
+    expect(published.equals(bytes), filename).toBe(true);
+    expect(published.byteLength, filename).toBeLessThan(BRAND_LOGO_MAX_BYTES);
+  }
+  for (const localePath of ["", "es"]) {
+    for (const route of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ts"]) {
+      const page = readFileSync(join(dist, localePath, route, "index.html"), "utf8");
+      const bootstrap = /<script>([\s\S]+?)<\/script>/u.exec(page);
+      expect(bootstrap?.[1]).toContain("yampdf-theme");
+      expect(Buffer.byteLength(bootstrap?.[1] ?? "")).toBeLessThanOrEqual(2_048);
+      expect(page.indexOf('href="/yampdf/assets/site.css"')).toBeGreaterThan(bootstrap?.index ?? page.length);
+      expect(page).toMatch(/<script src="\/yampdf\/assets\/site-controls\.ui\.js" defer(?:="")?><\/script>/u);
+      expect(page).toContain('href="/yampdf/assets/branding/favicon.svg"');
+      expect(page).toContain('src="/yampdf/assets/branding/logo.png"');
+      expect(page).toContain(`srcset="${brandLogoSrcSet("/yampdf/")}"`);
+      expect(page).toContain('src="/yampdf/assets/branding/banner.png"');
+    }
+  }
+  expect(home).toContain('class="dashboard__intro"');
+  expect(home).toContain("/yampdf/assets/site.css");
+});
+
+test.each(["en", "es"] as const)("shows catalog runtime and planned registry evidence in %s", (locale) => {
+  const languageRoot = locale === "es" ? "es" : "";
+  const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
+  expect(matrix).toContain(copy[locale].compatibility);
+  for (const id of ["go", "dotnet", "java"] as const) {
+    const profile = support.runtimeVersions[id];
+    const { minimum, tested } = profile;
+    const floor = "legacyMinimum" in profile && profile.legacyMinimum
+      ? copy[locale].runtimeLegacyMinimum
+      : copy[locale].runtimeMinimum;
+    expect(matrix).toContain(`<dt>${floor}</dt><dd>${minimum}</dd>`);
+    for (const version of tested) expect(matrix).toContain(version);
+    expect(matrix).toContain(`${catalog.candidateFormats[id].plannedRegistry}<small>${copy[locale].plannedRegistry}</small>`);
+  }
+});
