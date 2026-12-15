@@ -291,7 +291,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 			expect(notes).not.toContain('Explain what the resolver does');
 			expect(notes).not.toContain('Cover more resolver examples');
 		}
-		expect(initial[1]).toContain('Updated YamPdf Core to 0.1.0.');
+		expect(initial[1]).not.toContain('Updated YamPdf Core');
 		expect(initial[3]).toBe(unchangedCore);
 
 		const preparePaths = ['package.json', 'releases', ...paths, 'bindings/lib/package.json'];

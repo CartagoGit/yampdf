@@ -19,9 +19,13 @@ import {
 import { versionFilePath, versionFileSource } from '../version_files.service.ts';
 import { nativeDependencyDrift, writeNativeDependencies } from '../native_dependencies.service.ts';
 import { tryParseVersion } from '../version.helper.ts';
+import { phpCoreAdoptionFromWorkingTree } from '../php-worker-adoption.service.ts';
 
 const registry = loadRegistry(ROOT);
-const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
+const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as {
+	versions: Record<string, string>;
+	components?: Record<string, { adoptedCoreVersion?: string }>;
+};
 
 test('ranges: the supported grammar is evaluated exactly', () => {
 	expect(satisfiesRange('0.1.1', '>=0.1.0 <0.2.0')).toBe(true);
@@ -44,14 +48,25 @@ test('ranges: the supported grammar is evaluated exactly', () => {
 });
 
 test('every binding declares the core range it requires', () => {
+	const compatibility = buildCompatibility(registry, ledger.versions, ROOT);
 	for (const [id, def] of Object.entries(registry.components)) {
 		if (def.kind === 'rust' && def.dependsOn.length === 0) continue;
 		if (!def.publishable) continue; // a developer tool ships no package
 		const req = readCoreRequirement(ROOT, id, def.kind, def.manifest);
 		const range = req.range;
 		expect(range, `${id} declares no core range (${req.source})`).toBeTruthy();
-		expect(satisfiesRange(ledger.versions.core ?? '', range ?? ''), `${id} range does not admit the current core`).toBe(true);
+		const adoptedCore = compatibility.components[id]?.coreVersion ?? ledger.versions.core ?? '';
+		expect(satisfiesRange(adoptedCore, range ?? ''), `${id} range does not admit its recorded core ${adoptedCore}`).toBe(true);
 	}
+});
+
+test('PHP compatibility uses its certified worker adoption, independently of the project core version', () => {
+	const php = buildCompatibility(registry, ledger.versions, ROOT).components.php!;
+	const recorded = ledger.components?.php?.adoptedCoreVersion;
+	const admitted = phpCoreAdoptionFromWorkingTree(ROOT);
+	expect(php.coreVersion).toBe(admitted);
+	if (recorded) expect(php.coreVersion).toBe(recorded);
+	expect(php.coreVersion).not.toBeNull();
 });
 
 test('the compatibility manifest on disk matches what the engine generates', () => {
@@ -100,6 +115,8 @@ test('the manifest records every component with its contract versions', () => {
 		expect(c.abiVersions, id).toEqual([0]);
 		if (id === 'core' || !releasesFromGit(registry.components[id]!)) {
 			expect(c.coreVersion, id).toBeNull();
+		} else if (id === 'php') {
+			expect(c.coreVersion, id).toBe(phpCoreAdoptionFromWorkingTree(ROOT));
 		} else {
 			expect(c.coreVersion, id).toBe(ledger.versions.core ?? null);
 		}
