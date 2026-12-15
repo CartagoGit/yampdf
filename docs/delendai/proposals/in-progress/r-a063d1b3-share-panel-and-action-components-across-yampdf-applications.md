@@ -2,7 +2,7 @@
 id: r-a063d1b3
 title: "Share panel and action components across YamPdf applications"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
