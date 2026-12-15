@@ -2,7 +2,7 @@
 id: c-c55d8791
 title: "Prepare the YamPdf 0.32.0 pre-alpha release candidate"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
