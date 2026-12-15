@@ -2,7 +2,7 @@
 id: c-4a87c0bb
 title: "c-99515ccf S1 follow-up: Verify and record the exact public npm release receipt"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
