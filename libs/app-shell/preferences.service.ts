@@ -3,7 +3,7 @@ import {
   PREVIEW_LINK_THEMES,
   type PreviewLinkLocale,
   type PreviewLinkTheme,
-} from '../capabilities/preview-link.model.ts';
+} from '../capabilities/preview-link-preferences.constant.ts';
 
 type PreferenceStorage = Pick<Storage, 'getItem' | 'setItem'>;
 const THEME_KEY = 'yampdf-theme';

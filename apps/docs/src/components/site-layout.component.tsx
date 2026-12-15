@@ -1,11 +1,14 @@
 /** @jsx h */
-import { h } from "preact";
+import { createContext, h } from "preact";
 import type { ComponentChildren } from "preact";
+import { useContext } from "preact/hooks";
 import { copy, type Locale } from "../i18n/site.constant";
 import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { AppFooter, AppHeader, AppIdentity } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
+
+export const DocsThemeBootstrap = createContext("");
 
 export type SiteProps = {
   locale: Locale;
@@ -23,6 +26,7 @@ export function SiteLayout({
   children,
 }: SiteProps) {
   const t = copy[locale];
+  const themeBootstrap = useContext(DocsThemeBootstrap);
   const alternateHref = docsLocaleSwitch(base, locale, routePath);
   const localeLinks = locale === "en" ? { es: alternateHref } : { en: alternateHref };
   const items = docsNavigation(base, locale, routePath, {
@@ -40,6 +44,7 @@ export function SiteLayout({
         <title>{title}</title>
         <link rel="alternate" hreflang={locale === "en" ? "es" : "en"} href={alternateHref} />
         <link rel="icon" href={brandAssetHref(base, "favicon")} />
+        <script dangerouslySetInnerHTML={{ __html: themeBootstrap }} />
         <link rel="stylesheet" href={`${base}assets/site.css`} />
       </head>
       <body>

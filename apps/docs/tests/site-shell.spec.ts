@@ -31,10 +31,33 @@ async function press(client: PreviewCdpClient, key: string, code: string, virtua
   await client.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: virtualKey });
 }
 
+async function readHydratedShell(client: PreviewCdpClient, url: string): Promise<unknown> {
+  const expression = `(() => {
+    if (location.href !== ${JSON.stringify(url)} || !document.querySelector('#theme + [role=combobox]')) return null;
+    return {
+      url: location.href,
+      locale: document.documentElement.lang,
+      theme: document.documentElement.dataset.theme,
+      selection: document.querySelector('#theme').value,
+      logo: document.querySelector('.app-shell__logo').getAttribute('src'),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  })()`;
+  const deadline = Date.now() + 15_000;
+  for (let remaining = deadline - Date.now(); remaining > 0; remaining = deadline - Date.now()) {
+    if (!client.navigation.isAttached) throw new Error(`Docs shell target detached at ${url}`);
+    const shell = await client.evaluateAtCurrentReadyDocument(expression, Math.min(remaining, 5_000));
+    if (shell !== null) return shell;
+    await Bun.sleep(25);
+  }
+  throw new Error(`Docs shell controls did not initialize at ${url}`);
+}
+
 test("the built Docs shell supports keyboard navigation and readable themes", async () => {
   const output = await mkdtemp(join(tmpdir(), "yampdf-docs-shell-"));
   try {
     await buildDocs(base, output);
+    let waitForSiteControls: Promise<void> | undefined;
     const server = Bun.serve({
       hostname: "127.0.0.1",
       port: 0,
@@ -42,6 +65,10 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
         const path = new URL(request.url).pathname;
         if (!path.startsWith(base)) return new Response(null, { status: 404 });
         const file = Bun.file(join(output, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+        if (path === base + "assets/site-controls.ui.js") {
+          await waitForSiteControls;
+          return new Response(file, { headers: { "Cache-Control": "no-store" } });
+        }
         return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
       },
     });
@@ -204,16 +231,27 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
           const localePath = targetLocale === "es" ? "es/" : "";
           for (const section of ["", "distribution/", "benchmarks/", "downloads/"]) {
             const url = new URL(base + localePath + section, server.url).href;
-            await browser.client.send("Page.navigate", { url });
-            await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
-            expect(await browser.client.evaluate(`(() => ({
-              url: location.href,
-              locale: document.documentElement.lang,
-              theme: document.documentElement.dataset.theme,
-              selection: document.querySelector('#theme').value,
-              logo: document.querySelector('.app-shell__logo').getAttribute('src'),
-              overflow: document.documentElement.scrollWidth > window.innerWidth,
-            }))()`)).toEqual({ url, locale: targetLocale, theme: "forest", selection: "forest", logo: base + "assets/branding/logo.png", overflow: false });
+            // Hold the bundle on Downloads so this also covers an interactive document before its controls initialize.
+            const controls = section === "downloads/" ? Promise.withResolvers<void>() : undefined;
+            waitForSiteControls = controls?.promise;
+            try {
+              await browser.client.send("Page.navigate", { url });
+              await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+              if (controls) {
+                expect(await browser.client.evaluate(`({
+                  url: location.href,
+                  storedTheme: localStorage.getItem('yampdf-theme'),
+                  appliedTheme: document.documentElement.dataset.theme,
+                  enhanced: Boolean(document.querySelector('#theme + [role=combobox]'))
+                })`)).toEqual({ url, storedTheme: "forest", appliedTheme: "forest", enhanced: false });
+              }
+              const shell = readHydratedShell(browser.client, url);
+              controls?.resolve();
+              expect(await shell).toEqual({ url, locale: targetLocale, theme: "forest", selection: "forest", logo: base + "assets/branding/logo.png", overflow: false });
+            } finally {
+              controls?.resolve();
+              waitForSiteControls = undefined;
+            }
           }
         } finally {
           await browser.close();
