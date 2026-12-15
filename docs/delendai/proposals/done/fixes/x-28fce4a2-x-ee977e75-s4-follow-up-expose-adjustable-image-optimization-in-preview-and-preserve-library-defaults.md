@@ -2,11 +2,13 @@
 id: x-28fce4a2
 title: "x-ee977e75 S4 follow-up: Expose adjustable image optimization in Preview and preserve library defaults"
 kind: fix
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-13
 follows: x-ee977e75 S4
+shipped-in:
+  - "f4782f8f118d"
 ---
 
 # x-28fce4a2 — x-ee977e75 S4 follow-up: Expose adjustable image optimization in Preview and preserve library defaults
