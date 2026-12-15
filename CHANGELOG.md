@@ -14,9 +14,9 @@ Lifecycle stage: pre-alpha.
 - YamPdf TypeScript/JavaScript binding 0.12.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
 - YamPdf Python binding 0.12.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
 - YamPdf PHP binding 0.11.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
-- YamPdf Go SDK (source distribution candidate) 0.1.17. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
-- YamPdf .NET SDK (source distribution candidate) 0.1.17. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
-- YamPdf Java SDK (source distribution candidate) 0.1.14. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.0. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.0. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.2.0. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.6.0. See [component changelog](apps/preview/CHANGELOG.md).
 - YamPdf local script runner 0.1.11. See [component changelog](apps/runner/CHANGELOG.md).
 - YamPdf Benchmarks Studio 0.1.5. See [component changelog](apps/benchmarks/CHANGELOG.md).
