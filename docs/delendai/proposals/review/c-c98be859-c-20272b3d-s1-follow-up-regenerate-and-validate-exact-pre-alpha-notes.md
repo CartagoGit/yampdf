@@ -2,7 +2,7 @@
 id: c-c98be859
 title: "c-20272b3d S1 follow-up: Regenerate and validate exact pre-alpha notes"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-13
@@ -32,13 +32,16 @@ The review of c-20272b3d S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Regenerate and validate exact pre-alpha notes
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun run release:plan --json` reports the exact work candidate and version 0.19.0 pre-alpha with no blockers. — proven by a spec `delendai work deliver` runs"
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` generates exact release notes and produces identical file bytes on the second run, with unchanged component versions and registry publication state. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `5f659fb4de34`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
