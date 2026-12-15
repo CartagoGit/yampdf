@@ -2,7 +2,7 @@
 id: x-6ab21272
 title: "Use an unsigned deterministic PDF in npm native smoke"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-15
@@ -30,12 +30,16 @@ The packaged merge smoke currently uses a certified signed PDF as its positive i
 - global_gate: none
 
 ### S1 — Generate a valid unsigned merge fixture
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/npm-native-smoke.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` creates a deterministic unsigned one-page PDF, preserves paths with spaces, and passes packaged Node CJS/ESM/Bun/Sass assertions; signed rejection remains covered by `product/yampdf/core/tests/bulk_merge_forms_spec.rs`."
+- ledger: {"activeMs":138069,"agent":"gpt-5.6-luna","at":"2026-12-15T04:49:36.069Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-6ab21272-S1-G2/npm-native-smoke-unsigned-fixture-implementation","wallMs":138069}
+- shipped-in: `87bd97437ef7`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
