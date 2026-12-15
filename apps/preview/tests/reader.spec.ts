@@ -8,10 +8,13 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { GlobalWorkerOptions } from 'pdfjs-dist/build/pdf.mjs';
+import { h } from 'preact';
+import { render } from 'preact-render-to-string';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { BUILTIN_EXAMPLES, allExamples, loadUserExamples, saveUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { DocumentStateStore } from '../src/client/document-state.model.ts';
 import { TemplateFeatureService } from '../src/features/templates/template-feature.service.ts';
+import { PdfViewerComponent } from '../src/client/components/pdf-viewer.component.tsx';
 import {
 	PDF_VIEWER_MAX_TRACK_HEIGHT,
 	PdfViewerLayout,
@@ -43,7 +46,6 @@ const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const css = readPreviewStyleSource();
 const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
-const pdfViewerComponent = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const pdfViewerController = readFileSync(join(HERE, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
 const viewerProgressComponent = readFileSync(join(HERE, '../src/client/components/viewer-progress.component.tsx'), 'utf8');
 const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
@@ -346,22 +348,23 @@ describe('truthful PDF scale model', () => {
 
 describe('reader toolbar: zoom + fullscreen + export', () => {
 	test('toolbar wires one-shot fit, direct 100 percent, page jump, fullscreen, open and download', () => {
+		const viewerMarkup = render(h(PdfViewerComponent, {}));
 		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'zoomLevel', 'pageJump', 'pageJumpTotal', 'fullscreen', 'openPdf', 'downloadPdf']) {
-			expect(html).toContain(`id="${id}"`);
+			expect(viewerMarkup).toContain(`id="${id}"`);
 		}
-		const pageJump = pdfViewerComponent.match(/<input(?=[^>]*id="pageJump")(?=[^>]*type="number")(?=[^>]*disabled)[^>]*\/>/)?.[0];
+		const pageJump = viewerMarkup.match(/<input(?=[^>]*id="pageJump")(?=[^>]*type="number")(?=[^>]*disabled)[^>]*>/)?.[0];
 		expect(pageJump).toBeDefined();
-		const zoomInput = pdfViewerComponent.match(/<input(?=[^>]*id="zoomLevel")(?=[^>]*data-command="zoom-set")(?=[^>]*type="text")(?=[^>]*inputMode="decimal")(?=[^>]*disabled)[^>]*\/>/)?.[0];
+		const zoomInput = viewerMarkup.match(/<input(?=[^>]*id="zoomLevel")(?=[^>]*data-command="zoom-set")(?=[^>]*type="text")(?=[^>]*inputmode="decimal")(?=[^>]*disabled)[^>]*>/)?.[0];
 		expect(zoomInput).toContain('value="100%"');
 		for (const [id, command] of [['fitWidth', 'width'], ['fitPageHeight', 'page-height'], ['fitAllPages', 'document-height']] as const) {
-			const fit = pdfViewerComponent.match(new RegExp(`<button(?=[^>]*id="${id}")(?=[^>]*data-fit-command="${command}")[^>]*>`))?.[0];
+			const fit = viewerMarkup.match(new RegExp(`<button(?=[^>]*id="${id}")(?=[^>]*data-fit-command="${command}")[^>]*>`))?.[0];
 			expect(fit).toBeDefined();
 			expect(fit).not.toContain('aria-pressed');
 		}
-		expect(pdfViewerComponent).not.toContain('aria-pressed=');
+		expect(viewerMarkup).not.toContain('aria-pressed=');
 		expect(html).not.toContain('id="save"');
-		const openPdf = html.match(/<a(?=[^>]*id="openPdf")[^>]*>/)?.[0];
-		const downloadPdf = html.match(/<a(?=[^>]*id="downloadPdf")[^>]*>/)?.[0];
+		const openPdf = viewerMarkup.match(/<a(?=[^>]*id="openPdf")[^>]*>/)?.[0];
+		const downloadPdf = viewerMarkup.match(/<a(?=[^>]*id="downloadPdf")[^>]*>/)?.[0];
 		for (const link of [openPdf, downloadPdf]) {
 			expect(link).toContain('aria-disabled="true"');
 			expect(link).not.toContain('href=');
