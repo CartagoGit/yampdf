@@ -38,6 +38,7 @@ The support matrix records native Preview and installed TypeScript renderer evid
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and describes macOS/Windows as outside nightly execution without calling their separately evidenced platform surfaces unverified."
   - "`bun run validate` exits 0 and validates the support matrix, its consumer, and quality documentation with the renamed nightly-only field."
   - "`bun test apps/docs/tests/distribution.spec.ts apps/docs/tests/site-build.spec.ts --bail` proves the support-matrix derived surface still builds with platform-specific evidence intact."
+- criterion-evidence: 3 pass apps/docs/tests/distribution.spec.ts @9dec5c7
 
 ## acceptance
 
