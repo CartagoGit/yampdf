@@ -2,11 +2,13 @@
 id: x-ee6b62da
 title: "x-b03cb78b S1 follow-up: S1"
 kind: fix
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-14
 follows: x-b03cb78b S1
+shipped-in:
+  - "cd3f692c6e95513783b870eda0219187a645ece6"
 ---
 
 # x-ee6b62da — x-b03cb78b S1 follow-up: S1
@@ -31,15 +33,17 @@ The review of x-b03cb78b S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — S1
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/composer-root-compatibility.spec.ts`, `docs/distribution.md`, `README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` derives version, compatibility, autoload and technical-tag expectations from the actual binding manifest in a network-disabled Docker fixture; `bun run validate` passes and docs link Packagist submission without presenting the static feed as deployed. — proven by tools/scripts/package/composer-root-compatibility.spec.ts"
 - shipped-in: `cd3f692c6e95`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at cd3f692c6e95, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) Verified cd3f692c6e95513783b870eda0219187a645ece6: standalone Bun test passed 1/1 with 14 expect() calls through Docker --network none; bun run validate exited… — Reviewed the first-parent delivery diff and current release ledger/worktree metadata: root yampdf/yampdf manifest and PHP component manifest are distinct; component 0.10.7 and project v0.29.0 remain separate; apps/external-mcp/package.json exists; guide submits https://github.com/CartagoGit/yampdf and confines the static feed to operator rehearsal.
 
 ## acceptance
 
