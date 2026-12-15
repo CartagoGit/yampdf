@@ -2,7 +2,7 @@
 id: f-37811ddc
 title: "Certify and approve merged PDFs while preserving supported editable fields"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-15
