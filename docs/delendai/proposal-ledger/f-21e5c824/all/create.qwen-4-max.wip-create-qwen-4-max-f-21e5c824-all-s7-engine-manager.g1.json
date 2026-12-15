@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-21e5c824",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-21e5c824-all/s7-engine-manager",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T07:14:13.338Z"
+}
