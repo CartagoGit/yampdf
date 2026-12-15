@@ -10,7 +10,7 @@ import { openOwnedPreviewBrowser, type PreviewCdpClient } from './devtools-brows
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
-const dropdownSource = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
+const dropdownSource = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 
 describe('local dropdown assets', () => {
 	test('ships every portfolio language flag and requested technology logo', () => {
@@ -32,6 +32,8 @@ describe('local dropdown assets', () => {
 describe('dropdown decoration contract', () => {
 	test('accepts local preview SVGs and six-digit hex swatches only', () => {
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/en.svg')).toBe('/assets/preview/flags/en.svg');
+		expect(normalizeDropdownIconSrc('/yampdf/assets/preview/flags/es.svg')).toBe('/yampdf/assets/preview/flags/es.svg');
+		expect(normalizeDropdownIconSrc('//example.org/assets/preview/flags/es.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/icons/typescript.svg')).toBe('/assets/preview/icons/typescript.svg');
 		expect(normalizeDropdownIconSrc('https://example.com/en.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/../secret.svg')).toBeUndefined();
