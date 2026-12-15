@@ -41,6 +41,9 @@ The review of r-28ea5d22 S1 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/devtools-browser.helper.spec.ts"
   - "`bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/devtools-browser.helper.spec.ts"
   - "`bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/devtools-browser.helper.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @bb5194d
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bb5194d
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @bb5194d
 
 ## acceptance
 
