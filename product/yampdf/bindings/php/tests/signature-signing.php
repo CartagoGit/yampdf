@@ -83,6 +83,39 @@ try {
         throw new RuntimeException('nested signing data exposed signer configuration');
     }
 
+    $operations = json_decode(
+        (string) file_get_contents(__DIR__ . '/../../../core/contract/fixtures/render-job-operations.json'),
+        true,
+        512,
+        JSON_THROW_ON_ERROR,
+    );
+    unlink($capture);
+    foreach ($operations['invalid'] as $job) {
+        try {
+            \YamPdf\renderJob($job, $client);
+            throw new RuntimeException('invalid renderJob operation reached worker transport');
+        } catch (\YamPdf\YamPdfException $error) {
+            if ($error->errorCode !== 'INVALID_INPUT') { throw $error; }
+        }
+        if (is_file($capture)) { throw new RuntimeException('invalid renderJob operation contacted worker'); }
+    }
+    putenv('YAMPDF_WORKER=' . $dir . '/missing-worker');
+    try {
+        \YamPdf\renderJob(['contractVersion' => 0]);
+        throw new RuntimeException('missing renderJob operation was accepted');
+    } catch (\YamPdf\YamPdfException $error) {
+        if ($error->errorCode !== 'INVALID_INPUT') { throw $error; }
+    } finally {
+        putenv('YAMPDF_WORKER=' . $worker);
+    }
+    foreach ($operations['valid'] as $job) {
+        $pdf = \YamPdf\renderJob($job, $client);
+        $captured = json_decode((string) file_get_contents($capture), true, 512, JSON_THROW_ON_ERROR);
+        if ($pdf !== '%PDF-signed' || $captured !== $job) {
+            throw new RuntimeException('renderJob did not preserve the neutral request and return PDF bytes');
+        }
+    }
+
     try {
         \YamPdf\signPdf('source.pdf', 'missing', client: new \YamPdf\Client());
         throw new RuntimeException('unauthorized alias was accepted');
