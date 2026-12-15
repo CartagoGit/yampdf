@@ -290,17 +290,20 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 	if let Ok(catalog) = doc.catalog() {
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
-				let mut queue: Vec<(Object, usize)> = fields.iter().cloned().map(|field| (field, 0)).collect();
+				let mut queue: Vec<(ObjectId, usize)> = fields.iter().filter_map(|field| match field { Object::Reference(id) => Some((*id, 0)), _ => None }).collect();
+				let mut visited = HashSet::new();
 				while let Some((field, depth)) = queue.pop() {
 					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
-					let Ok((_, object)) = doc.dereference(&field) else { continue };
+					if !visited.insert(field) { form_names_truncated = true; continue; }
+					let Some(raw) = doc.objects.get(&field) else { continue };
+					let Ok((_, object)) = doc.dereference(raw) else { continue };
 					let Ok(dictionary) = object.as_dict() else { continue };
 					if let Ok(name) = dictionary.get(b"T").and_then(Object::as_str) {
 						form_names.push(String::from_utf8_lossy(&name[..name.len().min(4096)]).into_owned());
 					}
 					if depth < MAX_CATALOG_FORM_DEPTH {
 						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
-							queue.extend(kids.iter().cloned().map(|kid| (kid, depth + 1)));
+							queue.extend(kids.iter().filter_map(|kid| match kid { Object::Reference(id) => Some((*id, depth + 1)), _ => None }));
 						}
 					} else if dictionary.has(b"Kids") { form_names_truncated = true; }
 				}
