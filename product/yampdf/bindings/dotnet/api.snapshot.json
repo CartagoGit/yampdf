@@ -1,0 +1,62 @@
+[
+  {
+    "name": "constructor:YamPdf.YamPdfClient(System.String, System.TimeSpan?)",
+    "signature": "public YamPdf.YamPdfClient(System.String? workerPath = null, System.TimeSpan? timeout = default)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf.YamPdfException(System.String, System.String, System.String, System.Exception)",
+    "signature": "public YamPdf.YamPdfException(System.String code, System.String operation, System.String message, System.Exception? inner = null)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.InspectAsync(System.String, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.Text.Json.JsonDocument\u003E InspectAsync(System.String path, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.MergeAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E MergeAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E paths, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.MergeBytesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E MergeBytesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E inputs, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.MergeFilesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E, System.String, System.Boolean, System.Int32, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.String\u003E MergeFilesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E paths, System.String outputPath, System.Boolean overwrite = false, System.Int32 deadlineMs = 600000, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.RenderAsync(System.Text.Json.Nodes.JsonObject, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E RenderAsync(System.Text.Json.Nodes.JsonObject fields, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.SaveAsync(System.ReadOnlyMemory\u003CSystem.Byte\u003E, System.String, System.Boolean, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.Text.Json.JsonDocument\u003E SaveAsync(System.ReadOnlyMemory\u003CSystem.Byte\u003E pdf, System.String path, System.Boolean overwrite = false, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfException.Code()",
+    "signature": "Code { public get System.String; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfException.Operation()",
+    "signature": "Operation { public get System.String; }",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfClient",
+    "signature": "sealed class YamPdf.YamPdfClient",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfException",
+    "signature": "sealed class YamPdf.YamPdfException : System.Exception, System.Runtime.Serialization.ISerializable",
+    "deprecated": false
+  }
+]
