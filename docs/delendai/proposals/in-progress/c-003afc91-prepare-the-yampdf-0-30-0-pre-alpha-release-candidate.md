@@ -39,6 +39,7 @@ Project v0.29.0 and npm 0.11.10 are public. The release plan computes v0.30.0 pr
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice on that exact source and verify the tracked tree is byte-identical after the second invocation. Project and component changelogs link version changes to the exact source."
   - "Run `bun run validate` and `bun test tools/scripts/release/engine/tests --bail`. Verify Composer's adopted worker satisfies its generated range, a genuine offline fallback worker preserves default inspection and reports an explicit unsupported catalog, and the new worker returns the catalog."
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` to verify the exact candidate gate logic before using the protected promotion. Promotion checks remain mandatory before the actual Git tag and authorized npm action."
+- criterion-evidence: 4 pass tools/scripts/release/engine/tests/release_gates.spec.ts @982b3e1
 
 ## acceptance
 
