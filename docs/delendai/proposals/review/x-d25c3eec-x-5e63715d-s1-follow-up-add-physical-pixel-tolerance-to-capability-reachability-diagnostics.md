@@ -2,7 +2,7 @@
 id: x-d25c3eec
 title: "x-5e63715d S1 follow-up: Add physical-pixel tolerance to capability reachability diagnostics"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -33,7 +33,7 @@ The review of x-5e63715d S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Add physical-pixel tolerance to capability reachability diagnostics
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -41,6 +41,13 @@ The review of x-5e63715d S1 delegated these criteria here (follow-up), so the re
   - "apps/preview/tests/capabilities.spec.ts: the synthetic 0.07 CSS-pixel overflow at DPR 1 and fractional physical-pixel boundary are accepted as reachable only when focus and click succeed — proven by apps/preview/tests/capabilities.spec.ts"
   - "apps/preview/tests/capabilities.spec.ts: the real template merge control is focused, scrolled into view, and clicked successfully at 390x844 across supported themes — proven by apps/preview/tests/capabilities.spec.ts"
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail`, `bun run typecheck`, and `bun run validate` pass — proven by apps/preview/tests/capabilities.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @471b65e
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @471b65e
+- criterion-evidence: 3 pass apps/preview/tests/capabilities.spec.ts @471b65e
+- ledger: {"activeMs":81151,"agent":"gpt-5.6-luna","at":"2026-12-15T21:27:08.151Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-d25c3eec-S1/x-5e63715d-s1-follow-up-add-physical-pixel","wallMs":81151}
+- shipped-in: `71ecc53b8ff9`
+- review-state: in_review
+- review-implementer: gpt-5.6
 - criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @471b65e
 - criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @471b65e
 - criterion-evidence: 3 pass apps/preview/tests/capabilities.spec.ts @471b65e
