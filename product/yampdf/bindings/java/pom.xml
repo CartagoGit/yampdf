@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>io.yampdf</groupId>
+  <artifactId>yampdf-java</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
+  <name>YamPdf Java worker client</name>
+  <description>Local Java client for the YamPdf native worker.</description>
+  <url>https://github.com/CartagoGit/yampdf</url>
+  <licenses>
+    <license><name>BSD 3-Clause</name><url>https://opensource.org/license/bsd-3-clause/</url></license>
+  </licenses>
+  <developers>
+    <developer>
+      <id>CartagoGit</id>
+      <name>Cartago</name>
+      <url>https://github.com/CartagoGit</url>
+    </developer>
+  </developers>
+  <scm>
+    <connection>scm:git:https://github.com/CartagoGit/yampdf.git</connection>
+    <developerConnection>scm:git:ssh://git@github.com/CartagoGit/yampdf.git</developerConnection>
+    <url>https://github.com/CartagoGit/yampdf</url>
+  </scm>
+  <properties>
+    <maven.compiler.release>17</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <jackson-core.version>3.1.9</jackson-core.version>
+    <jackson-core.sha256>dc6e0d853415795ada57874748af9bbe48ac20d402f8d327368569fa1732ddb6</jackson-core.sha256>
+  </properties>
+  <dependencies>
+    <dependency>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-core</artifactId>
+      <version>${jackson-core.version}</version>
+    </dependency>
+  </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration><release>17</release></configuration>
+      </plugin>
+    </plugins>
+  </build>
+</project>
