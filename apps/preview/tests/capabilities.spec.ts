@@ -358,6 +358,56 @@ async function evaluateCapabilityUi(
 	}
 }
 
+async function dispatchTrustedClick(browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>>, rect: { left: number; top: number; width: number; height: number }): Promise<void> {
+	const x = rect.left + rect.width / 2;
+	const y = rect.top + rect.height / 2;
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+}
+
+async function verifyTrustedCapabilityClicks(url: string): Promise<{ dpr: number; toleranceClicked: boolean; toleranceFocused: boolean; fractionalClicked: boolean; themes: Record<string, boolean> }> {
+	const browser = await openOwnedPreviewBrowser({
+		root: ROOT, enginePath: ENGINE, url, profilePrefix: 'capability-trusted-pointer-', width: 390, height: 844,
+		defaultEvaluateTimeoutMs: 30_000, evaluateTimeoutMessage: () => 'Trusted capability pointer evaluation timed out',
+		startupStderr: 'capture', startupError: (error, w, h, diagnostic) => `Trusted capability UI at ${w}x${h}: ${String(error)} ${diagnostic}`,
+		readyTimeoutMs: 60_000, readyEvaluationTimeoutMs: 2_000,
+		readyExpression: `Boolean(document.getElementById('operationType'))`,
+	});
+	try {
+		const setup = await browser.client.evaluate(`(() => {
+			const fixture = document.createElement('button');
+			fixture.id = 'trusted-tolerance';
+			fixture.style.cssText = 'position:fixed;left:8px;top:calc(100vh - 36px);width:24px;height:36.07px;padding:0;min-height:0;appearance:none';
+			fixture.addEventListener('click', () => { fixture.dataset.clicked = 'true'; }, { once: true });
+			document.body.append(fixture); fixture.focus({ preventScroll: true }); fixture.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			const r = fixture.getBoundingClientRect();
+			return { dpr: devicePixelRatio, tolerance: { left: r.left, top: r.top, width: r.width, height: r.height } };
+		})()`) as { dpr: number; tolerance: { left: number; top: number; width: number; height: number } };
+		await dispatchTrustedClick(browser, setup.tolerance);
+		const tolerance = await browser.client.evaluate(`(() => { const e = document.getElementById('trusted-tolerance'); const result = { focused: document.activeElement === e, clicked: e?.dataset.clicked === 'true' }; e?.remove(); return result; })()`) as { focused: boolean; clicked: boolean };
+		const themes: Record<string, boolean> = {};
+		for (const theme of ['brand', 'light', 'dark', 'forest']) {
+			const target = await browser.client.evaluate(`(async () => {
+				const theme = ${JSON.stringify(theme)}; const select = document.getElementById('theme');
+				if (!select) return null; select.value = theme; select.dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+				const tab = document.getElementById('editorTabTemplates'); tab?.click();
+				const group = document.querySelector('[data-operation-id="merge"]'); group?.click();
+				await new Promise(requestAnimationFrame);
+				const e = document.getElementById('templateOpenMergeDialog'); if (!e) return null;
+				e.focus(); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); await new Promise(requestAnimationFrame);
+				const r = e.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height };
+			})()`) as { left: number; top: number; width: number; height: number } | null;
+			if (!target) { themes[theme] = false; continue; }
+			await dispatchTrustedClick(browser, target);
+			themes[theme] = Boolean(await browser.client.evaluate(`Boolean(document.querySelector('#pdfMergeMount dialog.pdf-merge')?.open)`));
+			await browser.client.evaluate(`document.querySelector('#pdfMergeMount dialog.pdf-merge')?.close()`);
+		}
+		return { dpr: setup.dpr, toleranceClicked: Boolean(tolerance.clicked), toleranceFocused: Boolean(tolerance.focused), fractionalClicked: Boolean(tolerance.clicked), themes };
+	} finally { await browser.close(); }
+}
+
 beforeAll(async () => {
 	server = await createPreviewServer({ port: 0 });
 	});
@@ -380,6 +430,17 @@ test('the preview serves the exact compiled library capability catalog without a
 	expect(expected.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
 	expect(expected.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
 	expect(expected.languages.find((language) => language.id === 'java')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'mergeBytes' } });
+});
+
+test('capability reachability uses trusted physical clicks at DPR 1 and every shipped theme', async () => {
+	const runningServer = server;
+	if (!runningServer) throw new Error('Preview capability test server did not start');
+	const result = await verifyTrustedCapabilityClicks(runningServer.url);
+	expect(result.dpr).toBe(1);
+	expect(result.toleranceFocused).toBe(true);
+	expect(result.toleranceClicked).toBe(true);
+	expect(result.fractionalClicked).toBe(true);
+	expect(result.themes).toEqual({ brand: true, light: true, dark: true, forest: true });
 });
 
 test('operation and language records are catalog-derived and a synthetic operation needs no Preview edit', () => {
