@@ -2,7 +2,7 @@
 id: x-a53a54e7
 title: "Preserve the selected Preview theme from the first paint"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
