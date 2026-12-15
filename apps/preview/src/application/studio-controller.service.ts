@@ -38,7 +38,7 @@ import { parseImageOptimization } from '../client/image-optimization.model.ts';
 import { DEFAULT_DOCUMENT_STATE, DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
 import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
-import { AppShellComponent } from '../client/components/app-shell.component.tsx';
+import { AppShellContent } from '../client/components/app-shell.component.tsx';
 import { DataPresetDialog } from '../client/components/data-workspace.component.tsx';
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
 import { TemplateWorkspaceComponent } from '../client/components/template-workspace.component.tsx';
@@ -46,12 +46,11 @@ import { ViewerProgressComponent } from '../client/components/viewer-progress.co
 import { PdfMergeComponent } from '../client/components/pdf-merge.component.tsx';
 import { inspectUploadPageCount } from '../client/pdfview.ui.ts';
 
-const appShellMount = document.querySelector<HTMLElement>('.app-shell');
+const appShellMount = document.getElementById('preview-content');
 const exampleDialogMount = document.getElementById('exampleDialog');
 const dataDialogMount = document.getElementById('dataDialog');
 if (appShellMount) {
-	appShellMount.replaceChildren();
-	render(h(AppShellComponent, null), appShellMount);
+	render(h(AppShellContent, null), appShellMount);
 }
 if (exampleDialogMount) render(h(TemplateWorkspaceComponent, null), exampleDialogMount);
 if (dataDialogMount) render(h(DataPresetDialog, null), dataDialogMount);
