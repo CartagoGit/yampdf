@@ -2,7 +2,7 @@
 id: x-21f33e01
 title: "x-67b11c43 S1 follow-up: Stage the exact TypeScript candidate using the existing native tooling and verify the receipt offline"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -31,13 +31,15 @@ The review of x-67b11c43 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Stage the exact TypeScript candidate using the existing native tooling and verify the receipt offline
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/registry-candidate.yml`, `new:tools/scripts/package/prepare-npm-candidate.script.ts`, `releases/components.json`, `docs/distribution.md`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` succeeds on that receipt in the network-disabled toolbox. `bun run validate` and `bun run typecheck` pass. The subsequent exact hosted candidate must pass before any npm write. — proven by a spec `delendai work deliver` runs"
 - shipped-in: `b14516bbcd7f`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
