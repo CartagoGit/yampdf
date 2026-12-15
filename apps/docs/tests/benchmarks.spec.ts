@@ -92,6 +92,13 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             firstSummaryVisible: (() => { const r = document.querySelector('.bench-studio__metric-card').getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 48; })(),
           }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true,
             canonicalWorkload: comparison.workloadId, firstSummaryVisible: true });
+          const fallbackMetricTop = await browser.client.evaluate(`(async () => {
+            document.documentElement.style.setProperty('--font-ui', '"DejaVu Sans", sans-serif');
+            document.documentElement.style.setProperty('--font-display', 'serif');
+            await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+            return document.querySelector('.bench-studio__metric-card').getBoundingClientRect().top;
+          })()`);
+          expect(fallbackMetricTop).toBeLessThanOrEqual(800);
           if (pythonComparison) {
             const pythonSelection = await browser.client.evaluate(`(async () => {
               const select = document.querySelector('#bench-language');
@@ -113,6 +120,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             expect(pythonSelection).toEqual({ language: 'python', workload: pythonComparison.workloadId,
               canonicalWorkload: pythonComparison.workloadId, profileId: pythonComparison.profileTitle,
               sourceVisible: true, firstSummaryVisible: true, canonicalQuery: true, fitsViewport: true });
+            expect(await browser.client.evaluate('document.querySelector(".bench-studio__metric-card").getBoundingClientRect().top')).toBeLessThanOrEqual(800);
             expect(await browser.client.evaluate(`(async () => {
               const select = document.querySelector('#bench-language');
               select.value = ${JSON.stringify(comparison.language)};
