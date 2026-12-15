@@ -81,12 +81,27 @@ export interface PreviewSdkProofIdentity {
 	readonly workerDigest: string;
 }
 
-export interface PreviewSdkProofReceipt extends PreviewSdkProofIdentity {
+export interface PreviewSdkProofResult extends PreviewSdkProofIdentity {
 	readonly commit: string;
+	readonly tests: { readonly passed: number; readonly failed: number; readonly skipped: number };
+}
+
+export interface PreviewSdkProofReceipt extends PreviewSdkProofResult {
 	readonly workflowRunId: number;
 	readonly expiresAt: number;
 	readonly result: 'success' | 'failure';
-	readonly tests: { readonly passed: number; readonly failed: number; readonly skipped: number };
+}
+
+export function isSuccessfulPreviewSdkProof(result: PreviewSdkProofResult): boolean {
+	return commitPattern.test(result.commit)
+		&& Number.isSafeInteger(result.tests.passed)
+		&& result.tests.passed > 0
+		&& result.tests.failed === 0
+		&& result.tests.skipped === 0
+		&& /^sha256:[a-f0-9]{64}$/u.test(result.inputDigest)
+		&& digestPattern.test(result.workerDigest)
+		&& (result.archives.dotnet === undefined || digestPattern.test(result.archives.dotnet))
+		&& previewSdkComponents.every((component) => digestPattern.test(result.archives[component]));
 }
 
 export function canRetainPreviewSdkProof(
@@ -95,23 +110,15 @@ export function canRetainPreviewSdkProof(
 	now: number,
 ): boolean {
 	return verified.result === 'success'
-		&& commitPattern.test(verified.commit)
 		&& Number.isSafeInteger(verified.workflowRunId)
 		&& verified.workflowRunId > 0
 		&& Number.isSafeInteger(verified.expiresAt)
 		&& verified.expiresAt > now
-		&& Number.isSafeInteger(verified.tests.passed)
-		&& verified.tests.passed > 0
-		&& verified.tests.failed === 0
-		&& verified.tests.skipped === 0
-		&& /^sha256:[a-f0-9]{64}$/u.test(current.inputDigest)
+		&& isSuccessfulPreviewSdkProof(verified)
 		&& current.inputDigest === verified.inputDigest
-		&& digestPattern.test(current.workerDigest)
 		&& current.workerDigest === verified.workerDigest
 		&& current.archives.dotnet === verified.archives.dotnet
-		&& (current.archives.dotnet === undefined || digestPattern.test(current.archives.dotnet))
-		&& previewSdkComponents.every((component) => digestPattern.test(current.archives[component])
-			&& current.archives[component] === verified.archives[component]);
+		&& previewSdkComponents.every((component) => current.archives[component] === verified.archives[component]);
 }
 
 export function provesDotnetSdkRun(xml: string): boolean {
