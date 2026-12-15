@@ -2,12 +2,14 @@
 id: x-f87349b3
 title: "Keep prepared PHP release notes aligned with actual core adoption"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-15
 delendai-version: 0.4.25
 createdAt: 2026-12-15T04:12:08.330Z
+shipped-in:
+  - "4db8953f97c82054e2aee58edc30e7ae33b1f282"
 ---
 
 # x-f87349b3 — Keep prepared PHP release notes aligned with actual core adoption
@@ -30,7 +32,7 @@ During the 0.29.0 pre-alpha prepare, core advances to 0.11.3 while PHP 0.10.7 in
 - global_gate: none
 
 ### S1 — Derive PHP changelog updates from per-release adoption
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: none
 - **Decisions**: Use the exact adopted core already carried by each release plan and its prior PHP baseline. Preserve existing behavior for bindings without independent worker adoption. A PHP changelog says it updated core only when the new certified manifest changes the PHP component's previous adopted core.
@@ -42,10 +44,16 @@ During the 0.29.0 pre-alpha prepare, core advances to 0.11.3 while PHP 0.10.7 in
 - criterion-evidence: 2 pass tools/scripts/release/engine/tests/baseline.spec.ts @b20139d
 - ledger: {"activeMs":2338467,"agent":"gpt-6-luna","at":"2026-12-15T04:59:10.467Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-f87349b3-S1/keep-prepared-php-release-notes-aligned-with","wallMs":2338467}
 - shipped-in: `fed9678649ea`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/compatibility.spec.ts @b20139d
 - criterion-evidence: 2 pass tools/scripts/release/engine/tests/baseline.spec.ts @b20139d
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/compatibility.spec.ts @b20139d
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/baseline.spec.ts @b20139d
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/compatibility.spec.ts @b20139d
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/baseline.spec.ts @b20139d
+- review-log: approved by mai-code-2-flash — verified at 4db8953f97c8, validate exit 0 and tests 182/182 claimed, no recorded run cited; acceptance 3/3: (1) At exact merge 4db8953f97c82054e2aee58edc30e7ae33b1f282, compatibility.spec passed 11/11 with 118 assertions. It verifies PHP uses certified worker admission i… (2) baseline.spec passed 27/27 with 219 assertions, including stale ledger 0.11.4 vs baseline 0.11.2, deferred PHP 0.11.2 with project core 0.11.3/no false update,… (3) Durable release suite reports 182 pass / 0 fail / 1118 assertions; prepare-final-approved-full-suite.log reports the identical prepared full suite 182/182. pre…
 
 ## acceptance
 
