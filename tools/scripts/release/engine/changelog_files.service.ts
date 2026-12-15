@@ -119,7 +119,7 @@ export function writeComponentChangelogs(
 		const componentBaseline = plan.componentBaselines?.[entry.component];
 		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
 		const adoptedCore = def.dependsOn.includes('core')
-			? (entry.adoptedCoreVersion ?? coreVersion)
+			? (entry.adoptedCoreVersion !== undefined ? entry.adoptedCoreVersion : coreVersion)
 			: null;
 		const previousAdoptedCore = entry.previousAdoptedCoreVersion;
 		let dependenciesChanged = entry.dependenciesChanged;

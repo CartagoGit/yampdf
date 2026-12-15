@@ -266,7 +266,15 @@ test('PHP adoption follows an admitted released worker manifest across a two-rel
 		const firstCore = first.components.find(({ component }) => component === 'core')!;
 		const firstPhp = first.components.find(({ component }) => component === 'php')!;
 		expect(firstCore.nextVersion).toBe('0.11.3');
-		expect(firstPhp).toMatchObject({ nextVersion: '0.10.7', publish: true, adoptedCoreVersion: '0.11.2' });
+		expect(firstPhp).toMatchObject({
+			nextVersion: '0.10.7', publish: true,
+			adoptedCoreVersion: '0.11.2', previousAdoptedCoreVersion: '0.11.2',
+		});
+		const staleLedgerPlan = planRelease(firstRegistry, {
+			...published, adopted: { php: '0.11.1' },
+		}, fixture.release, fixture.firstCandidate, policy, fixture.root);
+		expect(staleLedgerPlan.components.find(({ component }) => component === 'php')?.previousAdoptedCoreVersion)
+			.toBe('0.11.2');
 		expect(firstPhp.reason).not.toContain('adopts core 0.11.3');
 		const firstCompatibility = buildCompatibility(firstRegistry, { core: '0.11.3', php: firstPhp.nextVersion }, fixture.root);
 		expect(firstCompatibility.components.php?.coreVersion).toBe('0.11.2');
