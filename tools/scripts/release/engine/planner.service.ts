@@ -20,7 +20,7 @@ import {
 } from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
-import { phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
+import { adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
 
 const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
 export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
@@ -308,16 +308,15 @@ export function planRelease(
 		plan.adoptedCoreVersion = plan.component === 'php'
 			? phpAdoption!
 			: corePlan?.nextVersion ?? null;
-		plan.previousAdoptedCoreVersion = plan.component === 'php'
-			? (plan.baselineTag ? phpCoreAdoptionAt(tagRevision(plan.baselineTag, root), root ?? ROOT) : null)
-			: published.adopted[plan.component] ?? null;
+		const componentBaselineRevision = plan.baselineTag ? tagRevision(plan.baselineTag, root) : '';
+		plan.previousAdoptedCoreVersion = componentBaselineRevision
+			? adoptedCoreVersionAtRelease(plan.component, def, componentBaselineRevision, root ?? ROOT)
+			: plan.component === 'php' ? null : published.adopted[plan.component] ?? null;
 		if (plan.adoptedCoreVersion && corePlan
 			&& compareVersions(plan.adoptedCoreVersion, corePlan.nextVersion) > 0) {
 			blockers.push(`${plan.component} adopts core ${plan.adoptedCoreVersion}, newer than planned core ${corePlan.nextVersion}`);
 		}
-		const previousAdoption = plan.component === 'php'
-			? plan.previousAdoptedCoreVersion
-			: published.adopted[plan.component];
+		const previousAdoption = plan.previousAdoptedCoreVersion;
 		if (previousAdoption && plan.adoptedCoreVersion
 			&& compareVersions(plan.adoptedCoreVersion, previousAdoption) < 0) {
 			blockers.push(`${plan.component} would regress its adopted core from ${previousAdoption} to ${plan.adoptedCoreVersion}`);

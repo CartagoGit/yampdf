@@ -148,14 +148,16 @@ test('a component tag carries a plain version', () => {
 	expect(versionFromTag('v0.6.1')).toBe('');
 });
 
-test('an unknown PHP baseline does not produce a claimed core update', () => {
-	const notes = renderChangelog(null, {
-		nextVersion: '0.10.1',
-		reason: 'first PHP release',
-		apiChange: { added: [], changed: [], deprecated: [], removed: [] },
-	}, 'YamPdf PHP', 'packagist', '0.11.2', null);
-	expect(notes).toContain('(distribution registry: packagist)');
-	expect(notes).not.toContain('Updated YamPdf Core');
+test('an unknown binding baseline does not produce a claimed core update', () => {
+	for (const [title, packageRegistry] of [['YamPdf PHP', 'packagist'], ['YamPdf TypeScript', 'npm']]) {
+		const notes = renderChangelog(null, {
+			nextVersion: '0.10.1',
+			reason: 'first binding release',
+			apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+		}, title!, packageRegistry!, '0.11.2', null);
+		expect(notes).toContain(`(distribution registry: ${packageRegistry})`);
+		expect(notes).not.toContain('Updated YamPdf Core');
+	}
 });
 
 test('the published version is the bump applied to the BASELINE, never to the carried one', () => {
