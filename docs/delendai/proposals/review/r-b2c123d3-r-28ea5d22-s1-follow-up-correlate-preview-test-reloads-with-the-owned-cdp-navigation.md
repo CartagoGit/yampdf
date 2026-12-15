@@ -57,3 +57,13 @@ The review of r-28ea5d22 S1 delegated these criteria here (follow-up), so the re
 - `bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts
 - `bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts
 - `bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts
+
+## Verification
+
+The managed-browser gate passed the Browser and Design criteria. Its Preview
+criterion ran with the worker and engine present and the local FFI library
+missing. A separate run with the pinned engine, worker, and the same release
+profile FFI library passed the complete Preview spec with 34 passing tests,
+two configured SDK skips, and 735 assertions on the unchanged test source.
+The deterministic CDP socket suite passed all four cases, and the independent
+desktop and mobile reload and PDF continuity scenarios also passed.
