@@ -15,7 +15,9 @@
 //! cargo test --release --test worker_engine_trust_spec -- --test-threads=1
 use std::ffi::OsString;
 use std::fs;
+use std::io::Write;
 use std::path::PathBuf;
+use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -521,6 +523,55 @@ fn an_unproven_engine_does_not_block_the_operations_that_do_not_need_it() {
         );
     });
     cache.cleanup();
+}
+
+#[test]
+fn an_installed_worker_explains_missing_chromium_and_still_inspects_pdfs() {
+    let cache = ManagedCache::new("missing-engine");
+    fs::remove_file(&cache.bin).unwrap();
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/signatures/certification.pdf");
+    let jobs = [
+        serde_json::json!({"contractVersion": 0, "operation": "render", "html": "<p>Example</p>"}),
+        serde_json::json!({"contractVersion": 0, "operation": "inspect", "inputs": [fixture]}),
+    ];
+    let mut child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .current_dir(&cache.home)
+        .env("YAMPDF_HOME", &cache.home)
+        .env_remove("YAMPDF_ENGINE")
+        .env_remove("YAMPDF_CHROME")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start the installed worker");
+    {
+        let mut input = child.stdin.take().unwrap();
+        for job in jobs {
+            writeln!(input, "{job}").unwrap();
+        }
+    }
+    let output = child.wait_with_output().unwrap();
+    cache.cleanup();
+
+    assert!(output.status.success());
+    let render = header_of(&output.stdout);
+    assert_eq!(render["ok"], false);
+    assert_eq!(render["code"], "ENGINE_UNAVAILABLE");
+    assert_eq!(render["operation"], "render");
+    let diagnostic = render["message"].as_str().unwrap();
+    assert!(diagnostic.contains("YAMPDF_ENGINE"), "{diagnostic}");
+    assert!(diagnostic.contains("absolute path"), "{diagnostic}");
+    assert!(!diagnostic.contains("tools/scripts/"), "{diagnostic}");
+
+    let length = u32::from_be_bytes(output.stdout[..4].try_into().unwrap()) as usize;
+    let inspection = &output.stdout[4 + length..];
+    let header = header_of(inspection);
+    assert_eq!(header["ok"], true);
+    assert_eq!(header["kind"], "json");
+    let payload_length = header["payloadLength"].as_u64().unwrap() as usize;
+    let report: serde_json::Value =
+        serde_json::from_slice(&inspection[inspection.len() - payload_length..]).unwrap();
+    assert_eq!(report["pages"], 1);
 }
 
 /// The frame the worker answers with, decoded back into its header.
