@@ -2,7 +2,7 @@
 id: c-d29e8af8
 title: "Separate nightly CI coverage from platform verification evidence"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
