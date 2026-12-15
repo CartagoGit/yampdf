@@ -1,7 +1,9 @@
 //! Opt-in verification of already-extracted detached CMS signatures.
 
+use std::ops::Range;
+
 use foreign_types::ForeignTypeRef;
-use lopdf::{Document, Object};
+use lopdf::{Document, Object, ObjectId};
 use openssl::{
     cms::{CMSOptions, CmsContentInfo},
     hash::MessageDigest,
@@ -38,6 +40,13 @@ pub struct DocumentSignatureVerification {
     pub signed_revision_bytes: usize,
     pub covers_current_revision: bool,
     pub cms: CmsVerification,
+}
+
+struct ExtractedDocumentSignature {
+    id: ObjectId,
+    signed_revision_bytes: usize,
+    contents: Range<usize>,
+    cms_der: Vec<u8>,
 }
 
 /// Verify each detached signature in oldest-to-newest signed revision order.
@@ -87,16 +96,39 @@ pub fn verify_document_signatures(
                 "PDF exceeds the aggregate signed-byte verification limit",
             ));
         }
-        signatures.push((detached.signed_revision_len, id, detached));
+        let signed_revision_bytes = detached.signed_revision_len;
+        let contents = detached.signed_parts[0].len()
+            ..signed_revision_bytes - detached.signed_parts[1].len();
+        let mut cms_der = Vec::new();
+        cms_der.try_reserve_exact(detached.cms_der.len()).map_err(|_| unavailable())?;
+        cms_der.extend_from_slice(detached.cms_der);
+        signatures.push(ExtractedDocumentSignature {
+            id,
+            signed_revision_bytes,
+            contents,
+            cms_der,
+        });
     }
+    // The byte ranges are already checked against the original xref and
+    // Contents tokens. OpenSSL needs only those bytes and the CMS envelopes.
+    drop(doc);
+
     let store = explicit_trust_store(trust_anchors_pem)?;
-    signatures.sort_by_key(|&(length, id, _)| (length, id));
+    signatures.sort_by_key(|record| (record.signed_revision_bytes, record.id));
     signatures
         .into_iter()
-        .map(|(signed_revision_bytes, _, detached)| {
+        .map(|record| {
+            let detached = DetachedPdfSignature {
+                signed_parts: [
+                    &pdf[..record.contents.start],
+                    &pdf[record.contents.end..record.signed_revision_bytes],
+                ],
+                cms_der: &record.cms_der,
+                signed_revision_len: record.signed_revision_bytes,
+            };
             Ok(DocumentSignatureVerification {
-                signed_revision_bytes,
-                covers_current_revision: signed_revision_bytes == pdf.len(),
+                signed_revision_bytes: record.signed_revision_bytes,
+                covers_current_revision: record.signed_revision_bytes == pdf.len(),
                 cms: verify_cms(&detached, store.as_ref())?,
             })
         })
