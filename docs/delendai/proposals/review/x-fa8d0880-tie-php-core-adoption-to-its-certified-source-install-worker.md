@@ -2,7 +2,7 @@
 id: x-fa8d0880
 title: "Tie PHP core adoption to its certified source-install worker"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-15
@@ -30,7 +30,7 @@ The buffered merge makes the next release plan adopt core 0.11.3 in PHP, whereas
 - global_gate: none
 
 ### S1 — Derive PHP adoption from an admitted immutable worker release
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `new:tools/scripts/release/engine/php-worker-adoption.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: none
 - **Decisions**: Preserve the exact certified PHP core pin while a newer core is prepared or released. Derive and record the per-component PHP adoption from the digest-verified source-install manifest whose tag and revision already identify a published Git release. A later source manifest update from that release advances PHP adoption in its own certified follow-up. Generated version constants, planner, compatibility and ledger agree throughout. Keep planned registry publication gated separately.
@@ -38,6 +38,12 @@ The buffered merge makes the next release plan adopt core 0.11.3 in PHP, whereas
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` to prove that advancing the core while keeping the admitted PHP pin preserves PHP core compatibility and avoids premature adoption."
   - "Run `bun test tools/scripts/release/engine/tests/release-notes.spec.ts --bail` to prove exact release recording retains and later advances the verified per-component PHP pin, and rejects unauthenticated or mismatched release inputs."
   - "Run `bun run validate` after preparing twice and check that PHP generated requirements, the canonical compatibility manifest and ledger agree byte for byte."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @723d831
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/release-notes.spec.ts @723d831
+- ledger: {"activeMs":1172825,"agent":"gpt-6-luna","at":"2026-12-15T04:01:06.825Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-fa8d0880-S1/derive-php-adoption-from-certified-worker","wallMs":1172825}
+- shipped-in: `ea11f04857ca`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @723d831
 - criterion-evidence: 2 pass tools/scripts/release/engine/tests/release-notes.spec.ts @723d831
 
