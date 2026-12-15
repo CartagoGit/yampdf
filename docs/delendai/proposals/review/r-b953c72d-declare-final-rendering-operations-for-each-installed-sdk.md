@@ -2,7 +2,7 @@
 id: r-b953c72d
 title: "Declare final rendering operations for each installed SDK"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -40,6 +40,8 @@ Preview currently infers installed execution from the example operation map and 
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @5ba80fb
+- ledger: {"activeMs":101781,"agent":"gpt-6.2-sol","at":"2026-12-15T20:33:30.781Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-b953c72d-S1/declare-final-rendering-operations-for-each","wallMs":101781}
+- shipped-in: `9cf71524cfa4`
 
 ## acceptance
 
