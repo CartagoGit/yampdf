@@ -2,7 +2,7 @@
 id: x-16c9dfe4
 title: "x-28fce4a2 S1 follow-up: Expose adjustable image optimization in Preview and preserve library defaults"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: pdf
 date: 2026-12-15
@@ -31,12 +31,18 @@ The review of x-28fce4a2 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Expose adjustable image optimization in Preview and preserve library defaults
-- **Status**: pending
-- **Files**: `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_options.scss`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/application/preview-command.service.ts`, `libs/capabilities/sdk-source.registry.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`, `new:apps/preview/src/client/image-optimization.model.ts`, `new:apps/preview/src/client/image-optimization.ui.ts`, `new:apps/preview/src/client/components/image-optimization.component.tsx`, `apps/preview/templates/report.template.json`
+- **Status**: review
+- **Files**: `apps/preview/src/client/components/image-optimization.component.tsx`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/document-state.spec.ts, apps/preview/tests/editor.spec.ts, apps/preview/tests/projection.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/performance.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/document-state.spec.ts, apps/preview/tests/editor.spec.ts, apps/preview/tests/projection.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/performance.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @b4905a5
+- ledger: {"activeMs":586500,"agent":"gpt-6-luna","at":"2026-12-15T08:44:49.500Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-16c9dfe4-S1/preview-quality-keyboard-and-retention","wallMs":1301500}
+- shipped-in: `6c942b0c1cf1`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @b4905a5
 
 ## acceptance
 

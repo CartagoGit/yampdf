@@ -8,7 +8,7 @@ import { NavigationOwnership, type OwnedNavigation } from './navigation-ownershi
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
-import { createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
+import { PREVIEW_LINK_THEMES, createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -1297,9 +1297,45 @@ for (const width of [1440, 390]) {
 		try {
 			browser = await openBrowser(server.url, width, width < 500 ? 844 : 900);
 			await evaluateEventually(browser.client, "Boolean(document.readyState === 'complete' && document.getElementById('status')?.textContent.includes('Empty document loaded') && document.getElementById('imageOptimization'))");
+			const { client } = browser;
+			const keyboard = async (key: string, windowsVirtualKeyCode: number) => {
+				await client.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key, windowsVirtualKeyCode });
+				await client.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key, windowsVirtualKeyCode });
+			};
+			await client.evaluate("document.getElementById('editorTabOptions').click()");
+			await evaluateEventually(client, "!document.getElementById('editorOptionsPanel').hidden");
+			expect(await client.evaluate(`(() => {
+				const lossless = document.querySelector('[name=imageOptimizationMode][value=lossless]');
+				lossless.focus();
+				return lossless.checked && document.activeElement === lossless
+					&& document.getElementById('imageOptimizationQuality').hidden;
+			})()`)).toBe(true);
+			await keyboard('ArrowLeft', 37);
+			expect(await browser.client.evaluate(`(() => {
+				const none = document.querySelector('[name=imageOptimizationMode][value=none]');
+				return none.checked && document.activeElement === none
+					&& !document.getElementById('imageOptimizationNoneHint').hidden
+					&& document.getElementById('imageOptimizationQuality').hidden;
+			})()`)).toBe(true);
+			await keyboard('ArrowRight', 39);
+			await keyboard('ArrowRight', 39);
+			expect(await browser.client.evaluate(`(() => {
+				const lossy = document.querySelector('[name=imageOptimizationMode][value=lossy]');
+				return lossy.checked && document.activeElement === lossy
+					&& !document.getElementById('imageOptimizationQuality').hidden;
+			})()`)).toBe(true);
+			await keyboard('Tab', 9);
+			expect(await client.evaluate("document.activeElement?.id")).toBe('imageOptimizationRange');
+			await keyboard('Home', 36);
+			expect(await browser.client.evaluate("document.getElementById('imageOptimizationPercent').value")).toBe('1');
+			await keyboard('End', 35);
+			expect(await browser.client.evaluate("document.getElementById('imageOptimizationPercent').value")).toBe('100');
+			await keyboard('Tab', 9);
+			expect(await client.evaluate("document.activeElement?.id")).toBe('imageOptimizationPercent');
+			await keyboard('ArrowDown', 40);
+			expect(await browser.client.evaluate("document.getElementById('imageOptimizationRange').value")).toBe('99');
 			const result = await browser.client.evaluate(`(async () => {
 				const byId = (id) => document.getElementById(id);
-				const option = (mode) => document.querySelector('input[name="imageOptimizationMode"][value="' + mode + '"]');
 				const wait = async (check) => {
 					const deadline = Date.now() + 45000;
 					while (Date.now() < deadline) {
@@ -1310,19 +1346,10 @@ for (const width of [1440, 390]) {
 					throw new Error('Image optimization controls or final publication timed out');
 				};
 				${SEMANTIC_PUBLICATION_HELPERS}
-				byId('editorTabOptions').click();
-				await wait(() => !byId('editorOptionsPanel').hidden);
 				byId('livePreview').checked = false;
 				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
-				const startsLossless = option('lossless').checked && byId('imageOptimizationQuality').hidden;
-				option('none').click();
-				const noneHint = !byId('imageOptimizationNoneHint').hidden && byId('imageOptimizationQuality').hidden;
-				option('lossy').click();
 				const range = byId('imageOptimizationRange');
 				const percentage = byId('imageOptimizationPercent');
-				range.value = '100';
-				range.dispatchEvent(new Event('input', { bubbles: true }));
-				const sliderSync = percentage.value === '100';
 				percentage.value = '50';
 				percentage.dispatchEvent(new Event('input', { bubbles: true }));
 				const numberSync = range.value === '50';
@@ -1330,14 +1357,14 @@ for (const width of [1440, 390]) {
 				await wait(() => byId('editorOptionsPanel').hidden);
 				byId('editorTabOptions').click();
 				await wait(() => !byId('editorOptionsPanel').hidden);
-				const survivesTabChange = option('lossy').checked && range.value === '50';
+				const survivesTabChange = document.querySelector('[name=imageOptimizationMode][value=lossy]').checked && range.value === '50';
 				const english = byId('imageOptimizationLossyHint').textContent.includes('change pixels even at 100%');
 				byId('lang').value = 'es';
 				byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
 				await wait(() => byId('imageOptimizationLossyHint').textContent.includes('incluso al 100'));
 				const root = document.documentElement;
 				const previousTheme = root.dataset.theme;
-				const fits = ['brand', 'light', 'dark'].every((theme) => {
+				const fits = ${JSON.stringify(PREVIEW_LINK_THEMES)}.every((theme) => {
 					root.dataset.theme = theme;
 					const group = byId('imageOptimization').getBoundingClientRect();
 					const rangeBox = range.getBoundingClientRect();
@@ -1369,19 +1396,44 @@ for (const width of [1440, 390]) {
 				byId('render').click();
 				const repetition = await wait(async () => {
 					const published = await semanticPublication(null);
-					return published?.job.operation === 'repeat' ? published.job : null;
+					return published?.job.operation === 'repeat' ? published : null;
 				});
+				const publicFetch = window.fetch;
+				let failedPolicy;
+				const failure = 'Quality final request failed in the browser fixture';
+				window.fetch = async (input, init) => {
+					if (typeof input !== 'string' || !input.startsWith('/api/render?staged=') || init?.method !== 'POST') {
+						return publicFetch.call(window, input, init);
+					}
+					failedPolicy = JSON.parse(init.body).job.imageOptimization;
+					return Response.json({ code: 'ENGINE_FAILED', operation: 'repeat', message: failure }, { status: 503 });
+				};
+				let retained = false;
+				try {
+					range.value = '35';
+					range.dispatchEvent(new Event('input', { bubbles: true }));
+					byId('render').click();
+					await wait(() => !byId('render').disabled && byId('status').textContent.includes(failure));
+					const after = await semanticPublication(undefined, false);
+					const canvas = byId('pages').querySelector('canvas');
+					retained = after?.generation.publicationId === repetition.generation.publicationId
+						&& after?.generation.pdfSha256 === repetition.generation.pdfSha256
+						&& canvas?.getBoundingClientRect().width > 0;
+				} finally {
+					window.fetch = publicFetch;
+				}
 				return {
-					startsLossless, noneHint, sliderSync, numberSync, survivesTabChange, english, fits, summaryMatchesJob,
+					numberSync, survivesTabChange, english, fits, summaryMatchesJob, failedPolicy, retained,
 					imageOptimization: session.job.imageOptimization,
-					repeatedImageOptimization: repetition.imageOptimization,
-					repeatedCount: repetition.repeat.count,
+					repeatedImageOptimization: repetition.job.imageOptimization,
+					repeatedCount: repetition.job.repeat.count,
 				};
 			})()`);
 			expect(result).toEqual({
-				startsLossless: true, noneHint: true, sliderSync: true, numberSync: true, survivesTabChange: true, english: true, fits: true, summaryMatchesJob: true,
+				numberSync: true, survivesTabChange: true, english: true, fits: true, summaryMatchesJob: true, retained: true,
 				imageOptimization: { mode: 'lossy', qualityPercent: 50 },
 				repeatedImageOptimization: { mode: 'lossy', qualityPercent: 100 },
+				failedPolicy: { mode: 'lossy', qualityPercent: 35 },
 				repeatedCount: 2,
 			});
 		} finally {
