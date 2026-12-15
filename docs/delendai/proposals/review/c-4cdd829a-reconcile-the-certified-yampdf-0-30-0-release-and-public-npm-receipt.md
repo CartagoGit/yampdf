@@ -2,7 +2,7 @@
 id: c-4cdd829a
 title: "Reconcile the certified YamPdf 0.30.0 release and public npm receipt"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -30,7 +30,7 @@ The certified annotated tag and protected main merge define the Git release. Reg
 - global_gate: none
 
 ### S1 — Record and verify the tagged Git release and public npm receipt
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-ec56340b S1, c-fb35218c S1]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -41,6 +41,11 @@ The certified annotated tag and protected main merge define the Git release. Reg
   - "Run `bun run validate` and verify that the published reconciliation integrates the exact protected main commit without changing product version manifests."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.30.0 ts/v0.12.0 49556284669 1` for the successful current attempt and confirm registry digest, both public lifecycle tags and the corresponding certified GitHub archive. Repeat until byte-idempotent."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @8fb10f1
+- ledger: {"activeMs":769315,"agent":"gpt-6-luna","at":"2026-12-15T14:26:20.315Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-4cdd829a-S1/reconcile-0-30-0-and-npm","wallMs":2023315}
+- shipped-in: `d5a851a093f4`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 - criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @8fb10f1
 
 ## acceptance
