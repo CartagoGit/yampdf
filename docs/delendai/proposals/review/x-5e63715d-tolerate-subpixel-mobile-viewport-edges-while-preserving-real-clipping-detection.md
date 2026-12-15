@@ -2,7 +2,7 @@
 id: x-5e63715d
 title: "Tolerate subpixel mobile viewport edges while preserving real clipping detection"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -31,7 +31,7 @@ The brand 390x844 capability case intermittently reports bottom edges 844.063 or
 - global_gate: none
 
 ### S1 — Add physical-pixel tolerance to capability reachability diagnostics
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -40,6 +40,14 @@ The brand 390x844 capability case intermittently reports bottom edges 844.063 or
   - "apps/preview/tests/capabilities.spec.ts: the synthetic genuinely clipped control remains reported with its ancestor and viewport diagnostics"
   - "apps/preview/tests/capabilities.spec.ts: the real template merge control is focused, scrolled into view, and clicked successfully at 390x844 across supported themes"
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail`, `bun run typecheck`, and `bun run validate` pass"
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- criterion-evidence: 3 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- criterion-evidence: 4 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- ledger: {"activeMs":95741,"agent":"gpt-5.6-luna","at":"2026-12-15T21:06:07.741Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-5e63715d-S1/tolerate-subpixel-mobile-viewport-edges-while","wallMs":95741}
+- shipped-in: `b806f10f885d`
+- review-state: in_review
+- review-implementer: gpt-5.6
 - criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @b21bda8
 - criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @b21bda8
 - criterion-evidence: 3 pass apps/preview/tests/capabilities.spec.ts @b21bda8
