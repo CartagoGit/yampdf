@@ -2,7 +2,7 @@
 id: c-c98be859
 title: "c-20272b3d S1 follow-up: Regenerate and validate exact pre-alpha notes"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-13
