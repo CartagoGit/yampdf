@@ -4,9 +4,8 @@ import { formatByteSize } from '../client/file-size.ui.ts';
 import { formatRenderDuration } from '../client/document-metrics.ui.ts';
 import type { RepeatedPageGeometry } from '../domain/document-publication.model.ts';
 import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
-import { destroyPdfRenderCache, pdfBytesSha256 } from '../client/pdfview.ui.ts';
+import { destroyPdfRenderCache, pdfBytesSha256, retryPdfJsWorker } from '../client/pdfview.ui.ts';
 import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';
-import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import {
 	compileBrowserTypeScriptProjection,
 	decodeProjectionPdf,
@@ -753,13 +752,7 @@ export class PreviewCommandService {
 			} catch (error) {
 				if (!isCurrent()) return null;
 				preparationError = error;
-				pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
-				const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
-				Object.defineProperty(pdfjs.PDFWorker, '_setupFakeWorkerGlobal', {
-					value: workerModule.then((module) => module.WorkerMessageHandler),
-					configurable: true,
-					writable: false,
-				});
+				await retryPdfJsWorker(attempt);
 				await destroyPdfRenderCache();
 			}
 		}

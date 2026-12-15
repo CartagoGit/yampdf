@@ -538,7 +538,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
 		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels)');
 		expect(viewerText).toMatch(/'fetchRange' in bytes\s*\? createRangedTask\(bytes, signal\)/);
-		expect(viewerText).toContain('pdfjs.getDocument({ data: bytes.slice(0)');
+		expect(viewerText).toContain("import('pdfjs-dist/build/pdf.mjs')");
+		expect(viewerText).not.toContain("import * as pdfjs from 'pdfjs-dist/build/pdf.mjs'");
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
 		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
 		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');

@@ -3,9 +3,27 @@
 // contexts (empty gray frame); pdf.js paints pages to canvases everywhere.
 // The worker module is bundled too and served as /pdf.worker.js (same
 // origin) — no CDN, no runtime downloads, real worker off the main thread.
-import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
+type PdfJsModule = typeof import('pdfjs-dist/build/pdf.mjs');
+let pdfJsModule: Promise<PdfJsModule> | null = null;
 
-pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
+async function loadPdfJs(): Promise<PdfJsModule> {
+	return pdfJsModule ??= import('pdfjs-dist/build/pdf.mjs').then((module) => {
+		module.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
+		return module;
+	});
+}
+
+/** Reset the worker after a failed viewer start without loading PDF.js at bootstrap. */
+export async function retryPdfJsWorker(attempt: number): Promise<void> {
+	const pdfjs = await loadPdfJs();
+	pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
+	const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
+	Object.defineProperty(pdfjs.PDFWorker, '_setupFakeWorkerGlobal', {
+		value: workerModule.then((module) => module.WorkerMessageHandler),
+		configurable: true,
+		writable: false,
+	});
+}
 
 /** pdf.js v6 loads binary resources (standard fonts, CMaps, ICC profiles,
  * wasm decoders) from same-origin URLs — served by the preview from
@@ -381,9 +399,9 @@ async function loadCachedDocument(
 		// Destruction may yield while a newer render cancels this request.
 		// Never install a document whose caller is no longer current.
 		assertNotAborted(signal);
-		const loadingTask = 'fetchRange' in bytes
+		const loadingTask = await ('fetchRange' in bytes
 			? createRangedTask(bytes, signal)
-			: pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
+			: (await loadPdfJs()).getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES }));
 		const cached: CachedPdfDocument = {
 			cacheKey,
 			contentSha256,
@@ -400,6 +418,7 @@ async function loadCachedDocument(
 /** Inspect disposable upload bytes without disturbing the live viewer cache. */
 export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
 	signal.throwIfAborted();
+	const pdfjs = await loadPdfJs();
 	const task = pdfjs.getDocument({ data: bytes, ...PDFJS_RESOURCES });
 	let cleanup: Promise<void> | undefined;
 	const destroy = () => cleanup ??= task.destroy().catch(() => undefined);
@@ -499,12 +518,13 @@ export async function loadRangedPdfDocument(
 	signal?: AbortSignal,
 ): Promise<PDFDocumentProxy> {
 	const source = createPdfRangeSource(url, byteLength, etag);
-	const task = createRangedTask(source, signal);
+	const task = await createRangedTask(source, signal);
 	if (signal) signal.addEventListener('abort', () => void task.destroy(), { once: true });
 	return task.promise;
 }
 
-function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): PDFDocumentLoadingTask {
+	async function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): Promise<PDFDocumentLoadingTask> {
+	const pdfjs = await loadPdfJs();
 	const transport = new pdfjs.PDFDataRangeTransport(source.byteLength, new Uint8Array(), false);
 	let task: PDFDocumentLoadingTask | null = null;
 	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => { void task?.destroy(); }); };
