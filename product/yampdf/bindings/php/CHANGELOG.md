@@ -1,8 +1,19 @@
 # YamPdf PHP binding — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan (published on packagist);
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
+
+## 0.10.7 - 2026-12-15
+
+### Added
+
+- Provision the certified worker on first Composer use
+
+### Fixed
+
+- Defer installed worker setup until the first call
+- Certify worker setup across Composer vendor layouts
 
 ## 0.10.6 - 2026-12-14
 

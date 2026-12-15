@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yampdf"
-version = "0.11.6"
+version = "0.11.7"
 description = "YamPdf Python binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. Stdlib only; Python >=3.8; no downloads on import."
 readme = "README.md"
 license = { text = "BSD-3-Clause" }
