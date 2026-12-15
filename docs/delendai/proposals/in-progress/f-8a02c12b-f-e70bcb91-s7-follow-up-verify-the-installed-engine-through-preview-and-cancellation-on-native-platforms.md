@@ -2,7 +2,7 @@
 id: f-8a02c12b
 title: "f-e70bcb91 S7 follow-up: Verify the installed engine through Preview and cancellation on native platforms"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-13
