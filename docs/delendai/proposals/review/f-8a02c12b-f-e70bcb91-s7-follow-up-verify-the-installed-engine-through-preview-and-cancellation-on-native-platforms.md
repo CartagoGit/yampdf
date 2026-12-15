@@ -2,7 +2,7 @@
 id: f-8a02c12b
 title: "f-e70bcb91 S7 follow-up: Verify the installed engine through Preview and cancellation on native platforms"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-13
@@ -33,7 +33,7 @@ The review of f-e70bcb91 S7 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Verify the installed engine through Preview and cancellation on native platforms
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
 - **Decisions**: none
@@ -42,6 +42,8 @@ The review of f-e70bcb91 S7 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox. — proven by apps/preview/tests/design.spec.ts"
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target. — proven by apps/preview/tests/design.spec.ts"
 - shipped-in: `f7ee615aea82`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
