@@ -2,7 +2,7 @@
 id: x-873f51c9
 title: "x-32b71396 S1 follow-up: Observe the live gallery and toolbar before testing final visual geometry"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -31,13 +31,15 @@ The review of x-32b71396 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Observe the live gallery and toolbar before testing final visual geometry
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies the same gallery assets, toolbar ownership and spacing at 1440, 1280 and 390 CSS pixels. — proven by apps/preview/tests/design.spec.ts"
 - shipped-in: `e7b8f355d305`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
