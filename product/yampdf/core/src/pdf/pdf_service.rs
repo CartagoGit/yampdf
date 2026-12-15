@@ -48,6 +48,7 @@ const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
 const INLINE_PAGE_ANCESTORS: usize = 16;
 const MAX_CATALOG_FORM_NAMES: usize = 64;
 const MAX_CATALOG_FORM_DEPTH: usize = 16;
+const MAX_CATALOG_FORM_NODES: usize = 256;
 
 /// The inherited properties materialized on pages imported into a flat tree.
 const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
@@ -290,9 +291,14 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 	if let Ok(catalog) = doc.catalog() {
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
-				let mut queue: Vec<(ObjectId, usize)> = fields.iter().filter_map(|field| match field { Object::Reference(id) => Some((*id, 0)), _ => None }).collect();
+				let mut queue: Vec<(ObjectId, usize)> = Vec::new();
+				for field in fields.iter() {
+					if queue.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+					if let Object::Reference(id) = field { queue.push((*id, 0)); }
+				}
 				let mut visited = HashSet::new();
 				while let Some((field, depth)) = queue.pop() {
+					if visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
 					if !visited.insert(field) { form_names_truncated = true; continue; }
 					let Some(raw) = doc.objects.get(&field) else { continue };
@@ -303,7 +309,10 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 					}
 					if depth < MAX_CATALOG_FORM_DEPTH {
 						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
-							queue.extend(kids.iter().filter_map(|kid| match kid { Object::Reference(id) => Some((*id, depth + 1)), _ => None }));
+							for kid in kids.iter() {
+								if queue.len() + visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+								if let Object::Reference(id) = kid { queue.push((*id, depth + 1)); }
+							}
 						}
 					} else if dictionary.has(b"Kids") { form_names_truncated = true; }
 				}
