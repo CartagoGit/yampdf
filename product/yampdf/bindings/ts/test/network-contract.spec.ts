@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -7,6 +7,8 @@ import type { ProjectionDocument } from '../../../../../apps/preview/src/client/
 import type { NeutralJob } from '../../../../../apps/preview/src/client/sdk-source.registry.ts';
 import { packageRoot, slimRoot } from '../src/client.service.ts';
 import { renderNative } from '../src/native.client.ts';
+import renderJobOperations from '../../../core/contract/fixtures/render-job-operations.json';
+import jobSchema from '../../../core/contract/job.schema.json';
 
 const root = join(import.meta.dir, '../../..');
 let directory: string;
@@ -34,7 +36,7 @@ for (const line of input.split(/\\n/u).filter(Boolean)) {
 
 afterAll(() => rmSync(directory, { recursive: true, force: true }));
 
-function runBinding(expression: string): Record<string, unknown> {
+function probeBinding(expression: string): void {
 	const entry = join(import.meta.dir, '../src/index.ts');
 	const run = spawnSync(process.execPath, ['-e', `import * as yampdf from ${JSON.stringify(entry)}; ${expression};`], {
 		cwd: root,
@@ -42,6 +44,10 @@ function runBinding(expression: string): Record<string, unknown> {
 		env: { ...process.env, YAMPDF_WORKER: worker },
 	});
 	if (run.status !== 0) throw new Error(run.stderr || `binding probe exited ${run.status}`);
+}
+
+function runBinding(expression: string): Record<string, unknown> {
+	probeBinding(expression);
 	return JSON.parse(readFileSync(capture, 'utf8').trim()) as Record<string, unknown>;
 }
 
@@ -60,14 +66,31 @@ describe('TypeScript network contract', () => {
 		expect(repeatJob.network).toBe(true);
 	});
 
-	test('renderJob preserves the exact neutral batch request through worker transport', () => {
-		const job = runBinding("yampdf.renderJob({ contractVersion: 0, operation: 'renderBatch', repeatOrder: 'interleaved', documents: [{ contractVersion: 0, operation: 'render', html: '<p>x</p>' }] })");
-		expect(job).toEqual({
-			contractVersion: 0,
-			operation: 'renderBatch',
-			repeatOrder: 'interleaved',
-			documents: [{ contractVersion: 0, operation: 'render', html: '<p>x</p>' }],
-		});
+	test('renderJob preserves every supported neutral request through worker transport', () => {
+		expect(new Set(renderJobOperations.valid.map(({ operation }) => operation)))
+			.toEqual(new Set(jobSchema.definitions.renderOperation.enum));
+		for (const job of renderJobOperations.valid) {
+			const captured = runBinding(`
+				const pdf = yampdf.renderJob(${JSON.stringify(job)});
+				if (pdf.toString() !== '%PDF-') throw new Error('renderJob did not return PDF bytes');
+			`);
+			expect(captured).toEqual(job);
+		}
+	});
+
+	test('renderJob rejects missing and invalid operations without calling the worker', () => {
+		rmSync(capture, { force: true });
+		probeBinding(`
+			for (const job of ${JSON.stringify(renderJobOperations.invalid)}) {
+				try {
+					yampdf.renderJob(job);
+					throw new Error('invalid renderJob operation reached worker transport');
+				} catch (error) {
+					if (!(error instanceof yampdf.YamPdfBindingError) || error.diagnostic.code !== 'INVALID_INPUT') throw error;
+				}
+			}
+		`);
+		expect(existsSync(capture)).toBe(false);
 	});
 
 	test('the binding does not synthesize a network default', () => {

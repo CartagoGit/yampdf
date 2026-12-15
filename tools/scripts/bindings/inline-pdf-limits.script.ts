@@ -6,6 +6,14 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 const root = join(import.meta.dir, '../../..');
 const product = productPaths(root);
 const schema = JSON.parse(readFileSync(join(product.core, 'contract/job.schema.json'), 'utf8'));
+const renderOperations: unknown = schema.definitions.renderOperation.enum;
+if (!Array.isArray(renderOperations) || renderOperations.length === 0
+	|| new Set(renderOperations).size !== renderOperations.length
+	|| renderOperations.some((operation) => typeof operation !== 'string'
+		|| !/^[a-z][a-zA-Z]*$/u.test(operation) || !schema.properties.operation.enum.includes(operation))) {
+	throw new Error('Invalid render operations in the neutral job schema');
+}
+const serializedRenderOperations = renderOperations.map((operation) => `'${operation}'`).join(', ');
 const limits = schema['x-yampdf-inline-pdf-limits'];
 const fileMergeSettings = [
 	['FILE_MERGE_DEADLINE_MS', schema.properties.deadlineMs.maximum],
@@ -64,12 +72,14 @@ const outputs: Array<readonly [string, string]> = [
 		+ '    private InlinePdfLimitsConstant() {}\n}\n'],
 	[join(product.bindings.python, 'src/yampdf/inline_pdf_limits_constant.py'),
 		`"""Necessity: standalone Python SDK limits. ${source}"""\n\n`
-		+ [...settings, ...fileMergeSettings, ...signatureSettings].map(([key, value]) => `${key} = ${value}\n`).join('')],
+		+ [...settings, ...fileMergeSettings, ...signatureSettings].map(([key, value]) => `${key} = ${value}\n`).join('')
+		+ `RENDER_OPERATIONS = (${serializedRenderOperations},)\n`],
 	[join(product.bindings.php, 'src/InlinePdfLimitsConstant.php'),
 		`<?php\ndeclare(strict_types=1);\n\nnamespace YamPdf;\n\n`
 		+ `/** Necessity: standalone PHP SDK limits. ${source} */\n`
 		+ 'final class InlinePdfLimitsConstant\n{\n'
 		+ [...settings, ...fileMergeSettings, ...signatureSettings].map(([key, value]) => `    public const ${key} = ${value};\n`).join('')
+		+ `    public const RENDER_OPERATIONS = [${serializedRenderOperations}];\n`
 		+ '}\n'],
 ];
 if (product.bindings.go) {
