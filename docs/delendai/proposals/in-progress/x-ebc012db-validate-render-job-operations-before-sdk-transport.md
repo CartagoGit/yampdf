@@ -40,6 +40,7 @@ The public helpers accept exact neutral JSON. JavaScript and dynamically typed c
   - "Run `bun run typecheck` and `bun run validate`. The generated standalone projections match the single neutral schema definition."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/network-contract.spec.ts @d1928a7
 
 ## acceptance
 
