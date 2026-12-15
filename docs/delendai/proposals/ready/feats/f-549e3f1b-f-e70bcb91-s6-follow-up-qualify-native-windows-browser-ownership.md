@@ -37,6 +37,7 @@ The review of f-e70bcb91 S6 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves offline npm install and ESM and CJS use of the installed Windows worker. The hosted renderer smoke verifies the same binary digest, rendered geometry and zero owned orphan processes. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `744a69d0c62f`
 
 ## acceptance
 
