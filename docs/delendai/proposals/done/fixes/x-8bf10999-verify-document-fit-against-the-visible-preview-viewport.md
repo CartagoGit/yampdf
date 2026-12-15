@@ -2,12 +2,14 @@
 id: x-8bf10999
 title: "Verify document fit against the visible Preview viewport"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T09:52:40.496Z
+shipped-in:
+  - "084965ce166d"
 ---
 
 # x-8bf10999 — Verify document fit against the visible Preview viewport
