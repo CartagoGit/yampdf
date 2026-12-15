@@ -38,6 +38,8 @@ The release candidate Docs job 152816133257 on develop 89452dec8 reached /yampdf
   - "Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. When the deferred controls are intentionally delayed, the stored Forest preference is already applied to the new localized route; the selector agrees after hydration and the keyboard, theme contrast, logo and layout checks still pass."
   - "Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains a shared theme bootstrap of at most 2 KiB before site CSS and retains the deferred controls under its configured base path."
   - "Run `bun run typecheck` and `bun run validate` before recording the new exact release certification."
+- criterion-evidence: 1 pass apps/docs/tests/site-shell.spec.ts @018f4ff
+- criterion-evidence: 2 pass apps/docs/tests/site-build.spec.ts @018f4ff
 
 ## acceptance
 
