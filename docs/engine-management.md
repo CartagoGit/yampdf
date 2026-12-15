@@ -11,15 +11,53 @@ otherwise. Phase 2 (auto / latest-compatible policies, signed metadata, TUF
 or an audited updater library, revocation feeds) is **deferred** and will
 land as its own proposal with CI-validated upstream candidates.
 
-## Policies
+## Set up an installed SDK
+
+The native worker handles merge, split, inspect, and other PDF operations
+without Chromium. HTML rendering needs a browser. Installing an SDK or
+provisioning its worker does not install a browser or enable automatic browser
+downloads on the first render.
+
+For a packaged SDK, install Chromium through a source you trust and set
+`YAMPDF_ENGINE` to the absolute path of its executable before starting your
+app. For example, on a POSIX shell with Chromium installed at
+`/usr/bin/chromium`:
+
+```sh
+export YAMPDF_ENGINE=/usr/bin/chromium
+node app.mjs
+```
+
+On PowerShell, use the actual path to your installed executable:
+
+```powershell
+$env:YAMPDF_ENGINE = 'C:\tools\chromium\chrome.exe'
+node .\app.mjs
+```
+
+The same environment variable works for the other installed SDKs.
+`YAMPDF_CHROME` is an alternative if `YAMPDF_ENGINE` is unset. An explicit
+path is the operator's approval of that browser. YamPdf's managed pin
+verification applies to the managed cache.
+
+For example, the published npm 0.13.1 SDK produced and inspected a one-page
+PDF in Alpine 3.25.0 with the x64 musl worker and Chromium 159.0.8154.58
+installed through Alpine. This example used the explicit path above.
+Alpine is outside the managed browser target list.
+
+## Managed provisioning policies
+
+These policies apply to the explicit provisioning operation.
 
 | Policy | Behavior |
 |---|---|
 | `pinned` (default) | Use the provisioned engine; if absent, download the exact pin, verify SHA-256 + size cap, extract traversal-safe, activate atomically. |
 | `offline` | NEVER query the network. Provisioned engine → use it; absent → honest `ENGINE_UNAVAILABLE`. No fake "latest". |
 
-`auto` / `latest-compatible` are **not implemented** (phase 2). The contract's
-`enginePolicy` field accepts `pinned` | `offline` today.
+The render contract accepts `pinned` and `offline` in `enginePolicy`. Rendering
+uses the configured browser or verifies an existing managed cache. To prepare
+the managed cache from a YamPdf checkout, run `bun run fetch-engine` before
+rendering.
 
 ## Guarantees (tested in `product/yampdf/core/tests/engine_trust_spec.rs`)
 
@@ -39,15 +77,15 @@ land as its own proposal with CI-validated upstream candidates.
   `finally`; activation only after full verification).
 - The binary is smoke-run (`--version`) before activation.
 
-## Surfaces
+## Engine entry points
 
-- Library: `ensureEngine(policy)` / `engineStatus(policy)` from
-  `product/yampdf/core/src/engine/engine_manager_service.rs`; the planner resolves the engine through it
-  (explicit `chrome` option still wins).
-- Tool: `bun tools/scripts/engine/fetch-engine.script.ts` (thin CLI over the
-  manager; `YAMPDF_ENGINE_POLICY=offline` honored).
-- Explicit override: `YAMPDF_ENGINE` / `enginePath` option — an approved
-  binary path, never a PATH search, never a download on import.
+- The core's `ensure_engine_managed(policy)` provisions the verified pin.
+  `engine_status(policy)` reports the status of the managed cache.
+- `bun run fetch-engine` is the project command for explicit provisioning
+  from a source checkout. It honors `YAMPDF_ENGINE_POLICY=offline`.
+- An SDK can also pass an approved browser with its engine option where
+  available. Render jobs resolve the configured engine without searching
+  the executable path.
 
 ## Cache layout
 
