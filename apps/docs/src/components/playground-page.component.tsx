@@ -44,7 +44,7 @@ function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExamp
             <img src={result.thumbnail} alt={t.playgroundThumbnail} loading="lazy" decoding="async" data-playground-thumbnail />
           </figure>
           <div class="playground__result-actions">
-            <AppActionLink class="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
+            <AppActionLink className="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
             <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
           </div>
         </>
@@ -107,7 +107,7 @@ export function PlaygroundPage({
           <section class="playground__source" aria-labelledby="playground-source-title">
             <div class="playground__panel-heading">
               <h2 id="playground-source-title">{t.playgroundSource}</h2>
-              <AppActionButton type="button" class="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
+              <AppActionButton type="button" className="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
             </div>
             <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
             <p><strong>{t.playgroundSetup}:</strong> <code data-playground-setup>{initial.setup.join(" · ") || "—"}</code></p>
@@ -146,7 +146,7 @@ export function PlaygroundPage({
               {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
             </AppSelect>
           </label>
-          <AppActionLink class="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
+          <AppActionLink className="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
         </div>
         <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
       </section>

@@ -455,7 +455,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
           {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
-        <div class="bench-studio__share"><AppActionButton type="button" class="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
+        <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
       </section>
 
       {!data.comparisons.length ? (

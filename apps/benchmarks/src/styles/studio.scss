@@ -42,9 +42,6 @@
     gap: .65rem .8rem;
     margin: .8rem 0;
     padding: .8rem;
-    border: 1px solid var(--bench-line);
-    border-radius: var(--bench-radius);
-    background: var(--bench-panel);
   }
 
   &__select-field { display: grid; gap: .42rem; min-width: 0; }
@@ -77,9 +74,6 @@
     @include primitives.panel-surface($background: var(--bench-panel), $border: 1px solid var(--bench-line), $radius: var(--bench-radius), $shadow: none);
     margin-top: .75rem;
     padding: clamp(.8rem, 2vw, 1.2rem);
-    border: 1px solid var(--bench-line);
-    border-radius: var(--bench-radius);
-    background: var(--bench-panel);
   }
   &__record { border-top: 4px solid var(--bench-accent); }
   &__record--incompatible { border-top-color: var(--danger, #e63946); }
@@ -102,7 +96,7 @@
   &__lists ul { margin: 0; padding-inline-start: 1.25rem; color: var(--bench-muted); }
   &__downloads { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--bench-line); }
   &__downloads span { color: var(--bench-muted); font-size: .78rem; font-weight: 750; }
-  &__downloads a { color: var(--bench-accent); font-weight: 750; text-underline-offset: .2em; }
+  &__downloads a:not(.app-action) { color: var(--bench-accent); font-weight: 750; text-underline-offset: .2em; }
 
   &__metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: .8rem; margin-top: 1rem; }
   &__metric-card { @include primitives.panel-surface($background: color-mix(in srgb, var(--bench-panel) 88%, var(--bench-ink)), $border: 1px solid var(--bench-line), $radius: .8rem, $shadow: none); min-width: 0; padding: 1rem; }

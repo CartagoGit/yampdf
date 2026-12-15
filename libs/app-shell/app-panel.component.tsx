@@ -1,10 +1,10 @@
 /** @jsx h */
-import { h, type AnchorHTMLAttributes, type ArticleHTMLAttributes, type DetailsHTMLAttributes, type HTMLAttributes } from 'preact';
+import { h, type ArticleHTMLAttributes, type DetailsHTMLAttributes, type HTMLAttributes, type JSX } from 'preact';
 
-type AppPanelAnchorRole = 'link' | 'switch' | 'button' | 'menuitem' | 'option' | 'checkbox' | 'radio' | 'menuitemcheckbox' | 'menuitemradio' | 'tab' | 'treeitem' | 'doc-backlink' | 'doc-biblioref' | 'doc-glossref' | 'doc-noteref';
+type AppPanelAnchorAttributes = Extract<JSX.IntrinsicElements['a'], { href: unknown }>;
 
 type AppPanelProps =
-  | (Omit<AnchorHTMLAttributes<HTMLAnchorElement>, 'className'> & { as: 'a'; className?: string; href: string })
+  | (Omit<AppPanelAnchorAttributes, 'className'> & { as: 'a'; className?: string; href: string })
   | (Omit<DetailsHTMLAttributes<HTMLDetailsElement>, 'className'> & { as: 'details'; className?: string })
   | (Omit<HTMLAttributes<HTMLElement>, 'className'> & { as: 'figure'; className?: string })
 	| (Omit<HTMLAttributes<HTMLElement>, 'className'> & { as?: 'section'; className?: string })
@@ -26,7 +26,8 @@ export function AppPanel(props: AppPanelProps) {
   }
   if (props.as === 'a') {
     const { as: _as, className, role, ...attributes } = props;
-    return <a {...attributes} role={role as AppPanelAnchorRole | undefined} className={panelClassName(className)} />;
+		const anchorAttributes = { ...attributes, role, className: panelClassName(className) } as AppPanelAnchorAttributes;
+		return h('a', anchorAttributes);
   }
 	if (props.as === 'article') {
 		const { as: _as, className, ...attributes } = props;

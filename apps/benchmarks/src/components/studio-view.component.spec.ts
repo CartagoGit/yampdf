@@ -35,6 +35,7 @@ test('server view shows language-first paired evidence and translated headings',
   expect(english).toContain('90 ms');
   expect(english).toContain('class="app-panel bench-studio__metrics"');
   expect(english).toContain('class="app-panel bench-studio__metric-card"');
+  expect(english).toContain('class="app-action bench-studio__button"');
   expect(spanish).toContain('Lenguaje del SDK');
   expect(spanish).toContain('Mediciones por pareja');
 });

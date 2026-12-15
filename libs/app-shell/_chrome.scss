@@ -1,5 +1,14 @@
 @use './theme';
 @use './select';
+@use './primitives' as primitives;
+
+.app-action {
+	@include primitives.action-control;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	text-decoration: none;
+}
 
 .app-shell {
 	&__bar {

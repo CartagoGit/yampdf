@@ -32,7 +32,7 @@
 
   &__back,
   &__links a,
-  &__package-actions a,
+  &__package-actions a:not(.app-action),
   &__source-link {
     color: var(--accent-text);
     text-underline-offset: .2em;

@@ -123,7 +123,7 @@ function PackageCards({ packages, locale, prefix }: {
 								</p>
 							</div>
 							<div class="downloads__package-actions">
-                <AppActionLink class="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
+                <AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
                 {registryUrl && <AppActionLink href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</AppActionLink>}
 							</div>
             </AppPanel>
@@ -250,7 +250,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 						{versions.map((value) => <option key={value} value={value}>{value}</option>)}
 					</AppSelect>
 				</label>}
-      <AppActionButton type="button" class="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
+      <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
 			{report && <>
 				<AppPanel as="details" className="downloads__coverage">

@@ -50,10 +50,16 @@ describe('shared app-shell primitives', () => {
 		expect(source).toContain("as?: 'section'");
 		expect(source).toContain("as: 'article'");
 		expect(source).toContain("as: 'div'");
+		expect(source).toContain("as: 'a'");
+		expect(source).toContain("as: 'figure'");
+		expect(source).toContain("as: 'details'");
 		expect(source).toContain("return className ? `app-panel ${className}` : 'app-panel'");
 		expect(appShell).toContain('<section {...attributes} className={panelClassName(className)} />');
-		expect(actions).toContain('<button {...props} />');
-		expect(actions).toContain('<a {...props} />');
+		expect(source).toContain("Extract<JSX.IntrinsicElements['a'], { href: unknown }>");
+		expect(appShell).toContain("return h('a', anchorAttributes)");
+		expect(actions).toContain('<button {...props} className={actionClassName(className)} />');
+		expect(actions).toContain("return h('a', { ...props, className: actionClassName(className) } as AppActionLinkWithoutHref)");
+		expect(source).toContain('return className ? `app-action ${className}` : \'app-action\'');
 		expect(source).toContain('id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle"');
 		expect(source).toContain('id="pdfPanel" className="panel result-panel" aria-labelledby="resultTitle"');
 		expect(source).toContain('id="render" className="icon-btn primary"');
@@ -70,6 +76,8 @@ describe('shared app-shell primitives', () => {
 		expect(style).toContain('.panel {');
 		const shell = readFileSync(join(root, 'libs/app-shell/_chrome.scss'), 'utf8');
 		expect(shell).toMatch(/\.app-panel\s*\{[^}]*margin:\s*0;/s);
+		expect(shell).toContain('.app-action {');
+		expect(shell).toContain('@include primitives.action-control;');
 	});
 
 	test('preference swatches use only theme token keys sourced once from shared Sass', () => {

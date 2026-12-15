@@ -100,6 +100,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(overviewView).toContain("Registry package status and package details.");
     expect(overviewView).toContain("Package activity");
     expect(overviewView).toContain('class="app-panel downloads__package-card"');
+    expect(overviewView).toContain('class="app-action downloads__detail-link"');
     const unpublished = render(h(DownloadsView, {
       locale: "en", prefix: "/yampdf/", snapshot: null,
       catalog: [{ ...testCatalog[0]!, componentId: "candidate", title: "Go SDK candidate", registry: "go-modules", packageName: null, currentVersion: null, published: false, registryUrl: null }],
