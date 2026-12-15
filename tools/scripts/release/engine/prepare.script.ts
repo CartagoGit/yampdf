@@ -21,6 +21,7 @@ import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts'
 import { applyBump, formatManifestVersion, formatPep440Version, formatVersion, parseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
+import { phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -52,6 +53,13 @@ if (plan.blockers.length) {
 	console.error('PREPARE BLOCKED:');
 	for (const b of plan.blockers) console.error(`  - ${b}`);
 	process.exit(1);
+}
+const phpPlan = plan.components.find((component) => component.component === 'php');
+if (phpPlan) {
+	const admittedPhpCore = phpCoreAdoptionFromWorkingTree(ROOT, true);
+	if (phpPlan.adoptedCoreVersion !== admittedPhpCore) {
+		throw new Error(`PHP plan adopts ${phpPlan.adoptedCoreVersion ?? '(none)'} but the admitted worker manifest pins ${admittedPhpCore}`);
+	}
 }
 
 /** Write a version into a manifest, in the format that manifest uses. */

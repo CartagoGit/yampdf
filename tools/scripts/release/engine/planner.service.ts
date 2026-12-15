@@ -20,6 +20,7 @@ import {
 } from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
+import { phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
 
 const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
 export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
@@ -61,6 +62,8 @@ export interface ComponentPlan {
 	};
 	dependenciesChanged: boolean;
 	apiChange: ApiChange;
+	/** Exact core embedded/adopted by this component in the candidate. */
+	adoptedCoreVersion: string | null;
 }
 
 export interface ReleasePlan {
@@ -159,6 +162,7 @@ export function planRelease(
 	const baseline = fallbackBaseline;
 	const target = resolveRevision(targetRevision, root);
 	const plans: ComponentPlan[] = [];
+	const phpAdoption = registry.components.php ? phpCoreAdoptionAt(target, root ?? ROOT) : null;
 	const historicalRegistries = new Map<string, Registry | null>();
 	const prerelease = options.prerelease;
 	const baselineTag = highestVersionTag('v', ['--points-at', baseline], root, prerelease !== undefined);
@@ -291,7 +295,25 @@ export function planRelease(
 			},
 			dependenciesChanged: delta.dependenciesChanged,
 			apiChange,
+			adoptedCoreVersion: null,
 		});
+	}
+	const corePlan = plans.find((component) => component.component === 'core');
+	for (const plan of plans) {
+		const def = registry.components[plan.component]!;
+		if (!def.dependsOn.includes('core')) continue;
+		plan.adoptedCoreVersion = plan.component === 'php'
+			? phpAdoption!
+			: corePlan?.nextVersion ?? null;
+		if (plan.adoptedCoreVersion && corePlan
+			&& compareVersions(plan.adoptedCoreVersion, corePlan.nextVersion) > 0) {
+			blockers.push(`${plan.component} adopts core ${plan.adoptedCoreVersion}, newer than planned core ${corePlan.nextVersion}`);
+		}
+		const previousAdoption = published.adopted[plan.component];
+		if (previousAdoption && plan.adoptedCoreVersion
+			&& compareVersions(plan.adoptedCoreVersion, previousAdoption) < 0) {
+			blockers.push(`${plan.component} would regress its adopted core from ${previousAdoption} to ${plan.adoptedCoreVersion}`);
+		}
 	}
 
 	// 2. Propagation: a component that adopts a changed dependency must be
@@ -302,6 +324,14 @@ export function planRelease(
 			const depPlan = plans.find((p) => p.component === dep);
 			if (!depPlan || depPlan.bump === 'none') continue;
 			if (!releasesFromGit(def)) continue;
+			if (dep === 'core' && plan.component === 'php'
+				&& plan.adoptedCoreVersion !== depPlan.nextVersion) {
+				if (plan.bump === 'none') {
+					plan.rule = 'deferred-core-adoption';
+					plan.reason = `keeps certified worker core ${plan.adoptedCoreVersion} until its released manifest changes`;
+				}
+				continue;
+			}
 			if (plan.bump === 'none') {
 				plan.bump = policy.adoptDependencyAs;
 				plan.rule = 'adopts-dependency';
@@ -390,11 +420,13 @@ export function loadPublishedState(root?: string): PublishedState {
 		const parsed = JSON.parse(raw) as {
 			versions?: Record<string, string>;
 			published?: Record<string, string>;
+			components?: Record<string, { adoptedCoreVersion?: string }>;
 			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string>; stage?: unknown };
 		};
 		return {
 			versions: parsed.versions ?? {},
-			adopted: parsed.published ?? {},
+			adopted: Object.fromEntries(Object.entries(parsed.components ?? {}).flatMap(([id, component]) =>
+				typeof component.adoptedCoreVersion === 'string' ? [[id, component.adoptedCoreVersion]] : [])),
 			revision: parsed.lastRelease?.revision ?? '',
 			stage: stageFrom(parsed.lastRelease?.stage),
 		};

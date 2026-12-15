@@ -1,14 +1,15 @@
 #!/usr/bin/env bun
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { buildReleaseNotes } from '../release-notes.service.ts';
-import { loadTargetRegistry, type ComponentDef } from '../registry.helper.ts';
+import { loadTargetRegistry, ROOT, type ComponentDef } from '../registry.helper.ts';
 import { planTags, verifyPlannedTags, writeVerifiedTags } from '../tag.script.ts';
 import { publishExistingTags } from '../publish.script.ts';
 import type { CommandRunner } from '../../release.script.ts';
+import { adoptedCoreVersionAtRelease } from '../php-worker-adoption.service.ts';
 
 const roots: string[] = [];
 
@@ -68,6 +69,92 @@ function fixture(omitComponentHeading = false, omitProjectHeading = false): { ro
 
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+});
+
+test('release recording retains then advances the core pinned by each verified PHP worker release', () => {
+	const fx = fixture();
+	try {
+		const root = fx.root;
+		const base = git(root, ['rev-parse', 'v0.9.0^{commit}']);
+		git(root, ['tag', '--delete', 'v0.9.0']);
+		git(root, ['tag', '--annotate', 'v0.9.0', base, '--message=fixture released project']);
+		git(root, ['update-ref', 'refs/remotes/origin/main', base]);
+		const core = loadTargetRegistry(base, root).components.core!;
+		const php: ComponentDef = {
+			title: 'YamPdf PHP binding', path: 'bindings/php', kind: 'php', registry: 'packagist',
+			manifest: 'bindings/php/composer.json', versionField: 'version', tagPrefix: 'php/v',
+			dependsOn: ['core'], publishable: true,
+			publicApi: ['bindings/php/src/Client.php', 'bindings/php/src/functions.php'], validations: [],
+		};
+		const assets = JSON.parse(readFileSync(join(ROOT, 'product/yampdf/bindings/php/src/worker-assets.json'), 'utf8')) as Record<string, unknown>;
+		const manifest = (tag: string, revision: string, coreVersion: string) =>
+			`${JSON.stringify({ ...assets, releaseTag: tag, revision, coreVersion }, null, 2)}\n`;
+		const state = (projectTag: string, revision: string, coreVersion: string, phpVersion: string) => ({
+			versions: { core: coreVersion, php: phpVersion }, published: {},
+			lastRelease: { tag: projectTag, revision, versions: { core: coreVersion, php: phpVersion } },
+			components: { core: { releasedVersion: coreVersion }, php: { releasedVersion: phpVersion, adoptedCoreVersion: coreVersion } },
+		});
+		const writeRegistry = () => write(root, 'releases/components.json', `${JSON.stringify({
+			schemaVersion: 1, components: { core, php },
+		}, null, 2)}\n`);
+		writeRegistry();
+		write(root, 'releases/state.json', `${JSON.stringify(state('v0.9.0', base, '0.1.0', '0.0.0'), null, 2)}\n`);
+		write(root, 'core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.2.0"\n');
+		write(root, 'core/README.md', 'Fixture core v0.2.0.\n');
+		write(root, 'package.json', '{"version":"1.0.0"}\n');
+		write(root, 'bindings/php/composer.json', '{"name":"fixture/php","version":"0.1.0","extra":{"yampdf-core":">=0.1.0 <1.0.0"}}\n');
+		write(root, 'bindings/php/src/Client.php', '<?php class Client { public function render(): string { return ""; } }\n');
+		write(root, 'bindings/php/src/functions.php', '<?php function render(): string { return ""; }\n');
+		write(root, 'bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.1.0"; }\n');
+		write(root, 'bindings/php/src/worker-assets.json', manifest('v0.9.0', base, '0.1.0'));
+		const releaseOne = git(root, ['rev-parse', 'HEAD']);
+		git(root, ['add', '-A']);
+		git(root, ['commit', '-qm', 'fix(php): add worker provisioning']);
+		const releaseOneCommit = git(root, ['rev-parse', 'HEAD']);
+		git(root, ['tag', '--annotate', 'v1.0.0', releaseOneCommit, '--message=fixture project']);
+		git(root, ['tag', '--annotate', 'core/v0.2.0', releaseOneCommit, '--message=fixture core']);
+		git(root, ['tag', '--annotate', 'php/v0.1.0', releaseOneCommit, '--message=fixture php']);
+		git(root, ['update-ref', 'refs/remotes/origin/main', releaseOneCommit]);
+
+		const enginePath = 'tools/scripts/release/engine';
+		for (const path of [enginePath, 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
+			cpSync(join(ROOT, path), join(root, path), { recursive: true });
+		}
+		const record = (revision: string, tag: string) => Bun.spawnSync([
+			process.execPath, join(root, enginePath, 'record.script.ts'), `--revision=${revision}`, `--tag=${tag}`,
+		], { cwd: root });
+		const firstRecord = record(releaseOneCommit, 'v1.0.0');
+		expect(firstRecord.exitCode, firstRecord.stderr.toString() || firstRecord.stdout.toString()).toBe(0);
+		let recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8')) as { components: Record<string, { adoptedCoreVersion?: string }> };
+		expect(recorded.components.php?.adoptedCoreVersion).toBe('0.1.0');
+
+		write(root, 'package.json', '{"version":"1.1.0"}\n');
+		write(root, 'releases/state.json', `${JSON.stringify(state('v1.0.0', releaseOneCommit, '0.2.0', '0.1.0'), null, 2)}\n`);
+		write(root, 'core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.3.0"\n');
+		write(root, 'core/README.md', 'Fixture core v0.3.0.\n');
+		write(root, 'bindings/php/composer.json', '{"name":"fixture/php","version":"0.2.0","extra":{"yampdf-core":">=0.1.0 <1.0.0"}}\n');
+		write(root, 'bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.2.0"; }\n');
+		write(root, 'bindings/php/src/worker-assets.json', manifest('v1.0.0', releaseOneCommit, '0.2.0'));
+		git(root, ['add', '-A']);
+		git(root, ['commit', '-qm', 'fix(php): adopt released worker']);
+		const releaseTwo = git(root, ['rev-parse', 'HEAD']);
+		git(root, ['tag', '--annotate', 'v1.1.0', releaseTwo, '--message=fixture project']);
+		git(root, ['tag', '--annotate', 'core/v0.3.0', releaseTwo, '--message=fixture core']);
+		git(root, ['tag', '--annotate', 'php/v0.2.0', releaseTwo, '--message=fixture php']);
+		git(root, ['update-ref', 'refs/remotes/origin/main', releaseTwo]);
+		const secondRecord = record(releaseTwo, 'v1.1.0');
+		expect(secondRecord.exitCode, secondRecord.stderr.toString() || secondRecord.stdout.toString()).toBe(0);
+		recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8')) as { components: Record<string, { adoptedCoreVersion?: string }> };
+		expect(recorded.components.php?.adoptedCoreVersion).toBe('0.2.0');
+		const mismatched = git(root, ['rev-parse', 'HEAD']);
+		write(root, 'bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.9.0"; }\n');
+		git(root, ['add', '-A']);
+		git(root, ['commit', '-qm', 'test: introduce a generated pin mismatch']);
+		expect(() => adoptedCoreVersionAtRelease('php', php, git(root, ['rev-parse', 'HEAD']), root)).toThrow('does not match');
+		expect(mismatched).not.toBe('');
+	} finally {
+		// fixture() registers this root with the suite's afterEach cleanup.
+	}
 });
 
 describe('buildReleaseNotes', () => {
