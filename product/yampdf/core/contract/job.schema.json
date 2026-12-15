@@ -157,6 +157,7 @@
 		"signerAlias": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$", "description": "signPdf: alias authorized in the trusted worker startup registry." },
 		"certifierAlias": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$", "description": "signPdf approval: configured identity expected on the existing certification revision." },
 		"includeInspection": { "type": "boolean", "default": false, "description": "Binary merge: emit a JSON inspection frame after the PDF frame." },
+		"includeCatalog": { "type": "boolean", "default": false, "description": "Inspect only: append bounded catalog metadata, form names, page-label prefixes, direct bookmark titles/destinations, and embedded-file descriptors. PDF streams are never extracted; the default inspection shape is unchanged." },
 		"includeImageEvidence": { "type": "boolean", "default": false, "description": "Worker-only opt-in for render operations: append bounded URL-free image source and PDF pixel evidence as a JSON frame after the unchanged PDF frame." },
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
@@ -220,6 +221,10 @@
 		{
 			"if": { "required": ["includeInspection"] },
 			"then": { "required": ["inputsBase64"], "properties": { "operation": { "const": "merge" } } }
+		},
+		{
+			"if": { "required": ["includeCatalog"] },
+			"then": { "properties": { "operation": { "const": "inspect" }, "includeCatalog": { "type": "boolean" } } }
 		},
 		{
 			"if": { "properties": { "operation": { "const": "render" } } },

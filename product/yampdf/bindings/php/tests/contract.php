@@ -341,6 +341,10 @@ $a5Path = $dir . '/a5.pdf';
 save($a5, $a5Path);
 $info = inspect($a5Path, $client);
 check(abs($info['boxesMm'][0]['w'] - 148) < 1, 'A5 width within 1mm');
+$catalogDefault = inspect($a5Path, $client);
+$catalogOptIn = inspect($a5Path, $client, true);
+check(!array_key_exists('catalog', $catalogDefault), 'PHP inspect keeps catalog absent by default');
+check(array_key_exists('catalog', $catalogOptIn), 'PHP inspect exposes catalog only when requested');
 
 $arrangeSource = renderBatch([
     ['html' => '<main>A</main>', 'size' => ['100mm', '60mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:100mm 60mm;margin:0}']]],
