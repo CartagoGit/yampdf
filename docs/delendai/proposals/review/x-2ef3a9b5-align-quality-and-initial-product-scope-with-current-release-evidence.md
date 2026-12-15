@@ -2,7 +2,7 @@
 id: x-2ef3a9b5
 title: "Align quality and initial product scope with current release evidence"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: docs
 date: 2026-12-15
@@ -30,13 +30,17 @@ docs/quality.md says no workflow publishes to a registry, but publish-npm.yml pu
 - global_gate: none
 
 ### S1 — Link publication and optional signing descriptions to their sources
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/quality.md`, `docs/planning/01-product.md`
 - **Gate**: none
 - **Decisions**: Reference existing workflow, distribution guidance and release ledger for live publication status, without duplicating package versions or operator policy. Keep the original phase scope intelligible while linking to the current optional certification evidence and support constraints.
 - acceptance:
   - "Run `bun run validate` and verify the referenced distribution guide, release ledger, publication workflow, and optional signing evidence resolve."
   - "Run `bun tools/scripts/ci/workflows.script.ts` and verify the description distinguishes candidate packaging from the guarded npm workflow."
+- ledger: {"activeMs":157696,"agent":"gpt-6-luna","at":"2026-12-15T15:23:28.696Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-2ef3a9b5-S1/align-quality-docs-with-release-evidence","wallMs":157696}
+- shipped-in: `369bb7212c33`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
