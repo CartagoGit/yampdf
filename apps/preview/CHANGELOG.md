@@ -36,6 +36,7 @@ nothing here is typed by hand.
 - Reset shared panel margins
 - Serve canonical preview brand assets
 - Localize preview SSR chrome
+- Start the controller with the page module
 
 ## 0.5.8 - 2026-12-14
 

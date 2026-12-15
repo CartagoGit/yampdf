@@ -46,10 +46,7 @@ describe('authoring workflow labels', () => {
 
 describe('Preact application ownership', () => {
 	test('app entrypoint is a thin bootstrap and feature owners are checked in separately', () => {
-		expect(appBootstrap).toContain('requestAnimationFrame(startController);');
-		expect(appBootstrap).toContain('setTimeout(startController, 100);');
-		expect(appBootstrap).toContain("void import('../application/studio-controller.service.ts');");
-		expect(appBootstrap).not.toContain("import '../application/studio-controller.service.ts';");
+		expect(appBootstrap.trim()).toBe("import '../application/studio-controller.service.ts';");
 		expect(appBootstrap).not.toMatch(/fetch\(|<section|addEventListener/);
 		for (const relativePath of [
 			'../src/features/data/data-feature.service.ts',
