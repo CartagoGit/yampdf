@@ -2,7 +2,7 @@
 id: f-15f15f8b
 title: "Expose a bounded PDF document catalog inspection result"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: core
 date: 2026-12-14
@@ -31,13 +31,17 @@ The current inspect contract reports only page count, physical boxes, and encryp
 - global_gate: none
 
 ### S1 — Add bounded catalog inventory to the inspect contract
-- **Status**: pending
-- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/tests/inspect_catalog_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `docs/planning/02-architecture.md`
+- **Status**: review
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/tests/inspect_catalog_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Scenario: `cargo test --manifest-path product/yampdf/core/Cargo.toml inspect_catalog --locked` proves deterministic metadata, page-label, bookmark title/destination, form-name, and embedded-file descriptor fixtures with explicit maximum depth/count/string limits and no extraction."
   - "Scenario: `bun run validate` passes with the neutral schema, capability registry, and all SDK result projections synchronized; existing inspect page/box/encryption behavior remains backward compatible."
+- shipped-in: `053d59d78a18`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":3182000,"agent":"gpt-5.6-luna","at":"2026-12-15T06:40:29.401Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-15f15f8b-S1/bounded-pdf-catalog-inspection","wallMs":5349000}
 
 ## acceptance
 
