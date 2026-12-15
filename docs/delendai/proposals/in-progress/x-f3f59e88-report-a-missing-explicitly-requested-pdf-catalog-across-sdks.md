@@ -2,7 +2,7 @@
 id: x-f3f59e88
 title: "Report a missing explicitly requested PDF catalog across SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
