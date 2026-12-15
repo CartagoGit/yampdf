@@ -37,6 +37,7 @@ The review of x-b03cb78b S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` derives version, compatibility, autoload and technical-tag expectations from the actual binding manifest in a network-disabled Docker fixture; `bun run validate` passes and docs link Packagist submission without presenting the static feed as deployed. — proven by tools/scripts/package/composer-root-compatibility.spec.ts"
+- shipped-in: `cd3f692c6e95`
 
 ## acceptance
 
