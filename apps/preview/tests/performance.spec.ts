@@ -1668,6 +1668,35 @@ describe('2000-page preview performance truth', () => {
 		});
 		expect(session.generation?.renderDurationMs).toBeGreaterThanOrEqual(0);
 
+		// The native policy suite verifies exact fallback bytes using one fixed input.
+		// Preview renders can vary in generated PDF metadata, so check each published revision's identity.
+		const requestedQualities = [1, 50, 100] as const;
+		const qualityReports = [];
+		for (const qualityPercent of requestedQualities) {
+			const policy = { mode: 'lossy', qualityPercent } as const;
+			const response = await fetch(`${server.url}/api/render`, {
+				method: 'POST', headers, body: JSON.stringify({ ...job, imageOptimization: policy }),
+			});
+			expect(response.status).toBe(200);
+			const pdf = Buffer.from(await response.arrayBuffer());
+			const sha256 = createHash('sha256').update(pdf).digest('hex');
+			const [published, sessionResponse] = await Promise.all([
+				fetch(`${server.url}/api/pdf`),
+				fetch(`${server.url}/api/session`),
+			]);
+			expect(published.status).toBe(200);
+			expect(published.headers.get('x-yampdf-pdf-sha256')).toBe(sha256);
+			expect(Buffer.from(await published.arrayBuffer()).equals(pdf)).toBe(true);
+			expect(await sessionResponse.json()).toMatchObject({
+				job: { imageOptimization: policy },
+				info: session.info,
+				generation: { byteLength: pdf.byteLength, pdfSha256: sha256 },
+			});
+			expect(pdf.byteLength).toBeLessThanOrEqual(original.byteLength);
+			qualityReports.push({ qualityPercent, byteLength: pdf.byteLength, sha256 });
+		}
+		console.info(`preview-image-quality-boundaries ${JSON.stringify({ originalByteLength: original.byteLength, samples: qualityReports })}`);
+
 		const fidelityJob = {
 			contractVersion: 0,
 			operation: 'renderBatch',
