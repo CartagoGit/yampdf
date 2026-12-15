@@ -13,9 +13,10 @@ const LOCALE_LABELS = { en: 'English', es: 'Español' } as const;
 const THEME_KEYS = { brand: 'themeBrand', light: 'themeLight', dark: 'themeDark' } as const;
 
 export function PreferenceControls({
-  locale = 'en', assetBase = '/', localeLinks, translateInPlace = false,
+  locale = 'en', theme = 'brand', assetBase = '/', localeLinks, translateInPlace = false,
 }: {
   locale?: PreviewLinkLocale;
+  theme?: PreviewLinkTheme;
   assetBase?: string;
   localeLinks?: Partial<Record<PreviewLinkLocale, string>>;
   translateInPlace?: boolean;
@@ -41,9 +42,9 @@ export function PreferenceControls({
             <span data-i18n={translateInPlace ? 'theme' : undefined}>{PREFERENCE_TRANSLATIONS.theme[locale]}</span>
           </span>
           <AppSelect id="theme">
-            {PREVIEW_LINK_THEMES.map((theme) => (
-              <option key={theme} value={theme} data-i18n={translateInPlace ? THEME_KEYS[theme] : undefined}
-                data-swatch={theme}>{PREFERENCE_TRANSLATIONS[THEME_KEYS[theme]][locale]}</option>
+            {PREVIEW_LINK_THEMES.map((value) => (
+              <option key={value} value={value} selected={value === theme} data-i18n={translateInPlace ? THEME_KEYS[value] : undefined}
+                data-swatch={value}>{PREFERENCE_TRANSLATIONS[THEME_KEYS[value]][locale]}</option>
             ))}
           </AppSelect>
         </label>
