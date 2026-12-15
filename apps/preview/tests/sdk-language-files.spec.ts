@@ -39,6 +39,9 @@ function writeBundle(directory: string, language: SdkLanguage, job: NeutralJob, 
 	return set.entrypoint;
 }
 
+const interpreterTimeoutMs = 15_000;
+const interpreterCaseTimeoutMs = 2 * interpreterTimeoutMs + 5_000;
+
 function runGenerated(language: 'php' | 'python', directory: string, entrypoint: string): Record<string, unknown>[] {
 	const relativeDirectory = relative(root, directory).split('\\').join('/');
 	const workerPath = join(directory, 'fake-worker');
@@ -46,6 +49,7 @@ function runGenerated(language: 'php' | 'python', directory: string, entrypoint:
 	chmodSync(workerPath, 0o700);
 	const capturePath = join(directory, 'capture.jsonl');
 	const env = { ...process.env, YAMPDF_WORKER: workerPath };
+	const processOptions = { encoding: 'utf8' as const, timeout: interpreterTimeoutMs };
 	let result;
 	if (language === 'php') {
 		result = spawnSync('/usr/bin/docker', [
@@ -53,14 +57,15 @@ function runGenerated(language: 'php' | 'python', directory: string, entrypoint:
 			'-e', `YAMPDF_WORKER=/work/${relativeDirectory}/fake-worker`,
 			'-e', 'YAMPDF_PHP_AUTOLOAD=/work/product/yampdf/bindings/php/src/functions.php',
 			'yampdf-toolbox:latest', 'php', entrypoint,
-		], { cwd: root, encoding: 'utf8' });
+		], { ...processOptions, cwd: root });
 	} else {
 		result = spawnSync('/usr/bin/python3', [entrypoint], {
+			...processOptions,
 			cwd: directory,
-			encoding: 'utf8',
 			env: { ...env, PYTHONPATH: join(root, 'product/yampdf/bindings/python/src') },
 		});
 	}
+	if (result.error) throw new Error(`${language} generated entrypoint could not complete`, { cause: result.error });
 	if (result.status !== 0) throw new Error(`${language} generated entrypoint failed: ${result.stderr || result.stdout}`);
 	const captureText = readFileSync(capturePath, 'utf8');
 	const requests = captureText.trim().split('\n').map((line) => {
@@ -71,7 +76,7 @@ function runGenerated(language: 'php' | 'python', directory: string, entrypoint:
 }
 
 describe('generated PHP and Python files transport', () => {
-	test('both real interpreters reconstruct heterogeneous batches and repeat data exactly', () => {
+	test.each(['php', 'python'] as const)('%s reconstructs heterogeneous batches and repeat data exactly', (language) => {
 		const jobs: NeutralJob[] = [
 			{
 				contractVersion: 0,
@@ -90,25 +95,23 @@ describe('generated PHP and Python files transport', () => {
 				styles: [{ type: 'css', content: 'p{color:navy}' }],
 			},
 		];
-		for (const language of ['php', 'python'] as const) {
-			for (const [index, job] of jobs.entries()) {
-				const directory = join(runRoot, `${language}-${index}`);
-				mkdirSync(directory, { recursive: true });
-				const entrypoint = writeBundle(directory, language, job);
-				const entry = readFileSync(join(directory, entrypoint), 'utf8');
-				expect(entry).not.toContain('job.json');
-				if (job.operation === 'repeat') expect(entry).not.toContain('external-only-');
-				const requests = runGenerated(language, directory, entrypoint);
-				expect(requests[0]).toEqual(job as unknown as Record<string, unknown>);
-				expect(requests[1]?.operation).toBe('save');
-				if (job.operation === 'repeat') {
-					expect(JSON.parse(readFileSync(join(directory, 'data.json'), 'utf8'))).toEqual(job.repeat!.data);
-				} else {
-					expect(() => readFileSync(join(directory, 'data.json'), 'utf8')).toThrow();
-				}
+		for (const [index, job] of jobs.entries()) {
+			const directory = join(runRoot, `${language}-${index}`);
+			mkdirSync(directory, { recursive: true });
+			const entrypoint = writeBundle(directory, language, job);
+			const entry = readFileSync(join(directory, entrypoint), 'utf8');
+			expect(entry).not.toContain('job.json');
+			if (job.operation === 'repeat') expect(entry).not.toContain('external-only-');
+			const requests = runGenerated(language, directory, entrypoint);
+			expect(requests[0]).toEqual(job as unknown as Record<string, unknown>);
+			expect(requests[1]?.operation).toBe('save');
+			if (job.operation === 'repeat') {
+				expect(JSON.parse(readFileSync(join(directory, 'data.json'), 'utf8'))).toEqual(job.repeat!.data);
+			} else {
+				expect(() => readFileSync(join(directory, 'data.json'), 'utf8')).toThrow();
 			}
 		}
-	});
+	}, interpreterCaseTimeoutMs);
 
 	test('generated PHP preserves literal dollar signs and rejects missing files before rendering', () => {
 		const job = { contractVersion: 0, operation: 'render', html: "<p>Sam's $value in \u03a9</p>" } satisfies NeutralJob;
@@ -123,7 +126,7 @@ describe('generated PHP and Python files transport', () => {
 		unlinkSync(join(incomplete, 'document.html'));
 		expect(() => runGenerated('php', incomplete, fileEntry)).toThrow('Could not read document.html');
 		expect(() => readFileSync(join(incomplete, 'capture.jsonl'))).toThrow();
-	});
+	}, interpreterCaseTimeoutMs);
 
 	test('generated TypeScript file entries typecheck against the checked-in binding for batch and repeat data', () => {
 		const jobs: NeutralJob[] = [
