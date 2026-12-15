@@ -14,6 +14,23 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 const root = join(import.meta.dir, '../../..');
 
 describe('byte size formatting', () => {
+	test('production client static closure keeps PDF.js and formatter demand-driven', async () => {
+		const bundle = await Bun.build({
+			entrypoints: [join(root, 'apps/preview/src/client/app.ui.tsx')],
+			target: 'browser',
+			format: 'esm',
+			splitting: true,
+			metafile: true,
+			write: false,
+			jsx: { factory: 'h', fragment: 'Fragment', runtime: 'automatic', importSource: 'preact' },
+		});
+		expect(bundle.success).toBe(true);
+		const inputs = Object.keys(bundle.metafile?.inputs ?? {});
+		expect(inputs.some((input) => input.includes('pdfjs-dist/build/pdf.mjs'))).toBe(false);
+		expect(inputs.some((input) => input.includes('prettier') || input.includes('formatter'))).toBe(false);
+		expect(inputs.some((input) => input.endsWith('/app.ui.tsx'))).toBe(true);
+	});
+
 	test('scales B through TB with trimmed precision', () => {
 		const cases = [
 			[0, '0 B'],

@@ -752,8 +752,16 @@ export class PreviewCommandService {
 			} catch (error) {
 				if (!isCurrent()) return null;
 				preparationError = error;
-				await retryPdfJsWorker(attempt);
+				try {
+					await retryPdfJsWorker(attempt);
+				} catch (retryError) {
+					if (!isCurrent()) return null;
+					preparationError = retryError;
+					continue;
+				}
+				if (!isCurrent()) return null;
 				await destroyPdfRenderCache();
+				if (!isCurrent()) return null;
 			}
 		}
 		if (!isCurrent()) return null;
