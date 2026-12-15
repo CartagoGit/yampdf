@@ -2,7 +2,7 @@
 id: x-df8c1111
 title: "Regenerate SDK API snapshots for bounded catalog inspection"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
