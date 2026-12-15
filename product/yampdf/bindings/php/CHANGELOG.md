@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.11.1 - 2026-12-15
+
+### Fixed
+
+- Preserve byte-only render results
+
 ## 0.11.0 - 2026-12-15
 
 ### Compatibility
