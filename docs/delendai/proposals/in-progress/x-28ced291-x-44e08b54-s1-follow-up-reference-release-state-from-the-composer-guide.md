@@ -2,7 +2,7 @@
 id: x-28ced291
 title: "x-44e08b54 S1 follow-up: Reference release state from the Composer guide"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-14
