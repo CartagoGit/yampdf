@@ -2,7 +2,7 @@
 id: x-bb7d8495
 title: "x-89d2e086 S2 follow-up: Include Docs in exact-SHA cumulative CI certification"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: ci
 date: 2026-12-14
@@ -31,12 +31,15 @@ The review of x-89d2e086 S2 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Include Docs in exact-SHA cumulative CI certification
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/preview-project-rehearsal.service.ts`, `tools/scripts/package/preview-project-rehearsal.spec.ts`, `tools/scripts/package/registry-candidate-provenance.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`, `.github/workflows/pr.yml`, `.github/workflows/docs.yml`, `new:.github/actions/build-docs/action.yml`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`gh run view <run-id> --json conclusion,headSha,jobs` and its `yampdf-certification-v1-<attempt>` artifact prove an integrated hosted run certifies the exact candidate SHA after executing Docs browser tests, including the S1 handoff, offline verified outputs and the static Pages build. Failure, cancellation, skip, missing or mismatched Docs evidence leaves certification uncovered. — proven by tools/scripts/ci/certification.spec.ts, tools/scripts/release/engine/tests/release_gates.spec.ts, tools/scripts/package/preview-project-rehearsal.spec.ts, tools/scripts/package/registry-candidate.spec.ts"
+- shipped-in: `191e8e6d8e4b`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 

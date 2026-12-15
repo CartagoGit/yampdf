@@ -45,6 +45,12 @@ export function readAppLocale(fallback: PreviewLinkLocale, storage?: PreferenceS
   return PREVIEW_LINK_LOCALES.find((locale) => locale === stored) ?? fallback;
 }
 
+export function requestedAppLocale(params: URLSearchParams): PreviewLinkLocale | undefined {
+  const requested = params.getAll('locale');
+  if (requested.length !== 1) return undefined;
+  return PREVIEW_LINK_LOCALES.find((locale) => locale === requested[0]);
+}
+
 export function saveAppLocale(locale: PreviewLinkLocale, storage?: PreferenceStorage): void {
   storePreference(LOCALE_KEY, locale, storage);
 }

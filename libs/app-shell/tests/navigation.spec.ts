@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { compileCapabilityCatalog } from '../../capabilities/capability-compiler.service.ts';
 import { createPreviewLinkQuery, parsePreviewLinkQuery } from '../../capabilities/preview-link.model.ts';
 import { docsHref, docsLocaleSwitch, docsNavigation, localPreviewHref } from '../navigation.service.ts';
-import { readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../preferences.service.ts';
+import { readAppLocale, readAppTheme, requestedAppLocale, saveAppLocale, saveAppTheme } from '../preferences.service.ts';
 
 test('preserves the path and active section across Docs locales on repository Pages', () => {
   expect(docsHref('/', 'en')).toBe('/');
@@ -55,4 +55,12 @@ test('keeps the validated Preview selection on the explicit loopback link', asyn
   expect(link.origin).toBe('http://127.0.0.1:4780');
   expect(parsePreviewLinkQuery(link.search, catalog)).toEqual(selection);
   expect(new URL(localPreviewHref('//example.invalid/')).origin).toBe(link.origin);
+});
+
+test('allows an explicit locale only when it is a single supported choice', () => {
+  expect(requestedAppLocale(new URLSearchParams('locale=es&operation=merge'))).toBe('es');
+  expect(requestedAppLocale(new URLSearchParams('locale=en'))).toBe('en');
+  for (const search of ['', 'locale=', 'locale=fr', 'locale=es&locale=en', 'locale=es&locale=es']) {
+    expect(requestedAppLocale(new URLSearchParams(search))).toBeUndefined();
+  }
 });
