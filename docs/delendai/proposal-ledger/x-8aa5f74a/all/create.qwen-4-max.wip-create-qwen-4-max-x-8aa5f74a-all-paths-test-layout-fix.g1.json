@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-8aa5f74a",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-8aa5f74a-all/paths-test-layout-fix",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T07:28:46.563Z"
+}
