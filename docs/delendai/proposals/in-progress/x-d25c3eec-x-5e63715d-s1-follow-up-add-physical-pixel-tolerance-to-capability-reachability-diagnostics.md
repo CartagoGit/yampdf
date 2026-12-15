@@ -41,6 +41,9 @@ The review of x-5e63715d S1 delegated these criteria here (follow-up), so the re
   - "apps/preview/tests/capabilities.spec.ts: the synthetic 0.07 CSS-pixel overflow at DPR 1 and fractional physical-pixel boundary are accepted as reachable only when focus and click succeed — proven by apps/preview/tests/capabilities.spec.ts"
   - "apps/preview/tests/capabilities.spec.ts: the real template merge control is focused, scrolled into view, and clicked successfully at 390x844 across supported themes — proven by apps/preview/tests/capabilities.spec.ts"
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail`, `bun run typecheck`, and `bun run validate` pass — proven by apps/preview/tests/capabilities.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @471b65e
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @471b65e
+- criterion-evidence: 3 pass apps/preview/tests/capabilities.spec.ts @471b65e
 
 ## acceptance
 
