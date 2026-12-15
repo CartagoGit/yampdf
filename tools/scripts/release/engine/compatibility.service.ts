@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Registry } from './registry.helper.ts';
 import { compareParsedVersions, parsePep440Version, type SemVer } from './version.helper.ts';
+import { phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
 
 /** The neutral contract version every component speaks. */
 export const CONTRACT_VERSION = 0;
@@ -126,6 +127,7 @@ export function buildCompatibility(
 	root: string,
 ): CompatibilityManifest {
 	const components: Record<string, CompatibilityEntry> = {};
+	const phpAdoption = registry.components.php ? phpCoreAdoptionFromWorkingTree(root) : null;
 	for (const [id, def] of Object.entries(registry.components)) {
 		const version = versions[id] ?? '0.0.0';
 		// The core itself needs no core; a component that is never published
@@ -139,7 +141,7 @@ export function buildCompatibility(
 			version,
 			registry: def.registry,
 			path: def.path,
-			coreVersion: (isCore || !ships) ? null : (versions.core ?? null),
+			coreVersion: (isCore || !ships) ? null : (id === 'php' ? phpAdoption! : (versions.core ?? null)),
 			coreVersionRange: req.range,
 			contractVersions: [CONTRACT_VERSION],
 			workerProtocolVersions: [WORKER_PROTOCOL_VERSION],
@@ -200,7 +202,8 @@ export function checkCompatibility(
 	file: string,
 ): CompatibilityProblem[] {
 	const problems: CompatibilityProblem[] = [];
-	const expected = compatibilityJson(buildCompatibility(registry, versions, root));
+	const expectedManifest = buildCompatibility(registry, versions, root);
+	const expected = compatibilityJson(expectedManifest);
 	const abs = join(root, file);
 	if (!existsSync(abs)) {
 		problems.push({ component: '(manifest)', problem: `${file} is missing — run the compatibility generator` });
@@ -234,13 +237,16 @@ export function checkCompatibility(
 			problems.push({ component: id, problem: `${id} does not declare the core version range it requires (${req.source})` });
 			continue;
 		}
-		const core = versions.core;
-		if (!core) {
+		const core = expectedManifest.components[id]?.coreVersion;
+		if (!core || !versions.core) {
 			problems.push({ component: id, problem: `the ledger has no core version to check ${id}'s requirement against` });
 			continue;
 		}
 		if (!satisfiesRange(core, req.range)) {
 			problems.push({ component: id, problem: `${id} requires core "${req.range}" but the ledger records core ${core}` });
+		}
+		if (compareParsedVersions(parsePep440Version(core), parsePep440Version(versions.core)) > 0) {
+			problems.push({ component: id, problem: `${id} adopts core ${core}, newer than the ledger core ${versions.core}` });
 		}
 	}
 	return problems;

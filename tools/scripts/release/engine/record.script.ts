@@ -17,9 +17,10 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } from './registry.helper.ts';
-import { componentVersionAt, manifestVersion, readManifestVersion } from './planner.service.ts';
+import { componentVersionAt, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 import { canonicalManifestVersion } from './version.helper.ts';
+import { adoptedCoreVersionAtRelease } from './php-worker-adoption.service.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -97,7 +98,9 @@ for (const [id, def] of Object.entries(registry.components)) {
 		}
 	}
 	const core = registry.components.core;
-	const adoptedCoreVersion = core && def.dependsOn.includes('core') ? manifestVersion(releasedCommit, core) : null;
+	const adoptedCoreVersion = core && def.dependsOn.includes('core')
+		? adoptedCoreVersionAtRelease(id, def, releasedCommit, ROOT)
+		: null;
 	components[id] = {
 		releasedVersion: versions[id],
 		releasedCommit,

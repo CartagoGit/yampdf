@@ -247,6 +247,11 @@ test('preparation and exact release bodies attribute a shared production fix to 
 
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
 		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
+		for (const dependency of ['libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
+			const destination = join(fixture.root, dependency);
+			mkdirSync(dirname(destination), { recursive: true });
+			cpSync(join(ROOT, dependency), destination);
+		}
 		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
 		const dependencies = join(fixture.root, 'node_modules');
 		mkdirSync(dependencies);
