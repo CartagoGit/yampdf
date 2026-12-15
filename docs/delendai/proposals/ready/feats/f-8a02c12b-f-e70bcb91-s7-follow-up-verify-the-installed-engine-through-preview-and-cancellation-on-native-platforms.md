@@ -41,6 +41,7 @@ The review of f-e70bcb91 S7 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/design.spec.ts --bail --test-name-pattern 'native HTML/CSS Preview publishes the visible PDF'` exercises the verified installed browser through the actual Preview on each qualified native runner. Prove both locales, desktop and mobile, a preset, final page geometry, identical published bytes and digest, a visible matching PDF canvas, and successful close of the owned browser and profile. — proven by apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/design.spec.ts --bail` preserves the full Design suite, including isolated server projection, on Linux with the project toolbox. — proven by apps/preview/tests/design.spec.ts"
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` verifies startup-failure cleanup on each exact qualified host target. — proven by apps/preview/tests/design.spec.ts"
+- shipped-in: `f7ee615aea82`
 
 ## acceptance
 
