@@ -37,6 +37,7 @@ The exact alpha worker in a container without networking avoided Sass provisioni
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec`. Cover root offline with omitted, offline, pinned and invalid child policy, pinned default behavior, and root recycleEvery 0, text, 1 and 250."
   - "Render an SCSS batch with the verified browser, empty Sass cache and no network. Require the exact offline refusal, matching a single offline job, before any downloader can run. Run `bun run validate`."
+- ledger: {"activeMs":191995,"agent":"gpt-6.2-sol","at":"2026-12-15T23:47:29.995Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c5250b36-S1/preserve-offline-policy-and-template-geometry-in","wallMs":191995}
 
 ### S2 — Preserve the authored margin for an explicit size without a margin override
 - **Status**: pending
