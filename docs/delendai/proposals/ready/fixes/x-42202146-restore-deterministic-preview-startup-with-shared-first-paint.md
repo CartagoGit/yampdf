@@ -30,19 +30,21 @@ The additional animation-frame and dynamic import before starting the controller
 
 ### S1 — Restore normal controller module startup
 - **Status**: pending
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/editor.spec.ts`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/editor.spec.ts`, `CHANGELOG.md`, `apps/preview/CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Run apps/preview/tests/preview.spec.ts for canonical bundle routes."
   - "Run apps/preview/tests/browser.spec.ts for restored controller-driven publications."
   - "Run apps/preview/tests/performance.spec.ts for integrated viewport and final PDF publication."
+  - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice and compare the generated 0.28.0 and Preview entries."
 
 ## acceptance
 
 - Run apps/preview/tests/preview.spec.ts for canonical bundle routes.
 - Run apps/preview/tests/browser.spec.ts for restored controller-driven publications.
 - Run apps/preview/tests/performance.spec.ts for integrated viewport and final PDF publication.
+- Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice and compare the generated 0.28.0 and Preview entries.
 
 ## Ledger
 
