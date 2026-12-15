@@ -2,7 +2,7 @@
 id: x-b88d8a9a
 title: "buffer bulk PDF staging writes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-14
@@ -31,12 +31,15 @@ Bulk merge writes tiny PDF objects directly to a staging file, causing excessive
 - global_gate: none
 
 ### S1 — buffer bulk staging writer
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --lib pdf::pdf_service::bulk_merge_service` passes and `cargo build --release --locked --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker` succeeds."
+- shipped-in: `ec3317f3014f`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Bulk merge writes tiny PDF objects directly to a staging file, causing excessive
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-14T22:43:40.245Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-5.6-luna/x-b88d8a9a-all-G2/buffer-bulk-merge"}
+- ledger: {"activeMs":1773531,"agent":"gpt-5.6-luna","at":"2026-12-14T22:43:40.245Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-b88d8a9a-all-G2/buffer-bulk-merge","wallMs":15289531}
