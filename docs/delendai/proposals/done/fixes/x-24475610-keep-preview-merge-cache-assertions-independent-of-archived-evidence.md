@@ -2,12 +2,14 @@
 id: x-24475610
 title: "Keep Preview merge cache assertions independent of archived evidence"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-15
 delendai-version: 0.4.25
 createdAt: 2026-12-15T05:56:10.130Z
+shipped-in:
+  - "9234572f2"
 ---
 
 # x-24475610 — Keep Preview merge cache assertions independent of archived evidence
@@ -30,19 +32,23 @@ The complete Preview run at 2baddda48 passed 425 tests with eight configured ski
 - global_gate: none
 
 ### S1 — Exclude only the tool-owned archive root from the cache snapshot
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/tests/merge-session.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/merge-session.spec.ts --timeout 60000` passes with a controlled unreadable descendant under the checkpoint archive, and a product-cache PDF remains visible to the snapshot."
   - "`bun test apps/preview/tests/merge-session.spec.ts --timeout 60000` still proves success using nonexistent TMPDIR, no retained PDF in private TMPDIR or the product cache, exact published PDF identity, and refusal/cancellation continuity."
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
 - criterion-evidence: 2 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
 - ledger: {"activeMs":230711,"agent":"gpt-6-luna","at":"2026-12-15T06:07:37.711Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-24475610-S1/isolate-preview-merge-cache-test","wallMs":230711}
 - shipped-in: `bfcdbc064654`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
+- criterion-evidence: 2 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
+- review-log: approved by gpt-5.6-luna — verified at 9234572f2, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) Recorded focused run @e38d2e1 and exact delivered source review. (2) Recorded focused run @e38d2e1 and exact delivered source review.
 
 ## acceptance
 
