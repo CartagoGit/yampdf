@@ -2,12 +2,14 @@
 id: f-07862b14
 title: "Render Preview finals through the installed .NET SDK"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T20:46:37.317Z
+shipped-in:
+  - "513eef32bd23"
 ---
 
 # f-07862b14 — Render Preview finals through the installed .NET SDK
@@ -31,7 +33,7 @@ The public `.NET` client already exposes `RenderAsync(JsonObject)` in `product/y
 - global_gate: none
 
 ### S1 — Execute and certify the installed .NET Render binding
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [r-b953c72d S1]
 - **Files**: `product/yampdf/bindings/dotnet/capability.json`, `libs/capabilities/capability.model.ts`, `libs/capabilities/capability-compiler.service.ts`, `product/yampdf/bindings/capability.schema.json`, `apps/preview/src/server/sdk-execution.service.ts`, `apps/preview/src/server/sdk-execution-config.service.ts`, `apps/preview/src/server/projection-resource.service.ts`, `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/domain/document-publication.model.ts`, `tools/scripts/package/preview-project-rehearsal.service.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/package/preview-sdk-proof-gate.spec.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `new:apps/preview/sdk-execution/dotnet/PreviewDotnetRender.csproj`, `new:apps/preview/sdk-execution/dotnet/Program.cs`, `.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/projection-boundary.spec.ts`, `new:apps/preview/tests/sdk-proof.helper.ts`
 - **Gate**: e2e
@@ -48,11 +50,19 @@ Allow the installed .NET runtime on the existing local-worker code-example descr
 - criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
 - ledger: {"activeMs":940418,"agent":"gpt-6.2-sol","at":"2026-12-15T21:34:31.418Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-07862b14-S1/render-preview-finals-through-the-installed-net","wallMs":2281418}
 - shipped-in: `513eef32bd23`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
 - criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
 - criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-flash
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- review-log: approved by mai-code-2-flash — verified at 513eef32bd23, validate exit 0 and tests 87/87 claimed, no recorded run cited; acceptance 4/4: (1) The actual 87/0/1200 JUnit was inspected, including exact .NET browser/native named cases; the real CLI recorder produced the execution receipt binding .NET 10… (2) The browser test opens Preview, selects dotnet, observes authenticated dotnet exec and container inspection, hashes open/download PDF responses, and requires t… (3) Missing and altered launchers/installations, mismatched runtime, unsupported repeat/renderBatch/merge/file-backed output, previous-publication preservation, an… (4) The release proof fingerprint and receipt/gate tests reject missing/mismatched evidence; hosted workflow recipe executes the JUnit and recorder, while 31/0/224… — Independently verified the exact owned checkout and first-parent merge 0235b2786; proof source 513eef32 is the delivered commit. The 513..merge comparison leaves the declared S1 product paths unchanged; later merge changes outside the slice are unrelated SDK/mobile work. No implementation edits or publication action was performed.
 
 ## acceptance
 
