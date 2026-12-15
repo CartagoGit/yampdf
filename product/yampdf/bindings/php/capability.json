@@ -17,7 +17,8 @@
       ],
       "sdkExecution": {
         "runtime": "php",
-        "neutralEntrypoint": "renderJob"
+        "neutralEntrypoint": "renderJob",
+        "operations": ["render", "repeat", "renderBatch"]
       }
     }
   ],

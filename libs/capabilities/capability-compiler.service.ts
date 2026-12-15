@@ -1,11 +1,12 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
-import { CAPABILITY_TRANSPORTS, SDK_EXECUTION_RUNTIMES } from './capability.model.ts';
+import { CAPABILITY_TRANSPORTS, SDK_EXECUTION_RUNTIMES, SDK_RENDER_OPERATIONS } from './capability.model.ts';
 import type {
 	BindingCapabilityDescriptor,
 	BindingLanguageCapability,
 	CompiledCapabilityCatalog,
 	CoreCapabilityCatalog,
+	SdkExecutionCapability,
 } from './capability.model.ts';
 import { productPaths } from '../native/product-path.helper.ts';
 
@@ -117,6 +118,21 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 	};
 }
 
+function parseSdkExecution(value: unknown, label: string): SdkExecutionCapability {
+	const execution = record(value, label);
+	ownFields(execution, ['runtime', 'neutralEntrypoint', 'operations'], label);
+	const operations = array(execution.operations, `${label}.operations`).map((operation, index) =>
+		choice(operation, `${label}.operations[${index}]`, SDK_RENDER_OPERATIONS));
+	if (operations.length === 0 || new Set(operations).size !== operations.length) {
+		throw new Error(`${label}.operations must be unique and nonempty`);
+	}
+	return {
+		runtime: choice(execution.runtime, `${label}.runtime`, SDK_EXECUTION_RUNTIMES),
+		neutralEntrypoint: identifier(execution.neutralEntrypoint, `${label}.neutralEntrypoint`, /^[A-Za-z][A-Za-z0-9_]*$/u),
+		operations,
+	};
+}
+
 function parseLanguage(value: unknown, bindingId: string, index: number): BindingLanguageCapability {
 	const label = `${bindingId}.languages[${index}]`;
 	const language = record(value, label);
@@ -128,11 +144,10 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 	if (purpose === 'projection' && transport === 'local-worker') {
 		throw new Error(`${label}.transport local-worker requires purpose code-example`);
 	}
-	const execution = language.sdkExecution === undefined ? undefined : record(language.sdkExecution, `${label}.sdkExecution`);
-	if (execution && (transport !== 'server' || purpose !== 'projection')) {
+	const execution = language.sdkExecution;
+	if (execution !== undefined && (transport !== 'server' || purpose !== 'projection')) {
 		throw new Error(`${label}.sdkExecution requires a server projection language`);
 	}
-	if (execution) ownFields(execution, ['runtime', 'neutralEntrypoint'], `${label}.sdkExecution`);
 	return {
 		id: identifier(language.id, `${label}.id`),
 		title: text(language.title, `${label}.title`),
@@ -141,10 +156,7 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 		transport,
 		purpose,
 		...(language.packageRef === undefined ? {} : { packageRef: text(language.packageRef, `${label}.packageRef`) }),
-		...(execution === undefined ? {} : { sdkExecution: {
-			runtime: choice(execution.runtime, `${label}.sdkExecution.runtime`, SDK_EXECUTION_RUNTIMES),
-			neutralEntrypoint: identifier(execution.neutralEntrypoint, `${label}.sdkExecution.neutralEntrypoint`, /^[A-Za-z][A-Za-z0-9_]*$/u),
-		} }),
+		...(execution === undefined ? {} : { sdkExecution: parseSdkExecution(execution, `${label}.sdkExecution`) }),
 		setup: parseStringArray(language.setup, `${label}.setup`),
 	};
 }
@@ -240,7 +252,12 @@ export async function compileCapabilityCatalog(
 		);
 		if (Object.keys(operations).length === 0) throw new Error(`${descriptor.bindingId} must expose at least one operation`);
 		for (const language of descriptor.languages) {
-			if (language.sdkExecution) verifyExport(language.sdkExecution.neutralEntrypoint);
+			if (language.sdkExecution) {
+				verifyExport(language.sdkExecution.neutralEntrypoint);
+				for (const operation of language.sdkExecution.operations) {
+					if (!operationsById.has(operation)) throw new Error(`${language.id}.sdkExecution maps unknown operation ${operation}`);
+				}
+			}
 			if (languageIds.has(language.id)) throw new Error(`duplicate language id: ${language.id}`);
 			languageIds.add(language.id);
 			const languageOperations = Object.fromEntries(Object.entries(operations).filter(([id]) => {

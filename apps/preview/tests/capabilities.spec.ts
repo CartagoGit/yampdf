@@ -1,8 +1,12 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { SDK_RENDER_OPERATIONS } from '../../../libs/capabilities/capability.model.ts';
+import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
+import bindingSchema from '../../../product/yampdf/bindings/capability.schema.json';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
@@ -368,6 +372,47 @@ test('operation and language records are catalog-derived and a synthetic operati
 		operation: 'archive',
 		inputs: ['a.pdf'],
 	});
+});
+
+test('installed SDK execution declares its own valid operations independently of examples', async () => {
+	const cache = join(ROOT, '.cache/yampdf');
+	await mkdir(cache, { recursive: true });
+	const bindingsDirectory = await mkdtemp(join(cache, 'execution-capabilities-'));
+	try {
+		const binding = join(bindingsDirectory, 'fixture');
+		await mkdir(binding);
+		await writeFile(join(binding, 'index.ts'), 'export function renderJob() {}\nexport function repeat() {}\nexport function renderBatch() {}\n');
+		const writeDescriptor = (operations: unknown) => writeFile(join(binding, 'capability.json'), JSON.stringify({
+			format: 'yampdf-binding-capabilities',
+			bindingVersion: 1,
+			bindingId: 'fixture',
+			exportSyntax: 'typescript',
+			exportPattern: 'export function {{export}}',
+			exportSource: 'index.ts',
+			languages: [{ id: 'fixture', title: 'Installed fixture', entrypoint: 'index.ts', fileExtension: 'ts', transport: 'server',
+				setup: [], sdkExecution: { runtime: 'node', neutralEntrypoint: 'renderJob', operations } }],
+			operations: { repeat: 'repeat', renderBatch: 'renderBatch' },
+		}));
+		const compile = () => compileCapabilityCatalog(ROOT, { bindingsDirectory });
+		await writeDescriptor(['render']);
+		const catalog = await compile();
+		expect(catalog.languages[0]?.operations).toEqual({ repeat: 'repeat', renderBatch: 'renderBatch' });
+		expect(selectSdkExecution(catalog, 'fixture', 'render')).toMatchObject({ ok: true, target: { operations: ['render'] } });
+		for (const operation of ['repeat', 'renderBatch']) {
+			expect(selectSdkExecution(catalog, 'fixture', operation)).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_OPERATION' });
+		}
+		const unavailable = { ...catalog, operations: catalog.operations.map((operation) =>
+			operation.id === 'render' ? { ...operation, available: false } : operation) };
+		expect(selectSdkExecution(unavailable, 'fixture', 'render')).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_OPERATION' });
+
+		for (const operations of [undefined, [], ['render', 'render'], ['merge']]) {
+			await writeDescriptor(operations);
+			await expect(compile()).rejects.toThrow('fixture.languages[0].sdkExecution.operations');
+		}
+		expect(bindingSchema.properties.languages.items.properties.sdkExecution.properties.operations.items.enum).toEqual([...SDK_RENDER_OPERATIONS]);
+	} finally {
+		await rm(bindingsDirectory, { recursive: true, force: true });
+	}
 });
 
 test('SDK-only worker languages stay out of executable projection runtime choices', async () => {
