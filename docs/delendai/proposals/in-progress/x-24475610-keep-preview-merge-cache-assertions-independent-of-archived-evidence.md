@@ -39,6 +39,8 @@ The complete Preview run at 2baddda48 passed 425 tests with eight configured ski
   - "`bun test apps/preview/tests/merge-session.spec.ts --timeout 60000` still proves success using nonexistent TMPDIR, no retained PDF in private TMPDIR or the product cache, exact published PDF identity, and refusal/cancellation continuity."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
+- criterion-evidence: 2 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
 
 ## acceptance
 
