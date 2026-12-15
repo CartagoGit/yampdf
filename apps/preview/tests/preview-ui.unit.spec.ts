@@ -7,6 +7,7 @@ import { profileIcon, uiIcon } from '../src/client/icons.ui.ts';
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
 import { buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
 import { buildSdkSourceSet as sharedSdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.model.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
@@ -122,8 +123,8 @@ describe('shared app-shell primitives', () => {
 		const theme = readFileSync(join(root, 'libs/app-shell/_theme.scss'), 'utf8');
 		expect(preferences).toContain('data-swatch={theme}');
 		expect(preferences).not.toMatch(/#[0-9a-f]{6}/i);
-		expect(dropdown).toContain("value === 'brand' || value === 'light' || value === 'dark'");
-		for (const token of ['brand', 'light', 'dark']) {
+		expect(dropdown).toContain('isAppTheme(value)');
+		for (const token of PREVIEW_LINK_THEMES) {
 			expect(theme.match(new RegExp(`--theme-swatch-${token}:\\s*#[0-9a-f]{6}`, 'gi'))).toHaveLength(1);
 		}
 	});
@@ -199,7 +200,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
                         expect(m, `${name} not declared`).not.toBeNull();
                         return m![1]!;
                 };
-                for (const theme of ['brand', 'light', 'dark']) {
+                for (const theme of PREVIEW_LINK_THEMES) {
                         const block = blockOf(theme);
                         const muted = token(block, 'muted');
                         const ink = token(block, 'ink');
@@ -264,7 +265,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 						const out = ch.map((c) => Math.round(c * pct));
 						return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
 				};
-				for (const theme of ['brand', 'light', 'dark']) {
+				for (const theme of PREVIEW_LINK_THEMES) {
 						const block = blockOf(theme);
 						const accent = token(block, 'accent');
 						const ink = token(block, 'accent-ink');

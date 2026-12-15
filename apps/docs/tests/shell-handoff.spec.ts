@@ -68,7 +68,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
       choose('[data-playground-language]', 'go');
       choose('[data-playground-example]', 'merge-documents');
       const theme = document.querySelector('#theme');
-      theme.value = 'dark';
+      theme.value = 'forest';
       theme.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
     const selectedHref = await browser.client.evaluate(`(() => {
@@ -94,7 +94,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
     };
     expect(selectedHref).toMatchObject({
       locale: "es",
-      theme: "dark",
+      theme: "forest",
       operation: "merge",
       language: "go",
       example: "merge-documents",
@@ -120,7 +120,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
     );
     expect(new URL(previewPage.url).search).toBe(new URL(selectedHref.href).search);
     const initialPreviewHtml = await fetch(previewPage.url).then((response) => response.text());
-    expect(initialPreviewHtml).toContain('<html lang="es" data-theme="dark">');
+    expect(initialPreviewHtml).toContain('<html lang="es" data-theme="forest">');
     previewClient = new PreviewCdpClient(new WebSocket(previewPage.webSocketDebuggerUrl), previewPage.id, {
       defaultEvaluateTimeoutMs: 5_000,
       evaluateTimeoutMessage: (_expression, milliseconds) => `Preview handoff evaluation timed out after ${milliseconds} ms`,
@@ -137,7 +137,7 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
       }))()`) as Record<string, string | undefined>;
       return state.operation === "merge" && state.sdkExampleLanguage === "go" && state.example === "merge-documents" ? state : null;
     }, 20_000, "Preview did not restore the selected Docs handoff state");
-    expect(restored).toEqual({ locale: "es", theme: "dark", operation: "merge", sdkExampleLanguage: "go", example: "merge-documents" });
+    expect(restored).toEqual({ locale: "es", theme: "forest", operation: "merge", sdkExampleLanguage: "go", example: "merge-documents" });
   } finally {
     previewClient?.close();
     await browser?.close();

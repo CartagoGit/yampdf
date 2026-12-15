@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { compileCapabilityCatalog } from '../../capabilities/capability-compiler.service.ts';
-import { createPreviewLinkQuery, parsePreviewLinkQuery } from '../../capabilities/preview-link.model.ts';
+import { PREVIEW_LINK_THEMES, createPreviewLinkQuery, parsePreviewLinkQuery } from '../../capabilities/preview-link.model.ts';
 import { docsHref, docsLocaleSwitch, docsNavigation, localPreviewHref } from '../navigation.service.ts';
 import { readAppLocale, readAppTheme, requestedAppLocale, requestedAppTheme, saveAppLocale, saveAppTheme } from '../preferences.service.ts';
 
@@ -58,7 +58,8 @@ test('keeps the validated Preview selection on the explicit loopback link', asyn
 });
 
 test('allows an explicit theme only when it is a single supported choice', () => {
-  for (const theme of ['brand', 'light', 'dark'] as const) {
+  expect(PREVIEW_LINK_THEMES).toContain('forest');
+  for (const theme of PREVIEW_LINK_THEMES) {
     expect(requestedAppTheme(new URLSearchParams(`theme=${theme}&operation=merge`))).toBe(theme);
   }
   for (const search of ['', 'theme=', 'theme=system', 'theme=dark&theme=light', 'theme=dark&theme=dark']) {

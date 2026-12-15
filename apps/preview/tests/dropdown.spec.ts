@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compileAsync } from 'sass';
+import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { normalizeDropdownIconSrc, normalizeDropdownSwatch, normalizeDropdownText } from '../src/client/dropdown.ui.ts';
 import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from './devtools-browser.helper.ts';
@@ -41,6 +41,7 @@ describe('dropdown decoration contract', () => {
 		expect(normalizeDropdownSwatch('brand')).toBe('var(--theme-swatch-brand)');
 		expect(normalizeDropdownSwatch('light')).toBe('var(--theme-swatch-light)');
 		expect(normalizeDropdownSwatch('dark')).toBe('var(--theme-swatch-dark)');
+		expect(normalizeDropdownSwatch('forest')).toBe('var(--theme-swatch-forest)');
 		expect(normalizeDropdownSwatch('brand; color: red')).toBeUndefined();
 		expect(normalizeDropdownSwatch('var(--accent)')).toBeUndefined();
 		expect(normalizeDropdownSwatch('#3FE0D0')).toBeUndefined();
@@ -112,11 +113,7 @@ async function pressKey(client: PreviewCdpClient, key: string, windowsVirtualKey
 }
 
 test('the animated dropdown mirrors the native label, availability and keyboard focus in Chromium', async () => {
-	const provision = spawnSync('bun', ['run', 'fetch-engine'], { cwd: ROOT, encoding: 'utf8', timeout: 300_000 });
-	const enginePath = provision.stdout?.trim().split(/\r?\n/).at(-1);
-	if (provision.status !== 0 || !enginePath || !existsSync(enginePath)) {
-		throw new Error(`The managed Chrome executable could not be provisioned: ${provision.error ?? provision.stderr}`);
-	}
+	const enginePath = ensureTestChrome(ROOT);
 	const [bundle, styles] = await Promise.all([
 		Bun.build({ entrypoints: [join(HERE, '../src/client/dropdown.ui.ts')], target: 'browser' }),
 		compileAsync(join(HERE, '../src/client/styles/style.scss')),
