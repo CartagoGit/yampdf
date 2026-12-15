@@ -2,7 +2,7 @@
 id: x-5d1a4ee8
 title: "Keep the neutral SDK render helpers byte-returning"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
