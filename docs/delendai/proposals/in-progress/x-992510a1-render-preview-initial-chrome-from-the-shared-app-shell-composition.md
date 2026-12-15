@@ -2,7 +2,7 @@
 id: x-992510a1
 title: "Render Preview initial chrome from the shared app-shell composition"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
