@@ -2,12 +2,14 @@
 id: x-7adf5478
 title: "Make browser setup actionable for installed SDKs"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T21:38:31.570Z
+shipped-in:
+  - "802e6e840530"
 ---
 
 # x-7adf5478 — Make browser setup actionable for installed SDKs
@@ -31,7 +33,7 @@ On Alpine 3.25.0 with Node 24.24.0, a clean npm install of yampdf 0.13.1 (script
 - global_gate: none
 
 ### S1 — Align missing-engine diagnostics and setup documentation with released SDK behavior
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `product/yampdf/bindings/ts/README.md`, `docs/engine-management.md`
 - **Gate**: e2e
 - **Decisions**: Use the common native render error for installed and source consumers and point it to the supported operator override and the canonical engine guide. Preserve the existing managed-cache verification and current override precedence. Explain pinned provisioning separately from normal rendering and distinguish native worker cache from browser setup.
@@ -40,9 +42,11 @@ Add one installed-package setup path in the canonical guide and link it from the
   - "Scenario installed consumer missing browser: a real render worker child in an isolated empty cache with no engine override returns ENGINE_UNAVAILABLE with the original operation and actionable installed-SDK guidance. The test verifies that the hint can be followed outside a source checkout and that the same runtime still completes an engine-free PDF inspection."
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_engine_trust_spec -- --test-threads=1` and `bun run validate`. Existing managed-engine refusal and explicit override tests pass. Verify the packed npm README contains the engine guide link and the current worker provisioning behavior."
 - shipped-in: `802e6e840530`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - ledger: {"activeMs":352000,"agent":"gpt-6.2-sol","at":"2026-12-15T21:45:30.838Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7adf5478-S1/make-browser-setup-actionable-for-installed-sdks","wallMs":352000}
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 802e6e840530, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 2/2: (1) Exact worker_engine_trust_spec test an_installed_worker_explains_missing_chromium_and_still_inspects_pdfs passed; isolated missing-engine guidance and engine-f… (2) cargo worker_engine_trust_spec passed 8/8; bun run validate passed; README links docs/engine-management.md and documents YAMPDF_ENGINE/YAMPDF_CHROME. Alpine ev… — Independent Luna review against merge d90c76c87e9e941b2cd7def3388b61e6622062d4. Exact cargo gate: 8 passed, 0 failed. validate PASS. Reviewed engine override precedence, managed-cache trust/refusal, worker process containment, installed guidance, README link, and Alpine attribution.
 
 ## acceptance
 
