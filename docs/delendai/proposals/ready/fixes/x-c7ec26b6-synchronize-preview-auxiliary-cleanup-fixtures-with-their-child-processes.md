@@ -29,13 +29,15 @@ The complete Preview command on 5d6a63ac3 reached the detached pipe-holder test 
 - global_gate: none
 
 ### S1 — Establish deterministic readiness before observing detached cleanup
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/preview.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'native auxiliary (output and deadlines|claims a detached pipe holder)' --timeout 60000` passes repeatedly and still proves exact error codes and deadline messages, the inherited ownership marker, detached child termination, and bounded returns well before the intentionally long-lived fixture could exit naturally."
   - "`bun run test:preview` passes at the current integration base. `bun run typecheck` and `delendai validate` pass."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
