@@ -2,7 +2,7 @@
 id: f-f88abb01
 title: "Provision the verified native worker for an installed Python wheel"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-15
@@ -42,6 +42,8 @@ A wheel built from the 0.32 candidate imports successfully but fails at its firs
   - "Run `python3 -m unittest discover -s product/yampdf/bindings/python/tests -p test_contract.py` with the managed fixture. Preserve existing explicitly configured worker and previously supported jobs. Report which OS, architecture, libc and Python runtimes were actually exercised."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"activeMs":1118323,"agent":"gpt-6.2-sol","at":"2026-12-15T21:45:21.323Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-f88abb01-S1/provision-the-verified-native-worker-for-an","wallMs":1118323}
+- shipped-in: `ab5c90e4d200`
 
 ## acceptance
 
