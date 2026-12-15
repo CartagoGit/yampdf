@@ -84,4 +84,5 @@ export const PREFERENCE_TRANSLATIONS = {
   themeBrand: { en: 'Brand', es: 'Marca' },
   themeLight: { en: 'Light', es: 'Claro' },
   themeDark: { en: 'Dark', es: 'Oscuro' },
+  themeForest: { en: 'Forest', es: 'Bosque' },
 } as const;

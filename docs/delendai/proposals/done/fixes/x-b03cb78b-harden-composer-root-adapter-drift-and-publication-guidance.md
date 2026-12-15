@@ -2,12 +2,14 @@
 id: x-b03cb78b
 title: "harden Composer root adapter drift and publication guidance"
 kind: fix
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T19:47:29.589Z
+shipped-in:
+  - "1c94e667b168"
 ---
 
 # x-b03cb78b — harden Composer root adapter drift and publication guidance
