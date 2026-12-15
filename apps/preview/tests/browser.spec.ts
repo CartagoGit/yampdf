@@ -1124,8 +1124,10 @@ const INITIAL_SCENARIO = `
     const overflow = { x: viewer.scrollWidth - viewer.clientWidth, y: viewer.scrollHeight - viewer.clientHeight };
     window.__s11FitExpectation = { id: 'fitAllPages', ratio, beforeDocumentFit, viewport, bottom, overflow, mountedPages: sheets.length };
     const completePublicationFits = sheets.length === window.__s11PageBoxesMm.length && sheets.every((sheet, index) => {
-      const surfaces = [...sheet.querySelectorAll('.pdf-page-label, .pdf-page')];
-      return Number(sheet.dataset.page) === index + 1 && surfaces.length === 2 && surfaces.every((surface) => {
+      const caption = sheet.querySelector('.pdf-page-label');
+      const raster = sheet.querySelector('canvas.pdf-page');
+      if (!caption || !raster || raster.width <= 0 || raster.height <= 0) return false;
+      return Number(sheet.dataset.page) === index + 1 && [caption, raster].every((surface) => {
         const box = surface.getBoundingClientRect();
         return box.width > 0 && box.height > 0 && box.left >= viewport.left - tolerance
           && box.right <= viewport.right + tolerance && box.top >= viewport.top - tolerance
@@ -1134,6 +1136,7 @@ const INITIAL_SCENARIO = `
     });
     return ratio < beforeDocumentFit && overflow.x <= tolerance && overflow.y <= tolerance
       && completePublicationFits && Math.abs(viewport.bottom - bottom) <= tolerance
+      && pages.dataset.renderedPublicationId === baselineSession.generation.publicationId
       && document.documentElement.dataset.committedPublicationId === baselineSession.generation.publicationId;
   });
   fitResults.fitAllPages = rect(document.querySelector('#pages canvas'));
