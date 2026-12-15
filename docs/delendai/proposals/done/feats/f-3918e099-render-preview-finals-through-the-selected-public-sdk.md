@@ -2,12 +2,16 @@
 id: f-3918e099
 title: "Render Preview finals through the selected public SDK"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T22:30:34.913Z
+shipped-in:
+  - "65cb2af89aa6"
+  - "3a2e795dfa90"
+  - "02e500cd4efb"
 ---
 
 # f-3918e099 — Render Preview finals through the selected public SDK
