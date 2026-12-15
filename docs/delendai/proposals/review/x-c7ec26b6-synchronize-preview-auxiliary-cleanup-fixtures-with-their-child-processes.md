@@ -2,7 +2,7 @@
 id: x-c7ec26b6
 title: "Synchronize Preview auxiliary cleanup fixtures with their child processes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -39,6 +39,8 @@ The complete Preview command on 5d6a63ac3 reached the detached pipe-holder test 
 - review-state: in_review
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @30f85ce
+- ledger: {"activeMs":541029,"agent":"gpt-6-luna","at":"2026-12-15T07:35:50.029Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-c7ec26b6-S1/preview-auxiliary-fixture","wallMs":2829029}
+- shipped-in: `54e04bafa73f`
 
 ## acceptance
 
