@@ -527,11 +527,15 @@ export async function loadRangedPdfDocument(
 ): Promise<PDFDocumentProxy> {
 	const source = createPdfRangeSource(url, byteLength, etag);
 	const task = await createRangedTask(source, signal);
+	if (signal?.aborted) {
+		await task.destroy().catch(() => undefined);
+		assertNotAborted(signal);
+	}
 	if (signal) signal.addEventListener('abort', () => void task.destroy(), { once: true });
 	return task.promise;
 }
 
-	async function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): Promise<PDFDocumentLoadingTask> {
+async function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): Promise<PDFDocumentLoadingTask> {
 	const pdfjs = await loadPdfJs();
 	assertNotAborted(signal);
 	const transport = new pdfjs.PDFDataRangeTransport(source.byteLength, new Uint8Array(), false);
