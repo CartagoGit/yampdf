@@ -2,12 +2,14 @@
 id: x-44e08b54
 title: "Keep the Composer installation guide tied to the release ledger"
 kind: fix
-status: review
+status: done
 type: proposal
 track: docs
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T18:15:35.182Z
+shipped-in:
+  - "ced831262831"
 ---
 
 # x-44e08b54 — Keep the Composer installation guide tied to the release ledger
