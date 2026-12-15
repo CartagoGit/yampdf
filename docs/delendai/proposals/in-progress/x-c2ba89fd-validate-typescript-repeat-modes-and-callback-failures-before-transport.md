@@ -2,7 +2,7 @@
 id: x-c2ba89fd
 title: "Validate TypeScript repeat modes and callback failures before transport"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
