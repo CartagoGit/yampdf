@@ -38,6 +38,8 @@ At a559032608, hosted workflow 49574109304 job 152647520369 reported mergeAction
   - "Run `bun test apps/preview/tests/capabilities.spec.ts --bail` for the pinned Chromium matrix including 390x844 brand; retain comparable host and hosted receipts."
   - "Run the focused synthetic clipping scenario in apps/preview/tests/capabilities.spec.ts and prove that the assertion still fails and reports the responsible constraint."
   - "Run `bun run validate` and confirm no CSS or production runtime changes in this diagnostic slice."
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @6abbe59
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @6abbe59
 
 ## acceptance
 
