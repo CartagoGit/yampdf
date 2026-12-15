@@ -2,11 +2,13 @@
 id: f-54ae881d
 title: "f-15f15f8b S1 follow-up: Add bounded catalog inventory to the inspect contract"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-15
 follows: f-15f15f8b S1
+shipped-in:
+  - "694c7903e996"
 ---
 
 # f-54ae881d — f-15f15f8b S1 follow-up: Add bounded catalog inventory to the inspect contract
