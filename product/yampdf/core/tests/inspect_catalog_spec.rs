@@ -20,10 +20,17 @@ fn catalog_pdf() -> Vec<u8> {
 		("Count", Object::Integer(0)),
 	])));
 	let catalog = doc.new_object_id();
+	let labels = doc.new_object_id();
+	doc.objects.insert(labels, Object::Dictionary(Dictionary::from_iter([
+		("Nums", Object::Array(vec![Object::Integer(0), Object::Dictionary(Dictionary::from_iter([
+			("P", Object::string_literal("Front-")),
+		]))])),
+	])));
 	doc.objects.insert(catalog, Object::Dictionary(Dictionary::from_iter([
 		("Type", Object::Name(b"Catalog".to_vec())),
 		("Pages", Object::Reference(pages)),
 		("AcroForm", Object::Reference(acroform)),
+		("PageLabels", Object::Reference(labels)),
 	])));
 	let info = doc.new_object_id();
 	doc.objects.insert(info, Object::Dictionary(Dictionary::from_iter([
@@ -44,4 +51,5 @@ fn catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	assert_eq!(catalog.metadata.get("Title").map(String::as_str), Some("short title"));
 	assert_eq!(catalog.form_names, vec!["customer.name"]);
 	assert!(!catalog.form_names_truncated);
+	assert_eq!(catalog.page_labels, vec!["0:Front-"]);
 }

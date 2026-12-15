@@ -72,6 +72,7 @@ pub struct CatalogInspection {
 	pub metadata: BTreeMap<String, String>,
 	pub form_names: Vec<String>,
 	pub form_names_truncated: bool,
+	pub page_labels: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -288,7 +289,20 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 		.unwrap_or_default();
 	let mut form_names = Vec::new();
 	let mut form_names_truncated = false;
+	let mut page_labels = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
+		if let Ok(labels) = catalog.get_deref(b"PageLabels", doc).and_then(Object::as_dict) {
+			if let Ok(nums) = labels.get_deref(b"Nums", doc).and_then(Object::as_array) {
+				for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
+					if let [Object::Integer(index), value] = pair {
+						if let Ok(dict) = value.as_dict() {
+							let prefix = dict.get(b"P").ok().and_then(|value| value.as_str().ok()).map(|v| String::from_utf8_lossy(&v[..v.len().min(4096)]).into_owned()).unwrap_or_default();
+							page_labels.push(format!("{index}:{prefix}"));
+						}
+					}
+				}
+			}
+		}
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
 				let mut queue: Vec<(ObjectId, usize)> = Vec::new();
@@ -319,7 +333,7 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 			}
 		}
 	}
-	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated }) }
+	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated, page_labels }) }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
