@@ -2,7 +2,7 @@
 id: x-6a05d380
 title: "Verify the server-rendered Preview chrome in design tests"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
