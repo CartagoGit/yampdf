@@ -2,7 +2,7 @@
 id: x-d20f98b3
 title: "Report the actual Rust compiler requirement for source consumers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-15
