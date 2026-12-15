@@ -2,11 +2,13 @@
 id: f-da6fff32
 title: "f-70be4c88 S3 follow-up: Render operation, language and template workspaces from the compiled catalog"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-13
 follows: f-70be4c88 S3
+shipped-in:
+  - "40cb396a8169"
 ---
 
 # f-da6fff32 — f-70be4c88 S3 follow-up: Render operation, language and template workspaces from the compiled catalog
