@@ -2,7 +2,7 @@
 id: x-25ad0fc4
 title: "Supply the installed SDK archive smoke with its offline worker environment"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-15
@@ -30,13 +30,17 @@ Hosted Nightly job 152245089144 restored and ran the real NuGet consumer, then t
 - global_gate: none
 
 ### S1 — Seed the offline archive harness and its worker controls
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: type
 - **Decisions**: Set YAMPDF_OFFLINE in the shared offline SDK harness and use its already mounted, owned writable scratch root for TMPDIR. Keep the existing unrelated-parent sentinel and supply the exact synthetic signer and unrelated variable names expected by the fixture. The existing network-disabled toolbox and installed package continue to provide the end-to-end coverage.
 - acceptance:
   - "`bun run package` and `YAMPDF_NO_SANDBOX=1 YAMPDF_PROVE_CONSUMER_RUNTIMES=1 bun run smoke` pass for the fresh extracted archive, including the installed .NET consumer and generated ordered merge example, with network disabled inside the toolbox."
   - "`bun run validate` passes. A local offline NuGet receipt records worker exit 20 without the offline input, 21 without TMPDIR, and success with the exact positive and negative input names."
+- ledger: {"activeMs":84798,"agent":"gpt-6-luna","at":"2026-12-15T04:29:28.798Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-25ad0fc4-S1/supply-the-installed-sdk-archive-smoke-with-its","wallMs":775798}
+- shipped-in: `3908c590d8fa`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 

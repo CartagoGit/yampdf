@@ -106,7 +106,9 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 	mkdirSync(home);
 	const sdkEnvironment = {
 		HOME: home,
+		TMPDIR: tmp,
 		YAMPDF_HOME: packageRoot,
+		YAMPDF_OFFLINE: '1',
 		YAMPDF_CHROME: '/yampdf-engine/chrome-headless-shell',
 		YAMPDF_NO_SANDBOX: '1',
 		GOPROXY: 'off',
@@ -116,6 +118,8 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		YAMPDF_GO_TEST_RENDER: '1',
 		YAMPDF_DOTNET_TEST_WORKER: worker,
 		YAMPDF_TEST_UNRELATED_PARENT: 'sentinel-must-not-reach-worker',
+		YAMPDF_UNRELATED_TEST_MARKER: 'synthetic-unrelated-secret',
+		YAMPDF_SIGNER_CONFIG: 'synthetic-signer-secret',
 		YAMPDF_WORKER: worker,
 		DOTNET_CLI_HOME: home,
 		DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false',
