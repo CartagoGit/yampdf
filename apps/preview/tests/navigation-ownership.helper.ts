@@ -131,18 +131,20 @@ export class NavigationOwnership {
 		let awaitingLoader = false;
 		let currentLoaderLoaded = false;
 		for (const { method, params } of events) {
+			if (method === 'Page.frameNavigated') {
+				const frame = params.frame as NavigationFrame | undefined;
+				if (frame?.id === this.frameId && !frame.parentId && frame.loaderId === currentLoaderId) {
+					awaitingLoader = false;
+					currentLoaderLoaded = false;
+				}
+				continue;
+			}
 			if (params.frameId !== this.frameId) continue;
 			if (method === 'Page.frameStartedLoading') {
 				awaitingLoader = true;
 				currentLoaderLoaded = false;
 			} else if (method === 'Page.frameStoppedLoading') {
 				awaitingLoader = false;
-			} else if (method === 'Page.frameNavigated') {
-				const frame = params.frame as NavigationFrame | undefined;
-				if (frame?.id === this.frameId) {
-					awaitingLoader = false;
-					if (frame.loaderId === currentLoaderId) currentLoaderLoaded = false;
-				}
 			} else if (method === 'Page.lifecycleEvent' && params.name === 'load' && params.loaderId === currentLoaderId) {
 				currentLoaderLoaded = true;
 			}
