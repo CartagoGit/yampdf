@@ -1,0 +1,275 @@
+{
+  "version": 1,
+  "generator": "tools/scripts/fixtures/image-corpus.script.ts (deterministic source pixels; locked jpeg-encoder for DCT fixture)",
+  "license": "Generated source rasters and PDFs: YamPdf repository BSD-3-Clause. ICC profile remains unmodified under the ICC profile license below.",
+  "sources": [
+    {
+      "file": "fixtures/image-corpus/sources/icc/sRGB_v4_ICC_preference.icc",
+      "sha256": "83174717332326ddc198d9df188a4daec27b8979ba152cebbfc470c793d0bb11",
+      "source": "https://registry.color.org/rgb-registry/profiles/sRGB_v4_ICC_preference.icc",
+      "creator": "International Color Consortium",
+      "license": "ICC sRGB v4 profile terms: may be copied, distributed and embedded without fee if unmodified and the copyright notice remains intact.",
+      "deviceColorSpace": "RGB ",
+      "channelCount": 3
+    }
+  ],
+  "features": [
+    "high-contrast QR (byte-mode v1-L, payload YAMPDF-S3-2026)",
+    "EAN-13 barcode (5901234123457)",
+    "transparent RGBA PNG",
+    "PDF soft-mask and hard color-key mask graphs",
+    "real ICC v4 RGB profile, declared N=3",
+    "RGB, grayscale and DeviceCMYK samples with exact source vectors",
+    "PDF 1.4 and 1.7",
+    "FlateDecode, DCTDecode, and ASCII85Decode combinations"
+  ],
+  "measurements": {
+    "qrPng": {
+      "width": 367,
+      "height": 145,
+      "channels": 1,
+      "decodedPixelSha256": "927f2138f23ec9efccfae539b4b3febe5bff3c4391a9cd958a5cb95ca435390c",
+      "modules": 21,
+      "scale": 5,
+      "payload": "YAMPDF-S3-2026"
+    },
+    "barcode": {
+      "symbology": "EAN-13",
+      "payload": "5901234123457",
+      "modules": 95
+    },
+    "transparentPng": {
+      "width": 16,
+      "height": 16,
+      "channels": 4,
+      "decodedPixelSha256": "79e021a244bd2a1fab94683fa2cf38ae4166f971999b9c115c88b60f75b02bdb",
+      "alphaValues": [
+        0,
+        85,
+        170,
+        255
+      ]
+    },
+    "colors": {
+      "rgb": [
+        255,
+        0,
+        0,
+        0,
+        255,
+        0,
+        0,
+        0,
+        255,
+        17,
+        34,
+        51,
+        250,
+        200,
+        10,
+        30,
+        90,
+        160
+      ],
+      "gray": [
+        0,
+        32,
+        96,
+        160,
+        224,
+        255
+      ],
+      "cmyk": [
+        0,
+        255,
+        255,
+        0,
+        255,
+        0,
+        255,
+        0,
+        255,
+        255,
+        0,
+        0,
+        0,
+        0,
+        0,
+        255
+      ],
+      "checksums": {
+        "rgb": "08a5c378e015b986d6354b51a246e54fbe42562d8705b7a49b7ebcc0d63c1745",
+        "gray": "f4a6d93c8686f19160c6d1ba4dfdc1dc0b323d36b26b71cffee7bf671f45e3b6",
+        "cmyk": "3b6496f7a4ae4d9b31a743afebbf4d8bb2453bc09706b04d27ab2d1b75a56fb3",
+        "softMaskRgb": "36c92f10f98a52147f40db9bfc1a3a0ad40cb2cbc64e42c36164543e8d291ed6",
+        "softMaskAlpha": "cd8a7960c993cc3e690480145bcd23fb6f97db74e2b9e79d10b78bde37bc978b"
+      }
+    },
+    "jpeg": {
+      "width": 32,
+      "height": 24,
+      "channels": 3,
+      "quality": 94,
+      "sampling": "4:4:4",
+      "sha256": "5f759c7af99037e105517ef3bdf44583862a6d50a6b4b8b0e60f133e4f8c282b"
+    },
+    "pdfs": [
+      {
+        "file": "pdf-v1.4-flate-masks-colors.pdf",
+        "version": "1.4",
+        "pageBoxPoints": [
+          612,
+          792
+        ],
+        "embeddedImages": [
+          {
+            "name": "QR",
+            "width": 367,
+            "height": 145,
+            "channels": 1,
+            "filter": [
+              "FlateDecode"
+            ]
+          },
+          {
+            "name": "RGB",
+            "width": 3,
+            "height": 2,
+            "channels": 3,
+            "filter": [
+              "FlateDecode"
+            ],
+            "iccChannels": 3
+          },
+          {
+            "name": "Gray",
+            "width": 6,
+            "height": 1,
+            "channels": 1,
+            "filter": [
+              "FlateDecode"
+            ]
+          },
+          {
+            "name": "CMYK",
+            "width": 4,
+            "height": 1,
+            "channels": 4,
+            "filter": [
+              "FlateDecode"
+            ]
+          },
+          {
+            "name": "HardMask",
+            "width": 4,
+            "height": 4,
+            "channels": 1,
+            "filter": [
+              "FlateDecode"
+            ],
+            "hardMask": true
+          },
+          {
+            "name": "SoftMask",
+            "width": 16,
+            "height": 16,
+            "channels": 3,
+            "filter": [
+              "FlateDecode"
+            ],
+            "softMask": true
+          }
+        ]
+      },
+      {
+        "file": "pdf-v1.7-dct-icc.pdf",
+        "version": "1.7",
+        "pageBoxPoints": [
+          360,
+          500
+        ],
+        "embeddedImages": [
+          {
+            "name": "Photo",
+            "width": 32,
+            "height": 24,
+            "channels": 3,
+            "filter": [
+              "DCTDecode"
+            ],
+            "iccChannels": 3
+          }
+        ]
+      },
+      {
+        "file": "pdf-v1.7-mixed-ascii85-dct-flate.pdf",
+        "version": "1.7",
+        "pageBoxPoints": [
+          360,
+          500
+        ],
+        "embeddedImages": [
+          {
+            "name": "Photo",
+            "width": 32,
+            "height": 24,
+            "channels": 3,
+            "filter": [
+              "ASCII85Decode",
+              "DCTDecode"
+            ],
+            "iccChannels": 3
+          },
+          {
+            "name": "Gray",
+            "width": 6,
+            "height": 1,
+            "channels": 1,
+            "filter": [
+              "ASCII85Decode",
+              "FlateDecode"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "files": [
+    {
+      "file": "qr-barcode.png",
+      "sha256": "ecd29e013ad32788d35c4e61f57b777bd361f40effa153b874adb1965e06939c",
+      "license": "BSD-3-Clause",
+      "provenance": "deterministically generated by tools/scripts/fixtures/image-corpus.script.ts"
+    },
+    {
+      "file": "transparent-rgba.png",
+      "sha256": "75a85d0883bbdc1f3f04eeb16d807fdeabed9f6e16c878b18773ce3dafec2d79",
+      "license": "BSD-3-Clause",
+      "provenance": "deterministically generated by tools/scripts/fixtures/image-corpus.script.ts"
+    },
+    {
+      "file": "photo-source.jpg",
+      "sha256": "5f759c7af99037e105517ef3bdf44583862a6d50a6b4b8b0e60f133e4f8c282b",
+      "license": "BSD-3-Clause",
+      "provenance": "deterministically generated by tools/scripts/fixtures/image-corpus.script.ts"
+    },
+    {
+      "file": "pdf-v1.4-flate-masks-colors.pdf",
+      "sha256": "fa1e40997e4b1b656ad3562228a3e6842910418be5b83b09e1161433321185c8",
+      "license": "BSD-3-Clause",
+      "provenance": "deterministically generated by tools/scripts/fixtures/image-corpus.script.ts"
+    },
+    {
+      "file": "pdf-v1.7-dct-icc.pdf",
+      "sha256": "ae518044b6400409f66701ff73a6d36a218556cff5eab7cf2e86a511b6b63e9e",
+      "license": "BSD-3-Clause",
+      "provenance": "deterministically generated by tools/scripts/fixtures/image-corpus.script.ts"
+    },
+    {
+      "file": "pdf-v1.7-mixed-ascii85-dct-flate.pdf",
+      "sha256": "e0994302abf3ad712687dbb052f0eabc9734fdeb2668f9e43f1aee7aeb9b4941",
+      "license": "BSD-3-Clause",
+      "provenance": "deterministically generated by tools/scripts/fixtures/image-corpus.script.ts"
+    }
+  ]
+}
