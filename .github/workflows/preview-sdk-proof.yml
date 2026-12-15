@@ -145,12 +145,19 @@ jobs:
           docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
             cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
           '
+          dotnet_enabled=false
+          dotnet_capability="$source/product/yampdf/bindings/dotnet/capability.json"
+          if [[ -f "$dotnet_capability" ]]; then
+            dotnet_enabled=$(jq -r 'any(.languages[]; .sdkExecution.runtime == "dotnet")' "$dotnet_capability")
+          fi
           docker run "${docker_args[@]}" --network none yampdf-toolbox bash -euc '
             bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts
-            for component in python php; do
+            components=(python php)
+            if [[ "$1" == true ]]; then components+=(dotnet); fi
+            for component in "${components[@]}"; do
               bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
             done
-          '
+          ' prepare-preview-sdks "$dotnet_enabled
       - name: Run selected SDK Preview and browser proofs
         env:
           GH_TOKEN: ${{ github.token }}
@@ -180,6 +187,7 @@ jobs:
             ${{ runner.temp }}/preview-sdk-junit.xml
             .cache/yampdf/preview-sdk-release-proof/project-rehearsal.json
             .cache/yampdf/preview-sdk-release-proof/proof-receipt.json
+            .cache/yampdf/preview-sdk-release-proof/dotnet-execution.json
             .cache/yampdf/preview-sdk-release-proof/rehearsal-receipts
           include-hidden-files: true
           retention-days: 14

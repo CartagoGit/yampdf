@@ -1,3 +1,4 @@
+import { dotnetSdkProofTests } from '../../../apps/preview/tests/sdk-proof.helper.ts';
 import { contractPaths, matchesProductionInput } from '../release/engine/fingerprint.service.ts';
 import { git, readFile } from '../release/engine/git.helper.ts';
 import { hashJson } from '../release/engine/hash.helper.ts';
@@ -5,7 +6,7 @@ import { loadRegistryAt, productionInputPaths } from '../release/engine/registry
 import {
 	previewSdkComponents,
 	type PreviewProjectRehearsal,
-	type PreviewSdkComponent,
+	type PreviewSdkVersions,
 } from './preview-project-rehearsal.service.ts';
 
 const proofPaths = [
@@ -16,6 +17,7 @@ const proofPaths = [
 	'.github/workflows/registry-candidate.yml',
 	'.github/workflows/worker-artifacts.yml',
 	'apps/preview/tests',
+	'apps/preview/sdk-execution/dotnet',
 	'bun.lock',
 	'bunfig.toml',
 	'docker/toolbox',
@@ -37,7 +39,8 @@ export function fingerprintPreviewSdkProof({ commit, versions }: PreviewSdkProof
 	const registry = loadRegistryAt(commit, root);
 	if (!registry) throw new Error('Packaged Preview proof requires the component registry from the certified commit');
 
-	const production = ['core', 'preview', ...previewSdkComponents].flatMap((id) => {
+	const components = versions.dotnet ? [...previewSdkComponents, 'dotnet'] : previewSdkComponents;
+	const production = ['core', 'preview', ...components].flatMap((id) => {
 		const component = registry.components[id];
 		if (!component) throw new Error(`Packaged Preview proof cannot resolve the ${id} component`);
 		return [...productionInputPaths(component), ...contractPaths(component)];
@@ -57,7 +60,7 @@ export function fingerprintPreviewSdkProof({ commit, versions }: PreviewSdkProof
 		dependencies?: Record<string, string>;
 		workspaces?: readonly string[];
 	};
-	const selectedVersions = Object.fromEntries(previewSdkComponents.map((component) => [component, versions[component]]));
+	const selectedVersions = Object.fromEntries(components.map((component) => [component, versions[component as keyof PreviewSdkVersions]]));
 	return hashJson({
 		versions: selectedVersions,
 		entries,
@@ -74,7 +77,7 @@ export function fingerprintPreviewSdkProof({ commit, versions }: PreviewSdkProof
 
 export interface PreviewSdkProofIdentity {
 	readonly inputDigest: string;
-	readonly archives: Readonly<Record<PreviewSdkComponent, string>>;
+	readonly archives: Readonly<PreviewSdkVersions>;
 	readonly workerDigest: string;
 }
 
@@ -105,6 +108,17 @@ export function canRetainPreviewSdkProof(
 		&& current.inputDigest === verified.inputDigest
 		&& digestPattern.test(current.workerDigest)
 		&& current.workerDigest === verified.workerDigest
+		&& current.archives.dotnet === verified.archives.dotnet
+		&& (current.archives.dotnet === undefined || digestPattern.test(current.archives.dotnet))
 		&& previewSdkComponents.every((component) => digestPattern.test(current.archives[component])
 			&& current.archives[component] === verified.archives[component]);
+}
+
+export function provesDotnetSdkRun(xml: string): boolean {
+	const passed = new Map<string, number>();
+	for (const match of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/gu)) {
+		const name = /(?:^|\s)name="([^"]+)"/u.exec(match[1]!)?.[1];
+		if (name && !/<(?:skipped|failure|error)\b/u.test(match[2] ?? '')) passed.set(name, (passed.get(name) ?? 0) + 1);
+	}
+	return Object.values(dotnetSdkProofTests).every((name) => passed.get(name) === 1);
 }

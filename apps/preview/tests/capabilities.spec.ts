@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { SDK_RENDER_OPERATIONS } from '../../../libs/capabilities/capability.model.ts';
+import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.model.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import bindingSchema from '../../../product/yampdf/bindings/capability.schema.json';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
@@ -122,7 +123,7 @@ async function evaluateCapabilityUi(
 		clippedFixture.remove();
 			const themeGeometry = {};
 			const mergeActionClipping = {};
-			for (const themeName of ['brand', 'light', 'dark']) {
+			for (const themeName of ${JSON.stringify(PREVIEW_LINK_THEMES)}) {
 				const themeSelect = byId('theme');
 				themeSelect.value = themeName;
 				themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -167,6 +168,13 @@ async function evaluateCapabilityUi(
 				const mergeAction = byId('templateOpenMergeDialog');
 				const mergeActionFailure = await scrollToAndMeasureClipping(mergeAction);
 				if (mergeActionFailure) mergeActionClipping[themeName] = { operation: 'merge', ...mergeActionFailure };
+				mergeAction.focus();
+				const mergeActionFocused = document.activeElement === mergeAction;
+				mergeAction.click();
+				await new Promise(requestAnimationFrame);
+				const mergeDialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+				const mergeActionOpened = Boolean(mergeDialog?.open);
+				mergeDialog?.close();
 				themeGeometry[themeName] = {
 					themeApplied: document.documentElement.dataset.theme === themeName,
 					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
@@ -183,6 +191,8 @@ async function evaluateCapabilityUi(
 					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
 					operationTransportFitsViewport: fitsHorizontally(transportControls),
 					mergeActionReachable: mergeActionFailure === null,
+					mergeActionFocused,
+					mergeActionOpened,
 					operationGroupFocusReachedControl: focusOnOperationGroup,
 				};
 				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
@@ -463,9 +473,9 @@ for (const viewport of viewportCases) {
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
 		const themeGeometry = result.themeGeometry as Record<string, Record<string, boolean>>;
-		expect(Object.keys(themeGeometry).sort()).toEqual(['brand', 'dark', 'light']);
+		expect(Object.keys(themeGeometry).sort()).toEqual([...PREVIEW_LINK_THEMES].sort());
 		const mergeActionClipping = result.mergeActionClipping as Record<string, unknown>;
-		for (const theme of ['brand', 'light', 'dark']) {
+		for (const theme of PREVIEW_LINK_THEMES) {
 			const layout = `${viewport.width}x${viewport.height} ${theme} layout`;
 			const clipping = mergeActionClipping[theme];
 			expect(themeGeometry[theme], clipping ? `${layout}: ${JSON.stringify(clipping)}` : layout).toEqual({
@@ -484,6 +494,8 @@ for (const viewport of viewportCases) {
 				operationTransportDoNotOverlap: true,
 				operationTransportFitsViewport: true,
 				mergeActionReachable: true,
+				mergeActionFocused: true,
+				mergeActionOpened: true,
 				operationGroupFocusReachedControl: true,
 			});
 		}

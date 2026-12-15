@@ -61,12 +61,20 @@ export async function previewSdkExecution(repositoryPath: string, manifestPath?:
 	const installations = new Map<string, BoundInstallation>(
 		Object.entries(record(configuration.installations)).map(([key, value]) => {
 			const entry = record(value);
+			const dotnet = entry.dotnet === undefined ? undefined : record(entry.dotnet);
+			if (dotnet && key !== 'dotnet') invalidConfig();
 			return [field(key, identifier), {
 				directory: localPath(entry.directory),
 				version: field(entry.version, version),
 				origin: artifactOrigin(entry.origin),
 				revision: field(entry.revision, revision),
 				sha256: field(entry.sha256, digest),
+				...(dotnet ? { dotnet: {
+					archivePath: localPath(dotnet.archivePath),
+					archiveSha256: field(dotnet.archiveSha256, digest),
+					launcherSha256: field(dotnet.launcherSha256, digest),
+					toolboxImageId: field(dotnet.toolboxImageId, /^sha256:[a-f0-9]{64}$/u),
+				} } : {}),
 			}];
 		}),
 	);
@@ -88,7 +96,10 @@ class PreviewSdkExecution {
 
 	selections(catalog: CompiledCapabilityCatalog) {
 		return catalog.languages.filter(({ sdkExecution }) => sdkExecution !== undefined)
-			.map(({ id, bindingId }) => ({ language: id, configured: this.installations.has(bindingId) }));
+			.map(({ id, bindingId, sdkExecution }) => ({
+				language: id,
+				configured: sdkExecution?.runtime === 'dotnet' ? this.installations.get(bindingId)?.dotnet !== undefined : this.installations.has(bindingId),
+			}));
 	}
 
 	async render(

@@ -7,11 +7,15 @@ import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../l
 import { parseWorkerAssetManifest, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { prepareProjectionEngine } from '../../../apps/preview/src/server/projection-engine.service.ts';
+import { DOTNET_SDK_FILES, type SdkRenderEnvironment } from '../../../apps/preview/src/server/sdk-execution.service.ts';
+import { DOTNET_SDK_LAUNCHER } from '../../../apps/preview/src/server/projection-resource.service.ts';
 import { verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
 import {
-	previewSdkComponents as components,
+	previewSdkComponents,
+	previewSdkComponentsAt,
+	type PreviewBaseSdkComponent,
 	verifyPreviewProjectRehearsal,
 	type PreviewProjectRehearsal,
 	type PreviewProjectRelease,
@@ -51,6 +55,7 @@ interface PreparedInstall {
 	readonly version: string;
 	readonly origin: 'package';
 	readonly sha256: string;
+	readonly dotnet?: NonNullable<SdkRenderEnvironment['installation']['dotnet']>;
 }
 interface PreparedWorker {
 	readonly path: string;
@@ -70,19 +75,23 @@ interface VerifiedEngine {
 interface PreparedEngine extends VerifiedEngine {
 	readonly path: string;
 }
+type SdkInstallations<Install> = Record<PreviewBaseSdkComponent, Install> & Partial<Record<'dotnet', Install>>;
+type RuntimeObservation = { readonly runtimeVersion: string; readonly architecture: string; readonly system: string };
+type SdkRuntimeObservations = Record<'node' | 'python' | 'php', RuntimeObservation> & Partial<Record<'dotnet', RuntimeObservation>>;
+
 export interface SdkProofManifests {
 	readonly plan: {
 		readonly worker: PreparedWorker;
 		readonly engine: PreparedEngine;
-		readonly installations: Record<Component, PreparedInstall & { readonly archive: { readonly path: string; readonly sha256: string } }>;
-		readonly observedRuntimes: Record<'node' | 'python' | 'php', { readonly runtimeVersion: string; readonly architecture: string; readonly system: string }>;
+		readonly installations: SdkInstallations<PreparedInstall & { readonly archive: { readonly path: string; readonly sha256: string } }>;
+		readonly observedRuntimes: SdkRuntimeObservations;
 	};
 	readonly preview: {
 		readonly schema: 1;
 		readonly worker: PreparedWorker;
 		readonly engine: PreparedEngine;
-		readonly installations: Record<Component, PreparedInstall>;
-		readonly observedRuntimes: Record<'node' | 'python' | 'php', { readonly runtimeVersion: string; readonly architecture: string; readonly system: string }>;
+		readonly installations: SdkInstallations<PreparedInstall>;
+		readonly observedRuntimes: SdkRuntimeObservations;
 	};
 }
 export interface SdkProofInput {
@@ -137,17 +146,22 @@ async function readJson(path: string, maximum: number, label: string): Promise<u
 		throw new Error(`Invalid or missing ${label}`);
 	}
 }
-function archiveList(path: string, format: 'tar' | 'zip'): string[] {
+type SdkArchiveFormat = 'tar' | 'zip' | 'nuget';
+
+function archiveList(path: string, format: SdkArchiveFormat): string[] {
 	const args = format === 'tar' ? ['-tzf', path] : ['-Z1', path];
 	const result = spawnSync(format === 'tar' ? 'tar' : 'unzip', args, { encoding: 'utf8', timeout: 10_000, maxBuffer: 128 * 1024 });
 	if (result.status !== 0 || result.error) throw new Error('Could not inspect a verified SDK archive');
 	const names = result.stdout.split('\n').filter(Boolean);
-	if (!names.length || names.length > 256 || names.some((name) => !/^[A-Za-z0-9._/+@-]+$/u.test(name) || name.startsWith('/')
-		|| name.split('/').some((part) => part === '..' || part === '.'))) throw new Error('SDK archive has unsafe or excessive members');
+	if (!names.length || names.length > 256 || names.some((name) => {
+		if (format === 'nuget' && name === '[Content_Types].xml') return false;
+		return !/^[A-Za-z0-9._/+@-]+$/u.test(name) || name.startsWith('/')
+			|| name.split('/').some((part) => part === '..' || part === '.');
+	})) throw new Error('SDK archive has unsafe or excessive members');
 	if (new Set(names).size !== names.length) throw new Error('SDK archive has duplicate members');
 	return names;
 }
-function archiveMember(path: string, member: string, format: 'tar' | 'zip'): Buffer {
+function archiveMember(path: string, member: string, format: SdkArchiveFormat): Buffer {
 	if (!/^[A-Za-z0-9._/+@-]+$/u.test(member) || member.startsWith('-')) throw new Error('Invalid SDK archive member name');
 		const args = format === 'tar' ? ['-xOzf', path, '--', member] : ['-p', path, member];
 	const result = spawnSync(format === 'tar' ? 'tar' : 'unzip', args, { encoding: 'buffer', timeout: 10_000, maxBuffer: fileLimit });
@@ -203,7 +217,7 @@ async function verifyReceipt(directory: string, component: Component, services: 
 	const expected = { component, commit: receipt.commit, version: receipt.version };
 	const verified = await (services.verifyCandidateReceipt ?? verifyRegistryReceipt)(root, expected, value, rehearsal ? ['linux-x64-glibc'] : []);
 	const eligible = verified.artifacts.filter(({ file }) => component === 'ts' ? file.endsWith('.tgz')
-		: component === 'python' ? file.endsWith('.whl') : file.endsWith('.zip'));
+		: component === 'python' ? file.endsWith('.whl') : component === 'dotnet' ? file.endsWith('.nupkg') : file.endsWith('.zip'));
 	if (eligible.length !== 1) throw new Error(`Expected one installable ${component} archive in its verified receipt`);
 	const artifact = eligible[0]!;
 	return { receipt: verified as CandidateReceipt, archive: safeChild(root, artifact.file), artifact, ...(provenance && { provenance }) };
@@ -282,7 +296,7 @@ function runtimeObservations(): SdkProofManifests['preview']['observedRuntimes']
 function validateRuntimeObservations(observations: SdkProofManifests['preview']['observedRuntimes'], target: NonNullable<ReturnType<typeof nativeTargetForCurrentRuntime>>): void {
 	const expectedArchitecture = target.cpu === 'x64' ? new Set(['x64', 'x86_64', 'amd64']) : new Set(['arm64', 'aarch64']);
 	for (const runtime of Object.values(observations)) {
-		if (!/^\d+\.\d+\.\d+/u.test(runtime.runtimeVersion) || runtime.system.toLowerCase() !== 'linux'
+		if (!runtime || !/^\d+\.\d+\.\d+/u.test(runtime.runtimeVersion) || runtime.system.toLowerCase() !== 'linux'
 			|| !expectedArchitecture.has(runtime.architecture.toLowerCase())) {
 			throw new Error('Toolbox runtime observation does not match the selected worker architecture');
 		}
@@ -316,10 +330,10 @@ function coreVersionAt(revision: string, root: string): string {
 }
 
 async function stagedPackageHash(root: string, component: Component): Promise<string> {
-	const prefix = component === 'ts' ? '' : component === 'python' ? 'yampdf' : 'src';
+	const prefix = component === 'ts' || component === 'dotnet' ? '' : component === 'python' ? 'yampdf' : 'src';
 	const base = prefix ? join(root, prefix) : root;
 	const names = component === 'ts' ? ['package.json', 'dist/index.cjs']
-		: (await readdir(base, { withFileTypes: true })).filter((entry) => entry.isFile()
+		: component === 'dotnet' ? [...DOTNET_SDK_FILES] : (await readdir(base, { withFileTypes: true })).filter((entry) => entry.isFile()
 			&& entry.name.endsWith(component === 'python' ? '.py' : '.php')).map(({ name }) => join(prefix, name));
 	if (!names.length) throw new Error(`The verified ${component} archive does not contain its executable SDK files`);
 	const hash = createHash('sha256');
@@ -331,7 +345,7 @@ async function stagedPackageHash(root: string, component: Component): Promise<st
 	}
 	return hash.digest('hex');
 }
-async function stageArchive(component: Component, archive: string, target: string): Promise<void> {
+async function stageArchive(component: PreviewBaseSdkComponent, archive: string, target: string): Promise<void> {
 	await mkdir(target, { recursive: true, mode: 0o700 });
 	if (component === 'ts') {
 		const members = archiveList(archive, 'tar');
@@ -367,8 +381,17 @@ async function validateArchiveIdentity(component: Component, archive: string, ve
 		if (manifest.name !== 'yampdf' || manifest.version !== version) throw new Error('npm package identity differs from its registry receipt');
 		return;
 	}
-	const format = 'zip';
+	const format = component === 'dotnet' ? 'nuget' : 'zip';
 	const names = archiveList(archive, format);
+	if (component === 'dotnet') {
+		const nuspec = names.filter((name) => /^[^/]+\.nuspec$/u.test(name));
+		if (nuspec.length !== 1) throw new Error('NuGet archive must contain one package specification');
+		const metadata = archiveMember(archive, nuspec[0]!, format).toString('utf8');
+		if (!/<id>YamPdf<\/id>/u.test(metadata) || /<version>([^<]+)<\/version>/u.exec(metadata)?.[1] !== version) {
+			throw new Error('NuGet package identity differs from its registry receipt');
+		}
+		return;
+	}
 	if (component === 'python') {
 		const metadata = names.filter((name) => name.endsWith('.dist-info/METADATA'));
 		if (metadata.length !== 1) throw new Error('Python wheel must contain one package metadata file');
@@ -384,7 +407,56 @@ async function validateArchiveIdentity(component: Component, archive: string, ve
 	const manifest = packageJson(archiveMember(archive, 'composer.json', format));
 	if (manifest.name !== 'yampdf/yampdf' || manifest.version !== version) throw new Error('Composer package identity differs from its registry receipt');
 }
-async function installReceipt(component: Component, prepared: Awaited<ReturnType<typeof verifyReceipt>>, destination: string, artifactDestination: string, commit: string): Promise<SdkProofManifests['plan']['installations'][Component]> {
+type DotnetStage = { readonly provenance: NonNullable<PreparedInstall['dotnet']>; readonly runtime: RuntimeObservation };
+
+export async function installDotnetLauncher(archive: string, version: string, target: string, commit: string, root: string): Promise<DotnetStage> {
+	const imageTag = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+	const docker = (args: readonly string[], encoding?: 'utf8') => execFileSync('/usr/bin/docker', args, {
+		encoding, timeout: 120_000, maxBuffer: 512 * 1024,
+	});
+	const imageId = String(docker(['image', 'inspect', '--format', '{{.Id}}', imageTag], 'utf8')).trim();
+	if (!/^sha256:[a-f0-9]{64}$/u.test(imageId)) throw new Error('Expected the verified .NET toolbox image identity');
+	const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
+	const container = ['run', '--rm', '--pull=never', '--network', 'none', '--user', user];
+	const runtimeLines = String(docker([...container, imageId, '/usr/local/bin/dotnet', '--list-runtimes'], 'utf8')).split('\n');
+	const runtimes = runtimeLines.flatMap((line) => /^(?:Microsoft\.NETCore\.App) (10\.\d+\.\d+) /u.exec(line)?.slice(1) ?? []);
+	if (runtimes.length !== 1) throw new Error('Expected one pinned .NET 10 toolbox runtime');
+	const architecture = String(docker([...container, imageId, 'uname', '-sm'], 'utf8')).trim();
+	if (architecture !== 'Linux x86_64') throw new Error('The installed .NET proof requires a Linux x64 toolbox');
+	const build = await mkdtemp(join(dirname(target), '.dotnet-build-'));
+	const sources = ['PreviewDotnetRender.csproj', 'Program.cs'];
+	try {
+		await Promise.all([
+			mkdir(join(build, 'runtime'), { mode: 0o700 }),
+			...sources.map((file) => writeFile(join(build, file), execFileSync('git', [
+				'show', `${commit}:apps/preview/sdk-execution/dotnet/${file}`,
+			], { cwd: root, timeout: 5_000, maxBuffer: 64 * 1024 }), { mode: 0o600 })),
+		]);
+		docker([...container,
+			'--mount', `type=bind,source=${build},target=/build`,
+			'--mount', `type=bind,source=${dirname(archive)},target=/feed,readonly`,
+			'--env', 'DOTNET_CLI_HOME=/build/home', '--env', 'XDG_RUNTIME_DIR=/build/runtime', '--env', 'XDG_DATA_HOME=/build/xdg',
+			'--workdir', '/build', imageId, 'sh', '-euc',
+			'dotnet restore --source /feed --packages /build/packages -p:YamPdfSdkVersion="$1" && dotnet build -c Release --no-restore -p:YamPdfSdkVersion="$1"',
+			'preview-dotnet', version,
+		]);
+		await mkdir(target, { mode: 0o700 });
+		for (const name of DOTNET_SDK_FILES) await copyFile(join(build, 'bin/Release/net10.0', name), join(target, name));
+		const assemblies = archiveList(archive, 'nuget').filter((name) => /^lib\/net[0-9.]+\/YamPdf\.dll$/u.test(name));
+		if (assemblies.length !== 1 || !(await readFile(join(target, 'YamPdf.dll'))).equals(archiveMember(archive, assemblies[0]!, 'zip'))) {
+			throw new Error('The .NET launcher does not use the installed NuGet assembly');
+		}
+		return {
+			provenance: { archivePath: archive, archiveSha256: (await hashFile(archive)).sha256,
+				launcherSha256: (await hashFile(join(target, DOTNET_SDK_LAUNCHER))).sha256, toolboxImageId: imageId },
+			runtime: { runtimeVersion: runtimes[0]!, system: 'linux', architecture: 'x64' },
+		};
+	} finally {
+		await rm(build, { recursive: true, force: true });
+	}
+}
+
+async function installReceipt(component: Component, prepared: Awaited<ReturnType<typeof verifyReceipt>>, destination: string, artifactDestination: string, commit: string, repositoryRoot: string): Promise<{ installation: PreparedInstall & { archive: { path: string; sha256: string } }; dotnet?: RuntimeObservation }> {
 	if (prepared.receipt.commit !== commit) throw new Error('SDK registry receipts do not share one candidate revision');
 	await mkdir(artifactDestination, { recursive: true, mode: 0o700 });
 	const copiedArchive = join(artifactDestination, basename(prepared.archive));
@@ -392,10 +464,15 @@ async function installReceipt(component: Component, prepared: Awaited<ReturnType
 	const measured = await hashFile(copiedArchive);
 	if (measured.bytes !== prepared.artifact.bytes || measured.sha256 !== prepared.artifact.sha256) throw new Error(`Copied ${component} archive differs from its receipt`);
 	await validateArchiveIdentity(component, copiedArchive, prepared.receipt.version);
-	await stageArchive(component, copiedArchive, destination);
+	const dotnet = component === 'dotnet'
+		? await installDotnetLauncher(copiedArchive, prepared.receipt.version, destination, commit, repositoryRoot)
+		: undefined;
+	if (component !== 'dotnet') await stageArchive(component, copiedArchive, destination);
 	const sdkHash = await stagedPackageHash(destination, component);
-	return { directory: destination, revision: commit, version: prepared.receipt.version, origin: 'package', sha256: sdkHash,
-		archive: { path: copiedArchive, sha256: prepared.artifact.sha256 } };
+	return { installation: { directory: destination, revision: commit, version: prepared.receipt.version, origin: 'package', sha256: sdkHash,
+		archive: { path: copiedArchive, sha256: prepared.artifact.sha256 }, ...(dotnet ? { dotnet: dotnet.provenance } : {}) },
+		...(dotnet ? { dotnet: dotnet.runtime } : {}),
+	};
 }
 async function syncTree(source: string, destination: string): Promise<void> {
 	await mkdir(destination, { recursive: true, mode: 0o700 });
@@ -418,8 +495,12 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 	const rehearsal = input.projectRelease
 		? (services.verifyProjectRelease ?? verifyPreviewProjectRehearsal)(input.projectRelease, repositoryRoot)
 		: undefined;
-	const prepared = Object.fromEntries(await Promise.all(components.map(async (component) =>
-		[component, await verifyReceipt(join(receiptsRoot, component), component, services, repositoryRoot, rehearsal)] as const))) as Record<Component, Awaited<ReturnType<typeof verifyReceipt>>>;
+	const ts = await verifyReceipt(join(receiptsRoot, 'ts'), 'ts', services, repositoryRoot, rehearsal);
+	const components = rehearsal?.versions.dotnet || (!rehearsal && previewSdkComponentsAt(ts.receipt.commit, repositoryRoot).includes('dotnet'))
+		? [...previewSdkComponents, 'dotnet' as const] : previewSdkComponents;
+	const prepared = Object.fromEntries(await Promise.all(components.map(async (component) => [component,
+		component === 'ts' ? ts : await verifyReceipt(join(receiptsRoot, component), component, services, repositoryRoot, rehearsal),
+	] as const))) as Record<Component, Awaited<ReturnType<typeof verifyReceipt>>>;
 	const commits = new Set(components.map((component) => prepared[component].receipt.commit));
 	if (commits.size !== 1) throw new Error('TypeScript, Python and PHP receipts must share one candidate revision');
 	if (!rehearsal && new Set(components.map((component) => prepared[component].provenance?.certifiedCandidate)).size !== 1) {
@@ -460,9 +541,12 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		const finalStage = join(output, 'stage');
 		const finalArchives = join(output, 'archives');
 		const installationEntries = {} as SdkProofManifests['plan']['installations'];
+		const observedRuntimes = services.observeRuntimes();
 		for (const component of components) {
-			installationEntries[component] = await installReceipt(component, prepared[component],
-				join(stageRoot, component), join(archives, component), commit) as SdkProofManifests['plan']['installations'][Component];
+			const staged = await installReceipt(component, prepared[component],
+				join(stageRoot, component), join(archives, component), commit, repositoryRoot);
+			installationEntries[component] = staged.installation;
+			if (staged.dotnet) observedRuntimes.dotnet = staged.dotnet;
 		}
 		const nativeTarget = nativePlatformTargets().find(({ id }) => id === target.id);
 		if (!nativeTarget) throw new Error('Current Preview worker target is absent from the native package catalog');
@@ -495,15 +579,17 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		const engineCopy = await hashFile(stagedEngine, engineByteLimit);
 		if (engineCopy.sha256 !== engine.sha256) throw new Error('Copied managed Preview engine differs from its verified pin');
 		const preparedEngine: PreparedEngine = { path: finalEngine, ...engine };
+		const planInstallations = Object.fromEntries(components.map((component) => {
+			const installation = installationEntries[component]!;
+			const archive = { ...installation.archive, path: join(finalArchives, component, basename(installation.archive.path)) };
+			return [component, { ...installation, archive, directory: join(finalStage, component),
+				...(installation.dotnet ? { dotnet: { ...installation.dotnet, archivePath: archive.path } } : {}),
+			}];
+		})) as SdkProofManifests['plan']['installations'];
 		const previewInstallations = Object.fromEntries(components.map((component) => {
-			const { archive: _archive, ...installation } = installationEntries[component];
-			return [component, { ...installation, directory: join(finalStage, component) }];
+			const { archive: _archive, ...installation } = planInstallations[component]!;
+			return [component, installation];
 		})) as SdkProofManifests['preview']['installations'];
-		const planInstallations = Object.fromEntries(components.map((component) => [component, {
-			...installationEntries[component], directory: join(finalStage, component),
-			archive: { ...installationEntries[component].archive, path: join(finalArchives, component, basename(installationEntries[component].archive.path)) },
-		}])) as SdkProofManifests['plan']['installations'];
-		const observedRuntimes = services.observeRuntimes();
 		validateRuntimeObservations(observedRuntimes, target);
 		if (rehearsal) {
 			await writeFile(join(temporary, 'project-rehearsal.json'), `${JSON.stringify({

@@ -10,7 +10,9 @@ import {
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 
 export const previewSdkComponents = ['ts', 'python', 'php'] as const;
-export type PreviewSdkComponent = typeof previewSdkComponents[number];
+export type PreviewBaseSdkComponent = typeof previewSdkComponents[number];
+export type PreviewSdkComponent = PreviewBaseSdkComponent | 'dotnet';
+export type PreviewSdkVersions = Record<PreviewBaseSdkComponent, string> & Partial<Record<'dotnet', string>>;
 
 export interface PreviewProjectRelease {
 	readonly tag: string;
@@ -21,7 +23,7 @@ export interface PreviewProjectRehearsal extends PreviewProjectRelease {
 	readonly kind: 'preview-project-rehearsal';
 	readonly commit: string;
 	readonly certifiedCandidate: string;
-	readonly versions: Record<PreviewSdkComponent, string>;
+	readonly versions: PreviewSdkVersions;
 }
 
 const revisionPattern = /^[a-f0-9]{40}$/u;
@@ -31,6 +33,15 @@ function commandRunner(root: string): CommandRunner {
 		const result = spawnSync(command, [...args], { cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 		return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? String(result.error ?? '') };
 	};
+}
+
+export function previewSdkComponentsAt(commit: string, root: string, runner = commandRunner(root)): readonly PreviewSdkComponent[] {
+	if (!revisionPattern.test(commit)) throw new Error('Expected the certified preview source revision');
+	const descriptor = runner('git', ['show', `${commit}:product/yampdf/bindings/dotnet/capability.json`]);
+	if (descriptor.status !== 0) return previewSdkComponents;
+	const capability = JSON.parse(descriptor.stdout) as { languages?: { sdkExecution?: { runtime?: string } }[] };
+	const installedDotnet = capability.languages?.some(({ sdkExecution }) => sdkExecution?.runtime === 'dotnet');
+	return installedDotnet ? [...previewSdkComponents, 'dotnet'] : previewSdkComponents;
 }
 
 export function verifyPreviewProjectRehearsal(
@@ -54,7 +65,7 @@ export function verifyPreviewProjectRehearsal(
 	const manifest = JSON.parse(execute('git', ['show', `${commit}:package.json`])) as { version?: string };
 	if (`v${manifest.version}` !== tag) throw new Error('The project release tag disagrees with the tagged project version');
 	const ledger = JSON.parse(execute('git', ['show', `${commit}:releases/state.json`])) as { versions?: Record<string, unknown> };
-	const entries = previewSdkComponents.map((component) => {
+	const entries = previewSdkComponentsAt(commit, root, runner).map((component) => {
 		const version = ledger.versions?.[component];
 		if (typeof version !== 'string' || version === '0.0.0' || !tryParseVersion(version)) {
 			throw new Error(`The project release ledger lacks an issued version for ${component}`);

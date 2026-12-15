@@ -2,25 +2,34 @@ import { createHash } from 'node:crypto';
 import { lstat, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { CompiledCapabilityCatalog, SdkExecutionRuntime } from '../../../../libs/capabilities/capability.model.ts';
-import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
+import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../../libs/native/platform-package.service.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import type { SdkExecutionObservation } from '../domain/document-publication.model.ts';
 import { PROJECTION_BOUNDARY_POLICY, type ProjectionServerRuntime } from './projection-boundary.model.ts';
 import type { ProjectionDeadline } from './projection-boundary.model.ts';
+import type { ProjectionContainerRunInput } from './projection-resource.service.ts';
 import { prepareProjectionEngine } from './projection-engine.service.ts';
 import { authorizeProjectionRenderBatch } from './projection-render-policy.model.ts';
 import {
-	CONTAINER_PROJECTION_INPUT, CONTAINER_SDK_PACKAGE, projectionError, remainingProjectionTime, runProjectionContainer,
+	CONTAINER_PROJECTION_INPUT, CONTAINER_SDK_PACKAGE, DOTNET_SDK_LAUNCHER, projectionError, remainingProjectionTime, runProjectionContainer,
 	runProjectionProcess, startProjectionDeadline, withProjectionRunDirectory,
 } from './projection-resource.service.ts';
 
 const packageLimit = 1024 * 1024;
 const pythonSitePackages = 'consumer/site-packages';
+export const DOTNET_SDK_FILES = [DOTNET_SDK_LAUNCHER, 'PreviewDotnetRender.deps.json', 'PreviewDotnetRender.runtimeconfig.json', 'YamPdf.dll'] as const;
 const readableName = /^[A-Za-z0-9._-]+$/u;
 const sha256Pattern = /^[a-f0-9]{64}$/u;
 const revisionPattern = /^[a-f0-9]{40}$/u;
 const versionPattern = /^v?\d+\.\d+\.\d+(?:\.\d+)?(?:[-+][\da-z.-]+)?$/iu;
+
+interface DotnetSdkProvenance {
+	readonly archivePath: string;
+	readonly archiveSha256: string;
+	readonly launcherSha256: string;
+	readonly toolboxImageId: string;
+}
 
 interface BoundSdkInstallation {
 	/** Trusted local install root, supplied by the caller that verifies or builds the SDK artifact. */
@@ -29,6 +38,7 @@ interface BoundSdkInstallation {
 	revision: string;
 	origin: 'package' | 'workspace';
 	sha256?: string;
+	dotnet?: DotnetSdkProvenance;
 }
 
 export interface SdkRenderEnvironment {
@@ -99,13 +109,14 @@ async function measureWorkerVersion(environment: SdkRenderEnvironment): Promise<
 
 async function stagePackage(installation: BoundSdkInstallation, runtime: SdkExecutionRuntime, staged: string): Promise<string> {
 	const root = resolve(installation.directory);
-	const directory = runtime === 'node' ? 'dist' : runtime === 'python' ? 'yampdf' : 'src';
+	const directory = runtime === 'node' ? 'dist' : runtime === 'python' ? 'yampdf' : runtime === 'dotnet' ? '.' : 'src';
 	const source = join(root, directory);
 	const destination = runtime === 'python' ? join(staged, pythonSitePackages) : staged;
 	await mkdir(join(destination, directory), { recursive: true, mode: 0o700 });
 	const hash = createHash('sha256');
 	let remaining = packageLimit;
-	const files = runtime === 'node' ? ['dist/index.cjs', 'package.json'] : (await readdir(source, { withFileTypes: true }))
+	const files = runtime === 'node' ? ['dist/index.cjs', 'package.json']
+		: runtime === 'dotnet' ? [...DOTNET_SDK_FILES] : (await readdir(source, { withFileTypes: true }))
 		.filter((file) => file.name.endsWith(runtime === 'python' ? '.py' : '.php'))
 		.map((file) => join(directory, file.name));
 	if (!files.length || files.length > 32 || !(await lstat(source)).isDirectory()) throw projectionError('RUNTIME_UNAVAILABLE', 'Invalid installed SDK layout');
@@ -118,7 +129,11 @@ async function stagePackage(installation: BoundSdkInstallation, runtime: SdkExec
 		const content = await readFile(target);
 		if (content.byteLength !== info.size) throw projectionError('RUNTIME_UNAVAILABLE', 'Installed SDK file changed');
 		remaining -= content.byteLength;
-		hash.update(JSON.stringify([relative(root, target), createHash('sha256').update(content).digest('hex')]));
+		const fileSha256 = createHash('sha256').update(content).digest('hex');
+		if (runtime === 'dotnet' && file === DOTNET_SDK_LAUNCHER && fileSha256 !== installation.dotnet?.launcherSha256) {
+			throw projectionError('RUNTIME_UNAVAILABLE', 'The installed .NET launcher did not match its provenance');
+		}
+		hash.update(JSON.stringify([relative(root, target), fileSha256]));
 		await writeFile(join(destination, file), content, { mode: 0o600 });
 	}
 	return hash.digest('hex');
@@ -151,11 +166,25 @@ $pdf = $render($request['job']);
 echo json_encode(['version' => YamPdf\version(), 'system' => strtolower(PHP_OS_FAMILY), 'architecture' => php_uname('m'),
                   'runtimeVersion' => PHP_VERSION, 'pdfBase64' => base64_encode($pdf)], JSON_THROW_ON_ERROR);
 `;
-const drivers: Record<SdkExecutionRuntime, { runtime: ProjectionServerRuntime; script: string }> = {
+const drivers: Record<Exclude<SdkExecutionRuntime, 'dotnet'>, { runtime: ProjectionServerRuntime; script: string }> = {
 	node: { runtime: 'server-js', script: nodeScript },
 	python: { runtime: 'server-python', script: pythonScript },
 	php: { runtime: 'server-php', script: phpScript },
 };
+
+async function verifyDotnetArchive(installation: BoundSdkInstallation): Promise<DotnetSdkProvenance> {
+	const proof = installation.dotnet;
+	if (!proof || installation.origin !== 'package' || !installation.sha256
+		|| nativeTargetForCurrentRuntime()?.id !== 'linux-x64-glibc') {
+		throw projectionError('RUNTIME_UNAVAILABLE', 'The installed .NET SDK requires a verified Linux x64 package');
+	}
+	const archive = await lstat(proof.archivePath);
+	if (!archive.isFile() || archive.size < 1 || archive.size > packageLimit
+		|| await hashPath(proof.archivePath) !== proof.archiveSha256) {
+		throw projectionError('RUNTIME_UNAVAILABLE', 'The installed .NET package did not match its provenance');
+	}
+	return proof;
+}
 
 export async function executeSdkRender(
 	catalog: CompiledCapabilityCatalog,
@@ -170,6 +199,7 @@ export async function executeSdkRender(
 	const deadline = environment.deadline ?? startProjectionDeadline();
 	if (environment.signal?.aborted) throw projectionError('RUNTIME_CANCELLED', 'SDK execution cancelled');
 	const { worker, engine, installation } = environment;
+	const dotnet = target.runtime === 'dotnet' ? await verifyDotnetArchive(installation) : undefined;
 	if (!revisionPattern.test(installation.revision) || !versionPattern.test(installation.version)) {
 		throw projectionError('RUNTIME_UNAVAILABLE', 'The selected SDK install lacks exact version provenance');
 	}
@@ -196,21 +226,30 @@ export async function executeSdkRender(
 			throw projectionError('RUNTIME_UNAVAILABLE', 'The selected SDK install did not match its provenance');
 		}
 		const selectedEngine = prepareProjectionEngine(undefined, engine.path, runDirectory);
-		const scriptPath = join(runDirectory, 'sdk-execution');
-		const driver = drivers[target.runtime];
 		await writeFile(join(runDirectory, 'input.json'), request, { mode: 0o600 });
-		await writeFile(scriptPath, driver.script, { mode: 0o600 });
+		const paths = {
+			repositoryPath: environment.repositoryPath, workerPath: worker.path,
+			enginePath: selectedEngine.hostPath, engineBundle: selectedEngine.bundle, runDirectory, stagedSdk: true as const,
+		};
+		let plan: ProjectionContainerRunInput;
+		if (target.runtime === 'dotnet') {
+			if (!dotnet) throw projectionError('RUNTIME_UNAVAILABLE', 'The installed .NET SDK must be verified');
+			plan = { ...paths, runtime: 'installed-dotnet', imageId: dotnet.toolboxImageId };
+		} else {
+			const driver = drivers[target.runtime];
+			const scriptPath = join(runDirectory, 'sdk-execution');
+			await writeFile(scriptPath, driver.script, { mode: 0o600 });
+			plan = { ...paths, runtime: driver.runtime, scriptPath };
+		}
 		remainingProjectionTime(deadline, 'SDK preparation');
-		const result = await runProjectionContainer({
-			runtime: driver.runtime, repositoryPath: environment.repositoryPath, workerPath: worker.path,
-			enginePath: selectedEngine.hostPath, engineBundle: selectedEngine.bundle, runDirectory, scriptPath, stagedSdk: true,
-		}, { deadline, signal: environment.signal });
+		const result = await runProjectionContainer(plan, { deadline, signal: environment.signal });
 		const response = object(JSON.parse(result.stdout), 'SDK response');
 		const reportedVersion = object(response.version, 'SDK version');
 		const { system, architecture, runtimeVersion, pdfBase64 } = response;
 		if (reportedVersion.binding !== target.binding || reportedVersion.bindingVersion !== installation.version
-			|| reportedVersion.workerProtocolVersion !== 0 || typeof system !== 'string' || typeof architecture !== 'string'
-			|| typeof runtimeVersion !== 'string' || !versionPattern.test(runtimeVersion) || typeof pdfBase64 !== 'string') {
+			|| (!dotnet && reportedVersion.workerProtocolVersion !== 0) || typeof system !== 'string' || typeof architecture !== 'string'
+			|| typeof runtimeVersion !== 'string' || !versionPattern.test(runtimeVersion) || typeof pdfBase64 !== 'string'
+			|| (dotnet && (system !== 'linux' || architecture !== 'x64' || !runtimeVersion.startsWith('10.')))) {
 			throw projectionError('RUNTIME_UNAVAILABLE', 'SDK response did not match installed runtime provenance');
 		}
 		const pdf = Buffer.from(pdfBase64, 'base64');
@@ -220,6 +259,7 @@ export async function executeSdkRender(
 		return { pdf, execution: {
 			language, binding: target.binding, sdkVersion: installation.version, source: installation.origin, sdkRevision: installation.revision, packageSha256,
 			runtime: target.runtime, runtimeVersion, system, architecture,
+			...(dotnet ? { archiveSha256: dotnet.archiveSha256, launcherSha256: dotnet.launcherSha256, toolboxImageId: dotnet.toolboxImageId } : {}),
 			worker: { version: workerVersion, sha256: worker.sha256, protocol: 0, versionSource: worker.origin === 'package' ? 'native-package-manifest' : 'workspace-core-manifest' },
 			engine: { version: engineVersion, sha256: engine.sha256 },
 			jobSha256: createHash('sha256').update(JSON.stringify(job)).digest('hex'),
