@@ -36,11 +36,13 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   executable with `YAMPDF_WORKER`. Use `YAMPDF_WORKER_CACHE` to set the cache
   directory. This setting governs worker provisioning only; it does not disable
   document network access when a render job explicitly enables it.
-- Engine: pinned headless-shell provisioned explicitly
-  (`bun tools/scripts/engine/fetch-engine.script.ts`), or pass `enginePath`.
-  Never a PATH search, never a download on import.
+- Install and configure a browser before rendering HTML. Set `YAMPDF_ENGINE`
+  to the absolute path of your Chromium executable, or pass `enginePath` when
+  `YAMPDF_ENGINE` is unset. See the [browser setup guide](https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md).
+  Pure PDF operations continue to work without Chromium.
 - `renderNative` and `nativeVersion` are optional direct C-ABI calls that
   require Bun's `bun:ffi`; Node callers should use the worker-backed API.
-- The slim TAR carries the built package and a package-local worker link.
+- The npm tarball carries the SDK and the platform worker manifest. The
+  download selects and caches only the worker for the current machine.
 
 Tests: `bun test product/yampdf/bindings/ts/test` (real PDFs, common fixtures, zero orphan engines).
