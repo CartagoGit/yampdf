@@ -2,7 +2,7 @@
 id: f-6b87c664
 title: "Certify the declared file-backed PDF merge stress workloads"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: benchmarks
 date: 2026-12-14
