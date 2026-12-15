@@ -147,7 +147,10 @@ h2 {
   }
 }
 
-article,
+article:not(.app-panel) {
+  margin: 0 2rem 3rem;
+}
+
 .runtime-matrix {
   margin: 0 2rem 3rem;
 
@@ -435,6 +438,16 @@ td small {
   .site-header,
   .site-footer {
     padding-inline: var(--space-2);
+  }
+  .site-header.app-shell__bar {
+    min-height: 0;
+    gap: var(--space-2);
+    padding-block: var(--space-1);
+    margin-bottom: var(--space-2);
+  }
+  .site-header .app-shell__logo {
+    width: 40px;
+    height: 40px;
   }
   .site-footer {
     grid-template-columns: 1fr;

@@ -1,4 +1,6 @@
 /* ---------- workspace layout ---------- */
+@use '../../../../../../libs/app-shell/primitives' as primitives;
+
 .workspace {
 	display: grid;
 	--workbench-heading-row-height: 32px;
@@ -33,11 +35,8 @@
 }
 .panel {
 	min-width: 0;
-	background: transparent;
-	border: 0;
-	border-radius: 0;
+	@include primitives.panel-surface(transparent, 0, 0, none);
 	padding: var(--space-4);
-	box-shadow: none;
 	animation: rise var(--speed-slow) var(--motion-emphasized) both;
 	transition: background-color var(--speed-theme) var(--motion-standard), border-color var(--speed-theme) var(--motion-standard);
 }
