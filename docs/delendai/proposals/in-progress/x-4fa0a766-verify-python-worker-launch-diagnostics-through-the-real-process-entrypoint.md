@@ -2,7 +2,7 @@
 id: x-4fa0a766
 title: "Verify Python worker launch diagnostics through the real process entrypoint"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
