@@ -2,7 +2,7 @@
 id: x-d70117e7
 title: "Reap the Linux browser when its worker dies on ARM64"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: runtime
 date: 2026-12-15
@@ -29,13 +29,17 @@ The render spawn uses an x86_64-only inline assembly prctl call, so the ARM64 Li
 - global_gate: none
 
 ### S1 — Use portable Linux parent-death setup and qualify the ARM64 worker
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `.github/workflows/native-consumer.yml`, `docs/engine-management.md`
 - **Gate**: none
 - **Decisions**: Reuse the existing libc dependency on Linux and propagate launch failure when the policy cannot be armed. After registration compare the current parent PID with the known spawning worker to cover the early process-exit race. Keep the pre-exec path free of allocation or locks, and keep the Linux-only test under Linux configuration. Use the existing native-consumer runners without adding a separate build matrix. The evidence covers the directly owned browser process.
 - acceptance:
   - "Run `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1 --nocapture` locally and collect the equivalent literal test receipt on Linux x64 and ARM64 in the existing native-consumer workflow."
   - "The original browser startup and matching-runtime checks pass and Linux spawn reports an error when the parent changed before the hook completed. Run `bun run validate` and document the verified Linux behavior."
+- ledger: {"activeMs":107757,"agent":"gpt-6-luna","at":"2026-12-15T17:38:28.757Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-d70117e7-S1/portable-browser-parent-death","wallMs":107757}
+- shipped-in: `c77f1c4d476b`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
