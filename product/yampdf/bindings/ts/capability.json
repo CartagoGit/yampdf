@@ -17,7 +17,8 @@
       ],
       "sdkExecution": {
         "runtime": "node",
-        "neutralEntrypoint": "renderJob"
+        "neutralEntrypoint": "renderJob",
+        "operations": ["render", "repeat", "renderBatch"]
       }
     },
     {
@@ -31,7 +32,8 @@
       ],
       "sdkExecution": {
         "runtime": "node",
-        "neutralEntrypoint": "renderJob"
+        "neutralEntrypoint": "renderJob",
+        "operations": ["render", "repeat", "renderBatch"]
       }
     },
     {
