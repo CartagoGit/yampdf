@@ -2,12 +2,14 @@
 id: c-20272b3d
 title: "Refresh the 0.19.0 pre-alpha notes after candidate fixes"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T09:38:58.214Z
+shipped-in:
+  - "dc57b52e1745"
 ---
 
 # c-20272b3d — Refresh the 0.19.0 pre-alpha notes after candidate fixes
