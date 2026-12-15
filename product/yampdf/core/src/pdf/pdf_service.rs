@@ -296,11 +296,11 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 		.map(|info| info.iter().take(MAX_CATALOG_METADATA_ENTRIES).filter_map(|(key, value)| {
 			let raw = match value { Object::String(raw, _) => raw, _ => return None };
 			if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
-			let text = decode_text_string(value).ok()?;
+			let text = bounded_catalog_text(value)?;
 			if text.len() > MAX_CATALOG_STRING_BYTES { return None; }
 			let key = String::from_utf8_lossy(key);
-			let key = key.char_indices().take_while(|(offset, _)| *offset < MAX_CATALOG_STRING_BYTES).map(|(_, ch)| ch).collect::<String>();
-			let text = text.chars().take(MAX_CATALOG_STRING_BYTES).collect::<String>();
+			if key.len() > MAX_CATALOG_STRING_BYTES { return None; }
+			let key = key.into_owned();
 			Some((key, text))
 		}).collect())
 		.unwrap_or_default();
@@ -314,8 +314,8 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 			if let Ok(embedded) = names.get_deref(b"EmbeddedFiles", doc).and_then(Object::as_dict) {
 				if let Ok(entries) = embedded.get_deref(b"Names", doc).and_then(Object::as_array) {
 					for pair in entries.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
-						if let Some(value) = pair.first().and_then(|v| v.as_str().ok()) {
-							attachments.push(String::from_utf8_lossy(&value[..value.len().min(4096)]).into_owned());
+						if let Some(value) = pair.first().and_then(bounded_catalog_text) {
+							attachments.push(value);
 						}
 					}
 				}
@@ -329,7 +329,7 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 				let Some(raw) = doc.objects.get(&id) else { break };
 				let Ok((_, object)) = doc.dereference(raw) else { break };
 				let Ok(item) = object.as_dict() else { break };
-				let title = item.get(b"Title").ok().and_then(|v| v.as_str().ok()).filter(|v| v.len() <= 4096).and_then(|_| item.get(b"Title").ok().and_then(|v| decode_text_string(v).ok())).unwrap_or_default();
+				let title = item.get(b"Title").ok().and_then(bounded_catalog_text).unwrap_or_default();
 				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => pages.iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
 				bookmarks.push((title, destination));
 				next = item.get(b"Next").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
@@ -340,7 +340,7 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 				for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
 					if let [Object::Integer(index), value] = pair {
 						if let Ok(dict) = value.as_dict() {
-							let prefix = dict.get(b"P").ok().and_then(|value| value.as_str().ok()).map(|v| String::from_utf8_lossy(&v[..v.len().min(4096)]).into_owned()).unwrap_or_default();
+							let prefix = dict.get(b"P").ok().and_then(bounded_catalog_text).unwrap_or_default();
 							page_labels.push(format!("{index}:{prefix}"));
 						}
 					}
@@ -365,8 +365,8 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 					let Some(raw) = doc.objects.get(&field) else { continue };
 					let Ok((_, object)) = doc.dereference(raw) else { continue };
 					let Ok(dictionary) = object.as_dict() else { continue };
-					if let Ok(name) = dictionary.get(b"T").and_then(Object::as_str) {
-						form_names.push(String::from_utf8_lossy(&name[..name.len().min(4096)]).into_owned());
+					if let Some(name) = dictionary.get(b"T").ok().and_then(bounded_catalog_text) {
+						form_names.push(name);
 					}
 					if depth < MAX_CATALOG_FORM_DEPTH {
 						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
@@ -381,6 +381,13 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 		}
 	}
 	CatalogInspection { metadata, form_names, form_names_truncated, page_labels, bookmarks, attachments }
+}
+
+fn bounded_catalog_text(value: &Object) -> Option<String> {
+	let raw = match value { Object::String(raw, _) => raw, _ => return None };
+	if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
+	let text = decode_text_string(value).ok()?;
+	(text.len() <= MAX_CATALOG_STRING_BYTES).then_some(text)
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).

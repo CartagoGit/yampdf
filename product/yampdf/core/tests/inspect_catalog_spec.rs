@@ -120,6 +120,8 @@ fn inspect_catalog_metadata_is_bounded_and_decodes_unicode() {
 	for index in 0..80 {
 		dictionary.set(format!("K{index:02}"), Object::string_literal("entry"));
 	}
+	let oversized_key = "é".repeat(2050);
+	dictionary.set(oversized_key.as_bytes().to_vec(), Object::string_literal("oversized key"));
 	doc.objects.insert(info, Object::Dictionary(dictionary));
 	doc.trailer.set("Info", Object::Reference(info));
 	let mut bytes = Vec::new();
@@ -127,6 +129,7 @@ fn inspect_catalog_metadata_is_bounded_and_decodes_unicode() {
 	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
 	assert!(result.catalog.metadata.len() <= 64);
 	assert!(result.catalog.metadata.iter().all(|(key, value)| key.len() <= 4096 && value.len() <= 4096));
+	assert!(!result.catalog.metadata.keys().any(|key| key.contains('é')));
 	assert_eq!(result.catalog.metadata.get("Title").map(String::as_str), Some("Unicode"));
 }
 
