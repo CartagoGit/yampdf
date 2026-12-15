@@ -1,0 +1,3 @@
+# Spanish translations
+
+These files are the original Spanish planning documents, kept as the `es` translation of the canonical English documents in `docs/planning/`. The English versions are the source of truth for product requirements; update both when requirements change. Per the project policy (`docs/delendai/PROJECT-POLICY.md` §0), translations are the only non-English artifacts allowed in the repository.
