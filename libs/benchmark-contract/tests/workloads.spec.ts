@@ -14,13 +14,24 @@ test('workload identities are deterministic and disclose scale, transport and re
 	expect(new Set(BENCHMARK_WORKLOADS.map(({ id }) => id)).size).toBe(BENCHMARK_WORKLOADS.length);
 	const distinct = workload('merge-150000-distinct-file');
 	const repeated = workload('merge-150000-repeated-file');
+	const distinct200000 = workload('merge-200000-distinct-file');
 	expect(distinct.corpus.sourceCount).toBe(150000);
 	expect(distinct.profile.input).toBe('file');
 	expect(createDocument(distinct, 0)).not.toEqual(createDocument(distinct, 149999));
 	expect(createDocument(repeated, 0)).toEqual(createDocument(repeated, 149999));
 	expect(() => createDocument(distinct, 150000)).toThrow(RangeError);
 	expect(workloadIdentity(distinct)).toEqual(workloadIdentity(structuredClone(distinct)));
+	expect(workloadIdentity(distinct).workloadDigest).toBe('sha256:e6f5326c236dbc1fa5fa03ea65ae569b02903824753a17503f5f84c2f0f376f2');
+	expect(workloadIdentity(repeated).workloadDigest).toBe('sha256:833f23db31544674a16a019aab689a5bb31796853a02c5b8dedac098181d5067');
 	expect(workloadIdentity(distinct).workloadDigest).not.toBe(workloadIdentity(repeated).workloadDigest);
+	expect(distinct200000).toMatchObject({
+		id: 'merge-200000-distinct-file', operation: 'mergeFiles',
+		profile: { input: 'file', boundary: 'batch', concurrency: 1 },
+		corpus: { document: 'label', sourceCount: 200000, uniqueSources: true, pdfTraits: ['mixed-boxes', 'rotation', 'links', 'forms'] },
+		semantics: { oracles: ['page-geometry', 'page-order', 'text', 'links', 'forms'], outputPageCount: 200000 },
+	});
+	expect(workloadIdentity(distinct200000)).toEqual(workloadIdentity(structuredClone(distinct200000)));
+	expect(workloadIdentity(distinct200000).workloadDigest).toBe('sha256:0c87a5a52d851a59436f9e68c76081089197c981285fbee091bf99b98f15ae9e');
 	expect(workload('merge-1000-distinct-memory').profile.input).toBe('memory');
 	expect(workload('merge-10-ordered-file')).toMatchObject({
 		operation: 'mergeFiles', profile: { input: 'file', boundary: 'cold-process', concurrency: 1 },

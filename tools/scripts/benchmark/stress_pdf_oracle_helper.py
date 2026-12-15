@@ -235,7 +235,7 @@ if __name__ == "__main__":
         if args.mode == "merge":
             receipt = run_worker(args.executable, args.request, args.output, args.timeout)
         else:
-            require(0 < args.count <= 150_000, "oracle count is outside the declared stress range")
+            require(args.count > 0, "oracle count must match a positive admitted workload")
             receipt = inspect(args.pdf, args.expectations, args.count)
     except (OSError, KeyError, ValueError, PdfReadError, LimitReachedError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
