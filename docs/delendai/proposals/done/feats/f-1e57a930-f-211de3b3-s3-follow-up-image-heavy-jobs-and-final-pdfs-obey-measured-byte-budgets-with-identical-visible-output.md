@@ -2,11 +2,13 @@
 id: f-1e57a930
 title: "f-211de3b3 S3 follow-up: Image-heavy jobs and final PDFs obey measured byte budgets with identical visible output"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-13
 follows: f-211de3b3 S3
+shipped-in:
+  - "03657b7ee760"
 ---
 
 # f-1e57a930 — f-211de3b3 S3 follow-up: Image-heavy jobs and final PDFs obey measured byte budgets with identical visible output
@@ -35,7 +37,7 @@ The delegated review recorded the following failures before the supported image 
 - global_gate: none
 
 ### S1 — Image-heavy jobs and final PDFs obey measured byte budgets with identical visible output
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: The two existing user-selectable policies carry separate guarantees. Native Lossless preserves page pixels. The lightweight report preset keeps its byte budget and measured image fidelity. Use real published resource descriptors and PDF identity for the remaining assertions.
@@ -48,11 +50,19 @@ The delegated review recorded the following failures before the supported image 
 - criterion-evidence: 3 pass apps/preview/tests/preview.spec.ts @253e8a6
 - ledger: {"activeMs":1413149,"agent":"gpt-6-luna","at":"2026-12-15T19:08:59.149Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-1e57a930-S1/f-211de3b3-s3-follow-up-image-heavy-jobs-and","wallMs":2089149}
 - shipped-in: `03657b7ee760`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @253e8a6
 - criterion-evidence: 2 pass apps/preview/tests/performance.spec.ts @253e8a6
 - criterion-evidence: 3 pass apps/preview/tests/preview.spec.ts @253e8a6
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @253e8a6
+- criterion-evidence: 2 pass apps/preview/tests/performance.spec.ts @253e8a6
+- criterion-evidence: 3 pass apps/preview/tests/preview.spec.ts @253e8a6
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @253e8a6
+- criterion-evidence: 2 pass apps/preview/tests/performance.spec.ts @253e8a6
+- criterion-evidence: 3 pass apps/preview/tests/preview.spec.ts @253e8a6
+- review-log: approved by gpt-5.6-luna — verified at 03657b7ee760, validate exit 0 and tests 39/41 claimed, no recorded run cited; acceptance 3/3: (1) retained f-1e57a930-unit-native-lossless-proof.log reports 3/0/70, exact Lossless 1,055,782 bytes versus None and JPEG preset 371,990 bytes under 625,000 with … (2) retained performance criterion evidence passes with verified descriptor reuse and bounded XObject growth (3) retained full Browser literal reports 39 pass, 2 optional skips, 0 fail, 198 assertions; Format receipt 1/0/7; fresh typecheck and validate PASS — Approved as genuine gpt-5.6-luna and held for coordination. Exact source 40d1c974c, shipped commit 03657b7ee760. Scope preserves explicit Lossless pixel identity while bounding the JPEG report preset; no JPEG equivalence claim made. Retained performance, browser, format, typecheck and validate evidence all pass. No finish yet.
 
 ## acceptance
 
