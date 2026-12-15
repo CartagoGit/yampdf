@@ -2,7 +2,7 @@
 id: x-f87349b3
 title: "Keep prepared PHP release notes aligned with actual core adoption"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
