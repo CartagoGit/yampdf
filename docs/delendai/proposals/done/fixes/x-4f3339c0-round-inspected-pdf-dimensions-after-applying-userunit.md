@@ -2,7 +2,7 @@
 id: x-4f3339c0
 title: "Round inspected PDF dimensions after applying UserUnit"
 kind: fix
-status: review
+status: done
 type: proposal
 track: pdf
 date: 2026-12-13
@@ -30,7 +30,7 @@ An exact native worker replay of a rotated 1 by 2 point PDF with UserUnit 1000 r
 - global_gate: none
 
 ### S1 — Keep page geometry precise through scaling and rotation
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/inspect_geometry_spec.rs`
 - **Gate**: type
 - **Decisions**: Convert the original visible box offsets at full precision, apply the existing UserUnit and rotation semantics, and round each reported dimension once. Keep the existing fallback for nonpositive scale. Derive regression expectations from source points and 25.4 mm per 72 points, independently of inspect. Cover a large integer scale with an unequal rotated rectangle and update the circular fractional expectation.

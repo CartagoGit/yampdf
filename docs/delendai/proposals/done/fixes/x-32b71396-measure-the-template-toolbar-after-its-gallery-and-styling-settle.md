@@ -2,12 +2,14 @@
 id: x-32b71396
 title: "Measure the template toolbar after its gallery and styling settle"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T17:04:17.867Z
+shipped-in:
+  - "ac3876ec765a"
 ---
 
 # x-32b71396 — Measure the template toolbar after its gallery and styling settle
