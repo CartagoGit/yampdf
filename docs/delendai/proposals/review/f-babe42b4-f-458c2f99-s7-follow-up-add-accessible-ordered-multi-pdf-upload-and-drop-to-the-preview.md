@@ -2,7 +2,7 @@
 id: f-babe42b4
 title: "f-458c2f99 S7 follow-up: Add accessible ordered multi-PDF upload and drop to the preview"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-13
@@ -32,7 +32,7 @@ The review of f-458c2f99 S7 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Add accessible ordered multi-PDF upload and drop to the preview
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/media.ui.ts`, `new:apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/pdfview.ui.ts`, `new:apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/components/copy-code-control.component.tsx`, `apps/preview/src/client/copy-code.ui.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -40,6 +40,8 @@ The review of f-458c2f99 S7 delegated these criteria here (follow-up), so the re
   - "`bun run test:preview` verifies picker and drop, page counts, keyboard and translated responsive controls, ordered PDF replacement, failure stability, retained editor and Summary state, and exact exports across two tabs. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/pdf-merge-model.spec.ts, apps/preview/tests/preview.spec.ts"
   - "`bun test apps/preview/tests/browser.spec.ts --bail` proves staged-order Go/.NET local merge examples, exact clipboard text, unique placeholders for ambiguous filenames, and preservation of render Summary and PDF publication identity across language changes and merge. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/pdf-merge-model.spec.ts, apps/preview/tests/preview.spec.ts"
 - shipped-in: `1199d1a92f7c`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
