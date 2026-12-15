@@ -2,7 +2,7 @@
 id: x-c960f67f
 title: "x-992510a1 S1 follow-up: Make the Preview bootstrap and runtime chrome one composition"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
