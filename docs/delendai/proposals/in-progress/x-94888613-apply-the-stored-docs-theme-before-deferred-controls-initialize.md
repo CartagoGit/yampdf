@@ -2,7 +2,7 @@
 id: x-94888613
 title: "Apply the stored Docs theme before deferred controls initialize"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-15
