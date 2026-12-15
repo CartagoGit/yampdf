@@ -19,7 +19,9 @@ String metadata = client.inspect(Path.of("merged.pdf"));
 arrays synchronously while constructing the bounded request; callers should not
 mutate them until the call returns. `merge(List<Path>)` uses the worker's
 path-based merge. `inspect(Path)` returns the worker's neutral inspection JSON
-as UTF-8 text so applications may choose their own result mapping.
+as UTF-8 text so applications may choose their own result mapping. Use
+`inspect(path, true)` to also receive a bounded catalog with metadata, page
+labels, bookmarks and local page destinations, form names, and attachment names.
 
 Select the executable with a constructor path, `YAMPDF_WORKER`, or
 `YAMPDF_HOME`. The client looks for `yampdf-worker.exe` on Windows and

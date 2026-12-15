@@ -104,11 +104,22 @@ public final class YamPdfClient {
      * @return the worker's neutral inspection JSON
      */
     public String inspect(Path input) {
+        return inspect(input, false);
+    }
+
+    /**
+     * Inspects one local PDF with an optional bounded catalog inventory.
+     * @param input local PDF path read by the worker
+     * @param includeCatalog whether to include metadata, page labels, bookmarks, form names and attachment names
+     * @return the worker's neutral inspection JSON
+     */
+    public String inspect(Path input, boolean includeCatalog) {
         if (input == null || input.toString().isEmpty()) throw invalid("inspect", "inputs[0] must be a non-empty path");
         return new String(transport.execute("inspect", "json", generator -> {
             generator.writeStartObject();
             generator.writeNumberProperty("contractVersion", InlinePdfLimitsConstant.CONTRACT_VERSION);
             generator.writeStringProperty("operation", "inspect");
+            if (includeCatalog) generator.writeBooleanProperty("includeCatalog", true);
             generator.writeArrayPropertyStart("inputs");
             generator.writeString(input.toString());
             generator.writeEndArray();
