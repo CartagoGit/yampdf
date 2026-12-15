@@ -21,7 +21,7 @@ test("static docs output contains both locales and every route", () => {
   expect(existsSync(join(dist, "assets/site-controls.ui.js"))).toBe(true);
   const spanish = readFileSync(join(dist, "es/index.html"), "utf8");
   expect(spanish).toContain('lang="es"');
-  expect(spanish).toContain("Generación PDF");
+  expect(spanish).toContain("Documentación y herramientas");
 });
 
 test("base-path build keeps links and matrix facts inside the configured path", () => {
@@ -30,8 +30,8 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(home).toContain("/yampdf/assets/site-controls.ui.js");
   expect(home).toContain("/yampdf/distribution/");
   expect(home).toContain("/yampdf/es/");
-  expect(home).toContain('data-theme="light"');
-  expect(home).toContain('data-theme="dark"');
+  expect(home).toContain('value="light"');
+  expect(home).toContain('value="dark"');
   expect(home).toContain('data-theme="brand"');
   expect(matrix).toContain("linux-x64-gnu");
   expect(matrix).toContain("/yampdf/es/distribution/");
@@ -51,8 +51,11 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   expect(`${result.stdout}\n${result.stderr}`).not.toContain("ReferenceError");
 
   const home = readFileSync(join(dist, "index.html"), "utf8");
-  expect(home).toContain('<header class="site-header">');
-  expect(home).toContain('class="site-header__navigation"');
+  expect(home).toContain('<header class="site-header app-shell__bar app-shell__bar--with-navigation">');
+  expect(home).toContain('class="app-shell__navigation"');
+  expect(home).toContain('class="app-footer app-shell__footer site-footer"');
+  expect(home).toContain('src="/yampdf/assets/branding/favicon.svg"');
+  expect(existsSync(join(dist, "assets/branding/favicon.svg"))).toBe(true);
   expect(home).toContain("/yampdf/assets/site.css");
 });
 

@@ -67,7 +67,9 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
       choose('[data-playground-operation]', 'merge');
       choose('[data-playground-language]', 'go');
       choose('[data-playground-example]', 'merge-documents');
-      document.querySelector('button[data-theme="dark"]').click();
+      const theme = document.querySelector('#theme');
+      theme.value = 'dark';
+      theme.dispatchEvent(new Event('change', { bubbles: true }));
     })()`);
     const selectedHref = await browser.client.evaluate(`(() => {
       const link = document.querySelector('[data-playground-preview]');

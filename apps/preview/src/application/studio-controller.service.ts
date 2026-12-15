@@ -22,7 +22,7 @@ import { SummaryFeatureService } from '../features/summary/summary-feature.servi
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { parsePreviewLinkQuery, PREVIEW_LINK_LOCALES } from '../../../../libs/capabilities/preview-link.model.ts';
-import { isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
+import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
@@ -35,7 +35,7 @@ import {
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
 import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
-import { DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { DEFAULT_DOCUMENT_STATE, DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
 import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellComponent } from '../client/components/app-shell.component.tsx';
@@ -97,6 +97,7 @@ const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
 let sdkExecutionLanguage = '';
+let sdkExecutionLinkUnresolved = false;
 let configuredSdkExecution: ReadonlySet<string> | null = null;
 let sdkExecutionOptionSignature = '';
 let imageOptimizationOperationIds: readonly string[] = [];
@@ -127,7 +128,6 @@ let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = 
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
 let lastCssDiagnostic: StyleSourceDiagnostic | null = null;
 let lastCssCompileDiagnosticRevision: number | null = null;
-let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
 let autoPreviewRevision = 0;
@@ -252,7 +252,7 @@ function renderSdkExecutionChoices(): void {
 	const operation = mode === 'count' ? 'repeat' : mode === 'data' ? 'renderBatch' : 'render';
 	const needsNativeFile = state.allowLargeOutput && canUseLargeRepeat(state, mode);
 	const choices = [{ value: '', label: t('sdkExecutionNative', lang), disabled: false }];
-	let status = '';
+	let status = sdkExecutionLinkUnresolved ? t('sdkExecutionLinkUnresolved', lang) : '';
 	for (const language of catalog?.languages ?? []) {
 		if (!language.sdkExecution || !catalog) continue;
 		const supported = !needsNativeFile && selectSdkExecution(catalog, language.id, operation).ok;
@@ -272,7 +272,8 @@ function renderSdkExecutionChoices(): void {
 			return option;
 		}));
 	}
-	sdkExecutionSelect.value = sdkExecutionLanguage;
+	if (sdkExecutionLinkUnresolved) sdkExecutionSelect.selectedIndex = -1;
+	else sdkExecutionSelect.value = sdkExecutionLanguage;
 	if (sdkExecutionStatus.textContent !== status) sdkExecutionStatus.textContent = status;
 }
 
@@ -294,7 +295,7 @@ function populateCapabilityLanguages(
 	backendGroupId: string,
 	browserGroupId: string,
 ): void {
-	const selected = select.value;
+	const selected = select.value || DEFAULT_DOCUMENT_STATE.projectionRuntime;
 	const backend = document.createElement('optgroup');
 	backend.id = backendGroupId;
 	backend.label = t('sdkBackendGroup', lang);
@@ -316,7 +317,11 @@ function populateCapabilityLanguages(
 	}
 	select.replaceChildren(backend, abi, browser);
 	select.disabled = projectionLanguages.length === 0;
-	select.value = projectionLanguages.some((language) => language.id === selected) ? selected : projectionLanguages[0]?.id ?? '';
+	select.value = projectionLanguages.some((language) => language.id === selected)
+		? selected
+		: projectionLanguages.some((language) => language.id === DEFAULT_DOCUMENT_STATE.projectionRuntime)
+			? DEFAULT_DOCUMENT_STATE.projectionRuntime
+			: projectionLanguages[0]?.id ?? '';
 }
 
 function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {
@@ -350,7 +355,7 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
-async function installPreviewCapabilities(): Promise<void> {
+async function installPreviewCapabilities(): Promise<boolean> {
 	try {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
@@ -377,10 +382,13 @@ async function installPreviewCapabilities(): Promise<void> {
 				if (examplePanel) examplePanel.dataset.selectedExample = deepLink.example;
 			}
 		}
+		// The public link parser has already validated this execution target against the catalog.
+		return deepLink?.execution !== undefined;
 	} catch (error) {
 		console.error('[preview capabilities]', error);
 		operationType.disabled = true;
 		operationCapabilitySummary.textContent = t('operationUnavailable', lang);
+		return false;
 	}
 }
 /* ---------- i18n / theme ---------- */
@@ -431,17 +439,8 @@ function renderMergeControl(): void {
 	}), mount);
 }
 function applyTheme(animate = false): void {
-	const root = document.documentElement;
-	if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
-	if (animate) root.setAttribute('data-theme-transition', '1');
-	root.setAttribute('data-theme', theme);
+	applyAppTheme(document.documentElement, theme, animate);
 	themeSel.value = theme;
-	if (animate) {
-		themeTransitionTimer = setTimeout(() => {
-			root.removeAttribute('data-theme-transition');
-			themeTransitionTimer = null;
-		}, 460);
-	}
 }
 function renderStatus(): void {
 	status.textContent = t(lastStatus.key, lang) + lastStatus.suffix;
@@ -877,7 +876,7 @@ function documentStatePatch(): DocumentStatePatch {
 		imageOptimization: imageOptimization.read(),
 		dataJson: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
-		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
+		projectionRuntime: (sdkLangSel.value || DEFAULT_DOCUMENT_STATE.projectionRuntime) as DocumentStatePatch['projectionRuntime'],
 		sdkExecution: sdkExecutionLanguage || null,
 		templateId: examplesSel.value || null,
 		dataPresetId: dataFeature ? dataFeature.selectedRepeatPresetId() : null,
@@ -1039,11 +1038,14 @@ function clearProjectionDiagnostics(): void {
 	renderProjectionDiagnostics();
 }
 
-function scheduleProjectionValidation(dirty = true): void {
+function scheduleProjectionValidation(
+	dirty = true,
+	options: { readonly cancelPending?: boolean; readonly preserveFinalRenderState?: boolean } = {},
+): void {
 	syncDocumentState();
 	renderProjectionConsent();
 	dataFeature.renderDataSummary();
-	previewCommand.cancelPending();
+	if (options.cancelPending !== false) previewCommand.cancelPending();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
 	projectionValidationController?.abort();
 	const revision = ++projectionValidationRevision;
@@ -1051,7 +1053,7 @@ function scheduleProjectionValidation(dirty = true): void {
 	cancelAutoPreview();
 	runProjectionBtn.hidden = true;
 	clearProjectionDiagnostics();
-	setCodeState('previewWaiting', 'idle');
+	if (!(options.preserveFinalRenderState && previewCommand.isFinalRendering)) setCodeState('previewWaiting', 'idle');
 	setProjectionValidation('pending', t('projectionValidationPending', lang));
 	projectionValidationTimer = setTimeout(() => void (async () => {
 		if (revision !== projectionValidationRevision) return;
@@ -1365,17 +1367,29 @@ repeatTemplateTa.addEventListener('scroll', () => positionEditorMarker(repeatTem
 wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
 wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
 dataFeature.fillDataPresets();
+dataFeature.applyRepeatPreset('product-label', false);
 void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
+	if (sdkExecutionSelect.disabled || sdkExecutionSelect.selectedIndex < 0) return;
+	if (sdkExecutionLinkUnresolved) {
+		sdkExecutionLinkUnresolved = false;
+		previewCommand.setExecutionSelectionBlock(null);
+	}
 	sdkExecutionLanguage = sdkExecutionSelect.value;
 	clearProjectionConsent();
 	cancelAutoPreview();
 	refreshPreviewRevision();
 	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
 });
-await installPreviewCapabilities();
+const executionInLink = new URLSearchParams(location.search).has('execution');
+if (executionInLink) {
+	sdkExecutionSelect.disabled = true;
+	previewCommand.setExecutionSelectionBlock('sdkExecutionChecking');
+}
+const resolvedExecutionLink = await installPreviewCapabilities();
+sdkExecutionLinkUnresolved = executionInLink && !resolvedExecutionLink;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
 	const updateVisibility = () => {
@@ -1411,11 +1425,14 @@ pdfViewer.setEnabled(false);
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
-dataFeature.applyRepeatPreset('product-label', false);
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
+if (executionInLink) {
+	sdkExecutionSelect.disabled = false;
+	previewCommand.setExecutionSelectionBlock(sdkExecutionLinkUnresolved ? 'sdkExecutionLinkUnresolved' : null);
+}
 wirePreviewHotReload();
-scheduleProjectionValidation(false);
+scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
 if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
 await previewCommand.bootstrapFinalSession();
