@@ -2,7 +2,7 @@
 id: x-ebc012db
 title: "Validate render-job operations before SDK transport"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-15
@@ -41,6 +41,8 @@ The public helpers accept exact neutral JSON. JavaScript and dynamically typed c
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass product/yampdf/bindings/ts/test/network-contract.spec.ts @d1928a7
+- ledger: {"activeMs":151864,"agent":"gpt-6.2-sol","at":"2026-12-15T21:02:30.864Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ebc012db-S1/validate-render-job-operations-before-sdk","wallMs":151864}
+- shipped-in: `936dba6f1d4f`
 
 ## acceptance
 
