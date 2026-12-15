@@ -988,6 +988,9 @@ describe('preview server (localhost only, real core)', () => {
 		expect((htmlText.match(/class="topbar app-bar/g) ?? []).length).toBe(1);
 		expect((htmlText.match(/id="lang"/g) ?? []).length).toBe(1);
 		expect((htmlText.match(/id="theme"/g) ?? []).length).toBe(1);
+		expect(htmlText.indexOf('<header')).toBeLessThan(htmlText.indexOf('<main'));
+		expect(htmlText.indexOf('<main')).toBeLessThan(htmlText.indexOf('<footer'));
+		expect(htmlText).toContain('class="workspace app-shell__workspace"');
 		expect(htmlText).toContain('/app.js');
 		const js = await fetch(`${server.url}/app.js`);
 		expect(js.status).toBe(200);

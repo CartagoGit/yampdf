@@ -5,18 +5,18 @@ import { PdfViewerComponent } from './pdf-viewer.component.tsx';
 export function AppShellComponent() {
 	return (
 		<PreviewChrome translateInPlace>
-			<AppShellContent />
+			<main id="preview-content" className="workspace app-shell__workspace"><AppShellContent /></main>
 		</PreviewChrome>
 	);
 }
 
 export function AppShellContent() {
-	return <main className="workspace app-shell__workspace">
+	return <>
 		<section id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle">
 			<EditorComponent />
 		</section>
 		<section id="pdfPanel" className="panel result-panel" aria-labelledby="resultTitle">
 			<PdfViewerComponent />
 		</section>
-	</main>;
+	</>;
 }
