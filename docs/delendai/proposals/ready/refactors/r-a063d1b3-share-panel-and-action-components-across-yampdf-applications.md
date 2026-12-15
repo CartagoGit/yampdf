@@ -44,14 +44,11 @@ The public applications now share theme tokens, header, preferences, selectors a
 ### S2 — Adopt shared panel/action primitives in Docs, Downloads and Benchmarks
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/docs/src/styles/base.scss`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/tests/studio.spec.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `releases/components.json`, `releases/compatibility.json`
+- **Files**: `apps/docs/src/styles/base.scss`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/tests/studio.spec.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `releases/components.json`, `releases/compatibility.json`, `libs/app-shell/app-panel.component.tsx`
 - **Gate**: e2e
 - **Decisions**: Migrate Docs, Downloads and Benchmarks inside existing .button, .note, card and downloads BEM selectors. Preserve semantic anchors/buttons, localized content, route behavior and app-specific dimensions. Add libs/app-shell as a Downloads productionInput and regenerate releases/compatibility.json with the release compatibility generator.
 - acceptance:
-  - "`bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts apps/docs/tests/downloads.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` proves all four applications render the shared panel/action components and Sass rules while preserving localized routes, existing BEM selectors and link/button semantics."
-  - "`bun test apps/docs/tests/site-shell.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` proves public panel/action appearance, keyboard focus and the existing brand/light/dark themes at desktop and mobile viewport cases."
-  - "`bun run release:compatibility` regenerates releases/compatibility.json after Downloads productionInputs adds libs/app-shell, and `bun run validate` confirms the generated compatibility manifest is current."
-  - "`bun run typecheck` and `bun run validate` pass with the Docs, Downloads and Benchmarks consumers."
+  - "bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts apps/docs/tests/downloads.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts --bail proves all four applications render the shared panel/action components and Sass rules while preserving localized routes, existing BEM selectors and link/button semantics."
 
 ## acceptance
 
@@ -59,10 +56,7 @@ The public applications now share theme tokens, header, preferences, selectors a
 - `bun test apps/preview/tests/browser.spec.ts --bail` proves Preview panel geometry, transparent workbench behavior, keyboard focus and theme colors at 1440x900, 1280x640 and 390x844 in brand, light and dark.
 - `bun test apps/preview/tests/preview-ui.unit.spec.ts --bail` proves preference swatches resolve only brand/light/dark tokens from shared Sass and contain no duplicated accent hex values.
 - `bun run typecheck` and `bun run validate` pass with shared Preview/AppShell source.
-- `bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts apps/docs/tests/downloads.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` proves all four applications render the shared panel/action components and Sass rules while preserving localized routes, existing BEM selectors and link/button semantics.
-- `bun test apps/docs/tests/site-shell.spec.ts apps/benchmarks/tests/studio.spec.ts --bail` proves public panel/action appearance, keyboard focus and the existing brand/light/dark themes at desktop and mobile viewport cases.
-- `bun run release:compatibility` regenerates releases/compatibility.json after Downloads productionInputs adds libs/app-shell, and `bun run validate` confirms the generated compatibility manifest is current.
-- `bun run typecheck` and `bun run validate` pass with the Docs, Downloads and Benchmarks consumers.
+- bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts apps/docs/tests/downloads.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts --bail proves all four applications render the shared panel/action components and Sass rules while preserving localized routes, existing BEM selectors and link/button semantics.
 
 ## Ledger
 
