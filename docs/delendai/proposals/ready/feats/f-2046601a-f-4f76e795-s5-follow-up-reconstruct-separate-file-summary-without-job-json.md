@@ -37,6 +37,7 @@ The review of f-4f76e795 S5 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/summary-files.spec.ts apps/preview/tests/summary-c-files.spec.ts apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-truth.spec.ts --bail` proves generated TS/JS, PHP, Python, C and browser modes reconstruct exact neutral jobs, including interleaved batches, nested data, ordered stylesheet slots, Unicode, BOM/CRLF and empty-source omission. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/editor.spec.ts, apps/preview/tests/sdk-language-files.spec.ts, apps/preview/tests/sdk-media.spec.ts, apps/preview/tests/sdk-truth.spec.ts, apps/preview/tests/summary-c-files.spec.ts, apps/preview/tests/summary-files.spec.ts, product/yampdf/bindings/ts/test/network-contract.spec.ts"
+- shipped-in: `6586b6564fc3`
 
 ## acceptance
 
