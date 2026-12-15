@@ -63,24 +63,38 @@ async function evaluateCapabilityUi(
 				const rect = element.getBoundingClientRect();
 				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth;
 			});
-			const scrollToAndCheckReachability = async (element) => {
+			const scrollToAndMeasureClipping = async (element) => {
 				element.focus({ preventScroll: true });
 				element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 				await new Promise(requestAnimationFrame);
 				await new Promise(requestAnimationFrame);
 				const rect = element.getBoundingClientRect();
-				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) return false;
+				const target = { id: element.id, rect: rect.toJSON() };
+				const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
+				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
+					return { kind: 'viewport', target, viewport };
+				}
 				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-					const style = getComputedStyle(ancestor);
-					if (![style.overflowX, style.overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
+					const { overflowX, overflowY } = getComputedStyle(ancestor);
+					if (![overflowX, overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
 					const clip = ancestor.getBoundingClientRect();
 					const left = clip.left + ancestor.clientLeft;
 					const top = clip.top + ancestor.clientTop;
-					if (rect.left < left || rect.top < top || rect.right > left + ancestor.clientWidth || rect.bottom > top + ancestor.clientHeight) return false;
+					const right = left + ancestor.clientWidth;
+					const bottom = top + ancestor.clientHeight;
+					if (rect.left < left || rect.top < top || rect.right > right || rect.bottom > bottom) {
+						const constraint = {
+							id: ancestor.id, className: ancestor.className, overflowX, overflowY,
+							left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
+							scrollWidth: ancestor.scrollWidth, scrollHeight: ancestor.scrollHeight,
+						};
+						return { kind: 'ancestor', target, viewport, constraint };
+					}
 				}
-				return true;
+				return null;
 			};
 			const themeGeometry = {};
+			const mergeActionClipping = {};
 			for (const themeName of ['brand', 'light', 'dark']) {
 				const themeSelect = byId('theme');
 				themeSelect.value = themeName;
@@ -111,9 +125,9 @@ async function evaluateCapabilityUi(
 				const templateControlsFitViewport = fitsHorizontally(templateControls);
 				const representativeTemplate = byId('templateQuickList').querySelector('button:not([hidden])');
 				const representativeTemplateReachable = representativeTemplate
-					? await scrollToAndCheckReachability(representativeTemplate) : false;
+					? (await scrollToAndMeasureClipping(representativeTemplate)) === null : false;
 				const mergeGroup = byId('templateOperationGroups').querySelector('[data-operation-id="merge"]');
-				const operationGroupReachable = await scrollToAndCheckReachability(mergeGroup);
+				const operationGroupReachable = (await scrollToAndMeasureClipping(mergeGroup)) === null;
 				const focusOnOperationGroup = document.activeElement === mergeGroup;
 				mergeGroup.click();
 				await new Promise(requestAnimationFrame);
@@ -124,7 +138,8 @@ async function evaluateCapabilityUi(
 					byId('templateOpenMergeDialog'),
 				].filter((element) => element && !element.hidden);
 				const mergeAction = byId('templateOpenMergeDialog');
-				const mergeActionReachable = await scrollToAndCheckReachability(mergeAction);
+				const mergeActionFailure = await scrollToAndMeasureClipping(mergeAction);
+				if (mergeActionFailure) mergeActionClipping[themeName] = { operation: 'merge', ...mergeActionFailure };
 				themeGeometry[themeName] = {
 					themeApplied: document.documentElement.dataset.theme === themeName,
 					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
@@ -140,7 +155,7 @@ async function evaluateCapabilityUi(
 					operationGroupReachable,
 					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
 					operationTransportFitsViewport: fitsHorizontally(transportControls),
-					mergeActionReachable,
+					mergeActionReachable: mergeActionFailure === null,
 					operationGroupFocusReachedControl: focusOnOperationGroup,
 				};
 				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
@@ -270,6 +285,20 @@ async function evaluateCapabilityUi(
 			chooseOperation('save');
 			chooseOperation('repeat');
 			const customRemainsCustom = presets.value === 'custom' && byId('repeatData').value === beforeSwitch;
+			const clippingFixture = document.createElement('div');
+			clippingFixture.id = 'capabilities-clipping-fixture';
+			clippingFixture.style.cssText = 'position:fixed;left:8px;top:8px;width:10px;height:10px;overflow:clip;opacity:0';
+			const clippedButton = document.createElement('button');
+			clippedButton.id = 'capabilities-clipped-control';
+			clippedButton.style.cssText = 'display:block;width:24px;height:24px;padding:0';
+			clippingFixture.append(clippedButton);
+			document.body.append(clippingFixture);
+			let clippedControl;
+			try {
+				clippedControl = await scrollToAndMeasureClipping(clippedButton);
+			} finally {
+				clippingFixture.remove();
+			}
 			return {
 				operationValues: [...operation.options].map((option) => option.value),
 				languageValues: [...byId('sdkLang').options].map((option) => option.value),
@@ -281,6 +310,7 @@ async function evaluateCapabilityUi(
 				restoredFocus,
 				cSuppressesCallbacks,
 				selectedOperation: initialOperation,
+				mergeActionClipping, clippedControl,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
@@ -366,8 +396,11 @@ for (const viewport of viewportCases) {
 		expect(result.noOverlap).toBe(true);
 		const themeGeometry = result.themeGeometry as Record<string, Record<string, boolean>>;
 		expect(Object.keys(themeGeometry).sort()).toEqual(['brand', 'dark', 'light']);
+		const mergeActionClipping = result.mergeActionClipping as Record<string, unknown>;
 		for (const theme of ['brand', 'light', 'dark']) {
-			expect(themeGeometry[theme], `${viewport.width}x${viewport.height} ${theme} layout`).toEqual({
+			const layout = `${viewport.width}x${viewport.height} ${theme} layout`;
+			const clipping = mergeActionClipping[theme];
+			expect(themeGeometry[theme], clipping ? `${layout}: ${JSON.stringify(clipping)}` : layout).toEqual({
 				themeApplied: true,
 				headerControlsDoNotOverlap: true,
 				headerControlsFitViewport: true,
@@ -386,6 +419,11 @@ for (const viewport of viewportCases) {
 				operationGroupFocusReachedControl: true,
 			});
 		}
+		expect(result.clippedControl).toMatchObject({
+			kind: 'ancestor',
+			target: { id: 'capabilities-clipped-control' },
+			constraint: { id: 'capabilities-clipping-fixture', overflowX: 'clip', overflowY: 'clip' },
+		});
 		expect(result.referenceVisible).toBe(true);
 		expect(result.suggestionVisible).toBe(true);
 		expect(result.completedSource).toBe('return item;');
