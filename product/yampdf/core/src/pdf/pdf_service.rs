@@ -73,6 +73,7 @@ pub struct CatalogInspection {
 	pub form_names: Vec<String>,
 	pub form_names_truncated: bool,
 	pub page_labels: Vec<String>,
+	pub bookmarks: Vec<(String, Option<usize>)>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,7 +291,22 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 	let mut form_names = Vec::new();
 	let mut form_names_truncated = false;
 	let mut page_labels = Vec::new();
+	let mut bookmarks = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
+		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
+			let mut next = outlines.get(b"First").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
+			let mut seen = HashSet::new();
+			while let Some(id) = next.take() {
+				if bookmarks.len() >= MAX_CATALOG_FORM_NAMES || !seen.insert(id) { break; }
+				let Some(raw) = doc.objects.get(&id) else { break };
+				let Ok((_, object)) = doc.dereference(raw) else { break };
+				let Ok(item) = object.as_dict() else { break };
+				let title = item.get(b"Title").ok().and_then(|v| v.as_str().ok()).map(|v| String::from_utf8_lossy(&v[..v.len().min(4096)]).into_owned()).unwrap_or_default();
+				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => doc.get_pages().iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
+				bookmarks.push((title, destination));
+				next = item.get(b"Next").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
+			}
+		}
 		if let Ok(labels) = catalog.get_deref(b"PageLabels", doc).and_then(Object::as_dict) {
 			if let Ok(nums) = labels.get_deref(b"Nums", doc).and_then(Object::as_array) {
 				for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
@@ -333,7 +349,7 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 			}
 		}
 	}
-	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated, page_labels }) }
+	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated, page_labels, bookmarks }) }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
