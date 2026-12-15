@@ -166,6 +166,22 @@ after each source is parsed. The output is visible only after complete atomic
 publication. In-memory `merge` remains appropriate when the caller needs PDF
 bytes in its response.
 
+File-backed merge preserves explicit local page destinations and URI links.
+For AcroForms it supports flat terminal text fields with a single widget per
+field (including combined field and widget dictionaries), a normal Form XObject
+appearance, and one compatible standard Helvetica default font and appearance
+across the input forms. Values, default values, supported text flags, and widget
+ownership stay with their copied pages. Values from repeated paths are
+independently editable. In multi-input merges each field name is prefixed with
+`source-N-`, where `N` is the input's one-based ordinal. A single input keeps
+its field names.
+
+Signed or certified inputs, XFA, calculations, nested fields, unsupported
+widget types, and incompatible default resources return an indexed
+`UNSUPPORTED_CAPABILITY` error. Malformed field/widget ownership returns an
+indexed `PDF_INVALID` error. Errors leave the destination untouched. Named
+destinations are outside the file-backed link support here.
+
 ### In-memory PDF merge
 
 TypeScript and JavaScript accept `Buffer`, `Uint8Array`, or `ArrayBuffer`
