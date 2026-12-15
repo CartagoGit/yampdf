@@ -2,7 +2,7 @@
 id: x-687169e9
 title: "Certify the shared shell in the full Preview suite"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-14
