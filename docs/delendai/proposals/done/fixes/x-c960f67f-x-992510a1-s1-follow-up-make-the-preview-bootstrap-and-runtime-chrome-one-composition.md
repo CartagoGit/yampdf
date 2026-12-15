@@ -2,11 +2,13 @@
 id: x-c960f67f
 title: "x-992510a1 S1 follow-up: Make the Preview bootstrap and runtime chrome one composition"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-15
 follows: x-992510a1 S1
+shipped-in:
+  - "e61cb34318eb"
 ---
 
 # x-c960f67f — x-992510a1 S1 follow-up: Make the Preview bootstrap and runtime chrome one composition
