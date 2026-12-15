@@ -2,7 +2,7 @@
 id: x-20abed48
 title: "x-c960f67f S1 follow-up: Make the Preview bootstrap and runtime chrome one composition"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -31,12 +31,16 @@ The review of x-c960f67f S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Make the Preview bootstrap and runtime chrome one composition
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/preview-ui.unit.spec.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "The focused Preview tests prove preview-command and pdfview no longer import pdfjs-dist or formatter code before first PDF/editor action; a real initial-bundle or request-graph assertion records zero eager PDF.js/formatter chunks; first PDF use preserves worker retry, range and cancellation behavior."
+- ledger: {"activeMs":1274297,"agent":"gpt-5.6-luna","at":"2026-12-15T04:08:06.297Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-20abed48-S1/defer-eager-pdfjs","wallMs":1274297}
+- shipped-in: `f4e4a3e3c770`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
