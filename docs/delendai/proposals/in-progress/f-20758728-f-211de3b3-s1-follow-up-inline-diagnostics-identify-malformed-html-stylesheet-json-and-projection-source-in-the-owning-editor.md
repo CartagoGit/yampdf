@@ -2,7 +2,7 @@
 id: f-20758728
 title: "f-211de3b3 S1 follow-up: Inline diagnostics identify malformed HTML, stylesheet, JSON and projection source in the owning editor"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
