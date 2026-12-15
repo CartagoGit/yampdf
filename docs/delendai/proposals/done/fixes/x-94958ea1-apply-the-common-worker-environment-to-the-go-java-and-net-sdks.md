@@ -2,12 +2,14 @@
 id: x-94958ea1
 title: "Apply the common worker environment to the Go, Java and .NET SDKs"
 kind: fix
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-14
 delendai-version: 0.4.24
 createdAt: 2026-12-14T05:36:09.801Z
+shipped-in:
+  - "95fe2b392e81"
 ---
 
 # x-94958ea1 — Apply the common worker environment to the Go, Java and .NET SDKs
