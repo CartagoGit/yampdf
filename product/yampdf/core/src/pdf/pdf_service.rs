@@ -351,16 +351,20 @@ fn catalog_for_document(doc: &Document, pages: &BTreeMap<u32, ObjectId>) -> Cata
 					let Some(raw) = doc.objects.get(&field) else { continue };
 					let Ok((_, object)) = doc.dereference(raw) else { continue };
 					let Ok(dictionary) = object.as_dict() else { continue };
-					if let Some(name) = dictionary.get(b"T").ok().and_then(bounded_catalog_text) {
+					if let Some(name) = dictionary.get_deref(b"T", doc).ok().and_then(bounded_catalog_text) {
 						form_names.push(name);
+					} else if dictionary.has(b"T") {
+						form_names_truncated = true;
 					}
 					if depth < MAX_CATALOG_FORM_DEPTH {
-						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
+						if let Ok(kids) = dictionary.get_deref(b"Kids", doc).and_then(Object::as_array) {
 							for kid in kids.iter() {
 								examined += 1;
 								if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 								if let Object::Reference(id) = kid { queue.push((*id, depth + 1)); }
 							}
+						} else if dictionary.has(b"Kids") {
+							form_names_truncated = true;
 						}
 					} else if dictionary.has(b"Kids") { form_names_truncated = true; }
 				}
