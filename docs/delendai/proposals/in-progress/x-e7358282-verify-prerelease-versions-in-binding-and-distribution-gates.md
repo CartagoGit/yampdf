@@ -2,7 +2,7 @@
 id: x-e7358282
 title: "Verify prerelease versions in binding and distribution gates"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
