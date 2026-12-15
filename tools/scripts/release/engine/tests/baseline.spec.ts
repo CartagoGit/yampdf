@@ -15,7 +15,8 @@
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { dirname, join } from 'node:path';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
@@ -29,6 +30,7 @@ import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixtur
 import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from '../php-worker-adoption.service.ts';
 import { buildCompatibility, compatibilityJson } from '../compatibility.service.ts';
 import { versionFileSource } from '../version_files.service.ts';
+import { renderChangelog } from '../changelog_files.service.ts';
 
 const policy: PolicyOptions = {
 	preReleaseBumpAsMinor: true,
@@ -79,6 +81,7 @@ function makePhpAdoptionFixture() {
 	write('releases/state.json', `${JSON.stringify({
 		versions: { core: '0.11.2', php: '0.10.6' }, published: {},
 		components: { core: { releasedVersion: '0.11.2' }, php: { releasedVersion: '0.10.6', adoptedCoreVersion: '0.11.2' } },
+		lastRelease: { tag: 'v0.27.0', revision: '', versions: { core: '0.11.2', php: '0.10.6' } },
 	}, null, 2)}\n`);
 	write('core/Cargo.toml', '[package]\nname = "fixture-core"\nversion = "0.11.2"\n');
 	write('core/src/lib.rs', 'pub fn render() -> String { String::new() }\n');
@@ -86,12 +89,18 @@ function makePhpAdoptionFixture() {
 	write('bindings/php/src/Client.php', '<?php class Client { public function render(): string { return ""; } }\n');
 	write('bindings/php/src/functions.php', '<?php function render(): string { return ""; }\n');
 	write('bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.11.2"; }\n');
-	write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n');
+	write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n## [0.27.0] - 2026-12-01\n\nPrior fixture release.\n');
 	const release = commit('chore(release): fixture v0.27');
+	write('releases/state.json', `${JSON.stringify({
+		versions: { core: '0.11.2', php: '0.10.6' }, published: {},
+		components: { core: { releasedVersion: '0.11.2' }, php: { releasedVersion: '0.10.6', adoptedCoreVersion: '0.11.2' } },
+		lastRelease: { tag: 'v0.27.0', revision: release, versions: { core: '0.11.2', php: '0.10.6' } },
+	}, null, 2)}\n`);
+	const releaseWithState = commit('chore(release): record fixture v0.27');
 	runGit(['tag', '--annotate', 'v0.27.0', release, '--message=fixture release']);
 	runGit(['tag', '--annotate', 'core/v0.11.2', release, '--message=fixture core']);
 	runGit(['tag', '--annotate', 'php/v0.10.6', release, '--message=fixture php']);
-	runGit(['update-ref', 'refs/remotes/origin/main', release]);
+	runGit(['update-ref', 'refs/remotes/origin/main', releaseWithState]);
 	const assets = JSON.parse(readFileSync(join(ROOT, 'product/yampdf/bindings/php/src/worker-assets.json'), 'utf8')) as Record<string, unknown>;
 	const manifestFor = (releaseTag: string, revision: string, coreVersion: string) => {
 		const value = { ...assets, releaseTag, revision, coreVersion };
@@ -106,16 +115,21 @@ function makePhpAdoptionFixture() {
 	write('bindings/php/src/worker-assets.json', manifestFor('v0.27.0', release, '0.11.2'));
 	writeRegistry();
 	const firstCandidate = commit('feat(php): provision the released worker');
-	const publishFirstRelease = () => {
-		runGit(['tag', '--annotate', 'v0.28.0', firstCandidate, '--message=fixture project']);
-		runGit(['tag', '--annotate', 'core/v0.11.3', firstCandidate, '--message=fixture core']);
-		runGit(['tag', '--annotate', 'php/v0.10.7', firstCandidate, '--message=fixture php']);
-		runGit(['update-ref', 'refs/remotes/origin/main', firstCandidate]);
-		write('bindings/php/src/worker-assets.json', manifestFor('v0.28.0', firstCandidate, '0.11.3'));
+	const publishFirstRelease = (preparedRevision: string) => {
+		runGit(['tag', '--annotate', 'v0.28.0', preparedRevision, '--message=fixture project']);
+		runGit(['tag', '--annotate', 'core/v0.11.3', preparedRevision, '--message=fixture core']);
+		runGit(['tag', '--annotate', 'php/v0.10.7', preparedRevision, '--message=fixture php']);
+		runGit(['update-ref', 'refs/remotes/origin/main', preparedRevision]);
+		write('releases/state.json', `${JSON.stringify({
+			versions: { core: '0.11.3', php: '0.10.7' }, published: {},
+			components: { core: { releasedVersion: '0.11.3' }, php: { releasedVersion: '0.10.7', adoptedCoreVersion: '0.11.2' } },
+			lastRelease: { tag: 'v0.28.0', revision: preparedRevision, versions: { core: '0.11.3', php: '0.10.7' } },
+		}, null, 2)}\n`);
+		write('bindings/php/src/worker-assets.json', manifestFor('v0.28.0', preparedRevision, '0.11.3'));
 		write('bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.11.3"; }\n');
 		return commit('fix(php): adopt the certified core release');
 	};
-	return { root, release, firstCandidate, core, php, publishFirstRelease, cleanup: () => rmSync(root, { recursive: true, force: true }) };
+	return { root, release, firstCandidate, core, php, publishFirstRelease, commit, runGit, write, cleanup: () => rmSync(root, { recursive: true, force: true }) };
 }
 
 // The synthetic repository: its own commits, its own tags, its own
@@ -132,6 +146,18 @@ test('a component tag carries a plain version', () => {
 	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
 	expect(versionFromTag('ts/v0.2.1')).toBe('0.2.1');
 	expect(versionFromTag('v0.6.1')).toBe('');
+});
+
+test('an unknown binding baseline does not produce a claimed core update', () => {
+	for (const [title, packageRegistry] of [['YamPdf PHP', 'packagist'], ['YamPdf TypeScript', 'npm']]) {
+		const notes = renderChangelog(null, {
+			nextVersion: '0.10.1',
+			reason: 'first binding release',
+			apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+		}, title!, packageRegistry!, '0.11.2', null);
+		expect(notes).toContain(`(distribution registry: ${packageRegistry})`);
+		expect(notes).not.toContain('Updated YamPdf Core');
+	}
 });
 
 test('the published version is the bump applied to the BASELINE, never to the carried one', () => {
@@ -253,14 +279,23 @@ test('PHP adoption follows an admitted released worker manifest across a two-rel
 		const firstCore = first.components.find(({ component }) => component === 'core')!;
 		const firstPhp = first.components.find(({ component }) => component === 'php')!;
 		expect(firstCore.nextVersion).toBe('0.11.3');
-		expect(firstPhp).toMatchObject({ nextVersion: '0.10.7', publish: true, adoptedCoreVersion: '0.11.2' });
+		expect(firstPhp).toMatchObject({
+			nextVersion: '0.10.7', publish: true,
+			adoptedCoreVersion: '0.11.2', previousAdoptedCoreVersion: '0.11.2',
+		});
+		const staleLedgerPlan = planRelease(firstRegistry, {
+			...published, adopted: { php: '0.11.4' },
+		}, fixture.release, fixture.firstCandidate, policy, fixture.root);
+		const staleLedgerPhp = staleLedgerPlan.components.find(({ component }) => component === 'php')!;
+		expect(staleLedgerPhp.previousAdoptedCoreVersion).toBe('0.11.2');
+		expect(staleLedgerPlan.blockers.some((blocker) => blocker.includes('php would regress'))).toBe(false);
 		expect(firstPhp.reason).not.toContain('adopts core 0.11.3');
 		const firstCompatibility = buildCompatibility(firstRegistry, { core: '0.11.3', php: firstPhp.nextVersion }, fixture.root);
 		expect(firstCompatibility.components.php?.coreVersion).toBe('0.11.2');
 		expect(versionFileSource(firstCompatibility.components.php!)).toContain('CORE_VERSION = "0.11.2"');
 		expect(adoptedCoreVersionAtRelease('php', fixture.php, fixture.firstCandidate, fixture.root)).toBe('0.11.2');
 
-		const followupCandidate = fixture.publishFirstRelease();
+		const followupCandidate = fixture.publishFirstRelease(fixture.firstCandidate);
 		const followupPublished = {
 			versions: { core: '0.11.3', php: '0.10.7' },
 			adopted: { php: '0.11.2' },
@@ -306,6 +341,69 @@ test('PHP adoption follows an admitted released worker manifest across a two-rel
 		fixture.cleanup();
 	}
 });
+
+test('prepare notes match PHP adoption across the deferred and certified releases', () => {
+	const fixture = makePhpAdoptionFixture();
+	try {
+		const engine = join(fixture.root, 'tools/scripts/release/engine');
+		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
+		for (const dependency of ['libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
+			const destination = join(fixture.root, dependency);
+			mkdirSync(dirname(destination), { recursive: true });
+			cpSync(join(ROOT, dependency), destination);
+		}
+		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
+		mkdirSync(join(fixture.root, 'node_modules'));
+		symlinkSync(typescript, join(fixture.root, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
+		const invokePrepare = () => Bun.spawnSync(
+			[process.execPath, '--no-install', join(engine, 'prepare.script.ts'), '--json'],
+			{ cwd: fixture.root, stdout: 'pipe', stderr: 'pipe' },
+		);
+		const prepare = () => {
+			const result = invokePrepare();
+			expect(result.exitCode, result.stderr.toString()).toBe(0);
+		};
+		const phpChangelog = () => readFileSync(join(fixture.root, 'bindings/php/CHANGELOG.md'), 'utf8');
+		const phpConstant = () => readFileSync(join(fixture.root, 'bindings/php/src/VersionConstant.php'), 'utf8');
+		const compatibility = () => JSON.parse(readFileSync(join(fixture.root, 'releases/compatibility.json'), 'utf8')) as {
+			components: { php: { version: string; coreVersion: string } };
+		};
+
+		prepare();
+		const first = {
+			changelog: phpChangelog(),
+			constant: phpConstant(),
+			compatibility: readFileSync(join(fixture.root, 'releases/compatibility.json'), 'utf8'),
+			state: readFileSync(join(fixture.root, 'releases/state.json'), 'utf8'),
+		};
+		expect(first.changelog).toContain('## 0.10.7');
+		expect(first.changelog).toContain('(distribution registry: packagist)');
+		expect(first.changelog).not.toContain('published on packagist');
+		expect(first.changelog).not.toContain('Updated YamPdf Core');
+		expect(first.constant).toContain('CORE_VERSION = "0.11.2"');
+		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2' });
+		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
+		const committedDiff = fixture.runGit(['diff', '--binary', 'HEAD', '--']);
+		const committedStatus = fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all']);
+		prepare();
+		expect({
+			changelog: phpChangelog(),
+			constant: phpConstant(),
+			compatibility: readFileSync(join(fixture.root, 'releases/compatibility.json'), 'utf8'),
+			state: readFileSync(join(fixture.root, 'releases/state.json'), 'utf8'),
+		}).toEqual(first);
+		expect(fixture.runGit(['diff', '--binary', 'HEAD', '--'])).toBe(committedDiff);
+		expect(fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all'])).toBe(committedStatus);
+
+		fixture.publishFirstRelease(preparedRevision);
+		prepare();
+		expect(phpChangelog()).toContain('Updated YamPdf Core to 0.11.3.');
+		expect(phpConstant()).toContain('CORE_VERSION = "0.11.3"');
+		expect(compatibility().components.php).toMatchObject({ version: '0.10.8', coreVersion: '0.11.3' });
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
 
 test('each component finds its OWN baseline tag, not a shared one', () => {
 	for (const id of Object.keys(fx.registry.components)) {
