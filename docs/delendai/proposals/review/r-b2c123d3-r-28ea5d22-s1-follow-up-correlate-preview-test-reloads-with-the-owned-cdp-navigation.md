@@ -2,7 +2,7 @@
 id: r-b2c123d3
 title: "r-28ea5d22 S1 follow-up: Correlate Preview test reloads with the owned CDP navigation"
 kind: refactor
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-13
@@ -33,7 +33,7 @@ The review of r-28ea5d22 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Correlate Preview test reloads with the owned CDP navigation
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/devtools-target.helper.ts`, `new:apps/preview/tests/navigation-ownership.helper.ts`, `new:apps/preview/tests/devtools-browser.helper.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -41,9 +41,29 @@ The review of r-28ea5d22 S1 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/devtools-browser.helper.spec.ts"
   - "`bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/devtools-browser.helper.spec.ts"
   - "`bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/devtools-browser.helper.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @bb5194d
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bb5194d
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @bb5194d
+- ledger: {"activeMs":143983,"agent":"gpt-6-luna","at":"2026-12-15T18:48:02.983Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/r-b2c123d3-S1/r-28ea5d22-s1-follow-up-correlate-preview-test","wallMs":927983}
+- shipped-in: `da4d149bfae0`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @bb5194d
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @bb5194d
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @bb5194d
 
 ## acceptance
 
 - `bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts
 - `bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts
 - `bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts
+
+## Verification
+
+The managed-browser gate passed the Browser and Design criteria. Its Preview
+criterion ran with the worker and engine present and the local FFI library
+missing. A separate run with the pinned engine, worker, and the same release
+profile FFI library passed the complete Preview spec with 34 passing tests,
+two configured SDK skips, and 735 assertions on the unchanged test source.
+The deterministic CDP socket suite passed all four cases, and the independent
+desktop and mobile reload and PDF continuity scenarios also passed.
