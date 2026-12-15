@@ -175,10 +175,21 @@ export function arrangePages(
 	}], client, 1, '.')[0] as Buffer;
 }
 
-export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }
+export interface CatalogInspection {
+	metadata: Record<string, string>;
+	formNames: string[];
+	formNamesTruncated: boolean;
+	pageLabels: string[];
+	bookmarks: { title: string; page: number | null }[];
+	attachments: string[];
+}
+export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean; catalog?: CatalogInspection }
+export interface InspectOptions extends ClientOptions { includeCatalog?: boolean }
 /** Inspect page count, mm dimensions and encryption. */
-export function inspect(pdfPath: string, opts?: ClientOptions): InspectResult {
-	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }], opts, 1, '.')[0] as InspectResult;
+export function inspect(pdfPath: string, opts?: InspectOptions): InspectResult {
+	const { includeCatalog = false, ...client } = opts ?? {};
+	if (typeof includeCatalog !== 'boolean') throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'inspect', message: 'includeCatalog must be a boolean' });
+	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
 }
 
 export interface VerifiedSignature {

@@ -7,7 +7,7 @@
 //!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use lopdf::{decode_text_string, Dictionary, Document, LoadOptions, Object, ObjectId};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,11 @@ const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
 /// malformed or unexpectedly deep trees from making property lookup unbounded.
 const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
 const INLINE_PAGE_ANCESTORS: usize = 16;
+const MAX_CATALOG_FORM_NAMES: usize = 64;
+const MAX_CATALOG_FORM_DEPTH: usize = 16;
+const MAX_CATALOG_FORM_NODES: usize = 256;
+const MAX_CATALOG_METADATA_ENTRIES: usize = 64;
+const MAX_CATALOG_STRING_BYTES: usize = 4096;
 
 /// The inherited properties materialized on pages imported into a flat tree.
 const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
@@ -61,6 +66,22 @@ pub struct InspectResult {
     pub pages: usize,
     pub boxes_mm: Vec<(f64, f64)>,
     pub encrypted: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogInspectResult {
+	pub inspection: InspectResult,
+	pub catalog: CatalogInspection,
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogInspection {
+	pub metadata: BTreeMap<String, String>,
+	pub form_names: Vec<String>,
+	pub form_names_truncated: bool,
+	pub page_labels: Vec<String>,
+	pub bookmarks: Vec<(String, Option<usize>)>,
+	pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,10 +277,223 @@ pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
     Ok(inspect_document(&load(bytes, op)?))
 }
 
+pub fn inspect_catalog(bytes: &[u8], op: &str) -> Result<CatalogInspectResult, YamPdfError> {
+    let doc = load(bytes, op)?;
+    let pages = doc.get_pages();
+    Ok(CatalogInspectResult {
+        inspection: inspect_pages(&doc, &pages),
+        catalog: catalog_for_document(&doc, &pages),
+    })
+}
+
 fn inspect_document(doc: &Document) -> InspectResult {
-    let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
+    inspect_pages(doc, &doc.get_pages())
+}
+
+fn inspect_pages(doc: &Document, pages: &BTreeMap<u32, ObjectId>) -> InspectResult {
     let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
     InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
+}
+
+fn catalog_for_document(doc: &Document, pages: &BTreeMap<u32, ObjectId>) -> CatalogInspection {
+	let metadata = doc.trailer.get(b"Info").ok()
+		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
+		.and_then(|object| object.as_dict().ok())
+		.map(|info| info.iter().take(MAX_CATALOG_METADATA_ENTRIES).filter_map(|(key, value)| {
+			let raw = match value { Object::String(raw, _) => raw, _ => return None };
+			if raw.len() > MAX_CATALOG_STRING_BYTES || key.len() > MAX_CATALOG_STRING_BYTES { return None; }
+			let text = bounded_catalog_text(value)?;
+			let key = String::from_utf8_lossy(key);
+			if key.len() > MAX_CATALOG_STRING_BYTES { return None; }
+			let key = key.into_owned();
+			Some((key, text))
+		}).collect())
+		.unwrap_or_default();
+	let mut form_names = Vec::new();
+	let mut form_names_truncated = false;
+	let mut page_labels = Vec::new();
+	let mut bookmarks = Vec::new();
+	let mut attachments = Vec::new();
+	if let Ok(catalog) = doc.catalog() {
+        if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
+            if let Ok(root) = names.get(b"EmbeddedFiles") {
+                attachments = catalog_tree_pairs(doc, root, b"Names").into_iter()
+                    .filter_map(|(name, _)| bounded_catalog_text(doc.dereference(name).ok()?.1))
+                    .collect();
+            }
+        }
+        bookmarks = catalog_bookmarks(doc, catalog, pages);
+        if let Ok(root) = catalog.get(b"PageLabels") {
+            page_labels = catalog_tree_pairs(doc, root, b"Nums").into_iter()
+                .filter_map(|(key, value)| {
+                    let index = doc.dereference(key).ok()?.1.as_i64().ok()?;
+                    let label = doc.dereference(value).ok()?.1.as_dict().ok()?;
+                    let prefix = label.get_deref(b"P", doc).ok().and_then(bounded_catalog_text)
+                        .unwrap_or_default();
+                    Some(format!("{index}:{prefix}"))
+                })
+                .collect();
+        }
+		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
+			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
+				let mut queue: Vec<(ObjectId, usize)> = Vec::new();
+				let mut examined = 0;
+				for field in fields.iter() {
+					examined += 1;
+					if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+					if let Object::Reference(id) = field { queue.push((*id, 0)); }
+				}
+				let mut visited = HashSet::new();
+				while let Some((field, depth)) = queue.pop() {
+					if visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
+					if !visited.insert(field) { form_names_truncated = true; continue; }
+					let Some(raw) = doc.objects.get(&field) else { continue };
+					let Ok((_, object)) = doc.dereference(raw) else { continue };
+					let Ok(dictionary) = object.as_dict() else { continue };
+					if let Some(name) = dictionary.get(b"T").ok().and_then(bounded_catalog_text) {
+						form_names.push(name);
+					}
+					if depth < MAX_CATALOG_FORM_DEPTH {
+						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
+							for kid in kids.iter() {
+								examined += 1;
+								if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+								if let Object::Reference(id) = kid { queue.push((*id, depth + 1)); }
+							}
+						}
+					} else if dictionary.has(b"Kids") { form_names_truncated = true; }
+				}
+			}
+		}
+	}
+	CatalogInspection { metadata, form_names, form_names_truncated, page_labels, bookmarks, attachments }
+}
+
+fn bounded_catalog_text(value: &Object) -> Option<String> {
+	let raw = match value { Object::String(raw, _) => raw, _ => return None };
+	if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
+	let text = decode_text_string(value).ok()?;
+	(text.len() <= MAX_CATALOG_STRING_BYTES).then_some(text)
+}
+
+fn catalog_tree_pairs<'a>(
+    doc: &'a Document,
+    root: &'a Object,
+    leaf_key: &[u8],
+) -> Vec<(&'a Object, &'a Object)> {
+    let mut pending = vec![(std::slice::from_ref(root), 0)];
+    let mut budget = MAX_CATALOG_FORM_NODES;
+    let mut seen = HashSet::new();
+    let mut pairs = Vec::new();
+    while let Some((nodes, depth)) = pending.pop() {
+        let Some((node, siblings)) = nodes.split_first() else { continue };
+        if budget == 0 {
+            break;
+        }
+        budget -= 1;
+        pending.push((siblings, depth));
+        let Ok((id, object)) = doc.dereference(node) else { continue };
+        if id.is_some_and(|id| !seen.insert(id)) {
+            continue;
+        }
+        let Ok(dict) = object.as_dict() else { continue };
+        if let Ok(entries) = dict.get_deref(leaf_key, doc).and_then(Object::as_array) {
+            for pair in entries.chunks_exact(2).take(budget) {
+                budget -= 1;
+                pairs.push((&pair[0], &pair[1]));
+                if pairs.len() == MAX_CATALOG_FORM_NAMES {
+                    return pairs;
+                }
+            }
+        }
+        if depth < MAX_CATALOG_FORM_DEPTH {
+            if let Ok(kids) = dict.get_deref(b"Kids", doc).and_then(Object::as_array) {
+                pending.push((kids, depth + 1));
+            }
+        }
+    }
+    pairs
+}
+
+fn catalog_destination_page(
+    doc: &Document,
+    value: &Object,
+    pages: &BTreeMap<ObjectId, usize>,
+    names: &BTreeMap<&[u8], &Object>,
+    legacy: Option<&Dictionary>,
+) -> Option<usize> {
+    let (_, mut destination) = doc.dereference(value).ok()?;
+    match destination {
+        Object::Name(name) if name.len() <= MAX_CATALOG_STRING_BYTES => {
+            destination = legacy?.get_deref(name, doc).ok()?;
+        }
+        Object::String(name, _) if name.len() <= MAX_CATALOG_STRING_BYTES => {
+            destination = doc.dereference(names.get(name.as_slice())?).ok()?.1;
+        }
+        _ => {}
+    }
+    if let Object::Dictionary(dictionary) = destination {
+        destination = dictionary.get_deref(b"D", doc).ok()?;
+    }
+    let page = doc.dereference(destination.as_array().ok()?.first()?).ok()?.0?;
+    pages.get(&page).copied()
+}
+
+fn catalog_bookmarks(
+    doc: &Document,
+    catalog: &Dictionary,
+    pages: &BTreeMap<u32, ObjectId>,
+) -> Vec<(String, Option<usize>)> {
+    let Some(first) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict)
+        .and_then(|outlines| outlines.get(b"First")).ok() else { return Vec::new() };
+    let pages = pages.iter().map(|(&page, &id)| (id, page as usize)).collect();
+    let legacy = catalog.get_deref(b"Dests", doc).and_then(Object::as_dict).ok();
+    let names = catalog.get_deref(b"Names", doc).and_then(Object::as_dict)
+        .and_then(|names| names.get(b"Dests"))
+        .map(|root| catalog_tree_pairs(doc, root, b"Names"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let name = doc.dereference(name).ok()?.1.as_str().ok()?;
+            (name.len() <= MAX_CATALOG_STRING_BYTES).then_some((name, value))
+        })
+        .collect();
+    let mut pending = vec![(first, 0)];
+    let mut seen = HashSet::new();
+    let mut bookmarks = Vec::new();
+    for _ in 0..MAX_CATALOG_FORM_NODES {
+        let Some((next, depth)) = pending.pop() else { break };
+        let Ok((id, node)) = doc.dereference(next) else { continue };
+        if id.is_some_and(|id| !seen.insert(id)) {
+            continue;
+        }
+        let Ok(item) = node.as_dict() else { continue };
+        let title = item.get_deref(b"Title", doc).ok().and_then(bounded_catalog_text)
+            .unwrap_or_default();
+        let destination = item.get(b"Dest").ok()
+            .or_else(|| {
+                let action = item.get_deref(b"A", doc).ok()?.as_dict().ok()?;
+                if action.get_deref(b"S", doc).ok()?.as_name().ok()? != b"GoTo" {
+                    return None;
+                }
+                action.get(b"D").ok()
+            })
+            .and_then(|value| catalog_destination_page(doc, value, &pages, &names, legacy));
+        bookmarks.push((title, destination));
+        if bookmarks.len() == MAX_CATALOG_FORM_NAMES {
+            break;
+        }
+        if let Ok(sibling) = item.get(b"Next") {
+            pending.push((sibling, depth));
+        }
+        if depth < MAX_CATALOG_FORM_DEPTH {
+            if let Ok(child) = item.get(b"First") {
+                pending.push((child, depth + 1));
+            }
+        }
+    }
+    bookmarks
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).

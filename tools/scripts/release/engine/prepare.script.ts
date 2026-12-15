@@ -133,16 +133,17 @@ function prepareProject(): void {
 	if (projectManifestAfter !== projectManifestBefore) writeFileSync(projectManifestPath, projectManifestAfter);
 }
 
-const coreVersion = plan.components.find((component) => component.component === 'core')?.nextVersion;
 const prepared = plan.components.filter((component) => component.publish).map((component) => {
 	const def = registry.components[component.component]!;
 	const path = def.manifest && def.versionField ? join(ROOT, def.manifest) : null;
 	const before = path ? readFileSync(path, 'utf8') : null;
 	const versioned = path ? writeManifestVersion(def, component.nextVersion) : null;
-	const after = versioned && coreVersion && def.dependsOn.includes('core')
-		? adoptCore(def, component.component, versioned, coreVersion) : versioned;
+	const after = versioned && component.adoptedCoreVersion
+		? adoptCore(def, component.component, versioned, component.adoptedCoreVersion) : versioned;
 	return { component, def, path, before, after };
 });
+const previousDraftVersions = Object.fromEntries(Object.entries(ledger.versions)
+	.filter(([id, version]) => ledger.lastRelease?.versions?.[id] !== version));
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const { component: c, def, path, before, after } of prepared) {
 	if (before === after && ledger.versions[c.component] === c.nextVersion) continue;
@@ -160,8 +161,9 @@ for (const { component: c, def, path, before, after } of prepared) {
 
 if (!dryRun) {
 	prepareProject();
+	const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT, previousDraftVersions);
+	// Keep the draft versions available to a retry until all component notes are updated.
 	writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
-	const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT);
 	if (!asJson) for (const path of written) console.log(`wrote ${path}`);
 	const compatibility = spawnSync(process.execPath, [join(import.meta.dir, 'compatibility.script.ts')], {
 		cwd: ROOT, encoding: 'utf8',

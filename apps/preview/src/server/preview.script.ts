@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { h } from 'preact';
 import { render as renderHtml } from 'preact-render-to-string';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from '../../../../libs/app-shell/brand-assets.constant.ts';
+import { buildBrandLogoVariants } from '../../../../libs/app-shell/brand-variants.service.ts';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
@@ -42,6 +43,8 @@ import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
 import { PreviewChrome } from '../../../../libs/app-shell/preview-chrome.component.tsx';
+import { PREVIEW_CHROME_TRANSLATIONS } from '../../../../libs/app-shell/preview-chrome.constant.ts';
+import { requestedAppLocale, requestedAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import {
 	compileTypeScriptProjectionSource,
 	executeServerProjection,
@@ -460,7 +463,12 @@ export async function createPreviewServer(opts: {
 		};
 	}
 
+	const pendingLogoVariants = buildBrandLogoVariants(ROOT).catch((error: unknown) => {
+		console.warn('[preview] Responsive logo unavailable. Using the source logo.', error);
+		return [];
+	});
 	let clientAssets = await buildClientAssets();
+	const logoVariants = await pendingLogoVariants;
 	let previousClientChunks: ReadonlyMap<string, PreviewAsset> = new Map();
 	// The installed worker is fixed for this server process and shared with every generation.
 	const pdfWorker = previewAsset(
@@ -998,13 +1006,18 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/' || url.pathname === '/index.html') {
 					const html = await Bun.file(join(HERE, '../../public/index.html')).text();
-					const locale = url.searchParams.get('locale') === 'es' ? 'es' : 'en';
+					const locale = requestedAppLocale(url.searchParams) ?? 'en';
+					const theme = requestedAppTheme(url.searchParams) ?? 'brand';
 					const chrome = renderHtml(h(PreviewChrome, {
 						translateInPlace: true,
+						responsiveLogo: logoVariants.length > 0,
 						locale,
+						theme,
 						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace' }),
 					}));
-					const localizedHtml = html.replace('<html lang="en"', `<html lang="${locale}"`);
+					const title = renderHtml(h('title', null, PREVIEW_CHROME_TRANSLATIONS.title[locale]));
+					const localizedHtml = html.replace('<html lang="en" data-theme="brand">', `<html lang="${locale}" data-theme="${theme}">`)
+						.replace('<title></title>', title);
 					return new Response(localizedHtml.replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
@@ -1036,6 +1049,10 @@ export async function createPreviewServer(opts: {
 						'cache-control': 'no-cache, no-transform',
 						'connection': 'keep-alive',
 					} });
+				}
+				const logoVariant = logoVariants.find(({ filename }) => url.pathname === `/${BRAND_ASSET_DIRECTORY}/${filename}`);
+				if (logoVariant) {
+					return new Response(logoVariant.bytes, { headers: { 'content-type': BRAND_ASSETS.logo.contentType } });
 				}
 				const brandAsset = url.pathname === '/favicon.svg' ? BRAND_ASSETS.favicon : Object.values(BRAND_ASSETS)
 					.find(({ filename }) => url.pathname === `/${BRAND_ASSET_DIRECTORY}/${filename}`);

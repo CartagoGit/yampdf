@@ -1,4 +1,5 @@
 import { PREFERENCE_TRANSLATIONS } from '../../../../libs/app-shell/preferences.service.ts';
+import { PREVIEW_CHROME_TRANSLATIONS } from '../../../../libs/app-shell/preview-chrome.constant.ts';
 
 // YamPdf preview inspector — i18n dictionaries (PROJECT-POLICY §4: every
 // visual surface multi-language en/es). Complete key parity is tested.
@@ -6,9 +7,7 @@ export const LANGS = ['en', 'es'] as const;
 export type Lang = typeof LANGS[number];
 
 export const STRINGS = {
-	title: { en: 'YamPdf Preview', es: 'Vista previa YamPdf' },
-	brandMode: { en: 'Preview studio', es: 'Estudio de vista previa' },
-	subtitle: { en: 'Real PDF · real measurements · direct download', es: 'PDF real · medidas reales · descarga directa' },
+	...PREVIEW_CHROME_TRANSLATIONS,
 	htmlLabel: { en: 'HTML', es: 'HTML' },
 	cssLabel: { en: 'CSS', es: 'CSS' },
 	sizeLabel: { en: 'Page size', es: 'Tamaño' },

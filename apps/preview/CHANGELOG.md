@@ -4,6 +4,29 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.6.0 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.0.
+
+### Added
+
+- Formalize opt-in catalog inspection contract
+- Expose opt-in catalog inspection
+- Share the Forest theme across the web apps
+
+### Changed
+
+- Serve responsive variants of the canonical logo
+- Reuse logo derivatives across local restarts
+- Retain the theme swatch token binding
+
+### Fixed
+
+- Preserve the linked locale from first paint
+- Preserve linked theme from the first paint
+- Verify keyboard quality controls and retain the prior PDF
+
 ## 0.5.10 - 2026-12-15
 
 ### Compatibility

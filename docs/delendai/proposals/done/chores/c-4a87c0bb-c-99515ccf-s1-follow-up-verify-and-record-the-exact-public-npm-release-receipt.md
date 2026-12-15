@@ -2,11 +2,13 @@
 id: c-4a87c0bb
 title: "c-99515ccf S1 follow-up: Verify and record the exact public npm release receipt"
 kind: chore
-status: ready
+status: done
 type: proposal
 track: release
 date: 2026-12-14
 follows: c-99515ccf S1
+shipped-in:
+  - "b2f119396b3150c05acc18220d9172a036f601ff"
 ---
 
 # c-4a87c0bb — c-99515ccf S1 follow-up: Verify and record the exact public npm release receipt
@@ -31,12 +33,17 @@ The review of c-99515ccf S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Verify and record the exact public npm release receipt
-- **Status**: pending
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` and `bun run typecheck` pass. Certified develop delivery records the previously verified npm release. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `b2f119396b31`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at b2f119396b31, validate exit 0 and tests 21/21 claimed, no recorded run cited; acceptance 1/1: (1) Independent review: first-parent merge b2f119396b3150c05acc18220d9172a036f601ff is an ancestor of origin/develop and changes releases/state.json to retain yamp… — Approved independently. Verified source merge b2f119396b3150c05acc18220d9172a036f601ff and metadata revalidation merge 17c41f322ea45241ae3c5f3aab6718b1c4c649bd on develop, exact first-parent release-state diff, immutable 0.11.8 receipt, later 0.11.10 tag, and both current gates.
 
 ## acceptance
 

@@ -5,6 +5,13 @@ import { join } from 'node:path';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseQpdfPageEvidence, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, pdfPageFixture, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, smokeWorkload, smokeWorkloads, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from '../benchmark.service.ts';
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import { createHash } from 'node:crypto';
+import {
+	fileMergeStressWorkloads, fileStressOracleArguments, fileStressPageExpectation, fileStressPdfFixture,
+	fileStressSourceCount, materializeFileStressCorpus, parseFileMergeStressArgs, selectFileMergeStressWorkload,
+} from '../file-merge-stress.service.ts';
+import { verifyFileStressWorkerIdentity } from '../../benchmark-artifacts/provenance.service.ts';
+import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
+import { workerAssetFilename } from '../../../../libs/native/worker-assets.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -255,4 +262,103 @@ test('qpdf execution errors retain a digestable per-pair raw receipt without imp
 		check: null, json: null,
 	});
 	expect(receipt.receiptDigest).toMatch(/^sha256:[a-f0-9]{64}$/u);
+});
+
+
+test('native stress admits only the seven declared file workloads', () => {
+	expect(fileMergeStressWorkloads.map(({ id }) => id)).toEqual([
+		'merge-10-distinct-file', 'merge-10-repeated-file',
+		'merge-1000-distinct-file', 'merge-1000-repeated-file',
+		'merge-150000-distinct-file', 'merge-150000-repeated-file',
+		'merge-200000-distinct-file',
+	]);
+	expect(() => selectFileMergeStressWorkload('merge-10-distinct-memory')).toThrow('Unknown native file stress workload');
+	expect(() => selectFileMergeStressWorkload('merge-10-ordered-file')).toThrow('Unknown native file stress workload');
+});
+
+test('native 200000 distinct file workload uses its declared count for generation and oracle admission', () => {
+	const workload = selectFileMergeStressWorkload('merge-200000-distinct-file');
+	const first = fileStressPageExpectation(workload, 0);
+	const last = fileStressPageExpectation(workload, 199999);
+	expect(fileStressSourceCount(workload)).toBe(200000);
+	expect(last.pageNumber).toBe(200000);
+	expect(last.marker).not.toBe(first.marker);
+	expect(fileStressOracleArguments(workload, '/output/merged.pdf', '/expectations.jsonl')).toEqual([
+		'python3', '/stress.py', 'verify', '/output/merged.pdf', '/expectations.jsonl', '200000',
+	]);
+	const inconsistent = { ...workload, semantics: { ...workload.semantics, outputPageCount: 199999 } };
+	expect(() => fileStressSourceCount(inconsistent)).toThrow('source and output counts disagree');
+	expect(() => fileStressOracleArguments(inconsistent, '/output/merged.pdf', '/expectations.jsonl'))
+		.toThrow('source and output counts disagree');
+	expect(() => fileStressPageExpectation(workload, 200000)).toThrow(RangeError);
+});
+
+test('native file stress materializes distinct and repeated corpora with reproducible semantics', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'yampdf-file-stress-'));
+	try {
+		const distinct = selectFileMergeStressWorkload('merge-10-distinct-file');
+		const repeated = selectFileMergeStressWorkload('merge-10-repeated-file');
+		const work = async (label: string, workload: typeof distinct, expected?: string) => {
+			const root = join(directory, label);
+			await mkdir(root);
+			return materializeFileStressCorpus(root, workload, expected);
+		};
+		const [uniqueInputs, repeatedInputs] = await Promise.all([
+			work('distinct', distinct), work('repeated', repeated),
+		]);
+		expect(uniqueInputs.manifest.physicalFileCount).toBe(10);
+		expect(new Set(uniqueInputs.filePaths).size).toBe(10);
+		expect(repeatedInputs.manifest.physicalFileCount).toBe(1);
+		expect(new Set(repeatedInputs.filePaths).size).toBe(1);
+		expect(repeatedInputs.manifest.logicalBytes).toBe(10 * repeatedInputs.manifest.physicalBytes);
+		expect(uniqueInputs.manifest.corpusSha256).not.toBe(repeatedInputs.manifest.corpusSha256);
+		const first = fileStressPageExpectation(distinct, 0);
+		expect(fileStressPageExpectation(distinct, 1)).not.toMatchObject({ marker: first.marker, media: first.media });
+		expect(fileStressPageExpectation(repeated, 1)).toMatchObject({
+			marker: first.marker, media: first.media, crop: first.crop, rotation: first.rotation,
+			field: { name: 'source-2-label', value: first.field.value },
+		});
+		expect(Buffer.from(fileStressPdfFixture(repeated, 0))).toEqual(Buffer.from(fileStressPdfFixture(repeated, 9)));
+		expect(Buffer.from(fileStressPdfFixture(distinct, 0))).not.toEqual(Buffer.from(fileStressPdfFixture(distinct, 9)));
+		const expectations = (await readFile(repeatedInputs.expectationPath, 'utf8')).trimEnd().split('\n').map((line) => JSON.parse(line));
+		expect(expectations).toHaveLength(10);
+		expect(expectations[9]).toMatchObject({ marker: first.marker, field: { name: 'source-10-label' } });
+		expect((await work('replay', repeated, repeatedInputs.manifest.corpusSha256)).manifest).toEqual(repeatedInputs.manifest);
+		await expect(work('wrong-corpus', distinct, repeatedInputs.manifest.corpusSha256)).rejects.toThrow('disagrees');
+	} finally {
+		await rm(directory, { force: true, recursive: true });
+	}
+});
+
+
+test('native stress help precedes release admission and preserves independent workload selection', () => {
+	const help = parseFileMergeStressArgs(['--profile=stress', '--help']);
+	expect(help).toHaveProperty('help');
+	expect(help.help).toContain('--expected-corpus-sha256');
+	expect(() => parseFileMergeStressArgs(['--profile=stress', '--workload=merge-10-distinct-file'])).toThrow('exact annotated project tag');
+	expect(() => parseFileMergeStressArgs(['--profile=stress', '--release=latest'])).toThrow('exact annotated project tag');
+	expect(() => parseFileMergeStressArgs(['--profile=stress', '--release=v0.27.0', '--workload=merge-10-distinct-file', '--expected-corpus-sha256=bad'])).toThrow('SHA-256');
+	const parsed = parseFileMergeStressArgs(['--profile=stress', '--release=v0.27.0', '--workload=merge-10-repeated-file']);
+	expect(parsed).toMatchObject({ release: 'v0.27.0', workload: { id: 'merge-10-repeated-file' } });
+});
+
+test('native stress admission rejects release, manifest and worker byte identity mismatches', () => {
+	const expected = { projectTag: 'v0.27.0', revision: 'a'.repeat(40), coreVersion: '0.11.2' };
+	const assets = nativePlatformTargets().map(({ id: target }) => ({
+		target, filename: workerAssetFilename(target), bytes: 42, sha256: 'b'.repeat(64),
+	}));
+	const manifest = {
+		schemaVersion: 1, releaseTag: expected.projectTag, revision: expected.revision,
+		coreVersion: expected.coreVersion, assets,
+	};
+	const artifact = {
+		filename: workerAssetFilename('linux-x64-glibc'), bytes: 42, sha256: `sha256:${'b'.repeat(64)}`,
+	};
+	expect(verifyFileStressWorkerIdentity(manifest, expected, artifact)).toMatchObject({
+		...expected, ...artifact, target: 'linux-x64-glibc',
+	});
+	expect(() => verifyFileStressWorkerIdentity(manifest, { ...expected, projectTag: 'v0.28.0' }, artifact)).toThrow('exact certified project release');
+	expect(() => verifyFileStressWorkerIdentity({ ...manifest, revision: 'c'.repeat(40) }, expected, artifact)).toThrow('exact certified project release');
+	expect(() => verifyFileStressWorkerIdentity(manifest, expected, { ...artifact, bytes: 41 })).toThrow('exact certified project release');
+	expect(() => verifyFileStressWorkerIdentity(manifest, expected, { ...artifact, sha256: `sha256:${'c'.repeat(64)}` })).toThrow('exact certified project release');
 });

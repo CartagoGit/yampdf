@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import { compileAsync } from 'sass';
+import { BRAND_ASSET_DIRECTORY, brandLogoSrcSet } from '../../../libs/app-shell/brand-assets.constant.ts';
+import { buildBrandLogoVariants } from '../../../libs/app-shell/brand-variants.service.ts';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../libs/native/native.helper.ts';
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -89,7 +91,7 @@ function requestAsset(path: string, method = 'GET', headers: Record<string, stri
 
 interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
 
-async function evaluatePreviewInBrowser(expression: string): Promise<unknown> {
+async function evaluatePreviewInBrowser(expression: string, route = '/'): Promise<unknown> {
 	const profile = mkdtempSync(join(root, '.cache/yampdf/preview-export-browser-'));
 	const debugPort = 41000 + Math.floor(Math.random() * 1000);
 	const browser = Bun.spawn([
@@ -99,7 +101,7 @@ async function evaluatePreviewInBrowser(expression: string): Promise<unknown> {
 		'--disable-dev-shm-usage',
 		`--remote-debugging-port=${debugPort}`,
 		`--user-data-dir=${profile}`,
-		server.url,
+		new URL(route, server.url).href,
 	], { stdout: 'ignore', stderr: 'ignore' });
 	let socket: WebSocket | null = null;
 	try {
@@ -453,28 +455,24 @@ describe('preview server (localhost only, real core)', () => {
 				operation: 'worker.resolve',
 				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero; sleep 5`,
 				timeoutMs: 2_000,
-				elapsedUpperMs: 1_500,
 				message: `worker resolve stdout exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
 			},
 			{
 				operation: 'worker.inspect',
 				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero >&2; sleep 5`,
 				timeoutMs: 2_000,
-				elapsedUpperMs: 1_500,
 				message: `worker inspect stderr exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
 			},
 			{
 				operation: 'engine.status',
 				script: (marker: string) => `echo $$ > ${marker}; trap '' TERM; sleep 5`,
 				timeoutMs: 150,
-				elapsedUpperMs: 750,
 				message: 'engine status exceeded 150 ms',
 			},
 			{
 				operation: 'engine.status',
 				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; sleep 5`,
 				timeoutMs: 150,
-				elapsedUpperMs: 750,
 				message: 'engine status exceeded 150 ms',
 			},
 		];
@@ -489,6 +487,7 @@ describe('preview server (localhost only, real core)', () => {
 				} catch (error) {
 					failure = error;
 				}
+				const returnedInMs = performance.now() - started;
 				descendant = Number(readFileSync(marker, 'utf8').trim());
 				const cleanupDeadline = performance.now() + 1_000;
 				while (processIsRunning(descendant) && performance.now() < cleanupDeadline) {
@@ -501,7 +500,7 @@ describe('preview server (localhost only, real core)', () => {
 					message: fixture.message,
 				} });
 				expect(processIsRunning(descendant)).toBe(false);
-				expect(performance.now() - started).toBeLessThan(fixture.elapsedUpperMs);
+				expect(returnedInMs).toBeLessThan(1_500);
 			} finally {
 				if (descendant > 0 && processIsRunning(descendant)) {
 					try { process.kill(descendant, 'SIGKILL'); } catch {}
@@ -519,11 +518,13 @@ describe('preview server (localhost only, real core)', () => {
 			const result = runNativeAuxiliary(
 				'engine.status',
 				'/bin/sh',
-				['-c', `(setsid sh -c 'trap "" TERM; echo $$ > ${marker}; echo "$YAMPDF_AUX_OWNER" > ${owner}; sleep 30') & exit 0`],
+				['-c', `
+					setsid sh -c 'trap "" TERM; echo $$ > "$1"; echo "$YAMPDF_AUX_OWNER" > "$2"; exec sleep 30' aux-child "$1" "$2" &
+					while [ ! -s "$1" ] || [ ! -s "$2" ]; do sleep 0.01; done
+				`, 'aux-parent', marker, owner],
 				{ timeoutMs: 1_000 },
 			);
-			const markerDeadline = performance.now() + 1_000;
-			while ((!existsSync(marker) || !existsSync(owner)) && performance.now() < markerDeadline) await Bun.sleep(10);
+			const returnedInMs = performance.now() - started;
 			descendant = Number(readFileSync(marker, 'utf8').trim());
 			const cleanupDeadline = performance.now() + 1_000;
 			while (processIsRunning(descendant) && performance.now() < cleanupDeadline) await Bun.sleep(10);
@@ -531,7 +532,7 @@ describe('preview server (localhost only, real core)', () => {
 			expect(result.stdout).toEqual(Buffer.alloc(0));
 			expect(result.stderr).toEqual(Buffer.alloc(0));
 			expect(processIsRunning(descendant)).toBe(false);
-			expect(performance.now() - started).toBeLessThan(750);
+			expect(returnedInMs).toBeLessThan(1_500);
 		} finally {
 			if (descendant > 0 && processIsRunning(descendant)) {
 				try { process.kill(descendant, 'SIGKILL'); } catch {}
@@ -997,6 +998,82 @@ describe('preview server (localhost only, real core)', () => {
 		expect(js.headers.get('content-type')).toContain('javascript');
 		const cssR = await fetch(`${server.url}/style.css`);
 		expect(cssR.status).toBe(200);
+	});
+	test('localizes direct Preview shell links before JavaScript executes', async () => {
+		const route = (query: string) => fetch(`${server.url}/${query}`).then((response) => response.text());
+		const spanish = await route('?locale=es');
+		expect(spanish).toContain('<html lang="es"');
+		expect(spanish).toContain('<title>Vista previa YamPdf</title>');
+		expect(spanish).toContain('aria-label="Vista previa YamPdf"');
+		expect(spanish).toContain('Estudio de vista previa');
+		expect(spanish).toContain('PDF real · medidas reales · descarga directa');
+		expect(spanish).toContain('src="/assets/branding/logo.png"');
+		expect(spanish).toContain('src="/assets/branding/banner.png"');
+		expect((spanish.match(/<title>/g) ?? []).length).toBe(1);
+		for (const query of ['', '?locale=en', '?locale=fr', '?locale=es&locale=en']) {
+			const html = await route(query);
+			expect(html).toContain('<html lang="en"');
+			expect(html).toContain('<title>YamPdf Preview</title>');
+			expect(html).toContain('Preview studio');
+		}
+	});
+	test('applies explicit Preview themes to the initial document and shared selector', async () => {
+		const cases = [
+			['theme=brand', 'brand'],
+			['theme=light', 'light'],
+			['theme=dark', 'dark'],
+			['theme=', 'brand'],
+			['theme=system', 'brand'],
+			['theme=dark&theme=light', 'brand'],
+			['theme=dark&theme=dark', 'brand'],
+		];
+		for (const [query, expected] of cases) {
+			const html = await fetch(`${server.url}/?locale=es&${query}`).then((response) => response.text());
+			const options = html.match(/<select\b[^>]*\bid="theme"[^>]*>(.*?)<\/select>/su)?.[1];
+			expect(html).toContain(`<html lang="es" data-theme="${expected}">`);
+			const selected = options?.match(/<option\b[^>]*\bselected(?:="[^"]*")?[^>]*>/gu) ?? [];
+			expect(selected).toHaveLength(1);
+			expect(selected[0]).toContain(`value="${expected}"`);
+		}
+	});
+	test('keeps explicit Preview language and theme after the editor mounts', async () => {
+		expect(await evaluatePreviewInBrowser(`(async () => {
+			const deadline = Date.now() + 10000;
+			while (!document.getElementById('render') && Date.now() < deadline) {
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			return {
+				mounted: Boolean(document.getElementById('render')),
+				locale: document.documentElement.lang,
+				title: document.title,
+				selected: document.getElementById('lang')?.value,
+				theme: document.documentElement.dataset.theme,
+				selectedTheme: document.getElementById('theme')?.value,
+				storedTheme: localStorage.getItem('yampdf-theme'),
+			};
+		})()`, '/?locale=es&theme=dark')).toEqual({
+			mounted: true,
+			locale: 'es',
+			title: 'Vista previa YamPdf',
+			selected: 'es',
+			theme: 'dark',
+			selectedTheme: 'dark',
+			storedTheme: null,
+		});
+	}, 60000);
+	test('serves the shared responsive logo derivatives and canonical fallback', async () => {
+		const html = await fetch(server.url).then((response) => response.text());
+		expect(html).toContain(`srcset="${brandLogoSrcSet('/')}"`);
+		expect(html).toContain(`src="/${BRAND_ASSET_DIRECTORY}/logo.png"`);
+		for (const { filename, bytes } of await buildBrandLogoVariants(root)) {
+			const response = await fetch(`${server.url}/${BRAND_ASSET_DIRECTORY}/${filename}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toBe('image/png');
+			expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(true);
+		}
+		const source = await fetch(`${server.url}/${BRAND_ASSET_DIRECTORY}/logo.png`);
+		expect(Buffer.from(await source.arrayBuffer()).equals(readFileSync(join(root, BRAND_ASSET_DIRECTORY, 'logo.png')))).toBe(true);
+		expect((await fetch(`${server.url}/${BRAND_ASSET_DIRECTORY}/logo-208.png`)).status).toBe(404);
 	});
 	test('serves canonical branding assets and the exact Cartago logo variants', async () => {
 		const color = await fetch(`${server.url}/branding/cartago.svg`);

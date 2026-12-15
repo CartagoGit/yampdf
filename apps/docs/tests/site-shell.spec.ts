@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from "../../../libs/app-shell/brand-assets.constant.ts";
+import { PREVIEW_LINK_THEMES } from "../../../libs/capabilities/preview-link.model.ts";
 import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
@@ -45,9 +47,9 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
     });
     try {
       const enginePath = ensureTestChrome(root);
-      for (const { locale, route, alternate, width } of [
-        { locale: "en", route: "playground/", alternate: "es/playground/", width: 1440 },
-        { locale: "es", route: "es/playground/", alternate: "playground/", width: 390 },
+      for (const { locale, route, alternate, width, logoWidth } of [
+        { locale: "en", route: "playground/", alternate: "es/playground/", width: 1440, logoWidth: BRAND_LOGO_WIDTH },
+        { locale: "es", route: "es/playground/", alternate: "playground/", width: 390, logoWidth: 40 },
       ]) {
         const browser = await openOwnedPreviewBrowser({
           root,
@@ -72,6 +74,27 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             alternate: document.querySelector('#lang option[data-href]')?.getAttribute('data-href'),
             benchmarks: document.querySelector('header nav a[href*="benchmarks"]')?.getAttribute('href'),
           }))()`)).toEqual({ locale, active: base + route, logo: base + "assets/branding/logo.png", footer: true, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
+
+          for (const { density, filename } of BRAND_LOGO_VARIANTS) {
+            await browser.client.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: density, mobile: false });
+            const navigationUrl = new URL(`${base}${route}?density=${density}`, server.url).href;
+            await browser.client.send("Page.navigate", { url: navigationUrl });
+            await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+            const selected = await browser.client.evaluate(`(async () => {
+              const logo = document.querySelector('.app-shell__logo');
+              await logo.decode();
+              const resource = performance.getEntriesByName(logo.currentSrc, 'resource').at(-1);
+              return {
+                current: new URL(logo.currentSrc).pathname,
+                width: logo.getBoundingClientRect().width,
+                encodedBytes: resource?.encodedBodySize,
+              };
+            })()`) as { current: string; width: number; encodedBytes?: number };
+            expect(selected.current).toBe(`${base}assets/branding/${filename}`);
+            expect(selected.width).toBe(logoWidth);
+            expect(selected.encodedBytes ?? 0).toBeGreaterThan(0);
+            expect(selected.encodedBytes ?? Infinity).toBeLessThan(BRAND_LOGO_MAX_BYTES);
+          }
 
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
@@ -110,8 +133,8 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             features: [{ name: "prefers-reduced-motion", value: "reduce" }],
           });
           expect(await browser.client.evaluate(resultAnimation)).toBe("none");
-          const themes = ["brand", "light", "dark"] as const;
-          for (const [index, theme] of themes.entries()) {
+          expect(await browser.client.evaluate('document.querySelector("#theme option[value=forest]").textContent')).toBe(locale === "es" ? "Bosque" : "Forest");
+          for (const [index, theme] of PREVIEW_LINK_THEMES.entries()) {
             await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
             await press(browser.client, " ", "Space", 32);
             await press(browser.client, "Home", "Home", 36);
@@ -140,7 +163,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               };
             })()`) as { text: Record<string, [string, string]>; nonText: Record<string, [string, string]>; focusRing: string; sharedSurface: string };
             expect(result.focusRing).not.toBe("none");
-            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c" })[theme]);
+            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c", forest: "#122722" })[theme]);
             for (const [pairs, minimum] of [[result.text, 4.5], [result.nonText, 3]] as const) {
               const failures = Object.entries(pairs).filter(([, pair]) => contrast(...pair) < minimum);
               expect({ locale, theme, minimum, failures }).toEqual({ locale, theme, minimum, failures: [] });
@@ -155,7 +178,7 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               accessed: performance.getEntriesByType('resource').some(({ name }) => new URL(name).port === '4780'),
               overflow: document.documentElement.scrollWidth > window.innerWidth,
             };
-          })()`)).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "dark", accessed: false, overflow: false });
+          })()`)).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "forest", accessed: false, overflow: false });
 
           await browser.client.evaluate(`(() => {
             history.replaceState(null, '', '?source=dashboard#site-content');
@@ -173,10 +196,25 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
               locale: document.documentElement.lang, theme: document.documentElement.dataset.theme
             })`).catch(() => undefined);
             if ((navigated as { locale?: string; theme?: string } | undefined)?.locale === targetLocale
-                && (navigated as { theme?: string }).theme === "dark") break;
+                && (navigated as { theme?: string }).theme === "forest") break;
             await Bun.sleep(50);
           }
-          expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: "dark" });
+          expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: "forest" });
+
+          const localePath = targetLocale === "es" ? "es/" : "";
+          for (const section of ["", "distribution/", "benchmarks/", "downloads/"]) {
+            const url = new URL(base + localePath + section, server.url).href;
+            await browser.client.send("Page.navigate", { url });
+            await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+            expect(await browser.client.evaluate(`(() => ({
+              url: location.href,
+              locale: document.documentElement.lang,
+              theme: document.documentElement.dataset.theme,
+              selection: document.querySelector('#theme').value,
+              logo: document.querySelector('.app-shell__logo').getAttribute('src'),
+              overflow: document.documentElement.scrollWidth > window.innerWidth,
+            }))()`)).toEqual({ url, locale: targetLocale, theme: "forest", selection: "forest", logo: base + "assets/branding/logo.png", overflow: false });
+          }
         } finally {
           await browser.close();
         }

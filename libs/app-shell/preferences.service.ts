@@ -36,6 +36,11 @@ export function readAppTheme(storage?: PreferenceStorage): PreviewLinkTheme {
   return isAppTheme(legacy) ? legacy : 'brand';
 }
 
+export function requestedAppTheme(params: URLSearchParams): PreviewLinkTheme | undefined {
+  const [theme, duplicate] = params.getAll('theme');
+  return duplicate === undefined && isAppTheme(theme) ? theme : undefined;
+}
+
 export function saveAppTheme(theme: PreviewLinkTheme, storage?: PreferenceStorage): void {
   storePreference(THEME_KEY, theme, storage);
 }
@@ -43,6 +48,12 @@ export function saveAppTheme(theme: PreviewLinkTheme, storage?: PreferenceStorag
 export function readAppLocale(fallback: PreviewLinkLocale, storage?: PreferenceStorage): PreviewLinkLocale {
   const stored = storedPreference(LOCALE_KEY, storage);
   return PREVIEW_LINK_LOCALES.find((locale) => locale === stored) ?? fallback;
+}
+
+export function requestedAppLocale(params: URLSearchParams): PreviewLinkLocale | undefined {
+  const requested = params.getAll('locale');
+  if (requested.length !== 1) return undefined;
+  return PREVIEW_LINK_LOCALES.find((locale) => locale === requested[0]);
 }
 
 export function saveAppLocale(locale: PreviewLinkLocale, storage?: PreferenceStorage): void {
@@ -73,4 +84,5 @@ export const PREFERENCE_TRANSLATIONS = {
   themeBrand: { en: 'Brand', es: 'Marca' },
   themeLight: { en: 'Light', es: 'Claro' },
   themeDark: { en: 'Dark', es: 'Oscuro' },
+  themeForest: { en: 'Forest', es: 'Bosque' },
 } as const;

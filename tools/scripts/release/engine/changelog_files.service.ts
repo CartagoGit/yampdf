@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import { loadRegistryAt, type Registry } from './registry.helper.ts';
 import { componentReleasePaths, projectChangeNotes } from './project-changelog.service.ts';
 import { readFile, tagRevision } from './git.helper.ts';
-import { formatReleaseSection, replaceReleaseSection } from './changelog-section.service.ts';
+import { formatReleaseSection, removeReleaseSection, replaceReleaseSection } from './changelog-section.service.ts';
 import { parseCoreRange, readCoreRequirement } from './compatibility.service.ts';
 
 /** The changelog of a component lives next to it. */
@@ -104,6 +104,7 @@ export function writeComponentChangelogs(
 	versions: Record<string, string>,
 	coreVersion: string | null,
 	root: string,
+	previousDraftVersions: Readonly<Record<string, string>> = {},
 ): string[] {
 	const written: string[] = [];
 	const historicalRegistries = new Map<string, Registry | null>();
@@ -117,6 +118,11 @@ export function writeComponentChangelogs(
 		const path = changelogPath(def.path);
 		const abs = join(root, path);
 		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+		const previousVersion = previousDraftVersions[entry.component];
+		const withoutSupersededDraft = existing && previousVersion && previousVersion !== version
+			&& !tagRevision(`${def.tagPrefix}${previousVersion}`, root)
+			? removeReleaseSection(existing, (heading) => heading.startsWith(`## ${previousVersion} - `))
+			: existing;
 		const componentBaseline = plan.componentBaselines?.[entry.component];
 		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
 		const adoptedCore = def.dependsOn.includes('core')
@@ -140,9 +146,9 @@ export function writeComponentChangelogs(
 			}
 		}
 		const facts = { ...entry, nextVersion: version, notes, dependenciesChanged };
-		if (existing) {
+		if (withoutSupersededDraft) {
 			const refreshed = replaceReleaseSection(
-				existing, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adoptedCore, previousAdoptedCore),
+				withoutSupersededDraft, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adoptedCore, previousAdoptedCore),
 			);
 			if (refreshed !== null) {
 				if (refreshed !== existing) {
@@ -152,7 +158,7 @@ export function writeComponentChangelogs(
 				continue;
 			}
 		}
-		const text = renderChangelog(existing, facts, def.title, def.registry, adoptedCore, previousAdoptedCore);
+		const text = renderChangelog(withoutSupersededDraft, facts, def.title, def.registry, adoptedCore, previousAdoptedCore);
 		writeFileSync(abs, text);
 		written.push(path);
 	}

@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.0 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.0.
+- Added: bindings/dotnet/api.snapshot.json::constructor:YamPdf.YamPdfClient.Bookmark(System.String, System.Int32?), bindings/dotnet/api.snapshot.json::constructor:YamPdf.YamPdfClient.CatalogInspection(System.Collections.Generic.Dictionary<System.String, System.String>, System.String[], System.Boolean, System.String[], YamPdf.YamPdfClient.Bookmark[], System.String[]), bindings/dotnet/api.snapshot.json::constructor:YamPdf.YamPdfClient.InspectOptions(System.Boolean), bindings/dotnet/api.snapshot.json::constructor:YamPdf.YamPdfClient.InspectResult(System.Int32, System.Collections.Generic.Dictionary<System.String, System.Double>[], System.Boolean, YamPdf.YamPdfClient.CatalogInspection), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.InspectDetailedAsync(System.String, YamPdf.YamPdfClient.InspectOptions, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.Bookmark.Page(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.Bookmark.Title(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.CatalogInspection.Attachments(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.CatalogInspection.Bookmarks(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.CatalogInspection.FormNames(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.CatalogInspection.FormNamesTruncated(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.CatalogInspection.Metadata(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.CatalogInspection.PageLabels(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.InspectOptions.IncludeCatalog(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.InspectResult.BoxesMm(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.InspectResult.Catalog(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.InspectResult.Encrypted(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfClient.InspectResult.Pages(), bindings/dotnet/api.snapshot.json::type:YamPdf.YamPdfClient.Bookmark, bindings/dotnet/api.snapshot.json::type:YamPdf.YamPdfClient.CatalogInspection, bindings/dotnet/api.snapshot.json::type:YamPdf.YamPdfClient.InspectOptions, bindings/dotnet/api.snapshot.json::type:YamPdf.YamPdfClient.InspectResult.
+
+### Added
+
+- Expose opt-in catalog inspection
+
 ## 0.1.16 - 2026-12-15
 
 ### Changed

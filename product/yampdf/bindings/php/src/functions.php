@@ -196,10 +196,17 @@ function arrangePages(array $inputs, array $selections, bool $discardTaggedStruc
     return $c->call([$job], workingDirectory: '.')[0];
 }
 
-function inspect(string $pdfPath, ?Client $client = null): array
+function inspect(string $pdfPath, ?Client $client = null, bool $includeCatalog = false): array
 {
     $c = $client ?? new Client();
-    return $c->call([['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]]], workingDirectory: '.')[0];
+    $job = ['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]];
+    if ($includeCatalog) $job['includeCatalog'] = true;
+    $result = $c->call([$job], workingDirectory: '.')[0];
+    if ($includeCatalog && !is_array($result['catalog'] ?? null)) {
+        throw new YamPdfException('UNSUPPORTED_CAPABILITY', 'inspect',
+            'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection');
+    }
+    return $result;
 }
 
 /** @param list<string> $trustedRootsPem @return array{signatures:list<array{signedRevisionBytes:int,coversCurrentRevision:bool,cryptographicallyValid:bool,trustedChain:?bool,signerCertificateFingerprintsSha256:list<string>}>} */

@@ -93,7 +93,7 @@ try {
 
 	const declarations = join(outdir, 'types');
 	const tsc = spawnSync('bun', ['node_modules/typescript/bin/tsc', '--project',
-		join(packageRoot, 'tsconfig.build.json'), '--outDir', declarations, '--rootDir', root, '--noEmitOnError'],
+		join(packageRoot, 'tsconfig.build.json'), '--outDir', declarations],
 	{ cwd: root, stdio: 'inherit' });
 	if (tsc.status !== 0) throw new Error(`declaration build failed (${tsc.status})`);
 	await hoistPackageDeclarations(declarations);

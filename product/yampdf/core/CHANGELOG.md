@@ -4,6 +4,36 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.12.0 - 2026-12-15
+
+### Added
+
+- Add bounded inspect metadata and form names
+- Inspect bounded page labels
+- Inspect bounded bookmark destinations
+- Inspect bounded attachment descriptors
+- Formalize opt-in catalog inspection contract
+- Traverse bounded nested name trees
+- Bound nested catalog trees
+
+### Changed
+
+- Share bounded catalog tree budget
+
+### Fixed
+
+- Bound opt-in catalog inspection
+- Skip catalog traversal for regular inspect
+- Bound catalog form traversal by references
+- Cap catalog traversal entries
+- Reuse page index for bookmark targets
+- Preserve inspect result compatibility for catalog opt-in
+- Bound catalog metadata and preserve inspect ABI
+- Bound catalog graph inputs and output bytes
+- Reject oversized catalog text at boundaries
+- Bound every catalog form entry
+- Bound catalog tree references
+
 ## 0.11.3 - 2026-12-15
 
 ### Changed

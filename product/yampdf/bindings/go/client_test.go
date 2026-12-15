@@ -232,6 +232,14 @@ func TestActualWorkerByteAndPathParity(t *testing.T) {
 	if err := json.Unmarshal(info, &report); err != nil || report.Pages != 2 || len(report.Boxes) != 2 || report.Boxes[0].Width >= report.Boxes[1].Width {
 		t.Fatalf("ordered page metadata mismatch: %s, %v", info, err)
 	}
+	defaultResult, err := client.InspectWithOptions(ctx, output, InspectOptions{})
+	if err != nil || defaultResult.Catalog != nil || defaultResult.Pages != 2 {
+		t.Fatalf("default typed inspect changed shape: %+v, %v", defaultResult, err)
+	}
+	optInResult, err := client.InspectWithOptions(ctx, output, InspectOptions{IncludeCatalog: true})
+	if err != nil || optInResult.Catalog == nil {
+		t.Fatalf("catalog opt-in was not projected: %+v, %v", optInResult, err)
+	}
 	fileOutput := filepath.Join(dir, "file-merged.pdf")
 	published, err := client.MergeFiles(ctx, paths, fileOutput, FileMergeOptions{})
 	if err != nil || published != fileOutput {

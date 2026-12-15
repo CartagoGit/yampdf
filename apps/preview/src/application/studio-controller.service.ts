@@ -22,7 +22,7 @@ import { SummaryFeatureService } from '../features/summary/summary-feature.servi
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { parsePreviewLinkQuery, PREVIEW_LINK_LOCALES } from '../../../../libs/capabilities/preview-link.model.ts';
-import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
+import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, requestedAppLocale, requestedAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
@@ -118,8 +118,9 @@ function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
 }
 setExpectedPublicationIdentity(expectedPublicationIdentity);
 
-let lang: Lang = readAppLocale(navigator.language.startsWith('es') ? 'es' : 'en');
-let theme = readAppTheme();
+const linkParams = new URLSearchParams(location.search);
+let lang: Lang = requestedAppLocale(linkParams) ?? readAppLocale(navigator.language.startsWith('es') ? 'es' : 'en');
+let theme = requestedAppTheme(linkParams) ?? readAppTheme();
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
@@ -362,7 +363,6 @@ async function installPreviewCapabilities(): Promise<boolean> {
 		const deepLink = parsePreviewLinkQuery(location.search, installedCapabilityCatalog);
 		if (deepLink) {
 			lang = deepLink.locale;
-			theme = deepLink.theme;
 			sdkExecutionLanguage = deepLink.execution ?? '';
 			saveAppLocale(lang);
 			saveAppTheme(theme);
@@ -1382,7 +1382,7 @@ sdkExecutionSelect.addEventListener('change', () => {
 	refreshPreviewRevision();
 	setCodeState(livePreview.checked ? 'previewIdle' : 'previewPaused', 'idle');
 });
-const executionInLink = new URLSearchParams(location.search).has('execution');
+const executionInLink = linkParams.has('execution');
 if (executionInLink) {
 	sdkExecutionSelect.disabled = true;
 	previewCommand.setExecutionSelectionBlock('sdkExecutionChecking');

@@ -94,11 +94,11 @@
       "source": "job",
       "group": "inspect",
       "title": "Inspect PDF structure",
-      "description": "Return page count, physical boxes and encryption state without rendering or launching the engine.",
+      "description": "Return page count, physical boxes and encryption state without rendering or launching the engine. With includeCatalog=true, append bounded metadata, form names, page-label prefixes, direct bookmark titles/destinations, and embedded-file descriptors; streams are never extracted and the default result is unchanged.",
       "resultKind": "json",
       "bindingExport": "inspect",
       "requiredFields": ["contractVersion", "operation", "inputs|bytesBase64"],
-      "optionalFields": [],
+      "optionalFields": ["includeCatalog"],
       "examples": [{ "id": "inspect-pages", "title": "Read page geometry" }]
     },
     {

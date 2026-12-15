@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.0 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.0.
+- Added: bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.inspect(java.nio.file.Path,boolean).
+
+### Fixed
+
+- Expose bounded catalog inspection as an opt-in
+
 ## 0.1.13 - 2026-12-15
 
 ### Changed

@@ -4,6 +4,19 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.11.0 - 2026-12-15
+
+### Compatibility
+- Changed: bindings/php/src/functions.php::function:inspect.
+
+### Added
+
+- Expose opt-in catalog inspection
+
+### Fixed
+
+- Report an older worker without catalog support
+
 ## 0.10.7 - 2026-12-15
 
 ### Added
