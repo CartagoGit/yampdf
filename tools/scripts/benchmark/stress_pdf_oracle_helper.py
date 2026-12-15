@@ -3,19 +3,22 @@
 """Toolbox-only oracle: Python exposes bounded random access via the pinned pypdf parser."""
 
 import argparse
+from contextlib import nullcontext
 import json
 import re
 import resource
 import subprocess
 import tempfile
 import time
+from pathlib import Path
 
-from pypdf import PdfReader, __version__
-from pypdf.errors import PdfReadError
-from pypdf.generic import IndirectObject
+from pypdf import PdfReader, __version__, get_configuration, overwrite_configuration
+from pypdf.errors import LimitReachedError, PdfReadError
+from pypdf.generic import ContentStream, IndirectObject
 
 MARKER = re.compile(rb"\bYAMPDF-\d+-\d{6}\b")
 CACHE_INTERVAL = 256
+FULL_QPDF_CHECK_MAX_PAGES = 1_000
 MAX_TEXT_PAGE_BYTES = 1 << 20
 
 
@@ -40,7 +43,15 @@ def page_text(stream):
     require(not remaining.strip(), "Poppler output lacks its final page boundary")
 
 
-def inspect_page(page_ref, registered_field, defaults, expected, text):
+def draws_label(reader, stream, name, label):
+    operations = ContentStream(stream, reader).operations
+    operators = [operator for _, operator in operations]
+    fonts = [operands[0] for operands, operator in operations if operator == b"Tf"]
+    strings = [operands for operands, operator in operations if operator == b"Tj"]
+    return b"BT" in operators and b"ET" in operators and fonts == [name] and strings == [[label]]
+
+
+def inspect_page(reader, page_ref, registered_field, defaults, expected, poppler_text):
     page = page_ref.get_object()
     number = expected["pageNumber"]
     require(page["/Type"] == "/Page", f"page {number}: expected a leaf page")
@@ -50,10 +61,11 @@ def inspect_page(page_ref, registered_field, defaults, expected, text):
         and page["/Rotate"] == expected["rotation"],
         f"page {number}: geometry or rotation differs",
     )
-    require(
-        MARKER.findall(text) == [expected["marker"].encode("ascii")],
-        f"page {number}: ordered text marker differs",
-    )
+    if poppler_text is not None:
+        require(
+            MARKER.findall(poppler_text) == [expected["marker"].encode("ascii")],
+            f"page {number}: ordered Poppler marker differs",
+        )
     annotations = [item.get_object() for item in page["/Annots"]]
     require(len(annotations) == 2, f"page {number}: expected a link and widget")
     links = [annotation for annotation in annotations if annotation["/Subtype"] == "/Link"]
@@ -84,19 +96,42 @@ def inspect_page(page_ref, registered_field, defaults, expected, text):
         and defaults["/DR"]["/Font"][f"/{form['font']}"]["/BaseFont"] == "/Helvetica",
         f"page {number}: editable field, value, or default resources differ",
     )
+    font = f"/{form['font']}"
+    require(page["/Resources"]["/Font"][font]["/BaseFont"] == "/Helvetica", f"page {number}: page font differs")
+    require(
+        draws_label(reader, page["/Contents"], font, expected["marker"]),
+        f"page {number}: ordered text drawing operations differ",
+    )
     appearance = widget["/AP"]["/N"]
     require(
         appearance["/Subtype"] == "/Form"
-        and f"({form['value']}) Tj".encode("ascii") in appearance.get_data(),
+        and appearance["/Resources"]["/Font"][font]["/BaseFont"] == "/Helvetica"
+        and draws_label(reader, appearance, font, form["value"]),
         f"page {number}: widget appearance differs",
     )
 
 
+def cgroup_peak_bytes():
+    try:
+        return int(Path("/sys/fs/cgroup/memory.peak").read_text().strip())
+    except (OSError, ValueError):
+        return None
+
+
 def inspect(path, expectation_path, count):
-    checked = subprocess.run(
-        ["qpdf", "--check", path], capture_output=True, check=False, text=True
-    )
-    require(checked.returncode == 0, f"qpdf syntax check failed: {checked.stderr.strip()[:4096]}")
+    started = time.monotonic()
+    qpdf_mode = "--check" if count <= FULL_QPDF_CHECK_MAX_PAGES else "--show-npages"
+    checked = subprocess.run(["qpdf", qpdf_mode, path], capture_output=True, check=False, text=True)
+    require(checked.returncode == 0, f"qpdf {qpdf_mode} failed ({checked.returncode}): {checked.stderr.strip()[:4096]}")
+    if qpdf_mode == "--show-npages":
+        require(checked.stdout.strip() == str(count), "qpdf page count differs")
+    qpdf_ms = (time.monotonic() - started) * 1_000
+    qpdf_peak_rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
+
+    # The native writer emits flat Pages/Kids and AcroForm/Fields arrays.
+    # Increase only this parser limit to the exact declared large workload.
+    array_limit = max(get_configuration().array_maximum_element_count, count)
+    overwrite_configuration(array_maximum_element_count=array_limit)
     with open(path, "rb") as source, open(expectation_path, encoding="utf-8") as expectations:
         # Passing a seekable file avoids reading the entire output as a bytes
         # object. The index and both flat reference arrays are count-bounded.
@@ -108,34 +143,49 @@ def inspect(path, expectation_path, count):
         form = catalog["/AcroForm"]
         fields = form["/Fields"]
         require(count == int(page_tree["/Count"]) == len(pages) == len(fields), "page or field count differs")
-        with subprocess.Popen(["pdftotext", "-layout", path, "-"], stdout=subprocess.PIPE) as poppler:
+        text_check = subprocess.Popen(
+            ["pdftotext", "-layout", path, "-"], stdout=subprocess.PIPE
+        ) if qpdf_mode == "--check" else nullcontext()
+        with text_check as poppler:
             try:
-                texts = page_text(poppler.stdout)
+                texts = page_text(poppler.stdout) if poppler else None
                 for number, (page, field) in enumerate(zip(pages, fields), start=1):
                     line = expectations.readline()
                     require(bool(line), "expectations ended before the measured page count")
                     expected = json.loads(line)
                     require(expected["pageNumber"] == number, "expectations are out of order")
-                    text = next(texts, None)
-                    require(text is not None, f"page {number}: no text page from Poppler")
-                    inspect_page(page, field, form, expected, text)
+                    text = next(texts, None) if texts is not None else None
+                    if texts is not None:
+                        require(text is not None, f"page {number}: no text page from Poppler")
+                    inspect_page(reader, page, field, form, expected, text)
                     if number % CACHE_INTERVAL == 0:
                         # Keep the parsed xref and independent page/field lists.
                         # Parsed leaf objects are disposable after verification.
                         reader.resolved_objects.clear()
                 require(not expectations.readline(), "expectations exceed the measured page count")
-                require(next(texts, None) is None, "Poppler page count exceeds the measured page count")
-                require(poppler.wait() == 0, "Poppler text extraction failed")
+                if poppler:
+                    require(next(texts, None) is None, "Poppler page count exceeds the measured page count")
+                    require(poppler.wait() == 0, "Poppler text extraction failed")
             finally:
-                if poppler.poll() is None:
+                if poppler and poppler.poll() is None:
                     poppler.kill()
     qpdf = subprocess.check_output(["qpdf", "--version"], text=True).splitlines()[0]
-    poppler = subprocess.run(["pdftotext", "-v"], capture_output=True, check=True, text=True)
+    poppler_version = None
+    if qpdf_mode == "--check":
+        poppler = subprocess.run(["pdftotext", "-v"], capture_output=True, check=True, text=True)
+        poppler_version = poppler.stderr.splitlines()[0]
     return {
         "qpdf": qpdf,
-        "poppler": poppler.stderr.splitlines()[0],
+        "poppler": poppler_version,
+        "textMode": "pypdf-content-stream-and-poppler" if poppler_version else "pypdf-content-stream",
         "pypdf": __version__,
-        "qpdfCheck": checked.stdout,
+        "qpdfMode": qpdf_mode,
+        "qpdfOutput": checked.stdout,
+        "qpdfMs": qpdf_ms,
+        "qpdfPeakRssKiB": qpdf_peak_rss,
+        "pypdfArrayElementLimit": array_limit,
+        "verificationMs": (time.monotonic() - started) * 1_000,
+        "verificationPeakCgroupBytes": cgroup_peak_bytes(),
         "pagesVerified": count,
     }
 
@@ -187,6 +237,6 @@ if __name__ == "__main__":
         else:
             require(0 < args.count <= 150_000, "oracle count is outside the declared stress range")
             receipt = inspect(args.pdf, args.expectations, args.count)
-    except (OSError, KeyError, ValueError, PdfReadError, subprocess.SubprocessError) as error:
+    except (OSError, KeyError, ValueError, PdfReadError, LimitReachedError, subprocess.SubprocessError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(receipt))

@@ -115,10 +115,17 @@ an independently registered editable text field.
 
 Disk availability and corpus construction are recorded before worker timing.
 The constrained worker and verification containers run separately with
-network access disabled. qpdf checks PDF syntax, Poppler checks every ordered
-text marker, and pypdf checks geometry, destination references, field values,
-appearance, and widget ownership. The summary records the verified worker,
-input and output digests, resource policy, timing boundary, and oracle status.
+network access disabled. The strict pypdf parser checks the catalog and every
+page, box, rotation, link destination, field, widget and appearance. It
+decodes the text-drawing operators on every page and compares ordered markers
+and fonts. At 10 and 1,000 pages, Poppler corroborates the ordered text and
+qpdf runs its full syntax check. At 150,000 pages, qpdf independently checks
+the page count within the 2 GiB verification budget. Full qpdf syntax
+verification exceeded 3 GiB on the repeated rehearsal, and Poppler form
+processing delayed text verification. The 150,000-page pypdf run raises its
+array limit to the declared count for the flat page and field arrays. The
+summary records the verified worker, input and output digests, resource
+policy, separate worker and verification times, and the actual oracle mode.
 The runner retains the request, expectations, worker manifest, summary, and
 output and removes its generated input directory.
 
