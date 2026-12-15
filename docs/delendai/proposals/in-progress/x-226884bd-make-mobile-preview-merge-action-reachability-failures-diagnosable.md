@@ -2,7 +2,7 @@
 id: x-226884bd
 title: "Make mobile Preview merge-action reachability failures diagnosable"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
