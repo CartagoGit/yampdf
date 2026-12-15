@@ -39,6 +39,7 @@ Preview currently infers installed execution from the example operation map and 
   - "Run `bun run typecheck` and `bun run validate`. The compiled catalog uses the descriptor operations to select installed execution, without introducing a second runtime allowlist."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @5ba80fb
 
 ## acceptance
 
