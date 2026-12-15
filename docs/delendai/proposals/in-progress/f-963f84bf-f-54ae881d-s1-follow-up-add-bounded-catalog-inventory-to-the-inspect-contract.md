@@ -2,7 +2,7 @@
 id: f-963f84bf
 title: "f-54ae881d S1 follow-up: Add bounded catalog inventory to the inspect contract"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-15
