@@ -2,7 +2,7 @@
 id: x-687169e9
 title: "Certify the shared shell in the full Preview suite"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-14
@@ -36,6 +36,7 @@ Hosted Preview run 49419613933 and a focused local replay show assertions left b
 - acceptance:
   - "`bun test apps/preview/tests/editor.spec.ts apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable|Sass entrypoint composes' --timeout 120000` passes the Sass ownership and 1440, 1280 and 390px browser cases."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `fd976461c197`
 
 ## acceptance
 
@@ -45,4 +46,4 @@ Hosted Preview run 49419613933 and a focused local replay show assertions left b
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T23:57:48.560Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-687169e9-all-G2/certify-shared-preview-chrome"}
+- ledger: {"activeMs":301000,"agent":"gpt-6-luna","at":"2026-12-14T23:57:48.560Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/x-687169e9-all-G2/certify-shared-preview-chrome","wallMs":301000}
