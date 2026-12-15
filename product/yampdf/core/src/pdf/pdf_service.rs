@@ -310,14 +310,14 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 	let mut attachments = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
 		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
-			if let Ok(node) = names.get(b"EmbeddedFiles") { let mut budget = 0; let mut seen = HashSet::new(); walk_name_tree(doc, node, 0, &mut budget, &mut seen, &mut attachments); }
+			if let Ok(node) = names.get(b"EmbeddedFiles") { for (key, _) in catalog_tree_pairs(doc, node, b"Names") { if let Some(key) = bounded_catalog_text(key) { attachments.push(key); } } }
 		}
 		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
 			let mut seen = HashSet::new();
 			if let Some(Object::Reference(first)) = outlines.get(b"First").ok() { walk_outline(doc, *first, 0, &pages, &mut seen, &mut bookmarks); }
 		}
 		if let Ok(node) = catalog.get(b"PageLabels") {
-			let mut budget = 0; let mut seen = HashSet::new(); let mut entries = Vec::new(); walk_number_tree(doc, node, 0, &mut budget, &mut seen, &mut entries); for (index, prefix) in entries { page_labels.push(format!("{index}:{prefix}")); }
+			for (index, value) in catalog_tree_pairs(doc, node, b"Nums") { if let Ok(index) = doc.dereference(index).ok().and_then(|(_, o)| o.as_i64().ok()).ok_or(()) { let prefix = doc.dereference(value).ok().and_then(|(_, o)| o.as_dict().ok()).and_then(|d| d.get_deref(b"P", doc).ok()).and_then(bounded_catalog_text).unwrap_or_default(); page_labels.push(format!("{index}:{prefix}")); } }
 		}
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
@@ -360,6 +360,27 @@ fn bounded_catalog_text(value: &Object) -> Option<String> {
 	if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
 	let text = decode_text_string(value).ok()?;
 	(text.len() <= MAX_CATALOG_STRING_BYTES).then_some(text)
+}
+
+fn catalog_tree_pairs<'a>(doc: &'a Document, root: &'a Object, leaf_key: &[u8]) -> Vec<(&'a Object, &'a Object)> {
+	let mut pending = vec![(std::slice::from_ref(root), 0)];
+	let mut budget = MAX_CATALOG_FORM_NODES;
+	let mut seen = HashSet::new();
+	let mut pairs = Vec::new();
+	while let Some((nodes, depth)) = pending.pop() {
+		let Some((node, siblings)) = nodes.split_first() else { continue };
+		if budget == 0 { break; }
+		budget -= 1;
+		pending.push((siblings, depth));
+		let Ok((id, object)) = doc.dereference(node) else { continue };
+		if id.is_some_and(|id| !seen.insert(id)) { continue; }
+		let Ok(dict) = object.as_dict() else { continue };
+		if let Ok(entries) = dict.get_deref(leaf_key, doc).and_then(Object::as_array) {
+			for pair in entries.chunks_exact(2).take(budget).take(MAX_CATALOG_FORM_NAMES.saturating_sub(pairs.len())) { budget = budget.saturating_sub(1); pairs.push((&pair[0], &pair[1])); }
+		}
+		if depth < MAX_CATALOG_FORM_DEPTH { if let Ok(kids) = dict.get_deref(b"Kids", doc).and_then(Object::as_array) { pending.push((kids, depth + 1)); } }
+	}
+	pairs
 }
 
 fn walk_name_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, seen: &mut HashSet<ObjectId>, out: &mut Vec<String>) {
