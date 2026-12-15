@@ -37,6 +37,7 @@ The review of x-89d2e086 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`gh run view <run-id> --json conclusion,headSha,jobs` and its `yampdf-certification-v1-<attempt>` artifact prove an integrated hosted run certifies the exact candidate SHA after executing Docs browser tests, including the S1 handoff, offline verified outputs and the static Pages build. Failure, cancellation, skip, missing or mismatched Docs evidence leaves certification uncovered. — proven by tools/scripts/ci/certification.spec.ts, tools/scripts/release/engine/tests/release_gates.spec.ts, tools/scripts/package/preview-project-rehearsal.spec.ts, tools/scripts/package/registry-candidate.spec.ts"
+- shipped-in: `191e8e6d8e4b`
 
 ## acceptance
 
