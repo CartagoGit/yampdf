@@ -38,10 +38,10 @@ The current inspect contract reports only page count, physical boxes, and encryp
 - acceptance:
   - "Scenario: `cargo test --manifest-path product/yampdf/core/Cargo.toml inspect_catalog --locked` proves deterministic metadata, page-label, bookmark title/destination, form-name, and embedded-file descriptor fixtures with explicit maximum depth/count/string limits and no extraction."
   - "Scenario: `bun run validate` passes with the neutral schema, capability registry, and all SDK result projections synchronized; existing inspect page/box/encryption behavior remains backward compatible."
-- ledger: {"activeMs":2327401,"agent":"gpt-5.6-luna","at":"2026-12-15T06:40:29.401Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-15f15f8b-S1/bounded-pdf-catalog-inspection","wallMs":4494401}
 - shipped-in: `053d59d78a18`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":2560000,"agent":"gpt-5.6-luna","at":"2026-12-15T06:40:29.401Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-15f15f8b-S1/bounded-pdf-catalog-inspection","wallMs":4727000}
 
 ## acceptance
 
