@@ -67,6 +67,7 @@ export function applyAppTheme(root: HTMLElement, theme: PreviewLinkTheme, animat
 }
 
 export const PREFERENCE_TRANSLATIONS = {
+  brandBanner: { en: 'View YamPdf banner', es: 'Ver el banner de YamPdf' },
   language: { en: 'Language', es: 'Idioma' },
   theme: { en: 'Theme', es: 'Tema' },
   themeBrand: { en: 'Brand', es: 'Marca' },

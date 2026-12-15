@@ -9,7 +9,6 @@ export function AppShellComponent() {
 		<>
 			<AppHeader className="topbar app-bar app-shell__bar app-shell__bar--sticky" identity={
 				<AppIdentity
-					logoSrc="/favicon.svg"
 					name="Preview studio"
 					description="Real PDF · real measurements · direct download"
 					label="YamPdf Preview"
