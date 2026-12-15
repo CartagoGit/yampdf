@@ -37,6 +37,7 @@ Inspection and a local reproduction confirmed that the count branch could discar
 - acceptance:
   - "Run `bun test product/yampdf/bindings/ts/test/repeat-validation.spec.ts --bail` to prove malformed jobs, ambiguous modes and invalid counts return INVALID_INPUT without launching a worker, and null, undefined or throwing conversions return indexed CANCELLED without rendering."
   - "Run `bun run typecheck` and `bun run validate` to verify the mutually exclusive public input type without changing either successful operation path."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/repeat-validation.spec.ts @f23f82c
 
 ## acceptance
 
