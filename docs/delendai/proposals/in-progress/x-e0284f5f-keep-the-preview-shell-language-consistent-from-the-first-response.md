@@ -2,7 +2,7 @@
 id: x-e0284f5f
 title: "Keep the Preview shell language consistent from the first response"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
