@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-c98e60c9",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-c98e60c9-all-G2/orphan-check",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T01:39:46.943Z"
+}
