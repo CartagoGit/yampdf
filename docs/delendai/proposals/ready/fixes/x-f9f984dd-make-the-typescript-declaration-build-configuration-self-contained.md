@@ -30,7 +30,7 @@ In an exact develop 106b8aff archive with bun install --frozen-lockfile and Type
 - global_gate: none
 
 ### S1 — Use the same declaration source root for direct compilation and packaging
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/tsconfig.build.json`, `tools/scripts/package/build-ts-binding.script.ts`
 - **Gate**: type
 - **Decisions**: Declare the repository-relative source root and noEmitOnError in the build config. Direct config emission goes to an ignored scratch directory to keep the raw source hierarchy separate from the published dist. The existing builder overrides only outDir with its temporary staging path and retains package declaration flattening and ESM/CommonJS extension rewriting.
@@ -38,6 +38,8 @@ In an exact develop 106b8aff archive with bun install --frozen-lockfile and Type
   - "`bun node_modules/typescript/bin/tsc --project product/yampdf/bindings/ts/tsconfig.build.json` exits zero with a frozen dependency install, includes the imported monorepo sources and leaves the published dist untouched."
   - "`bun tools/scripts/package/build-ts-binding.script.ts` exits zero and produces dist/index.js, dist/index.cjs, dist/worker-provision.js, dist/types/index.d.ts and dist/types/index.d.cts in the original locations."
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves existing public ESM and CommonJS imports and declarations remain usable."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
