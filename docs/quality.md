@@ -306,6 +306,24 @@ process checks both trusted fingerprints and each revision's ByteRange, and
 qpdf independently counts 200,000 pages in the approved file. Both incremental
 prefix comparisons cover every byte of the preceding revision.
 
+A follow-up used the same retained input
+(SHA-256 `e48f5a04e47c4e4b80ba8127143c086d1f78067f3fdc12682e8cdc7bf8c21aeb`)
+for two baseline runs and two optimized runs on WSL2. The optimized worker
+keeps only checked byte ranges and the bounded CMS envelopes from the parsed
+document and releases the object graph before CMS verification.
+
+| Phase | Baseline peak RSS | Optimized peak RSS |
+| --- | ---: | ---: |
+| Certification | 5,255,728–5,422,616 KiB | 5,293,612–5,342,856 KiB |
+| Approval | 5,269,956–5,341,932 KiB | 5,283,516–5,427,400 KiB |
+| Signature verification | 4,698,480–4,700,092 KiB | 4,401,844–4,403,140 KiB |
+
+Verification used about 290 MiB less peak RSS in both runs. The certification
+and approval peaks varied across runs. Verification took 8.896–19.306 s in
+the baseline and 12.990–23.134 s with the change under variable host load.
+Each run independently confirmed the same page count, signed revision coverage,
+trusted synthetic signer fingerprints and original byte prefixes.
+
 Prepare the pinned toolbox and fetch the annotated v0.29.0 Git tag. From the
 repository root, use a fresh output directory and perform the same profile.
 
