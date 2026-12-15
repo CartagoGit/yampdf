@@ -2,7 +2,7 @@
 id: x-194389b4
 title: "x-f9c43dce S1 follow-up: Prepare the selected SDK archives with the supported release recipe"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
