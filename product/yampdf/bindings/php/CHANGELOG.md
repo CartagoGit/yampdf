@@ -1,0 +1,182 @@
+# YamPdf PHP binding — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
+nothing here is typed by hand.
+
+## 0.11.1 - 2026-12-15
+
+### Fixed
+
+- Preserve byte-only render results
+
+## 0.11.0 - 2026-12-15
+
+### Compatibility
+- Changed: bindings/php/src/functions.php::function:inspect.
+
+### Added
+
+- Expose opt-in catalog inspection
+
+### Fixed
+
+- Report an older worker without catalog support
+
+## 0.10.7 - 2026-12-15
+
+### Added
+
+- Provision the certified worker on first Composer use
+
+### Fixed
+
+- Defer installed worker setup until the first call
+- Certify worker setup across Composer vendor layouts
+
+## 0.10.6 - 2026-12-14
+
+### Changed
+- Updated YamPdf Core to 0.11.2.
+
+## 0.10.5 - 2026-12-14
+
+### Changed
+- Updated YamPdf Core to 0.11.1.
+
+## 0.10.4 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.11.0.
+- Changed production dependency requirements or locked versions.
+
+### Fixed
+
+- Honor the SDK Sass cache and bound activation metadata
+
+## 0.10.3 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.10.3.
+
+### Fixed
+
+- Share the restricted worker environment with Python and PHP
+- Use monotonic worker deadlines
+
+## 0.10.2 - 2026-12-13
+
+### Changed
+- Updated YamPdf Core to 0.10.2.
+
+## 0.10.1 - 2026-12-13
+
+### Changed
+- Updated YamPdf Core to 0.10.1.
+
+## 0.10.0 - 2026-12-13
+
+### Compatibility
+- Updated YamPdf Core to 0.10.0.
+- Changed production dependency requirements or locked versions.
+
+### Changed
+
+- Declare public SDK render execution in the capability catalog
+
+## 0.9.2 - 2026-12-12
+
+### Changed
+- Updated YamPdf Core to 0.9.2.
+
+## 0.9.1 - 2026-12-12
+
+### Changed
+- Updated YamPdf Core to 0.9.1.
+
+## 0.9.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+- Changed: bindings/php/src/functions.php::function:arrangePages.
+
+### Added
+
+- Expose PDF collation in adapters and copyable examples
+
+### Fixed
+
+- Resolve explicit worker paths from the caller
+
+## 0.8.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.8.0.
+- Added: bindings/php/src/functions.php::function:arrangePages.
+
+## 0.7.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.7.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.1.
+
+## 0.7.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/php/src/functions.php::function:renderJob, bindings/php/src/functions.php::function:signPdf, bindings/php/src/functions.php::function:signPdfBytes, bindings/php/src/functions.php::function:verifySignatures, bindings/php/src/functions.php::function:verifySignaturesBytes.
+
+## 0.6.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.1.
+
+## 0.6.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.0.
+
+## 0.5.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.5.0.
+- Added: bindings/php/src/functions.php::function:mergeFiles.
+- Changed: bindings/php/src/Client.php::function:call.
+
+## 0.4.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.4.0.
+
+## 0.3.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.3.0.
+- Added: bindings/php/src/functions.php::function:mergeBytes.
+
+## 0.2.2 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.2.2.
+
+## 0.2.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.2.1.
+
+## 0.2.0 - 2026-12-10
+
+### Changed
+- Updated YamPdf Core to 0.2.0.
+- Added: bindings/php/src/Client.php::function:parseFrames, bindings/php/src/functions.php::function:absolutePath, bindings/php/src/functions.php::function:version.
+- Changed: bindings/php/src/functions.php::function:save.
+
+## 0.1.1 - 2026-12-04
+
+### Changed
+- Updated YamPdf Core to 0.1.1.
+- Added: bindings/php/src/functions.php::function:version.

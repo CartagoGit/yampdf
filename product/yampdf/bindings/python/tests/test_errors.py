@@ -1,0 +1,213 @@
+"""The codes a caller may rely on — Python binding.
+
+The contract (docs/planning/03-api-contract.md) states ONE table: the same
+failure carries the same code in every language. This suite proves the
+Python half of it against the REAL worker path — a real process that really
+sleeps, really cannot be started, really fails. Nothing is mocked, because
+a mocked spawn proves nothing about what a caller sees.
+
+The three rows below are the SAME rows, with the SAME names, that
+bindings/ts/test/errors.spec.ts and the PHP contract suite prove. The names
+are the join: 'timeout', 'cannot-be-started' and 'failed-after-start' mean
+the same failure in all three languages.
+
+Run: python3 product/yampdf/bindings/python/tests/test_errors.py
+"""
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(os.path.abspath(__file__)).parents[3]
+sys.path.insert(0, str(ROOT / "bindings" / "python" / "src"))
+import yampdf  # noqa: E402
+from yampdf.client import _NATIVE_WORKER, _ROOT, YamPdfError  # noqa: E402
+
+JOB = {"html": "<p>x</p>", "size": "A5"}
+
+
+def _worker(path: str, body: str, mode: int = 0o755) -> str:
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(body)
+    os.chmod(path, mode)
+    return path
+
+
+class SharedErrorTable(unittest.TestCase):
+    """The same rows, with the same names, as the other two languages."""
+
+    def test_source_checkout_worker_paths_follow_product_directory(self):
+        self.assertEqual(_ROOT, ROOT)
+        self.assertEqual(_NATIVE_WORKER, ROOT / "core" / "target" / "release" / "yampdf-worker")
+
+    def setUp(self) -> None:
+        self._dir = tempfile.mkdtemp(prefix="yampdf-codes-")
+        self.addCleanup(shutil.rmtree, self._dir, ignore_errors=True)
+        self._before = os.environ.get("YAMPDF_WORKER")
+
+    def tearDown(self) -> None:
+        if self._before is None:
+            os.environ.pop("YAMPDF_WORKER", None)
+        else:
+            os.environ["YAMPDF_WORKER"] = self._before
+
+    def _code_of(self, worker: str, timeout: float) -> str:
+        os.environ["YAMPDF_WORKER"] = worker
+        with self.assertRaises(YamPdfError) as caught:
+            yampdf.render(JOB, timeout=timeout)
+        return caught.exception.code
+
+    def test_timeout_is_render_timeout(self) -> None:
+        # A worker that ran out of time is a TIMEOUT. Before the fix the
+        # TimeoutExpired escaped as a raw subprocess.TimeoutExpired, so a
+        # caller catching YamPdfError to handle a timeout never saw it.
+        worker = _worker(os.path.join(self._dir, "sleeping"), "#!/bin/sh\nsleep 30\n")
+        self.assertEqual(self._code_of(worker, 0.5), "RENDER_TIMEOUT")
+
+    def test_missing_interpreter_is_engine_unavailable(self) -> None:
+        missing = _worker(
+            os.path.join(self._dir, "no-interpreter"),
+            "#!/nonexistent/interpreter\nexit 0\n",
+        )
+        self.assertEqual(self._code_of(missing, 5.0), "ENGINE_UNAVAILABLE")
+
+    def test_unexecutable_worker_is_engine_unavailable(self) -> None:
+        unexecutable = _worker(
+            os.path.join(self._dir, "not-executable"),
+            "#!/bin/sh\nexit 0\n",
+            mode=0o644,
+        )
+        self.assertEqual(self._code_of(unexecutable, 5.0), "ENGINE_UNAVAILABLE")
+
+    def test_failed_after_start_is_io_error(self) -> None:
+        # The worker started and then refused: the transport worked and the
+        # job failed. That is a broken transport, not an unavailable engine
+        # and not a timeout.
+        worker = _worker(os.path.join(self._dir, "failing"), "#!/bin/sh\nexit 3\n")
+        self.assertEqual(self._code_of(worker, 5.0), "IO_ERROR")
+
+    def test_inspect_catalog_opt_in_rejects_legacy_worker(self) -> None:
+        request = Path(self._dir) / "request.json"
+        inspection = {"pages": 1, "boxesMm": [{"w": 148, "h": 210}], "encrypted": False}
+        script = f"""#!/usr/bin/env python3
+import json
+import struct
+import sys
+from pathlib import Path
+
+Path({str(request)!r}).write_bytes(sys.stdin.buffer.read())
+payload = json.dumps({inspection!r}).encode()
+header = json.dumps({{"ok": True, "kind": "json", "payloadLength": len(payload)}}).encode()
+sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
+"""
+        os.environ["YAMPDF_WORKER"] = _worker(os.path.join(self._dir, "legacy-inspection"), script)
+
+        with self.assertRaises(YamPdfError) as error:
+            yampdf.inspect("legacy.pdf", include_catalog=True)
+        self.assertEqual(error.exception.code, "UNSUPPORTED_CAPABILITY", error.exception.message)
+        self.assertIs(json.loads(request.read_bytes())["includeCatalog"], True)
+
+        self.assertEqual(yampdf.inspect("legacy.pdf"), inspection)
+        self.assertNotIn("includeCatalog", json.loads(request.read_bytes()))
+
+    def test_a_permission_error_is_never_a_raw_exception(self) -> None:
+        # Before the fix a PermissionError escaped as a native Python
+        # exception, so a caller catching YamPdfError never saw it. Every
+        # failure the binding raises must be a YamPdfError.
+        unexecutable = _worker(
+            os.path.join(self._dir, "not-executable-2"),
+            "#!/bin/sh\nexit 0\n",
+            mode=0o644,
+        )
+        os.environ["YAMPDF_WORKER"] = unexecutable
+        try:
+            yampdf.render(JOB, timeout=5.0)
+        except YamPdfError:
+            pass
+        except (OSError, subprocess.SubprocessError) as e:
+            self.fail(f"the failure escaped as a raw {type(e).__name__}")
+        else:
+            self.fail("the call did not fail")
+
+    def test_the_cause_and_the_operation_are_never_lost(self) -> None:
+        os.environ["YAMPDF_WORKER"] = _worker(
+            os.path.join(self._dir, "sleeping-2"), "#!/bin/sh\nsleep 30\n"
+        )
+        with self.assertRaises(YamPdfError) as caught:
+            yampdf.render(JOB, timeout=0.5)
+        self.assertIsInstance(
+            caught.exception.__cause__,
+            subprocess.TimeoutExpired,
+            "the raised error must keep the original timeout as its cause",
+        )
+        self.assertEqual(caught.exception.operation, "worker")
+        self.assertTrue(caught.exception.message)
+
+
+    @unittest.skipUnless(sys.platform == "linux", "ordinary worker ownership is qualified on Linux")
+    def test_timeout_terminates_only_the_owned_worker_group(self) -> None:
+        def identity(pid):
+            try:
+                fields = Path(f"/proc/{pid}/stat").read_text().rsplit(") ", 1)[1].split()
+            except FileNotFoundError:
+                return None
+            return fields[0], fields[2], fields[19]
+
+        def still_running(pid, start):
+            current = identity(pid)
+            return current is not None and current[0] != "Z" and current[2] == start
+
+        report = Path(self._dir) / "owned.json"
+        worker = _worker(os.path.join(self._dir, "owned"), f"""#!{sys.executable}
+import json, os, subprocess, sys, time
+from pathlib import Path
+child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
+records = []
+for pid in (os.getpid(), child.pid):
+    fields = Path(f"/proc/{{pid}}/stat").read_text().rsplit(") ", 1)[1].split()
+    records.append((pid, fields[2], fields[19]))
+report = Path({str(report)!r})
+pending = report.with_suffix(".tmp")
+pending.write_text(json.dumps(records))
+pending.replace(report)
+time.sleep(8)
+""")
+        control = subprocess.Popen(["sleep", "8"], start_new_session=True)
+        records = []
+        try:
+            os.environ["YAMPDF_WORKER"] = worker
+            with self.assertRaises(YamPdfError) as caught:
+                yampdf.render({**JOB, "html": "<p>" + "x" * (256 * 1024) + "</p>"}, timeout=0.6)
+            self.assertEqual((caught.exception.code, caught.exception.operation), ("RENDER_TIMEOUT", "worker"))
+            self.assertIsInstance(caught.exception.__cause__, subprocess.TimeoutExpired)
+            records = json.loads(report.read_text())
+            self.assertEqual(len(records), 2)
+            self.assertEqual(records[0][1], str(records[0][0]))
+            self.assertEqual(records[0][1], records[1][1])
+            deadline = time.monotonic() + 0.2
+            while any(still_running(pid, start) for pid, _, start in records) and time.monotonic() < deadline:
+                time.sleep(0.005)
+            self.assertTrue(all(not still_running(pid, start) for pid, _, start in records))
+            self.assertIsNone(control.poll())
+        finally:
+            control.kill()
+            control.wait(timeout=1)
+            if not records and report.is_file():
+                records = json.loads(report.read_text())
+            for pid, _, start in records:
+                if still_running(pid, start):
+                    try:
+                        os.kill(pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+
+
+
+if __name__ == "__main__":
+    unittest.main()
