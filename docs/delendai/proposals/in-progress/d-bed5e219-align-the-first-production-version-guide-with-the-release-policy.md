@@ -2,7 +2,7 @@
 id: d-bed5e219
 title: "Align the first-production version guide with the release policy"
 kind: docs
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
