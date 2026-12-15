@@ -16,8 +16,13 @@
 ## First publishable version (proposal)
 Rust core + C ABI; TS/JS (Node and Bun), PHP, Python; CSS/SCSS; HTML render, batches, repeat, merge, split, compose, mixed sizes, dimensional inspection; secure runtime download/selection and offline packaging. Prioritize Linux x64; macOS ARM64 and Windows x64 as the next verified platforms. Do not claim support for all three until they pass final installation tests. Rust and C are interfaces of the core/SDK itself; publish to crates.io only after verifying distribution and policies.
 
-## Out of scope for v1
+## Exclusions from the initial scope
 Own HTML/CSS engine, template language, interpretation of Angular/React/Vue/Livewire, component discovery, database access, automatic capture, mandatory HTTP server, WYSIWYG visual editor, signatures, certified PDF/A/X/UA, arbitrary content editing, OCR, mobile and edge. A normal web browser can print HTML but cannot retrieve the bytes of the native print PDF; do not promise equivalence with the native backend. WASM for pure PDF operations is a separate investigation.
+
+The current [optional signing profile](../quality.md#optional-certification-and-approval-memory)
+records the qualified certification, approval and verification workflow. The
+[distribution guide](../distribution.md) and [release ledger](../../releases/state.json)
+record current package channels and actual publication.
 
 ## Target user and value
 Developers producing documents from their own data, especially labels, invoices, packing slips and catalogs. The differentiator must be demonstrated against calling Chromium directly: simple installation, efficient batches, exact sizes, integrated PDF operations and a coherent API. Do not claim superiority without comparative tests.
