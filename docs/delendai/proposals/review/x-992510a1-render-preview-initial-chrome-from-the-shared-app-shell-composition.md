@@ -2,7 +2,7 @@
 id: x-992510a1
 title: "Render Preview initial chrome from the shared app-shell composition"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -31,13 +31,16 @@ apps/preview/public/index.html currently hardcodes the brand header, language/th
 - global_gate: none
 
 ### S1 — Make the Preview bootstrap and runtime chrome one composition
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/components/_app-shell.scss`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/preview-ui.unit.spec.ts`, `libs/app-shell/preview-chrome.component.tsx`, `libs/app-shell/app-header.component.tsx`, `libs/app-shell/preferences.component.tsx`, `apps/preview/package.json`, `bun.lock`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Scenario: `bun test apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/preview.spec.ts --bail` proves the root loopback response has one shared header/control composition, preserves English/Spanish labels, theme controls, keyboard/focus behavior, and does not eagerly import editor-format or PDF-viewer chunks before the app mount."
   - "Scenario: `bun run validate` passes and the preview root response remains usable before hydration, with no duplicate header/selects/theme swatches after AppShell mounts."
+- shipped-in: `c92e0b8b4b9f`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
@@ -47,4 +50,4 @@ apps/preview/public/index.html currently hardcodes the brand header, language/th
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-15T00:06:13.292Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-5.6-luna/x-992510a1-all/shared-preview-initial-chrome"}
+- ledger: {"activeMs":2715570,"agent":"gpt-5.6-luna","at":"2026-12-15T00:06:13.292Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-992510a1-all/shared-preview-initial-chrome","wallMs":3500570}
