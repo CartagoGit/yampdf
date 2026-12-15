@@ -2,12 +2,14 @@
 id: x-75ce0120
 title: "Refresh the untagged pre-alpha notes without preparation commits"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T08:28:11.861Z
+shipped-in:
+  - "18bf481a1242"
 ---
 
 # x-75ce0120 — Refresh the untagged pre-alpha notes without preparation commits
