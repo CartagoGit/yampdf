@@ -2,7 +2,7 @@
 id: x-21f33e01
 title: "x-67b11c43 S1 follow-up: Stage the exact TypeScript candidate using the existing native tooling and verify the receipt offline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
