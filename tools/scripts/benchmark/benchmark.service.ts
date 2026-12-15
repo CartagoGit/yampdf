@@ -44,13 +44,19 @@ export function pdfPageFixture(pageIndex: number): Uint8Array {
 		'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
 		`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
 	];
+	return syntheticPdf(objects);
+}
+
+export function syntheticPdf(objects: readonly string[]): Uint8Array {
 	const chunks = ['%PDF-1.4\n'];
 	const offsets = [0];
+	let xrefOffset = Buffer.byteLength(chunks[0]!);
 	for (const [index, body] of objects.entries()) {
-		offsets.push(Buffer.byteLength(chunks.join('')));
-		chunks.push(`${index + 1} 0 obj\n${body}\nendobj\n`);
+		offsets.push(xrefOffset);
+		const object = `${index + 1} 0 obj\n${body}\nendobj\n`;
+		chunks.push(object);
+		xrefOffset += Buffer.byteLength(object);
 	}
-	const xrefOffset = Buffer.byteLength(chunks.join(''));
 	chunks.push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
 	for (const offset of offsets.slice(1)) chunks.push(`${String(offset).padStart(10, '0')} 00000 n \n`);
 	chunks.push(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
