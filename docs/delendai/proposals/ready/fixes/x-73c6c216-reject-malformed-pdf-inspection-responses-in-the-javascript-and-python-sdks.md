@@ -30,13 +30,15 @@ The worker contract audit reproduced null and array root replies, non-object cat
 - global_gate: none
 
 ### S1 — Validate base inspection and the optional catalog before returning either
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/tests/test_contract.py`
 - **Gate**: type
 - **Decisions**: The Python wheel prerequisite f-f88abb01 S1 is done on develop at 47b47f49a36262fd29dad67e4e572c5198545d04. Validate the base result and optional extension against the native inspect writer. Allow empty collections, unresolved bookmark targets, bounded truncation and the absent optional catalog on earlier workers. Reject malformed worker results with IO_ERROR. Use UNSUPPORTED_CAPABILITY only for explicit catalog requests whose otherwise valid result lacks that extension. Reuse typed results and mock-worker fixture builders.
 - acceptance:
   - "Run `bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` and `python3 -m unittest discover -s product/yampdf/bindings/python/tests -p test_contract.py` with the managed fixtures. Synthetic responses cover null and array roots, empty or non-object catalog, wrong nested field types, valid catalog including empty arrays, and a valid older worker without a catalog."
   - "Run `bun run typecheck` and `bun run validate`. Preserve ordinary inspection and explicit opt-in behavior with the installed worker, including metadata and page boxes."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
