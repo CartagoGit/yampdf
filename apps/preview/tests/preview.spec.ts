@@ -89,7 +89,7 @@ function requestAsset(path: string, method = 'GET', headers: Record<string, stri
 
 interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
 
-async function evaluatePreviewInBrowser(expression: string): Promise<unknown> {
+async function evaluatePreviewInBrowser(expression: string, route = '/'): Promise<unknown> {
 	const profile = mkdtempSync(join(root, '.cache/yampdf/preview-export-browser-'));
 	const debugPort = 41000 + Math.floor(Math.random() * 1000);
 	const browser = Bun.spawn([
@@ -99,7 +99,7 @@ async function evaluatePreviewInBrowser(expression: string): Promise<unknown> {
 		'--disable-dev-shm-usage',
 		`--remote-debugging-port=${debugPort}`,
 		`--user-data-dir=${profile}`,
-		server.url,
+		new URL(route, server.url).href,
 	], { stdout: 'ignore', stderr: 'ignore' });
 	let socket: WebSocket | null = null;
 	try {
@@ -998,6 +998,43 @@ describe('preview server (localhost only, real core)', () => {
 		const cssR = await fetch(`${server.url}/style.css`);
 		expect(cssR.status).toBe(200);
 	});
+	test('localizes direct Preview shell links before JavaScript executes', async () => {
+		const route = (query: string) => fetch(`${server.url}/${query}`).then((response) => response.text());
+		const spanish = await route('?locale=es');
+		expect(spanish).toContain('<html lang="es"');
+		expect(spanish).toContain('<title>Vista previa YamPdf</title>');
+		expect(spanish).toContain('aria-label="Vista previa YamPdf"');
+		expect(spanish).toContain('Estudio de vista previa');
+		expect(spanish).toContain('PDF real · medidas reales · descarga directa');
+		expect(spanish).toContain('src="/assets/branding/logo.png"');
+		expect(spanish).toContain('src="/assets/branding/banner.png"');
+		expect((spanish.match(/<title>/g) ?? []).length).toBe(1);
+		for (const query of ['', '?locale=en', '?locale=fr', '?locale=es&locale=en']) {
+			const html = await route(query);
+			expect(html).toContain('<html lang="en"');
+			expect(html).toContain('<title>YamPdf Preview</title>');
+			expect(html).toContain('Preview studio');
+		}
+	});
+	test('keeps the explicitly linked Preview language after the editor mounts', async () => {
+		expect(await evaluatePreviewInBrowser(`(async () => {
+			const deadline = Date.now() + 10000;
+			while (!document.getElementById('render') && Date.now() < deadline) {
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			return {
+				mounted: Boolean(document.getElementById('render')),
+				locale: document.documentElement.lang,
+				title: document.title,
+				selected: document.getElementById('lang')?.value,
+			};
+		})()`, '/?locale=es')).toEqual({
+			mounted: true,
+			locale: 'es',
+			title: 'Vista previa YamPdf',
+			selected: 'es',
+		});
+	}, 60000);
 	test('serves canonical branding assets and the exact Cartago logo variants', async () => {
 		const color = await fetch(`${server.url}/branding/cartago.svg`);
 		const current = await fetch(`${server.url}/branding/cartago-current.svg`);
