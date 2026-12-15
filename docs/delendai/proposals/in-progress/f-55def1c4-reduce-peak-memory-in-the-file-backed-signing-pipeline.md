@@ -2,7 +2,7 @@
 id: f-55def1c4
 title: "Reduce peak memory in the file-backed signing pipeline"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-15
