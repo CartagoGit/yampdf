@@ -38,6 +38,7 @@ After Go, .NET and Java snapshots gained the verified inspection APIs, the mecha
   - "Run `bun run release:plan --json` and verify the project stays 0.30.0 pre-alpha, Go, .NET and Java each move to 0.2.0, and Composer retains its certified core compatibility."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice on the same source and compare the tracked changes byte for byte. Verify no changelog retains a superseded draft header."
   - "Run `bun run validate` and `bun test tools/scripts/release/engine/tests --bail` before handing off to peer review and exact GitHub certification."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @ae664c9
 
 ## acceptance
 
