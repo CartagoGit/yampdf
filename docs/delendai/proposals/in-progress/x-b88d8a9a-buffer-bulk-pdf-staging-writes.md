@@ -2,7 +2,7 @@
 id: x-b88d8a9a
 title: "buffer bulk PDF staging writes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-14
