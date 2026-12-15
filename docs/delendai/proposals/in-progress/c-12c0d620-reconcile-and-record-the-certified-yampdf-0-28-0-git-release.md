@@ -2,7 +2,7 @@
 id: c-12c0d620
 title: "Reconcile and record the certified YamPdf 0.28.0 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
