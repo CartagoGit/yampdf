@@ -2,7 +2,7 @@
 id: f-a7a1d75d
 title: "Certify a 200,000-source file-backed PDF merge"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-15
@@ -32,7 +32,7 @@ The published v0.29.0 native worker passed 150,000 distinct inputs and 150,000 p
 
 ### S1 — Add declared workload and independently verify the exact released worker
 - **Status**: review
-- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/stress_pdf_oracle_helper.py`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `docs/delendai/proposals/in-progress/f-a7a1d75d-certify-a-200-000-source-file-backed-pdf-merge.md`
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/stress_pdf_oracle_helper.py`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `docs/delendai/proposals/review/f-a7a1d75d-certify-a-200-000-source-file-backed-pdf-merge.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
@@ -40,6 +40,7 @@ The published v0.29.0 native worker passed 150,000 distinct inputs and 150,000 p
   - "`bun tools/scripts/benchmark/run.script.ts --profile=stress --release=v0.29.0 --workload=merge-200000-distinct-file --output=OUTPUT` succeeds with the certified linux-x64-glibc worker and pinned toolbox under the existing enforced CPU/memory policy. If this replay fails, retain the exact failed phase and leave the proposal open. Compare separate fixture setup, native merge and oracle timings, RSS, versions and hashes. The independent oracle must validate PDF page count, every page's original order, geometry, rotation, direct link and editable field appearance/value before publishing a success claim. `bun run typecheck` and `delendai validate` pass."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- shipped-in: `f8a202b243f8`
 
 ## acceptance
 
