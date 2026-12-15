@@ -2,7 +2,7 @@
 id: x-1efd2283
 title: "Record a certified npm publication after an attachment-only retry"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -40,6 +40,8 @@ A registry tarball can propagate after the attachment job times out. GitHub reru
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-npm.spec.ts @bd63913
+- ledger: {"activeMs":124545,"agent":"gpt-6.2-sol","at":"2026-12-15T20:48:31.545Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1efd2283-S1/record-a-certified-npm-publication-after-an","wallMs":124545}
+- shipped-in: `265f300a7854`
 
 ## acceptance
 
