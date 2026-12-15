@@ -2,7 +2,7 @@
 id: x-3b4d0840
 title: "Restore Preview package proof coverage for the installed .NET SDK"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
