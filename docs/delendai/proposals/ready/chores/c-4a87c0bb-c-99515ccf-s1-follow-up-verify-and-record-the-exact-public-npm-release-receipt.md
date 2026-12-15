@@ -37,6 +37,7 @@ The review of c-99515ccf S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` and `bun run typecheck` pass. Certified develop delivery records the previously verified npm release. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `b2f119396b31`
 
 ## acceptance
 
