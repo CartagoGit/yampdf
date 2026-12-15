@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { unzipSync } from 'fflate';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import type { PublishedImageEvidence } from '../src/domain/image-evidence.model.ts';
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import {
@@ -1783,23 +1784,38 @@ describe('2000-page preview performance truth', () => {
 		};
 		const template = archive.templates.find((candidate) => candidate.id === 'report')!;
 		const image = (await parseMediaArchive(template.mediaArchive))[0]!;
+		const encodedImage = Buffer.from(image.dataUrl.slice(image.dataUrl.indexOf(',') + 1), 'base64');
+		const imageSha256 = createHash('sha256').update(encodedImage).digest('hex');
 		const render = async (count: number) => {
 			const job = {
 				contractVersion: 0,
 				operation: 'repeat',
-				html: `<main><img src="${image.dataUrl}" alt="shared"></main>`,
-				styles: [{ type: 'css', content: '@page{size:72mm 48mm;margin:0}main,img{width:72mm;height:48mm;margin:0;display:block;object-fit:cover}' }],
+				html: `<main><img src="${image.dataUrl}" alt="shared left"><img src="${image.dataUrl}" alt="shared right"></main>`,
+				styles: [{ type: 'css', content: '@page{size:72mm 48mm;margin:0}body,main{margin:0}main{display:flex}img{width:36mm;height:48mm;object-fit:cover}' }],
 				size: ['72mm', '48mm'],
 				repeat: { count },
 			};
-			expect(job.html.split(image.dataUrl)).toHaveLength(2);
-			const response = await fetch(`${server!.url}/api/render`, {
+			expect(job.html.split(image.dataUrl)).toHaveLength(3);
+			const response = await fetch(`${server!.url}/api/render?imageEvidence=1`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json', origin: server!.url },
 				body: JSON.stringify(job),
 			});
 			expect(response.status).toBe(200);
-			return Buffer.from(await response.arrayBuffer());
+			const pdf = Buffer.from(await response.arrayBuffer());
+			const session = await fetch(`${server!.url}/api/session`).then((result) => result.json()) as {
+				imageEvidence: PublishedImageEvidence | null;
+			};
+			const { documents, sourceDescriptors } = session.imageEvidence ?? {};
+			expect(documents).toHaveLength(1);
+			expect(sourceDescriptors).toHaveLength(1);
+			const descriptor = sourceDescriptors?.[0];
+			const placements = documents?.[0]?.evidence?.placements;
+			if (!descriptor || !placements) throw new Error('Missing published source descriptor or placements');
+			expect(descriptor).toMatchObject({ sha256: imageSha256, byteLength: encodedImage.byteLength });
+			expect(placements.map((placement) => placement.sourceDescriptorId)).toEqual([descriptor.id, descriptor.id]);
+			expect(new Set(placements.map((placement) => placement.placementId)).size).toBe(2);
+			return pdf;
 		};
 		const once = await render(1);
 		const repeated = await render(64);
