@@ -31,13 +31,19 @@ The review of x-992510a1 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Make the Preview bootstrap and runtime chrome one composition
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/styles/components/_app-shell.scss`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/preview-ui.unit.spec.ts`, `libs/app-shell/preview-chrome.component.tsx`, `libs/app-shell/app-header.component.tsx`, `libs/app-shell/preferences.component.tsx`, `apps/preview/package.json`, `bun.lock`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Scenario: `bun test apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/preview.spec.ts --bail` proves the root loopback response has one shared header/control composition, preserves English/Spanish labels, theme controls, keyboard/focus behavior, and does not eagerly import editor-format or PDF-viewer chunks before the app mount. — proven by apps/preview/tests/editor.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/preview-ui.unit.spec.ts"
 - shipped-in: `e61cb34318eb`
+- review-state: delegated
+- review-implementer: unrecorded
+- review-reviewer: gpt-5.6-luna
+- follow-up: x-20abed48
+- review-log: requested_changes by gpt-5.6-luna — Independent verification found the no-eager-loading portion is not met: the current Preview production bundle is 2,060,615 bytes and includes 450,302 bytes from pdfjs-dist before first requested action, with static imports at apps/preview/src/application/preview-command.service.ts:9 and apps/preview/src/client/pdfview.ui.ts:6. The existing app.js text check does not prove the startup request graph.; unmet: Scenario: `bun test apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/preview.spec.ts --bail` proves the root loopback response has one shared header/control composition, preserves English/Spanish labels, theme controls, keyboard/focus behavior, and does not eagerly import editor-format or PDF-viewer chunks before the app mount. — proven by apps/preview/tests/editor.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/preview-ui.unit.spec.ts => The no-eager-import claim is false for the current bundle: 450,302 bytes of pdfjs-dist are in the 2,060,615-byte initial bundle; static imports are at preview-command.service.ts:9 and pdfview.ui.ts:6. Add a real startup module-graph/network assertion and defer those imports.
+- review-attribution: unrecorded — no delivering commit was named for x-c960f67f S1; independence could not be verified, opened by gpt-5.6-luna
 
 ## acceptance
 
