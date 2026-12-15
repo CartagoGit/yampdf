@@ -1,0 +1,104 @@
+{
+  "nodes": [
+    {
+      "version": "18.20.8",
+      "url": "https://nodejs.org/dist/v18.20.8/node-v18.20.8-linux-x64.tar.xz",
+      "sha256": "5467ee62d6af1411d46b6a10e3fb5cacc92734dbcef465fea14e7b90993001c9"
+    },
+    {
+      "version": "22.24.0",
+      "url": "https://nodejs.org/dist/v22.24.0/node-v22.24.0-linux-x64.tar.xz",
+      "sha256": "d97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2"
+    },
+    {
+      "version": "24.24.0",
+      "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz",
+      "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
+    },
+    {
+      "version": "26.15.0",
+      "url": "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.xz",
+      "sha256": "8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6"
+    }
+  ],
+  "compilerNode": "24.24.0",
+  "compilers": [
+    {
+      "version": "3.8.3",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-3.8.3.tgz",
+      "sha256": "d7380e31c50a677b128664bee6f747806baebd2aa4de3d93db46494d11147b87",
+      "nodeTypes": "14.14.31",
+      "resolution": "node"
+    },
+    {
+      "version": "4.1.6",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-4.1.6.tgz",
+      "sha256": "f6231403b6f16251500caed82abfc179e45d7ee8e8abdd5240d1fecc124030a3",
+      "nodeTypes": "14.14.31",
+      "resolution": "node"
+    },
+    {
+      "version": "4.7.4",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-4.7.4.tgz",
+      "sha256": "7b3d17a81b83dca89782321f5f073ac2a99c0634352c3b5171dd1a7fc9f9e86c",
+      "nodeTypes": "16.18.11",
+      "resolution": "node16"
+    },
+    {
+      "version": "4.9.5",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-4.9.5.tgz",
+      "sha256": "6e2faae079c9047aa921e8a307f0cec0da4dc4853e20bb31d18acc678f5bf505",
+      "nodeTypes": "16.18.11",
+      "resolution": "node16"
+    },
+    {
+      "version": "5.9.3",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-5.9.3.tgz",
+      "sha256": "10e108c9cf7d5f2879053dff18515fb405abf2ccef63eaaf017d9c571687a1d3",
+      "nodeTypes": "20.19.43",
+      "resolution": "node16"
+    },
+    {
+      "version": "6.0.3",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-6.0.3.tgz",
+      "sha256": "33cd0ee1beaa8c9e9d15a9da836c62ddea4c34a42d7c2d349dbc80d94165d22a",
+      "nodeTypes": "20.19.43",
+      "resolution": "node16"
+    },
+    {
+      "version": "7.0.2",
+      "url": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+      "sha256": "da2513f4b95176d6dde8b51aab7afe8a927656c9d277369793f77f7e59371c08",
+      "nodeTypes": "20.19.43",
+      "resolution": "node16"
+    }
+  ],
+  "nodeTypes": [
+    {
+      "version": "14.14.31",
+      "url": "https://registry.npmjs.org/@types/node/-/node-14.14.31.tgz",
+      "sha256": "ea6193f766e098e5208a559a8d0a0127b247c9c5ba7f63fe5e5c89a802d20579"
+    },
+    {
+      "version": "16.18.11",
+      "url": "https://registry.npmjs.org/@types/node/-/node-16.18.11.tgz",
+      "sha256": "6472418ccd334f901d26e60e6fa874efeba61fafacb9df73e7255085234b0766"
+    },
+    {
+      "version": "20.19.43",
+      "url": "https://registry.npmjs.org/@types/node/-/node-20.19.43.tgz",
+      "sha256": "9963f2cb96d2b26dbf9cf86262c698815cbec9503af73c7ce75209d1d0658f3d"
+    }
+  ],
+  "typescriptNative": {
+    "version": "7.0.2",
+    "url": "https://registry.npmjs.org/@typescript/typescript-linux-x64/-/typescript-linux-x64-7.0.2.tgz",
+    "sha256": "7ecad6f67377e831856367ab062ef394f21506a611405bf8ac0ff039348637d3"
+  },
+  "undiciTypes": {
+    "version": "6.21.0",
+    "url": "https://registry.npmjs.org/undici-types/-/undici-types-6.21.0.tgz",
+    "sha256": "cfa1a9a5e18988850e548f4f6b629c58da32dc32bebb116e58ea301e516fd16d"
+  },
+  "undiciTypesFor": "20.19.43"
+}
