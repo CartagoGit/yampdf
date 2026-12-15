@@ -7,7 +7,7 @@
 //!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use lopdf::{decode_text_string, Dictionary, Document, LoadOptions, Object, ObjectId};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -301,8 +301,8 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 				let Some(raw) = doc.objects.get(&id) else { break };
 				let Ok((_, object)) = doc.dereference(raw) else { break };
 				let Ok(item) = object.as_dict() else { break };
-				let title = item.get(b"Title").ok().and_then(|v| v.as_str().ok()).map(|v| String::from_utf8_lossy(&v[..v.len().min(4096)]).into_owned()).unwrap_or_default();
-				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => doc.get_pages().iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
+				let title = item.get(b"Title").ok().and_then(|v| v.as_str().ok()).filter(|v| v.len() <= 4096).and_then(|_| item.get(b"Title").ok().and_then(|v| decode_text_string(v).ok())).unwrap_or_default();
+				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => pages.iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
 				bookmarks.push((title, destination));
 				next = item.get(b"Next").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
 			}
