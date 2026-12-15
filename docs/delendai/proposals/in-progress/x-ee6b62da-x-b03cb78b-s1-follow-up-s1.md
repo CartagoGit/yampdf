@@ -2,7 +2,7 @@
 id: x-ee6b62da
 title: "x-b03cb78b S1 follow-up: S1"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-14
