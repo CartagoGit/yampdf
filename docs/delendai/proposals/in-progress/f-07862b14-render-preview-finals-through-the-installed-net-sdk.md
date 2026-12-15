@@ -43,6 +43,9 @@ Allow the installed .NET runtime on the existing local-worker code-example descr
   - "The packaged browser case selects `.NET` and commits the rendered PDF. Observe `sdkExecution=dotnet` and independently correlate the authenticated container `dotnet exec` invocation to the same job. A native control renders the same job successfully even when the SDK-only negative cases must reject. Summary shows the actual execution and the open and download responses have the committed PDF hash. Changing only the example or export language does not dispatch a new final render. Existing packaged SDK execution cases remain green."
   - "Run `bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/projection-boundary.spec.ts --bail`. Missing installation, an altered staged SDK or launcher, a mismatched runtime, and `repeat`, `renderBatch`, `merge` and file-backed output each fail closed. The final session remains on the previous publication and a .NET identifier cannot authorize a C# projection. The fixture verifies the package from the candidate and measures the runtime inside the pinned toolbox."
   - "The existing release proof carries the NuGet archive and additional execution inputs in its fingerprint and rejects missing or mismatched evidence. Run `bun test tools/scripts/package/preview-sdk-proof-gate.spec.ts tools/scripts/package/preview-sdk-proof-receipt.spec.ts apps/preview/tests/projection-boundary.spec.ts --bail`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
 
 ## acceptance
 
