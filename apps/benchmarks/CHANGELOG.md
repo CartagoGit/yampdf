@@ -1,0 +1,95 @@
+# YamPdf Benchmarks Studio — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan;
+nothing here is typed by hand.
+
+## 0.1.6 - 2026-12-15
+
+### Fixed
+
+- Apply the saved theme before the first paint
+
+## 0.1.5 - 2026-12-15
+
+### Added
+
+- Share the Forest theme across the web apps
+
+### Changed
+
+- Serve responsive variants of the canonical logo
+- Reuse logo derivatives across local restarts
+- Retain the theme swatch token binding
+- Add 200k distinct file stress workload
+
+### Fixed
+
+- Preserve the linked locale from first paint
+- Preserve linked theme from the first paint
+
+## 0.1.4 - 2026-12-14
+
+### Added
+
+- Render preview chrome from shared app shell
+- Share panels and actions across apps
+- Use canonical artwork in the shared application identity
+
+### Changed
+
+- Share app chrome, preferences and controls
+- Adopt shared panel and action primitives
+- Style shared action wrappers
+- Route panel chrome through shared surface
+
+### Fixed
+
+- Reset shared panel margins
+
+## 0.1.3 - 2026-12-14
+
+### Fixed
+
+- Bound Studio attempt receipt reads
+- Reject attempt marker races
+
+## 0.1.2 - 2026-12-14
+
+### Changed
+
+- S2 localized Studio, independent lane receipts and exact-candidate Python refresh workflow; focused suites and real local two-lane Docs proof pass.
+- Address independent S2 review: keep JavaScript as default and bind Python worker admission to exact released tag and SHA256SUMS.
+
+## 0.1.1 - 2026-12-14
+
+### Added
+
+- Retain independent sdk comparison slots
+
+## 0.1.0 - 2026-12-14
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Measure warm paired merge sessions
+- Share docs and preview navigation and theme preferences
+- Serve verified paired evidence in Docs and the CLI
+- Add accessible paired comparison studio
+
+### Changed
+
+- Share the verified artifact contract with apps
+- Fix Docs CLI shared Preact header
+
+### Fixed
+
+- Import JSX fragments for the Docs CLI
+- Reject duplicate paired observations in Studio
+- Cross-check observed samples against raw receipts
+
+## Unreleased
+
+- Display verified, comparable benchmark observations in the Docs and local Studio, with their raw evidence and execution context.
