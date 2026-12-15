@@ -3,6 +3,7 @@
 use super::bounded_pdf_writer_service::{
     BoundedPdfObjectWriter, WriterLimits, CLASSIC_XREF_OFFSET_MAX, XREF_RECORD_BYTES,
 };
+use super::bulk_merge_form_service::{MergedForms, read_source_form};
 use super::{
     effective_pdf_version, emit_merge_source, load_merge_source, prepare_merge_source_import,
     preserve_pdf_version,
@@ -20,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-const OPERATION: &str = "mergeFiles";
+pub(super) const OPERATION: &str = "mergeFiles";
 const READ_CHUNK_BYTES: usize = 64 * 1024;
 const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 static STAGING_SEQ: AtomicU64 = AtomicU64::new(0);
@@ -187,6 +188,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
     let mut imported_objects = 0_usize;
     let mut page_ids = Vec::new();
     let mut total_input_bytes = 0_u64;
+    let mut merged_forms = MergedForms::default();
     let mut canonical_images = HashMap::<[u8; 32], ObjectId>::new();
     let output_object_limit = limits
         .max_objects
@@ -242,6 +244,9 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             ));
         }
         super::validate_merge_source(&src, OPERATION, input_index)?;
+        let source_form = read_source_form(&src, &source_page_ids, input_index, || {
+            check_progress(cancel, deadline)
+        })?;
         let initially_reachable = reachable_source_ids(&src, &source_page_ids, None, |_| true, input_index, OPERATION)?;
         let mut local_images = HashMap::<[u8; 32], ObjectId>::new();
         let mut image_decisions = HashMap::<ObjectId, ImageDecision>::new();
@@ -340,6 +345,17 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             },
             |_, _| Ok(()),
         )?;
+        let mut field_names = source_form
+            .map(|source| {
+                merged_forms.include_source(
+                    source,
+                    &plan.mapping,
+                    input_index,
+                    inputs.len() > 1,
+                    || check_progress(cancel, deadline),
+                )
+            })
+            .transpose()?;
         let mapped_page_ids = plan.page_ids.clone();
         let source_page_set: HashSet<ObjectId> = mapped_page_ids.iter().copied().collect();
         emit_merge_source(src, plan, OPERATION, |new_id, mut object| {
@@ -349,6 +365,12 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
                     .as_dict_mut()
                     .map_err(|_| indexed_invalid(input_index, "page object is not a dictionary"))?;
                 page.set("Parent", Object::Reference(pages_id));
+            }
+            if let Some(name) = field_names.as_mut().and_then(|names| names.remove(&new_id)) {
+                let field = object.as_dict_mut().map_err(|_| {
+                    indexed_invalid(input_index, "imported form field is not a dictionary")
+                })?;
+                field.set("T", name);
             }
             writer.write_object(new_id, &object).map_err(|error| {
                 writer_error(
@@ -382,14 +404,14 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             ])),
         )
         .map_err(|error| writer_error("write destination page tree", error))?;
+    check_progress(cancel, deadline)?;
+    let mut catalog = Dictionary::from_iter([
+        ("Type", Object::Name(b"Catalog".to_vec())),
+        ("Pages", Object::Reference(pages_id)),
+    ]);
+    merged_forms.add_to_catalog(&mut catalog);
     writer
-        .write_object(
-            catalog_id,
-            &Object::Dictionary(Dictionary::from_iter([
-                ("Type", Object::Name(b"Catalog".to_vec())),
-                ("Pages", Object::Reference(pages_id)),
-            ])),
-        )
+        .write_object(catalog_id, &Object::Dictionary(catalog))
         .map_err(|error| writer_error("write destination catalog", error))?;
 
     let mut output_file = writer
