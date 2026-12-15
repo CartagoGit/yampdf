@@ -14,6 +14,40 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 const root = join(import.meta.dir, '../../..');
 
 describe('byte size formatting', () => {
+	test('production client static closure keeps PDF.js and formatter demand-driven', async () => {
+		const bundle = await Bun.build({
+			entrypoints: [join(root, 'apps/preview/src/client/app.ui.tsx')],
+			target: 'browser',
+			format: 'esm',
+			splitting: true,
+			metafile: true,
+			jsx: { factory: 'h', fragment: 'Fragment', runtime: 'automatic', importSource: 'preact' },
+		});
+		expect(bundle.success).toBe(true);
+		const outputMap = new Map(Object.entries(bundle.metafile?.outputs ?? {}).map(([path, output]) => [path.replace(/^\.\//u, ''), output]));
+		const outputs = [...outputMap.values()];
+		const entry = outputs.find((output) => output.entryPoint?.endsWith('/app.ui.tsx'));
+		expect(entry).toBeDefined();
+		const staticClosure = new Set<string>();
+		const eagerInputs: string[] = [];
+		const visit = (outputPath: string): void => {
+			const output = outputMap.get(outputPath);
+			if (!output) throw new Error(`Missing transitive static output: ${outputPath}`);
+			if (staticClosure.has(outputPath)) return;
+			staticClosure.add(outputPath);
+			for (const [input, detail] of Object.entries(output.inputs ?? {})) {
+				if (detail.bytesInOutput > 0 && /pdfjs-dist|prettier|\/less\//u.test(input)) eagerInputs.push(input);
+			}
+			for (const imported of output.imports ?? []) {
+				if (imported.kind === 'import-statement' && !('external' in imported && imported.external === true)) visit(imported.path.replace(/^\.\//u, ''));
+			}
+		};
+		const entryPath = [...outputMap.entries()].find(([, output]) => output === entry)?.[0];
+		expect(entryPath).toBeDefined();
+		visit(entryPath!);
+		expect(eagerInputs).toEqual([]);
+	});
+
 	test('scales B through TB with trimmed precision', () => {
 		const cases = [
 			[0, '0 B'],
@@ -538,7 +572,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
 		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels)');
 		expect(viewerText).toMatch(/'fetchRange' in bytes\s*\? createRangedTask\(bytes, signal\)/);
-		expect(viewerText).toContain('pdfjs.getDocument({ data: bytes.slice(0)');
+		expect(viewerText).toContain("import('pdfjs-dist/build/pdf.mjs')");
+		expect(viewerText).not.toContain("import * as pdfjs from 'pdfjs-dist/build/pdf.mjs'");
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
 		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
 		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');
