@@ -38,6 +38,8 @@ The current brand, paper and neutral dark choices share Sass but the swatch enha
 - acceptance:
   - "`bun test libs/app-shell/tests/navigation.spec.ts apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/dropdown.spec.ts --timeout 60000` proves Forest is accepted through the same validated theme list, has a swatch, and the canonical choices and invalid-ID fallback are preserved."
   - "`bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/shell-handoff.spec.ts --timeout 60000` verifies EN/ES labels, keyboard selection, persistence across dashboard, Docs, Benchmarks and Downloads, desktop/mobile layout, WCAG contrast of representative text and focus, and first-paint Forest in the resulting Preview. Typecheck and validate pass."
+- criterion-evidence: 1 pass libs/app-shell/tests/navigation.spec.ts @f56a901
+- criterion-evidence: 2 fail apps/docs/tests/site-shell.spec.ts @f56a901
 
 ## acceptance
 
