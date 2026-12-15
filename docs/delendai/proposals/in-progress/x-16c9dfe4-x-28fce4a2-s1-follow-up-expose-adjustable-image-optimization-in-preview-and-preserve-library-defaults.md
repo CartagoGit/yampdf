@@ -2,7 +2,7 @@
 id: x-16c9dfe4
 title: "x-28fce4a2 S1 follow-up: Expose adjustable image optimization in Preview and preserve library defaults"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-15
