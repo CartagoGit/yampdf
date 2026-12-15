@@ -274,22 +274,28 @@ pub(super) fn walk_page_ancestors_checked<'a, T>(
 
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
-	Ok(inspect_document(&load(bytes, op)?))
+    Ok(inspect_document(&load(bytes, op)?))
 }
 
 pub fn inspect_catalog(bytes: &[u8], op: &str) -> Result<CatalogInspectResult, YamPdfError> {
-	let doc = load(bytes, op)?;
-	Ok(CatalogInspectResult { inspection: inspect_document(&doc), catalog: catalog_for_document(&doc) })
+    let doc = load(bytes, op)?;
+    let pages = doc.get_pages();
+    Ok(CatalogInspectResult {
+        inspection: inspect_pages(&doc, &pages),
+        catalog: catalog_for_document(&doc, &pages),
+    })
 }
 
 fn inspect_document(doc: &Document) -> InspectResult {
-    let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
-    let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
-	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
+    inspect_pages(doc, &doc.get_pages())
 }
 
-fn catalog_for_document(doc: &Document) -> CatalogInspection {
-	let pages = doc.get_pages();
+fn inspect_pages(doc: &Document, pages: &BTreeMap<u32, ObjectId>) -> InspectResult {
+    let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
+    InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
+}
+
+fn catalog_for_document(doc: &Document, pages: &BTreeMap<u32, ObjectId>) -> CatalogInspection {
 	let metadata = doc.trailer.get(b"Info").ok()
 		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
 		.and_then(|object| object.as_dict().ok())
@@ -309,43 +315,25 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 	let mut bookmarks = Vec::new();
 	let mut attachments = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
-		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
-			if let Ok(embedded) = names.get_deref(b"EmbeddedFiles", doc).and_then(Object::as_dict) {
-				if let Ok(entries) = embedded.get_deref(b"Names", doc).and_then(Object::as_array) {
-					for pair in entries.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
-						if let Some(value) = pair.first().and_then(bounded_catalog_text) {
-							attachments.push(value);
-						}
-					}
-				}
-			}
-		}
-		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
-			let mut next = outlines.get(b"First").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
-			let mut seen = HashSet::new();
-			while let Some(id) = next.take() {
-				if bookmarks.len() >= MAX_CATALOG_FORM_NAMES || !seen.insert(id) { break; }
-				let Some(raw) = doc.objects.get(&id) else { break };
-				let Ok((_, object)) = doc.dereference(raw) else { break };
-				let Ok(item) = object.as_dict() else { break };
-				let title = item.get(b"Title").ok().and_then(bounded_catalog_text).unwrap_or_default();
-				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => pages.iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
-				bookmarks.push((title, destination));
-				next = item.get(b"Next").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
-			}
-		}
-		if let Ok(labels) = catalog.get_deref(b"PageLabels", doc).and_then(Object::as_dict) {
-			if let Ok(nums) = labels.get_deref(b"Nums", doc).and_then(Object::as_array) {
-				for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
-					if let [Object::Integer(index), value] = pair {
-						if let Ok(dict) = value.as_dict() {
-							let prefix = dict.get(b"P").ok().and_then(bounded_catalog_text).unwrap_or_default();
-							page_labels.push(format!("{index}:{prefix}"));
-						}
-					}
-				}
-			}
-		}
+        if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
+            if let Ok(root) = names.get(b"EmbeddedFiles") {
+                attachments = catalog_tree_pairs(doc, root, b"Names").into_iter()
+                    .filter_map(|(name, _)| bounded_catalog_text(doc.dereference(name).ok()?.1))
+                    .collect();
+            }
+        }
+        bookmarks = catalog_bookmarks(doc, catalog, pages);
+        if let Ok(root) = catalog.get(b"PageLabels") {
+            page_labels = catalog_tree_pairs(doc, root, b"Nums").into_iter()
+                .filter_map(|(key, value)| {
+                    let index = doc.dereference(key).ok()?.1.as_i64().ok()?;
+                    let label = doc.dereference(value).ok()?.1.as_dict().ok()?;
+                    let prefix = label.get_deref(b"P", doc).ok().and_then(bounded_catalog_text)
+                        .unwrap_or_default();
+                    Some(format!("{index}:{prefix}"))
+                })
+                .collect();
+        }
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
 				let mut queue: Vec<(ObjectId, usize)> = Vec::new();
@@ -387,6 +375,125 @@ fn bounded_catalog_text(value: &Object) -> Option<String> {
 	if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
 	let text = decode_text_string(value).ok()?;
 	(text.len() <= MAX_CATALOG_STRING_BYTES).then_some(text)
+}
+
+fn catalog_tree_pairs<'a>(
+    doc: &'a Document,
+    root: &'a Object,
+    leaf_key: &[u8],
+) -> Vec<(&'a Object, &'a Object)> {
+    let mut pending = vec![(std::slice::from_ref(root), 0)];
+    let mut budget = MAX_CATALOG_FORM_NODES;
+    let mut seen = HashSet::new();
+    let mut pairs = Vec::new();
+    while let Some((nodes, depth)) = pending.pop() {
+        let Some((node, siblings)) = nodes.split_first() else { continue };
+        if budget == 0 {
+            break;
+        }
+        budget -= 1;
+        pending.push((siblings, depth));
+        let Ok((id, object)) = doc.dereference(node) else { continue };
+        if id.is_some_and(|id| !seen.insert(id)) {
+            continue;
+        }
+        let Ok(dict) = object.as_dict() else { continue };
+        if let Ok(entries) = dict.get_deref(leaf_key, doc).and_then(Object::as_array) {
+            for pair in entries.chunks_exact(2).take(budget) {
+                budget -= 1;
+                pairs.push((&pair[0], &pair[1]));
+                if pairs.len() == MAX_CATALOG_FORM_NAMES {
+                    return pairs;
+                }
+            }
+        }
+        if depth < MAX_CATALOG_FORM_DEPTH {
+            if let Ok(kids) = dict.get_deref(b"Kids", doc).and_then(Object::as_array) {
+                pending.push((kids, depth + 1));
+            }
+        }
+    }
+    pairs
+}
+
+fn catalog_destination_page(
+    doc: &Document,
+    value: &Object,
+    pages: &BTreeMap<ObjectId, usize>,
+    names: &BTreeMap<&[u8], &Object>,
+    legacy: Option<&Dictionary>,
+) -> Option<usize> {
+    let (_, mut destination) = doc.dereference(value).ok()?;
+    match destination {
+        Object::Name(name) if name.len() <= MAX_CATALOG_STRING_BYTES => {
+            destination = legacy?.get_deref(name, doc).ok()?;
+        }
+        Object::String(name, _) if name.len() <= MAX_CATALOG_STRING_BYTES => {
+            destination = doc.dereference(names.get(name.as_slice())?).ok()?.1;
+        }
+        _ => {}
+    }
+    if let Object::Dictionary(dictionary) = destination {
+        destination = dictionary.get_deref(b"D", doc).ok()?;
+    }
+    let page = doc.dereference(destination.as_array().ok()?.first()?).ok()?.0?;
+    pages.get(&page).copied()
+}
+
+fn catalog_bookmarks(
+    doc: &Document,
+    catalog: &Dictionary,
+    pages: &BTreeMap<u32, ObjectId>,
+) -> Vec<(String, Option<usize>)> {
+    let Some(first) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict)
+        .and_then(|outlines| outlines.get(b"First")).ok() else { return Vec::new() };
+    let pages = pages.iter().map(|(&page, &id)| (id, page as usize)).collect();
+    let legacy = catalog.get_deref(b"Dests", doc).and_then(Object::as_dict).ok();
+    let names = catalog.get_deref(b"Names", doc).and_then(Object::as_dict)
+        .and_then(|names| names.get(b"Dests"))
+        .map(|root| catalog_tree_pairs(doc, root, b"Names"))
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let name = doc.dereference(name).ok()?.1.as_str().ok()?;
+            (name.len() <= MAX_CATALOG_STRING_BYTES).then_some((name, value))
+        })
+        .collect();
+    let mut pending = vec![(first, 0)];
+    let mut seen = HashSet::new();
+    let mut bookmarks = Vec::new();
+    for _ in 0..MAX_CATALOG_FORM_NODES {
+        let Some((next, depth)) = pending.pop() else { break };
+        let Ok((id, node)) = doc.dereference(next) else { continue };
+        if id.is_some_and(|id| !seen.insert(id)) {
+            continue;
+        }
+        let Ok(item) = node.as_dict() else { continue };
+        let title = item.get_deref(b"Title", doc).ok().and_then(bounded_catalog_text)
+            .unwrap_or_default();
+        let destination = item.get(b"Dest").ok()
+            .or_else(|| {
+                let action = item.get_deref(b"A", doc).ok()?.as_dict().ok()?;
+                if action.get_deref(b"S", doc).ok()?.as_name().ok()? != b"GoTo" {
+                    return None;
+                }
+                action.get(b"D").ok()
+            })
+            .and_then(|value| catalog_destination_page(doc, value, &pages, &names, legacy));
+        bookmarks.push((title, destination));
+        if bookmarks.len() == MAX_CATALOG_FORM_NAMES {
+            break;
+        }
+        if let Ok(sibling) = item.get(b"Next") {
+            pending.push((sibling, depth));
+        }
+        if depth < MAX_CATALOG_FORM_DEPTH {
+            if let Ok(child) = item.get(b"First") {
+                pending.push((child, depth + 1));
+            }
+        }
+    }
+    bookmarks
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).

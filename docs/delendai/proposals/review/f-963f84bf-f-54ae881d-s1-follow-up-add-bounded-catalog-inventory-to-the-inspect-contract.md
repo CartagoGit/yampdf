@@ -2,7 +2,7 @@
 id: f-963f84bf
 title: "f-54ae881d S1 follow-up: Add bounded catalog inventory to the inspect contract"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: core
 date: 2026-12-15
@@ -31,12 +31,16 @@ The review of f-54ae881d S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Add bounded catalog inventory to the inspect contract
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/inspect_catalog_spec.rs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "Scenario: `cargo test --manifest-path product/yampdf/core/Cargo.toml inspect_catalog --locked` proves deterministic metadata, page-label, bookmark title/destination, form-name, and embedded-file descriptor fixtures with explicit maximum depth/count/string limits and no extraction. — proven by a spec `delendai work deliver` runs — proven by a spec `delendai work deliver` runs"
+- ledger: {"activeMs":1245186,"agent":"gpt-5.6-luna","at":"2026-12-15T08:29:59.186Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-963f84bf-S1/f-54ae881d-s1-follow-up-add-bounded-catalog","wallMs":1245186}
+- shipped-in: `ca0810e52c42`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
