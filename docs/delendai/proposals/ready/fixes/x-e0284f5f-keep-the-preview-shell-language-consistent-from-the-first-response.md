@@ -30,13 +30,15 @@ At released candidate e405afd64, /?locale=es declares Spanish and localizes the 
 - global_gate: none
 
 ### S1 — Use one Preview chrome translation source before and after hydration
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:libs/app-shell/preview-chrome.constant.ts`, `libs/app-shell/preview-chrome.component.tsx`, `libs/app-shell/preferences.service.ts`, `apps/preview/public/index.html`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview.spec.ts`, `libs/app-shell/tests/navigation.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts libs/app-shell/tests/navigation.spec.ts --timeout 60000` verifies direct English and Spanish HTML before JavaScript, single canonical brand and title, safe fallback for missing or duplicate/unsupported locale, and no eager viewer or formatter imports."
   - "`bun test apps/docs/tests/shell-handoff.spec.ts --timeout 60000` continues to prove the complete selection after an explicit Docs launch, and `bun run typecheck` plus `bun run validate` pass without a second translation dictionary."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
