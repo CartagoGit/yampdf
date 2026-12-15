@@ -311,13 +311,7 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 	if let Ok(catalog) = doc.catalog() {
 		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
 			if let Ok(embedded) = names.get_deref(b"EmbeddedFiles", doc).and_then(Object::as_dict) {
-				if let Ok(entries) = embedded.get_deref(b"Names", doc).and_then(Object::as_array) {
-					for pair in entries.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
-						if let Some(value) = pair.first().and_then(bounded_catalog_text) {
-							attachments.push(value);
-						}
-					}
-				}
+				if let Ok(node) = embedded.get(b"Names") { let mut budget = 0; walk_name_tree(doc, node, 0, &mut budget, &mut attachments); }
 			}
 		}
 		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
@@ -387,6 +381,22 @@ fn bounded_catalog_text(value: &Object) -> Option<String> {
 	if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
 	let text = decode_text_string(value).ok()?;
 	(text.len() <= MAX_CATALOG_STRING_BYTES).then_some(text)
+}
+
+fn walk_name_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, out: &mut Vec<String>) {
+	if depth > MAX_CATALOG_FORM_DEPTH || *budget >= MAX_CATALOG_FORM_NODES { return; }
+	let object = doc.dereference(node).map(|(_, object)| object).unwrap_or(node);
+	if let Ok(names) = object.as_array() {
+		for pair in names.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let Some(value) = pair.first().and_then(bounded_catalog_text) { out.push(value); } }
+		return;
+	}
+	let Ok(dict) = object.as_dict() else { return };
+	if let Ok(kids) = dict.get(b"Kids").and_then(Object::as_array) {
+		for kid in kids { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } walk_name_tree(doc, kid, depth + 1, budget, out); }
+	}
+	if let Ok(names) = dict.get(b"Names").and_then(Object::as_array) {
+		for pair in names.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let Some(value) = pair.first().and_then(bounded_catalog_text) { out.push(value); } }
+	}
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
