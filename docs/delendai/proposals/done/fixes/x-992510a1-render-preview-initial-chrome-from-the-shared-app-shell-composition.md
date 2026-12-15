@@ -2,12 +2,14 @@
 id: x-992510a1
 title: "Render Preview initial chrome from the shared app-shell composition"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-15
 delendai-version: 0.4.25
 createdAt: 2026-12-15T00:06:08.037Z
+shipped-in:
+  - "c92e0b8b4b9f"
 ---
 
 # x-992510a1 — Render Preview initial chrome from the shared app-shell composition
