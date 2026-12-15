@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-e2eed17a",
+	"slice": "all",
+	"phase": "create",
+	"agent": "mai-code-2",
+	"unit": "wip/create/mai-code-2/x-e2eed17a-all/docker-2026-symbol",
+	"generation": 1,
+	"models": [
+		{
+			"model": "mai-code-2",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T13:24:57.662Z"
+}
