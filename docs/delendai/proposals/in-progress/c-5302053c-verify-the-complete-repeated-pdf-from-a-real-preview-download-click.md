@@ -39,6 +39,7 @@ The existing 4,002-page scenario verifies bytes from the real download and open 
   - "Run `bun run typecheck` and `bun run validate`. The current HTTP open/download and refusal-preserves-publication assertions remain in the case."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @be9d96c
 
 ## acceptance
 
