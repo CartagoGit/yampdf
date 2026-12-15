@@ -1015,7 +1015,26 @@ describe('preview server (localhost only, real core)', () => {
 			expect(html).toContain('Preview studio');
 		}
 	});
-	test('keeps the explicitly linked Preview language after the editor mounts', async () => {
+	test('applies explicit Preview themes to the initial document and shared selector', async () => {
+		const cases = [
+			['theme=brand', 'brand'],
+			['theme=light', 'light'],
+			['theme=dark', 'dark'],
+			['theme=', 'brand'],
+			['theme=system', 'brand'],
+			['theme=dark&theme=light', 'brand'],
+			['theme=dark&theme=dark', 'brand'],
+		];
+		for (const [query, expected] of cases) {
+			const html = await fetch(`${server.url}/?locale=es&${query}`).then((response) => response.text());
+			const options = html.match(/<select\b[^>]*\bid="theme"[^>]*>(.*?)<\/select>/su)?.[1];
+			expect(html).toContain(`<html lang="es" data-theme="${expected}">`);
+			const selected = options?.match(/<option\b[^>]*\bselected(?:="[^"]*")?[^>]*>/gu) ?? [];
+			expect(selected).toHaveLength(1);
+			expect(selected[0]).toContain(`value="${expected}"`);
+		}
+	});
+	test('keeps explicit Preview language and theme after the editor mounts', async () => {
 		expect(await evaluatePreviewInBrowser(`(async () => {
 			const deadline = Date.now() + 10000;
 			while (!document.getElementById('render') && Date.now() < deadline) {
@@ -1026,12 +1045,18 @@ describe('preview server (localhost only, real core)', () => {
 				locale: document.documentElement.lang,
 				title: document.title,
 				selected: document.getElementById('lang')?.value,
+				theme: document.documentElement.dataset.theme,
+				selectedTheme: document.getElementById('theme')?.value,
+				storedTheme: localStorage.getItem('yampdf-theme'),
 			};
-		})()`, '/?locale=es')).toEqual({
+		})()`, '/?locale=es&theme=dark')).toEqual({
 			mounted: true,
 			locale: 'es',
 			title: 'Vista previa YamPdf',
 			selected: 'es',
+			theme: 'dark',
+			selectedTheme: 'dark',
+			storedTheme: null,
 		});
 	}, 60000);
 	test('serves canonical branding assets and the exact Cartago logo variants', async () => {

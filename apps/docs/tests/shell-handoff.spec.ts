@@ -119,6 +119,8 @@ test("an explicit Docs browser handoff opens Preview with the selected app state
       `The explicit Docs click did not open Preview; targets: ${JSON.stringify(await findDevToolsPages(browser.profile, () => true))}`,
     );
     expect(new URL(previewPage.url).search).toBe(new URL(selectedHref.href).search);
+    const initialPreviewHtml = await fetch(previewPage.url).then((response) => response.text());
+    expect(initialPreviewHtml).toContain('<html lang="es" data-theme="dark">');
     previewClient = new PreviewCdpClient(new WebSocket(previewPage.webSocketDebuggerUrl), previewPage.id, {
       defaultEvaluateTimeoutMs: 5_000,
       evaluateTimeoutMessage: (_expression, milliseconds) => `Preview handoff evaluation timed out after ${milliseconds} ms`,
