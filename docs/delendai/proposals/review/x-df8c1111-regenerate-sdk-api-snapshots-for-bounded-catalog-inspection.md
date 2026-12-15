@@ -2,7 +2,7 @@
 id: x-df8c1111
 title: "Regenerate SDK API snapshots for bounded catalog inspection"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -29,13 +29,17 @@ GitHub pr run 49514300685 rejected the exact v0.30.0 candidate at its SDK API sn
 - global_gate: none
 
 ### S1 — Refresh all three generated snapshots and verify release impact
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/go/api.snapshot.json`, `product/yampdf/bindings/dotnet/api.snapshot.json`, `product/yampdf/bindings/java/api.snapshot.json`
 - **Gate**: none
 - **Decisions**: Use the existing pinned multi-SDK generator. Release manifests and changelogs, if affected by corrected API classifications, belong to a separate mechanical preparation step.
 - acceptance:
   - "Run `bun run release:sdk-api-snapshot --check` on the exact candidate in the network-disabled toolbox. Confirm the only tracked changes are generated Go, .NET, and Java API snapshots and existing symbols are preserved."
   - "Run `bun test tools/scripts/release/engine/tests --bail` and `bun run release:plan --json` to record the exact release impact before promotion."
+- ledger: {"activeMs":62394,"agent":"gpt-6-luna","at":"2026-12-15T13:19:17.394Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-df8c1111-S1/certify-sdk-api-snapshots","wallMs":62394}
+- shipped-in: `0ded9f46c0be`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 

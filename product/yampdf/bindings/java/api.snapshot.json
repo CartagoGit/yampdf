@@ -20,6 +20,11 @@
     "deprecated": false
   },
   {
+    "name": "method:io.yampdf.YamPdfClient.inspect(java.nio.file.Path,boolean)",
+    "signature": "public java.lang.String io.yampdf.YamPdfClient.inspect(java.nio.file.Path,boolean)",
+    "deprecated": false
+  },
+  {
     "name": "method:io.yampdf.YamPdfClient.merge(java.util.List)",
     "signature": "public byte[] io.yampdf.YamPdfClient.merge(java.util.List<java.nio.file.Path>)",
     "deprecated": false
