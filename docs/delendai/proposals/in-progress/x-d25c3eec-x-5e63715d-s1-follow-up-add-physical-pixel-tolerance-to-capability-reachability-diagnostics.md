@@ -2,7 +2,7 @@
 id: x-d25c3eec
 title: "x-5e63715d S1 follow-up: Add physical-pixel tolerance to capability reachability diagnostics"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
