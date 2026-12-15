@@ -75,7 +75,9 @@ describe('shared app-shell primitives', () => {
 		expect(style).toContain('@include primitives.panel-surface(transparent, 0, 0, none)');
 		expect(style).toContain('.panel {');
 		const shell = readFileSync(join(root, 'libs/app-shell/_chrome.scss'), 'utf8');
+		expect(shell).toMatch(/\.app-panel\s*\{[^}]*@include primitives\.panel-surface/s);
 		expect(shell).toMatch(/\.app-panel\s*\{[^}]*margin:\s*0;/s);
+		expect(shell).not.toMatch(/\.app-panel\s*\{[^}]*\n\s*(?:background|border|border-radius|box-shadow):/s);
 		expect(shell).toContain('.app-action {');
 		expect(shell).toContain('@include primitives.action-control;');
 	});
