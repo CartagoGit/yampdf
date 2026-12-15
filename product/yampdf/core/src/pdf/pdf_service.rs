@@ -310,14 +310,14 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 	let mut attachments = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
 		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
-			if let Ok(node) = names.get(b"EmbeddedFiles") { let mut budget = 0; walk_name_tree(doc, node, 0, &mut budget, &mut attachments); }
+			if let Ok(node) = names.get(b"EmbeddedFiles") { let mut budget = 0; let mut seen = HashSet::new(); walk_name_tree(doc, node, 0, &mut budget, &mut seen, &mut attachments); }
 		}
 		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
 			let mut seen = HashSet::new();
 			if let Some(Object::Reference(first)) = outlines.get(b"First").ok() { walk_outline(doc, *first, 0, &pages, &mut seen, &mut bookmarks); }
 		}
 		if let Ok(node) = catalog.get(b"PageLabels") {
-			let mut budget = 0; let mut entries = Vec::new(); walk_number_tree(doc, node, 0, &mut budget, &mut entries); for (index, prefix) in entries { page_labels.push(format!("{index}:{prefix}")); }
+			let mut budget = 0; let mut seen = HashSet::new(); let mut entries = Vec::new(); walk_number_tree(doc, node, 0, &mut budget, &mut seen, &mut entries); for (index, prefix) in entries { page_labels.push(format!("{index}:{prefix}")); }
 		}
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
@@ -362,8 +362,9 @@ fn bounded_catalog_text(value: &Object) -> Option<String> {
 	(text.len() <= MAX_CATALOG_STRING_BYTES).then_some(text)
 }
 
-fn walk_name_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, out: &mut Vec<String>) {
+fn walk_name_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, seen: &mut HashSet<ObjectId>, out: &mut Vec<String>) {
 	if depth > MAX_CATALOG_FORM_DEPTH || *budget >= MAX_CATALOG_FORM_NODES { return; }
+	if let Object::Reference(id) = node { if !seen.insert(*id) { return; } }
 	let object = doc.dereference(node).map(|(_, object)| object).unwrap_or(node);
 	if let Ok(names) = object.as_array() {
 		for pair in names.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let Some(value) = pair.first().and_then(bounded_catalog_text) { out.push(value); } }
@@ -371,15 +372,16 @@ fn walk_name_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usiz
 	}
 	let Ok(dict) = object.as_dict() else { return };
 	if let Ok(kids) = dict.get(b"Kids").and_then(Object::as_array) {
-		for kid in kids { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } walk_name_tree(doc, kid, depth + 1, budget, out); }
+		for kid in kids { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } walk_name_tree(doc, kid, depth + 1, budget, seen, out); }
 	}
 	if let Ok(names) = dict.get(b"Names").and_then(Object::as_array) {
 		for pair in names.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let Some(value) = pair.first().and_then(bounded_catalog_text) { out.push(value); } }
 	}
 }
 
-fn walk_number_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, out: &mut Vec<(i64, String)>) {
+fn walk_number_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, seen: &mut HashSet<ObjectId>, out: &mut Vec<(i64, String)>) {
 	if depth > MAX_CATALOG_FORM_DEPTH || *budget >= MAX_CATALOG_FORM_NODES { return; }
+	if let Object::Reference(id) = node { if !seen.insert(*id) { return; } }
 	let object = doc.dereference(node).map(|(_, object)| object).unwrap_or(node);
 	if let Ok(nums) = object.as_array() {
 		for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let [Object::Integer(index), value] = pair { if let Ok(value) = value.as_dict() { let prefix = value.get(b"P").ok().and_then(bounded_catalog_text).unwrap_or_default(); out.push((*index, prefix)); } } }
@@ -387,7 +389,7 @@ fn walk_number_tree(doc: &Document, node: &Object, depth: usize, budget: &mut us
 	}
 	let Ok(dict) = object.as_dict() else { return };
 	if let Ok(kids) = dict.get(b"Kids").and_then(Object::as_array) {
-		for kid in kids { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } walk_number_tree(doc, kid, depth + 1, budget, out); }
+		for kid in kids { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } walk_number_tree(doc, kid, depth + 1, budget, seen, out); }
 	}
 	if let Ok(nums) = dict.get(b"Nums").and_then(Object::as_array) {
 		for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
