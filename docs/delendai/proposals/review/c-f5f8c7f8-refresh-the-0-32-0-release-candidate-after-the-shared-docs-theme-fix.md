@@ -2,7 +2,7 @@
 id: c-f5f8c7f8
 title: "Refresh the 0.32.0 release candidate after the shared Docs theme fix"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -30,7 +30,7 @@ The original 0.32.0 draft was prepared before the hosted Docs navigation failure
 - global_gate: none
 
 ### S1 — Regenerate and validate the final release candidate
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-c55d8791 S1, x-94888613 S1]
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/benchmarks/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: none
@@ -39,6 +39,9 @@ The original 0.32.0 draft was prepared before the hosted Docs navigation failure
   - "Run `bun run release:plan --json` against the refreshed source. It still derives YamPdf 0.32.0 pre-alpha and computes component versions from the last protected release."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice, verifying the generated notes include the shared-theme fix, the second run is byte-idempotent, and prior public Git and registry evidence is unchanged."
   - "Run `bun run validate` and `bun test tools/scripts/release/engine/tests --bail` for the mechanically refreshed candidate."
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- shipped-in: `8f96119dde47`
 
 ## acceptance
 
