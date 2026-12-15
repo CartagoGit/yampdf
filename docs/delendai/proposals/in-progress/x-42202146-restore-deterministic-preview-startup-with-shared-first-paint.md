@@ -2,7 +2,7 @@
 id: x-42202146
 title: "Restore deterministic Preview startup with shared first paint"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
