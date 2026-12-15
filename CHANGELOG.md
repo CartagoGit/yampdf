@@ -6,6 +6,30 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.28.0] - 2026-12-14
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Preview 0.5.9. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.4. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.3. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Separate registry and release activity
+
+### Changed
+
+- Share app chrome, preferences and controls
+- Await Preview Sass fixture quiescence on cleanup
+
+### Fixed
+
+- Preserve explicit SDK selection during startup
+- Require an engine choice when SDK lookup fails
+- Keep engine choice stable while deep links validate
+- Preserve shared result motion and contrast
+
 ## [0.27.0] - 2026-12-14
 
 Lifecycle stage: pre-alpha.
