@@ -5,7 +5,7 @@ declare(strict_types=1);
 
 namespace YamPdf;
 
-if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--composer-custom-vendor-fixture', '--development-fixture'], true)) {
+if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--composer-custom-vendor-fixture', '--composer-legacy-fixture', '--development-fixture'], true)) {
     if (($argv[1] ?? '') === '--composer-custom-vendor-fixture') require_once $argv[3];
     $sourceDirectory = $argv[2] . '/product/yampdf/bindings/php/src';
     require_once $sourceDirectory . '/Client.php';
@@ -30,6 +30,7 @@ if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--composer-custom-vendor-
     }
     if ($isDevelopment) echo "ok development checkout keeps its local worker and development environment\n";
     elseif (($argv[1] ?? '') === '--composer-custom-vendor-fixture') echo "ok Composer InstalledVersions keeps custom vendor-dir source out of development mode\n";
+    elseif (($argv[1] ?? '') === '--composer-legacy-fixture') echo "ok Composer autoload files identify a custom vendor-dir without InstalledVersions\n";
     else echo "ok Packagist VCS clone uses its pinned offline worker and caller environment\n";
     exit(0);
 }
@@ -191,16 +192,23 @@ file_put_contents($installedVersionsStub, $installedVersionsSource);
 putenv('YAMPDF_EXPECTED_CACHED_WORKER=' . $fixtureWorker);
 putenv('YAMPDF_EXPECTED_WORKING_DIRECTORY=' . $customConsumer);
 putenv('YAMPDF_TEST_COMPOSER_INSTALL_PATH=' . $customPackageRoot);
-$command = [PHP_BINARY, __FILE__, '--composer-custom-vendor-fixture', $customPackageRoot, $installedVersionsStub];
-$process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $customConsumer);
-if (!is_resource($process)) {
-    check(false, 'Composer custom vendor-dir fixture starts');
-} else {
+mkdir($customComposerRoot . '/vendor-box/composer', 0700, true);
+file_put_contents($customComposerRoot . '/vendor-box/composer/autoload_real.php', "<?php // synthetic Composer runtime\n");
+$customCommands = [
+    'InstalledVersions' => [PHP_BINARY, __FILE__, '--composer-custom-vendor-fixture', $customPackageRoot, $installedVersionsStub],
+    'legacy autoloader' => [PHP_BINARY, __FILE__, '--composer-legacy-fixture', $customPackageRoot],
+];
+foreach ($customCommands as $runtime => $command) {
+    $process = proc_open($command, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $customConsumer);
+    if (!is_resource($process)) {
+        check(false, "Composer custom vendor-dir fixture starts with {$runtime}");
+        continue;
+    }
     fclose($pipes[0]);
     $stdout = stream_get_contents($pipes[1]); fclose($pipes[1]);
     $stderr = stream_get_contents($pipes[2]); fclose($pipes[2]);
     $exitCode = proc_close($process);
-    check($exitCode === 0, 'Composer InstalledVersions identifies a custom vendor-dir VCS clone');
+    check($exitCode === 0, "Composer {$runtime} identifies a custom vendor-dir VCS clone");
     if (trim((string)$stdout) !== '') echo trim((string)$stdout) . "\n";
     if ($exitCode !== 0 && trim((string)$stderr) !== '') fwrite(STDERR, trim((string)$stderr) . "\n");
 }

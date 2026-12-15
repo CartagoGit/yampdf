@@ -111,7 +111,8 @@ final class Client
         }
         // Composer 1 and manually included source archives have no InstalledVersions API.
         $vendorDirectory = dirname(dirname($workspace));
-        return basename($vendorDirectory) === 'vendor' && is_file($vendorDirectory . '/autoload.php');
+        return is_file($vendorDirectory . '/autoload.php')
+            && (basename($vendorDirectory) === 'vendor' || is_file($vendorDirectory . '/composer/autoload_real.php'));
     }
 
     private static function callerWorkerPath(string $path): string|false

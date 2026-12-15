@@ -934,5 +934,8 @@ check(rmdir($dir), 'contract scratch tree removed');
 
 require_once __DIR__ . '/signature-signing.php';
 
+$provisioning = proc_open([PHP_BINARY, __DIR__ . '/worker-provision.php'], [STDIN, STDOUT, STDERR], $provisioningPipes);
+check(is_resource($provisioning) && proc_close($provisioning) === 0, 'installed worker provisioning contract passes');
+
 echo $failures === 0 ? "ALL PASS\n" : "{$failures} FAILURES\n";
 exit($failures === 0 ? 0 : 1);
