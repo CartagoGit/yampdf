@@ -310,16 +310,14 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 	let mut attachments = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
 		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
-			if let Ok(embedded) = names.get_deref(b"EmbeddedFiles", doc).and_then(Object::as_dict) {
-				if let Ok(node) = embedded.get(b"Names") { let mut budget = 0; walk_name_tree(doc, node, 0, &mut budget, &mut attachments); }
-			}
+			if let Ok(node) = names.get(b"EmbeddedFiles") { let mut budget = 0; walk_name_tree(doc, node, 0, &mut budget, &mut attachments); }
 		}
 		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
 			let mut seen = HashSet::new();
 			if let Some(Object::Reference(first)) = outlines.get(b"First").ok() { walk_outline(doc, *first, 0, &pages, &mut seen, &mut bookmarks); }
 		}
-		if let Ok(labels) = catalog.get_deref(b"PageLabels", doc).and_then(Object::as_dict) {
-			if let Ok(node) = labels.get(b"Nums") { let mut budget = 0; let mut entries = Vec::new(); walk_number_tree(doc, node, 0, &mut budget, &mut entries); for (index, prefix) in entries { page_labels.push(format!("{index}:{prefix}")); } }
+		if let Ok(node) = catalog.get(b"PageLabels") {
+			let mut budget = 0; let mut entries = Vec::new(); walk_number_tree(doc, node, 0, &mut budget, &mut entries); for (index, prefix) in entries { page_labels.push(format!("{index}:{prefix}")); }
 		}
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {

@@ -39,6 +39,12 @@ fn catalog_pdf() -> Vec<u8> {
 	doc.objects.insert(second, Object::Dictionary(Dictionary::from_iter([
 		("Title", Object::string_literal("Second")),
 	])));
+	let nested = doc.new_object_id();
+	doc.objects.insert(nested, Object::Dictionary(Dictionary::from_iter([
+		("Title", Object::string_literal("Nested")),
+		("Dest", Object::Array(vec![Object::Reference(page), Object::Name(b"Fit".to_vec())])),
+	])));
+	doc.objects.get_mut(&second).unwrap().as_dict_mut().unwrap().set("First", Object::Reference(nested));
 	let first = doc.new_object_id();
 	doc.objects.insert(first, Object::Dictionary(Dictionary::from_iter([
 		("Title", Object::string_literal("First")),
@@ -54,8 +60,12 @@ fn catalog_pdf() -> Vec<u8> {
 		("Names", Object::Array(vec![Object::string_literal("report.txt"), Object::Dictionary(Dictionary::new())])),
 	])));
 	let name_tree = doc.new_object_id();
+	let embedded_kids = doc.new_object_id();
+	doc.objects.insert(embedded_kids, Object::Dictionary(Dictionary::from_iter([
+		("Kids", Object::Array(vec![Object::Reference(names)])),
+	])));
 	doc.objects.insert(name_tree, Object::Dictionary(Dictionary::from_iter([
-		("EmbeddedFiles", Object::Reference(names)),
+		("EmbeddedFiles", Object::Reference(embedded_kids)),
 	])));
 	doc.objects.insert(catalog, Object::Dictionary(Dictionary::from_iter([
 		("Type", Object::Name(b"Catalog".to_vec())),
@@ -85,7 +95,7 @@ fn inspect_catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	assert_eq!(catalog.form_names, vec!["customer.name"]);
 	assert!(!catalog.form_names_truncated);
 	assert_eq!(catalog.page_labels, vec!["0:Front-"]);
-	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), Some(1)), ("Second".to_owned(), None)]);
+	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), Some(1)), ("Second".to_owned(), None), ("Nested".to_owned(), Some(1))]);
 	assert_eq!(catalog.attachments, vec!["report.txt"]);
 
 	fn worker_payload(request: Value) -> Value {
