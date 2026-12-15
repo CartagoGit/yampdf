@@ -1,5 +1,6 @@
 /** @jsx h */
 /** @jsxFrag Fragment */
+import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { Fragment, h } from "preact";
 import { SiteLayout } from "./site-layout.component";
 import { copy, playgroundTitlesEs, type Locale } from "../i18n/site.constant";
@@ -84,21 +85,21 @@ export function PlaygroundPage({
         <div class="playground__controls">
           <label>
             <span>{t.playgroundOperation}</span>
-            <select data-playground-operation>
+            <AppSelect data-playground-operation>
               {operations.map(([id, title]) => <option value={id} selected={id === initial.operation}>{title}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <label>
             <span>{t.playgroundLanguage}</span>
-            <select data-playground-language>
+            <AppSelect data-playground-language>
               {languages.map(([id, title]) => <option value={id} selected={id === initial.language}>{title}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <label>
             <span>{t.playgroundExample}</span>
-            <select data-playground-example>
+            <AppSelect data-playground-example>
               {selectedExamples.map((example) => <option value={example.example}>{title(example.example, example.exampleTitle ?? example.example)}</option>)}
-            </select>
+            </AppSelect>
           </label>
         </div>
         <div class="playground__panels">
@@ -139,10 +140,10 @@ export function PlaygroundPage({
         <div class="playground__handoff">
           <label hidden data-playground-execution-field>
             <span>{t.playgroundExecution}</span>
-            <select data-playground-execution aria-describedby="playgroundPreviewHint">
+            <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
               <option value="">{t.playgroundExecutionDefault}</option>
               {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <a class="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a>
         </div>
