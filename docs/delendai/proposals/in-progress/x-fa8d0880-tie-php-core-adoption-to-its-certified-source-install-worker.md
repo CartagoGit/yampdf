@@ -38,6 +38,8 @@ The buffered merge makes the next release plan adopt core 0.11.3 in PHP, whereas
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` to prove that advancing the core while keeping the admitted PHP pin preserves PHP core compatibility and avoids premature adoption."
   - "Run `bun test tools/scripts/release/engine/tests/release-notes.spec.ts --bail` to prove exact release recording retains and later advances the verified per-component PHP pin, and rejects unauthenticated or mismatched release inputs."
   - "Run `bun run validate` after preparing twice and check that PHP generated requirements, the canonical compatibility manifest and ledger agree byte for byte."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @723d831
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/release-notes.spec.ts @723d831
 
 ## acceptance
 
