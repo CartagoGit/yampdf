@@ -1,0 +1,15 @@
+{
+	"mcpServers": {
+		"DelendAI:yampdf": {
+			"type": "stdio",
+			"command": "delendai",
+			"args": [
+				"mcp",
+				"--workspace",
+				".",
+				"--name",
+				"DelendAI:yampdf"
+			]
+		}
+	}
+}
