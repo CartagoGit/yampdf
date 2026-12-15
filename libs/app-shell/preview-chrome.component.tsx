@@ -11,15 +11,18 @@ export interface PreviewChromeProps {
 	readonly locale?: 'en' | 'es';
 	readonly theme?: PreviewLinkTheme;
 	readonly assetBase?: string;
+	readonly responsiveLogo?: boolean;
 	readonly translateInPlace?: boolean;
 	readonly children?: ComponentChildren;
 }
 
 /** The shared, content-free chrome used for Preview's first paint and hydrated shell. */
-export function PreviewChrome({ locale = 'en', theme, assetBase = '/', translateInPlace = false, children }: PreviewChromeProps) {
+export function PreviewChrome({
+	locale = 'en', theme, assetBase = '/', responsiveLogo, translateInPlace = false, children,
+}: PreviewChromeProps) {
 	return <>
 		<AppHeader className="topbar app-bar app-shell__bar app-shell__bar--sticky" identity={
-			<AppIdentity assetBase={assetBase} locale={locale} name={PREVIEW_CHROME_TRANSLATIONS.brandMode[locale]}
+			<AppIdentity assetBase={assetBase} responsiveLogo={responsiveLogo} locale={locale} name={PREVIEW_CHROME_TRANSLATIONS.brandMode[locale]}
 				description={PREVIEW_CHROME_TRANSLATIONS.subtitle[locale]} label={PREVIEW_CHROME_TRANSLATIONS.title[locale]} heading
 				translations={{ label: 'title', name: 'brandMode', description: 'subtitle' }} />
 		} controls={<PreferenceControls locale={locale} theme={theme} assetBase={assetBase} translateInPlace={translateInPlace} />} />
