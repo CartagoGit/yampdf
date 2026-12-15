@@ -4,6 +4,21 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.12.2 - 2026-12-15
+
+### Added
+
+- Preserve editable fields during PDF certification
+
+### Changed
+
+- Release parsed PDF before detached CMS verification
+
+### Fixed
+
+- Validate capability sources against the job schema
+- Reap the owned browser on Linux ARM64
+
 ## 0.12.1 - 2026-12-15
 
 ### Fixed

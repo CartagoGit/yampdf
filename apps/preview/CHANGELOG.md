@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.6.2 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.2.
+
+### Fixed
+
+- Preserve diagnostics for unchanged stylesheets
+- Validate image evidence without exposing source URLs
+
 ## 0.6.1 - 2026-12-15
 
 ### Compatibility
