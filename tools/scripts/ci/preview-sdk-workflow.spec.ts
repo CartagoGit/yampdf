@@ -57,35 +57,37 @@ docker() {
 }
 `;
 
-test.each([false, true])('offline preparation receives certified worker inputs (.NET enabled: %s)', (dotnet) => {
-	expect(prepare).toBeDefined();
-	const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview proof '));
-	try {
-		const workspace = join(scratch, 'workspace');
-		const capability = join(scratch, 'yampdf-proof-source/product/yampdf/bindings/dotnet');
-		mkdirSync(workspace);
-		mkdirSync(capability, { recursive: true });
-		writeFileSync(join(capability, 'capability.json'), JSON.stringify({
-			languages: [{ sdkExecution: { runtime: dotnet ? 'dotnet' : 'unsupported' } }],
-		}));
-		const result = Bun.spawnSync(['bash', '-euc', `${stubs}\n${prepare}`], {
-			cwd: workspace,
-			env: {
-				PATH: process.env.PATH,
-				PROJECT_COMMIT: 'synthetic-revision',
-				GITHUB_WORKSPACE: workspace,
-				RUNNER_TEMP: scratch,
-				NPM_CANDIDATE_ARTIFACT: '',
-			},
-		});
-		expect(result.exitCode, result.stderr.toString()).toBe(0);
-		expect(result.stdout.toString().trim().split('\n')).toEqual([
-			'--verify-component=ts',
-			'--prepare-component=python',
-			'--prepare-component=php',
-			...(dotnet ? ['--prepare-component=dotnet'] : []),
-		]);
-	} finally {
-		rmSync(scratch, { recursive: true, force: true });
-	}
-});
+for (const dotnet of [false, true]) {
+	test(`offline preparation receives certified worker inputs (.NET enabled: ${dotnet})`, () => {
+		expect(prepare).toBeDefined();
+		const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview proof '));
+		try {
+			const workspace = join(scratch, 'workspace');
+			const capability = join(scratch, 'yampdf-proof-source/product/yampdf/bindings/dotnet');
+			mkdirSync(workspace);
+			mkdirSync(capability, { recursive: true });
+			writeFileSync(join(capability, 'capability.json'), JSON.stringify({
+				languages: [{ sdkExecution: { runtime: dotnet ? 'dotnet' : 'unsupported' } }],
+			}));
+			const result = Bun.spawnSync(['bash', '-euc', `${stubs}\n${prepare}`], {
+				cwd: workspace,
+				env: {
+					PATH: process.env.PATH,
+					PROJECT_COMMIT: 'synthetic-revision',
+					GITHUB_WORKSPACE: workspace,
+					RUNNER_TEMP: scratch,
+					NPM_CANDIDATE_ARTIFACT: '',
+				},
+			});
+			expect(result.exitCode, result.stderr.toString()).toBe(0);
+			expect(result.stdout.toString().trim().split('\n')).toEqual([
+				'--verify-component=ts',
+				'--prepare-component=python',
+				'--prepare-component=php',
+				...(dotnet ? ['--prepare-component=dotnet'] : []),
+			]);
+		} finally {
+			rmSync(scratch, { recursive: true, force: true });
+		}
+	});
+}
