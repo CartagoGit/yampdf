@@ -2,7 +2,7 @@
 id: f-7a7e77e1
 title: "Provision the pinned native worker for Packagist PHP installs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-14
