@@ -177,9 +177,13 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   smoke, comparable bench record retained as artifacts. Release
   (`release.yml`): workflow_dispatch ONLY (human decision), version
   consistency check, full gate + parity battery + TAR + SHA256SUMS + license
-  inventory + install smoke; NO registry publication step exists in any
-  workflow (owner-gated). The monolithic validate.yml is retired. Structural
-  audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
+  inventory + install smoke. The separate [npm publisher](../.github/workflows/publish-npm.yml)
+  validates the protected promotion and publishes the exact certified archive
+  through npm trusted publishing. The [distribution guide](distribution.md)
+  describes each registry workflow and its authorization requirements. The
+  [release ledger](../releases/state.json) records verified publication receipts.
+  The workflow audit (`bun tools/scripts/ci/workflows.script.ts`) also runs in
+  the PR gate.
 
 The image-led report template declares its own lossy policy at quality 98.
 The library default remains lossless. On WSL with the pinned Chrome 158
@@ -343,7 +347,9 @@ which compares byte and path results against the worker's PDF geometry.
   Dependabot version updates).
 - **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
   phase 1 is a verified fixed pin; see docs/engine-management.md.
-- **Registry publication** (npm/PyPI/Packagist): owner-permission gated.
+- **Registry rollout**: the [distribution guide](distribution.md) tracks
+  candidate preparation and owner authorization by registry. Check the
+  [release ledger](../releases/state.json) for verified registry publications.
 - **Full TAR with bundled engine**: Chrome for Testing redistribution
   license review pending (docs/packaging.md).
 
