@@ -160,6 +160,24 @@ class YamPdfError(Exception):
         self.message = message
 
 
+def _reject_pdf_only_worker_options(job: dict) -> None:
+    if not isinstance(job, dict):
+        raise YamPdfError("INVALID_INPUT", "renderJob", "neutral render job must be an object")
+    operation = job.get("operation") if isinstance(job.get("operation"), str) else "renderJob"
+    if job.get("includeImageEvidence") is True:
+        raise YamPdfError("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence")
+    repeat = job.get("repeat")
+    if operation == "repeat" and isinstance(repeat, dict):
+        if repeat.get("allowLargeOutput") is True:
+            raise YamPdfError("INVALID_INPUT", operation, "PDF-only repeat helpers do not return file receipts")
+
+
+def _pdf_result(result: object, operation: str) -> bytes:
+    if not isinstance(result, bytes):
+        raise YamPdfError("IO_ERROR", operation, "worker returned a non-PDF result")
+    return result
+
+
 def _execute_worker(command: list, payload: bytes, cwd: str, timeout: float,
                     env: dict) -> subprocess.CompletedProcess:
     if sys.platform != "linux":
@@ -337,20 +355,23 @@ def parse_frames(buf: bytes, expected: int) -> list:
 
 def render(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Render one resolved HTML document to PDF bytes."""
-    return _run([{**job, "contractVersion": 0, "operation": "render"}], engine_path, timeout,
-                working_directory=".")[0]
+    neutral = {**job, "contractVersion": 0, "operation": "render"}
+    _reject_pdf_only_worker_options(neutral)
+    return _pdf_result(_run([neutral], engine_path, timeout, working_directory=".")[0], "render")
 
 
 def render_job(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Send an already-formed neutral render job without normalizing its fields."""
-    return _run([job], engine_path, timeout, working_directory=".")[0]
+    _reject_pdf_only_worker_options(job)
+    operation = job.get("operation") if isinstance(job.get("operation"), str) else "renderJob"
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], operation)
 
 
 def render_batch(documents: Iterable[dict], *, engine_path: Optional[str] = None,
                  timeout: float = 120.0) -> bytes:
     docs = [{**d, "contractVersion": 0, "operation": "render"} for d in documents]
-    return _run([{"contractVersion": 0, "operation": "renderBatch", "documents": docs}],
-                engine_path, timeout, working_directory=".")[0]
+    job = {"contractVersion": 0, "operation": "renderBatch", "documents": docs}
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "renderBatch")
 
 
 def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
@@ -364,8 +385,10 @@ def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
     if count is not None:
         if not source:
             raise YamPdfError("INVALID_INPUT", "repeat", "count requires an identical source")
-        return _run([{**source, "contractVersion": 0, "operation": "repeat",
-                      "repeat": {"count": count}}], engine_path, timeout, working_directory=".")[0]
+        job = {**source, "contractVersion": 0, "operation": "repeat",
+               "repeat": {"count": count}}
+        _reject_pdf_only_worker_options(job)
+        return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "repeat")
     if template is None:
         raise YamPdfError("INVALID_INPUT", "repeat", "data requires a template callback")
     docs = []
