@@ -2,7 +2,7 @@
 id: c-4a87c0bb
 title: "c-99515ccf S1 follow-up: Verify and record the exact public npm release receipt"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-14
@@ -31,13 +31,15 @@ The review of c-99515ccf S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Verify and record the exact public npm release receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` and `bun run typecheck` pass. Certified develop delivery records the previously verified npm release. — proven by a spec `delendai work deliver` runs"
 - shipped-in: `b2f119396b31`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
