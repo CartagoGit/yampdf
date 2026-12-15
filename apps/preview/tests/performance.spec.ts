@@ -1100,23 +1100,24 @@ async function focusViewerPage(browser: PerformanceBrowser, page: number): Promi
 	})()`, 20_000) as ViewerPageFocusEvidence;
 }
 
-async function measurePdfImageFidelity(
-	url: string,
-	sources: readonly string[],
-): Promise<{ page: number; width: number; height: number; sourceWidth: number; sourceHeight: number; psnr: number }[]> {
+async function capturePdfPages<T>(url: string, pageCount: number, sampler: string, expectedPublicationId?: string): Promise<T[]> {
 	const browser = await openPerformanceBrowser(url);
 	try {
 		await waitFor(async () => await browser.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null, 30_000);
 		await browser.client.evaluate(`window.__pdfImageFidelity = { state: 'running' };
 		(async () => {
 			${SEMANTIC_BROWSER_HELPERS}
-			const sources = ${JSON.stringify(sources)};
+			const samplePage = ${sampler};
 			const { generation } = await fetch('/api/session').then((response) => response.json());
+			const expectedPublication = ${JSON.stringify(expectedPublicationId)};
+			if (expectedPublication && generation?.publicationId !== expectedPublication) {
+				throw new Error('Expected PDF publication ' + expectedPublication);
+			}
 			const pages = byId('pages');
 			const pageJump = byId('pageJump');
 			const output = [];
 			await browserWait(() => pages.dataset.renderedPublicationId === generation.publicationId, 'report image publication', 10_000);
-			for (let index = 0; index < sources.length; index++) {
+			for (let index = 0; index < ${pageCount}; index++) {
 				const page = index + 1;
 				pageJump.value = String(page);
 				pageJump.dispatchEvent(new Event('input', { bubbles: true }));
@@ -1126,31 +1127,7 @@ async function measurePdfImageFidelity(
 					if (!canvasEvidence().some((canvas) => canvas.page === page && canvas.nonBlank)) return null;
 					return pages.querySelector('.pdf-sheet[data-page="' + page + '"] canvas');
 				}, 'report image raster for page ' + page, 8_000);
-				const source = new Image();
-				source.src = sources[index];
-				await source.decode();
-				const original = document.createElement('canvas');
-				original.width = rendered.width;
-				original.height = rendered.height;
-				original.getContext('2d').drawImage(source, 0, 0, original.width, original.height);
-				const left = original.getContext('2d').getImageData(0, 0, original.width, original.height).data;
-				const right = rendered.getContext('2d').getImageData(0, 0, rendered.width, rendered.height).data;
-				let squaredError = 0;
-				for (let pixel = 0; pixel < left.length; pixel++) {
-					if (pixel % 4 === 3) continue;
-					const difference = left[pixel] - right[pixel];
-					squaredError += difference * difference;
-				}
-				const sampleCount = rendered.width * rendered.height * 3;
-				const meanSquaredError = squaredError / sampleCount;
-				output.push({
-					page: index + 1,
-					width: rendered.width,
-					height: rendered.height,
-					sourceWidth: source.naturalWidth,
-					sourceHeight: source.naturalHeight,
-					psnr: meanSquaredError === 0 ? 1000 : 10 * Math.log10(255 * 255 / meanSquaredError),
-				});
+				output.push(await samplePage(page, rendered, index));
 			}
 			return output;
 		})().then(
@@ -1163,10 +1140,41 @@ async function measurePdfImageFidelity(
 			if (state?.state === 'error') throw new Error(state.message ?? 'PDF fidelity scenario failed');
 			return state?.state === 'done' ? state.output ?? null : null;
 		}, 40_000);
-		return JSON.parse(serialized) as { page: number; width: number; height: number; sourceWidth: number; sourceHeight: number; psnr: number }[];
+		return JSON.parse(serialized) as T[];
 	} finally {
 		await browser.close();
 	}
+}
+
+function measurePdfImageFidelity(url: string, sources: readonly string[]) {
+	return capturePdfPages<{ page: number; width: number; height: number; sourceWidth: number; sourceHeight: number; psnr: number }>(
+		url, sources.length, `async (page, rendered, index) => {
+		const source = new Image();
+		source.src = ${JSON.stringify(sources)}[index];
+		await source.decode();
+		const original = document.createElement('canvas');
+		original.width = rendered.width;
+		original.height = rendered.height;
+		original.getContext('2d').drawImage(source, 0, 0, original.width, original.height);
+		const left = original.getContext('2d').getImageData(0, 0, original.width, original.height).data;
+		const right = rendered.getContext('2d').getImageData(0, 0, rendered.width, rendered.height).data;
+		let squaredError = 0;
+		for (let pixel = 0; pixel < left.length; pixel++) {
+			if (pixel % 4 === 3) continue;
+			const difference = left[pixel] - right[pixel];
+			squaredError += difference * difference;
+		}
+		const sampleCount = rendered.width * rendered.height * 3;
+		const meanSquaredError = squaredError / sampleCount;
+		return {
+			page: index + 1,
+			width: rendered.width,
+			height: rendered.height,
+			sourceWidth: source.naturalWidth,
+			sourceHeight: source.naturalHeight,
+			psnr: meanSquaredError === 0 ? 1000 : 10 * Math.log10(255 * 255 / meanSquaredError),
+		};
+	}`);
 }
 
 describe('integrated preview regression corpus', () => {
@@ -1659,29 +1667,83 @@ test.skipIf(process.platform !== 'linux')('cancelling an active draft reaps its 
 	}
 }, 90_000);
 
-describe('2000-page preview performance truth', () => {
-	test('the report template policy preserves fidelity within its PDF byte budget', async () => {
-		server = await createPreviewServer({ port: 0 });
-		const archive = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'));
-		const template = archive.find((candidate) => candidate.id === 'report');
-		if (!template || template.imageOptimization?.mode !== 'lossy') {
-			throw new Error('The report template must declare its image optimization policy');
-		}
-		const imageOptimization = template.imageOptimization;
-		expect(imageOptimization).toEqual({ mode: 'lossy', qualityPercent: 98 });
-		const assets = await parseMediaArchive(template.mediaArchive ?? '');
-		expect(assets.map(({ name, mimeType, size }) => [name, mimeType, size])).toEqual([
-			['report-view-01.webp', 'image/webp', 15_988],
-			['report-view-02.webp', 'image/webp', 21_120],
-			['report-view-03.webp', 'image/webp', 14_204],
-		]);
-		const job = {
+async function loadReportRenderFixture() {
+	const archive = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'));
+	const template = archive.find((candidate) => candidate.id === 'report');
+	if (!template || template.imageOptimization?.mode !== 'lossy') {
+		throw new Error('The report template must declare its image optimization policy');
+	}
+	const assets = await parseMediaArchive(template.mediaArchive ?? '');
+	return {
+		assets,
+		imageOptimization: template.imageOptimization,
+		job: {
 			contractVersion: 0,
 			operation: 'render',
 			html: resolveMediaSourceReferences(template.html, assets),
 			styles: [{ type: template.styleType, content: resolveMediaSourceReferences(template.css, assets) }],
 			size: template.size,
+		},
+	};
+}
+
+describe('2000-page preview performance truth', () => {
+	test('native lossless report matches every untreated PDF page pixel', async () => {
+		const preview = await createPreviewServer({ port: 0 });
+		server = preview;
+		const { job } = await loadReportRenderFixture();
+		const render = async (mode: 'none' | 'lossless') => {
+			const imageOptimization = { mode };
+			const response = await fetch(`${preview.url}/api/render`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: preview.url },
+				body: JSON.stringify({ ...job, imageOptimization }),
+			});
+			expect(response.status).toBe(200);
+			const pdf = Buffer.from(await response.arrayBuffer());
+			const session = await fetch(`${preview.url}/api/session`).then((result) => result.json()) as {
+				job: { imageOptimization: { mode: string } };
+				generation: { publicationId: string; byteLength: number; pdfSha256: string };
+				info: { pages: number; boxesMm: { w: number; h: number }[] };
+			};
+			expect(session.job.imageOptimization).toEqual(imageOptimization);
+			expect(pdf.byteLength).toBeGreaterThan(0);
+			expect(session.generation).toMatchObject({
+				byteLength: pdf.byteLength,
+				pdfSha256: createHash('sha256').update(pdf).digest('hex'),
+			});
+			expect(session.info.pages).toBe(3);
+			expect(session.info.boxesMm).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
+				w: expect.closeTo(210, 0), h: expect.closeTo(297, 0),
+			})));
+			const pages = await capturePdfPages<{ page: number; width: number; height: number; rgbaSha256: string }>(
+				preview.url, session.info.pages, `async (page, canvas) => ({
+					page,
+					width: canvas.width,
+					height: canvas.height,
+					rgbaSha256: await digestHex(canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data),
+				})`, session.generation.publicationId,
+			);
+			expect(pages.map(({ page }) => page)).toEqual([1, 2, 3]);
+			return { mode, byteLength: pdf.byteLength, boxesMm: session.info.boxesMm, pages };
 		};
+		const untreated = await render('none');
+		const lossless = await render('lossless');
+		console.info(`preview-report-native-lossless ${JSON.stringify({ untreated, lossless })}`);
+		expect(lossless.byteLength).toBeLessThanOrEqual(untreated.byteLength);
+		expect(lossless.boxesMm).toEqual(untreated.boxesMm);
+		expect(lossless.pages).toEqual(untreated.pages);
+	}, 200_000);
+
+	test('the report template policy preserves fidelity within its PDF byte budget', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const { assets, imageOptimization, job } = await loadReportRenderFixture();
+		expect(imageOptimization).toEqual({ mode: 'lossy', qualityPercent: 98 });
+		expect(assets.map(({ name, mimeType, size }) => [name, mimeType, size])).toEqual([
+			['report-view-01.webp', 'image/webp', 15_988],
+			['report-view-02.webp', 'image/webp', 21_120],
+			['report-view-03.webp', 'image/webp', 14_204],
+		]);
 		const headers = { 'content-type': 'application/json', origin: server.url };
 		const originalResponse = await fetch(`${server.url}/api/render`, {
 			method: 'POST', headers, body: JSON.stringify({ ...job, imageOptimization: { mode: 'none' } }),
