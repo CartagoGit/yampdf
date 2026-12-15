@@ -2,7 +2,7 @@
 id: r-a063d1b3
 title: "Share panel and action components across YamPdf applications"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -40,6 +40,7 @@ The public applications now share theme tokens, header, preferences, selectors a
   - "`bun test apps/preview/tests/browser.spec.ts --bail` proves Preview panel geometry, transparent workbench behavior, keyboard focus and theme colors at 1440x900, 1280x640 and 390x844 in brand, light and dark."
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts --bail` proves preference swatches resolve only brand/light/dark tokens from shared Sass and contain no duplicated accent hex values."
   - "`bun run typecheck` and `bun run validate` pass with shared Preview/AppShell source."
+- shipped-in: `3063f073fb70`
 
 ### S2 — Adopt shared panel/action primitives in Docs, Downloads and Benchmarks
 - **Status**: pending
@@ -49,6 +50,7 @@ The public applications now share theme tokens, header, preferences, selectors a
 - **Decisions**: Migrate Docs, Downloads and Benchmarks inside existing .button, .note, card and downloads BEM selectors. Preserve semantic anchors/buttons, localized content, route behavior and app-specific dimensions. Add libs/app-shell as a Downloads productionInput and regenerate releases/compatibility.json with the release compatibility generator.
 - acceptance:
   - "bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts apps/docs/tests/downloads.spec.ts apps/docs/tests/benchmarks.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts --bail proves all four applications render the shared panel/action components and Sass rules while preserving localized routes, existing BEM selectors and link/button semantics. The Docs Benchmarks browser test measures first-metric reachability at 390x900 with fallback fonts and preserves its existing visible-area assertion."
+- shipped-in: `1f6e8ff72aad`
 
 ## acceptance
 
@@ -61,4 +63,4 @@ The public applications now share theme tokens, header, preferences, selectors a
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-14T23:27:49.104Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/r-a063d1b3-all-G3/shared-ui-primitives"}
+- ledger: {"activeMs":2919000,"agent":"gpt-6-luna","at":"2026-12-14T23:27:49.104Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/r-a063d1b3-all-G3/shared-ui-primitives","wallMs":4778000}
