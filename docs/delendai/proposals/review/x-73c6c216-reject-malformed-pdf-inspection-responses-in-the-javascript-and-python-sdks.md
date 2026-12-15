@@ -2,7 +2,7 @@
 id: x-73c6c216
 title: "Reject malformed PDF inspection responses in the JavaScript and Python SDKs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-15
@@ -39,6 +39,8 @@ The worker contract audit reproduced null and array root replies, non-object cat
   - "Run `bun run typecheck` and `bun run validate`. Preserve ordinary inspection and explicit opt-in behavior with the installed worker, including metadata and page boxes."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"activeMs":315758,"agent":"gpt-6.2-sol","at":"2026-12-15T22:06:03.758Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-73c6c216-S1/reject-malformed-pdf-inspection-responses-in-the","wallMs":315758}
+- shipped-in: `b92fbb6ef159`
 
 ## acceptance
 
