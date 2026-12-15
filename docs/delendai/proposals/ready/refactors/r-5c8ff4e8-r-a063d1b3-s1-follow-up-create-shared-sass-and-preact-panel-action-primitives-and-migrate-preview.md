@@ -39,6 +39,7 @@ The review of r-a063d1b3 S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/design.spec.ts --bail` proves AppPanel and action wrappers preserve existing elements, attributes, IDs/classes and variants, while Sass mixins add no global selectors. — proven by apps/preview/tests/design.spec.ts, apps/preview/tests/preview-ui.unit.spec.ts, apps/preview/tests/dropdown.spec.ts"
   - "`bun test apps/preview/tests/browser.spec.ts --bail` proves Preview panel geometry, transparent workbench behavior, keyboard focus and theme colors at 1440x900, 1280x640 and 390x844 in brand, light and dark. — proven by apps/preview/tests/design.spec.ts, apps/preview/tests/preview-ui.unit.spec.ts, apps/preview/tests/dropdown.spec.ts"
+- shipped-in: `3b86c9bdf72b`
 
 ## acceptance
 
