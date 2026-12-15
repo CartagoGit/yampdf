@@ -71,6 +71,11 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   for (const localePath of ["", "es"]) {
     for (const route of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ts"]) {
       const page = readFileSync(join(dist, localePath, route, "index.html"), "utf8");
+      const bootstrap = /<script>([\s\S]+?)<\/script>/u.exec(page);
+      expect(bootstrap?.[1]).toContain("yampdf-theme");
+      expect(Buffer.byteLength(bootstrap?.[1] ?? "")).toBeLessThanOrEqual(2_048);
+      expect(page.indexOf('href="/yampdf/assets/site.css"')).toBeGreaterThan(bootstrap?.index ?? page.length);
+      expect(page).toMatch(/<script src="\/yampdf\/assets\/site-controls\.ui\.js" defer(?:="")?><\/script>/u);
       expect(page).toContain('href="/yampdf/assets/branding/favicon.svg"');
       expect(page).toContain('src="/yampdf/assets/branding/logo.png"');
       expect(page).toContain(`srcset="${brandLogoSrcSet("/yampdf/")}"`);
