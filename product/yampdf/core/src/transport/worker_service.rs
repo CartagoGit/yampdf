@@ -14,7 +14,7 @@ use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, inspect_catalog, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
+use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, inspect_catalog, merge, merge_inline_bytes, split, CatalogInspection, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
 use crate::render::planner_service::{execute, execute_file_repeat, file_repeat_remaining, PlannerOptions};
 
@@ -207,10 +207,10 @@ fn kind_of(value: &Value) -> &'static str {
 
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
 
-fn inspection_json(info: InspectResult) -> Value {
+fn inspection_json(info: InspectResult, catalog: Option<CatalogInspection>) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
 	let mut result = json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted});
-	if let Some(catalog) = info.catalog {
+	if let Some(catalog) = catalog {
 		result["catalog"] = json!({"metadata":catalog.metadata,"formNames":catalog.form_names,"formNamesTruncated":catalog.form_names_truncated,"pageLabels":catalog.page_labels,"bookmarks":catalog.bookmarks.iter().map(|(title, page)| json!({"title":title,"page":page})).collect::<Vec<_>>(),"attachments":catalog.attachments});
 	}
 	result
@@ -477,11 +477,11 @@ fn handle_with_context(
                 let path = path_of(&inputs[0], "inputs[0]", &op)?;
                 std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
             };
-			let info = if include_catalog { inspect_catalog(&bytes, &op)? } else { inspect(&bytes, &op)? };
+			let (info, catalog) = if include_catalog { let result = inspect_catalog(&bytes, &op)?; (result.inspection, Some(result.catalog)) } else { (inspect(&bytes, &op)?, None) };
             if inline.is_some() && info.encrypted {
                 return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
             }
-            return Ok(ok_json(&inspection_json(info)));
+			return Ok(ok_json(&inspection_json(info, catalog)));
         }
         if op == "signPdf" {
             const FIELDS: &[&str] = &[
@@ -558,7 +558,7 @@ fn handle_with_context(
                 let merged = merge_inline_bytes(&merge_inline_pdfs(value, &op)?, include_inspection, include_metrics, &op)?;
                 let mut frames = ok_pdf(&merged.pdf);
                 if let Some(info) = merged.inspection {
-                    let mut inspection = inspection_json(info);
+                    let mut inspection = inspection_json(info, None);
                     if let Some(metrics) = merged.metrics {
                         inspection["mergeMetrics"] = json!(metrics);
                         inspection["mergeMetrics"]["requestBytes"] = json!(line.len());
