@@ -174,3 +174,73 @@ fn inspect_catalog_form_graph_caps_entries_and_cycles() {
 	assert!(result.catalog.form_names_truncated);
 	assert!(result.catalog.form_names.is_empty(), "a valid reference after the entry cap must not bypass it");
 }
+
+#[test]
+fn inspect_catalog_reaches_small_cycle_without_unbounded_walk() {
+	let mut doc = Document::with_version("1.7");
+	let field = doc.new_object_id();
+	doc.objects.insert(field, Object::Dictionary(Dictionary::from_iter([
+		("T", Object::string_literal("cycle")),
+		("Kids", Object::Array(vec![Object::Reference(field)])),
+	])));
+	let fields = doc.new_object_id();
+	doc.objects.insert(fields, Object::Array(vec![Object::Reference(field)]));
+	let acroform = doc.new_object_id();
+	doc.objects.insert(acroform, Object::Dictionary(Dictionary::from_iter([("Fields", Object::Reference(fields))])));
+	let catalog = doc.new_object_id();
+	doc.objects.insert(catalog, Object::Dictionary(Dictionary::from_iter([
+		("Type", Object::Name(b"Catalog".to_vec())),
+		("AcroForm", Object::Reference(acroform)),
+	])));
+	doc.trailer.set("Root", Object::Reference(catalog));
+	let mut bytes = Vec::new();
+	doc.save_to(&mut bytes).expect("cycle fixture saves");
+	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
+	assert!(result.catalog.form_names_truncated);
+}
+
+#[test]
+fn inspect_catalog_marks_depth_bound() {
+	let mut doc = Document::with_version("1.7");
+	let mut child = doc.new_object_id();
+	for index in 0..20 {
+		let parent = doc.new_object_id();
+		doc.objects.insert(parent, Object::Dictionary(Dictionary::from_iter([
+			("T", Object::string_literal(format!("depth-{index}"))),
+			("Kids", Object::Array(vec![Object::Reference(child)])),
+		])));
+		child = parent;
+	}
+	let fields = doc.new_object_id();
+	doc.objects.insert(fields, Object::Array(vec![Object::Reference(child)]));
+	let acroform = doc.new_object_id();
+	doc.objects.insert(acroform, Object::Dictionary(Dictionary::from_iter([("Fields", Object::Reference(fields))])));
+	let catalog = doc.new_object_id();
+	doc.objects.insert(catalog, Object::Dictionary(Dictionary::from_iter([
+		("Type", Object::Name(b"Catalog".to_vec())),
+		("AcroForm", Object::Reference(acroform)),
+	])));
+	doc.trailer.set("Root", Object::Reference(catalog));
+	let mut bytes = Vec::new();
+	doc.save_to(&mut bytes).expect("depth fixture saves");
+	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
+	assert!(result.catalog.form_names_truncated);
+}
+
+#[test]
+fn inspect_catalog_rejects_oversized_strings_inside_admitted_metadata_window() {
+	let mut doc = Document::with_version("1.7");
+	let info = doc.new_object_id();
+	let mut dictionary = Dictionary::new();
+	let mut utf16 = vec![0xfe, 0xff];
+	for _ in 0..2046 { utf16.extend_from_slice(&[0x20, 0xac]); }
+	dictionary.set("OversizedDecoded", Object::String(utf16, StringFormat::Literal));
+	dictionary.set("Good", Object::string_literal("retained"));
+	doc.objects.insert(info, Object::Dictionary(dictionary));
+	doc.trailer.set("Info", Object::Reference(info));
+	let mut bytes = Vec::new();
+	doc.save_to(&mut bytes).expect("string fixture saves");
+	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
+	assert!(!result.catalog.metadata.contains_key("OversizedDecoded"));
+	assert_eq!(result.catalog.metadata.get("Good").map(String::as_str), Some("retained"));
+}
