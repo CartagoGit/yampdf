@@ -2,7 +2,7 @@
 id: x-fbaa9716
 title: "Reduce the shared branded header image transfer"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -40,6 +40,7 @@ Every application currently downloads a 1,183,427-byte original for the shared 5
   - "`bun test apps/preview/tests/preview.spec.ts apps/preview/tests/performance.spec.ts --bail` proves the same derivative paths and bytes on loopback Preview, preserves the original and legacy favicon paths, and records the cold browser resource bytes. The original image remains the fallback if generation is unavailable, derivative preparation is outside the hot request path, and the same automated proof measures local cold startup to expose any regression. `bun run typecheck` and `delendai validate` pass."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- shipped-in: `e69918c5d62f`
 
 ## acceptance
 
