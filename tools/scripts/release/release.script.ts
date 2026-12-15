@@ -1,0 +1,515 @@
+#!/usr/bin/env bun
+// Guarded Git release flow. A separate main-only workflow owns npm publication.
+// Promotion and rehydration use the configured Delendai routes; tags are
+// pushed only after the exact promotion and certification have been verified.
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { SURFACES } from '../ci/certification.script.ts';
+import { tryParseVersion } from './engine/version.helper.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const SHA = /^[a-f0-9]{40}$/u;
+
+export interface CommandResult {
+	readonly status: number | null;
+	readonly stdout: string;
+	readonly stderr: string;
+}
+export type CommandRunner = (command: string, args: readonly string[], cwd?: string) => CommandResult;
+
+const systemRunner: CommandRunner = (command, args, cwd = ROOT) => {
+	const result = spawnSync(command, [...args], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+	return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? String(result.error ?? '') };
+};
+
+function invoke(runner: CommandRunner, command: string, args: readonly string[]): string {
+	const result = runner(command, args);
+	if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.stderr.trim() || result.stdout.trim()}`);
+	return result.stdout.trim();
+}
+
+function fetchOriginTags(runner: CommandRunner): void {
+	const args = ['fetch', 'origin', '--tags'];
+	try {
+		invoke(runner, 'git', args);
+	} catch (error) {
+		const trackingRefRace = /error: cannot lock ref 'refs\/remotes\/origin\/(?:main|develop)': is at [a-f0-9]{40} but expected [a-f0-9]{40}(?:\r?\n|$)/u;
+		if (!(error instanceof Error) || !trackingRefRace.test(error.message)) throw error;
+		// A separate fetch won the local ref update. Re-read before checking the release identity.
+		invoke(runner, 'git', args);
+	}
+}
+
+function parseJson<T>(raw: string, label: string): T {
+	try { return JSON.parse(raw) as T; }
+	catch { throw new Error(`${label} did not return valid JSON`); }
+}
+
+export interface CertificationRecord {
+	readonly candidateSha: string;
+	readonly covered: boolean;
+	readonly surfaces: readonly { readonly name: string; readonly covered: boolean }[];
+}
+
+const CERTIFICATION_SURFACES = SURFACES.map(({ name }) => name).sort();
+
+export function assertCertification(raw: string, expectedSha: string): CertificationRecord {
+	return assertCertificationSurfaces(raw, expectedSha, CERTIFICATION_SURFACES);
+}
+
+function assertCertificationSurfaces(raw: string, expectedSha: string, expectedSurfaces: readonly string[]): CertificationRecord {
+	const record = parseJson<CertificationRecord>(raw, 'CI certification artifact');
+	const actualSurfaces = Array.isArray(record.surfaces) ? record.surfaces.map((surface) => surface.name).sort() : [];
+	if (record.candidateSha !== expectedSha || record.covered !== true || !Array.isArray(record.surfaces)
+		|| actualSurfaces.length !== expectedSurfaces.length
+		|| new Set(actualSurfaces).size !== actualSurfaces.length
+		|| actualSurfaces.some((name, index) => name !== expectedSurfaces[index])
+		|| record.surfaces.some((surface) => surface.covered !== true)) {
+		throw new Error(`CI certification does not cover exact candidate ${expectedSha}`);
+	}
+	return record;
+}
+
+export interface CheckRecord { readonly name: string; readonly state: string }
+
+function conditionalCertificationCheckNames(): ReadonlySet<string> {
+	const workflow = Bun.YAML.parse(readFileSync(join(ROOT, '.github/workflows/pr.yml'), 'utf8')) as {
+		readonly jobs: Readonly<Record<string, { readonly if?: string; readonly name?: string }>>;
+	};
+	const names = new Set<string>();
+	for (const surface of SURFACES) {
+		for (const jobId of surface.requiredJobNames) {
+			const job = workflow.jobs[jobId];
+			if (!job?.if) continue;
+			names.add(job.name ?? jobId);
+			if ('workflowJobNames' in surface) {
+				for (const name of surface.workflowJobNames) names.add(name);
+			}
+		}
+	}
+	return names;
+}
+
+export function assertGreenChecks(checks: readonly CheckRecord[]): void {
+	if (!Array.isArray(checks) || checks.length === 0) throw new Error('Release PR has no check results');
+	const normalized = checks.map((check) => ({ name: check.name, state: check.state.toUpperCase() }));
+	for (const name of ['ci', 'gate']) {
+		if (!normalized.some((check) => check.name === name && check.state === 'SUCCESS')) {
+			throw new Error(`Release PR requires a successful ${name} check`);
+		}
+	}
+	const allowedSkipped = conditionalCertificationCheckNames();
+	for (const check of normalized) {
+		if (check.state === 'SUCCESS') continue;
+		if (['SKIPPING', 'SKIPPED'].includes(check.state) && allowedSkipped.has(check.name)) continue;
+		throw new Error(`Release PR check ${check.name} is ${check.state}`);
+	}
+}
+
+export interface Promotion {
+	readonly number: number;
+	readonly state: string;
+	readonly baseRefName: string;
+	readonly headRefName: string;
+	readonly headRefOid: string;
+	readonly mergeCommit?: { readonly oid: string } | null;
+}
+
+export interface PullRequestWorkflowRun {
+	readonly databaseId: number;
+	readonly attempt: number;
+	readonly event: string;
+	readonly workflowName: string;
+	readonly headBranch: string;
+	readonly headSha: string;
+	readonly status: string;
+	readonly conclusion: string;
+}
+
+export function assertExactPullRequestRun(runs: readonly PullRequestWorkflowRun[], pr: Promotion): PullRequestWorkflowRun {
+	const matches = runs.filter((run) => ['pr', 'pr.yml'].includes(run.workflowName.toLowerCase())
+		&& run.event === 'pull_request' && run.headBranch === 'develop' && run.headSha === pr.headRefOid)
+		.sort((left, right) => right.databaseId - left.databaseId);
+	const exact = matches[0];
+	if (!exact || exact.status !== 'completed' || exact.conclusion !== 'success') {
+		throw new Error(`No successful pr.yml pull_request run is associated with PR #${pr.number} and exact head ${pr.headRefOid}`);
+	}
+	return exact;
+}
+
+export function assertMergedPromotion(pr: Promotion, candidateSha: string, mainSha: string): void {
+	if (pr.state !== 'MERGED' || pr.baseRefName !== 'main' || pr.headRefName !== 'develop'
+		|| pr.headRefOid !== candidateSha || pr.mergeCommit?.oid !== mainSha) {
+		throw new Error('Release PR is not the exact merged develop candidate on main');
+	}
+}
+
+export function assertSameTree(candidateTree: string, mergeTree: string): void {
+	if (!SHA.test(candidateTree) || !SHA.test(mergeTree) || candidateTree !== mergeTree) {
+		throw new Error('Main merge tree differs from the exact certified develop candidate tree');
+	}
+}
+
+function assertVersion(version: string): void {
+	if (!tryParseVersion(version)) throw new Error(`Invalid release version: ${version}`);
+}
+
+function findFiles(directory: string): string[] {
+	return readdirSync(directory).flatMap((name) => {
+		const path = join(directory, name);
+		return statSync(path).isDirectory() ? findFiles(path) : [path];
+	});
+}
+
+export function verifyHostedCertification(runner: CommandRunner, candidateSha: string): void {
+	verifyCertification(runner, candidateSha, CERTIFICATION_SURFACES);
+}
+
+// Historical package consumers reach this function only after verifying the tag,
+// merged promotion and exact tree. Check the original workflow's scope, never an
+// expected surface set inferred from the received receipt.
+export function verifyTaggedCandidateCertification(runner: CommandRunner, candidateSha: string): void {
+	if (!SHA.test(candidateSha)) throw new Error('Invalid tagged certification candidate');
+	const source = invoke(runner, 'git', ['show', `${candidateSha}:.github/workflows/pr.yml`]);
+	const workflow = Bun.YAML.parse(source) as { jobs?: Record<string, { needs?: readonly string[] }> } | null;
+	const jobs = workflow?.jobs;
+	const ciNeeds = jobs?.ci?.needs;
+	if (!jobs?.gate || !Array.isArray(ciNeeds)) throw new Error('Invalid tagged candidate certification workflow');
+	const docsJobs = SURFACES.find(({ name }) => name === 'docs')!.requiredJobNames;
+	const docsDeclared = docsJobs.some((job) => Object.hasOwn(jobs, job) || ciNeeds.includes(job));
+	if (docsDeclared && !docsJobs.every((job) => Object.hasOwn(jobs, job) && ciNeeds.includes(job))) {
+		throw new Error('Tagged candidate does not require the declared Docs certification jobs');
+	}
+	const expected = docsDeclared ? CERTIFICATION_SURFACES : CERTIFICATION_SURFACES.filter((name) => name !== 'docs');
+	verifyCertification(runner, candidateSha, expected);
+}
+
+function verifyCertification(runner: CommandRunner, candidateSha: string, expectedSurfaces: readonly string[]): void {
+	const runs = parseJson<Array<{
+		databaseId: number; attempt: number; headSha: string; event: string;
+		status: string; conclusion: string; workflowName: string;
+	}>>(invoke(runner, 'gh', ['run', 'list', '--workflow', 'pr.yml', '--branch', 'develop', '--commit', candidateSha,
+		'--event', 'push', '--limit', '20', '--json', 'databaseId,attempt,headSha,event,status,conclusion,workflowName']), 'GitHub run list');
+	const candidates = runs.filter((run) => run.headSha === candidateSha && run.event === 'push'
+		&& ['pr', 'pr.yml'].includes(run.workflowName.toLowerCase()) && run.status === 'completed' && run.conclusion === 'success')
+		.sort((a, b) => b.databaseId - a.databaseId);
+	const run = candidates[0];
+	if (!run || !Number.isSafeInteger(run.databaseId) || !Number.isSafeInteger(run.attempt)) {
+		throw new Error(`No successful develop CI run certifies exact candidate ${candidateSha}`);
+	}
+	const details = parseJson<{
+		headSha: string; event: string; status: string; conclusion: string;
+		jobs: readonly { name: string; conclusion: string }[];
+	}>(invoke(runner, 'gh', ['run', 'view', String(run.databaseId), '--attempt', String(run.attempt),
+		'--json', 'headSha,event,status,conclusion,jobs']), 'GitHub run details');
+	if (details.headSha !== candidateSha || details.event !== 'push' || details.status !== 'completed'
+		|| details.conclusion !== 'success'
+		|| !['ci', 'gate'].every((name) => details.jobs.filter((job) => job.name === name && job.conclusion === 'success').length === 1)) {
+		throw new Error(`CI run ${run.databaseId} is not a successful exact-candidate certification`);
+	}
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-release-cert-'));
+	try {
+		invoke(runner, 'gh', ['run', 'download', String(run.databaseId),
+			'--name', `yampdf-certification-v1-${run.attempt}`, '--dir', directory]);
+		const artifact = findFiles(directory).find((path) => path.endsWith('yampdf-certification.json'));
+		if (!artifact) throw new Error('CI certification artifact does not contain yampdf-certification.json');
+		assertCertificationSurfaces(readFileSync(artifact, 'utf8'), candidateSha, expectedSurfaces);
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+function assertCleanDevelopCandidate(runner: CommandRunner): string {
+	const branch = invoke(runner, 'git', ['branch', '--show-current']);
+	if (branch !== 'develop') throw new Error(`Run promotion from the develop checkout (current branch: ${branch})`);
+	if (invoke(runner, 'git', ['status', '--porcelain']).length > 0) throw new Error('Release candidate checkout must be clean');
+	const head = invoke(runner, 'git', ['rev-parse', 'HEAD']);
+	const remote = invoke(runner, 'git', ['rev-parse', 'origin/develop']);
+	if (!SHA.test(head) || head !== remote) throw new Error('Local develop must equal exact origin/develop before promotion');
+	return head;
+}
+
+export function releasePlan(runner: CommandRunner, candidateSha: string, prerelease?: 'alpha' | 'beta'): { version: string; blockers: readonly unknown[] } {
+	const plan = parseJson<{
+		target: string; blockers: readonly unknown[]; project?: { nextVersion?: string };
+	}>(invoke(runner, 'bun', ['tools/scripts/release/engine/plan.script.ts', '--json', ...(prerelease ? [`--prerelease=${prerelease}`] : [])]), 'Release Engine plan');
+	if (plan.target !== candidateSha || !Array.isArray(plan.blockers) || plan.blockers.length > 0
+		|| !plan.project?.nextVersion) throw new Error('Release Engine plan is blocked or does not target the exact candidate');
+	assertVersion(plan.project.nextVersion);
+	return { version: plan.project.nextVersion, blockers: plan.blockers };
+}
+
+function findOpenPromotion(runner: CommandRunner): Promotion[] {
+	return parseJson<Promotion[]>(invoke(runner, 'gh', ['pr', 'list', '--base', 'main', '--head', 'develop', '--state', 'open',
+		'--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit']), 'Open release PR list');
+}
+
+function openPromotion(runner: CommandRunner, candidateSha: string, version: string): void {
+	const existing = findOpenPromotion(runner);
+	if (existing.length > 1) throw new Error('More than one open develop-to-main promotion exists');
+	if (existing.length === 1) {
+		if (existing[0]!.headRefOid !== candidateSha) throw new Error('Open release PR does not match the certified develop candidate');
+		console.log(`Release PR #${existing[0]!.number} already promotes exact candidate ${candidateSha} (v${version}).`);
+		return;
+	}
+	const promotion = runner('delendai', ['release', 'promote', 'main']);
+	if (promotion.status !== 0) {
+		const reason = `${promotion.stdout}\n${promotion.stderr}`.replaceAll('`', '').toLowerCase();
+		if (!reason.includes('main declares no promotedfrom in development.branches.rules.')) {
+			throw new Error(`Delendai release promotion failed: ${promotion.stderr.trim() || promotion.stdout.trim()}`);
+		}
+		// This guarded fallback still opens only the already certified, exact
+		// develop head. It never merges the PR or bypasses its check gate.
+		invoke(runner, 'gh', ['pr', 'create', '--base', 'main', '--head', 'develop', '--title', `release: v${version}`,
+			'--body', `Validated Git-only release v${version}. Candidate: ${candidateSha}. Merge only after exact PR checks pass.`]);
+	}
+	const opened = findOpenPromotion(runner);
+	if (opened.length !== 1 || opened[0]!.headRefOid !== candidateSha) {
+		throw new Error('Delendai promotion did not open exactly one PR for the certified candidate');
+	}
+	console.log(`Opened Delendai release promotion PR #${opened[0]!.number} for v${version} at ${candidateSha}.`);
+}
+
+function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'alpha' | 'beta'): void {
+	fetchOriginTags(runner);
+	const candidateSha = assertCleanDevelopCandidate(runner);
+	invoke(runner, 'delendai', ['validate']);
+	const plan = releasePlan(runner, candidateSha, prerelease);
+	if (requestedVersion && requestedVersion !== plan.version) {
+		throw new Error(`Requested v${requestedVersion} disagrees with Release Engine v${plan.version}`);
+	}
+	const manifest = parseJson<{ version?: string }>(readFileSync(join(ROOT, 'package.json'), 'utf8'), 'package.json');
+	if (manifest.version !== plan.version) throw new Error(`package.json must be mechanically prepared for v${plan.version}`);
+	verifyHostedCertification(runner, candidateSha);
+	openPromotion(runner, candidateSha, plan.version);
+}
+
+function allPromotions(runner: CommandRunner): Promotion[] {
+	return parseJson<Promotion[]>(invoke(runner, 'gh', ['pr', 'list', '--base', 'main', '--head', 'develop', '--state', 'merged',
+		'--limit', '100', '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit']), 'Merged release PR list');
+}
+
+function componentVersionAt(runner: CommandRunner, sha: string): string {
+	const raw = invoke(runner, 'git', ['show', `${sha}:package.json`]);
+	const manifest = parseJson<{ version?: string }>(raw, 'candidate package.json');
+	if (!manifest.version) throw new Error('Release candidate has no project version');
+	assertVersion(manifest.version);
+	return manifest.version;
+}
+
+function getMergedPromotion(runner: CommandRunner, version: string): Promotion {
+	const matching = allPromotions(runner).filter((pr) => {
+		if (pr.baseRefName !== 'main' || pr.headRefName !== 'develop' || !SHA.test(pr.headRefOid)) return false;
+		try { return componentVersionAt(runner, pr.headRefOid) === version; }
+		catch { return false; }
+	});
+	if (matching.length !== 1) throw new Error(`Expected exactly one merged develop-to-main PR for v${version}`);
+	return matching[0]!;
+}
+
+interface ReleaseLedgerAtMain {
+	readonly versions?: Readonly<Record<string, string>>;
+	readonly lastRelease?: { readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
+}
+
+function exactRemoteTagTarget(runner: CommandRunner, tag: string, expectedSha: string): void {
+	const output = invoke(runner, 'git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+	const refs = output.split('\n').filter(Boolean).map((line) => {
+		const [sha, name] = line.split('\t');
+		return { sha, name };
+	});
+	const tagRefs = refs.filter((ref) => ref.name === `refs/tags/${tag}`);
+	const peeledRefs = refs.filter((ref) => ref.name === `refs/tags/${tag}^{}`);
+	const [tagRef] = tagRefs;
+	const [peeledRef] = peeledRefs;
+	if (refs.length !== 2 || tagRefs.length !== 1 || peeledRefs.length !== 1
+		|| !tagRef?.sha || !peeledRef?.sha || tagRef.sha === peeledRef.sha || peeledRef.sha !== expectedSha) {
+		throw new Error(`Remote ${tag} must be an annotated tag whose peeled target is exact main commit ${expectedSha}`);
+	}
+}
+
+export function dispatchNpmRelease(
+	runner: CommandRunner,
+	mainSha: string,
+	projectVersion: string,
+	promotionNumber: number,
+): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
+		throw new Error('npm publication dispatch requires the exact main commit and promotion number');
+	}
+	const workflow = invoke(runner, 'git', ['ls-tree', '--name-only', mainSha, '--', '.github/workflows/publish-npm.yml']);
+	if (!workflow.split('\n').includes('.github/workflows/publish-npm.yml')) {
+		console.log(`No publish-npm.yml exists at historical main commit ${mainSha}; skipping npm dispatch.`);
+		return false;
+	}
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
+	const tsVersion = ledger.versions?.ts;
+	if (!tsVersion) {
+		console.log(`Main commit ${mainSha} has no TypeScript component version; skipping npm dispatch.`);
+		return false;
+	}
+	assertVersion(tsVersion);
+	if (tsVersion === ledger.lastRelease?.versions?.ts) {
+		console.log(`TypeScript ${tsVersion} did not change in project v${projectVersion}; skipping npm dispatch.`);
+		return false;
+	}
+	const liveMainOutput = invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']);
+	const mainRefs = liveMainOutput.split('\n').filter(Boolean).map((line) => {
+		const [sha, ref] = line.split('\t');
+		return { sha, ref };
+	}).filter((ref) => ref.ref === 'refs/heads/main');
+	const liveMain = mainRefs.length === 1 ? mainRefs[0]!.sha : undefined;
+	if (liveMain !== mainSha) throw new Error(`npm publication dispatch requires origin/main at exact tagged commit ${mainSha}`);
+	exactRemoteTagTarget(runner, `ts/v${tsVersion}`, mainSha);
+	invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`,
+		'-f', `ts_tag=ts/v${tsVersion}`, '-f', `promotion=${promotionNumber}`]);
+	console.log(`Dispatched publish-npm.yml for v${projectVersion} / ts/v${tsVersion} from promotion #${promotionNumber}.`);
+	return true;
+}
+
+function previewProofFingerprint(runner: CommandRunner, commit: string): string | undefined {
+	const result = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--fingerprint-commit=${commit}`]);
+	const digest = result.stdout.trim();
+	if (result.status !== 0 || !/^sha256:[a-f0-9]{64}$/u.test(digest)) return undefined;
+	return digest;
+}
+
+function retainedPreviewProof(runner: CommandRunner, mainSha: string, digest: string): number | undefined {
+	for (const workflow of ['preview-sdk-proof.yml', 'publish-npm.yml']) {
+		const listed = runner('gh', ['run', 'list', '--workflow', workflow, '--branch', 'main', '--status', 'success', '--limit', '8',
+			'--json', 'databaseId,attempt,headSha']);
+		if (listed.status !== 0) continue;
+		const runs = parseJson<Array<{ databaseId: number; attempt: number; headSha: string }>>(listed.stdout, 'Hosted Preview proof runs');
+		for (const run of runs) {
+			if (!Number.isSafeInteger(run.databaseId) || !Number.isSafeInteger(run.attempt) || !SHA.test(run.headSha)
+				|| run.headSha === mainSha || runner('git', ['merge-base', '--is-ancestor', run.headSha, mainSha]).status !== 0) continue;
+			const directory = mkdtempSync(join(tmpdir(), 'yampdf-retained-preview-'));
+			try {
+				const downloaded = runner('gh', ['run', 'download', String(run.databaseId), '--name',
+					`preview-sdk-proof-${run.databaseId}-${run.attempt}`, '--dir', directory]);
+				if (downloaded.status !== 0) continue;
+				const receipts = findFiles(directory).filter((file) => basename(file) === 'proof-receipt.json');
+				const rehearsals = findFiles(directory).filter((file) => basename(file) === 'project-rehearsal.json');
+				if (receipts.length !== 1 || rehearsals.length !== 1) continue;
+				const checked = runner('bun', ['tools/scripts/package/preview-sdk-proof.script.ts', `--check-evidence=${receipts[0]}`,
+					`--expected-rehearsal=${rehearsals[0]}`, `--expected-digest=${digest}`,
+					`--expected-commit=${run.headSha}`, `--expected-run=${run.databaseId}`]);
+				if (checked.status === 0) return run.databaseId;
+			} finally {
+				rmSync(directory, { recursive: true, force: true });
+			}
+		}
+	}
+	return undefined;
+}
+
+function previewProofRequired(runner: CommandRunner, mainSha: string): boolean {
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
+	const previous = ledger.lastRelease?.revision;
+	if (!previous || !SHA.test(previous) || previous === mainSha) return true;
+	const expected = previewProofFingerprint(runner, mainSha);
+	if (!expected || expected !== previewProofFingerprint(runner, previous)) return true;
+	const retained = retainedPreviewProof(runner, mainSha, expected);
+	if (retained) console.log(`Retained matching packaged Preview evidence from Actions run ${retained}.`);
+	return retained === undefined;
+}
+
+export function dispatchPreviewProof(
+	runner: CommandRunner,
+	mainSha: string,
+	projectVersion: string,
+	promotionNumber: number,
+): boolean {
+	assertVersion(projectVersion);
+	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
+		throw new Error('Preview proof dispatch requires the exact main commit and promotion number');
+	}
+	const path = '.github/workflows/preview-sdk-proof.yml';
+	const workflow = runner('git', ['show', `${mainSha}:${path}`]);
+	if (workflow.status !== 0) return false;
+	const definition = Bun.YAML.parse(workflow.stdout) as {
+		on?: { workflow_dispatch?: { inputs?: Record<string, { type?: string }> } };
+	} | null;
+	if (definition?.on?.workflow_dispatch?.inputs?.build_worker_proof?.type !== 'boolean'
+		|| !previewProofRequired(runner, mainSha)) return false;
+	const liveMainOutput = invoke(runner, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main']);
+	const liveMain = liveMainOutput.split('\n').map((line) => line.split('\t')).find(([, ref]) => ref === 'refs/heads/main')?.[0];
+	if (liveMain !== mainSha) throw new Error(`Preview proof dispatch requires origin/main at exact main commit ${mainSha}`);
+	exactRemoteTagTarget(runner, `v${projectVersion}`, mainSha);
+	invoke(runner, 'gh', ['workflow', 'run', 'preview-sdk-proof.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`, '-f', `promotion=${promotionNumber}`, '-f', 'build_worker_proof=true']);
+	console.log(`Dispatched packaged Preview proof for v${projectVersion} from promotion #${promotionNumber}.`);
+	return true;
+}
+
+export function verifyPrChecks(runner: CommandRunner, pr: Promotion): void {
+	const checks = parseJson<Array<CheckRecord & { link?: string }>>(invoke(runner, 'gh', ['pr', 'checks', String(pr.number),
+		'--json', 'name,state,link']), `PR #${pr.number} check results`);
+	assertGreenChecks(checks);
+	const runIds = new Set(checks.flatMap((check) => {
+		const match = check.link?.match(/\/actions\/runs\/(\d+)\/job\//u);
+		return match ? [Number(match[1])] : [];
+	}));
+	if (runIds.size === 0) throw new Error(`PR #${pr.number} checks do not link to an Actions run`);
+	const runs = parseJson<PullRequestWorkflowRun[]>(invoke(runner, 'gh', [
+		'run', 'list', '--workflow', 'pr.yml', '--event', 'pull_request', '--branch', 'develop',
+		'--commit', pr.headRefOid, '--json', 'databaseId,attempt,workflowName,headBranch,headSha,event,status,conclusion',
+	]), `PR #${pr.number} linked workflow runs`);
+	const exact = assertExactPullRequestRun(runs.filter((run) => runIds.has(run.databaseId)), pr);
+	const exactDetails = parseJson<{ jobs: readonly { name: string; conclusion: string }[] }>(invoke(runner, 'gh', [
+		'run', 'view', String(exact.databaseId), '--attempt', String(exact.attempt), '--json', 'jobs',
+	]), `PR #${pr.number} workflow jobs`);
+	if (!['ci', 'gate'].every((name) => exactDetails.jobs.filter((job) => job.name === name && job.conclusion === 'success').length === 1)) {
+		throw new Error(`PR #${pr.number} pr.yml did not certify exact head ${pr.headRefOid}`);
+	}
+}
+
+function finish(runner: CommandRunner, requestedVersion: string): void {
+	assertVersion(requestedVersion);
+	fetchOriginTags(runner);
+	const pr = getMergedPromotion(runner, requestedVersion);
+	const candidateSha = pr.headRefOid;
+	const mainSha = pr.mergeCommit?.oid;
+	if (!mainSha || !SHA.test(mainSha)) throw new Error('Merged release PR has no merge commit');
+	// The tag command is the single entry point for exact final certification.
+	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
+		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
+	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
+	const npmDispatched = dispatchNpmRelease(runner, mainSha, requestedVersion, pr.number);
+	if (!npmDispatched) dispatchPreviewProof(runner, mainSha, requestedVersion, pr.number);
+	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
+}
+
+export function runRelease(args: readonly string[], runner: CommandRunner = systemRunner): void {
+	const [command, ...options] = args;
+	if (command === 'open') {
+		const version = options.find((option) => !option.startsWith('--'));
+		const prereleaseFlags = options.filter((option) => option === '--prerelease' || option.startsWith('--prerelease='));
+		const prereleaseValue = prereleaseFlags.length === 1 ? prereleaseFlags[0]!.slice('--prerelease='.length) : undefined;
+		const unknownOptions = options.filter((option) => option.startsWith('--') && !prereleaseFlags.includes(option));
+		if (unknownOptions.length > 0 || options.length > 2 || options.filter((option) => !option.startsWith('--')).length > 1
+			|| prereleaseFlags.length > 1 || (prereleaseFlags.length === 1 && prereleaseValue !== 'alpha' && prereleaseValue !== 'beta')) {
+			throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta]');
+		}
+		const prerelease = prereleaseValue === 'alpha' || prereleaseValue === 'beta' ? prereleaseValue : undefined;
+		return open(runner, version, prerelease);
+	}
+	const [version] = options;
+	if (command === 'finish' && version && args.length === 2) return finish(runner, version);
+	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
+		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
+		return;
+	}
+	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> | reconcile [--apply] [--json]');
+}
+
+if (import.meta.main) {
+	try { runRelease(process.argv.slice(2)); }
+	catch (error) {
+		console.error(`RELEASE REFUSED: ${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	}
+}
