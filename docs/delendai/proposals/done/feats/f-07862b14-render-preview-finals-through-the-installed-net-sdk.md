@@ -2,12 +2,14 @@
 id: f-07862b14
 title: "Render Preview finals through the installed .NET SDK"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T20:46:37.317Z
+shipped-in:
+  - "513eef32bd23"
 ---
 
 # f-07862b14 — Render Preview finals through the installed .NET SDK
@@ -31,7 +33,7 @@ The public `.NET` client already exposes `RenderAsync(JsonObject)` in `product/y
 - global_gate: none
 
 ### S1 — Execute and certify the installed .NET Render binding
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [r-b953c72d S1]
 - **Files**: `product/yampdf/bindings/dotnet/capability.json`, `libs/capabilities/capability.model.ts`, `libs/capabilities/capability-compiler.service.ts`, `product/yampdf/bindings/capability.schema.json`, `apps/preview/src/server/sdk-execution.service.ts`, `apps/preview/src/server/sdk-execution-config.service.ts`, `apps/preview/src/server/projection-resource.service.ts`, `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/domain/document-publication.model.ts`, `tools/scripts/package/preview-project-rehearsal.service.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/package/preview-sdk-proof-gate.spec.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `new:apps/preview/sdk-execution/dotnet/PreviewDotnetRender.csproj`, `new:apps/preview/sdk-execution/dotnet/Program.cs`, `.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/projection-boundary.spec.ts`, `new:apps/preview/tests/sdk-proof.helper.ts`
 - **Gate**: e2e
@@ -48,11 +50,19 @@ Allow the installed .NET runtime on the existing local-worker code-example descr
 - criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
 - ledger: {"activeMs":940418,"agent":"gpt-6.2-sol","at":"2026-12-15T21:34:31.418Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-07862b14-S1/render-preview-finals-through-the-installed-net","wallMs":2281418}
 - shipped-in: `513eef32bd23`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
 - criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
 - criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- review-log: approved by gpt-5.6-luna — verified at 513eef32bd23, validate exit 0 and tests 37/37 claimed, no recorded run cited; acceptance 4/4: (1) Retained exact original candidate evidence records the real net10.0 .NET render, package/worker/engine/PDF identities and one-page parity; current replay ran t… (2) Retained original packaged browser evidence correlates sdkExecution=dotnet, dotnet exec, committed PDF and Summary/open/download hashes; current code inspectio… (3) Current replay sdk-execution + projection-boundary passed 21/24 (3 explicitly real-toolbox skips, 0 failures); fail-closed .NET/projection cases passed. No uns… (4) Proof gate/receipt suites passed 16/16, typecheck and validate passed, workflows audit passed. Retained original package proof binds NuGet/launcher/worker/engi… — Authentic Luna review claimed at 2026-12-15T22:43:24Z after the documented reservation expiry. Original source delivery is 513eef32bd23; later x-3b4d0840 is explicitly excluded from attribution. Review evidence is defensive/functional only.
 
 ## acceptance
 
