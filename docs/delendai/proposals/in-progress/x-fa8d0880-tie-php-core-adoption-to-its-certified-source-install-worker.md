@@ -2,7 +2,7 @@
 id: x-fa8d0880
 title: "Tie PHP core adoption to its certified source-install worker"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
