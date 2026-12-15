@@ -503,8 +503,10 @@ def inspect(pdf_path: str, *, include_catalog: bool = False,
     job = {"contractVersion": 0, "operation": "inspect", "inputs": [pdf_path]}
     if include_catalog:
         job["includeCatalog"] = True
-    return _run([job],
-                engine_path, timeout, working_directory=".")[0]
+    result = _run([job], engine_path, timeout, working_directory=".")[0]
+    if include_catalog and not isinstance(result.get("catalog"), dict):
+        raise YamPdfError("UNSUPPORTED_CAPABILITY", "inspect", "the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection")
+    return result
 
 
 def _signature_roots(trusted_roots_pem: Sequence[str]) -> list[str]:
