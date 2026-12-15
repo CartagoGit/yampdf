@@ -4,6 +4,40 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.5.9 - 2026-12-14
+
+### Compatibility
+- Updated YamPdf Core to 0.11.2.
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Render preview chrome from shared app shell
+- Share panels and actions across apps
+- Use canonical artwork in the shared application identity
+
+### Changed
+
+- Share app chrome, preferences and controls
+- Await Preview Sass fixture quiescence on cleanup
+- Remove unused preview shell wrapper
+- Adopt shared panel and action primitives
+- Style shared action wrappers
+- Route panel chrome through shared surface
+
+### Fixed
+
+- Preserve explicit SDK selection during startup
+- Require an engine choice when SDK lookup fails
+- Keep engine choice stable while deep links validate
+- Preserve preview chrome during deferred mount
+- Preserve preview shell order and startup fallback
+- Keep preview SSR marker out of flex layout
+- Reset shared panel margins
+- Serve canonical preview brand assets
+- Localize preview SSR chrome
+- Start the controller with the page module
+
 ## 0.5.8 - 2026-12-14
 
 ### Compatibility

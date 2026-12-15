@@ -984,6 +984,13 @@ describe('preview server (localhost only, real core)', () => {
 		expect(idx.status).toBe(200);
 		const htmlText = await idx.text();
 		expect(htmlText).toContain('data-i18n');
+		expect(htmlText).toContain('id="preview-chrome"');
+		expect((htmlText.match(/class="topbar app-bar/g) ?? []).length).toBe(1);
+		expect((htmlText.match(/id="lang"/g) ?? []).length).toBe(1);
+		expect((htmlText.match(/id="theme"/g) ?? []).length).toBe(1);
+		expect(htmlText.indexOf('<header')).toBeLessThan(htmlText.indexOf('<main'));
+		expect(htmlText.indexOf('<main')).toBeLessThan(htmlText.indexOf('<footer'));
+		expect(htmlText).toContain('class="workspace app-shell__workspace"');
 		expect(htmlText).toContain('/app.js');
 		const js = await fetch(`${server.url}/app.js`);
 		expect(js.status).toBe(200);
@@ -1078,7 +1085,7 @@ describe('preview server (localhost only, real core)', () => {
 	test('preloads every technology mark while flags remain native image assets', async () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const iconsText = readFileSync(join(import.meta.dir, '../src/client/icons.ui.ts'), 'utf8');
-		const dropdownText = readFileSync(join(import.meta.dir, '../src/client/dropdown.ui.ts'), 'utf8');
+		const dropdownText = readFileSync(join(import.meta.dir, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 		for (const source of [...Object.values(TECHNOLOGY_ICON_PATHS), LANGUAGE_FLAG_PATHS.en, LANGUAGE_FLAG_PATHS.es]) {
 			const response = await fetch(`${server.url}${source}`);
 			expect(response.status).toBe(200);
@@ -1208,7 +1215,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(appPackage.dependencies.sass).toBeTruthy();
 		expect(appPackage.devDependencies.sass).toBeUndefined();
 		expect(appText).toContain("from 'preact'");
-		expect(appText).toContain('h(AppShellComponent, null)');
+		expect(appText).toContain('h(AppShellContent, null)');
 		expect(appText).toContain('h(TemplateWorkspaceComponent, null)');
 		expect(appText).toContain('h(DataPresetDialog, null)');
 		expect(shellComponent).toContain('<EditorComponent />');

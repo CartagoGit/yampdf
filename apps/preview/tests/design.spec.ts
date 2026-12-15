@@ -5,9 +5,11 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { h } from 'preact';
+import { render } from 'preact-render-to-string';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
 import { profileIcon } from '../src/client/icons.ui.ts';
@@ -16,19 +18,25 @@ import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, brandAssetHref } from '../../../libs/app-shell/brand-assets.constant.ts';
 import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const css = readPreviewStyleSource();
 const html = readPreviewViewSource();
+const chromeMarkup = render(h(PreviewChrome, { translateInPlace: true }));
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
-const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
+const dd = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
+// The HTML load event can precede the deferred controller and its draft restoration.
+const previewControlsReady = `document.readyState === 'complete'
+	&& document.getElementById('lang')?.classList.contains('dd-native')`;
 let enginePath: string;
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }; error?: { message?: string } }
@@ -353,7 +361,10 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(roots).toContain(hex);
 		}
-		expect(brand).toContain('--ACCENT: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-BRAND: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
+		expect(roots).toContain('--THEME-SWATCH-DARK: #3FE0D0');
+		expect(brand).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');
 		expect(brand).toContain('--ACCENT-2: #7898C8');
 	});
 	test('light and dark themes exist besides brand', () => {
@@ -427,10 +438,14 @@ describe('custom animated dropdowns', () => {
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
 		expect(app).toContain('summaryFeature.languageSelect, summaryFeature.modeSelect');
-		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
-			expect(html).toContain(`data-icon-src="${asset}"`);
+		for (const locale of ['en', 'es']) {
+			expect(chromeMarkup).toContain(`data-icon-src="/assets/preview/flags/${locale}.svg"`);
 		}
-		expect(html).toContain('data-swatch="#7FD6CC"');
+		for (const theme of ['brand', 'light', 'dark']) {
+			expect(chromeMarkup).toContain(`data-swatch="${theme}"`);
+		}
+		expect(chromeMarkup).not.toMatch(/data-swatch="#[0-9a-f]{6}"/i);
+		expect(html).toContain('data-icon-src="/assets/preview/icons/css3.svg"');
 		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
 		expect(dd).toContain('technology-icon');
 		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");
@@ -459,8 +474,25 @@ describe('themed scrollbars', () => {
 
 describe('real app logo + owner footer', () => {
 	test('header shows the canonical app logo served in place', () => {
-		expect(html).toMatch(/<img class(?:Name)?="app-logo(?: app-shell__logo)?" src="\/favicon\.svg"/);
+		expect(html).toContain("brandAssetHref(assetBase, 'logo')");
+		expect(html).toContain("brandAssetHref(assetBase, 'banner')");
+		expect(html).toContain('className="app-logo app-shell__logo" src={logoSrc}');
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
+	});
+	test('Preview serves the original brand assets with the correct MIME types', async () => {
+		const { url } = await getDesignServer();
+		const files = await Promise.all(Object.entries(BRAND_ASSETS).map(async ([name, { filename, contentType }]) => {
+			const response = await fetch(`${url}/${BRAND_ASSET_DIRECTORY}/${filename}`);
+			const body = Buffer.from(await response.arrayBuffer());
+			return { name, status: response.status, type: response.headers.get('content-type'), contentType,
+				matches: body.equals(readFileSync(join(ROOT, BRAND_ASSET_DIRECTORY, filename))) };
+		}));
+		for (const { name, status, type, contentType, matches } of files) {
+			expect({ status, type, matches }, name).toEqual({ status: 200, type: contentType, matches: true });
+		}
+		const alias = await fetch(`${url}/favicon.svg`);
+		expect(alias.status).toBe(200);
+		expect(Buffer.from(await alias.arrayBuffer()).equals(readFileSync(join(ROOT, brandAssetHref('', 'favicon'))))).toBe(true);
 	});
 	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
 		expect(html).toContain('data-ui-icon="code"');
@@ -526,7 +558,7 @@ describe('real app logo + owner footer', () => {
 		expect(fh).not.toContain('<script');
 	});
 	test('app wires the footer and re-renders it on language change', () => {
-		expect(html).toContain('id="appFooter"');
+		expect(chromeMarkup).toMatch(/<footer\b[^>]*id="appFooter"[^>]*>/);
 		expect(app).toContain('footerHtml(lang)');
 		expect(css).toContain('.app-footer');
 		expect(css).toContain('.f-link:hover');
@@ -536,7 +568,9 @@ describe('real app logo + owner footer', () => {
 async function navigateBrowser(width: number, height: number): Promise<void> {
 	await closeDesignBrowser();
 	const { url } = await getDesignServer();
-	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
+	const profileDirectory = join(ROOT, '.cache/yampdf');
+	mkdirSync(profileDirectory, { recursive: true });
+	browserProfile = mkdtempSync(join(profileDirectory, 'design-browser-'));
 	browserProcess = Bun.spawn([
 		SETSID,
 		enginePath,
@@ -925,9 +959,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& style.boxShadow === 'none'
 				&& style.backdropFilter === 'none';
 		});
-		const globalControlsTransparent = [...globalControls.querySelectorAll('.dd-btn')].every((button) => {
+		const preferenceButtons = [...globalControls.querySelectorAll('.dd-btn')];
+		const nativePreferenceStyle = getComputedStyle(byId('theme'));
+		const preferenceControlsUseSharedSurface = preferenceButtons.length === 2 && preferenceButtons.every((button) => {
 			const style = getComputedStyle(button);
-			return isTransparent(style.backgroundColor) && isBorderless(style);
+			return !isTransparent(style.backgroundColor) && !isBorderless(style)
+				&& style.backgroundColor === nativePreferenceStyle.backgroundColor
+				&& style.color === nativePreferenceStyle.color
+				&& style.borderTopWidth === nativePreferenceStyle.borderTopWidth;
 		});
 		const editorRect = editorPanel.getBoundingClientRect();
 		const resultRect = resultPanel.getBoundingClientRect();
@@ -1829,7 +1868,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			headerControlGap,
 			headerControlsUnified,
 			mainChromeUnframed,
-			globalControlsTransparent,
+			preferenceControlsUseSharedSurface,
 			panelsDoNotOverlap,
 			proofingSurfaceDistinct,
 			technologyColorShared,
@@ -2210,7 +2249,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 				height,
 				defaultEvaluateTimeoutMs: 30_000,
 				evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
-				readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('projectionConsent'))",
+				readyExpression: `(${previewControlsReady}) && Boolean(document.getElementById('projectionConsent'))`,
 				readyEvaluationTimeoutMs: 1_000,
 				readyTimeoutMs: 15_000,
 				startupStderr: 'capture',
@@ -2282,21 +2321,24 @@ test('projection trust and one-run consent stay reachable across themes and view
 }, 90_000);
 
 test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
+	const workspaceReady = `(${previewControlsReady})
+		&& ['saveExample', 'render', 'operationType'].every((id) => document.getElementById(id))`;
 	const stylesheet = capturePreviewStylesheet();
 	try {
+		const server = await stylesheet.createServer({ port: 0 });
 		for (const [width, height] of [[1280, 640], [390, 844]] as const) {
 			let ownedBrowser: OwnedPreviewBrowser | null = null;
 			try {
 				ownedBrowser = await openOwnedPreviewBrowser({
 					root: ROOT,
 					enginePath,
-					url: (await getDesignServer()).url,
+					url: server.url,
 					profilePrefix: 'design-owned-navigation-',
 					width,
 					height,
 					defaultEvaluateTimeoutMs: 15_000,
 					evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
-					readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('saveExample'))",
+					readyExpression: workspaceReady,
 					startupStderr: 'ignore',
 					startupError: (error, browserWidth, browserHeight) => `Preview browser startup failed for ${browserWidth}×${browserHeight}: ${error}`,
 				});
@@ -2305,6 +2347,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 				await ownedBrowser.client.send('Page.reload');
 				const reloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeReload);
 				const afterReload = await evaluateAtOwnedNavigation(ownedBrowser.client, reloaded, `(() => {
+					if (!(${workspaceReady})) return null;
 					const controls = ['saveExample', 'render', 'operationType'].map((id) => document.getElementById(id));
 					return { ready: document.readyState === 'complete', controlsVisible: controls.every((node) => node && !node.hidden),
 						viewport: [innerWidth, innerHeight] };
@@ -2319,7 +2362,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 					input.dispatchEvent(new Event('input', { bubbles: true }));`);
 				const appliedStylesheet = stylesheet.change();
 				const styleReloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeStyleReload);
-				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => ({
+				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => (${workspaceReady}) ? ({
 					ready: document.readyState === 'complete', markerCleared: window.__ownedReloadMarker === undefined,
 					draftRetained: document.getElementById('html').value.includes('owned style reload'),
 					appliedStylesheet: getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(previewStylesheetRevision)}).trim(),
@@ -2335,7 +2378,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 							return true;
 						})
 						.map((node) => ({ id: node.id, tag: node.tagName, type: node.getAttribute('type'), box: [node.getBoundingClientRect().left, node.getBoundingClientRect().right] })),
-				}))()`);
+				}) : null)()`);
 				expect(ownedBrowser.client.navigation.isReady(styleReloaded)).toBe(true);
 				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, appliedStylesheet, viewport: [width, height], unreachableControls: [] });
 			} finally {
@@ -2343,7 +2386,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 			}
 		}
 	} finally {
-		stylesheet.restore();
+		await stylesheet.cleanup();
 	}
 }, 120_000);
 
@@ -2505,7 +2548,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				viewerGuideLinesRemoved: true,
 				headerControlsUnified: true,
 				mainChromeUnframed: true,
-				globalControlsTransparent: true,
+				preferenceControlsUseSharedSurface: true,
 				panelsDoNotOverlap: true,
 				proofingSurfaceDistinct: true,
 				technologyColorShared: true,

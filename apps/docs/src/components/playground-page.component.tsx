@@ -1,5 +1,7 @@
 /** @jsx h */
 /** @jsxFrag Fragment */
+import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
+import { AppActionButton, AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
 import { Fragment, h } from "preact";
 import { SiteLayout } from "./site-layout.component";
 import { copy, playgroundTitlesEs, type Locale } from "../i18n/site.constant";
@@ -42,7 +44,7 @@ function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExamp
             <img src={result.thumbnail} alt={t.playgroundThumbnail} loading="lazy" decoding="async" data-playground-thumbnail />
           </figure>
           <div class="playground__result-actions">
-            <a class="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</a>
+            <AppActionLink className="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
             <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
           </div>
         </>
@@ -84,28 +86,28 @@ export function PlaygroundPage({
         <div class="playground__controls">
           <label>
             <span>{t.playgroundOperation}</span>
-            <select data-playground-operation>
+            <AppSelect data-playground-operation>
               {operations.map(([id, title]) => <option value={id} selected={id === initial.operation}>{title}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <label>
             <span>{t.playgroundLanguage}</span>
-            <select data-playground-language>
+            <AppSelect data-playground-language>
               {languages.map(([id, title]) => <option value={id} selected={id === initial.language}>{title}</option>)}
-            </select>
+            </AppSelect>
           </label>
           <label>
             <span>{t.playgroundExample}</span>
-            <select data-playground-example>
+            <AppSelect data-playground-example>
               {selectedExamples.map((example) => <option value={example.example}>{title(example.example, example.exampleTitle ?? example.example)}</option>)}
-            </select>
+            </AppSelect>
           </label>
         </div>
         <div class="playground__panels">
           <section class="playground__source" aria-labelledby="playground-source-title">
             <div class="playground__panel-heading">
               <h2 id="playground-source-title">{t.playgroundSource}</h2>
-              <button type="button" class="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</button>
+              <AppActionButton type="button" className="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
             </div>
             <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
             <p><strong>{t.playgroundSetup}:</strong> <code data-playground-setup>{initial.setup.join(" · ") || "—"}</code></p>
@@ -139,12 +141,12 @@ export function PlaygroundPage({
         <div class="playground__handoff">
           <label hidden data-playground-execution-field>
             <span>{t.playgroundExecution}</span>
-            <select data-playground-execution aria-describedby="playgroundPreviewHint">
+            <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
               <option value="">{t.playgroundExecutionDefault}</option>
               {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
-            </select>
+            </AppSelect>
           </label>
-          <a class="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</a>
+          <AppActionLink className="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
         </div>
         <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
       </section>

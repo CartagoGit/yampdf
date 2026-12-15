@@ -48,3 +48,29 @@ export function readAppLocale(fallback: PreviewLinkLocale, storage?: PreferenceS
 export function saveAppLocale(locale: PreviewLinkLocale, storage?: PreferenceStorage): void {
   storePreference(LOCALE_KEY, locale, storage);
 }
+
+const activeThemeTransitions = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+
+export function applyAppTheme(root: HTMLElement, theme: PreviewLinkTheme, animate = false): void {
+  clearTimeout(activeThemeTransitions.get(root));
+  activeThemeTransitions.delete(root);
+  if (animate) root.setAttribute('data-theme-transition', '1');
+  else root.removeAttribute('data-theme-transition');
+  root.dataset.theme = theme;
+  if (!animate) return;
+  const duration = root.ownerDocument.defaultView?.getComputedStyle(root).getPropertyValue('--speed-theme').trim() ?? '';
+  const milliseconds = duration.endsWith('ms') ? Number.parseFloat(duration) : Number.parseFloat(duration) * 1000;
+  activeThemeTransitions.set(root, setTimeout(() => {
+    root.removeAttribute('data-theme-transition');
+    activeThemeTransitions.delete(root);
+  }, Number.isFinite(milliseconds) ? milliseconds + 40 : 460));
+}
+
+export const PREFERENCE_TRANSLATIONS = {
+  brandBanner: { en: 'View YamPdf banner', es: 'Ver el banner de YamPdf' },
+  language: { en: 'Language', es: 'Idioma' },
+  theme: { en: 'Theme', es: 'Tema' },
+  themeBrand: { en: 'Brand', es: 'Marca' },
+  themeLight: { en: 'Light', es: 'Claro' },
+  themeDark: { en: 'Dark', es: 'Oscuro' },
+} as const;

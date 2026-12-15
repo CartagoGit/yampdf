@@ -15,10 +15,35 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
   try {
     await buildDocs(base, output);
     const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
-    for (const [route, localizedAlternate] of [["benchmarks/", "es/benchmarks/"], ["es/benchmarks/", "benchmarks/"]] as const) {
+    for (const [route, locale, localizedAlternate, alternateLocale] of [
+      ["benchmarks/", "en", "es/benchmarks/", "es"],
+      ["es/benchmarks/", "es", "benchmarks/", "en"],
+    ] as const) {
       const page = await Bun.file(join(output, route, "index.html")).text();
+      const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
+      const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
+      const documentLocales: Array<string | null> = [];
+      const selectedLocales: Array<string | null> = [];
+      await new HTMLRewriter()
+        .on("html", {
+          element: (html) => { documentLocales.push(html.getAttribute("lang")); },
+        })
+        .on('link[rel="alternate"]', {
+          element: (link) => { alternateLinks.push({ href: link.getAttribute("href"), locale: link.getAttribute("hreflang") }); },
+        })
+        .on("#lang option[selected]", {
+          element: (option) => { selectedLocales.push(option.getAttribute("value")); },
+        })
+        .on("#lang option[data-href]", {
+          element: (option) => { alternateChoices.push({ href: option.getAttribute("data-href"), locale: option.getAttribute("value") }); },
+        })
+        .transform(new Response(page)).text();
+      expect(documentLocales).toEqual([locale]);
+      expect(selectedLocales).toEqual([locale]);
+      const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
+      expect(alternateLinks).toEqual(expectedAlternate);
+      expect(alternateChoices).toEqual(expectedAlternate);
       expect(page).toContain(`href="${base + route}" aria-current="page"`);
-      expect(page).toContain(`href="${base + localizedAlternate}" hreflang=`);
       expect(page).toContain(`data-source="${base}assets/benchmarks/data.json"`);
       expect(page).toContain(`src="${base}assets/benchmarks/studio.ui.js"`);
       expect(page).not.toContain("http://127.0.0.1:4780/");
@@ -67,6 +92,13 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             firstSummaryVisible: (() => { const r = document.querySelector('.bench-studio__metric-card').getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 48; })(),
           }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true,
             canonicalWorkload: comparison.workloadId, firstSummaryVisible: true });
+          const fallbackMetricTop = await browser.client.evaluate(`(async () => {
+            document.documentElement.style.setProperty('--font-ui', '"DejaVu Sans", sans-serif');
+            document.documentElement.style.setProperty('--font-display', 'serif');
+            await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+            return document.querySelector('.bench-studio__metric-card').getBoundingClientRect().top;
+          })()`);
+          expect(fallbackMetricTop).toBeLessThanOrEqual(800);
           if (pythonComparison) {
             const pythonSelection = await browser.client.evaluate(`(async () => {
               const select = document.querySelector('#bench-language');
@@ -88,6 +120,7 @@ test("Benchmarks shares the Docs localization and consumes verified static evide
             expect(pythonSelection).toEqual({ language: 'python', workload: pythonComparison.workloadId,
               canonicalWorkload: pythonComparison.workloadId, profileId: pythonComparison.profileTitle,
               sourceVisible: true, firstSummaryVisible: true, canonicalQuery: true, fitsViewport: true });
+            expect(await browser.client.evaluate('document.querySelector(".bench-studio__metric-card").getBoundingClientRect().top')).toBeLessThanOrEqual(800);
             expect(await browser.client.evaluate(`(async () => {
               const select = document.querySelector('#bench-language');
               select.value = ${JSON.stringify(comparison.language)};

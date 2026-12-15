@@ -2,9 +2,10 @@
 import { h } from "preact";
 import type { ComponentChildren } from "preact";
 import { copy, type Locale } from "../i18n/site.constant";
-import { AppHeader } from "../../../../libs/app-shell/app-header.component.tsx";
+import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
+import { AppFooter, AppHeader, AppIdentity } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
-import { PREVIEW_LINK_THEMES } from "../../../../libs/capabilities/preview-link.model.ts";
+import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
 
 export type SiteProps = {
   locale: Locale;
@@ -23,7 +24,7 @@ export function SiteLayout({
 }: SiteProps) {
   const t = copy[locale];
   const alternateHref = docsLocaleSwitch(base, locale, routePath);
-  const themes = { brand: t.themeBrand, light: t.themeLight, dark: t.themeDark };
+  const localeLinks = locale === "en" ? { es: alternateHref } : { en: alternateHref };
   const items = docsNavigation(base, locale, routePath, {
     distribution: t.navDistribution,
     playground: t.navPlayground,
@@ -37,35 +38,28 @@ export function SiteLayout({
         <meta name="viewport" content="width=device-width" />
         <meta name="description" content={t.intro} />
         <title>{title}</title>
+        <link rel="alternate" hreflang={locale === "en" ? "es" : "en"} href={alternateHref} />
+        <link rel="icon" href={brandAssetHref(base, "favicon")} />
         <link rel="stylesheet" href={`${base}assets/site.css`} />
       </head>
       <body>
         <a class="site-skip" href="#site-content">{t.skipToContent}</a>
         <AppHeader
-          className="site-header"
-          identity={<a class="wordmark" href={docsHref(base, locale)} aria-label={`YamPdf · ${t.navHome}`}>Yam<span>Pdf</span></a>}
-          navigation={{ items, label: t.navLabel, className: "site-header__navigation" }}
-          controls={
-            <div class="site-controls">
-              <a class="site-controls__locale" href={alternateHref} hreflang={locale === "en" ? "es" : "en"} lang={locale === "en" ? "es" : "en"} aria-label={t.switchLanguage}>
-                {locale === "en" ? "ES" : "EN"}
-              </a>
-              <div class="site-controls__themes" role="group" aria-label={t.themeLabel}>
-                {PREVIEW_LINK_THEMES.map((theme) => (
-                  <button key={theme} type="button" data-theme={theme} aria-pressed={theme === "brand"}>
-                    {themes[theme]}
-                  </button>
-                ))}
-              </div>
-            </div>
-          }
+          className="site-header app-shell__bar app-shell__bar--with-navigation"
+          identity={<AppIdentity assetBase={base} locale={locale} href={docsHref(base, locale)}
+            name={items.find(({ current }) => current)?.label ?? t.navHome} label={`YamPdf · ${t.navHome}`} />}
+          navigation={{ items, label: t.navLabel, className: "app-shell__navigation" }}
+          controls={<PreferenceControls locale={locale} assetBase={base} localeLinks={localeLinks} />}
         />
+        <noscript><a class="site-locale-fallback" href={alternateHref}>{t.switchLanguage}</a></noscript>
         <main id="site-content" tabIndex={-1}>{children}</main>
-        <footer>
-          YamPdf · {t.footerDescription} ·{" "}
-          <a href={docsHref(base, locale, DOCS_PAGES.distribution)}>{t.navDistribution}</a> ·{" "}
-          <a href="https://github.com/CartagoGit/yampdf">{t.navRepository}</a>
-        </footer>
+        <AppFooter className="site-footer">
+          <p>YamPdf · {t.footerDescription}</p>
+          <nav class="site-footer__links" aria-label={t.navLabel}>
+            <a href={docsHref(base, locale, DOCS_PAGES.distribution)}>{t.navDistribution}</a>
+            <a href="https://github.com/CartagoGit/yampdf">{t.navRepository}</a>
+          </nav>
+        </AppFooter>
         <script src={`${base}assets/site-controls.ui.js`} defer />
       </body>
     </html>

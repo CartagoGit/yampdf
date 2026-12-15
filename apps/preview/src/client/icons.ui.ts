@@ -1,3 +1,6 @@
+import { applyTechnologyIcon } from '../../../../libs/app-shell/dropdown.ui.ts';
+import { PREFERENCE_ICONS } from '../../../../libs/app-shell/preferences.component.tsx';
+
 // Local SVG icon vocabulary shared by the preview shell. Keeping these marks
 // inline preserves the preview's offline-only behavior and avoids a UI runtime.
 export type UiIconName =
@@ -58,12 +61,6 @@ export const TECHNOLOGY_ICON_PATHS = {
 
 export type TechnologyIconName = keyof typeof TECHNOLOGY_ICON_PATHS;
 
-export function applyTechnologyIcon(element: HTMLElement, source: string): void {
-	element.classList.add('technology-icon');
-	element.dataset.iconKind = 'technology';
-	element.style.setProperty('--technology-icon-mask', `url("${source}")`);
-}
-
 export function mountTechnologyIcons(root: ParentNode = document): void {
 	root.querySelectorAll<HTMLElement>('[data-technology-icon]').forEach((element) => {
 		const name = element.dataset.technologyIcon as TechnologyIconName | undefined;
@@ -105,8 +102,8 @@ const UI_ICONS: Record<UiIconName, IconDefinition> = {
 	'template-save': { content: '<path d="M5 3h10l4 4v14H5z"/><path d="M8 3v6h6M8 15h8M12 11v8"/>' },
 	upload: { content: '<path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>' },
 	fullscreen: { content: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>' },
-	language: { content: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>' },
-	palette: { content: '<path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 0-4H13a1.5 1.5 0 0 1 0-3h2.5A5.5 5.5 0 0 0 21 8.5 5.5 5.5 0 0 0 15.5 3H12Z"/><circle cx="7.5" cy="10" r=".8"/><circle cx="9.5" cy="6.8" r=".8"/><circle cx="14" cy="6.5" r=".8"/>' },
+	language: { content: PREFERENCE_ICONS.language },
+	palette: { content: PREFERENCE_ICONS.palette },
 	save: { content: '<path d="M5 3h12l4 4v14H5z"/><path d="M8 3v6h8V3M8 21v-7h8v7"/>' },
 	sparkles: { content: '<path d="m12 3 1.2 3.8L17 8l-3.8 1.2L12 13l-1.2-3.8L7 8l3.8-1.2L12 3Z"/><path d="m18.5 13 1 2.5 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1 1-2.5ZM5 14l.8 2.2L8 17l-2.2.8L5 20l-.8-2.2L2 17l2.2-.8L5 14Z"/>' },
 	'zoom-in': { content: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5M10.5 7.5v6M7.5 10.5h6"/>' },

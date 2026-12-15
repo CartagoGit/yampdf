@@ -1,4 +1,7 @@
 import { Fragment, h } from 'preact';
+import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
+import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
+import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioSample, StudioVisual } from '../data/studio.model.ts';
 
@@ -185,7 +188,7 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
     { label: t.output, key: 'outputBytes' as const, unit: 'bytes' as const },
   ];
   return (
-    <section class="bench-studio__metrics" aria-labelledby="bench-metrics-title">
+    <AppPanel as="section" className="bench-studio__metrics" aria-labelledby="bench-metrics-title">
       <div class="bench-studio__section-heading">
         <div><p class="bench-studio__eyebrow">{t.selectedData}</p><h2 id="bench-metrics-title">{t.records}: {item.left.observations.length} / {item.right.observations.length}</h2></div>
       </div>
@@ -194,17 +197,17 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
           const left = pairedMetric(item.left.observations, metric.key, locale, metric.unit, t);
           const right = pairedMetric(item.right.observations, metric.key, locale, metric.unit, t);
           return (
-            <article class="bench-studio__metric-card" key={metric.key}>
+            <AppPanel as="article" className="bench-studio__metric-card" key={metric.key}>
               <h3>{metric.label}</h3>
               <div class="bench-studio__metric-values">
                 <div><span class="bench-studio__metric-label">{t.left}</span><strong>{left.median}</strong><small>{t.median}: {left.median} · {t.spread}: {left.range}</small></div>
                 <div><span class="bench-studio__metric-label">{t.right}</span><strong>{right.median}</strong><small>{t.median}: {right.median} · {t.spread}: {right.range}</small></div>
               </div>
-            </article>
+            </AppPanel>
           );
         })}
       </div>
-    </section>
+    </AppPanel>
   );
 }
 
@@ -270,10 +273,10 @@ function VisualComparison({ visuals, assetBase, t }: { visuals: readonly StudioV
   const canOverlay = visual.overlay;
   return (
     <section class="bench-studio__visuals" data-testid="bench-studio-visuals" aria-labelledby="bench-visuals-title">
-      <div class="bench-studio__section-heading"><h2 id="bench-visuals-title">{t.visuals}</h2><label>{t.page}<select data-testid="bench-studio-page-selector" value={visual.page} onChange={(event) => {
+      <div class="bench-studio__section-heading"><h2 id="bench-visuals-title">{t.visuals}</h2><label>{t.page}<AppSelect data-testid="bench-studio-page-selector" value={visual.page} onChange={(event) => {
         const page = Number((event.currentTarget as HTMLSelectElement).value);
         setActiveIndex(Math.max(0, visuals.findIndex((entry) => entry.page === page)));
-      }}>{visuals.map((entry) => <option value={entry.page} key={entry.page}>{entry.page}</option>)}</select></label></div>
+      }}>{visuals.map((entry) => <option value={entry.page} key={entry.page}>{entry.page}</option>)}</AppSelect></label></div>
       {canOverlay && <label class="bench-studio__toggle"><input type="checkbox" data-testid="bench-studio-visual-overlay-toggle" checked={overlay} onChange={(event) => setOverlay((event.currentTarget as HTMLInputElement).checked)} />{overlay ? t.showSideBySide : t.showOverlay}</label>}
       <div class={`bench-studio__visual-pair${overlay && canOverlay ? ' bench-studio__visual-pair--overlay' : ''}`}>
         <figure><figcaption>{t.left} · {t.page} {visual.page}</figcaption><img src={artifactHref(assetBase, visual.left)} alt={`${t.left}, ${t.page} ${visual.page}`} loading="lazy" /></figure>
@@ -290,22 +293,22 @@ function Metadata({ item, assetBase, t, locale }: { item: StudioComparison; asse
     [t.generated, timestamp(item.createdAt, locale)],
   ];
   return (
-    <section class="bench-studio__metadata" aria-labelledby="bench-metadata-title">
+    <AppPanel as="section" className="bench-studio__metadata" aria-labelledby="bench-metadata-title">
       <h2 id="bench-metadata-title">{t.selectedData}</h2>
       <dl class="bench-studio__metadata-grid">{metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <div class="bench-studio__participants">
         {[{ label: t.left, participant: item.left }, { label: t.right, participant: item.right }].map(({ label, participant }) => (
-          <article class="bench-studio__participant" key={label}>
+          <AppPanel as="article" className="bench-studio__participant" key={label}>
             <h3>{label}: {participant.library}</h3>
             <dl><div><dt>{t.version}</dt><dd>{participant.version}</dd></div><div><dt>{t.source}</dt><dd>{sourceLabel(participant.source, t)}</dd></div><div><dt>{t.runtime}</dt><dd>{participant.runtime}</dd></div><div><dt>{t.engine}</dt><dd>{participant.engine ?? t.notReported}</dd></div></dl>
-          </article>
+          </AppPanel>
         ))}
       </div>
       {item.oracles.length > 0 && <div class="bench-studio__lists"><div><h3>{t.oracles}</h3><ul>{item.oracles.map((oracle) => <li key={oracle}>{oracle}</li>)}</ul></div>{item.limitations.length > 0 && <div><h3>{t.limitations}</h3><ul>{item.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul></div>}</div>}
       <nav class="bench-studio__downloads" aria-label={t.downloads}>
-        <span>{t.downloads}</span><a href={artifactHref(assetBase, item.summaryPath)} download>{t.summary}</a><a href={artifactHref(assetBase, item.manifestPath)} download>{t.manifest}</a>
+        <span>{t.downloads}</span><AppActionLink href={artifactHref(assetBase, item.summaryPath)} download>{t.summary}</AppActionLink><AppActionLink href={artifactHref(assetBase, item.manifestPath)} download>{t.manifest}</AppActionLink>
       </nav>
-    </section>
+    </AppPanel>
   );
 }
 
@@ -443,16 +446,16 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
       </header>
       {loadError && <p class="bench-studio__alert" role="alert">{t.loadFailed}</p>}
       <section class="bench-studio__selection" aria-label={t.selectedData}>
-        <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><select id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
+        <div class="bench-studio__select-field"><label for="bench-language">{t.language}</label><AppSelect id="bench-language" value={selection.language} disabled={!languages.length} onChange={(event) => chooseLanguage((event.currentTarget as HTMLSelectElement).value)}>
           {languages.length ? languages.map((language) => <option value={language} key={language}>{languageLabel(language, locale)}</option>) : <option value="">{t.choose}</option>}
-        </select></div>
-        <div class="bench-studio__select-field"><label for="bench-alternative">{t.comparison}</label><select id="bench-alternative" value={selection.alternative} disabled={!alternatives.length} onChange={(event) => chooseAlternative((event.currentTarget as HTMLSelectElement).value)}>
+        </AppSelect></div>
+        <div class="bench-studio__select-field"><label for="bench-alternative">{t.comparison}</label><AppSelect id="bench-alternative" value={selection.alternative} disabled={!alternatives.length} onChange={(event) => chooseAlternative((event.currentTarget as HTMLSelectElement).value)}>
           {alternatives.length ? alternatives.map((item) => <option value={alternativeId(item)} key={alternativeId(item)}>{item.right.library} {item.right.version}</option>) : <option value="">{t.choose}</option>}
-        </select></div>
-        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><select id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
+        </AppSelect></div>
+        <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
           {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
-        </select></div>
-        <div class="bench-studio__share"><button type="button" class="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</button><span aria-live="polite">{notice || t.shareHint}</span></div>
+        </AppSelect></div>
+        <div class="bench-studio__share"><AppActionButton type="button" className="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
       </section>
 
       {!data.comparisons.length ? (
