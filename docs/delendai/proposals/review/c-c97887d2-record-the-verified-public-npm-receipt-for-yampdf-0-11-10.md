@@ -2,7 +2,7 @@
 id: c-c97887d2
 title: "Record the verified public npm receipt for YamPdf 0.11.10"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -30,7 +30,7 @@ Protected promotion #56 released v0.29.0 at 576fd38866553fbbf3cbfca8ae78238ef88f
 - global_gate: none
 
 ### S1 — Verify and retain the exact 0.11.10 npm receipt and current lifecycle observations
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: none
 - **Decisions**: none
@@ -38,6 +38,12 @@ Protected promotion #56 released v0.29.0 at 576fd38866553fbbf3cbfca8ae78238ef88f
   - "`bun tools/scripts/release/engine/record-npm.script.ts v0.29.0 ts/v0.11.10 49472142565 1` verifies GitHub Actions provenance, tarball integrity and component Release attachment and repeats byte-for-byte."
   - "`bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` proves the immutable receipt and shared distribution projections without erasing any previous version."
   - "`bun run typecheck` and `bun run validate` pass and the public registry reports the correct highest available lifecycle tag before the receipt is delivered."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/record-npm.spec.ts @3e08384
+- ledger: {"activeMs":227823,"agent":"gpt-6-luna","at":"2026-12-15T06:14:06.823Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-c97887d2-S1/record-npm-0-11-10","wallMs":227823}
+- shipped-in: `9c27e8398fcd`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/record-npm.spec.ts @3e08384
 
 ## acceptance
 
