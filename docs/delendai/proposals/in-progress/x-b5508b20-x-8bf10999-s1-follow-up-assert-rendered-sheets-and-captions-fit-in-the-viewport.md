@@ -39,6 +39,8 @@ The review of x-8bf10999 S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'final PDF remains nonblank through tabs, templates, reload and hot reload' --bail` proves the continuity scenario passes at desktop and mobile widths with no full-document overflow, plus the same subsequent zoom, publication and download behavior. — proven by apps/preview/tests/browser.spec.ts"
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'Fit Document shows every mixed-format sheet|2000-page viewer mounts' --bail` preserves small mixed-size and large bounded-rendering coverage. — proven by apps/preview/tests/browser.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @e4c1a17
+- criterion-evidence: 2 pass apps/preview/tests/performance.spec.ts @e4c1a17
 
 ## acceptance
 
