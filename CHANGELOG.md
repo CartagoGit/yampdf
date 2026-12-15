@@ -42,6 +42,7 @@ Lifecycle stage: pre-alpha.
 - Reset shared panel margins
 - Serve canonical preview brand assets
 - Localize preview SSR chrome
+- Start the controller with the page module
 
 ## [0.27.0] - 2026-12-14
 
