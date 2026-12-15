@@ -2,12 +2,14 @@
 id: x-f85b59bb
 title: "Resolve the installed Java worker correctly on Windows"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T19:14:32.861Z
+shipped-in:
+  - "014f1b50f9d0"
 ---
 
 # x-f85b59bb — Resolve the installed Java worker correctly on Windows
