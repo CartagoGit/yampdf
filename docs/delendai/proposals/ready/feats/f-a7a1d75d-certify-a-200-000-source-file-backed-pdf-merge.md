@@ -32,7 +32,7 @@ The published v0.29.0 native worker passed 150,000 distinct inputs and 150,000 p
 
 ### S1 — Add declared workload and independently verify the exact released worker
 - **Status**: pending
-- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/stress_pdf_oracle_helper.py`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `libs/benchmark-contract/tests/workloads.spec.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/stress_pdf_oracle_helper.py`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `docs/delendai/proposals/ready/feats/f-a7a1d75d-certify-a-200-000-source-file-backed-pdf-merge.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
