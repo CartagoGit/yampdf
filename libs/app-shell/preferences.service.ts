@@ -36,6 +36,11 @@ export function readAppTheme(storage?: PreferenceStorage): PreviewLinkTheme {
   return isAppTheme(legacy) ? legacy : 'brand';
 }
 
+export function requestedAppTheme(params: URLSearchParams): PreviewLinkTheme | undefined {
+  const [theme, duplicate] = params.getAll('theme');
+  return duplicate === undefined && isAppTheme(theme) ? theme : undefined;
+}
+
 export function saveAppTheme(theme: PreviewLinkTheme, storage?: PreferenceStorage): void {
   storePreference(THEME_KEY, theme, storage);
 }

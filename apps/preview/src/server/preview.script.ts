@@ -44,7 +44,7 @@ import { remainingProjectionTime, startProjectionDeadline } from './projection-r
 import { PREVIEW_VERSION } from './version.constant.ts';
 import { PreviewChrome } from '../../../../libs/app-shell/preview-chrome.component.tsx';
 import { PREVIEW_CHROME_TRANSLATIONS } from '../../../../libs/app-shell/preview-chrome.constant.ts';
-import { requestedAppLocale } from '../../../../libs/app-shell/preferences.service.ts';
+import { requestedAppLocale, requestedAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import {
 	compileTypeScriptProjectionSource,
 	executeServerProjection,
@@ -1007,14 +1007,17 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/' || url.pathname === '/index.html') {
 					const html = await Bun.file(join(HERE, '../../public/index.html')).text();
 					const locale = requestedAppLocale(url.searchParams) ?? 'en';
+					const theme = requestedAppTheme(url.searchParams) ?? 'brand';
 					const chrome = renderHtml(h(PreviewChrome, {
 						translateInPlace: true,
 						responsiveLogo: logoVariants.length > 0,
 						locale,
+						theme,
 						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace' }),
 					}));
 					const title = renderHtml(h('title', null, PREVIEW_CHROME_TRANSLATIONS.title[locale]));
-					const localizedHtml = html.replace('<html lang="en"', `<html lang="${locale}"`).replace('<title></title>', title);
+					const localizedHtml = html.replace('<html lang="en" data-theme="brand">', `<html lang="${locale}" data-theme="${theme}">`)
+						.replace('<title></title>', title);
 					return new Response(localizedHtml.replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {

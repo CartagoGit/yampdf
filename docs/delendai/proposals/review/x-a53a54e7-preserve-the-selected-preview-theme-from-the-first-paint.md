@@ -2,7 +2,7 @@
 id: x-a53a54e7
 title: "Preserve the selected Preview theme from the first paint"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -30,13 +30,16 @@ A real Spanish Docs handoff query for merge, Go, and dark theme initially serves
 - global_gate: none
 
 ### S1 — Render the linked theme using shared validated preferences
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/app-shell/preferences.service.ts`, `libs/app-shell/preferences.component.tsx`, `libs/app-shell/preview-chrome.component.tsx`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/preview.spec.ts`, `apps/docs/tests/shell-handoff.spec.ts`, `libs/app-shell/tests/navigation.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts libs/app-shell/tests/navigation.spec.ts --timeout 60000` verifies the raw document and theme control agree for explicit brand/light/dark links, invalid/duplicated choices fall back safely, and direct Preview retains the choice after the editor mounts."
   - "`bun test apps/docs/tests/shell-handoff.spec.ts --timeout 60000` proves the complete Docs handoff applies locale and theme immediately before delivering the selected operation, SDK and example in the browser. Typecheck and validate pass."
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- shipped-in: `b091031a83e4`
 
 ## acceptance
 
