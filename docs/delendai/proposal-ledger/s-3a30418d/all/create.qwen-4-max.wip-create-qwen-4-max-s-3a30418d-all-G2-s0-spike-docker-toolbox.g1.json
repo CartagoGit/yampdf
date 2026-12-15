@@ -1,0 +1,15 @@
+{
+	"proposalId": "s-3a30418d",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/s-3a30418d-all-G2/s0-spike-docker-toolbox",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T01:36:17.064Z"
+}
