@@ -20,11 +20,24 @@ const FORM = { name: 'label', defaultValue: 'original', font: 'F1', appearance: 
 export const fileMergeStressWorkloads = BENCHMARK_WORKLOADS.filter(({ operation, profile }) =>
 	operation === 'mergeFiles' && profile.id === 'file-batch');
 
+export function fileStressSourceCount(workload: BenchmarkWorkload): number {
+	const sourceCount = workload.corpus.sourceCount;
+	if (!Number.isSafeInteger(sourceCount) || sourceCount < 1
+		|| workload.semantics.outputPageCount !== sourceCount) {
+		throw new Error(`Native file stress source and output counts disagree: ${workload.id}`);
+	}
+	return sourceCount;
+}
+
+export function fileStressOracleArguments(workload: BenchmarkWorkload, outputPath: string, expectationPath: string): string[] {
+	return ['python3', '/stress.py', 'verify', outputPath, expectationPath, String(fileStressSourceCount(workload))];
+}
+
 export function selectFileMergeStressWorkload(id: string): BenchmarkWorkload {
 	const workload = fileMergeStressWorkloads.find((entry) => entry.id === id);
 	if (!workload) throw new Error(`Unknown native file stress workload: ${id}`);
-	if (workload.semantics.outputPageCount !== workload.corpus.sourceCount
-		|| ORACLES.length !== workload.semantics.oracles.length
+	fileStressSourceCount(workload);
+	if (ORACLES.length !== workload.semantics.oracles.length
 		|| !workload.semantics.oracles.every((oracle) => ORACLES.includes(oracle))) {
 		throw new Error(`Unsupported verification for native file stress workload: ${id}`);
 	}
@@ -72,6 +85,7 @@ export function fileStressPdfFixture(workload: BenchmarkWorkload, index: number)
 export async function materializeFileStressCorpus(
 	directory: string, workload: BenchmarkWorkload, expectedCorpusSha256?: string,
 ) {
+	const sourceCount = fileStressSourceCount(workload);
 	const input = join(directory, 'input');
 	const expectationPath = join(directory, 'expectations.jsonl');
 	await mkdir(input);
@@ -85,7 +99,7 @@ export async function materializeFileStressCorpus(
 	let logicalBytes = 0;
 	const expectations = await open(expectationPath, 'ax');
 	try {
-		for (let index = 0; index < workload.corpus.sourceCount; index += 1) {
+		for (let index = 0; index < sourceCount; index += 1) {
 			const bytes = repeated ?? fileStressPdfFixture(workload, index);
 			length.writeUInt32BE(bytes.byteLength);
 			ordered.update(length);
@@ -202,7 +216,8 @@ function decodeContainerReceipt(result: ContainerResult, label: string): Record<
 
 async function probeDisk(directory: string, workload: BenchmarkWorkload) {
 	const { bavail, bsize, ffree, files } = await statfs(directory);
-	const { sourceCount, uniqueSources } = workload.corpus;
+	const sourceCount = fileStressSourceCount(workload);
+	const { uniqueSources } = workload.corpus;
 	const physicalFiles = uniqueSources ? sourceCount : 1;
 	const availableBytes = bavail * bsize;
 	const requiredBytes = physicalFiles * Math.max(bsize, 4_096) + sourceCount * 8_192 + 128 * 1024 * 1024;
@@ -295,7 +310,7 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 			...containerArgs(oracleName, image, [
 				`${helper}:/stress.py:ro`, `${outputDir}:/output:ro`, `${corpus.expectationPath}:/expectations.jsonl:ro`,
 			], RESOURCE_POLICY.oracleMemory),
-			'python3', '/stress.py', 'verify', output, '/expectations.jsonl', String(args.workload.corpus.sourceCount),
+			...fileStressOracleArguments(args.workload, output, '/expectations.jsonl'),
 		], { timeout: RESOURCE_POLICY.oracleTimeoutMs });
 		summary.oracleInvocation = checked;
 		const oracle = decodeContainerReceipt(checked, 'Independent PDF oracle');

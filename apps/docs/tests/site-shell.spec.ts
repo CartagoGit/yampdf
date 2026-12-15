@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
 import { openOwnedPreviewBrowser, type PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
 import { buildDocs } from "../src/server/build.script.ts";
@@ -45,9 +46,9 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
     });
     try {
       const enginePath = ensureTestChrome(root);
-      for (const { locale, route, alternate, width } of [
-        { locale: "en", route: "playground/", alternate: "es/playground/", width: 1440 },
-        { locale: "es", route: "es/playground/", alternate: "playground/", width: 390 },
+      for (const { locale, route, alternate, width, logoWidth } of [
+        { locale: "en", route: "playground/", alternate: "es/playground/", width: 1440, logoWidth: BRAND_LOGO_WIDTH },
+        { locale: "es", route: "es/playground/", alternate: "playground/", width: 390, logoWidth: 40 },
       ]) {
         const browser = await openOwnedPreviewBrowser({
           root,
@@ -72,6 +73,27 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             alternate: document.querySelector('#lang option[data-href]')?.getAttribute('data-href'),
             benchmarks: document.querySelector('header nav a[href*="benchmarks"]')?.getAttribute('href'),
           }))()`)).toEqual({ locale, active: base + route, logo: base + "assets/branding/logo.png", footer: true, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
+
+          for (const { density, filename } of BRAND_LOGO_VARIANTS) {
+            await browser.client.send("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: density, mobile: false });
+            const navigationUrl = new URL(`${base}${route}?density=${density}`, server.url).href;
+            await browser.client.send("Page.navigate", { url: navigationUrl });
+            await browser.client.trackNavigation(Date.now() + 15_000, 5_000);
+            const selected = await browser.client.evaluate(`(async () => {
+              const logo = document.querySelector('.app-shell__logo');
+              await logo.decode();
+              const resource = performance.getEntriesByName(logo.currentSrc, 'resource').at(-1);
+              return {
+                current: new URL(logo.currentSrc).pathname,
+                width: logo.getBoundingClientRect().width,
+                encodedBytes: resource?.encodedBodySize,
+              };
+            })()`) as { current: string; width: number; encodedBytes?: number };
+            expect(selected.current).toBe(`${base}assets/branding/${filename}`);
+            expect(selected.width).toBe(logoWidth);
+            expect(selected.encodedBytes ?? 0).toBeGreaterThan(0);
+            expect(selected.encodedBytes ?? Infinity).toBeLessThan(BRAND_LOGO_MAX_BYTES);
+          }
 
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
