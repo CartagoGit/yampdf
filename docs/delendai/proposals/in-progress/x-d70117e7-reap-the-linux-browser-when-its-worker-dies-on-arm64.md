@@ -2,7 +2,7 @@
 id: x-d70117e7
 title: "Reap the Linux browser when its worker dies on ARM64"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: runtime
 date: 2026-12-15
