@@ -346,6 +346,30 @@ $catalogOptIn = inspect($a5Path, $client, true);
 check(!array_key_exists('catalog', $catalogDefault), 'PHP inspect keeps catalog absent by default');
 check(array_key_exists('catalog', $catalogOptIn), 'PHP inspect exposes catalog only when requested');
 
+$legacyInspectWorker = $dir . '/legacy-inspection-worker';
+$legacyReply = json_encode($catalogDefault, JSON_THROW_ON_ERROR);
+$legacyHeader = json_encode(['ok' => true, 'kind' => 'json', 'payloadLength' => strlen($legacyReply)], JSON_THROW_ON_ERROR);
+$legacyFrame = base64_encode(pack('N', strlen($legacyHeader)) . $legacyHeader . $legacyReply);
+file_put_contents($legacyInspectWorker, "#!/usr/bin/env php\n<?php stream_get_contents(STDIN); echo base64_decode('{$legacyFrame}');");
+chmod($legacyInspectWorker, 0755);
+$selectedWorker = getenv('YAMPDF_WORKER');
+try {
+    putenv('YAMPDF_WORKER=' . $legacyInspectWorker);
+    $legacyClient = new Client($engine);
+    check(inspect($a5Path, $legacyClient) === $catalogDefault, 'ordinary PHP inspection works with the legacy worker response');
+    try {
+        inspect($a5Path, $legacyClient, true);
+        check(false, 'PHP inspect refuses a missing requested catalog');
+    } catch (YamPdfException $error) {
+        check($error->errorCode === 'UNSUPPORTED_CAPABILITY' && str_contains($error->getMessage(), 'update the worker'),
+            'PHP inspect explains that the selected worker does not support the requested catalog');
+    }
+} finally {
+    putenv($selectedWorker === false ? 'YAMPDF_WORKER' : 'YAMPDF_WORKER=' . $selectedWorker);
+    unlink($legacyInspectWorker);
+}
+
+
 $arrangeSource = renderBatch([
     ['html' => '<main>A</main>', 'size' => ['100mm', '60mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:100mm 60mm;margin:0}']]],
     ['html' => '<main>B</main>', 'size' => ['70mm', '120mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:70mm 120mm;margin:0}']]],
