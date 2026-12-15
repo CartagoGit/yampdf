@@ -2,7 +2,7 @@
 id: f-07862b14
 title: "Render Preview finals through the installed .NET SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
