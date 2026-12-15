@@ -29,7 +29,7 @@ The public helpers accept exact neutral JSON. JavaScript and dynamically typed c
 - global_gate: none
 
 ### S1 — Enforce the neutral rendering operation contract in the three SDKs
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/fixtures/render-job-operations.json`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/network-contract.spec.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `product/yampdf/bindings/python/tests/test_signature_signing.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`, `product/yampdf/bindings/php/tests/signature-signing.php`
 - **Gate**: type
 - **Decisions**: Share the neutral schema rendering operation definition with the evidence rule. Use the existing schema input in TypeScript and the existing generated standalone projections in Python and PHP. Check the discriminator before any binding transport or PHP client construction. Preserve valid input JSON and established result-selector checks. The shared regression corpus runs against synthetic local workers only.
@@ -38,6 +38,8 @@ The public helpers accept exact neutral JSON. JavaScript and dynamically typed c
   - "Run `python3 product/yampdf/bindings/python/tests/test_signature_signing.py`. The mocked transport confirms identical rejections and valid requests without real workers."
   - "Run `docker run --rm --pull=never --network none -v "$PWD:/work:ro" -w /work yampdf-toolbox php product/yampdf/bindings/php/tests/signature-signing.php`. The mocked transport confirms identical behavior, including request validation before default client initialization."
   - "Run `bun run typecheck` and `bun run validate`. The generated standalone projections match the single neutral schema definition."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
