@@ -74,6 +74,12 @@ const mergeWorkloads = [10, 1000, 150000].flatMap((sourceCount) =>
 	),
 );
 
+const merge200000DistinctFile = register({
+	id: 'merge-200000-distinct-file', operation: 'mergeFiles', profile: BENCHMARK_PROFILES.batchFiles,
+	corpus: { ...corpus('label', 200000), pdfTraits: mergeTraits },
+	semantics: { oracles: [...pageOracles, 'links', 'forms'], outputPageCount: 200000 },
+});
+
 const repeatedLabel = {
 	corpus: corpus('label', 1, false),
 	semantics: { oracles: pageOracles, outputPageCount: 400000, repeatCount: 400000 },
@@ -81,7 +87,7 @@ const repeatedLabel = {
 
 export const BENCHMARK_WORKLOADS: readonly BenchmarkWorkload[] = [
 	...renderWorkloads.filter(({ id }) => id !== 'render-invoice'), renderInvoice,
-	...mergeWorkloads,
+	...mergeWorkloads, merge200000DistinctFile,
 	register({ id: 'merge-10-ordered-file', operation: 'mergeFiles', profile: BENCHMARK_PROFILES.coldFiles,
 		corpus: { ...corpus('label', 10), pdfTraits: ['mixed-boxes'] },
 		semantics: { oracles: ['page-geometry', 'page-order', 'text'], outputPageCount: 10 } }),
