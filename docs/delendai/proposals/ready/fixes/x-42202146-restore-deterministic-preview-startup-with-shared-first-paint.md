@@ -30,7 +30,7 @@ The additional animation-frame and dynamic import before starting the controller
 
 ### S1 — Restore normal controller module startup
 - **Status**: pending
-- **Files**: `apps/preview/src/client/app.ui.tsx`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
