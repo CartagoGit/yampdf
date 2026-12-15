@@ -128,3 +128,44 @@ fn inspect_catalog_metadata_is_bounded_and_decodes_unicode() {
 	assert!(result.catalog.metadata.len() <= 64);
 	assert_eq!(result.catalog.metadata.get("Title").map(String::as_str), Some("Unicode"));
 }
+
+#[test]
+fn inspect_catalog_form_graph_caps_entries_and_cycles() {
+	let mut doc = Document::with_version("1.7");
+	let pages = doc.new_object_id();
+	doc.objects.insert(pages, Object::Dictionary(Dictionary::from_iter([
+		("Type", Object::Name(b"Pages".to_vec())),
+		("Kids", Object::Array(vec![])),
+		("Count", Object::Integer(0)),
+	])));
+	let mut fields = Vec::new();
+	for index in 0..300 {
+		let field = doc.new_object_id();
+		doc.objects.insert(field, Object::Dictionary(Dictionary::from_iter([
+			("T", Object::string_literal(format!("field-{index}"))),
+		])));
+		fields.push(Object::Reference(field));
+	}
+	let cycle = doc.new_object_id();
+	doc.objects.insert(cycle, Object::Dictionary(Dictionary::from_iter([
+		("T", Object::string_literal("cycle")),
+		("Kids", Object::Array(vec![Object::Reference(cycle)])),
+	])));
+	fields.push(Object::Reference(cycle));
+	let field_array = doc.new_object_id();
+	doc.objects.insert(field_array, Object::Array(fields));
+	let acroform = doc.new_object_id();
+	doc.objects.insert(acroform, Object::Dictionary(Dictionary::from_iter([("Fields", Object::Reference(field_array))])));
+	let catalog = doc.new_object_id();
+	doc.objects.insert(catalog, Object::Dictionary(Dictionary::from_iter([
+		("Type", Object::Name(b"Catalog".to_vec())),
+		("Pages", Object::Reference(pages)),
+		("AcroForm", Object::Reference(acroform)),
+	])));
+	doc.trailer.set("Root", Object::Reference(catalog));
+	let mut bytes = Vec::new();
+	doc.save_to(&mut bytes).expect("bounded graph fixture saves");
+	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
+	assert!(result.catalog.form_names.len() <= 64);
+	assert!(result.catalog.form_names_truncated);
+}
