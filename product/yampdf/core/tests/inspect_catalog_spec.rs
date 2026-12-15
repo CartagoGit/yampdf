@@ -1,4 +1,4 @@
-use lopdf::{Dictionary, Document, Object};
+use lopdf::{Dictionary, Document, Object, StringFormat};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use yampdf::pdf_service::{inspect, inspect_catalog};
@@ -17,10 +17,16 @@ fn catalog_pdf() -> Vec<u8> {
 		("Fields", Object::Reference(fields)),
 	])));
 	let pages = doc.new_object_id();
+	let page = doc.new_object_id();
+	doc.objects.insert(page, Object::Dictionary(Dictionary::from_iter([
+		("Type", Object::Name(b"Page".to_vec())),
+		("Parent", Object::Reference(pages)),
+		("MediaBox", Object::Array(vec![0.into(), 0.into(), 612.into(), 792.into()])),
+	])));
 	doc.objects.insert(pages, Object::Dictionary(Dictionary::from_iter([
 		("Type", Object::Name(b"Pages".to_vec())),
-		("Kids", Object::Array(vec![])),
-		("Count", Object::Integer(0)),
+		("Kids", Object::Array(vec![Object::Reference(page)])),
+		("Count", Object::Integer(1)),
 	])));
 	let catalog = doc.new_object_id();
 	let labels = doc.new_object_id();
@@ -36,6 +42,7 @@ fn catalog_pdf() -> Vec<u8> {
 	let first = doc.new_object_id();
 	doc.objects.insert(first, Object::Dictionary(Dictionary::from_iter([
 		("Title", Object::string_literal("First")),
+		("Dest", Object::Array(vec![Object::Reference(page), Object::Name(b"Fit".to_vec())])),
 		("Next", Object::Reference(second)),
 	])));
 	let outlines = doc.new_object_id();
@@ -72,13 +79,13 @@ fn catalog_pdf() -> Vec<u8> {
 #[test]
 fn inspect_catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	let bytes = catalog_pdf();
-	assert_eq!(inspect(&bytes, "inspect").expect("default inspect").pages, 0);
+	assert_eq!(inspect(&bytes, "inspect").expect("default inspect").pages, 1);
 	let catalog = inspect_catalog(&bytes, "inspect").expect("catalog inspect").catalog;
 	assert_eq!(catalog.metadata.get("Title").map(String::as_str), Some("short title"));
 	assert_eq!(catalog.form_names, vec!["customer.name"]);
 	assert!(!catalog.form_names_truncated);
 	assert_eq!(catalog.page_labels, vec!["0:Front-"]);
-	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), None), ("Second".to_owned(), None)]);
+	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), Some(1)), ("Second".to_owned(), None)]);
 	assert_eq!(catalog.attachments, vec!["report.txt"]);
 
 	fn worker_payload(request: Value) -> Value {
@@ -102,4 +109,22 @@ fn inspect_catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 		let header: Value = serde_json::from_slice(&frame[4..4 + header_len]).unwrap();
 		assert_eq!(header["code"], "INVALID_INPUT");
 	}
+}
+
+#[test]
+fn inspect_catalog_metadata_is_bounded_and_decodes_unicode() {
+	let mut doc = Document::with_version("1.7");
+	let info = doc.new_object_id();
+	let mut dictionary = Dictionary::new();
+	dictionary.set("Title", Object::String(vec![0xfe, 0xff, 0x00, 0x55, 0x00, 0x6e, 0x00, 0x69, 0x00, 0x63, 0x00, 0x6f, 0x00, 0x64, 0x00, 0x65], StringFormat::Literal));
+	for index in 0..80 {
+		dictionary.set(format!("K{index:02}"), Object::string_literal("entry"));
+	}
+	doc.objects.insert(info, Object::Dictionary(dictionary));
+	doc.trailer.set("Info", Object::Reference(info));
+	let mut bytes = Vec::new();
+	doc.save_to(&mut bytes).expect("metadata fixture saves");
+	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
+	assert!(result.catalog.metadata.len() <= 64);
+	assert_eq!(result.catalog.metadata.get("Title").map(String::as_str), Some("Unicode"));
 }

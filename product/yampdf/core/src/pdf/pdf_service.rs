@@ -294,7 +294,7 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
 		.and_then(|object| object.as_dict().ok())
 		.map(|info| info.iter().take(MAX_CATALOG_METADATA_ENTRIES).filter_map(|(key, value)| {
-			let raw = value.as_str().ok()?;
+			let raw = match value { Object::String(raw, _) => raw, _ => return None };
 			if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
 			let text = decode_text_string(value).ok()?;
 			if text.len() > MAX_CATALOG_STRING_BYTES { return None; }
