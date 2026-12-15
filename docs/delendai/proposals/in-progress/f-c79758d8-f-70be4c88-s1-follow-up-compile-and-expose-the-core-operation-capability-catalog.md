@@ -2,7 +2,7 @@
 id: f-c79758d8
 title: "f-70be4c88 S1 follow-up: Compile and expose the core operation capability catalog"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
