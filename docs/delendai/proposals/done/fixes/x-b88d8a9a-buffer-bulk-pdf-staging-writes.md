@@ -2,12 +2,14 @@
 id: x-b88d8a9a
 title: "buffer bulk PDF staging writes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T22:43:29.417Z
+shipped-in:
+  - "ec3317f3014f"
 ---
 
 # x-b88d8a9a — buffer bulk PDF staging writes
@@ -31,15 +33,17 @@ Bulk merge writes tiny PDF objects directly to a staging file, causing excessive
 - global_gate: none
 
 ### S1 — buffer bulk staging writer
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --lib pdf::pdf_service::bulk_merge_service` passes and `cargo build --release --locked --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker` succeeds."
 - shipped-in: `ec3317f3014f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-5.6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at ec3317f3014f, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 1/1: (1) Ran the exact filtered Cargo test in G127:7 passed,0 failed,98 filtered out,exit0 in1.27s. Ran the exact release worker build:exit0,finished release target in2… — Gate none. Combined acceptance criterion fully verified in G127.
 
 ## acceptance
 
