@@ -2,7 +2,7 @@
 id: f-07862b14
 title: "Render Preview finals through the installed .NET SDK"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -31,7 +31,7 @@ The public `.NET` client already exposes `RenderAsync(JsonObject)` in `product/y
 - global_gate: none
 
 ### S1 — Execute and certify the installed .NET Render binding
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [r-b953c72d S1]
 - **Files**: `product/yampdf/bindings/dotnet/capability.json`, `libs/capabilities/capability.model.ts`, `libs/capabilities/capability-compiler.service.ts`, `product/yampdf/bindings/capability.schema.json`, `apps/preview/src/server/sdk-execution.service.ts`, `apps/preview/src/server/sdk-execution-config.service.ts`, `apps/preview/src/server/projection-resource.service.ts`, `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/domain/document-publication.model.ts`, `tools/scripts/package/preview-project-rehearsal.service.ts`, `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/package/preview-sdk-proof-gate.spec.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `new:apps/preview/sdk-execution/dotnet/PreviewDotnetRender.csproj`, `new:apps/preview/sdk-execution/dotnet/Program.cs`, `.github/workflows/preview-sdk-proof.yml`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/projection-boundary.spec.ts`, `new:apps/preview/tests/sdk-proof.helper.ts`
 - **Gate**: e2e
@@ -43,6 +43,13 @@ Allow the installed .NET runtime on the existing local-worker code-example descr
   - "The packaged browser case selects `.NET` and commits the rendered PDF. Observe `sdkExecution=dotnet` and independently correlate the authenticated container `dotnet exec` invocation to the same job. A native control renders the same job successfully even when the SDK-only negative cases must reject. Summary shows the actual execution and the open and download responses have the committed PDF hash. Changing only the example or export language does not dispatch a new final render. Existing packaged SDK execution cases remain green."
   - "Run `bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/projection-boundary.spec.ts --bail`. Missing installation, an altered staged SDK or launcher, a mismatched runtime, and `repeat`, `renderBatch`, `merge` and file-backed output each fail closed. The final session remains on the previous publication and a .NET identifier cannot authorize a C# projection. The fixture verifies the package from the candidate and measures the runtime inside the pinned toolbox."
   - "The existing release proof carries the NuGet archive and additional execution inputs in its fingerprint and rejects missing or mismatched evidence. Run `bun test tools/scripts/package/preview-sdk-proof-gate.spec.ts tools/scripts/package/preview-sdk-proof-receipt.spec.ts apps/preview/tests/projection-boundary.spec.ts --bail`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
+- criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
+- ledger: {"activeMs":940418,"agent":"gpt-6.2-sol","at":"2026-12-15T21:34:31.418Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-07862b14-S1/render-preview-finals-through-the-installed-net","wallMs":2281418}
+- shipped-in: `513eef32bd23`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass apps/preview/tests/sdk-execution.spec.ts @1533140
 - criterion-evidence: 3 pass apps/preview/tests/sdk-execution.spec.ts @1533140
 - criterion-evidence: 4 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @1533140
