@@ -2,7 +2,7 @@
 id: x-b5508b20
 title: "x-8bf10999 S1 follow-up: Assert rendered sheets and captions fit in the viewport"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
