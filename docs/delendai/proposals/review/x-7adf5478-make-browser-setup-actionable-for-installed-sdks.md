@@ -40,7 +40,7 @@ Add one installed-package setup path in the canonical guide and link it from the
   - "Scenario installed consumer missing browser: a real render worker child in an isolated empty cache with no engine override returns ENGINE_UNAVAILABLE with the original operation and actionable installed-SDK guidance. The test verifies that the hint can be followed outside a source checkout and that the same runtime still completes an engine-free PDF inspection."
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_engine_trust_spec -- --test-threads=1` and `bun run validate`. Existing managed-engine refusal and explicit override tests pass. Verify the packed npm README contains the engine guide link and the current worker provisioning behavior."
 - ledger: {"activeMs":49838,"agent":"gpt-6.2-sol","at":"2026-12-15T21:45:30.838Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7adf5478-S1/make-browser-setup-actionable-for-installed-sdks","wallMs":49838}
-- shipped-in: `8ff384376809`
+- shipped-in: `802e6e840530`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 
