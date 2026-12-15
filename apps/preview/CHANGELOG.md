@@ -13,6 +13,7 @@ nothing here is typed by hand.
 
 - Preserve diagnostics for unchanged stylesheets
 - Validate image evidence without exposing source URLs
+- Apply the saved theme before the first paint
 
 ## 0.6.1 - 2026-12-15
 

@@ -18,6 +18,8 @@ Lifecycle stage: pre-alpha.
 - YamPdf Java SDK (source distribution candidate) 0.2.2. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
 - YamPdf Preview 0.6.2. See [component changelog](apps/preview/CHANGELOG.md).
 - YamPdf local script runner 0.1.13. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.6. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.5. See [component changelog](apps/downloads/CHANGELOG.md).
 
 ### Added
 
@@ -33,6 +35,7 @@ Lifecycle stage: pre-alpha.
 - Reap the owned browser on Linux ARM64
 - Preserve diagnostics for unchanged stylesheets
 - Validate image evidence without exposing source URLs
+- Apply the saved theme before the first paint
 
 ## [0.31.0] - 2026-12-15
 
