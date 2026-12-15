@@ -238,13 +238,44 @@ export interface CatalogInspection {
 	attachments: string[];
 }
 export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean; catalog?: CatalogInspection }
+function inspectionRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function inspectionStrings(value: unknown): boolean {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function validCatalog(value: unknown, pages: number): boolean {
+	if (!inspectionRecord(value)) return false;
+	const { metadata, formNames, formNamesTruncated, pageLabels, bookmarks, attachments } = value;
+	return inspectionRecord(metadata) && Object.values(metadata).every((item) => typeof item === 'string')
+		&& inspectionStrings(formNames) && typeof formNamesTruncated === 'boolean'
+		&& inspectionStrings(pageLabels) && inspectionStrings(attachments)
+		&& Array.isArray(bookmarks) && bookmarks.every((bookmark) => inspectionRecord(bookmark)
+			&& typeof bookmark.title === 'string'
+			&& (bookmark.page === null || (typeof bookmark.page === 'number' && Number.isSafeInteger(bookmark.page)
+				&& bookmark.page >= 1 && bookmark.page <= pages)));
+}
+
+function validInspectResult(value: unknown): value is InspectResult {
+	if (!inspectionRecord(value)) return false;
+	const { pages, boxesMm, encrypted, catalog } = value;
+	const dimension = (item: unknown) => typeof item === 'number' && Number.isFinite(item) && item >= 0;
+	return typeof pages === 'number' && Number.isSafeInteger(pages) && pages >= 0 && typeof encrypted === 'boolean'
+		&& Array.isArray(boxesMm) && boxesMm.length === pages
+		&& boxesMm.every((box) => inspectionRecord(box) && dimension(box.w) && dimension(box.h))
+		&& (!Object.hasOwn(value, 'catalog') || validCatalog(catalog, pages));
+}
+
 export interface InspectOptions extends ClientOptions { includeCatalog?: boolean }
 /** Inspect page count, mm dimensions and encryption. */
 export function inspect(pdfPath: string, opts?: InspectOptions): InspectResult {
 	const { includeCatalog = false, ...client } = opts ?? {};
 	if (typeof includeCatalog !== 'boolean') throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'inspect', message: 'includeCatalog must be a boolean' });
-	const result = callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
-	if (includeCatalog && !result.catalog) throw new YamPdfBindingError({ code: 'UNSUPPORTED_CAPABILITY', operation: 'inspect', message: 'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection' });
+	const result = callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0];
+	if (!validInspectResult(result)) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'inspect', message: 'worker returned an invalid inspection result' });
+	if (includeCatalog && !Object.hasOwn(result, 'catalog')) throw new YamPdfBindingError({ code: 'UNSUPPORTED_CAPABILITY', operation: 'inspect', message: 'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection' });
 	return result;
 }
 
