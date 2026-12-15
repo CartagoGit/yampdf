@@ -2,7 +2,7 @@
 id: c-5302053c
 title: "Verify the complete repeated PDF from a real Preview download click"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-15
