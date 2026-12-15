@@ -2,7 +2,7 @@
 id: c-b60089a4
 title: "Reconcile the certified YamPdf 0.31.0 release and public npm receipt"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -30,7 +30,7 @@ Protected promotion #58 merged the reviewed candidate ebe50f907 into main at 7a5
 - global_gate: none
 
 ### S1 — Record the protected v0.31.0 release and npm receipt
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-4cdd829a S1, c-5453734a S1]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -41,6 +41,12 @@ Protected promotion #58 merged the reviewed candidate ebe50f907 into main at 7a5
   - "Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.31.0 ts/v0.13.0 49589976952 1` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @b3c1f7d
+- ledger: {"activeMs":536828,"agent":"gpt-6-luna","at":"2026-12-15T16:59:43.828Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-b60089a4-S1/reconcile-0-31-0-and-npm","wallMs":1901828}
+- shipped-in: `9425bfcfea76`
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @b3c1f7d
 
 ## acceptance
 
