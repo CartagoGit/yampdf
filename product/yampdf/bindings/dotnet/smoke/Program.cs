@@ -69,6 +69,10 @@ try
     var boxes = metadata.GetProperty("boxesMm");
     if (metadata.GetProperty("pages").GetInt32() != 2 || boxes[0].GetProperty("w").GetDouble() >= boxes[1].GetProperty("w").GetDouble())
         throw new Exception("Missing or unordered pages");
+    var legacyTyped = await client.InspectDetailedAsync(output);
+    if (legacyTyped.Catalog is not null || legacyTyped.Pages != 2) throw new Exception($"Default typed inspect changed shape: pages={legacyTyped.Pages}, catalog={legacyTyped.Catalog is not null}");
+    var catalogTyped = await client.InspectDetailedAsync(output, new YamPdfClient.InspectOptions(true));
+    if (catalogTyped.Catalog is null) throw new Exception("Catalog opt-in was not projected");
     try
     {
         using var duplicate = await client.SaveAsync(merged, output);

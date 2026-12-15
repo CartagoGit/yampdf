@@ -104,6 +104,28 @@ public sealed class YamPdfClient
         return ParseJson(payload, "inspect");
     }
 
+    public sealed record InspectOptions(bool IncludeCatalog = false);
+    public sealed record CatalogInspection(
+        Dictionary<string, string> Metadata,
+        string[] FormNames,
+        bool FormNamesTruncated,
+        string[] PageLabels,
+        Bookmark[] Bookmarks,
+        string[] Attachments);
+    public sealed record Bookmark(string Title, int? Page);
+    public sealed record InspectResult(int Pages, Dictionary<string, double>[] BoxesMm, bool Encrypted, CatalogInspection? Catalog = null);
+
+    /// <summary>Typed inspect projection; the default keeps the legacy result without catalog data.</summary>
+    public async Task<InspectResult> InspectDetailedAsync(string path, InspectOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var fields = new JsonObject { ["inputs"] = new JsonArray(path) };
+        if (options?.IncludeCatalog == true) fields["includeCatalog"] = true;
+        var payload = await ExecuteAsync("inspect", "json", fields, cancellationToken).ConfigureAwait(false);
+        using var document = ParseJson(payload, "inspect");
+        return document.Deserialize<InspectResult>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+            ?? throw new YamPdfException("IO_ERROR", "inspect", "worker returned invalid inspection JSON");
+    }
+
     public async Task<JsonDocument> SaveAsync(ReadOnlyMemory<byte> pdf, string path, bool overwrite = false, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
