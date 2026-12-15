@@ -514,6 +514,46 @@ class InspectResult(TypedDict, total=False):
     catalog: CatalogInspection
 
 
+def _inspection_strings(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _valid_inspection_catalog(value: object, pages: int) -> bool:
+    if not isinstance(value, dict):
+        return False
+    metadata = value.get("metadata")
+    bookmarks = value.get("bookmarks")
+    return (
+        isinstance(metadata, dict) and all(isinstance(item, str) for item in metadata.values())
+        and isinstance(value.get("formNamesTruncated"), bool)
+        and all(_inspection_strings(value.get(key)) for key in ("formNames", "pageLabels", "attachments"))
+        and isinstance(bookmarks, list) and all(
+            isinstance(bookmark, dict) and isinstance(bookmark.get("title"), str) and "page" in bookmark
+            and (bookmark["page"] is None or (type(bookmark["page"]) is int and 1 <= bookmark["page"] <= pages))
+            for bookmark in bookmarks
+        )
+    )
+
+
+def _valid_inspection_result(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    pages = value.get("pages")
+    boxes = value.get("boxesMm")
+    return (
+        type(pages) is int and pages >= 0 and isinstance(value.get("encrypted"), bool)
+        and isinstance(boxes, list) and len(boxes) == pages
+        and all(
+            isinstance(box, dict) and all(
+                type(side) in (int, float) and 0 <= side <= sys.float_info.max
+                for side in (box.get("w"), box.get("h"))
+            )
+            for box in boxes
+        )
+        and ("catalog" not in value or _valid_inspection_catalog(value["catalog"], pages))
+    )
+
+
 def inspect(pdf_path: str, *, include_catalog: bool = False,
             engine_path: Optional[str] = None, timeout: float = 120.0) -> InspectResult:
     if not isinstance(include_catalog, bool):
@@ -522,7 +562,9 @@ def inspect(pdf_path: str, *, include_catalog: bool = False,
     if include_catalog:
         job["includeCatalog"] = True
     result = _run([job], engine_path, timeout, working_directory=".")[0]
-    if include_catalog and not isinstance(result.get("catalog"), dict):
+    if not _valid_inspection_result(result):
+        raise YamPdfError("IO_ERROR", "inspect", "worker returned an invalid inspection result")
+    if include_catalog and "catalog" not in result:
         raise YamPdfError("UNSUPPORTED_CAPABILITY", "inspect", "the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection")
     return result
 

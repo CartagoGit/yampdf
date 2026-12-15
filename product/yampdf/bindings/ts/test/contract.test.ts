@@ -18,6 +18,21 @@ process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 let dir: string;
 let labelPath: string;
 
+function mockJsonWorker(): (value: unknown) => void {
+	const framePath = join(dir, 'json-frame.bin');
+	const workerPath = join(dir, 'json-frame-worker');
+	writeFileSync(workerPath, `#!/bin/sh\ncat ${JSON.stringify(framePath)}\n`);
+	chmodSync(workerPath, 0o755);
+	process.env.YAMPDF_WORKER = workerPath;
+	return (value) => {
+		const payload = Buffer.from(JSON.stringify(value));
+		const header = Buffer.from(JSON.stringify({ ok: true, kind: 'json', payloadLength: payload.length }));
+		const length = Buffer.alloc(4);
+		length.writeUInt32BE(header.length);
+		writeFileSync(framePath, Buffer.concat([length, header, payload]));
+	};
+}
+
 /** The stable code a refusal carries — the diagnostic, not only its text. */
 function refusalCode(run: () => unknown): string {
 	try {
@@ -319,18 +334,33 @@ describe('TS binding: contract operations over the worker', () => {
 			else process.env.YAMPDF_WORKER = previousWorker;
 		}
 
-		const payload = Buffer.from('{}');
-		const header = Buffer.from(JSON.stringify({ ok: true, kind: 'json', payloadLength: payload.length }));
-		const frame = Buffer.alloc(4 + header.length + payload.length);
-		frame.writeUInt32BE(header.length, 0); header.copy(frame, 4); payload.copy(frame, 4 + header.length);
-		const framePath = join(dir, 'json-frame.bin');
-		const workerPath = join(dir, 'json-frame-worker');
-		writeFileSync(framePath, frame);
-		writeFileSync(workerPath, `#!/bin/sh\ncat ${JSON.stringify(framePath)}\n`);
-		chmodSync(workerPath, 0o755);
-		process.env.YAMPDF_WORKER = workerPath;
 		try {
+			mockJsonWorker()({});
 			expect(refusalCode(() => yampdf.renderJob({ contractVersion: 0, operation: 'render', html: '<p>x</p>' }))).toBe('IO_ERROR');
+		} finally {
+			if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
+			else process.env.YAMPDF_WORKER = previousWorker;
+		}
+	});
+	test('inspect validates worker result shape and retains legacy opt-in behavior', () => {
+		const previousWorker = process.env.YAMPDF_WORKER;
+		const base = { pages: 1, boxesMm: [{ w: 0, h: 0 }], encrypted: false };
+		const catalog = { metadata: {}, formNames: [], formNamesTruncated: true, pageLabels: [], bookmarks: [{ title: 'Unresolved', page: null }], attachments: [] };
+		const inspect = (includeCatalog: boolean) => yampdf.inspect('synthetic-only.pdf', { includeCatalog });
+		try {
+			const reply = mockJsonWorker();
+			for (const bad of [null, [], { ...base, catalog: [] }, { ...base, catalog: null }, { ...base, catalog: {} },
+				{ ...base, catalog: { ...catalog, attachments: [17] } }, { ...base, catalog: { ...catalog, bookmarks: [{ title: 'Missing page' }] } },
+				{ ...base, boxesMm: [{ w: '148', h: 210 }] }, { ...base, pages: 2 }]) {
+				reply(bad);
+				expect(refusalCode(() => inspect(true))).toBe('IO_ERROR');
+				expect(refusalCode(() => inspect(false))).toBe('IO_ERROR');
+			}
+			reply({ ...base, catalog });
+			expect(inspect(true)).toEqual({ ...base, catalog });
+			reply(base);
+			expect(inspect(false)).toEqual(base);
+			expect(refusalCode(() => inspect(true))).toBe('UNSUPPORTED_CAPABILITY');
 		} finally {
 			if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
 			else process.env.YAMPDF_WORKER = previousWorker;
