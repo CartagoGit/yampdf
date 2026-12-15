@@ -1,5 +1,6 @@
 /** @jsx h */
 import { h } from "preact";
+import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { SiteLayout } from "./site-layout.component";
 import { copy, type Locale } from "../i18n/site.constant";
 import type { DistributionModel } from "../data/distribution.service";
@@ -96,7 +97,7 @@ export function DistributionPage({
         <p>{t.compatibilityNote}</p>
         <div class="runtime-matrix__grid">
           {distribution.rows.filter(({ runtimes }) => runtimes.length > 0).map((row) => (
-            <article key={row.id} class="runtime-matrix__component">
+            <AppPanel as="article" key={row.id} className="runtime-matrix__component">
               <h3>{row.title}</h3>
               {row.runtimes.map(({ id, minimum, tested, legacyMinimum }) => (
                 <div key={id} class="runtime-matrix__profile">
@@ -109,14 +110,14 @@ export function DistributionPage({
                   </dl>
                 </div>
               ))}
-            </article>
+            </AppPanel>
           ))}
         </div>
       </section>
-      <section class="note">
+      <AppPanel as="section" className="note">
         <h2>{t.targetsTitle}</h2>
         <p>{distribution.targets.join(" · ")}</p>
-      </section>
+      </AppPanel>
     </SiteLayout>
   );
 }
