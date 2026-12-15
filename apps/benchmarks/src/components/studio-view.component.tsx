@@ -1,5 +1,7 @@
 import { Fragment, h } from 'preact';
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
+import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
+import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { StudioComparison, StudioData, StudioSample, StudioVisual } from '../data/studio.model.ts';
 
@@ -186,7 +188,7 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
     { label: t.output, key: 'outputBytes' as const, unit: 'bytes' as const },
   ];
   return (
-    <section class="bench-studio__metrics" aria-labelledby="bench-metrics-title">
+    <AppPanel as="section" className="bench-studio__metrics" aria-labelledby="bench-metrics-title">
       <div class="bench-studio__section-heading">
         <div><p class="bench-studio__eyebrow">{t.selectedData}</p><h2 id="bench-metrics-title">{t.records}: {item.left.observations.length} / {item.right.observations.length}</h2></div>
       </div>
@@ -195,17 +197,17 @@ function MetricCards({ item, locale, t }: { item: StudioComparison; locale: Loca
           const left = pairedMetric(item.left.observations, metric.key, locale, metric.unit, t);
           const right = pairedMetric(item.right.observations, metric.key, locale, metric.unit, t);
           return (
-            <article class="bench-studio__metric-card" key={metric.key}>
+            <AppPanel as="article" className="bench-studio__metric-card" key={metric.key}>
               <h3>{metric.label}</h3>
               <div class="bench-studio__metric-values">
                 <div><span class="bench-studio__metric-label">{t.left}</span><strong>{left.median}</strong><small>{t.median}: {left.median} · {t.spread}: {left.range}</small></div>
                 <div><span class="bench-studio__metric-label">{t.right}</span><strong>{right.median}</strong><small>{t.median}: {right.median} · {t.spread}: {right.range}</small></div>
               </div>
-            </article>
+            </AppPanel>
           );
         })}
       </div>
-    </section>
+    </AppPanel>
   );
 }
 
@@ -291,22 +293,22 @@ function Metadata({ item, assetBase, t, locale }: { item: StudioComparison; asse
     [t.generated, timestamp(item.createdAt, locale)],
   ];
   return (
-    <section class="bench-studio__metadata" aria-labelledby="bench-metadata-title">
+    <AppPanel as="section" className="bench-studio__metadata" aria-labelledby="bench-metadata-title">
       <h2 id="bench-metadata-title">{t.selectedData}</h2>
       <dl class="bench-studio__metadata-grid">{metadata.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <div class="bench-studio__participants">
         {[{ label: t.left, participant: item.left }, { label: t.right, participant: item.right }].map(({ label, participant }) => (
-          <article class="bench-studio__participant" key={label}>
+          <AppPanel as="article" className="bench-studio__participant" key={label}>
             <h3>{label}: {participant.library}</h3>
             <dl><div><dt>{t.version}</dt><dd>{participant.version}</dd></div><div><dt>{t.source}</dt><dd>{sourceLabel(participant.source, t)}</dd></div><div><dt>{t.runtime}</dt><dd>{participant.runtime}</dd></div><div><dt>{t.engine}</dt><dd>{participant.engine ?? t.notReported}</dd></div></dl>
-          </article>
+          </AppPanel>
         ))}
       </div>
       {item.oracles.length > 0 && <div class="bench-studio__lists"><div><h3>{t.oracles}</h3><ul>{item.oracles.map((oracle) => <li key={oracle}>{oracle}</li>)}</ul></div>{item.limitations.length > 0 && <div><h3>{t.limitations}</h3><ul>{item.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul></div>}</div>}
       <nav class="bench-studio__downloads" aria-label={t.downloads}>
-        <span>{t.downloads}</span><a href={artifactHref(assetBase, item.summaryPath)} download>{t.summary}</a><a href={artifactHref(assetBase, item.manifestPath)} download>{t.manifest}</a>
+        <span>{t.downloads}</span><AppActionLink href={artifactHref(assetBase, item.summaryPath)} download>{t.summary}</AppActionLink><AppActionLink href={artifactHref(assetBase, item.manifestPath)} download>{t.manifest}</AppActionLink>
       </nav>
-    </section>
+    </AppPanel>
   );
 }
 
@@ -453,7 +455,7 @@ export function StudioView({ locale, assetBase, data, loadError = false }: Props
         <div class="bench-studio__select-field"><label for="bench-workload">{t.workload}</label><AppSelect id="bench-workload" value={selection.workload} disabled={!workloads.length} onChange={(event) => chooseWorkload((event.currentTarget as HTMLSelectElement).value)}>
           {workloads.length ? workloads.map((workload) => <option value={workload} key={workload}>{workloadLabel(workload, locale)}</option>) : <option value="">{t.choose}</option>}
         </AppSelect></div>
-        <div class="bench-studio__share"><button type="button" class="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</button><span aria-live="polite">{notice || t.shareHint}</span></div>
+        <div class="bench-studio__share"><AppActionButton type="button" class="bench-studio__button" data-testid="bench-studio-copy-selection" onClick={copySelection} disabled={!selected || copying}>{t.share}</AppActionButton><span aria-live="polite">{notice || t.shareHint}</span></div>
       </section>
 
       {!data.comparisons.length ? (

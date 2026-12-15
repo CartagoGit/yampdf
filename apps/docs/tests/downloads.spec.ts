@@ -66,6 +66,7 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     await buildDocs("/yampdf/", output);
     expect(await buildDownloadsPages(root, output, "/yampdf/", file)).toBeGreaterThan(2);
     const english = await readFile(join(output, "downloads", "index.html"), "utf8");
+    const spanishOverview = await readFile(join(output, "es", "downloads", "index.html"), "utf8");
     const spanish = await readFile(join(output, "es", "downloads", "ts", "index.html"), "utf8");
     expect(english).toContain("Reported zero");
     expect(english).toContain("Older measurement");
@@ -74,11 +75,13 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(english).toContain("Project release files");
     expect(english).toContain("Cumulative release counter");
     expect(english).toContain("Response SHA-256");
+    expect(english).toContain("Package activity");
     expect(english).toContain('/yampdf/downloads/ts/');
     expect(english).toContain('data-downloads-source="/yampdf/assets/downloads-data.json"');
     expect(spanish).toContain('lang="es"');
     expect(spanish).toContain('href="/yampdf/downloads/ts/"');
     expect(spanish).toContain("Cero confirmado");
+    expect(spanishOverview).toContain("Actividad de paquetes");
     expect(spanish).toContain("Archivos del release del proyecto");
     expect(spanish).toContain('href="https://www.npmjs.com/package/yampdf"');
     expect(spanish).toContain("yampdf-worker-linux-x64-glibc");
@@ -95,6 +98,13 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     const englishView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
     const spanishView = render(h(DownloadsView, { locale: "es", prefix: "/yampdf/", snapshot, catalog: testCatalog, packageId: "ts" }));
     expect(overviewView).toContain("Registry package status and package details.");
+    expect(overviewView).toContain("Package activity");
+    expect(overviewView).toContain('class="app-panel downloads__package-card"');
+    const unpublished = render(h(DownloadsView, {
+      locale: "en", prefix: "/yampdf/", snapshot: null,
+      catalog: [{ ...testCatalog[0]!, componentId: "candidate", title: "Go SDK candidate", registry: "go-modules", packageName: null, currentVersion: null, published: false, registryUrl: null }],
+    }));
+    expect(unpublished.match(/Go SDK candidate/gu)).toHaveLength(1);
     expect(overviewView).toContain("View package activity");
     expect(overviewView).toContain('data-downloads-section="registry"');
     expect(overviewView).toContain('data-downloads-section="assets"');

@@ -3,6 +3,8 @@
 import { Fragment, h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { AppSelect } from '../../../../libs/app-shell/app-select.component.tsx';
+import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
+import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
 import type { DownloadObservation, DownloadRegistry, DownloadSnapshot, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
 import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
 import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
@@ -78,7 +80,7 @@ function DownloadChart({ observations, locale }: { observations: readonly Downlo
 	const firstDay = new Date(`${series[0]!.start}T00:00:00Z`);
 	const lastDay = new Date(`${series.at(-1)!.start}T00:00:00Z`);
 	return (
-		<figure class="downloads__chart app-panel">
+      <AppPanel as="figure" className="downloads__chart">
 			<figcaption>{text.chart} · {series[0]!.packageName ?? series[0]!.componentId}</figcaption>
 			<p class="downloads__result">
 				<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
@@ -88,7 +90,7 @@ function DownloadChart({ observations, locale }: { observations: readonly Downlo
 				{series.map((item) => <span key={item.start} title={`${item.start} · ${item.downloads}`}
 					style={{ '--download-bar-size': `${((item.downloads ?? 0) / max) * 100}%` }} />)}
 			</div>
-		</figure>
+      </AppPanel>
 	);
 }
 
@@ -109,11 +111,11 @@ function PackageCards({ packages, locale, prefix }: {
 					const registryUrl = safeHttpsUrl(item.registryUrl);
 					const detailUrl = `${prefix}downloads/${item.componentId}/`;
 					return (
-						<article class="downloads__package-card app-panel" key={item.componentId}>
+            <AppPanel as="article" className="downloads__package-card" key={item.componentId}>
 							<div>
 								<p class="downloads__package-registry">{item.registry ?? text.noProvider}</p>
 								<h3>{item.packageName ?? item.title}</h3>
-								<p>{item.title}</p>
+                {item.packageName && item.title !== item.packageName && <p>{item.title}</p>}
 								<p class="downloads__package-version">
 									{item.published && item.currentVersion
 										? <>{text.publishedVersion} <strong>{item.currentVersion}</strong></>
@@ -121,10 +123,10 @@ function PackageCards({ packages, locale, prefix }: {
 								</p>
 							</div>
 							<div class="downloads__package-actions">
-								<a class="downloads__detail-link" href={detailUrl}>{text.viewPackage}</a>
-								{registryUrl && <a href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>}
+                <AppActionLink class="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
+                {registryUrl && <AppActionLink href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</AppActionLink>}
 							</div>
-						</article>
+            </AppPanel>
 					);
 				})}
 			</div>
@@ -248,10 +250,10 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 						{versions.map((value) => <option key={value} value={value}>{value}</option>)}
 					</AppSelect>
 				</label>}
-				<button type="button" class="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</button>
+      <AppActionButton type="button" class="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
 			</div>}
 			{report && <>
-				<details class="downloads__coverage app-panel">
+				<AppPanel as="details" className="downloads__coverage">
 					<summary>{text.sourceFreshness}</summary>
 					<p class="downloads__notice">
 						{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}).
@@ -261,7 +263,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 							<strong>{source === 'none' ? text.noSource : providerLabel(source as DownloadRegistry, text)}</strong>: {evidence.measured} {text.measured}, {evidence.stale} {text.stale}, {evidence.partial} {text.partial}. {text.latestMeasured}: {evidence.latestMeasuredAt ? <time dateTime={evidence.latestMeasuredAt}>{freshnessTime(evidence.latestMeasuredAt)}</time> : text.noFreshMeasurement}; {text.latestObservation}: {evidence.latestObservedAt ? <time dateTime={evidence.latestObservedAt}>{freshnessTime(evidence.latestObservedAt)}</time> : text.noObservation}.
 						</li>)}
 					</ul>
-				</details>
+				</AppPanel>
 				<section class="downloads__activity" data-downloads-section="registry" aria-labelledby="downloads-registry-title">
 					<div class="downloads__section-heading">
 						<h2 id="downloads-registry-title">{text.registryActivity}</h2>
