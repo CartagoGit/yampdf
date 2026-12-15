@@ -30,13 +30,15 @@ The complete Preview run at 2baddda48 passed 425 tests with eight configured ski
 - global_gate: none
 
 ### S1 — Exclude only the tool-owned archive root from the cache snapshot
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/merge-session.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/merge-session.spec.ts --timeout 60000` passes with a controlled unreadable descendant under the checkpoint archive, and a product-cache PDF remains visible to the snapshot."
   - "`bun test apps/preview/tests/merge-session.spec.ts --timeout 60000` still proves success using nonexistent TMPDIR, no retained PDF in private TMPDIR or the product cache, exact published PDF identity, and refusal/cancellation continuity."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
