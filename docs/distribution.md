@@ -34,6 +34,8 @@ For Java, also pass `-e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven` an
 
 Receipts are in `.cache/yampdf/registry-candidates/<commit>/<component>/receipt.json`. Run `bun run toolbox run bun tools/scripts/package/registry-candidate.script.ts --rehearse` to verify the receipts against the checked-out commit and the artifact files. The aggregation returns a nonzero exit code when any supported component lacks valid evidence. Consumer results are scoped to their recorded platforms. The current rehearsal harness produces Linux x64 glibc evidence. The [support matrix](planning/support-matrix.json) records additional native platform qualification separately.
 
+Rust source consumers can check the compiler required by the locked dependencies and the compiler used to build the extracted crate in the [support matrix](planning/support-matrix.json). Cargo editions govern source syntax and behavior. The package and its dependencies determine the required compiler. C ABI consumers can link the prebuilt native archive directly.
+
 ## Choose a release identity
 
 1. Run `bun run release:plan --baseline=origin/main --target=HEAD --prerelease=alpha --json` to preview a first alpha. Each component uses its own planned version.
