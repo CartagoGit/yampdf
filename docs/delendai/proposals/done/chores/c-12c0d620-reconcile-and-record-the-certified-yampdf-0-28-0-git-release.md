@@ -2,12 +2,14 @@
 id: c-12c0d620
 title: "Reconcile and record the certified YamPdf 0.28.0 Git release"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-15
 delendai-version: 0.4.25
 createdAt: 2026-12-15T02:36:22.715Z
+shipped-in:
+  - "714b766caca0"
 ---
 
 # c-12c0d620 — Reconcile and record the certified YamPdf 0.28.0 Git release
@@ -31,7 +33,7 @@ Promotion #55 published annotated v0.28.0 at the exact main merge, while develop
 - global_gate: none
 
 ### S1 — Record exact public v0.28.0 release receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: none
 - **Decisions**: none
@@ -41,8 +43,10 @@ Promotion #55 published annotated v0.28.0 at the exact main merge, while develop
   - "`bun run typecheck` and `bun run validate` exit 0 with only releases/state.json changed."
 - ledger: {"activeMs":483268,"agent":"gpt-5.6-luna","at":"2026-12-15T02:42:10.268Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/c-12c0d620-S1/record-0-28-0-release","wallMs":483268}
 - shipped-in: `714b766caca0`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-5.6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 714b766caca0, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Ran exact git merge-base in G128 before candidate checks:exit0 (promoted main merge is ancestor of G128 HEAD). (2) Candidate714 has no record-release script, so used the repository-declared prepare recorder twice. At detached candidate714, md5 of releases/state.json was6719… (3) At candidate714, bun run typecheck exit0 and bun run validate PASS exit0. The candidate commit diff is only releases/state.json (24 lines 12+/12-); prepare lef… — Gate none/type acceptance fully verified at candidate714b766caca0. Candidate is state-only and the npm0.11.9 receipt remains intact.
 
 ## acceptance
 
