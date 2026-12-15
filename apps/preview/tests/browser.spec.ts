@@ -1,10 +1,14 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { formatRenderDuration } from '../src/client/document-metrics.ui.ts';
 import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { CONTAINER_PROJECTION_INPUT, CONTAINER_SDK_PACKAGE, DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
+import { dotnetSdkProofTests } from './sdk-proof.helper.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
@@ -358,6 +362,101 @@ for (const width of [1440, 390]) {
 			}
 		}
 	}, 120_000);
+}
+
+async function observeDotnetContainer(image: string): Promise<{ command: string[]; jobSha256: string }> {
+	const eventStream = spawn('/usr/bin/docker', ['events', '--since', '1s', '--filter', 'type=container',
+		'--filter', 'event=start', '--format', '{{json .}}'], { stdio: ['ignore', 'pipe', 'inherit'] });
+	const lines = createInterface({ input: eventStream.stdout });
+	const timeout = setTimeout(() => lines.close(), 20_000);
+	eventStream.once('error', () => lines.close());
+	try {
+		for await (const line of lines) {
+			const { Actor } = JSON.parse(line) as { Actor: { ID: string; Attributes: { name?: string; image?: string } } };
+			if (Actor.Attributes.image !== image || !Actor.Attributes.name?.startsWith(`yampdf-projection-${process.pid}-`)) continue;
+			const result = spawnSync('/usr/bin/docker', ['inspect', '--format', '{{json .}}', Actor.ID],
+				{ encoding: 'utf8', timeout: 3_000 });
+			if (result.status !== 0) throw new Error('Unable to inspect the running .NET Preview container');
+			const container = JSON.parse(result.stdout) as {
+				Image: string; Path: string; Args: string[];
+				Mounts: Array<{ Source: string; Destination: string; RW: boolean }>;
+			};
+			const input = container.Mounts.find(({ Destination }) => Destination === CONTAINER_PROJECTION_INPUT);
+			if (container.Image !== image || !input || input.RW) throw new Error('The .NET Preview container configuration did not match');
+			const { job } = JSON.parse(readFileSync(input.Source, 'utf8')) as { job: unknown };
+			return { command: [container.Path, ...container.Args], jobSha256: createHash('sha256').update(JSON.stringify(job)).digest('hex') };
+		}
+		throw new Error('No matching .NET Preview container start was observed');
+	} finally {
+		clearTimeout(timeout);
+		lines.close();
+		eventStream.kill();
+	}
+}
+
+const dotnetSdkManifest = selectedSdkManifest && process.env.YAMPDF_SDK_EXECUTION_PROOF === 'package'
+	? await Bun.file(selectedSdkManifest).json() as { installations?: { dotnet?: { dotnet?: { toolboxImageId: string } } } } : null;
+const dotnetToolbox = dotnetSdkManifest?.installations?.dotnet?.dotnet?.toolboxImageId;
+if (dotnetToolbox) {
+	test(dotnetSdkProofTests.browser, async () => {
+		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(server.url, 1440, 900);
+			const { client } = browser;
+			await evaluateEventually(client, `document.querySelector('#sdkExecution option[value="dotnet"]')?.disabled === false`);
+			await client.evaluate(`document.getElementById('editorTabSummary').click()`);
+			await evaluateEventually(client, `!document.getElementById('editorSummaryPanel').hidden`);
+			await client.evaluate(`(() => {
+				const byId = (id) => document.getElementById(id);
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Selected .NET preview receipt</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				const selected = byId('sdkExecution');
+				selected.value = 'dotnet';
+				selected.dispatchEvent(new Event('change', { bubbles: true }));
+				window.dotnetProofRequests = [];
+				const fetcher = window.fetch;
+				window.fetch = (...args) => {
+					if (String(args[0]).includes('/api/render') && typeof args[1]?.body === 'string') {
+						window.dotnetProofRequests.push(JSON.parse(args[1].body).sdkExecution);
+					}
+					return fetcher(...args);
+				};
+			})()`);
+			const [container] = await Promise.all([
+				observeDotnetContainer(dotnetToolbox),
+				client.evaluate(`document.getElementById('render').click()`).then(async () => {
+					await evaluateEventually(client, `document.getElementById('finalExecutionStatus').textContent.includes('.NET')
+						&& document.getElementById('openPdf').href.startsWith('blob:')
+						&& document.getElementById('downloadPdf').href.startsWith('blob:')`, 55_000);
+				}),
+			]);
+			expect(await client.evaluate(`window.dotnetProofRequests`)).toEqual(['dotnet']);
+			const sessionUrl = new URL('/api/session', server.url);
+			const session = await fetch(sessionUrl).then((response) => response.json());
+			expect(session.generation.execution).toMatchObject({ binding: 'dotnet', runtime: 'dotnet', toolboxImageId: dotnetToolbox });
+			const digests = await client.evaluate(`Promise.all(['openPdf', 'downloadPdf'].map(async (id) => {
+				const bytes = await fetch(document.getElementById(id).href).then((response) => response.arrayBuffer());
+				return [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+					.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+			}))`);
+			expect(digests).toEqual([session.generation.pdfSha256, session.generation.pdfSha256]);
+			expect(container.command).toEqual(['/usr/local/bin/dotnet', 'exec',
+				`${CONTAINER_SDK_PACKAGE}/${DOTNET_SDK_LAUNCHER}`, CONTAINER_PROJECTION_INPUT]);
+			expect(container.jobSha256).toBe(session.generation.execution.jobSha256);
+			await client.evaluate(`(() => {
+				const examples = document.getElementById('operationSdkExampleLanguage');
+				examples.value = 'js';
+				examples.dispatchEvent(new Event('change', { bubbles: true }));
+			})()`);
+			expect(await client.evaluate(`window.dotnetProofRequests`)).toEqual(['dotnet']);
+			expect(await fetch(sessionUrl).then((response) => response.json())).toEqual(session);
+		} finally {
+			try { await browser?.close(); } finally { server.stop(); }
+		}
+	}, 90_000);
 }
 
 interface CdpReply {

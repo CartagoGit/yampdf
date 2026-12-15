@@ -1,3 +1,4 @@
+import { dotnetSdkProofTests } from '../../../apps/preview/tests/sdk-proof.helper.ts';
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -157,6 +158,38 @@ test('refuses to record a receipt without a positive actual workflow run ID', ()
 		const result = cliCall(['--output', output, '--record-junit', junit], { GITHUB_RUN_ID: '0' });
 		expect(result.status).not.toBe(0);
 		expect(() => readFileSync(join(output, 'proof-receipt.json'))).toThrow();
+	} finally {
+		rmSync(value.directory, { recursive: true, force: true });
+	}
+});
+
+test('requires exact .NET execution evidence before recording the packaged receipt', () => {
+	const value = fixture();
+	try {
+		const output = join(value.directory, 'dotnet-proof');
+		mkdirSync(output);
+		const dotnet = { archiveSha256: 'a'.repeat(64), launcherSha256: 'b'.repeat(64), toolboxImageId: `sha256:${'c'.repeat(64)}` };
+		const rehearsalRecord = { ...rehearsal, versions: { ...rehearsal.versions, dotnet: '0.2.2' },
+			engine: { sha256: 'e'.repeat(64) },
+			installations: { ...rehearsal.installations, dotnet: { dotnet, archive: { sha256: dotnet.archiveSha256 } } },
+		};
+		writeFileSync(join(output, 'project-rehearsal.json'), JSON.stringify(rehearsalRecord));
+		const report = join(value.directory, 'junit.xml');
+		const run = () => cliCall(['--output', output, '--record-junit', report], { GITHUB_RUN_ID: '59' });
+		expect(run().stderr).toContain('Expected executed .NET worker and browser evidence');
+		const names = Object.values(dotnetSdkProofTests).map((name) => `<testcase name="${name}"/>`).join('');
+		writeFileSync(report, `<testsuites tests="75" failures="0" skipped="0"><testsuite>${names}</testsuite></testsuites>`);
+		const execution = { ...dotnet, binding: 'dotnet', sdkVersion: '0.2.2', sdkRevision: commit, runtimeVersion: '10.0.16',
+			worker: rehearsal.worker, engine: rehearsalRecord.engine, jobSha256: 'f'.repeat(64), pdfSha256: '0'.repeat(64) };
+		const observation = join(output, 'dotnet-execution.json');
+		writeFileSync(observation, JSON.stringify({ ...execution, launcherSha256: '8'.repeat(64) }));
+		expect(run().stderr).toContain('Expected exact installed .NET render provenance');
+		writeFileSync(observation, JSON.stringify(execution));
+		const verified = run();
+		expect(verified.stderr).toBe('');
+		expect(verified.status).toBe(0);
+		const receipt = JSON.parse(readFileSync(join(output, 'proof-receipt.json'), 'utf8')) as PreviewSdkProofReceipt;
+		expect(receipt.archives.dotnet).toBe(dotnet.archiveSha256);
 	} finally {
 		rmSync(value.directory, { recursive: true, force: true });
 	}

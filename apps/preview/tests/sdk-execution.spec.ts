@@ -6,10 +6,11 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
-import { authorizeSdkRenderJob, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
+import { authorizeSdkRenderJob, DOTNET_SDK_FILES, executeSdkRender, type SdkRenderEnvironment } from '../src/server/sdk-execution.service.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { prepareProjectionEngine } from '../src/server/projection-engine.service.ts';
 import { PROJECTION_MOUNT_POLICY } from '../src/server/projection-boundary.model.ts';
+import { dotnetSdkProofTests } from './sdk-proof.helper.ts';
 import { CONTAINER_PROJECTION_INPUT, runProjectionContainer, withProjectionRunDirectory } from '../src/server/projection-resource.service.ts';
 
 const repositoryPath = resolve(import.meta.dir, '../../..');
@@ -78,11 +79,13 @@ test('fails closed on unavailable execution provenance and pre-aborted owned job
 const planPath = process.env.YAMPDF_SDK_EXECUTION_TEST_PLAN;
 const proof = process.env.YAMPDF_SDK_EXECUTION_PROOF;
 interface ProofArchive { path: string; sha256: string }
+type ProofInstallation = SdkRenderEnvironment['installation'] & { archive?: ProofArchive };
 interface IntegrationPlan {
 	worker: SdkRenderEnvironment['worker'] & { releaseTag: string; manifestPath: string; manifestSha256: string; revision: string };
 	engine: SdkRenderEnvironment['engine'];
-	installations: Record<'ts' | 'php' | 'python', SdkRenderEnvironment['installation'] & { archive?: ProofArchive }>;
-	observedRuntimes: Record<'node' | 'python' | 'php', { runtimeVersion: string; architecture: string; system: string }>;
+	installations: Record<'ts' | 'php' | 'python', ProofInstallation> & Partial<Record<'dotnet', ProofInstallation>>;
+	observedRuntimes: Record<'node' | 'python' | 'php', { runtimeVersion: string; architecture: string; system: string }>
+		& Partial<Record<'dotnet', { runtimeVersion: string; architecture: string; system: string }>>;
 }
 
 async function verifyArchive(archive: ProofArchive | undefined): Promise<ProofArchive> {
@@ -144,6 +147,17 @@ async function loadExecutionPlan(): Promise<IntegrationPlan> {
 		await ownedProofPath(installation.directory, proofRoot, 'directory');
 		await ownedProofPath(installation.archive?.path ?? '', proofRoot, 'file');
 		const archive = await verifyArchive(installation.archive);
+		if (component === 'dotnet') {
+			if (!installation.dotnet || installation.dotnet.archivePath !== archive.path || installation.dotnet.archiveSha256 !== archive.sha256) {
+				throw new Error('The .NET proof does not identify its installed archive');
+			}
+			for (const name of DOTNET_SDK_FILES) await ownedProofPath(join(installation.directory, name), proofRoot, 'file');
+			const members = spawnSync('unzip', ['-Z1', archive.path], { encoding: 'utf8', timeout: 5_000 });
+			const assemblies = members.stdout.split('\n').filter((name) => /^lib\/net[0-9.]+\/YamPdf\.dll$/u.test(name));
+			if (members.status !== 0 || assemblies.length !== 1) throw new Error('The .NET proof requires one SDK assembly');
+			await verifyInstalledFile(archive, assemblies[0]!, join(installation.directory, 'YamPdf.dll'));
+			continue;
+		}
 		const directory = component === 'php' ? 'src' : 'yampdf';
 		const members = component === 'ts' ? ['package.json', 'dist/index.cjs']
 			: (await readdir(join(installation.directory, directory)))
@@ -284,6 +298,29 @@ async function checkParity(plan: IntegrationPlan, job: object, pages: number, ex
 		expect(result.execution).toMatchObject(plan.observedRuntimes[runtime]);
 		console.log(JSON.stringify({ operation: (job as { operation: string }).operation, pages, bytes: result.pdf.byteLength, raster, ...result.execution }));
 	}
+}
+
+if (proof === 'package' && planPath && (await Bun.file(planPath).json() as IntegrationPlan).installations.dotnet) {
+	test(dotnetSdkProofTests.worker, async () => {
+		const plan = await loadExecutionPlan();
+		const installation = plan.installations.dotnet;
+		if (!installation?.dotnet || !plan.observedRuntimes.dotnet) throw new Error('The packaged .NET proof is incomplete');
+		const { worker, engine } = plan;
+		const environment = { worker, engine, installation, repositoryPath };
+		const reference = await workerFrame(worker.path, engine.path, base);
+		expect(reference).toBeInstanceOf(Buffer);
+		const result = await executeSdkRender(catalog, 'dotnet', base, environment);
+		const inspect = (pdf: Buffer) => inspectFrame(worker.path, engine.path, { contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') });
+		expect(inspect(result.pdf)).toEqual(inspect(reference as Buffer));
+		expect(rasterHashes(result.pdf)).toEqual(rasterHashes(reference as Buffer));
+		expect(result.execution).toMatchObject({ ...plan.observedRuntimes.dotnet, binding: 'dotnet', sdkVersion: installation.version,
+			archiveSha256: installation.dotnet.archiveSha256, launcherSha256: installation.dotnet.launcherSha256,
+			toolboxImageId: installation.dotnet.toolboxImageId, worker: { sha256: worker.sha256 }, engine: { sha256: engine.sha256 } });
+		await expect(executeSdkRender(catalog, 'dotnet', repeat, environment)).rejects.toThrow('UNSUPPORTED_SDK_OPERATION');
+		const invalid = { ...environment, installation: { ...installation, dotnet: { ...installation.dotnet, launcherSha256: '0'.repeat(64) } } };
+		await expect(executeSdkRender(catalog, 'dotnet', base, invalid)).rejects.toThrow('launcher did not match its provenance');
+		await writeFile(join(dirname(planPath), 'dotnet-execution.json'), `${JSON.stringify(result.execution, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
+	}, 60_000);
 }
 
 test.skipIf(!planPath && !proof)('executes real SDK entrypoints in the offline bounded toolbox', async () => {
