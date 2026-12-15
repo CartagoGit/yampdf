@@ -2,7 +2,7 @@
 id: x-04b1afaf
 title: "Preserve editable AcroForms in file-backed PDF merge"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-15
