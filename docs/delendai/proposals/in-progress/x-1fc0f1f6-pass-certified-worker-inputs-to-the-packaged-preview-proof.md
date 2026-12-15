@@ -2,7 +2,7 @@
 id: x-1fc0f1f6
 title: "Pass certified worker inputs to the packaged Preview proof"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
