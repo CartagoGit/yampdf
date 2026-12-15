@@ -2,7 +2,7 @@
 id: x-1efd2283
 title: "Record a certified npm publication after an attachment-only retry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
