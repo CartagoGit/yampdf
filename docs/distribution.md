@@ -118,19 +118,25 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf stages one Composer package, `yampdf/yampdf`, from the certified PHP release candidate. The repository-root `composer.json` is a minimal Packagist adapter: it exposes the PHP source under `product/yampdf/bindings/php` through the same public `YamPdf\` namespace and functions file, but deliberately has no explicit version.
+YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Packagist derives the package version from the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
 
-For an eligible project tag, a repository owner can register the public package by signing into Packagist with GitHub, selecting **Submit**, entering `https://github.com/CartagoGit/yampdf`, and submitting it once. Check the package list afterward to confirm automatic GitHub synchronization; see [Packagist's GitHub hook instructions](https://packagist.org/about#github-hook). This is an owner setup step. Consumer projects do not need Packagist credentials or a custom Composer repository.
+Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then complete Packagist setup once.
 
-After Packagist indexes an eligible project tag, consumers can install the package with:
+1. Sign in to Packagist with GitHub and select **Submit**.
+2. Enter `https://github.com/CartagoGit/yampdf` and submit it.
+3. Open `yampdf/yampdf`, verify that the project tag is indexed, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
+
+After Packagist indexes the verified project tag, install it in a PHP, Symfony or Laravel project.
 
 ```sh
 composer require yampdf/yampdf
 ```
 
-The binding's own `product/yampdf/bindings/php/composer.json` remains the internal component manifest and keeps its `yampdf-core` compatibility metadata and `php/vVERSION` release tag. The root adapter does not claim that registration or a public release has happened yet. Keep the source archive whole; the Composer adapter only remaps autoload paths and does not globally filter GitHub archives. The static feed remains an operator-only rehearsal before Packagist indexing. [Packagist submission requirements](https://packagist.org/about) · [Packagist monorepo limitations](https://blog.packagist.com/installing-composer-packages-from-monorepos/) · [Composer repositories](https://getcomposer.org/doc/05-repositories.md) · [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
+On the first PDF operation, the SDK fetches and verifies the pinned worker for a supported platform and caches it for later calls. For an offline install with a pre-provisioned worker, set `YAMPDF_WORKER` to the verified executable. [Composer library versioning](https://getcomposer.org/doc/02-libraries.md)
 
-1. Run **Registry candidate** with component `php`, the exact annotated PHP component tag, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
+#### Operator feed rehearsal
+
+1. Run **Registry candidate** with component `php`, the exact annotated `php/vVERSION` tag from `components.php.releasedVersion` in the ledger, and its merged promotion number. Download the successful artifact and check its `SHA256SUMS`.
 2. Stage the feed from the exact candidate directories for every version the site should continue serving. The destination must be new. Keep this as an operator artifact until a publication host is authorized, then check the generated checksums. The [Composer feed test](../tools/scripts/package/composer-feed.spec.ts) exercises a loopback serving fixture for URL verification.
 
    ```sh
@@ -140,9 +146,7 @@ The binding's own `product/yampdf/bindings/php/composer.json` remains the intern
    (cd .cache/composer-feed && sha256sum --check SHA256SUMS)
    ```
 
-Replace `VERSION` with the PHP component version. Set `YAMPDF_WORKER` to the verified executable for the consumer's platform. The staging command writes the feed to a local directory for the Pages build.
-
-Configure the feed once in the root package of each consuming project, where Composer reads repository settings. The staging rehearsal writes local files for a future Pages publication. See the [project publication policy](delendai/PROJECT-POLICY.md) for what the release process can distribute publicly.
+See the [project publication policy](delendai/PROJECT-POLICY.md) for the authorized distribution surfaces.
 
 ### crates.io
 
