@@ -26,6 +26,9 @@
 	--font-display: "URW Palladio L", "P052", "C059", "Liberation Serif", serif;
 	--font-code: "Ubuntu Mono", "Nimbus Mono PS", "DejaVu Sans Mono", monospace;
 	--accent-text: var(--accent);
+	--theme-swatch-brand: #7FD6CC;
+	--theme-swatch-light: #2E6FD8;
+	--theme-swatch-dark: #3FE0D0;
 }
 
 /* ---------- PRIMARY theme: brand ---------- */
@@ -39,7 +42,7 @@
 	--muted: #B2C0D8;
 	--line: #334866;
 	--line-soft: #263B5B;
-	--accent: #7FD6CC;
+	--accent: var(--theme-swatch-brand);
 	--accent-ink: #0A1E5E;
 	--accent-2: #7898C8;
 	--focus: #94E1D9;
@@ -47,7 +50,7 @@
 	--ok: #8EDCCF;
 	--warn: #E0C17B;
 	--icon-idle: #9FB0CC;
-	--icon-active: #7FD6CC;
+	--icon-active: var(--theme-swatch-brand);
 	--shadow: rgba(3, 10, 28, .46);
 	--shadow-soft: rgba(3, 10, 28, .3);
 	--code-bg: #08162F;
@@ -88,7 +91,7 @@
 	--muted: #5d6479; /* AA 4.5:1 on every light surface (surface, viewer, cream) */
 	--line: #e2ddd0;
 	--line-soft: #ece8dd;
-	--accent: #2E6FD8;
+	--accent: var(--theme-swatch-light);
 	--accent-text: #245BAC;
 	--accent-ink: #ffffff;
 	--accent-2: #14b8a8;
@@ -137,7 +140,7 @@
 	--muted: #9aa3b5;
 	--line: #303646;
 	--line-soft: #262b38;
-	--accent: #3FE0D0;
+	--accent: var(--theme-swatch-dark);
 	--accent-ink: #0e1015;
 	--accent-2: #5b9cf8;
 	--focus: #3FE0D0;

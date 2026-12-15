@@ -1,3 +1,5 @@
+@use '../../../../libs/app-shell/primitives' as primitives;
+
 .downloads {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -30,7 +32,7 @@
 
   &__back,
   &__links a,
-  &__package-actions a,
+  &__package-actions a:not(.app-action),
   &__source-link {
     color: var(--accent-text);
     text-underline-offset: .2em;
@@ -66,6 +68,7 @@
   }
 
   &__package-card {
+    @include primitives.panel-surface;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -114,6 +117,7 @@
     }
 
     .button {
+      @include primitives.action-control;
       min-height: 2.65rem;
       background: var(--accent);
       color: var(--accent-ink);
@@ -149,6 +153,8 @@
   }
 
   &__chart {
+    @include primitives.panel-surface;
+    padding: var(--space-4);
     display: grid;
     gap: var(--space-3);
     margin: 0;

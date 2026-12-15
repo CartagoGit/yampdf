@@ -1,5 +1,14 @@
 @use './theme';
 @use './select';
+@use './primitives' as primitives;
+
+.app-action {
+	@include primitives.action-control;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	text-decoration: none;
+}
 
 .app-shell {
 	&__bar {
@@ -159,11 +168,10 @@
 	animation-delay: 130ms;
 }
 .app-panel {
+	@include primitives.panel-surface($background: var(--panel), $border: 1px solid var(--line), $radius: var(--radius-lg), $shadow: none);
 	min-width: 0;
+	margin: 0;
 	padding: var(--space-4);
-	border: 1px solid var(--line);
-	border-radius: var(--radius-lg);
-	background: var(--panel);
 	color: var(--ink);
 	transition: color var(--speed) var(--motion-standard),
 		background-color var(--speed-theme) var(--motion-standard),
