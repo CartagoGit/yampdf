@@ -39,6 +39,7 @@ The review of f-458c2f99 S7 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun run test:preview` verifies picker and drop, page counts, keyboard and translated responsive controls, ordered PDF replacement, failure stability, retained editor and Summary state, and exact exports across two tabs. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/pdf-merge-model.spec.ts, apps/preview/tests/preview.spec.ts"
   - "`bun test apps/preview/tests/browser.spec.ts --bail` proves staged-order Go/.NET local merge examples, exact clipboard text, unique placeholders for ambiguous filenames, and preservation of render Summary and PDF publication identity across language changes and merge. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/pdf-merge-model.spec.ts, apps/preview/tests/preview.spec.ts"
+- shipped-in: `1199d1a92f7c`
 
 ## acceptance
 
