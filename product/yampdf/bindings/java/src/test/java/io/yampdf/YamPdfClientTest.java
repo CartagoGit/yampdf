@@ -15,6 +15,7 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -73,6 +74,8 @@ public final class YamPdfClientTest {
             return;
         }
 
+        verifyCatalogOptIn(client, temp);
+        System.out.println("Java catalog inspection: legacy keys, explicit opt-in, Unicode metadata and local bookmark: PASS");
         verifyConcurrentCalls(client, firstBytes, secondBytes, expected);
         verifyInputLimits(client, firstBytes);
         verifyDiagnosticFrame(temp, firstBytes);
@@ -167,6 +170,74 @@ public final class YamPdfClientTest {
         throw new AssertionError("expected worker exception " + code);
     }
 
+    private static void verifyCatalogOptIn(YamPdfClient client, Path temp) throws IOException {
+        Path path = temp.resolve("catalog.pdf");
+        Files.write(path, onePagePdf(420, 595, true));
+        String legacy = client.inspect(path);
+        if (!legacy.equals(client.inspect(path, false))) {
+            throw new AssertionError("explicit false changed the legacy inspect response");
+        }
+        try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), legacy)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("invalid legacy inspection");
+            List<String> fields = new ArrayList<>();
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                fields.add(parser.currentName());
+                parser.nextToken();
+                parser.skipChildren();
+            }
+            if (fields.size() != 3 || !Set.copyOf(fields).equals(Set.of("pages", "boxesMm", "encrypted"))) {
+                throw new AssertionError("unexpected legacy inspection keys: " + fields);
+            }
+        }
+        try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), client.inspect(path, true))) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("invalid detailed inspection");
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String field = parser.currentName();
+                JsonToken value = parser.nextToken();
+                if ("catalog".equals(field) && value == JsonToken.START_OBJECT) {
+                    verifyCatalogFields(parser);
+                    return;
+                }
+                parser.skipChildren();
+            }
+        }
+        throw new AssertionError("detailed inspection has no catalog");
+    }
+
+    private static void verifyCatalogFields(JsonParser parser) throws IOException {
+        boolean unicodeTitle = false;
+        boolean resolvedBookmark = false;
+        while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+            String field = parser.currentName();
+            JsonToken value = parser.nextToken();
+            if ("metadata".equals(field) && value == JsonToken.START_OBJECT) {
+                while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                    String name = parser.currentName();
+                    JsonToken metadata = parser.nextToken();
+                    if ("Title".equals(name) && metadata == JsonToken.VALUE_STRING) {
+                        unicodeTitle = "Catalog Ω".equals(parser.getString());
+                    }
+                    parser.skipChildren();
+                }
+            } else if ("bookmarks".equals(field) && value == JsonToken.START_ARRAY) {
+                if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("bookmark is missing");
+                boolean title = false;
+                boolean page = false;
+                while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                    String name = parser.currentName();
+                    JsonToken bookmark = parser.nextToken();
+                    if ("title".equals(name) && bookmark == JsonToken.VALUE_STRING) title = "Open".equals(parser.getString());
+                    if ("page".equals(name) && bookmark == JsonToken.VALUE_NUMBER_INT) page = parser.getIntValue() == 1;
+                    parser.skipChildren();
+                }
+                resolvedBookmark = title && page && parser.nextToken() == JsonToken.END_ARRAY;
+            } else {
+                parser.skipChildren();
+            }
+        }
+        if (!unicodeTitle || !resolvedBookmark) throw new AssertionError("catalog omitted Unicode title or the resolved page-one bookmark");
+    }
+
     private static List<Box> boxes(String json) throws IOException {
         try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), json)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("inspection root is not an object");
@@ -200,23 +271,34 @@ public final class YamPdfClientTest {
     }
 
     private static byte[] onePagePdf(int widthPt, int heightPt) throws IOException {
-        String[] objects = {
-            "<< /Type /Catalog /Pages 2 0 R >>",
+        return onePagePdf(widthPt, heightPt, false);
+    }
+
+    private static byte[] onePagePdf(int widthPt, int heightPt, boolean includeCatalog) throws IOException {
+        List<String> objects = new ArrayList<>(List.of(
+            "<< /Type /Catalog /Pages 2 0 R" + (includeCatalog ? " /Outlines 6 0 R" : "") + " >>",
             "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 " + widthPt + " " + heightPt + "] /CropBox [0 0 " + widthPt + " " + heightPt + "] /Resources << >> /Contents 4 0 R >>",
-            "<< /Length 0 >>\nstream\n\nendstream",
-        };
+            "<< /Length 0 >>\nstream\n\nendstream"
+        ));
+        if (includeCatalog) {
+            objects.add("<< /Title <FEFF0043006100740061006C006F0067002003A9> >>");
+            objects.add("<< /Type /Outlines /First 7 0 R /Last 7 0 R /Count 1 >>");
+            objects.add("<< /Title (Open) /Parent 6 0 R /Dest [3 0 R /Fit] >>");
+        }
         ByteArrayOutputStream pdf = new ByteArrayOutputStream();
         writeAscii(pdf, "%PDF-1.4\n");
         List<Integer> offsets = new ArrayList<>();
-        for (int index = 0; index < objects.length; index++) {
+        for (int index = 0; index < objects.size(); index++) {
             offsets.add(pdf.size());
-            writeAscii(pdf, (index + 1) + " 0 obj\n" + objects[index] + "\nendobj\n");
+            writeAscii(pdf, (index + 1) + " 0 obj\n" + objects.get(index) + "\nendobj\n");
         }
         int xref = pdf.size();
-        writeAscii(pdf, "xref\n0 5\n0000000000 65535 f \n");
+        int size = objects.size() + 1;
+        writeAscii(pdf, "xref\n0 " + size + "\n0000000000 65535 f \n");
         for (int offset : offsets) writeAscii(pdf, String.format("%010d 00000 n \n", offset));
-        writeAscii(pdf, "trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n" + xref + "\n%%EOF\n");
+        String info = includeCatalog ? " /Info 5 0 R" : "";
+        writeAscii(pdf, "trailer\n<< /Size " + size + " /Root 1 0 R" + info + " >>\nstartxref\n" + xref + "\n%%EOF\n");
         return pdf.toByteArray();
     }
 
