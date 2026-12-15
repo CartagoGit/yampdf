@@ -38,6 +38,7 @@ The complete Preview command on 5d6a63ac3 reached the detached pipe-holder test 
   - "`bun run test:preview` passes at the current integration base. `bun run typecheck` and `delendai validate` pass."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @30f85ce
 
 ## acceptance
 
