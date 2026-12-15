@@ -1,0 +1,272 @@
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
+import { render } from "preact-render-to-string";
+import { h } from "preact";
+import { compile } from "sass";
+import { SiteLayout } from "../components/site-layout.component";
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
+import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
+import { readStudioSnapshot, studioArtifactPath } from "../../../benchmarks/src/data/studio-evidence.service";
+import { readBenchmarkFile } from "../../../../libs/benchmark-contract/artifacts/verify.service.ts";
+import { DownloadsView, downloadsPackageId, type DownloadsData } from "../../../downloads/src/components/downloads-view.component.tsx";
+import { downloadsCopy } from "../../../downloads/src/components/downloads-copy.constant.ts";
+import { readDownloadSnapshot } from "../../../../libs/package-downloads/downloads-cli.service.ts";
+import { resolvePackageIdentities } from "../../../../libs/package-downloads/downloads.registry.ts";
+import { HomePage } from "../components/home-page.component";
+import { DistributionPage } from "../components/distribution-page.component";
+import { loadDistribution } from "../data/distribution.service";
+import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
+import type { Locale } from "../i18n/site.constant";
+import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
+import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
+import corpus from "../../../../fixtures/image-corpus/manifest.json";
+import { createPreviewLinkQuery } from "../../../../libs/capabilities/preview-link.model.ts";
+import { selectSdkExecution } from "../../../../libs/capabilities/sdk-execution.model.ts";
+import { PlaygroundPage, type PlaygroundExample, type PlaygroundResult } from "../components/playground-page.component";
+import { DOCS_PAGES, docsBasePath, docsHref, docsRoutePath } from "../../../../libs/app-shell/navigation.service.ts";
+
+const appRoot = resolve(import.meta.dir, "../..");
+const defaultOutput = join(appRoot, "dist");
+const distribution = loadDistribution();
+const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
+
+async function writePage(output: string, route: string, html: string): Promise<void> {
+  const directory = join(output, route);
+  await mkdir(directory, { recursive: true });
+  await writeFile(join(directory, "index.html"), `<!doctype html>${html}`);
+}
+
+export async function buildDownloadsPages(
+  repositoryRoot: string,
+  siteOutput: string,
+  base: string,
+  snapshotPath = resolve(repositoryRoot, process.env.YAMPDF_DOWNLOADS_SNAPSHOT ?? "data/package-downloads/latest.json"),
+): Promise<number> {
+  const catalog = resolvePackageIdentities(repositoryRoot);
+  const snapshot = await readDownloadSnapshot(snapshotPath).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== "ENOENT") console.warn("Package downloads snapshot rejected", error.message);
+    return null;
+  });
+  const data: DownloadsData = { catalog, snapshot };
+  const assets = join(siteOutput, "assets");
+  await mkdir(assets, { recursive: true });
+  await writeFile(join(assets, "downloads-data.json"), JSON.stringify(data));
+  const client = await Bun.build({
+    entrypoints: [join(repositoryRoot, "apps/downloads/src/client/downloads.ui.tsx")],
+    outdir: assets,
+    target: "browser",
+    minify: true,
+  });
+  if (!client.success) throw new Error("Could not build package download controls");
+
+  const packageIds = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId)).map(({ componentId }) => componentId);
+  let routes = 0;
+  for (const locale of ["en", "es"] as const) {
+    const prefix = docsHref(base, locale);
+    const route = docsRoutePath(locale, DOCS_PAGES.downloads);
+    for (const packageId of [undefined, ...packageIds]) {
+      const routePath = packageId ? `${route}/${packageId}` : route;
+      const title = packageId ? catalog.find(({ componentId }) => componentId === packageId)?.title : downloadsCopy[locale].title;
+      const view = h(DownloadsView, { locale, prefix, ...data, ...(packageId && { packageId }) });
+      const html = render(h(SiteLayout, {
+        locale, base, routePath, title: `YamPdf · ${title}`,
+        children: [
+          h("div", {
+            "data-downloads-source": `${base}assets/downloads-data.json`,
+            "data-locale-prefix": prefix,
+            "data-package": packageId,
+          }, view),
+          h("script", { src: `${base}assets/downloads.ui.js`, type: "module" }),
+        ],
+      }));
+      await writePage(siteOutput, routePath, html);
+      routes += 1;
+    }
+  }
+  return routes;
+}
+
+export async function buildBenchmarksPages(repositoryRoot: string, output: string, base: string): Promise<number> {
+  const snapshot = await readStudioSnapshot(studioArtifactPath(repositoryRoot));
+  const assets = join(output, "assets/benchmarks");
+  const assetUrl = `${base}assets/benchmarks/`;
+  const proofOutput = join(assets, "evidence");
+  await mkdir(proofOutput, { recursive: true });
+  await writeFile(join(assets, "data.json"), JSON.stringify(snapshot.data));
+
+  if (snapshot.evidence) {
+    await writeFile(join(proofOutput, "manifest.json"), JSON.stringify(snapshot.evidence));
+    for (const { files } of snapshot.evidence.records) {
+      for (const receipt of files) {
+        const bytes = await readBenchmarkFile(snapshot.root, receipt);
+        if (!receipt.path.endsWith(".json") && !(receipt.path.endsWith(".png")
+          && bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])))) {
+          throw new Error(`The static site cannot serve benchmark evidence type ${receipt.path}.`);
+        }
+        const target = join(proofOutput, receipt.path);
+        await mkdir(dirname(target), { recursive: true });
+        await writeFile(target, bytes);
+      }
+    }
+  }
+
+  const client = await Bun.build({
+    entrypoints: [join(repositoryRoot, "apps/benchmarks/src/client/studio.ui.tsx")],
+    outdir: assets,
+    target: "browser",
+    minify: true,
+  });
+  if (!client.success) throw new Error("Could not build benchmark controls");
+  for (const locale of ["en", "es"] as const) {
+    const routePath = docsRoutePath(locale, DOCS_PAGES.benchmarks);
+    const html = render(h(SiteLayout, {
+      locale, base, routePath, title: `YamPdf · ${locale === "es" ? "Comparativas" : "Benchmarks"}`,
+      children: [
+        h("div", {
+          id: "benchmark-studio",
+          "data-source": `${assetUrl}data.json`,
+          "data-asset-base": `${assetUrl}evidence/`,
+        }, h(StudioView, { locale, assetBase: `${assetUrl}evidence/`, data: snapshot.data })),
+        h("script", { src: `${assetUrl}studio.ui.js`, type: "module" }),
+      ],
+    }));
+    await writePage(output, routePath, html);
+  }
+  return 2;
+}
+
+export async function buildDocs(
+  docsBase = process.env.DOCS_BASE ?? "/",
+  output = defaultOutput,
+): Promise<void> {
+  const base = docsBasePath(docsBase);
+  const repositoryRoot = resolve(appRoot, "../..");
+  const catalog = await compileCapabilityCatalog(repositoryRoot);
+  const playgroundRevision = process.env.DOCS_PLAYGROUND_REVISION;
+  const playgroundOutputs = playgroundRevision
+    ? await verifyPlaygroundOutputs(
+        join(repositoryRoot, ".cache/yampdf/docs-playground-output", playgroundRevision),
+        playgroundRevision,
+        catalog,
+        await playgroundWorkerSha256(repositoryRoot),
+      )
+    : null;
+  const styles = compile(join(appRoot, "src/styles/base.scss")).css;
+  await rm(output, { recursive: true, force: true });
+  const brandingOutput = join(output, BRAND_ASSET_DIRECTORY);
+  await mkdir(brandingOutput, { recursive: true });
+  await Promise.all(Object.values(BRAND_ASSETS).map(({ filename }) =>
+    copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
+  const flagOutput = join(output, "assets/preview/flags");
+  await mkdir(flagOutput, { recursive: true });
+  for (const locale of ["en", "es"] as const) {
+    await copyFile(join(repositoryRoot, "assets/preview/flags", `${locale}.svg`), join(flagOutput, `${locale}.svg`));
+  }
+  const downloadsStyles = compile(join(repositoryRoot, "apps/downloads/src/styles/downloads.scss")).css;
+  const studioStyles = compile(join(repositoryRoot, "apps/benchmarks/src/styles/studio.scss")).css;
+  await writeFile(join(output, "assets/site.css"), `${styles}
+${downloadsStyles}
+${studioStyles}`);
+  if (playgroundOutputs) {
+    const directory = join(output, "assets/playground-output");
+    await mkdir(directory);
+    await writeFile(join(directory, "NOTICE.txt"), [
+      corpus.license,
+      ...corpus.sources.map((source) => `${source.creator}: ${source.license} (${source.source})`),
+      "",
+    ].join("\n"));
+    await writeFile(join(directory, "LICENSE"), await readFile(join(repositoryRoot, "LICENSE")));
+    for (const { entry, output: result, thumbnail } of playgroundOutputs.values()) {
+      await writeFile(join(directory, entry.output.name), result);
+      if (entry.thumbnail && thumbnail) await writeFile(join(directory, entry.thumbnail.name), thumbnail);
+    }
+  }
+  const controls = await Bun.build({
+    entrypoints: [join(appRoot, "src/client/site-controls.ui.ts")],
+    outdir: join(output, "assets"),
+    minify: true,
+  });
+  if (!controls.success) throw new Error("Could not build docs controls");
+
+  const playgroundExamples: PlaygroundExample[] = [];
+  for (const operation of catalog.operations) {
+    if (operation.available === false) continue;
+    const executionTargets = catalog.languages
+      .filter(({ id }) => selectSdkExecution(catalog, id, operation.id).ok)
+      .map(({ id, title }) => ({ id, title }));
+    for (const language of catalog.languages) {
+      const generated = buildSdkOperationExample(catalog, language.id, operation.id);
+      if (!generated) continue;
+      for (const example of operation.examples) {
+        const previewQuery = createPreviewLinkQuery({
+          locale: "en",
+          operation: operation.id,
+          language: language.id,
+          theme: "brand",
+          example: example.id,
+        }, catalog);
+        if (!previewQuery) continue;
+        const verified = playgroundOutputs?.get(playgroundOutputKey(language.id, operation.id, example.id));
+        let result: PlaygroundResult | undefined;
+        if (verified) {
+          const { entry } = verified;
+          const provenance = { sdkVersion: entry.sdkVersion, runtime: `${runtimeNames[entry.runtime.name]} ${entry.runtime.version}` };
+          const assetPath = `${base}assets/playground-output/`;
+          result = entry.thumbnail
+            ? { ...provenance, kind: "pdf", pdf: assetPath + entry.output.name, thumbnail: assetPath + entry.thumbnail.name }
+            : { ...provenance, kind: "json", report: verified.output.toString("utf8").trim() };
+        }
+        playgroundExamples.push({
+          operation: operation.id,
+          operationTitle: operation.title,
+          language: language.id,
+          languageTitle: language.title,
+          example: example.id,
+          exampleTitle: example.title,
+          entrypoint: generated.entrypoint,
+          setup: generated.setup,
+          source: generated.source,
+          previewQuery,
+          executionTargets,
+          result,
+        });
+      }
+    }
+  }
+
+  const routes: Array<{ locale: Locale; path: string; page: string }> = [
+    ...(["en", "es"] as const).flatMap((locale) =>
+      (["home", "distribution", "playground"] as const).map((page) => ({
+        locale, path: docsRoutePath(locale, DOCS_PAGES[page]), page,
+      })),
+    ),
+  ];
+  for (const route of routes) {
+    const html =
+      route.page === "home"
+        ? render(
+            h(HomePage, { locale: route.locale, base, routePath: route.path }),
+          )
+        : route.page === "distribution"
+          ? render(
+            h(DistributionPage, {
+              locale: route.locale,
+              base,
+              routePath: route.path,
+              distribution,
+            }),
+          )
+          : render(h(PlaygroundPage, {
+            locale: route.locale,
+            base,
+            routePath: route.path,
+            examples: playgroundExamples,
+          }));
+    await writePage(output, route.path, html);
+  }
+  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base);
+  const benchmarkRoutes = await buildBenchmarksPages(repositoryRoot, output, base);
+  console.log(`Built ${routes.length + downloadsRoutes + benchmarkRoutes} static routes at ${output} with base ${base}`);
+}
+
+if (import.meta.main) await buildDocs();
