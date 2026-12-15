@@ -37,6 +37,7 @@ The review of f-211de3b3 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at desktop and mobile and proves no thumbnail is broken, repeated, stretched or responsible for horizontal overflow. — proven by apps/preview/tests/sdk-media.spec.ts, apps/preview/tests/design.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @d93fec9
 
 ## acceptance
 
