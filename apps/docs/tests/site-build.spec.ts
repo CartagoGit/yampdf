@@ -2,6 +2,7 @@ import { beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../libs/app-shell/brand-assets.constant.ts";
 import { buildDocs } from "../src/server/build.script";
 import { copy } from "../src/i18n/site.constant";
 import support from "../../../docs/planning/support-matrix.json";
@@ -54,8 +55,20 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   expect(home).toContain('<header class="site-header app-shell__bar app-shell__bar--with-navigation">');
   expect(home).toContain('class="app-shell__navigation"');
   expect(home).toContain('class="app-footer app-shell__footer site-footer"');
-  expect(home).toContain('src="/yampdf/assets/branding/favicon.svg"');
-  expect(existsSync(join(dist, "assets/branding/favicon.svg"))).toBe(true);
+  for (const { filename } of Object.values(BRAND_ASSETS)) {
+    const source = readFileSync(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename));
+    const published = readFileSync(join(dist, BRAND_ASSET_DIRECTORY, filename));
+    expect(published.equals(source), filename).toBe(true);
+  }
+  for (const localePath of ["", "es"]) {
+    for (const route of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ts"]) {
+      const page = readFileSync(join(dist, localePath, route, "index.html"), "utf8");
+      expect(page).toContain('href="/yampdf/assets/branding/favicon.svg"');
+      expect(page).toContain('src="/yampdf/assets/branding/logo.png"');
+      expect(page).toContain('src="/yampdf/assets/branding/banner.png"');
+    }
+  }
+  expect(home).toContain('class="dashboard__intro"');
   expect(home).toContain("/yampdf/assets/site.css");
 });
 
