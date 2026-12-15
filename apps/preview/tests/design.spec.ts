@@ -8,6 +8,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { h } from 'preact';
+import { render } from 'preact-render-to-string';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
 import { profileIcon } from '../src/client/icons.ui.ts';
@@ -20,11 +22,13 @@ import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, brandAssetHref } from '../../../li
 import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const css = readPreviewStyleSource();
 const html = readPreviewViewSource();
+const chromeMarkup = render(h(PreviewChrome, { translateInPlace: true }));
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const dd = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
@@ -431,11 +435,14 @@ describe('custom animated dropdowns', () => {
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
 		expect(app).toContain('summaryFeature.languageSelect, summaryFeature.modeSelect');
-		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
-			expect(html).toContain(`data-icon-src="${asset}"`);
+		for (const locale of ['en', 'es']) {
+			expect(chromeMarkup).toContain(`data-icon-src="/assets/preview/flags/${locale}.svg"`);
 		}
-		expect(html).toContain('data-swatch="brand"');
-		expect(html).not.toMatch(/data-swatch="#[0-9a-f]{6}"/i);
+		for (const theme of ['brand', 'light', 'dark']) {
+			expect(chromeMarkup).toContain(`data-swatch="${theme}"`);
+		}
+		expect(chromeMarkup).not.toMatch(/data-swatch="#[0-9a-f]{6}"/i);
+		expect(html).toContain('data-icon-src="/assets/preview/icons/css3.svg"');
 		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
 		expect(dd).toContain('technology-icon');
 		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");
@@ -548,7 +555,7 @@ describe('real app logo + owner footer', () => {
 		expect(fh).not.toContain('<script');
 	});
 	test('app wires the footer and re-renders it on language change', () => {
-		expect(html).toContain('id="appFooter"');
+		expect(chromeMarkup).toMatch(/<footer\b[^>]*id="appFooter"[^>]*>/);
 		expect(app).toContain('footerHtml(lang)');
 		expect(css).toContain('.app-footer');
 		expect(css).toContain('.f-link:hover');
@@ -2311,6 +2318,10 @@ test('projection trust and one-run consent stay reachable across themes and view
 }, 90_000);
 
 test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
+	// The HTML load event can precede the deferred controller and its draft restoration.
+	const workspaceReady = `document.readyState === 'complete'
+		&& document.getElementById('lang')?.classList.contains('dd-native')
+		&& ['saveExample', 'render', 'operationType'].every((id) => document.getElementById(id))`;
 	const stylesheet = capturePreviewStylesheet();
 	try {
 		const server = await stylesheet.createServer({ port: 0 });
@@ -2326,7 +2337,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 					height,
 					defaultEvaluateTimeoutMs: 15_000,
 					evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
-					readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('saveExample'))",
+					readyExpression: workspaceReady,
 					startupStderr: 'ignore',
 					startupError: (error, browserWidth, browserHeight) => `Preview browser startup failed for ${browserWidth}×${browserHeight}: ${error}`,
 				});
@@ -2335,6 +2346,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 				await ownedBrowser.client.send('Page.reload');
 				const reloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeReload);
 				const afterReload = await evaluateAtOwnedNavigation(ownedBrowser.client, reloaded, `(() => {
+					if (!(${workspaceReady})) return null;
 					const controls = ['saveExample', 'render', 'operationType'].map((id) => document.getElementById(id));
 					return { ready: document.readyState === 'complete', controlsVisible: controls.every((node) => node && !node.hidden),
 						viewport: [innerWidth, innerHeight] };
@@ -2349,7 +2361,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 					input.dispatchEvent(new Event('input', { bubbles: true }));`);
 				const appliedStylesheet = stylesheet.change();
 				const styleReloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeStyleReload);
-				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => ({
+				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => (${workspaceReady}) ? ({
 					ready: document.readyState === 'complete', markerCleared: window.__ownedReloadMarker === undefined,
 					draftRetained: document.getElementById('html').value.includes('owned style reload'),
 					appliedStylesheet: getComputedStyle(document.documentElement).getPropertyValue(${JSON.stringify(previewStylesheetRevision)}).trim(),
@@ -2365,7 +2377,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 							return true;
 						})
 						.map((node) => ({ id: node.id, tag: node.tagName, type: node.getAttribute('type'), box: [node.getBoundingClientRect().left, node.getBoundingClientRect().right] })),
-				}))()`);
+				}) : null)()`);
 				expect(ownedBrowser.client.navigation.isReady(styleReloaded)).toBe(true);
 				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, appliedStylesheet, viewport: [width, height], unreachableControls: [] });
 			} finally {
