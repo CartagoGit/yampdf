@@ -1,7 +1,26 @@
 # YamPdf Python SDK
 
-The Python adapter uses the native YamPdf worker. Importing it does not start
-any processes or download a rendering engine.
+The Python SDK is a standard-library wrapper around the native YamPdf worker.
+Importing it starts no processes and makes no network requests.
+
+A certified wheel pins the exact project release and carries no executables.
+The first PDF operation selects the worker for your OS, CPU and, on Linux,
+libc. It downloads that single asset from the project's GitHub Release if it
+is absent from the local cache. YamPdf verifies the byte count and SHA-256
+before caching a worker and verifies cached files before use. Installed-wheel
+rehearsal covers Linux x64 glibc. The release manifest identifies the other
+native targets.
+
+Set `YAMPDF_WORKER_CACHE` to share a verified cache with another installation.
+For offline use, preserve the warmed cache and set `YAMPDF_OFFLINE=1`. A cold
+offline installation returns `ENGINE_UNAVAILABLE`. You can also set
+`YAMPDF_WORKER` to an explicitly approved local executable, including for a
+source installation that has no release manifest.
+
+Merging and inspecting PDFs work without a browser. HTML rendering requires
+a separately provisioned browser. Use a verified YamPdf browser cache or set
+`YAMPDF_ENGINE` to an approved headless browser. Python does not install it
+automatically.
 
 ```python
 from yampdf import merge_bytes, render_job, save

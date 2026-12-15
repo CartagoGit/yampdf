@@ -27,6 +27,7 @@ from .version_constant import (
     WORKER_PROTOCOL_VERSION,
 )
 
+from .worker_assets import WorkerAssetError, provision_worker
 from .worker_environment_constant import DEVELOPMENT_KEYS, SIGNING_KEY, SIGNING_OPERATION, WORKER_KEYS
 
 import base64
@@ -79,7 +80,13 @@ HEADER_CAP = 64 * 1024
 # Workspace layout: product/yampdf/bindings/python/src/yampdf/client.py -> product root.
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
 # path must stay valid inside the container too.
-_ROOT = Path(os.path.abspath(__file__)).parents[4]
+_PACKAGE_DIRECTORY = Path(os.path.abspath(__file__)).parent
+_SOURCE_LAYOUT = (
+    _PACKAGE_DIRECTORY.parent.name == "src"
+    and _PACKAGE_DIRECTORY.parent.parent.name == "python"
+    and _PACKAGE_DIRECTORY.parent.parent.parent.name == "bindings"
+)
+_ROOT = _PACKAGE_DIRECTORY.parents[3] if _SOURCE_LAYOUT else _PACKAGE_DIRECTORY
 _WORKING_DIRECTORY = (
     _ROOT.parents[1]
     if _ROOT.name == "yampdf"
@@ -140,6 +147,12 @@ def _worker_cmd() -> list:
             "ENGINE_UNAVAILABLE", "worker",
             "the configured YAMPDF_WORKER is not a regular file; correct it or unset the override",
         )
+    if not _SOURCE_LAYOUT:
+        try:
+            return [str(provision_worker(CORE_VERSION))]
+        except (WorkerAssetError, OSError) as error:
+            message = str(error) if isinstance(error, WorkerAssetError) else "Could not access the verified YamPdf worker cache"
+            raise YamPdfError("ENGINE_UNAVAILABLE", "worker", message) from error
     if _COMPILED_WORKER.is_file():
         return [str(_COMPILED_WORKER)]
     if _NATIVE_WORKER.is_file():
@@ -226,14 +239,15 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
     if any(job.get("operation") == SIGNING_OPERATION for job in jobs):
         keys += (SIGNING_KEY,)
     env = {key: os.environ[key] for key in keys if key in os.environ}
+    default_directory = _WORKING_DIRECTORY if _SOURCE_LAYOUT else Path.cwd()
     if working_directory == "." and "YAMPDF_HOME" not in env:
-        env["YAMPDF_HOME"] = str(_WORKING_DIRECTORY)
+        env["YAMPDF_HOME"] = str(default_directory)
     if engine_path:
         env["YAMPDF_CHROME"] = engine_path
     payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
     try:
         r = _execute_worker(_worker_cmd(), payload,
-                            working_directory or str(_WORKING_DIRECTORY), timeout, env)
+                            working_directory or str(default_directory), timeout, env)
     except subprocess.TimeoutExpired as e:
         # A worker that ran out of time is a TIMEOUT, not a broken transport:
         # the core has always classified it that way
