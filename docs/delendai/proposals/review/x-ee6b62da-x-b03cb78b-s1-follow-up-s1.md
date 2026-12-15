@@ -2,7 +2,7 @@
 id: x-ee6b62da
 title: "x-b03cb78b S1 follow-up: S1"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: pdf
 date: 2026-12-14
@@ -31,12 +31,15 @@ The review of x-b03cb78b S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/composer-root-compatibility.spec.ts`, `docs/distribution.md`, `README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` derives version, compatibility, autoload and technical-tag expectations from the actual binding manifest in a network-disabled Docker fixture; `bun run validate` passes and docs link Packagist submission without presenting the static feed as deployed. — proven by tools/scripts/package/composer-root-compatibility.spec.ts"
+- shipped-in: `cd3f692c6e95`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
