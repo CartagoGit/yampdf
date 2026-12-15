@@ -2,12 +2,14 @@
 id: f-15f15f8b
 title: "Expose a bounded PDF document catalog inspection result"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T23:44:18.679Z
+shipped-in:
+  - "053d59d78a18"
 ---
 
 # f-15f15f8b — Expose a bounded PDF document catalog inspection result
