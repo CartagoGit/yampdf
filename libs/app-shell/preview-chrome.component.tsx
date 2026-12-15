@@ -16,7 +16,7 @@ export interface PreviewChromeProps {
 export function PreviewChrome({ locale = 'en', assetBase = '/', translateInPlace = false, children }: PreviewChromeProps) {
 	return <>
 		<AppHeader className="topbar app-bar app-shell__bar app-shell__bar--sticky" identity={
-			<AppIdentity logoSrc={`${assetBase}favicon.svg`} name="Preview studio"
+			<AppIdentity assetBase={assetBase} locale={locale} name="Preview studio"
 				description="Real PDF · real measurements · direct download" label="YamPdf Preview" heading
 				translations={{ label: 'title', name: 'brandMode', description: 'subtitle' }} />
 		} controls={<PreferenceControls locale={locale} assetBase={assetBase} translateInPlace={translateInPlace} />} />

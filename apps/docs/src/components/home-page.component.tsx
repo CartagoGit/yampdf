@@ -1,5 +1,6 @@
 /** @jsx h */
 import { h } from "preact";
+import { AppBrandBanner } from "../../../../libs/app-shell/app-header.component.tsx";
 import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { DOCS_PAGES, docsHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { SiteLayout } from "./site-layout.component";
@@ -24,8 +25,13 @@ export function HomePage({
   return (
     <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${t.navHome}`}>
       <section class="dashboard" aria-labelledby="dashboard-title">
-        <h1 id="dashboard-title">{t.title}</h1>
-        <p class="lede">{t.intro}</p>
+        <div class="dashboard__intro">
+          <div>
+            <h1 id="dashboard-title">{t.title}</h1>
+            <p class="lede">{t.intro}</p>
+          </div>
+          <AppBrandBanner assetBase={base} />
+        </div>
         <ul class="dashboard__destinations">
           {destinations.map(({ page, label, description }) => (
             <li key={page}>
