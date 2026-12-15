@@ -310,7 +310,7 @@ export function planRelease(
 			: corePlan?.nextVersion ?? null;
 		plan.previousAdoptedCoreVersion = published.adopted[plan.component]
 			?? (plan.component === 'php' && plan.baselineTag
-				? phpCoreAdoptionAt(tagRevision(plan.baselineTag!, root), root)
+				? phpCoreAdoptionAt(tagRevision(plan.baselineTag!, root), root ?? ROOT)
 				: null);
 		if (plan.adoptedCoreVersion && corePlan
 			&& compareVersions(plan.adoptedCoreVersion, corePlan.nextVersion) > 0) {
