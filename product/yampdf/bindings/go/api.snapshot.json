@@ -1,0 +1,102 @@
+[
+  {
+    "name": "Client",
+    "signature": "type Client struct",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Inspect",
+    "signature": "method *Client func(context.Context, string) (encoding/json.RawMessage, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Merge",
+    "signature": "method *Client func(context.Context, []string) ([]byte, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.MergeBytes",
+    "signature": "method *Client func(context.Context, [][]byte) ([]byte, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.MergeFiles",
+    "signature": "method *Client func(context.Context, []string, string, FileMergeOptions) (string, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Render",
+    "signature": "method *Client func(context.Context, Job) ([]byte, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Save",
+    "signature": "method *Client func(context.Context, []byte, string, bool) (encoding/json.RawMessage, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Config",
+    "signature": "type Config struct",
+    "deprecated": false
+  },
+  {
+    "name": "Config.Timeout",
+    "signature": "Timeout time.Duration",
+    "deprecated": false
+  },
+  {
+    "name": "Config.WorkerPath",
+    "signature": "WorkerPath string",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic",
+    "signature": "type Diagnostic struct",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Code",
+    "signature": "Code string \"json:\\\"code\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Error",
+    "signature": "method *Diagnostic func() string",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Message",
+    "signature": "Message string \"json:\\\"message\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Operation",
+    "signature": "Operation string \"json:\\\"operation\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "FileMergeOptions",
+    "signature": "type FileMergeOptions struct",
+    "deprecated": false
+  },
+  {
+    "name": "FileMergeOptions.DeadlineMS",
+    "signature": "DeadlineMS int",
+    "deprecated": false
+  },
+  {
+    "name": "FileMergeOptions.Overwrite",
+    "signature": "Overwrite bool",
+    "deprecated": false
+  },
+  {
+    "name": "Job",
+    "signature": "type Job map[string]any",
+    "deprecated": false
+  },
+  {
+    "name": "New",
+    "signature": "func New func(Config) (*Client, error)",
+    "deprecated": false
+  }
+]
