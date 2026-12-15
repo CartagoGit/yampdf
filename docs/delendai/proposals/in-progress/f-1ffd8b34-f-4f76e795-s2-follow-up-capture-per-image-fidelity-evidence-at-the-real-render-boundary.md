@@ -2,7 +2,7 @@
 id: f-1ffd8b34
 title: "f-4f76e795 S2 follow-up: Capture per-image fidelity evidence at the real render boundary"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
