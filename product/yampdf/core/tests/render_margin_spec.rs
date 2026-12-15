@@ -43,24 +43,20 @@ fn render(job_json: serde_json::Value) -> Vec<u8> {
 /// the PROMISE, not an option that reached Rust.
 fn content_shift_mm(pdf: &[u8]) -> Option<f64> {
     let doc = Document::load_mem(pdf).expect("the rendered PDF must load");
-    for (_id, obj) in doc.objects.iter() {
-        let Ok(stream) = obj.as_stream() else { continue };
-        // The page's content is COMPRESSED: the operators are only readable
-        // after decoding.
-        let Ok(decoded) = stream.decompressed_content() else { continue };
-        let content = String::from_utf8_lossy(&decoded);
-        // The placement matrix Chromium emits: "3.125 0 0 3.125 <tx> <ty> cm".
-        for line in content.lines() {
-            let Some(rest) = line.trim().strip_prefix("3.125 0 0 3.125 ") else {
-                continue;
-            };
-            // The rest is "<tx> <ty> cm": the first number is the shift
-            // along x, which is the margin from the left edge.
-            let Some(tx) = rest.split_whitespace().next() else { continue };
-            let Ok(tx) = tx.parse::<f64>() else { continue };
-            // 3.125 is Chromium's px-per-pt at 96dpi/72pt; 96 px = 1 inch.
-            return Some(tx / 3.125 / 96.0 * 25.4);
-        }
+    let page = *doc.get_pages().values().next()?;
+    page_content_shift_mm(&doc, page)
+}
+
+fn page_content_shift_mm(doc: &Document, page: lopdf::ObjectId) -> Option<f64> {
+    let operators = doc.get_page_content(page);
+    let content = String::from_utf8_lossy(&operators);
+    // Chromium's placement matrix is emitted at 96dpi. Its horizontal
+    // translation is the measured space between page edge and content.
+    for line in content.lines() {
+        let Some(rest) = line.trim().strip_prefix("3.125 0 0 3.125 ") else { continue };
+        let Some(tx) = rest.split_whitespace().next() else { continue };
+        let Ok(tx) = tx.parse::<f64>() else { continue };
+        return Some(tx / 3.125 / 96.0 * 25.4);
     }
     None
 }
@@ -235,53 +231,78 @@ fn the_margin_is_applied_when_the_size_comes_from_the_css() {
     );
 }
 
-/// The margin is applied on EVERY page, and a job WITHOUT a margin keeps
-/// the document's own margin.
-#[test]
-fn the_margin_applies_to_every_page_and_the_default_is_unchanged() {
-    let two_pages = "<style>@page{size:100mm 50mm;margin:0}</style><body style=\"margin:0\"><h1 style=\"font-size:20pt\">one</h1><div style=\"page-break-before:always\"></div><h1 style=\"font-size:20pt\">two</h1></body>";
-    let job = serde_json::json!({
-        "contractVersion": 0,
-        "operation": "render",
-        "html": two_pages,
-        "size": ["100mm", "50mm"],
-        "margin": "5mm",
-    });
-    let pdf = render(job);
-    if pdf.is_empty() {
-        return;
-    }
-    let doc = Document::load_mem(&pdf).expect("the rendered PDF must load");
-    assert!(doc.get_pages().len() >= 2, "the document must have two pages");
-    // Every page's content is shifted by the margin: the rule applies to
-    // the page box, so it applies to all of them.
-    let shifted = doc
-        .objects
-        .iter()
-        .filter(|(_, obj)| {
-            obj.as_stream()
-                .ok()
-                .and_then(|s| s.decompressed_content().ok())
-                .map(|c| String::from_utf8_lossy(&c).contains("3.125 0 0 3.125"))
-                .unwrap_or(false)
-        })
-        .count();
-    assert!(shifted >= 2, "every page must carry the margin, {shifted} do");
+const TEMPLATE_WITH_TWO_PAGES: &str = r#"
+<style>@page{size:150mm 90mm;margin:12mm}body,p{margin:0}</style>
+<p>first</p><p style="break-before:page">second</p>
+"#;
 
-    // Without a margin the document keeps its own: nothing is injected.
-    let job = serde_json::json!({
+fn template_job(margin: Option<&str>) -> serde_json::Value {
+    let mut job = serde_json::json!({
         "contractVersion": 0,
         "operation": "render",
-        "html": DOC_WITH_OWN_MARGIN,
-        "size": ["100mm", "50mm"],
+        "html": TEMPLATE_WITH_TWO_PAGES,
+        "size": ["100mm", "60mm"],
+        "enginePolicy": "offline",
     });
-    let pdf = render(job);
-    if pdf.is_empty() {
-        return;
+    if let Some(margin) = margin {
+        job["margin"] = serde_json::json!(margin);
     }
-    let shift = content_shift_mm(&pdf).expect("the rendered PDF must place the content");
-    assert!(
-        shift.abs() < 0.3,
-        "a job without a margin must keep the document's own margin, the content starts at {shift}mm"
-    );
+    job
+}
+
+fn assert_page_geometry(pdf: &[u8], expected_margins: &[f64]) {
+    let document = Document::load_mem(pdf).expect("the rendered PDF must load");
+    let info = yampdf::pdf::pdf_service::inspect(pdf, "margin proof").unwrap();
+    assert_eq!(info.pages, expected_margins.len());
+    for (((number, page), (width, height)), expected) in document
+        .get_pages()
+        .into_iter()
+        .zip(info.boxes_mm)
+        .zip(expected_margins)
+    {
+        assert!((width - 100.0).abs() < 0.3 && (height - 60.0).abs() < 0.3,
+            "page {number} should keep the API size, got {width:.3} × {height:.3} mm");
+        let margin = page_content_shift_mm(&document, page).expect("the page must place the content");
+        eprintln!("page {number}: {width:.3} × {height:.3} mm, left margin {margin:.3} mm");
+        assert!(
+            (margin - expected).abs() < 0.3,
+            "page {number} should start at {expected} mm, it starts at {margin:.3} mm",
+        );
+    }
+}
+
+#[test]
+fn explicit_size_preserves_or_overrides_the_template_margin_on_each_page() {
+    for (margin, expected) in [(None, 12.0), (Some("0mm"), 0.0), (Some("5mm"), 5.0)] {
+        let pdf = render(template_job(margin));
+        if pdf.is_empty() { return; }
+        assert_page_geometry(&pdf, &[expected, expected]);
+    }
+}
+
+#[test]
+fn a_batch_keeps_each_documents_margin() {
+    let pdf = render(serde_json::json!({
+        "contractVersion": 0,
+        "operation": "renderBatch",
+        "enginePolicy": "offline",
+        "documents": [template_job(None), template_job(Some("0mm")), template_job(Some("5mm"))],
+    }));
+    if pdf.is_empty() { return; }
+    assert_page_geometry(&pdf, &[12.0, 12.0, 0.0, 0.0, 5.0, 5.0]);
+}
+
+#[test]
+fn repeat_preserves_template_geometry_and_unstyled_pages_keep_zero_margin() {
+    let mut repeated = template_job(None);
+    repeated["operation"] = serde_json::json!("repeat");
+    repeated["repeat"] = serde_json::json!({"count": 2});
+    let pdf = render(repeated);
+    if pdf.is_empty() { return; }
+    assert_page_geometry(&pdf, &[12.0, 12.0, 12.0, 12.0]);
+
+    let mut unstyled = template_job(None);
+    unstyled["html"] = serde_json::json!("<body style=margin:0><p style=margin:0>unstyled</p>");
+    let pdf = render(unstyled);
+    assert_page_geometry(&pdf, &[0.0]);
 }
