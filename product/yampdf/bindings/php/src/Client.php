@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace YamPdf;
 
 require_once __DIR__ . '/WorkerEnvironmentConstant.php';
+require_once __DIR__ . '/WorkerProvisionService.php';
 
 /**
  * Worker transport client — safe proc_open, framed protocol.
@@ -20,7 +21,9 @@ final class Client
     private const FORCE_TERMINATE_SIGNAL = 9;
 
     private string $root;
+    private string $packageRoot;
     private string $workingDirectory;
+    private bool $developmentCheckout = false;
     private string $worker;
 
     /**
@@ -35,16 +38,20 @@ final class Client
         private ?string $enginePath = null,
         private float $timeout = 120.0,
     ) {
+        $this->packageRoot = dirname(__DIR__);
         // Workspace layout: product/yampdf/bindings/php/src/Client.php -> product root.
-        $this->root = dirname(__DIR__, 3);
-        $workspace = dirname($this->root, 2);
-        $this->workingDirectory = basename($this->root) === 'yampdf'
-            && basename(dirname($this->root)) === 'product'
-            && is_file($workspace . '/releases/components.json')
-            ? $workspace
-            : $this->root;
-        // The ONLY worker is the native Rust binary: packaged layout
-        // (yampdf-worker at the package root) or the repo build.
+        $candidateRoot = dirname(__DIR__, 3);
+        $workspace = dirname($candidateRoot, 2);
+        $repositoryLayout = basename($candidateRoot) === 'yampdf'
+            && basename(dirname($candidateRoot)) === 'product'
+            && is_file($workspace . '/releases/components.json');
+        $this->developmentCheckout = $repositoryLayout
+            && !self::isComposerVendorCheckout($workspace)
+            && (file_exists($workspace . '/.git') || is_link($workspace . '/.git'));
+        $this->root = $repositoryLayout ? $candidateRoot : $this->packageRoot;
+        $this->workingDirectory = $this->developmentCheckout ? $workspace : (getcwd() ?: $this->packageRoot);
+        // Prefer explicit and already-built workers. A source-installed Composer
+        // package provisions its pinned worker only after those local paths miss.
         $explicit = getenv('YAMPDF_WORKER');
         if ($explicit !== false && $explicit !== '') {
             $worker = self::callerWorkerPath($explicit);
@@ -56,15 +63,52 @@ final class Client
         } else {
             $suffix = PHP_OS_FAMILY === 'Windows' ? '.exe' : '';
             $compiled = $this->root . '/yampdf-worker' . $suffix;
+            $packageWorker = $this->packageRoot . '/yampdf-worker' . $suffix;
             $native = $this->root . '/core/target/release/yampdf-worker' . $suffix;
             if (is_file($compiled) && is_executable($compiled)) { $this->worker = $compiled; }
+            elseif (is_file($packageWorker) && is_executable($packageWorker)) { $this->worker = $packageWorker; }
             elseif (is_file($native) && is_executable($native)) { $this->worker = $native; }
-            else {
+            elseif ($this->developmentCheckout) {
                 throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
                     'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
+            } else {
+                try { $this->worker = WorkerProvisionService::resolve(); }
+                catch (\Throwable $error) {
+                    throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                        'could not provision the certified worker: ' . substr($error->getMessage(), 0, 220));
+                }
             }
         }
         $this->compiled = true;
+    }
+
+    private static function isComposerVendorCheckout(string $workspace): bool
+    {
+        if (class_exists('Composer\\InstalledVersions')) {
+            try {
+                if (method_exists('Composer\\InstalledVersions', 'getRootPackage')) {
+                    $rootPackage = \Composer\InstalledVersions::getRootPackage();
+                    if (($rootPackage['name'] ?? null) === 'yampdf/yampdf') return false;
+                }
+                if (method_exists('Composer\\InstalledVersions', 'getInstallPath')) {
+                    $installedPath = \Composer\InstalledVersions::getInstallPath('yampdf/yampdf');
+                    $installedPath = is_string($installedPath) ? realpath($installedPath) : false;
+                    $sourceWorkspace = realpath($workspace);
+                    if ($installedPath !== false && $sourceWorkspace !== false) {
+                        if (PHP_OS_FAMILY === 'Windows') {
+                            return strtolower(rtrim(str_replace('\\', '/', $installedPath), '/'))
+                                === strtolower(rtrim(str_replace('\\', '/', $sourceWorkspace), '/'));
+                        }
+                        return rtrim($installedPath, '/') === rtrim($sourceWorkspace, '/');
+                    }
+                }
+            } catch (\Throwable) {
+                // Composer may omit the package record for a root package or old runtime.
+            }
+        }
+        // Composer 1 and manually included source archives have no InstalledVersions API.
+        $vendorDirectory = dirname(dirname($workspace));
+        return basename($vendorDirectory) === 'vendor' && is_file($vendorDirectory . '/autoload.php');
     }
 
     private static function callerWorkerPath(string $path): string|false
@@ -130,7 +174,7 @@ final class Client
     private function workerEnvironment(array $jobs, ?string $workingDirectory): array
     {
         $keys = WorkerEnvironmentConstant::WORKER_KEYS;
-        if ($this->workingDirectory !== $this->root) {
+        if ($this->developmentCheckout) {
             $keys = array_merge($keys, WorkerEnvironmentConstant::DEVELOPMENT_KEYS);
         }
         foreach ($jobs as $job) {
