@@ -10,7 +10,7 @@ export const PREFERENCE_ICONS = {
 } as const;
 
 const LOCALE_LABELS = { en: 'English', es: 'Español' } as const;
-const THEME_KEYS = { brand: 'themeBrand', light: 'themeLight', dark: 'themeDark' } as const;
+const THEME_KEYS = { brand: 'themeBrand', light: 'themeLight', dark: 'themeDark', forest: 'themeForest' } as const satisfies Record<PreviewLinkTheme, keyof typeof PREFERENCE_TRANSLATIONS>;
 
 export function PreferenceControls({
   locale = 'en', theme: selectedTheme = 'brand', assetBase = '/', localeLinks, translateInPlace = false,

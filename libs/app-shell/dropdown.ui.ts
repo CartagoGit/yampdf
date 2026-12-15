@@ -5,6 +5,8 @@
 // Keyboard: Enter/Space/Arrows open, Arrows move, Enter picks, Esc closes,
 // Home/End jump, typeahead by first letter.
 
+import { isAppTheme } from './preferences.service.ts';
+
 export function applyTechnologyIcon(element: HTMLElement, source: string): void {
 	element.classList.add('technology-icon');
 	element.dataset.iconKind = 'technology';
@@ -34,7 +36,7 @@ export function normalizeDropdownIconSrc(value: string | undefined): string | un
 	return value && /^\/(?:[a-z0-9_-]+\/)*assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
 }
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
-	return value && (value === 'brand' || value === 'light' || value === 'dark')
+	return isAppTheme(value)
 		? `var(--theme-swatch-${value})`
 		: undefined;
 }

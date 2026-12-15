@@ -29,6 +29,7 @@
 	--theme-swatch-brand: #7FD6CC;
 	--theme-swatch-light: #2E6FD8;
 	--theme-swatch-dark: #3FE0D0;
+	--theme-swatch-forest: #ebc987;
 }
 
 /* ---------- PRIMARY theme: brand ---------- */
@@ -173,6 +174,54 @@
 	background:
 		linear-gradient(135deg, rgba(46, 111, 216, .08), transparent 44%),
 		repeating-linear-gradient(0deg, transparent 0 79px, rgba(233, 236, 243, .012) 80px),
+		var(--surface);
+	background-attachment: fixed;
+}
+
+/* ---------- forest theme: evergreen and brass ---------- */
+:root[data-theme='forest'] {
+	color-scheme: dark;
+	--surface: #122722;
+	--surface-deep: #0c1d18;
+	--panel: #1a332b;
+	--panel-soft: #243e33;
+	--ink: #f3eee1;
+	--muted: #bcc9b6;
+	--line: #405a4c;
+	--line-soft: #30493d;
+	--accent: var(--theme-swatch-forest);
+	--accent-ink: #272015;
+	--accent-2: #99c5a7;
+	--focus: #f4d691;
+	--danger: #ffa799;
+	--ok: #b6d5aa;
+	--warn: #f3c996;
+	--icon-idle: #c1ceb9;
+	--icon-active: var(--theme-swatch-forest);
+	--shadow: rgba(2, 14, 9, .52);
+	--shadow-soft: rgba(2, 14, 9, .30);
+	--code-bg: #10211a;
+	--code-ink: #e7eee1;
+	--viewer-bg: #dee5d9;
+	--viewer-grid: rgba(18, 39, 34, .08);
+	--proof-ink: #374c40;
+	--thumb: #557060;
+	--thumb-hover: #718e79;
+	--tk-tg: #c2dcb2;
+	--tk-at: #e9c587;
+	--tk-st: #d6baa9;
+	--tk-cm: #9baf9e;
+	--tk-kw: #e1b5b4;
+	--tk-sl: #afceb8;
+	--tk-pr: #b8d5d4;
+	--tk-vl: #e9c3aa;
+	--tk-nm: #ebcf9a;
+	--tk-pn: #c5d0c0;
+}
+:root[data-theme='forest'] body {
+	background:
+		linear-gradient(151deg, rgba(160, 174, 123, .12), transparent 54%),
+		repeating-linear-gradient(130deg, transparent 0 39px, rgba(224, 214, 175, .018) 40px),
 		var(--surface);
 	background-attachment: fixed;
 }

@@ -3,7 +3,7 @@ import { buildSdkOperationExample } from "./sdk-operation-examples.service.ts";
 import { selectSdkExecution } from "./sdk-execution.model.ts";
 
 export const PREVIEW_LINK_LOCALES = ["en", "es"] as const;
-export const PREVIEW_LINK_THEMES = ["brand", "light", "dark"] as const;
+export const PREVIEW_LINK_THEMES = ["brand", "light", "dark", "forest"] as const;
 
 export type PreviewLinkLocale = (typeof PREVIEW_LINK_LOCALES)[number];
 export type PreviewLinkTheme = (typeof PREVIEW_LINK_THEMES)[number];
