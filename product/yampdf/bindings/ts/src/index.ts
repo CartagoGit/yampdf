@@ -32,11 +32,14 @@ export type NeutralRenderJob = {
 	[key: string]: unknown;
 };
 
-function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): void {
+function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): NeutralRenderJob['operation'] {
 	if (job === null || typeof job !== 'object' || Array.isArray(job)) {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'renderJob', message: 'neutral render job must be an object' });
 	}
-	const operation = typeof job.operation === 'string' ? job.operation : 'renderJob';
+	const { operation } = job;
+	if (typeof operation !== 'string' || !jobSchema.definitions.renderOperation.enum.includes(operation)) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'renderJob', message: 'neutral render job requires a supported operation' });
+	}
 	if (job.includeImageEvidence === true) {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message: 'PDF-only render helpers do not return image evidence' });
 	}
@@ -48,6 +51,7 @@ function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): void {
 			throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message: 'PDF-only repeat helpers do not return file receipts' });
 		}
 	}
+	return operation;
 }
 
 function pdfResult(result: unknown, operation: string): Buffer {
@@ -59,8 +63,7 @@ function pdfResult(result: unknown, operation: string): Buffer {
 
 /** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
 export function renderJob(job: NeutralRenderJob, opts?: ClientOptions): Buffer {
-	rejectPdfOnlyWorkerOptions(job);
-	const operation = typeof job.operation === 'string' ? job.operation : 'renderJob';
+	const operation = rejectPdfOnlyWorkerOptions(job);
 	return pdfResult(callWorker([job], opts, 1, '.')[0], operation);
 }
 

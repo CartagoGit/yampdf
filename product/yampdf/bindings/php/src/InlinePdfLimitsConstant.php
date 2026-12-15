@@ -15,4 +15,5 @@ final class InlinePdfLimitsConstant
     public const MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES = 65536;
     public const MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES = 262144;
     public const MAX_SIGNATURE_PATH_BYTES = 4096;
+    public const RENDER_OPERATIONS = ['render', 'renderBatch', 'repeat'];
 }
