@@ -30,13 +30,15 @@ A registry tarball can propagate after the attachment job times out. GitHub reru
 - global_gate: none
 
 ### S1 — Bind the original publisher and candidate to a completed attachment-only retry
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/record-npm.script.ts`, `tools/scripts/release/engine/tests/record-npm.spec.ts`
 - **Gate**: type
 - **Decisions**: Inspect the latest attempt only for an original attachment-only failure. Verify exact workflow identity and completed job and step evidence. Use the original publisher timestamps and artifact even when the later attempt reflects the publisher under a different job ID. Retain the successful attachment attempt separately and reuse the existing public bytes, lifecycle and ledger checks.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts --bail`. An attachment-only retry can record the original successful publication, keeps its exact artifact and published timestamp, preserves the normal path and remains byte-idempotent on replay. Unrelated failures, a second publisher execution, incomplete evidence, mismatched identities and invalid registry data refuse without writing."
   - "Run `bun run typecheck` and `bun run validate`."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
