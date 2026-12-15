@@ -37,6 +37,7 @@ The review of x-67b11c43 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` succeeds on that receipt in the network-disabled toolbox. `bun run validate` and `bun run typecheck` pass. The subsequent exact hosted candidate must pass before any npm write. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `b14516bbcd7f`
 
 ## acceptance
 
