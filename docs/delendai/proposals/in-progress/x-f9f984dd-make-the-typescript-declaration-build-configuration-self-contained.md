@@ -2,7 +2,7 @@
 id: x-f9f984dd
 title: "Make the TypeScript declaration build configuration self-contained"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
