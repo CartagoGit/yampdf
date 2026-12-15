@@ -2,7 +2,7 @@
 id: x-bb7d8495
 title: "x-89d2e086 S2 follow-up: Include Docs in exact-SHA cumulative CI certification"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-14
