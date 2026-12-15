@@ -44,6 +44,16 @@ export function replaceReleaseSection(
 	return `${source.slice(0, section.index)}${replacement}${next ? lineBreak + source.slice(end) : ''}`;
 }
 
+/** Drop one superseded release section and preserve the surrounding history. */
+export function removeReleaseSection(source: string, matchHeading: (heading: string) => boolean): string {
+	const sections = headings(source);
+	const index = sections.findIndex(({ text }) => matchHeading(text));
+	if (index < 0) return source;
+	const section = sections[index]!;
+	const end = sections[index + 1]?.index ?? source.length;
+	return `${source.slice(0, section.index)}${source.slice(end)}`;
+}
+
 /** Insert a release section after the anchor section, preserving anchor content and later sections. */
 export function insertReleaseAfterSection(
 	source: string,

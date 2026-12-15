@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { git } from '../git.helper.ts';
@@ -279,11 +279,30 @@ test('preparation and exact release bodies attribute a shared production fix to 
 			expect(trackedDiff()).toBe(beforeDiff);
 		}
 		write('package.json', rootManifest);
+		const ledgerPath = 'releases/state.json';
+		const ledger = JSON.parse(readFileSync(join(fixture.root, ledgerPath), 'utf8'));
+		ledger.versions.preview = '0.9.9';
+		const previousLedger = JSON.stringify(ledger);
+		write(ledgerPath, previousLedger);
+		const staleDraft = '## 0.9.9 - 2026-01-02\n\nOld Preview draft.\n\n';
+		write(previewPath, `# Preview\n\n${staleDraft}${releaseSection}`);
+		const previewNotes = join(fixture.root, previewPath);
+		const heldNotes = `${previewNotes}.held`;
+		renameSync(previewNotes, heldNotes);
+		mkdirSync(previewNotes);
+		const interrupted = invokePrepare();
+		expect(interrupted.exitCode).not.toBe(0);
+		expect(interrupted.stderr.toString()).toContain('EISDIR');
+		expect(readFileSync(join(fixture.root, ledgerPath), 'utf8')).toBe(previousLedger);
+		rmdirSync(previewNotes);
+		renameSync(heldNotes, previewNotes);
+
 		const readChangelogs = () => paths.map((path) => readFileSync(join(fixture.root, path), 'utf8'));
 		const changes = prepare();
 		expect(changes.project.nextVersion).toBe('0.0.2');
 		expect(changes.changes.map(({ component }: { component: string }) => component)).toEqual(['lib', 'preview']);
 		const initial = readChangelogs();
+		expect(initial[2]).not.toContain('0.9.9');
 		const expectedFix = /Select the correct native package/gu;
 		for (const notes of initial.slice(0, 3)) {
 			expect(notes.match(expectedFix)).toHaveLength(1);
@@ -326,3 +345,41 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		fixture.cleanup();
 	}
 }, 30_000);
+
+test('replanning replaces only the superseded untagged component draft', () => {
+	const fixture = createFixture();
+	try {
+		const registry = loadRegistry(ROOT);
+		const changelog = join(fixture.root, registry.components.ts!.path, 'CHANGELOG.md');
+		mkdirSync(dirname(changelog), { recursive: true });
+		const history = '## 0.9.0 - 2026-01-01\n\nCertified historical notes.\n';
+		const draft = '## 0.9.1 - 2026-01-02\n\nSuperseded draft notes.\n\n';
+		writeFileSync(changelog, `# TypeScript SDK\n\n${draft}${history}`);
+		git(['tag', '-am', 'Historical TypeScript release', 'ts/v0.9.0'], fixture.root);
+		const plan = {
+			baseline: fixture.baseline,
+			target: fixture.baseline,
+			components: [{
+				component: 'ts',
+				reason: 'The public API gained an entry',
+				apiChange: { added: ['inspect'], changed: [], deprecated: [], removed: [] },
+			}],
+		};
+		const refresh = (previous: string, next: string) => (
+			writeComponentChangelogs(plan, registry, { ts: next }, null, fixture.root, { ts: previous })
+		);
+		expect(refresh('0.9.1', '0.10.0')).toHaveLength(1);
+		const completed = readFileSync(changelog, 'utf8');
+		expect(completed).toContain('## 0.10.0 - ');
+		expect(completed).not.toContain('0.9.1');
+		expect(completed).toEndWith(history);
+		expect(refresh('0.10.0', '0.10.0')).toEqual([]);
+		expect(readFileSync(changelog, 'utf8')).toBe(completed);
+		const reopened = `# TypeScript SDK\n\n${history}`;
+		writeFileSync(changelog, reopened);
+		expect(refresh('0.9.0', '0.10.0')).toHaveLength(1);
+		expect(readFileSync(changelog, 'utf8')).toEndWith(history);
+	} finally {
+		fixture.cleanup();
+	}
+});
