@@ -14,7 +14,7 @@ use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
+use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, inspect_catalog, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
 use crate::render::planner_service::{execute, execute_file_repeat, file_repeat_remaining, PlannerOptions};
 
@@ -209,7 +209,11 @@ fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.messa
 
 fn inspection_json(info: InspectResult) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
-	json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted,"metadata":info.metadata,"formNames":info.form_names,"formNamesTruncated":info.form_names_truncated})
+	let mut result = json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted});
+	if let Some(catalog) = info.catalog {
+		result["catalog"] = json!({"metadata":catalog.metadata,"formNames":catalog.form_names,"formNamesTruncated":catalog.form_names_truncated});
+	}
+	result
 }
 
 #[cfg(feature = "pdf-signatures")]
@@ -467,7 +471,7 @@ fn handle_with_context(
                 let path = path_of(&inputs[0], "inputs[0]", &op)?;
                 std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
             };
-            let info = inspect(&bytes, &op)?;
+			let info = if job.get("includeCatalog").and_then(Value::as_bool).unwrap_or(false) { inspect_catalog(&bytes, &op)? } else { inspect(&bytes, &op)? };
             if inline.is_some() && info.encrypted {
                 return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
             }

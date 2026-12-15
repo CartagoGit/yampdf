@@ -63,6 +63,11 @@ pub struct InspectResult {
     pub pages: usize,
     pub boxes_mm: Vec<(f64, f64)>,
     pub encrypted: bool,
+	pub catalog: Option<CatalogInspection>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogInspection {
 	pub metadata: BTreeMap<String, String>,
 	pub form_names: Vec<String>,
 	pub form_names_truncated: bool,
@@ -258,17 +263,22 @@ pub(super) fn walk_page_ancestors_checked<'a, T>(
 
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
-    Ok(inspect_document(&load(bytes, op)?))
+	Ok(inspect_document(&load(bytes, op)?, false))
 }
 
-fn inspect_document(doc: &Document) -> InspectResult {
+pub fn inspect_catalog(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
+	Ok(inspect_document(&load(bytes, op)?, true))
+}
+
+fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
     let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
 	let metadata = doc.trailer.get(b"Info").ok()
 		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
 		.and_then(|object| object.as_dict().ok())
 		.map(|info| info.iter().filter_map(|(key, value)| {
-			let text = value.as_str().ok()?.get(..4096)?.to_vec();
+			let raw = value.as_str().ok()?;
+			let text = raw[..raw.len().min(4096)].to_vec();
 			Some((String::from_utf8_lossy(key).into_owned(), String::from_utf8_lossy(&text).into_owned()))
 		}).collect())
 		.unwrap_or_default();
@@ -294,7 +304,7 @@ fn inspect_document(doc: &Document) -> InspectResult {
 			}
 		}
 	}
-	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), metadata, form_names, form_names_truncated }
+	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated }) }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
@@ -529,7 +539,7 @@ fn optimized_render_candidate(
             return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
         }
         if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
-        let original_info = inspect_document(&doc);
+        let original_info = inspect_document(&doc, false);
         let original_version = doc.version.clone();
         let mut original_images = HashSet::new();
         let mut candidate_doc = doc;
@@ -541,7 +551,7 @@ fn optimized_render_candidate(
         candidate_doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
         if candidate.len() >= bytes.len() || Instant::now() >= deadline { return Ok(None); }
         let Ok(parsed_candidate) = load(&candidate, op) else { return Ok(None); };
-        let after = inspect_document(&parsed_candidate);
+        let after = inspect_document(&parsed_candidate, false);
         if parsed_candidate.version != original_version
             || after.pages != original_info.pages
             || after.boxes_mm != original_info.boxes_mm
@@ -558,7 +568,7 @@ fn optimized_render_candidate(
     if doc.is_encrypted() {
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
     }
-    let original = inspect_document(&doc);
+    let original = inspect_document(&doc, false);
     let original_version = doc.version.clone();
     let original_image_metadata = image_metadata(&doc);
     let Some(original_page_resources) = page_resources(&doc) else { return Ok(None); };
@@ -576,7 +586,7 @@ fn optimized_render_candidate(
         return Ok(None);
     }
     let Ok(candidate_doc) = load(&candidate, op) else { return Ok(None); };
-    let after = inspect_document(&candidate_doc);
+    let after = inspect_document(&candidate_doc, false);
     if after.pages != original.pages || after.boxes_mm != original.boxes_mm || after.encrypted != original.encrypted {
         return Ok(None);
     }
@@ -696,7 +706,7 @@ pub(crate) fn merge_inline_bytes(
 ) -> Result<InlineMergeResult, YamPdfError> {
     let mut budget = MergeGraphBudget::default();
     let document = merge_document(inputs, op, false, Some(&mut budget))?;
-    let inspection = inspect_merged.then(|| inspect_document(&document));
+    let inspection = inspect_merged.then(|| inspect_document(&document, false));
     let estimated_output_graph_bytes =
         measure.then(|| estimated_document_graph_bytes(&document, budget.pages));
     let pdf = save_merged_document(document, op)?;
@@ -1842,9 +1852,9 @@ mod tests {
         }
 
         for document in [&mut doc, &mut indirect] {
-            assert_eq!(inspect_document(document).boxes_mm, vec![(141.111, 70.556)]);
+            assert_eq!(inspect_document(document, false).boxes_mm, vec![(141.111, 70.556)]);
             document.get_dictionary_mut(parent).unwrap().remove(b"CropBox");
-            assert_eq!(inspect_document(document).boxes_mm, vec![(282.222, 141.111)]);
+            assert_eq!(inspect_document(document, false).boxes_mm, vec![(282.222, 141.111)]);
         }
     }
 
