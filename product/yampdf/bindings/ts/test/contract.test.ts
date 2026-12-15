@@ -6,6 +6,7 @@ import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync
 import { join, resolve } from 'node:path';
 import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
+import compatibility from '../../../../../releases/compatibility.json';
 import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
 import { chromeTestPath, ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
 
@@ -64,7 +65,7 @@ describe('TS binding: version information', () => {
 		// across the ledger, the compatibility manifest, the tags and this API.
 		expect(v.binding).toBe('ts');
 		expect(v.bindingVersion).toBe(pkg.version);
-		expect(v.coreVersion).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(v.coreVersion).toBe(compatibility.components.ts.coreVersion);
 		expect(v.coreVersionRange).toBe(pkg.yampdfCore);
 		expect(v.contractVersion).toBe(0);
 		expect(v.workerProtocolVersion).toBe(0);
