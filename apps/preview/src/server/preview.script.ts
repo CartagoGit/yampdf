@@ -35,6 +35,7 @@ import { mergeEncodedWithInspectionAsync, YamPdfBindingError, type MergeWork } f
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
 import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
+import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { previewSdkExecution } from './sdk-execution-config.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
@@ -1141,6 +1142,11 @@ export async function createPreviewServer(opts: {
 					const final = body.final === true;
 					const stageFinal = body.stageFinal === true;
 					const selection = requestedSdk(body.sdkExecution, 'projection');
+					const catalog = selection ? await previewCapabilityCatalog(ROOT) : null;
+					if (selection && catalog) {
+						const sdk = selectSdkExecution(catalog, selection, 'renderBatch');
+						if (!sdk.ok) throw new PreviewRequestError({ code: sdk.code, operation: 'projection', message: 'The selected SDK cannot execute projected render batches' });
+					}
 					if (selection && !final && !stageFinal) {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'projection', message: 'SDK execution requires an explicit final render' });
 					}
@@ -1208,7 +1214,6 @@ export async function createPreviewServer(opts: {
 					};
 					if (final || stageFinal) {
 						return await withFinalIntent(req.signal, 'projection', async (signal) => {
-							const catalog = selection ? await previewCapabilityCatalog(ROOT) : null;
 							return await executeServerProjection(projectionRequest, {
 								deadline,
 								signal,

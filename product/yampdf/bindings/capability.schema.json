@@ -28,7 +28,7 @@
             "type": "object",
             "required": ["runtime", "neutralEntrypoint", "operations"],
             "properties": {
-              "runtime": { "enum": ["node", "python", "php"] },
+              "runtime": { "enum": ["node", "python", "php", "dotnet"] },
               "neutralEntrypoint": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
               "operations": {
                 "type": "array",

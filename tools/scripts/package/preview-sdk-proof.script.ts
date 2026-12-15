@@ -4,8 +4,9 @@ import { writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { readFile as readRevisionFile } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
-import { previewSdkComponents } from './preview-project-rehearsal.service.ts';
-import { canRetainPreviewSdkProof, fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
+import { previewSdkComponentsAt } from './preview-project-rehearsal.service.ts';
+import { canRetainPreviewSdkProof,
+	provesDotnetSdkRun, fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
 import { buildSdkProof } from './preview-sdk-proof.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
@@ -32,7 +33,10 @@ async function recordRun(output: string, report: string): Promise<void> {
 	const directory = proofDirectory(output);
 	const proof = await Bun.file(resolve(directory, 'project-rehearsal.json')).json() as PreviewSdkProofInputs & {
 		worker: { sha256: string };
-		installations: Record<string, { archive: { sha256: string } }>;
+		installations: Record<string, { archive: { sha256: string }; dotnet?: {
+			archiveSha256: string; launcherSha256: string; toolboxImageId: string;
+		} }>;
+		engine?: { sha256: string };
 	};
 	const junit = Bun.file(report);
 	if (!junit.size || junit.size > 2 * 1024 * 1024) throw new Error('Expected the bounded Bun JUnit report');
@@ -42,6 +46,23 @@ async function recordRun(output: string, report: string): Promise<void> {
 	const failed = total('failures');
 	const skipped = total('skipped');
 	const passed = total('tests') - failed - skipped;
+	if (proof.versions.dotnet) {
+		const installation = proof.installations.dotnet;
+		const verified = Bun.file(resolve(directory, 'dotnet-execution.json'));
+		if (!provesDotnetSdkRun(xml) || !installation?.dotnet || !verified.size || verified.size > 64 * 1024) {
+			throw new Error('Expected executed .NET worker and browser evidence');
+		}
+		const execution = await verified.json() as { binding?: string; sdkVersion?: string; runtimeVersion?: string;
+			sdkRevision?: string; archiveSha256?: string; launcherSha256?: string; toolboxImageId?: string;
+			jobSha256?: string; pdfSha256?: string; worker?: { sha256?: string }; engine?: { sha256?: string } };
+		if (execution.binding !== 'dotnet' || execution.sdkVersion !== proof.versions.dotnet || execution.sdkRevision !== proof.commit
+			|| !execution.runtimeVersion?.startsWith('10.') || execution.archiveSha256 !== installation.archive.sha256
+			|| execution.launcherSha256 !== installation.dotnet.launcherSha256 || execution.toolboxImageId !== installation.dotnet.toolboxImageId
+			|| execution.worker?.sha256 !== proof.worker.sha256 || !proof.engine || execution.engine?.sha256 !== proof.engine.sha256
+			|| !/^[a-f0-9]{64}$/u.test(execution.jobSha256 ?? '') || !/^[a-f0-9]{64}$/u.test(execution.pdfSha256 ?? '')) {
+			throw new Error('Expected exact installed .NET render provenance in the packaged proof');
+		}
+	}
 	const receipt: PreviewSdkProofReceipt = {
 		commit: proof.commit,
 		workflowRunId: Number(process.env.GITHUB_RUN_ID),
@@ -53,6 +74,7 @@ async function recordRun(output: string, report: string): Promise<void> {
 			ts: proof.installations.ts!.archive.sha256,
 			python: proof.installations.python!.archive.sha256,
 			php: proof.installations.php!.archive.sha256,
+			...(proof.versions.dotnet ? { dotnet: proof.installations.dotnet!.archive.sha256 } : {}),
 		},
 		tests: { passed, failed, skipped },
 	};
@@ -86,6 +108,7 @@ if (values.help) {
 			ts: rehearsal.installations.ts?.archive.sha256 ?? '',
 			python: rehearsal.installations.python?.archive.sha256 ?? '',
 			php: rehearsal.installations.php?.archive.sha256 ?? '',
+			...(rehearsal.versions.dotnet ? { dotnet: rehearsal.installations.dotnet?.archive.sha256 ?? '' } : {}),
 		},
 	};
 	if (receipt.commit !== values['expected-commit'] || rehearsal.commit !== values['expected-commit']
@@ -104,7 +127,7 @@ if (values.help) {
 	const ledger = JSON.parse(readRevisionFile(commit, 'releases/state.json', root) ?? '{}') as {
 		versions?: Record<string, unknown>;
 	};
-	const versions = Object.fromEntries(previewSdkComponents.map((component) => {
+	const versions = Object.fromEntries(previewSdkComponentsAt(commit, root).map((component) => {
 		const version = ledger.versions?.[component];
 		if (typeof version !== 'string' || !tryParseVersion(version)) throw new Error(`The release ledger lacks an issued version for ${component}`);
 		return [component, version];

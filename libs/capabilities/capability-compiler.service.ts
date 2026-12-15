@@ -144,9 +144,12 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 	if (purpose === 'projection' && transport === 'local-worker') {
 		throw new Error(`${label}.transport local-worker requires purpose code-example`);
 	}
-	const execution = language.sdkExecution;
-	if (execution !== undefined && (transport !== 'server' || purpose !== 'projection')) {
-		throw new Error(`${label}.sdkExecution requires a server projection language`);
+	const execution = language.sdkExecution === undefined ? undefined : parseSdkExecution(language.sdkExecution, `${label}.sdkExecution`);
+	if (execution) {
+		const allowed = execution.runtime === 'dotnet'
+			? transport === 'local-worker' && purpose === 'code-example'
+			: transport === 'server' && purpose === 'projection';
+		if (!allowed) throw new Error(`${label}.sdkExecution has an incompatible language transport`);
 	}
 	return {
 		id: identifier(language.id, `${label}.id`),
@@ -156,7 +159,7 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 		transport,
 		purpose,
 		...(language.packageRef === undefined ? {} : { packageRef: text(language.packageRef, `${label}.packageRef`) }),
-		...(execution === undefined ? {} : { sdkExecution: parseSdkExecution(execution, `${label}.sdkExecution`) }),
+		...(execution === undefined ? {} : { sdkExecution: execution }),
 		setup: parseStringArray(language.setup, `${label}.setup`),
 	};
 }
