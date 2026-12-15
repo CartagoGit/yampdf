@@ -54,20 +54,39 @@ export function renderBatch(documents: RenderFields[], opts?: ClientOptions): Bu
 /** Repeat: identical source count times, or a HOST callback per data item.
  * The callback never crosses the transport — it runs in this runtime. */
 export function repeat(
-	job: { repeat: { count: number } & RenderFields } | { repeat: { data: unknown[]; template: (item: unknown, index: number) => RenderFields | Promise<RenderFields> } },
+	job: { repeat: { count: number; data?: never; template?: never } & RenderFields } | { repeat: { count?: never; data: unknown[]; template: (item: unknown, index: number) => RenderFields | Promise<RenderFields> } },
 	opts?: ClientOptions,
 ): Buffer | Promise<Buffer> {
+	const invalid = (message: string): never => {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'repeat', message });
+	};
+	if (job === null || typeof job !== 'object' || Array.isArray(job)
+		|| job.repeat === null || typeof job.repeat !== 'object' || Array.isArray(job.repeat)) {
+		invalid('repeat requires an object repeat specification');
+	}
 	const rep = job.repeat as Record<string, unknown>;
-	if ('count' in rep) {
+	const hasCount = Object.prototype.hasOwnProperty.call(rep, 'count');
+	const hasData = Object.prototype.hasOwnProperty.call(rep, 'data');
+	const hasTemplate = Object.prototype.hasOwnProperty.call(rep, 'template');
+	if (hasCount && (hasData || hasTemplate)) invalid('repeat requires exactly one mode: count or data with template');
+	if (!hasCount && !hasData) invalid('repeat requires exactly one mode: count or data with template');
+	if (hasCount) {
 		const { count, ...source } = rep as { count: number } & RenderFields;
+		if (!Number.isSafeInteger(count) || count < 1) invalid('repeat count must be a positive safe integer');
 		return callWorker([{ ...source, contractVersion: 0, operation: 'repeat', repeat: { count } }], opts, 1, '.')[0] as Buffer;
 	}
+	if (!Array.isArray(rep.data)) invalid('repeat data must be an array');
+	if (!hasTemplate || typeof rep.template !== 'function') invalid('repeat data requires a template callback');
 	const { data, template } = rep as { data: unknown[]; template: (item: unknown, i: number) => RenderFields | Promise<RenderFields> };
 	return (async () => {
 		const docs: RenderFields[] = [];
 		for (let i = 0; i < data.length; i++) {
 			try { docs.push(await template(data[i], i)); }
-			catch (e) { throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${String((e as Error).message ?? e).slice(0, 200)}` }); }
+			catch (e) {
+				let detail = 'unknown host callback failure';
+				try { detail = e instanceof Error && typeof e.message === 'string' ? e.message : String(e); } catch { /* hostile conversion */ }
+				throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${detail.slice(0, 200)}` });
+			}
 		}
 		return (await callWorkerAsync([renderBatchJob(docs)], opts, 1, '.'))[0] as Buffer;
 	})();
