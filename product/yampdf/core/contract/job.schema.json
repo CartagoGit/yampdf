@@ -191,6 +191,7 @@
 		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
 	},
 	"definitions": {
+		"renderOperation": { "enum": ["render", "renderBatch", "repeat"] },
 		"defaultRepeatCount": { "maximum": 100000 },
 		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
 	},
@@ -212,7 +213,7 @@
 		},
 		{
 			"if": { "required": ["includeImageEvidence"] },
-			"then": { "properties": { "operation": { "enum": ["render", "renderBatch", "repeat"] } } }
+			"then": { "properties": { "operation": { "$ref": "#/definitions/renderOperation" } } }
 		},
 		{
 			"if": { "required": ["includeMergeMetrics"] },

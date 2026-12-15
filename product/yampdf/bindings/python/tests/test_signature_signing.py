@@ -81,6 +81,20 @@ sys.stdout.buffer.write(struct.pack(">I", len(encoded)) + encoded + payload)
         yampdf.render_job({"contractVersion": 0, "operation": "render", "content": {"operation": "signPdf"}})
         self.assertFalse(json.loads(self.env_capture.read_text(encoding="utf-8"))["YAMPDF_SIGNER_CONFIG"])
 
+    def test_render_job_operations_are_validated_before_worker_transport(self):
+        fixture = PRODUCT / "core/contract/fixtures/render-job-operations.json"
+        operations = json.loads(fixture.read_text(encoding="utf-8"))
+        for job in operations["invalid"]:
+            with self.subTest(job=job):
+                with self.assertRaises(yampdf.YamPdfError) as caught:
+                    yampdf.render_job(job)
+                self.assertEqual(caught.exception.code, "INVALID_INPUT")
+                self.assertFalse(self.capture.exists())
+        for job in operations["valid"]:
+            with self.subTest(job=job):
+                self.assertEqual(yampdf.render_job(job), b"%PDF-signed")
+                self.assertEqual(json.loads(self.capture.read_text(encoding="utf-8")), job)
+
     def test_worker_authorization_error_keeps_shared_diagnostic(self):
         with self.assertRaises(yampdf.YamPdfError) as caught:
             yampdf.sign_pdf("source.pdf", "missing")
