@@ -209,7 +209,7 @@ fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.messa
 
 fn inspection_json(info: InspectResult) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
-    json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})
+	json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted,"metadata":info.metadata,"formNames":info.form_names,"formNamesTruncated":info.form_names_truncated})
 }
 
 #[cfg(feature = "pdf-signatures")]

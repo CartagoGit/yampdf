@@ -46,6 +46,8 @@ const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
 /// malformed or unexpectedly deep trees from making property lookup unbounded.
 const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
 const INLINE_PAGE_ANCESTORS: usize = 16;
+const MAX_CATALOG_FORM_NAMES: usize = 64;
+const MAX_CATALOG_FORM_DEPTH: usize = 16;
 
 /// The inherited properties materialized on pages imported into a flat tree.
 const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
@@ -61,6 +63,9 @@ pub struct InspectResult {
     pub pages: usize,
     pub boxes_mm: Vec<(f64, f64)>,
     pub encrypted: bool,
+	pub metadata: BTreeMap<String, String>,
+	pub form_names: Vec<String>,
+	pub form_names_truncated: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -259,7 +264,37 @@ pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
 fn inspect_document(doc: &Document) -> InspectResult {
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
     let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
-    InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
+	let metadata = doc.trailer.get(b"Info").ok()
+		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
+		.and_then(|object| object.as_dict().ok())
+		.map(|info| info.iter().filter_map(|(key, value)| {
+			let text = value.as_str().ok()?.get(..4096)?.to_vec();
+			Some((String::from_utf8_lossy(key).into_owned(), String::from_utf8_lossy(&text).into_owned()))
+		}).collect())
+		.unwrap_or_default();
+	let mut form_names = Vec::new();
+	let mut form_names_truncated = false;
+	if let Ok(catalog) = doc.catalog() {
+		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
+			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
+				let mut queue: Vec<(Object, usize)> = fields.iter().cloned().map(|field| (field, 0)).collect();
+				while let Some((field, depth)) = queue.pop() {
+					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
+					let Ok((_, object)) = doc.dereference(&field) else { continue };
+					let Ok(dictionary) = object.as_dict() else { continue };
+					if let Ok(name) = dictionary.get(b"T").and_then(Object::as_str) {
+						form_names.push(String::from_utf8_lossy(&name[..name.len().min(4096)]).into_owned());
+					}
+					if depth < MAX_CATALOG_FORM_DEPTH {
+						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
+							queue.extend(kids.iter().cloned().map(|kid| (kid, depth + 1)));
+						}
+					} else if dictionary.has(b"Kids") { form_names_truncated = true; }
+				}
+			}
+		}
+	}
+	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), metadata, form_names, form_names_truncated }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
