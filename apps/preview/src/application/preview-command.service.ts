@@ -69,6 +69,7 @@ interface CommittedStagedPdf {
 }
 
 type RepeatDocument = ProjectionDocument;
+type ExecutionSelectionBlock = 'sdkExecutionChecking' | 'sdkExecutionLinkUnresolved';
 
 export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatModeForState(state)): boolean {
 	return mode === 'count' && state.repeatOrder === 'sequential';
@@ -77,6 +78,7 @@ export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatM
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
+	private executionSelectionBlock: ExecutionSelectionBlock | null = null;
 	private finalReady = false;
 	private displayedRevision = 0;
 	private displayedMerge = false;
@@ -122,18 +124,37 @@ export class PreviewCommandService {
 		this.setFinalController(null);
 		this.cancelPendingProjection();
 		this.dependencies.pdfViewer.cancelPending();
-		this.renderButton.disabled = false;
-		this.renderButton.classList.remove('is-busy');
-		this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
+	}
+
+	setExecutionSelectionBlock(reason: ExecutionSelectionBlock | null): void {
+		this.executionSelectionBlock = reason;
+		this.syncRenderControl();
+	}
+
+	private syncRenderControl(): void {
+		const rendering = this.isFinalRendering;
+		const labelKey = rendering ? 'rendering' : this.executionSelectionBlock ?? 'renderBtn';
+		const label = t(labelKey, this.dependencies.language());
+		this.renderButton.disabled = rendering || this.executionSelectionBlock !== null;
+		this.renderButton.classList.toggle('is-busy', rendering);
+		this.renderButton.dataset.i18nTitle = labelKey;
+		this.renderButton.dataset.i18nAriaLabel = labelKey;
+		this.renderButton.title = label;
+		this.renderButton.setAttribute('aria-label', label);
+		this.renderLabel.dataset.i18n = labelKey;
+		this.renderLabel.textContent = label;
 	}
 
 	private setFinalController(controller: AbortController | null): void {
-		if (this.finalController === controller) return;
-		this.finalController = controller;
-		this.dependencies.renderViewerProgress();
+		if (this.finalController !== controller) {
+			this.finalController = controller;
+			this.dependencies.renderViewerProgress();
+		}
+		this.syncRenderControl();
 	}
 
 	async renderFinalDocument(): Promise<void> {
+		if (this.executionSelectionBlock !== null) return;
 		this.dependencies.cancelAutoPreview();
 		this.cancelPending();
 		this.dependencies.cancelProjectionValidation();
@@ -153,9 +174,6 @@ export class PreviewCommandService {
 		}
 		const controller = new AbortController();
 		this.setFinalController(controller);
-		this.renderButton.disabled = true;
-		this.renderButton.classList.add('is-busy');
-		this.renderLabel.textContent = t('rendering', this.dependencies.language());
 		this.dependencies.setStatus('rendering', 'busy');
 		try {
 			const payload = serverFinal ? await this.serverProjectionPayload(true) : null;
@@ -355,12 +373,7 @@ export class PreviewCommandService {
 			this.dependencies.setCodeState('previewBlocked', 'error');
 			void this.dependencies.health();
 		} finally {
-			if (this.finalController === controller) {
-				this.setFinalController(null);
-				this.renderButton.disabled = false;
-				this.renderButton.classList.remove('is-busy');
-				this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
-			}
+			if (this.finalController === controller) this.setFinalController(null);
 		}
 	}
 
