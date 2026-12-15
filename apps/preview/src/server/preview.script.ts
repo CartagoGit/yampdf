@@ -7,6 +7,7 @@
 // Tools convention §3.1 (TS + Bun). Launch: bun run preview
 // (builds the native core on demand — single deployable command).
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from '../../../../libs/app-shell/brand-assets.constant.ts';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
@@ -1025,9 +1026,12 @@ export async function createPreviewServer(opts: {
 						'connection': 'keep-alive',
 					} });
 				}
-				if (url.pathname === '/favicon.svg') {
-					// Canonical brand asset, referenced in place (policy §4: never copied).
-					return new Response(Bun.file(join(ROOT, 'assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+				const brandAsset = url.pathname === '/favicon.svg' ? BRAND_ASSETS.favicon : Object.values(BRAND_ASSETS)
+					.find(({ filename }) => url.pathname === `/${BRAND_ASSET_DIRECTORY}/${filename}`);
+				if (brandAsset) {
+					return new Response(Bun.file(join(ROOT, BRAND_ASSET_DIRECTORY, brandAsset.filename)), {
+						headers: { 'content-type': brandAsset.contentType },
+					});
 				}
 				if (url.pathname === '/branding/cartago.svg' || url.pathname === '/branding/cartago-current.svg') {
 					const asset = url.pathname.slice('/branding/'.length);
