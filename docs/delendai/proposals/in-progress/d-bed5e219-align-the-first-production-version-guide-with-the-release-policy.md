@@ -36,6 +36,7 @@ The latest audit confirmed that docs/versioning.md says every component reaches 
 - **Decisions**: Link the version guide to the existing release policy and planner. Explain the shared first production baseline for components with Git releases, the independent component version calculations outside that transition, and why a tag is separate from authorization and evidence for a public registry.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` and `bun run validate`. The current release, pre-alpha minor behavior, and shared first production plan still pass. Verify the guide references the same lifecycle rule and explicitly preserves the existing per-registry publication gate."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
 
 ## acceptance
 
