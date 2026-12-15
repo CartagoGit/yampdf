@@ -33,7 +33,7 @@ The review of f-211de3b3 S1 delegated these criteria here (follow-up), so the re
 
 ### S1 — Inline diagnostics identify malformed HTML, stylesheet, JSON and projection source in the owning editor
 - **Status**: pending
-- **Files**: `new:apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Files**: `new:apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/src/application/studio-controller.service.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
