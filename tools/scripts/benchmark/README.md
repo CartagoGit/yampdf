@@ -87,3 +87,43 @@ bun tools/scripts/benchmark/run.script.ts --profile=smoke --workload=merge-10-or
 ```
 
 It runs three paired sessions per installed participant. Each fresh constrained session imports the package and decodes the same ten PDFs once, performs one untimed warm-up, then three timed merge operations in the same Python process. `perf_counter_ns` times each public API call plus output write; all warm-up and measured outputs are independently validated by qpdf before timed samples count. The report includes median, min/max spread, aggregate timed throughput, per-operation cgroup CPU deltas when available, and one process-tree memory high-water mark per whole session. Input decoding, import/startup, package staging, and qpdf validation are outside timed intervals. YamPdf's Python package and process are reused, but each `merge_bytes` call launches a fresh native worker, so worker startup remains inside each timed operation. This workload does not share samples or baselines with `merge-10-ordered-memory` (`cold-process`). Host filesystem cache state remains uncontrolled.
+
+## Native file-merge stress
+
+Run this profile on Linux x64 with the existing YamPdf Docker toolbox. Fetch
+the annotated project release tag and update `origin/main` before running it.
+
+```text
+bun tools/scripts/benchmark/run.script.ts --profile=stress --help
+bun tools/scripts/benchmark/run.script.ts --profile=stress --release=vX.Y.Z --workload=merge-10-distinct-file
+bun tools/scripts/benchmark/run.script.ts --profile=stress --release=vX.Y.Z --workload=merge-10-repeated-file
+```
+
+Replace `vX.Y.Z` with a published annotated project release. The runner resolves
+the tag on the `origin/main` release history, reads the core version at that
+revision, then stages the official Linux x64 glibc worker and manifest using
+the release's SHA-256 checksums. Set `--output` to a new directory to choose an
+evidence location. Set `--expected-corpus-sha256` to require an exact replay of
+the ordered, length-framed fixture bytes.
+
+The declared counts are 10, 1,000, and 150,000. The distinct corpus gives each
+one-page input its own marker and field value and cycles the MediaBox, CropBox,
+and rotation. The repeated corpus sends the same one-page path for every
+placement. Its nonzero rotation and differing media and crop boxes exercise
+geometry preservation. Each placed page must have a direct link to itself and
+an independently registered editable text field.
+
+Disk availability and corpus construction are recorded before worker timing.
+The constrained worker and verification containers run separately with
+network access disabled. qpdf checks PDF syntax, Poppler checks every ordered
+text marker, and pypdf checks geometry, destination references, field values,
+appearance, and widget ownership. The summary records the verified worker,
+input and output digests, resource policy, timing boundary, and oracle status.
+The runner retains the request, expectations, worker manifest, summary, and
+output and removes its generated input directory.
+
+This profile emits native-worker evidence to its run directory. Run and retain
+validated receipts for both `merge-150000-distinct-file` and
+`merge-150000-repeated-file` on the same eligible project release before
+reporting the declared 150,000-input capability. Comparator results still use
+the paired smoke profiles.

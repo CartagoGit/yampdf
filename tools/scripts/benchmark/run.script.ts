@@ -9,6 +9,7 @@ import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workloa
 import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
+import { runFileMergeStress } from './file-merge-stress.service.ts';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -1673,7 +1674,19 @@ async function runPhpWorkload(args: Args, workload: BenchmarkWorkload) {
 }
 
 async function main() {
-	const args = parseArgs(Bun.argv.slice(2));
+	const argv = Bun.argv.slice(2);
+	if (argv.includes('--profile=stress')) {
+		await runFileMergeStress(argv, {
+			root: ROOT, toolbox: TOOLBOX, container: runNamedContainer,
+			readToolboxImage: (toolbox) => {
+				const result = run('/usr/bin/docker', ['image', 'inspect', '--format', '{{.Id}}', toolbox]);
+				if (result.status !== 0) throw new Error(`YamPdf toolbox inspection failed: ${result.stderr.trim()}`);
+				return result.stdout.trim();
+			},
+		});
+		return;
+	}
+	const args = parseArgs(argv);
 	const workload = selectWorkload(args.workload);
 	if (args.language === 'javascript') { await runJavaScriptWorkload(args, workload); return; }
 	if (args.language === 'php') { await runPhpWorkload(args, workload); return; }

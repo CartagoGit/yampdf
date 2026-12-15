@@ -5,9 +5,13 @@
 import argparse
 import json
 import re
+import resource
 import subprocess
+import tempfile
+import time
 
 from pypdf import PdfReader, __version__
+from pypdf.errors import PdfReadError
 from pypdf.generic import IndirectObject
 
 MARKER = re.compile(rb"\bYAMPDF-\d+-\d{6}\b")
@@ -90,15 +94,18 @@ def inspect_page(page_ref, registered_field, defaults, expected, text):
 
 def inspect(path, expectation_path, count):
     checked = subprocess.run(
-        ["qpdf", "--check", path], capture_output=True, check=True, text=True
+        ["qpdf", "--check", path], capture_output=True, check=False, text=True
     )
+    require(checked.returncode == 0, f"qpdf syntax check failed: {checked.stderr.strip()[:4096]}")
     with open(path, "rb") as source, open(expectation_path, encoding="utf-8") as expectations:
         # Passing a seekable file avoids reading the entire output as a bytes
         # object. The index and both flat reference arrays are count-bounded.
         reader = PdfReader(source, strict=True)
-        page_tree = reader.root_object["/Pages"]
+        catalog = reader.root_object
+        page_tree = catalog["/Pages"]
         pages = page_tree["/Kids"]
-        form = reader.root_object["/AcroForm"]
+        require("/AcroForm" in catalog, "output has no registered AcroForm")
+        form = catalog["/AcroForm"]
         fields = form["/Fields"]
         require(count == int(page_tree["/Count"]) == len(pages) == len(fields), "page or field count differs")
         with subprocess.Popen(["pdftotext", "-layout", path, "-"], stdout=subprocess.PIPE) as poppler:
@@ -133,11 +140,53 @@ def inspect(path, expectation_path, count):
     }
 
 
+def run_worker(executable, request_path, output_path, timeout):
+    with open(request_path, "rb") as request, tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
+        started = time.monotonic()
+        result = subprocess.run(
+            [executable], stdin=request, stdout=stdout, stderr=stderr, timeout=timeout, check=False
+        )
+        worker_ms = (time.monotonic() - started) * 1_000
+        stdout.seek(0)
+        stderr.seek(0)
+        message = stderr.read(4096).decode("utf-8", errors="replace")
+        frame = stdout.read(128 * 1024 + 1)
+    require(4 <= len(frame) <= 128 * 1024, "worker frame exceeds its receipt bound or is missing")
+    header_size = int.from_bytes(frame[:4], "big")
+    require(0 < header_size <= 64 * 1024 and len(frame) >= 4 + header_size, "invalid worker frame header length")
+    header = json.loads(frame[4:4 + header_size])
+    require(result.returncode == 0 and header.get("ok") is True and header.get("kind") == "json",
+            f"native worker failed: {header} {message}")
+    payload = frame[4 + header_size:]
+    require(len(payload) == header["payloadLength"], "worker frame payload length differs")
+    require(json.loads(payload) == {"path": output_path}, "worker acknowledged a different output path")
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return {
+        "workerMs": worker_ms,
+        "workerPeakRssKiB": usage.ru_maxrss,
+        "workerCpuMs": (usage.ru_utime + usage.ru_stime) * 1_000,
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("pdf")
-    parser.add_argument("expectations")
-    parser.add_argument("count", type=int)
+    modes = parser.add_subparsers(dest="mode", required=True)
+    oracle = modes.add_parser("verify")
+    oracle.add_argument("pdf")
+    oracle.add_argument("expectations")
+    oracle.add_argument("count", type=int)
+    worker = modes.add_parser("merge")
+    worker.add_argument("executable")
+    worker.add_argument("request")
+    worker.add_argument("output")
+    worker.add_argument("timeout", type=int)
     args = parser.parse_args()
-    require(0 < args.count <= 150_000, "oracle count is outside the declared stress range")
-    print(json.dumps(inspect(args.pdf, args.expectations, args.count)))
+    try:
+        if args.mode == "merge":
+            receipt = run_worker(args.executable, args.request, args.output, args.timeout)
+        else:
+            require(0 < args.count <= 150_000, "oracle count is outside the declared stress range")
+            receipt = inspect(args.pdf, args.expectations, args.count)
+    except (OSError, KeyError, ValueError, PdfReadError, subprocess.SubprocessError) as error:
+        parser.exit(1, f"{error}\n")
+    print(json.dumps(receipt))

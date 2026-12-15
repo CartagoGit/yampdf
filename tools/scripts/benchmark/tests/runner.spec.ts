@@ -7,8 +7,11 @@ import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-con
 import { createHash } from 'node:crypto';
 import {
 	fileMergeStressWorkloads, fileStressPageExpectation, fileStressPdfFixture,
-	materializeFileStressCorpus, selectFileMergeStressWorkload,
+	materializeFileStressCorpus, parseFileMergeStressArgs, selectFileMergeStressWorkload,
 } from '../file-merge-stress.service.ts';
+import { verifyFileStressWorkerIdentity } from '../../benchmark-artifacts/provenance.service.ts';
+import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
+import { workerAssetFilename } from '../../../../libs/native/worker-assets.service.ts';
 
 function qpdfFixtureJson(order = Array.from({ length: 10 }, (_, index) => index)) {
 	const objectTable: Record<string, unknown> = {};
@@ -307,4 +310,37 @@ test('native file stress materializes distinct and repeated corpora with reprodu
 	} finally {
 		await rm(directory, { force: true, recursive: true });
 	}
+});
+
+
+test('native stress help precedes release admission and preserves independent workload selection', () => {
+	const help = parseFileMergeStressArgs(['--profile=stress', '--help']);
+	expect(help).toHaveProperty('help');
+	expect(help.help).toContain('--expected-corpus-sha256');
+	expect(() => parseFileMergeStressArgs(['--profile=stress', '--workload=merge-10-distinct-file'])).toThrow('exact annotated project tag');
+	expect(() => parseFileMergeStressArgs(['--profile=stress', '--release=latest'])).toThrow('exact annotated project tag');
+	expect(() => parseFileMergeStressArgs(['--profile=stress', '--release=v0.27.0', '--workload=merge-10-distinct-file', '--expected-corpus-sha256=bad'])).toThrow('SHA-256');
+	const parsed = parseFileMergeStressArgs(['--profile=stress', '--release=v0.27.0', '--workload=merge-10-repeated-file']);
+	expect(parsed).toMatchObject({ release: 'v0.27.0', workload: { id: 'merge-10-repeated-file' } });
+});
+
+test('native stress admission rejects release, manifest and worker byte identity mismatches', () => {
+	const expected = { projectTag: 'v0.27.0', revision: 'a'.repeat(40), coreVersion: '0.11.2' };
+	const assets = nativePlatformTargets().map(({ id: target }) => ({
+		target, filename: workerAssetFilename(target), bytes: 42, sha256: 'b'.repeat(64),
+	}));
+	const manifest = {
+		schemaVersion: 1, releaseTag: expected.projectTag, revision: expected.revision,
+		coreVersion: expected.coreVersion, assets,
+	};
+	const artifact = {
+		filename: workerAssetFilename('linux-x64-glibc'), bytes: 42, sha256: `sha256:${'b'.repeat(64)}`,
+	};
+	expect(verifyFileStressWorkerIdentity(manifest, expected, artifact)).toMatchObject({
+		...expected, ...artifact, target: 'linux-x64-glibc',
+	});
+	expect(() => verifyFileStressWorkerIdentity(manifest, { ...expected, projectTag: 'v0.28.0' }, artifact)).toThrow('exact certified project release');
+	expect(() => verifyFileStressWorkerIdentity({ ...manifest, revision: 'c'.repeat(40) }, expected, artifact)).toThrow('exact certified project release');
+	expect(() => verifyFileStressWorkerIdentity(manifest, expected, { ...artifact, bytes: 41 })).toThrow('exact certified project release');
+	expect(() => verifyFileStressWorkerIdentity(manifest, expected, { ...artifact, sha256: `sha256:${'c'.repeat(64)}` })).toThrow('exact certified project release');
 });
