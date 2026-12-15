@@ -423,10 +423,13 @@ export function loadPublishedState(root?: string): PublishedState {
 			components?: Record<string, { adoptedCoreVersion?: string }>;
 			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string>; stage?: unknown };
 		};
+		const adopted = { ...(parsed.published ?? {}) };
+		for (const [id, component] of Object.entries(parsed.components ?? {})) {
+			if (typeof component.adoptedCoreVersion === 'string') adopted[id] = component.adoptedCoreVersion;
+		}
 		return {
 			versions: parsed.versions ?? {},
-			adopted: Object.fromEntries(Object.entries(parsed.components ?? {}).flatMap(([id, component]) =>
-				typeof component.adoptedCoreVersion === 'string' ? [[id, component.adoptedCoreVersion]] : [])),
+			adopted,
 			revision: parsed.lastRelease?.revision ?? '',
 			stage: stageFrom(parsed.lastRelease?.stage),
 		};

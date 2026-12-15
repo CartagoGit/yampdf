@@ -26,7 +26,7 @@ import { buildInputHash, dependenciesHash, implementationHash, packageHash } fro
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
-import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease } from '../php-worker-adoption.service.ts';
+import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from '../php-worker-adoption.service.ts';
 import { buildCompatibility, compatibilityJson } from '../compatibility.service.ts';
 import { versionFileSource } from '../version_files.service.ts';
 
@@ -280,6 +280,28 @@ test('PHP adoption follows an admitted released worker manifest across a two-rel
 		const badManifest = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8')) as Record<string, unknown>;
 		badManifest.revision = fixture.release;
 		expect(() => admitPhpWorkerManifest(`${JSON.stringify(badManifest, null, 2)}\n`, fixture.root)).toThrow('revision does not match');
+
+		const statePath = join(fixture.root, 'releases/state.json');
+		writeFileSync(statePath, JSON.stringify({ published: { php: '0.11.2' }, components: { php: { adoptedCoreVersion: '0.11.3' } } }));
+		expect(loadPublishedState(fixture.root).adopted.php).toBe('0.11.3');
+		writeFileSync(statePath, JSON.stringify({ published: { php: '0.11.2' }, components: { php: {} } }));
+		expect(loadPublishedState(fixture.root).adopted.php).toBe('0.11.2');
+
+		const registryPath = join(fixture.root, 'releases/components.json');
+		const registryBytes = readFileSync(registryPath, 'utf8');
+		const manifestPath = join(fixture.root, 'bindings/php/src/worker-assets.json');
+		const manifestBytes = readFileSync(manifestPath, 'utf8');
+		writeFileSync(join(fixture.root, 'bindings/php/src/VersionConstant.php'), '<?php final class VersionConstant { public const CORE_VERSION = "0.11.2"; }\n');
+		git(['rm', '-f', 'releases/components.json', 'bindings/php/src/worker-assets.json'], fixture.root);
+		git(['add', '-A'], fixture.root);
+		git(['commit', '-qm', 'fixture: model a pre-registry PHP release'], fixture.root);
+		const preRegistry = git(['rev-parse', 'HEAD'], fixture.root).trim();
+		git(['tag', '--annotate', 'v0.28.1', preRegistry, '--message=fixture legacy PHP release'], fixture.root);
+		writeFileSync(registryPath, registryBytes);
+		writeFileSync(manifestPath, manifestBytes);
+		expect(loadRegistryAt(preRegistry, fixture.root)).toBeNull();
+		expect(phpCoreAdoptionAt(preRegistry, fixture.root)).toBe('0.11.2');
+		expect(adoptedCoreVersionAtRelease('php', fixture.php, preRegistry, fixture.root)).toBe('0.11.2');
 	} finally {
 		fixture.cleanup();
 	}

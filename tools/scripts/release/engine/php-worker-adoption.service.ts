@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
 import { git, readFile as readRevisionFile, type Root } from './git.helper.ts';
-import { loadRegistry, loadRegistryAt, type ComponentDef } from './registry.helper.ts';
+import { legacyComponentLayout, loadRegistry, loadRegistryAt, type ComponentDef } from './registry.helper.ts';
 
 export interface PhpWorkerAdoption {
 	readonly coreVersion: string;
@@ -11,9 +11,9 @@ export interface PhpWorkerAdoption {
 }
 
 function coreVersionAtRelease(revision: string, root: Root): string {
-	const registry = loadRegistryAt(revision, root);
-	const core = registry?.components.core;
-	if (!core?.manifest) throw new Error(`Worker release ${revision} has no registered core manifest`);
+	const historical = loadRegistryAt(revision, root);
+	const core = historical?.components.core ?? legacyComponentLayout(loadRegistry(root).components.core!);
+	if (!core?.manifest) throw new Error(`Worker release ${revision} has no core manifest`);
 	const raw = readRevisionFile(revision, core.manifest, root);
 	if (!raw) throw new Error(`Worker release ${revision} is missing ${core.manifest}`);
 	const match = /^version\s*=\s*"([^"]+)"/mu.exec(raw);
@@ -70,9 +70,16 @@ export function admitPhpWorkerManifest(raw: string, root: Root): PhpWorkerAdopti
 	};
 }
 
+function phpDefinitionAt(revision: string, root: Root): ComponentDef {
+	const historical = loadRegistryAt(revision, root);
+	const php = historical?.components.php ?? legacyComponentLayout(loadRegistry(root).components.php!);
+	if (!php) throw new Error(`Release registry at ${revision} has no PHP component`);
+	return php;
+}
+
 function phpManifestPath(root: Root, revision?: string): string {
 	const registry = revision ? loadRegistryAt(revision, root) : loadRegistry(root);
-	const php = registry?.components.php;
+	const php = registry?.components.php ?? (revision ? phpDefinitionAt(revision, root) : null);
 	if (!php) throw new Error('Release registry has no PHP component');
 	return `${php.path}/src/worker-assets.json`;
 }
@@ -85,9 +92,7 @@ export function phpWorkerAdoptionAt(revision: string, root: Root): PhpWorkerAdop
 }
 
 function legacyCorePinAt(revision: string, root: Root): string {
-	const registry = loadRegistryAt(revision, root);
-	const php = registry?.components.php;
-	if (!php) throw new Error(`Release registry at ${revision} has no PHP component`);
+	const php = phpDefinitionAt(revision, root);
 	const raw = readRevisionFile(revision, `${php.path}/src/VersionConstant.php`, root);
 	const match = raw && /CORE_VERSION\s*=\s*"([^"]+)"/u.exec(raw);
 	if (!match?.[1]) throw new Error(`Legacy PHP release ${revision} has no generated core version`);
@@ -139,7 +144,7 @@ export function adoptedCoreVersionAtRelease(
 	if (!definition.dependsOn.includes('core')) return null;
 	if (componentId === 'php') {
 		const pin = phpWorkerAdoptionAt(revision, root);
-		if (!pin) return coreVersionAtRelease(revision, root);
+		if (!pin) return legacyCorePinAt(revision, root);
 		const constantPath = `${definition.path}/src/VersionConstant.php`;
 		const constants = readRevisionFile(revision, constantPath, root);
 		const match = constants && /CORE_VERSION\s*=\s*"([^"]+)"/u.exec(constants);
