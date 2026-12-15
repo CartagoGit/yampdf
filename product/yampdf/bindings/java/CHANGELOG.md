@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.14 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.0.
+
+### Fixed
+
+- Expose bounded catalog inspection as an opt-in
+
 ## 0.1.13 - 2026-12-15
 
 ### Changed

@@ -4,6 +4,23 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.4 - 2026-12-15
+
+### Added
+
+- Share the Forest theme across the web apps
+
+### Changed
+
+- Serve responsive variants of the canonical logo
+- Reuse logo derivatives across local restarts
+- Retain the theme swatch token binding
+
+### Fixed
+
+- Preserve the linked locale from first paint
+- Preserve linked theme from the first paint
+
 ## 0.1.3 - 2026-12-14
 
 ### Added

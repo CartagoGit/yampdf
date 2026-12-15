@@ -6,6 +6,62 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-15
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.12.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.12.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.12.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.11.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.17. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.17. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.14. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.6.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.11. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.5. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.4. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Add bounded inspect metadata and form names
+- Inspect bounded page labels
+- Inspect bounded bookmark destinations
+- Inspect bounded attachment descriptors
+- Formalize opt-in catalog inspection contract
+- Expose opt-in catalog inspection
+- Share the Forest theme across the web apps
+- Traverse bounded nested name trees
+- Bound nested catalog trees
+
+### Changed
+
+- Serve responsive variants of the canonical logo
+- Reuse logo derivatives across local restarts
+- Retain the theme swatch token binding
+- Add 200k distinct file stress workload
+- Share bounded catalog tree budget
+
+### Fixed
+
+- Bound opt-in catalog inspection
+- Skip catalog traversal for regular inspect
+- Bound catalog form traversal by references
+- Cap catalog traversal entries
+- Reuse page index for bookmark targets
+- Preserve the linked locale from first paint
+- Unify declaration build configuration
+- Preserve inspect result compatibility for catalog opt-in
+- Bound catalog metadata and preserve inspect ABI
+- Bound catalog graph inputs and output bytes
+- Reject oversized catalog text at boundaries
+- Bound every catalog form entry
+- Preserve linked theme from the first paint
+- Verify keyboard quality controls and retain the prior PDF
+- Bound catalog tree references
+- Expose bounded catalog inspection as an opt-in
+- Report an older worker without catalog support
+
 ## [0.29.0] - 2026-12-15
 
 Lifecycle stage: pre-alpha.
