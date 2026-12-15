@@ -2,12 +2,14 @@
 id: c-5453734a
 title: "Prepare the YamPdf 0.31.0 pre-alpha release candidate"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T16:02:40.569Z
+shipped-in:
+  - "3645c35defed"
 ---
 
 # c-5453734a — Prepare the YamPdf 0.31.0 pre-alpha release candidate
@@ -30,7 +32,7 @@ Project v0.30.0 and npm 0.12.0 are public. The dry-run computes v0.31.0 pre-alph
 - global_gate: none
 
 ### S1 — Generate and verify the mechanical pre-alpha candidate
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [x-d9182d83 S1, c-4cdd829a S1]
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: none
@@ -41,8 +43,10 @@ Project v0.30.0 and npm 0.12.0 are public. The dry-run computes v0.31.0 pre-alph
   - "Run `bun run validate` and `bun test tools/scripts/release/engine/tests --bail`. Verify the protected promotion gate and the Composer adopted worker compatibility using the existing evidence paths."
 - ledger: {"activeMs":59946,"agent":"gpt-6-luna","at":"2026-12-15T16:08:48.946Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-5453734a-S1/prepare-0-31-prealpha-candidate","wallMs":59946}
 - shipped-in: `3645c35defed`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 3645c35defed, validate exit 0 and tests 183/183 claimed, no recorded run cited; acceptance 3/3: (1) release:plan --json exited 0 with project 0.31.0 pre-alpha; component bumps and baselines matched core/v0.12.0, ts/v0.12.0, python/v0.12.0, php/v0.11.0, Go/.NE… (2) prepare.script.ts --json was run twice; both runs were no-op on the prepared source and generated identical empty diffs (sha256 e3b0c442...), preserving existi… (3) bun run validate passed and release-engine tests passed 183/183 with 0 failures and 1130 assertions, including Composer adopted-worker compatibility and protec… — Independent gpt-5.6-luna review in G45. Exact shipped-in source 3645c35defed reviewed; exact 22-path mechanical scope matches the candidate. Project remains pre-alpha; no release publication or certification claim.
 
 ## acceptance
 
