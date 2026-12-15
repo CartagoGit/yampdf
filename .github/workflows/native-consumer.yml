@@ -132,8 +132,8 @@ jobs:
       - name: Verify native startup failure cleanup
         shell: bash
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/startup.log"
-      - name: Verify Linux x64 cancellation on worker death
-        if: matrix.target == 'linux-x64'
+      - name: Verify Linux cancellation on worker death
+        if: matrix.target == 'linux-x64' || matrix.target == 'linux-arm64'
         shell: bash
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1 --nocapture 2>&1 | tee "$RUNNER_TEMP/yampdf-native-consumer/cancel.log"
       - name: Render and publish through native Preview
