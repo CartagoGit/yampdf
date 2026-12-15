@@ -1,0 +1,408 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { prepareNativeWorker } from '../../../libs/native/native.helper.ts';
+
+const ROOT = join(import.meta.dir, '../../..');
+const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let server: PreviewServer | null = null;
+
+// Prepare the native fixture before Bun enters the five-second beforeAll hook.
+// A clean worktree can otherwise spend over a minute compiling the worker while
+// createPreviewServer is starting, producing a false hook timeout before any
+// browser assertion runs. Warm worktrees pay no cost here.
+prepareNativeWorker();
+
+async function evaluateCapabilityUi(
+	url: string,
+	width: number,
+	height: number,
+	expected: Awaited<ReturnType<typeof compileCapabilityCatalog>>,
+): Promise<Record<string, unknown>> {
+	if (!existsSync(ENGINE)) {
+		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
+		if (provision.status !== 0) throw new Error('engine fetch failed');
+	}
+	const availableOperations = operationOptionRecords(expected);
+	const browser = await openOwnedPreviewBrowser({
+		root: ROOT,
+		enginePath: ENGINE,
+		url,
+		profilePrefix: 'capability-browser-',
+		width,
+		height,
+		defaultEvaluateTimeoutMs: 30_000,
+		evaluateTimeoutMessage: () => 'Capability UI evaluation timed out',
+		startupStderr: 'capture',
+		startupError: (error, w, h, diagnostic) => `Capability UI at ${w}x${h}: ${String(error)} ${diagnostic}`,
+		readyTimeoutMs: 60_000,
+		readyEvaluationTimeoutMs: 2_000,
+		readyExpression: `(() => {
+			const operation = document.getElementById('operationType');
+			return Boolean(operation && !operation.disabled
+				&& operation.options.length === ${availableOperations.length}
+				&& document.getElementById('sdkLang')?.options.length === ${projectionLanguageRecords(expected).length});
+		})()`,
+	});
+	try {
+		return await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const rectsDoNotOverlap = (elements) => elements.every((element, index) => {
+				const rect = element.getBoundingClientRect();
+				return elements.slice(index + 1).every((next) => {
+					const other = next.getBoundingClientRect();
+					return rect.right <= other.left || other.right <= rect.left || rect.bottom <= other.top || other.bottom <= rect.top;
+				});
+			});
+			const fitsHorizontally = (elements) => elements.every((element) => {
+				const rect = element.getBoundingClientRect();
+				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth;
+			});
+			const scrollToAndCheckReachability = async (element) => {
+				element.focus({ preventScroll: true });
+				element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const rect = element.getBoundingClientRect();
+				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) return false;
+				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+					const style = getComputedStyle(ancestor);
+					if (![style.overflowX, style.overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
+					const clip = ancestor.getBoundingClientRect();
+					const left = clip.left + ancestor.clientLeft;
+					const top = clip.top + ancestor.clientTop;
+					if (rect.left < left || rect.top < top || rect.right > left + ancestor.clientWidth || rect.bottom > top + ancestor.clientHeight) return false;
+				}
+				return true;
+			};
+			const themeGeometry = {};
+			for (const themeName of ['brand', 'light', 'dark']) {
+				const themeSelect = byId('theme');
+				themeSelect.value = themeName;
+				themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const dataTab = byId('editorTabData');
+				dataTab.click();
+				await new Promise(requestAnimationFrame);
+				dataTab.focus();
+				dataTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+				await new Promise(requestAnimationFrame);
+				await new Promise(requestAnimationFrame);
+				const templateTab = byId('editorTabTemplates');
+				const keyboardFocusReachedTemplateTab = document.activeElement === templateTab
+					&& templateTab.getAttribute('aria-selected') === 'true' && templateTab.tabIndex === 0;
+				const tabs = [...document.querySelectorAll('.editor-tabs [role="tab"]')];
+				const operation = byId('operationType');
+				const template = byId('examples');
+				const render = byId('render');
+				const header = [operation.closest('.operation-workspace'), template.closest('.template-selector-field'), render, document.querySelector('.editor-tabs')];
+				const groupButtons = [...byId('templateOperationGroups').querySelectorAll('[data-operation-id]')];
+				const templateControls = [
+					byId('templateQuickSearch'), byId('templateQuickSearchClear'),
+					...byId('templateQuickList').querySelectorAll('button:not([hidden])'),
+				];
+				const templateControlsDoNotOverlap = rectsDoNotOverlap(templateControls);
+				const templateControlsFitViewport = fitsHorizontally(templateControls);
+				const representativeTemplate = byId('templateQuickList').querySelector('button:not([hidden])');
+				const representativeTemplateReachable = representativeTemplate
+					? await scrollToAndCheckReachability(representativeTemplate) : false;
+				const mergeGroup = byId('templateOperationGroups').querySelector('[data-operation-id="merge"]');
+				const operationGroupReachable = await scrollToAndCheckReachability(mergeGroup);
+				const focusOnOperationGroup = document.activeElement === mergeGroup;
+				mergeGroup.click();
+				await new Promise(requestAnimationFrame);
+				const transport = byId('templateTransportWorkspace');
+				const transportControls = [
+					transport.querySelector('.template-library__transport-copy'),
+					transport.querySelector('.template-library__operation-meta'),
+					byId('templateOpenMergeDialog'),
+				].filter((element) => element && !element.hidden);
+				const mergeAction = byId('templateOpenMergeDialog');
+				const mergeActionReachable = await scrollToAndCheckReachability(mergeAction);
+				themeGeometry[themeName] = {
+					themeApplied: document.documentElement.dataset.theme === themeName,
+					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
+					headerControlsFitViewport: fitsHorizontally(header),
+					tabsDoNotOverlap: rectsDoNotOverlap(tabs),
+					tabsFitViewport: fitsHorizontally(tabs),
+					keyboardFocusReachedTemplateTab,
+					operationGroupsDoNotOverlap: rectsDoNotOverlap(groupButtons),
+					operationGroupsFitViewport: fitsHorizontally(groupButtons),
+					templateControlsDoNotOverlap,
+					templateControlsFitViewport,
+					representativeTemplateReachable,
+					operationGroupReachable,
+					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
+					operationTransportFitsViewport: fitsHorizontally(transportControls),
+					mergeActionReachable,
+					operationGroupFocusReachedControl: focusOnOperationGroup,
+				};
+				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
+				byId('editorTabData').click();
+			}
+			byId('theme').value = 'brand';
+			byId('theme').dispatchEvent(new Event('change', { bubbles: true }));
+			const operation = byId('operationType');
+			const template = byId('examples');
+			const render = byId('render');
+			const groups = byId('templateOperationGroups');
+			const controls = [operation, template, render].map((element) => element.getBoundingClientRect());
+			const noOverlap = controls.every((rect, index) => controls.slice(index + 1).every((next) =>
+				rect.right <= next.left || next.right <= rect.left || rect.bottom <= next.top || next.bottom <= rect.top));
+			const reference = byId('operationInputReference');
+			reference.querySelector('summary').click();
+			const fieldList = byId('operationInputFields');
+			const referenceArea = fieldList.getBoundingClientRect();
+			const referenceVisible = reference.open && referenceArea.width > 0
+				&& referenceArea.left >= 0 && referenceArea.right <= innerWidth
+				&& fieldList.textContent.includes('imageOptimization') && fieldList.textContent.includes('lossless');
+
+			reference.querySelector('summary').click();
+
+			byId('editorTabData').click();
+			await new Promise(requestAnimationFrame);
+			const sdk = byId('sdkLang');
+			sdk.value = 'web-js';
+			sdk.dispatchEvent(new Event('change', { bubbles: true }));
+			const editor = byId('repeatTemplate');
+			editor.value = 'return it;';
+			editor.focus();
+			editor.setSelectionRange(9, 9);
+			editor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', ctrlKey: true, bubbles: true }));
+			const suggestions = byId('repeatSuggestionList');
+			const first = suggestions.querySelector('[data-completion-id="item"]');
+			const menuArea = suggestions.getBoundingClientRect();
+			const suggestionVisible = !suggestions.hidden && document.activeElement === first
+				&& menuArea.width > 0 && menuArea.left >= 0 && menuArea.right <= innerWidth;
+			first?.click();
+			const completedSource = editor.value;
+			const restoredFocus = document.activeElement === editor && suggestions.hidden;
+			sdk.value = 'c';
+			sdk.dispatchEvent(new Event('change', { bubbles: true }));
+			const cSuppressesCallbacks = byId('repeatSuggestion').hidden;
+			const initialOperation = operation.value;
+			const html = byId('html');
+			const initialHtml = html.value;
+			const initialPublication = document.documentElement.dataset.committedPublicationId;
+			byId('editorTabTemplates').click();
+			await new Promise(requestAnimationFrame);
+			const sources = byId('templateRenderWorkspace');
+			const transport = byId('templateTransportWorkspace');
+			const launch = byId('templateOpenMergeDialog');
+			const dialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+			const initialTemplates = byId('templateQuickList').querySelectorAll('button:not([hidden])').length;
+			groups.querySelector('[data-operation-id="merge"]').click();
+			const mergeMode = sources.hidden && !transport.hidden && !launch.hidden && !dialog.open
+				&& byId('templateOperationInputs').textContent.includes('inputs');
+			const example = byId('operationSdkExample');
+			const exampleLanguage = byId('operationSdkExampleLanguage');
+			exampleLanguage.value = 'java';
+			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+			const expectedExample = byId('operationSdkExampleSource').dataset.copySource;
+			let clipboardSource = '';
+			Object.defineProperty(navigator, 'clipboard', {
+				configurable: true, value: { writeText: async (source) => { clipboardSource = source; } },
+			});
+			byId('copyOperationSdkExample').click();
+			await new Promise(requestAnimationFrame);
+			const copiedJavaExample = !example.hidden && expectedExample?.includes('mergeBytes(')
+				&& clipboardSource === expectedExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
+
+			launch.focus();
+			launch.click();
+			const mergeOpened = dialog.open;
+			const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+			dialog.close();
+			await closed;
+			const mergeFocusRestored = document.activeElement === launch;
+			groups.querySelector('[data-operation-id="save"]').click();
+			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
+			const saveUsesSupportedExamples = !example.hidden
+				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php'].includes(value))
+				&& exampleLanguage.options.length === 4;
+
+			groups.querySelector('[data-operation-id="arrangePages"]').click();
+			exampleLanguage.value = 'python';
+			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+			const arrangementExample = byId('operationSdkExampleSource').dataset.copySource;
+			byId('copyOperationSdkExample').click();
+			await new Promise(requestAnimationFrame);
+			const copiedArrangementExample = !example.hidden && launch.hidden
+				&& [...exampleLanguage.options].map(({ value }) => value).sort().join(',') === 'js,php,python,ts'
+				&& arrangementExample?.includes('arrange_pages(') && arrangementExample.includes('arranged.pdf')
+				&& arrangementExample.includes("selection_order='interleaved'")
+				&& clipboardSource === arrangementExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
+
+			groups.querySelector('[data-operation-id="render"]').click();
+			const templateRoundTrip = !sources.hidden && transport.hidden
+				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
+				&& initialTemplates === 18;
+			const sourcePreserved = html.value === initialHtml
+				&& document.documentElement.dataset.committedPublicationId === initialPublication;
+			byId('editorTabData').click();
+			const chooseOperation = (id) => {
+				operation.value = id;
+				operation.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+			const presets = byId('repeatPreset');
+			const renderAllowsRepeatAuthoring = !presets.disabled;
+			chooseOperation('repeat');
+			await new Promise(requestAnimationFrame);
+			const variantId = [...presets.options].find(({ value }) => value !== 'custom')?.value;
+			const choosePreset = (id) => {
+				presets.value = id;
+				presets.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+			if (variantId) choosePreset(variantId);
+			const beforeSwitch = byId('repeatData').value;
+			chooseOperation('save');
+			const otherOperationHasNoPresets = presets.disabled
+				&& !byId('dataPresetOperationNotice').hidden && byId('repeatData').value === beforeSwitch;
+			chooseOperation('repeat');
+			const presetRestored = Boolean(variantId) && !presets.disabled && presets.value === variantId;
+			choosePreset('custom');
+			chooseOperation('save');
+			chooseOperation('repeat');
+			const customRemainsCustom = presets.value === 'custom' && byId('repeatData').value === beforeSwitch;
+			return {
+				operationValues: [...operation.options].map((option) => option.value),
+				languageValues: [...byId('sdkLang').options].map((option) => option.value),
+				summaryLanguageValues: [...byId('summaryLanguage').options].map((option) => option.value),
+				operationChips: groups.querySelectorAll('[data-operation-id]').length,
+				referenceVisible,
+				suggestionVisible,
+				completedSource,
+				restoredFocus,
+				cSuppressesCallbacks,
+				selectedOperation: initialOperation,
+				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
+				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
+				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
+			};
+		})()`) as Record<string, unknown>;
+	} finally {
+		await browser.close();
+	}
+}
+
+beforeAll(async () => {
+	server = await createPreviewServer({ port: 0 });
+	});
+
+afterAll(() => {
+	server?.stop();
+	server = null;
+});
+
+test('the preview serves the exact compiled library capability catalog without an engine call', async () => {
+	const runningServer = server;
+	if (!runningServer) throw new Error('Preview capability test server did not start');
+	const response = await fetch(`${runningServer.url}/api/capabilities`);
+	expect(response.status).toBe(200);
+	const received = await response.json();
+	const expected = await compileCapabilityCatalog(ROOT);
+	expect(received).toEqual(expected);
+	expect(expected.operations).toContainEqual(expect.objectContaining({ id: 'mergeFiles', resultKind: 'json' }));
+	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'java', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	expect(expected.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
+	expect(expected.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
+	expect(expected.languages.find((language) => language.id === 'java')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'mergeBytes' } });
+});
+
+test('operation and language records are catalog-derived and a synthetic operation needs no Preview edit', () => {
+	const catalog = parseCapabilityCatalog({
+		format: 'yampdf-capabilities',
+		catalogVersion: 1,
+		contractVersion: 0,
+		sourceSchema: 'job.schema.json',
+		operations: [
+			{
+				id: 'archive', source: 'transport', group: 'pdf', title: 'Archive PDF', description: 'Synthetic operation',
+				resultKind: 'pdf', bindingExport: 'archive', requiredFields: ['contractVersion', 'operation', 'inputs'], optionalFields: [],
+				examples: [{ id: 'archive-basic', title: 'Archive a PDF' }],
+			},
+		],
+		languages: [],
+	});
+	const records = operationOptionRecords(catalog);
+	expect(records).toHaveLength(1);
+	expect(records[0]).toMatchObject({ label: 'pdf / Archive PDF', operation: { id: 'archive' } });
+	expect(operationJob(catalog, 'archive', { inputs: ['a.pdf'] })).toEqual({
+		contractVersion: 0,
+		operation: 'archive',
+		inputs: ['a.pdf'],
+	});
+});
+
+test('SDK-only worker languages stay out of executable projection runtime choices', async () => {
+	const catalog = await compileCapabilityCatalog(ROOT);
+	expect(projectionLanguageRecords(catalog).map(({ id }) => id).sort()).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	expect(projectionLanguageRecords(catalog).some(({ id }) => id === 'go' || id === 'dotnet' || id === 'java')).toBe(false);
+});
+
+const viewportCases = [
+	{ width: 1440, height: 900 },
+	{ width: 1280, height: 640 },
+	{ width: 390, height: 844 },
+] as const;
+
+for (const viewport of viewportCases) {
+	test(`${viewport.width}x${viewport.height} Preview renders operations and languages from the compiled catalog without overlap across themes`, async () => {
+		const runningServer = server;
+		if (!runningServer) throw new Error('Preview capability test server did not start');
+		const expected = await compileCapabilityCatalog(ROOT);
+		const result = await evaluateCapabilityUi(runningServer.url, viewport.width, viewport.height, expected);
+		expect([...(result.operationValues as string[])].sort()).toEqual(operationOptionRecords(expected).map(({ operation }) => operation.id).sort());
+		expect([...(result.languageValues as string[])].sort()).toEqual(projectionLanguageRecords(expected).map(({ id }) => id).sort());
+		expect([...(result.summaryLanguageValues as string[])].sort()).toEqual([...(result.languageValues as string[])].sort());
+		expect(result.operationChips).toBe(operationOptionRecords(expected).length);
+		expect(result.selectedOperation).toBe('render');
+		expect(result.noOverlap).toBe(true);
+		const themeGeometry = result.themeGeometry as Record<string, Record<string, boolean>>;
+		expect(Object.keys(themeGeometry).sort()).toEqual(['brand', 'dark', 'light']);
+		for (const theme of ['brand', 'light', 'dark']) {
+			expect(themeGeometry[theme], `${viewport.width}x${viewport.height} ${theme} layout`).toEqual({
+				themeApplied: true,
+				headerControlsDoNotOverlap: true,
+				headerControlsFitViewport: true,
+				tabsDoNotOverlap: true,
+				tabsFitViewport: true,
+				keyboardFocusReachedTemplateTab: true,
+				operationGroupsDoNotOverlap: true,
+				operationGroupsFitViewport: true,
+				templateControlsDoNotOverlap: true,
+				templateControlsFitViewport: true,
+				representativeTemplateReachable: true,
+				operationGroupReachable: true,
+				operationTransportDoNotOverlap: true,
+				operationTransportFitsViewport: true,
+				mergeActionReachable: true,
+				operationGroupFocusReachedControl: true,
+			});
+		}
+		expect(result.referenceVisible).toBe(true);
+		expect(result.suggestionVisible).toBe(true);
+		expect(result.completedSource).toBe('return item;');
+		expect(result.restoredFocus).toBe(true);
+		expect(result.cSuppressesCallbacks).toBe(true);
+		expect({
+			mergeMode: result.mergeMode, mergeOpened: result.mergeOpened, mergeFocusRestored: result.mergeFocusRestored,
+			saveMode: result.saveMode, templateRoundTrip: result.templateRoundTrip, sourcePreserved: result.sourcePreserved,
+		}).toEqual({
+			mergeMode: true, mergeOpened: true, mergeFocusRestored: true, saveMode: true, templateRoundTrip: true, sourcePreserved: true,
+		});
+		expect(result.renderAllowsRepeatAuthoring).toBe(true);
+		expect(result.otherOperationHasNoPresets).toBe(true);
+		expect(result.presetRestored).toBe(true);
+		expect(result.customRemainsCustom).toBe(true);
+		expect(result.copiedJavaExample).toBe(true);
+		expect(result.saveUsesSupportedExamples).toBe(true);
+		expect(result.copiedArrangementExample).toBe(true);
+	}, 180_000);
+}
