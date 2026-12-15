@@ -2,7 +2,7 @@
 id: x-6ab21272
 title: "Use an unsigned deterministic PDF in npm native smoke"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
