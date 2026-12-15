@@ -399,6 +399,12 @@ fn handle_with_context(
         if op != "merge" && job.get("includeInspection").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
         }
+        let include_catalog = match job.get("includeCatalog") {
+            None => false,
+            Some(Value::Bool(value)) if op == "inspect" => *value,
+            Some(Value::Bool(_)) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeCatalog is only valid for inspect")),
+            Some(_) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeCatalog must be a boolean")),
+        };
         let include_image_evidence = match job.get("includeImageEvidence") {
             None => false,
             Some(Value::Bool(value)) if matches!(op.as_str(), "render" | "renderBatch" | "repeat") => *value,
@@ -471,7 +477,7 @@ fn handle_with_context(
                 let path = path_of(&inputs[0], "inputs[0]", &op)?;
                 std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
             };
-			let info = if job.get("includeCatalog").and_then(Value::as_bool).unwrap_or(false) { inspect_catalog(&bytes, &op)? } else { inspect(&bytes, &op)? };
+			let info = if include_catalog { inspect_catalog(&bytes, &op)? } else { inspect(&bytes, &op)? };
             if inline.is_some() && info.encrypted {
                 return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
             }
