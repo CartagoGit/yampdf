@@ -40,6 +40,10 @@ The brand 390x844 capability case intermittently reports bottom edges 844.063 or
   - "apps/preview/tests/capabilities.spec.ts: the synthetic genuinely clipped control remains reported with its ancestor and viewport diagnostics"
   - "apps/preview/tests/capabilities.spec.ts: the real template merge control is focused, scrolled into view, and clicked successfully at 390x844 across supported themes"
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail`, `bun run typecheck`, and `bun run validate` pass"
+- criterion-evidence: 1 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- criterion-evidence: 2 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- criterion-evidence: 3 pass apps/preview/tests/capabilities.spec.ts @b21bda8
+- criterion-evidence: 4 pass apps/preview/tests/capabilities.spec.ts @b21bda8
 
 ## acceptance
 
