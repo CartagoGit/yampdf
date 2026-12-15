@@ -8,9 +8,12 @@ require_once __DIR__ . '/InlinePdfLimitsConstant.php';
 require_once __DIR__ . '/VersionConstant.php';
 
 /** Reject worker-only result selectors from the PDF-only convenience helpers. */
-function _rejectPdfOnlyWorkerOptions(array $job): void
+function _rejectPdfOnlyWorkerOptions(array $job): string
 {
-    $operation = is_string($job['operation'] ?? null) ? $job['operation'] : 'worker';
+    $operation = $job['operation'] ?? null;
+    if (!in_array($operation, InlinePdfLimitsConstant::RENDER_OPERATIONS, true)) {
+        throw new YamPdfException('INVALID_INPUT', 'renderJob', 'neutral render job requires a supported operation');
+    }
     if (($job['includeImageEvidence'] ?? null) === true) {
         throw new YamPdfException('INVALID_INPUT', $operation, 'PDF-only render helpers do not return image evidence');
     }
@@ -18,6 +21,7 @@ function _rejectPdfOnlyWorkerOptions(array $job): void
         && (($job['repeat']['allowLargeOutput'] ?? null) === true)) {
         throw new YamPdfException('INVALID_INPUT', $operation, 'PDF-only repeat helpers do not return file receipts');
     }
+    return $operation;
 }
 
 /** @return string */
@@ -71,9 +75,9 @@ function render(array $job, ?Client $client = null): string
 /** Send an already-formed neutral render job without adding or removing contract fields. */
 function renderJob(array $job, ?Client $client = null): string
 {
+    $operation = _rejectPdfOnlyWorkerOptions($job);
     $c = $client ?? new Client();
-    _rejectPdfOnlyWorkerOptions($job);
-    return _pdfResult($c->call([$job], workingDirectory: '.')[0], (string) ($job['operation'] ?? 'worker'));
+    return _pdfResult($c->call([$job], workingDirectory: '.')[0], $operation);
 }
 
 /** @param list<array<string,mixed>> $documents */

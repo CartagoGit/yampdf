@@ -15,6 +15,7 @@ from .inline_pdf_limits_constant import (
     MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES,
     MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES,
     MAX_SIGNATURE_PATH_BYTES,
+    RENDER_OPERATIONS,
 )
 from .version_constant import (
     ABI_VERSION,
@@ -160,16 +161,19 @@ class YamPdfError(Exception):
         self.message = message
 
 
-def _reject_pdf_only_worker_options(job: dict) -> None:
+def _reject_pdf_only_worker_options(job: dict) -> str:
     if not isinstance(job, dict):
         raise YamPdfError("INVALID_INPUT", "renderJob", "neutral render job must be an object")
-    operation = job.get("operation") if isinstance(job.get("operation"), str) else "renderJob"
+    operation = job.get("operation")
+    if not isinstance(operation, str) or operation not in RENDER_OPERATIONS:
+        raise YamPdfError("INVALID_INPUT", "renderJob", "neutral render job requires a supported operation")
     if job.get("includeImageEvidence") is True:
         raise YamPdfError("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence")
     repeat = job.get("repeat")
     if operation == "repeat" and isinstance(repeat, dict):
         if repeat.get("allowLargeOutput") is True:
             raise YamPdfError("INVALID_INPUT", operation, "PDF-only repeat helpers do not return file receipts")
+    return operation
 
 
 def _pdf_result(result: object, operation: str) -> bytes:
@@ -362,8 +366,7 @@ def render(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120
 
 def render_job(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Send an already-formed neutral render job without normalizing its fields."""
-    _reject_pdf_only_worker_options(job)
-    operation = job.get("operation") if isinstance(job.get("operation"), str) else "renderJob"
+    operation = _reject_pdf_only_worker_options(job)
     return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], operation)
 
 

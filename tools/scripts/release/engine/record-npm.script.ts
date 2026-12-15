@@ -12,6 +12,8 @@ import { compareVersions, tryParseVersion } from './version.helper.ts';
 const repository = 'CartagoGit/yampdf';
 const workflowPath = '.github/workflows/publish-npm.yml';
 const publishStep = 'Publish the exact certified archive through npm trusted publishing';
+const attachmentJob = 'attach-npm-assets';
+const attachmentStep = 'Archive the exact public npm tarball on the TypeScript release';
 const registry = 'https://registry.npmjs.org';
 const sha = /^[a-f0-9]{40}$/u;
 const maxArtifactBytes = 16 * 1024 * 1024;
@@ -29,7 +31,16 @@ const githubRead: GithubRead = (path) => {
 };
 
 interface ReleaseRequest { projectTag: string; tsTag: string; run: number; attempt: number }
-interface JobResult { name: string; status: string; conclusion: string; completed_at?: string }
+interface JobResult { name: string; status: string; conclusion: string; started_at?: string; completed_at?: string }
+interface WorkflowJob extends JobResult {
+	id: number;
+	run_id: number;
+	run_attempt: number;
+	head_branch: string;
+	head_sha: string;
+	steps: JobResult[];
+}
+interface WorkflowJobs { total_count: number; jobs: WorkflowJob[] }
 interface WorkflowRun {
 	id: number;
 	run_attempt: number;
@@ -71,24 +82,108 @@ function taggedRelease({ projectTag, tsTag, run, attempt }: ReleaseRequest, root
 	return { commit, version, channel };
 }
 
-function certifiedWorkflow({ run, attempt }: ReleaseRequest, commit: string, read: GithubRead) {
-	const path = `actions/runs/${run}`;
-	const attemptPath = `${path}/attempts/${attempt}`;
-	const workflow = JSON.parse(read(attemptPath).toString()) as WorkflowRun;
-	if (workflow.id !== run || workflow.run_attempt !== attempt || workflow.event !== 'workflow_dispatch'
-		|| workflow.status !== 'completed' || workflow.conclusion !== 'success' || workflow.path !== workflowPath
-		|| workflow.head_branch !== 'main' || workflow.head_sha !== commit
-		|| workflow.repository?.full_name !== repository || workflow.head_repository?.full_name !== repository) {
-		throw new Error('Expected a successful protected npm workflow attempt at the tagged main commit');
-	}
-	const jobs = JSON.parse(read(`${attemptPath}/jobs?per_page=100`).toString()) as { jobs: (JobResult & { steps: JobResult[] })[] };
-	const publish = jobs.jobs.find(({ name }) => name === 'publish-npm');
-	const step = publish?.steps.find(({ name }) => name === publishStep);
-	if (publish?.status !== 'completed' || publish.conclusion !== 'success'
+function matchesWorkflow(workflow: WorkflowRun, run: number, attempt: number, commit: string): boolean {
+	return workflow.id === run && workflow.run_attempt === attempt && workflow.event === 'workflow_dispatch'
+		&& workflow.status === 'completed' && workflow.path === workflowPath
+		&& workflow.head_branch === 'main' && workflow.head_sha === commit
+		&& workflow.repository?.full_name === repository && workflow.head_repository?.full_name === repository;
+}
+
+function namedJobResult<Result extends JobResult>(results: readonly Result[], name: string): Result | undefined {
+	const matches = results.filter((result) => result.name === name);
+	return matches.length === 1 ? matches[0] : undefined;
+}
+
+function successfulPublisher({ jobs }: WorkflowJobs) {
+	const job = namedJobResult(jobs, 'publish-npm');
+	const step = job && namedJobResult(job.steps, publishStep);
+	if (job?.status !== 'completed' || job.conclusion !== 'success'
 		|| step?.status !== 'completed' || step.conclusion !== 'success' || !step.completed_at
 		|| !Number.isFinite(Date.parse(step.completed_at))) {
 		throw new Error('The protected job must have successfully published the certified archive');
 	}
+	return { job, step, publishedAt: step.completed_at };
+}
+
+function checkedJobPage({ total_count: totalCount, jobs }: WorkflowJobs, run: number, attempt: number, commit: string) {
+	const byName = new Map(jobs.map((job) => [job.name, job]));
+	if (totalCount !== jobs.length || byName.size !== jobs.length || jobs.some((job) =>
+		!positiveId(job.id) || job.run_id !== run || job.run_attempt !== attempt || job.head_branch !== 'main'
+		|| job.head_sha !== commit || job.status !== 'completed')) {
+		throw new Error('Expected complete job evidence for the protected npm workflow attempt');
+	}
+	return byName;
+}
+
+function executionWindow(result: JobResult) {
+	const start = Date.parse(result.started_at ?? '');
+	const end = Date.parse(result.completed_at ?? '');
+	return Number.isFinite(start) && start <= end ? { start, end } : undefined;
+}
+
+function sameExecution(original: JobResult, replay: JobResult): boolean {
+	return executionWindow(original) !== undefined
+		&& replay.started_at === original.started_at && replay.completed_at === original.completed_at;
+}
+
+function attachmentEvidence(job: WorkflowJob | undefined, conclusion: 'failure' | 'success') {
+	if (!job || job.conclusion !== conclusion) return undefined;
+	const step = namedJobResult(job.steps, attachmentStep);
+	if (step?.status !== 'completed' || step.conclusion !== conclusion) return undefined;
+	const jobTime = executionWindow(job);
+	const stepTime = executionWindow(step);
+	if (jobTime && stepTime && jobTime.start <= stepTime.start && stepTime.end <= jobTime.end) return jobTime;
+	return undefined;
+}
+
+function recoveredAttachmentAttempt(
+	{ run, attempt }: ReleaseRequest, commit: string, original: WorkflowJobs,
+	publisher: ReturnType<typeof successfulPublisher>, read: GithubRead,
+): number {
+	const initialJobs = checkedJobPage(original, run, attempt, commit);
+	const initialAttachment = attachmentEvidence(initialJobs.get(attachmentJob), 'failure');
+	if (!initialAttachment || Array.from(initialJobs.values()).some(({ name, conclusion }) =>
+		name !== attachmentJob && conclusion !== 'success' && conclusion !== 'skipped')) {
+		throw new Error('Only failure of the npm release attachment can be recovered');
+	}
+	const path = `actions/runs/${run}`;
+	const retry = JSON.parse(read(path).toString()) as WorkflowRun;
+	const laterAttempt = retry.run_attempt;
+	if (!positiveId(laterAttempt) || laterAttempt <= attempt || !matchesWorkflow(retry, run, laterAttempt, commit)
+		|| retry.conclusion !== 'success') {
+		throw new Error('Expected a later successful attempt of the same protected npm workflow');
+	}
+	const retryPage = JSON.parse(read(`${path}/attempts/${laterAttempt}/jobs?per_page=100`).toString()) as WorkflowJobs;
+	const retryJobs = checkedJobPage(retryPage, run, laterAttempt, commit);
+	const retryAttachment = attachmentEvidence(retryJobs.get(attachmentJob), 'success');
+	if (!retryAttachment || retryAttachment.start < initialAttachment.end) {
+		throw new Error('The later attempt must have archived the exact public npm tarball');
+	}
+	const replayedPublisher = successfulPublisher(retryPage);
+	if (!sameExecution(publisher.job, replayedPublisher.job) || !sameExecution(publisher.step, replayedPublisher.step)) {
+		throw new Error('The later attempt must not repeat the successful npm publication');
+	}
+	if (retryJobs.size !== initialJobs.size || Array.from(initialJobs.values()).some((job) => {
+		if (job.name === attachmentJob) return false;
+		const replay = retryJobs.get(job.name);
+		return !replay || replay.conclusion !== job.conclusion || (job.conclusion === 'success' && !sameExecution(job, replay));
+	})) {
+		throw new Error('The later npm workflow must only retry the release attachment');
+	}
+	return laterAttempt;
+}
+
+function certifiedWorkflow(request: ReleaseRequest, commit: string, read: GithubRead) {
+	const { run, attempt } = request;
+	const path = `actions/runs/${run}`;
+	const attemptPath = `${path}/attempts/${attempt}`;
+	const workflow = JSON.parse(read(attemptPath).toString()) as WorkflowRun;
+	if (!matchesWorkflow(workflow, run, attempt, commit) || (workflow.conclusion !== 'success' && workflow.conclusion !== 'failure')) {
+		throw new Error('Expected a completed protected npm workflow attempt at the tagged main commit');
+	}
+	const jobs = JSON.parse(read(`${attemptPath}/jobs?per_page=100`).toString()) as WorkflowJobs;
+	const publisher = successfulPublisher(jobs);
+	const attachmentAttempt = workflow.conclusion === 'failure' ? recoveredAttachmentAttempt(request, commit, jobs, publisher, read) : undefined;
 	const { artifacts } = JSON.parse(read(`${path}/artifacts?per_page=100`).toString()) as { artifacts: WorkflowArtifact[] };
 	const candidates = artifacts.filter(({ name }) => name === `registry-candidate-${run}-${attempt}`);
 	const artifact = candidates[0];
@@ -98,7 +193,7 @@ function certifiedWorkflow({ run, attempt }: ReleaseRequest, commit: string, rea
 	}
 	const zip = read(`actions/artifacts/${artifact.id}/zip`);
 	if (zip.length > maxArtifactBytes || artifact.digest !== `sha256:${digest(zip)}`) throw new Error('Registry candidate ZIP digest mismatch');
-	return { zip, artifactId: artifact.id, artifactDigest: artifact.digest, publishedAt: step.completed_at };
+	return { zip, artifactId: artifact.id, artifactDigest: artifact.digest, publishedAt: publisher.publishedAt, attachmentAttempt };
 }
 
 function digest(bytes: Buffer): string {
@@ -312,6 +407,7 @@ export async function recordNpmPublication(
 		workflow: {
 			repository, path: workflowPath, run: request.run, attempt: request.attempt,
 			artifactId: workflow.artifactId, artifactDigest: workflow.artifactDigest,
+			...(workflow.attachmentAttempt === undefined ? {} : { attachmentAttempt: workflow.attachmentAttempt }),
 		},
 	});
 }

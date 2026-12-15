@@ -5,6 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { SDK_RENDER_OPERATIONS } from '../../../libs/capabilities/capability.model.ts';
+import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.model.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
 import bindingSchema from '../../../product/yampdf/bindings/capability.schema.json';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
@@ -75,7 +76,10 @@ async function evaluateCapabilityUi(
 				const rect = element.getBoundingClientRect();
 				const target = { id: element.id, rect: rect.toJSON() };
 				const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
-				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
+				const physicalPixelTolerance = 1 / Math.max(1, devicePixelRatio);
+				const exceeds = (value, limit) => value - limit > physicalPixelTolerance;
+				if (rect.width <= 0 || rect.height <= 0 || rect.left < -physicalPixelTolerance || rect.top < -physicalPixelTolerance
+					|| exceeds(rect.right, innerWidth) || exceeds(rect.bottom, innerHeight)) {
 					return { kind: 'viewport', target, viewport };
 				}
 				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
@@ -86,7 +90,8 @@ async function evaluateCapabilityUi(
 					const top = clip.top + ancestor.clientTop;
 					const right = left + ancestor.clientWidth;
 					const bottom = top + ancestor.clientHeight;
-					if (rect.left < left || rect.top < top || rect.right > right || rect.bottom > bottom) {
+					if (rect.left < left - physicalPixelTolerance || rect.top < top - physicalPixelTolerance
+						|| exceeds(rect.right, right) || exceeds(rect.bottom, bottom)) {
 						const constraint = {
 							id: ancestor.id, className: ancestor.className, overflowX, overflowY,
 							left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
@@ -97,9 +102,28 @@ async function evaluateCapabilityUi(
 				}
 				return null;
 			};
+			const toleranceFixture = document.createElement('button');
+			toleranceFixture.id = 'capabilities-subpixel-tolerance';
+		toleranceFixture.style.cssText = 'position:fixed;left:8px;top:calc(100vh - 36px);width:24px;height:36.07px;padding:0;min-height:0;appearance:none';
+			document.body.append(toleranceFixture);
+		const toleranceResult = await scrollToAndMeasureClipping(toleranceFixture);
+		let toleranceClicked = false;
+		toleranceFixture.addEventListener('click', () => { toleranceClicked = true; }, { once: true });
+		toleranceFixture.click();
+		toleranceFixture.remove();
+		const clippedFixture = document.createElement('div');
+		clippedFixture.id = 'capabilities-real-clipping';
+		clippedFixture.style.cssText = 'position:fixed;left:8px;top:8px;width:10px;height:10px;overflow:clip;opacity:0';
+		const clippedSyntheticControl = document.createElement('button');
+		clippedSyntheticControl.id = 'capabilities-clipped-control';
+		clippedSyntheticControl.style.cssText = 'display:block;width:24px;height:24px;padding:0';
+		clippedFixture.append(clippedSyntheticControl);
+		document.body.append(clippedFixture);
+		const clippedSyntheticResult = await scrollToAndMeasureClipping(clippedSyntheticControl);
+		clippedFixture.remove();
 			const themeGeometry = {};
 			const mergeActionClipping = {};
-			for (const themeName of ['brand', 'light', 'dark']) {
+			for (const themeName of ${JSON.stringify(PREVIEW_LINK_THEMES)}) {
 				const themeSelect = byId('theme');
 				themeSelect.value = themeName;
 				themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -144,6 +168,13 @@ async function evaluateCapabilityUi(
 				const mergeAction = byId('templateOpenMergeDialog');
 				const mergeActionFailure = await scrollToAndMeasureClipping(mergeAction);
 				if (mergeActionFailure) mergeActionClipping[themeName] = { operation: 'merge', ...mergeActionFailure };
+				mergeAction.focus();
+				const mergeActionFocused = document.activeElement === mergeAction;
+				mergeAction.click();
+				await new Promise(requestAnimationFrame);
+				const mergeDialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+				const mergeActionOpened = Boolean(mergeDialog?.open);
+				mergeDialog?.close();
 				themeGeometry[themeName] = {
 					themeApplied: document.documentElement.dataset.theme === themeName,
 					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
@@ -160,6 +191,8 @@ async function evaluateCapabilityUi(
 					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
 					operationTransportFitsViewport: fitsHorizontally(transportControls),
 					mergeActionReachable: mergeActionFailure === null,
+					mergeActionFocused,
+					mergeActionOpened,
 					operationGroupFocusReachedControl: focusOnOperationGroup,
 				};
 				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
@@ -314,7 +347,7 @@ async function evaluateCapabilityUi(
 				restoredFocus,
 				cSuppressesCallbacks,
 				selectedOperation: initialOperation,
-				mergeActionClipping, clippedControl,
+				mergeActionClipping, clippedControl, toleranceResult, toleranceClicked, clippedSyntheticResult,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
@@ -440,9 +473,9 @@ for (const viewport of viewportCases) {
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
 		const themeGeometry = result.themeGeometry as Record<string, Record<string, boolean>>;
-		expect(Object.keys(themeGeometry).sort()).toEqual(['brand', 'dark', 'light']);
+		expect(Object.keys(themeGeometry).sort()).toEqual([...PREVIEW_LINK_THEMES].sort());
 		const mergeActionClipping = result.mergeActionClipping as Record<string, unknown>;
-		for (const theme of ['brand', 'light', 'dark']) {
+		for (const theme of PREVIEW_LINK_THEMES) {
 			const layout = `${viewport.width}x${viewport.height} ${theme} layout`;
 			const clipping = mergeActionClipping[theme];
 			expect(themeGeometry[theme], clipping ? `${layout}: ${JSON.stringify(clipping)}` : layout).toEqual({
@@ -461,9 +494,18 @@ for (const viewport of viewportCases) {
 				operationTransportDoNotOverlap: true,
 				operationTransportFitsViewport: true,
 				mergeActionReachable: true,
+				mergeActionFocused: true,
+				mergeActionOpened: true,
 				operationGroupFocusReachedControl: true,
 			});
 		}
+		expect(result.toleranceResult).toBe(null);
+		expect(result.toleranceClicked).toBe(true);
+		expect(result.clippedSyntheticResult).toMatchObject({
+			kind: 'ancestor',
+			target: { id: 'capabilities-clipped-control' },
+			constraint: { id: 'capabilities-real-clipping', overflowX: 'clip', overflowY: 'clip' },
+		});
 		expect(result.clippedControl).toMatchObject({
 			kind: 'ancestor',
 			target: { id: 'capabilities-clipped-control' },
