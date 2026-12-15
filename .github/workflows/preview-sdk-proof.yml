@@ -121,6 +121,7 @@ jobs:
         run: |
           source="$RUNNER_TEMP/yampdf-proof-source"
           seed="$RUNNER_TEMP/yampdf-proof-dependencies"
+          worker_inputs="$RUNNER_TEMP/yampdf-proof-workers"
           mkdir -p "$seed/cargo"
           git clone --no-hardlinks --no-checkout . "$source"
           git -C "$source" checkout --detach "$PROJECT_COMMIT"
@@ -135,7 +136,7 @@ jobs:
           bun install --frozen-lockfile
           bun run toolbox build
           bun run build
-          (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$RUNNER_TEMP/yampdf-proof-workers" \
+          (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" \
             bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts")
           mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
           ln -sT "$source/.cache/yampdf/engine" "$GITHUB_WORKSPACE/.cache/yampdf/engine"
@@ -150,14 +151,16 @@ jobs:
           if [[ -f "$dotnet_capability" ]]; then
             dotnet_enabled=$(jq -r 'any(.languages[]; .sdkExecution.runtime == "dotnet")' "$dotnet_capability")
           fi
-          docker run "${docker_args[@]}" --network none yampdf-toolbox bash -euc '
+          docker run "${docker_args[@]}" --network none \
+            -e YAMPDF_RELEASE_WORKER_DIR=/release-workers -v "$worker_inputs:/release-workers:ro" \
+            yampdf-toolbox bash -euc '
             bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts
             components=(python php)
             if [[ "$1" == true ]]; then components+=(dotnet); fi
             for component in "${components[@]}"; do
               bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
             done
-          ' prepare-preview-sdks "$dotnet_enabled
+          ' prepare-preview-sdks "$dotnet_enabled"
       - name: Run selected SDK Preview and browser proofs
         env:
           GH_TOKEN: ${{ github.token }}
