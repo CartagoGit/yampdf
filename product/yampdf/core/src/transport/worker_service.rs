@@ -211,7 +211,7 @@ fn inspection_json(info: InspectResult) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
 	let mut result = json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted});
 	if let Some(catalog) = info.catalog {
-		result["catalog"] = json!({"metadata":catalog.metadata,"formNames":catalog.form_names,"formNamesTruncated":catalog.form_names_truncated,"pageLabels":catalog.page_labels,"bookmarks":catalog.bookmarks.iter().map(|(title, page)| json!({"title":title,"page":page})).collect::<Vec<_>>()});
+		result["catalog"] = json!({"metadata":catalog.metadata,"formNames":catalog.form_names,"formNamesTruncated":catalog.form_names_truncated,"pageLabels":catalog.page_labels,"bookmarks":catalog.bookmarks.iter().map(|(title, page)| json!({"title":title,"page":page})).collect::<Vec<_>>(),"attachments":catalog.attachments});
 	}
 	result
 }

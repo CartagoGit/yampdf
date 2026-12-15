@@ -39,12 +39,21 @@ fn catalog_pdf() -> Vec<u8> {
 	doc.objects.insert(outlines, Object::Dictionary(Dictionary::from_iter([
 		("First", Object::Reference(first)),
 	])));
+	let names = doc.new_object_id();
+	doc.objects.insert(names, Object::Dictionary(Dictionary::from_iter([
+		("Names", Object::Array(vec![Object::string_literal("report.txt"), Object::Dictionary(Dictionary::new())])),
+	])));
+	let name_tree = doc.new_object_id();
+	doc.objects.insert(name_tree, Object::Dictionary(Dictionary::from_iter([
+		("EmbeddedFiles", Object::Reference(names)),
+	])));
 	doc.objects.insert(catalog, Object::Dictionary(Dictionary::from_iter([
 		("Type", Object::Name(b"Catalog".to_vec())),
 		("Pages", Object::Reference(pages)),
 		("AcroForm", Object::Reference(acroform)),
 		("PageLabels", Object::Reference(labels)),
 		("Outlines", Object::Reference(outlines)),
+		("Names", Object::Reference(name_tree)),
 	])));
 	let info = doc.new_object_id();
 	doc.objects.insert(info, Object::Dictionary(Dictionary::from_iter([
@@ -67,4 +76,5 @@ fn catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	assert!(!catalog.form_names_truncated);
 	assert_eq!(catalog.page_labels, vec!["0:Front-"]);
 	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), None), ("Second".to_owned(), None)]);
+	assert_eq!(catalog.attachments, vec!["report.txt"]);
 }

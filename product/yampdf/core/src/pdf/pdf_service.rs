@@ -74,6 +74,7 @@ pub struct CatalogInspection {
 	pub form_names_truncated: bool,
 	pub page_labels: Vec<String>,
 	pub bookmarks: Vec<(String, Option<usize>)>,
+	pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,7 +293,19 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 	let mut form_names_truncated = false;
 	let mut page_labels = Vec::new();
 	let mut bookmarks = Vec::new();
+	let mut attachments = Vec::new();
 	if let Ok(catalog) = doc.catalog() {
+		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
+			if let Ok(embedded) = names.get_deref(b"EmbeddedFiles", doc).and_then(Object::as_dict) {
+				if let Ok(entries) = embedded.get_deref(b"Names", doc).and_then(Object::as_array) {
+					for pair in entries.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
+						if let Some(value) = pair.first().and_then(|v| v.as_str().ok()) {
+							attachments.push(String::from_utf8_lossy(&value[..value.len().min(4096)]).into_owned());
+						}
+					}
+				}
+			}
+		}
 		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
 			let mut next = outlines.get(b"First").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
 			let mut seen = HashSet::new();
@@ -349,7 +362,7 @@ fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
 			}
 		}
 	}
-	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated, page_labels, bookmarks }) }
+	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated, page_labels, bookmarks, attachments }) }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
