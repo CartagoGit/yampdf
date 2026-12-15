@@ -2,7 +2,7 @@
 id: x-24475610
 title: "Keep Preview merge cache assertions independent of archived evidence"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -41,6 +41,8 @@ The complete Preview run at 2baddda48 passed 425 tests with eight configured ski
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
 - criterion-evidence: 2 pass apps/preview/tests/merge-session.spec.ts @e38d2e1
+- ledger: {"activeMs":230711,"agent":"gpt-6-luna","at":"2026-12-15T06:07:37.711Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-24475610-S1/isolate-preview-merge-cache-test","wallMs":230711}
+- shipped-in: `bfcdbc064654`
 
 ## acceptance
 
