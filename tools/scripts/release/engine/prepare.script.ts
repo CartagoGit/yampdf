@@ -133,14 +133,13 @@ function prepareProject(): void {
 	if (projectManifestAfter !== projectManifestBefore) writeFileSync(projectManifestPath, projectManifestAfter);
 }
 
-const coreVersion = plan.components.find((component) => component.component === 'core')?.nextVersion;
 const prepared = plan.components.filter((component) => component.publish).map((component) => {
 	const def = registry.components[component.component]!;
 	const path = def.manifest && def.versionField ? join(ROOT, def.manifest) : null;
 	const before = path ? readFileSync(path, 'utf8') : null;
 	const versioned = path ? writeManifestVersion(def, component.nextVersion) : null;
-	const after = versioned && coreVersion && def.dependsOn.includes('core')
-		? adoptCore(def, component.component, versioned, coreVersion) : versioned;
+	const after = versioned && component.adoptedCoreVersion
+		? adoptCore(def, component.component, versioned, component.adoptedCoreVersion) : versioned;
 	return { component, def, path, before, after };
 });
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
