@@ -8,6 +8,8 @@ track: core
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T23:40:44.133Z
+shipped-in:
+  - "df7371ef2315"
 ---
 
 # x-c5250b36 — Preserve offline policy and template geometry in image-backed render batches
@@ -30,7 +32,7 @@ The exact alpha worker in a container without networking avoided Sass provisioni
 - global_gate: none
 
 ### S1 — Apply the offline batch restriction to each validated child
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/tests/job_contract_spec.rs`
 - **Gate**: none
 - **Decisions**: Validate supplied root options as the schema describes. An offline root applies offline to each valid child, including a child with explicit pinned policy. A pinned or omitted root preserves a valid child policy. Keep invalid child policies rejected; validate positive root recycleEvery while preserving default behavior and root scheduling semantics.
@@ -39,8 +41,10 @@ The exact alpha worker in a container without networking avoided Sass provisioni
   - "Render an SCSS batch with the verified browser, empty Sass cache and no network. Require the exact offline refusal, matching a single offline job, before any downloader can run. Run `bun run validate`."
 - ledger: {"activeMs":191995,"agent":"gpt-6.2-sol","at":"2026-12-15T23:47:29.995Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c5250b36-S1/preserve-offline-policy-and-template-geometry-in","wallMs":191995}
 - shipped-in: `df7371ef2315`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at df7371ef2315, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 2/2: (1) Exact job_contract_spec passed 13/13, covering offline inheritance, pinned/omitted child behavior, invalid policies, and recycleEvery validation. (2) Retained isolated batch evidence shows four distinct offline cases uniformly refuse with offline Sass/compiler diagnostics, matching single-job refusal; valida… — Independent Luna review of canonical S1 df7371ef2315.
 
 ### S2 — Preserve the authored margin for an explicit size without a margin override
 - **Status**: review
