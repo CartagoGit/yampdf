@@ -8,7 +8,7 @@ let pdfJsModule: Promise<PdfJsModule> | null = null;
 
 async function loadPdfJs(): Promise<PdfJsModule> {
 	return pdfJsModule ??= import('pdfjs-dist/build/pdf.mjs').then((module) => {
-		module.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
+		module.GlobalWorkerOptions.workerSrc ||= '/pdf.worker.js';
 		return module;
 	}).catch((error) => {
 		pdfJsModule = null;
