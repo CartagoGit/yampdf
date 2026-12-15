@@ -2,7 +2,7 @@
 id: c-c3a1f090
 title: "Prepare the first YamPdf alpha candidate from reviewed source"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
