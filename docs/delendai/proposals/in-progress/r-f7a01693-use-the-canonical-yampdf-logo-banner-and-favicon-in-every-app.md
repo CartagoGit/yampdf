@@ -2,7 +2,7 @@
 id: r-f7a01693
 title: "Use the canonical YamPdf logo, banner and favicon in every app"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
