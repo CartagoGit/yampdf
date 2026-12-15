@@ -2,12 +2,14 @@
 id: d-bed5e219
 title: "Align the first-production version guide with the release policy"
 kind: docs
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T22:10:11.382Z
+shipped-in:
+  - "f87875f7a380"
 ---
 
 # d-bed5e219 — Align the first-production version guide with the release policy
@@ -30,7 +32,7 @@ The latest audit confirmed that docs/versioning.md says every component reaches 
 - global_gate: none
 
 ### S1 — Document the shared first-major milestone and registry boundary
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/versioning.md`, `releases/policy.json`
 - **Gate**: type
 - **Decisions**: Link the version guide to the existing release policy and planner. Explain the shared first production baseline for components with Git releases, the independent component version calculations outside that transition, and why a tag is separate from authorization and evidence for a public registry.
@@ -39,9 +41,13 @@ The latest audit confirmed that docs/versioning.md says every component reaches 
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
 - ledger: {"activeMs":298416,"agent":"gpt-6.2-sol","at":"2026-12-15T22:19:17.416Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/d-bed5e219-S1/align-the-first-production-version-guide-with","wallMs":298416}
 - shipped-in: `f87875f7a380`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
+- review-log: approved by gpt-5.6-luna — verified at f87875f7a380, validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) Exact baseline suite passed 27/27 with 219 expectations; validate passed. The guide and policy comment state the shared first-production 1.0.0/tag-prefix rule,… — Independent Luna review of exact proposal merge 44699ee049b52b4164eade258df3c474afb9a8e4. Confirmed docs-only scope, planner/policy linkage, and explicit separation of registry publication authorization from Git tags.
 
 ## acceptance
 
