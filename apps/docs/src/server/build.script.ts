@@ -1,9 +1,9 @@
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
-import { h } from "preact";
+import { h, type ComponentChildren } from "preact";
 import { compile } from "sass";
-import { SiteLayout } from "../components/site-layout.component";
+import { DocsThemeBootstrap, SiteLayout } from "../components/site-layout.component";
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { buildBrandLogoVariants } from "../../../../libs/app-shell/brand-variants.service.ts";
 import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
@@ -31,7 +31,20 @@ const defaultOutput = join(appRoot, "dist");
 const distribution = loadDistribution();
 const runtimeNames = { bun: "Bun", python: "Python", php: "PHP" };
 
-async function writePage(output: string, route: string, html: string): Promise<void> {
+async function buildThemeBootstrap(): Promise<string> {
+  const bundle = await Bun.build({
+    entrypoints: [join(appRoot, "src/client/site-theme-bootstrap.ui.ts")],
+    format: "iife",
+    target: "browser",
+    minify: true,
+  });
+  const [bootstrap] = bundle.outputs;
+  if (!bundle.success || !bootstrap || bundle.outputs.length !== 1) throw new Error("Could not build the Docs theme bootstrap");
+  return (await bootstrap.text()).replace(/<\/script/giu, "<\\/script");
+}
+
+async function writePage(output: string, route: string, page: ComponentChildren, themeBootstrap: string): Promise<void> {
+  const html = render(h(DocsThemeBootstrap.Provider, { value: themeBootstrap }, page));
   const directory = join(output, route);
   await mkdir(directory, { recursive: true });
   await writeFile(join(directory, "index.html"), `<!doctype html>${html}`);
@@ -42,7 +55,9 @@ export async function buildDownloadsPages(
   siteOutput: string,
   base: string,
   snapshotPath = resolve(repositoryRoot, process.env.YAMPDF_DOWNLOADS_SNAPSHOT ?? "data/package-downloads/latest.json"),
+  themeBootstrap?: string,
 ): Promise<number> {
+  const themeScript = themeBootstrap ?? await buildThemeBootstrap();
   const catalog = resolvePackageIdentities(repositoryRoot);
   const snapshot = await readDownloadSnapshot(snapshotPath).catch((error: NodeJS.ErrnoException) => {
     if (error.code !== "ENOENT") console.warn("Package downloads snapshot rejected", error.message);
@@ -69,7 +84,7 @@ export async function buildDownloadsPages(
       const routePath = packageId ? `${route}/${packageId}` : route;
       const title = packageId ? catalog.find(({ componentId }) => componentId === packageId)?.title : downloadsCopy[locale].title;
       const view = h(DownloadsView, { locale, prefix, ...data, ...(packageId && { packageId }) });
-      const html = render(h(SiteLayout, {
+      const page = h(SiteLayout, {
         locale, base, routePath, title: `YamPdf · ${title}`,
         children: [
           h("div", {
@@ -79,15 +94,21 @@ export async function buildDownloadsPages(
           }, view),
           h("script", { src: `${base}assets/downloads.ui.js`, type: "module" }),
         ],
-      }));
-      await writePage(siteOutput, routePath, html);
+      });
+      await writePage(siteOutput, routePath, page, themeScript);
       routes += 1;
     }
   }
   return routes;
 }
 
-export async function buildBenchmarksPages(repositoryRoot: string, output: string, base: string): Promise<number> {
+export async function buildBenchmarksPages(
+  repositoryRoot: string,
+  output: string,
+  base: string,
+  themeBootstrap?: string,
+): Promise<number> {
+  const themeScript = themeBootstrap ?? await buildThemeBootstrap();
   const snapshot = await readStudioSnapshot(studioArtifactPath(repositoryRoot));
   const assets = join(output, "assets/benchmarks");
   const assetUrl = `${base}assets/benchmarks/`;
@@ -120,7 +141,7 @@ export async function buildBenchmarksPages(repositoryRoot: string, output: strin
   if (!client.success) throw new Error("Could not build benchmark controls");
   for (const locale of ["en", "es"] as const) {
     const routePath = docsRoutePath(locale, DOCS_PAGES.benchmarks);
-    const html = render(h(SiteLayout, {
+    const page = h(SiteLayout, {
       locale, base, routePath, title: `YamPdf · ${locale === "es" ? "Comparativas" : "Benchmarks"}`,
       children: [
         h("div", {
@@ -130,8 +151,8 @@ export async function buildBenchmarksPages(repositoryRoot: string, output: strin
         }, h(StudioView, { locale, assetBase: `${assetUrl}evidence/`, data: snapshot.data })),
         h("script", { src: `${assetUrl}studio.ui.js`, type: "module" }),
       ],
-    }));
-    await writePage(output, routePath, html);
+    });
+    await writePage(output, routePath, page, themeScript);
   }
   return 2;
 }
@@ -190,6 +211,7 @@ ${studioStyles}`);
     minify: true,
   });
   if (!controls.success) throw new Error("Could not build docs controls");
+  const themeScript = await buildThemeBootstrap();
 
   const playgroundExamples: PlaygroundExample[] = [];
   for (const operation of catalog.operations) {
@@ -245,30 +267,26 @@ ${studioStyles}`);
     ),
   ];
   for (const route of routes) {
-    const html =
+    const page =
       route.page === "home"
-        ? render(
-            h(HomePage, { locale: route.locale, base, routePath: route.path }),
-          )
+        ? h(HomePage, { locale: route.locale, base, routePath: route.path })
         : route.page === "distribution"
-          ? render(
-            h(DistributionPage, {
+          ? h(DistributionPage, {
               locale: route.locale,
               base,
               routePath: route.path,
               distribution,
-            }),
-          )
-          : render(h(PlaygroundPage, {
+            })
+          : h(PlaygroundPage, {
             locale: route.locale,
             base,
             routePath: route.path,
             examples: playgroundExamples,
-          }));
-    await writePage(output, route.path, html);
+          });
+    await writePage(output, route.path, page, themeScript);
   }
-  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base);
-  const benchmarkRoutes = await buildBenchmarksPages(repositoryRoot, output, base);
+  const downloadsRoutes = await buildDownloadsPages(repositoryRoot, output, base, undefined, themeScript);
+  const benchmarkRoutes = await buildBenchmarksPages(repositoryRoot, output, base, themeScript);
   console.log(`Built ${routes.length + downloadsRoutes + benchmarkRoutes} static routes at ${output} with base ${base}`);
 }
 

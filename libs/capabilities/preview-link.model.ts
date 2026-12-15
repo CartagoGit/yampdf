@@ -1,12 +1,14 @@
 import type { CompiledCapabilityCatalog } from "./capability.model.ts";
+import {
+  PREVIEW_LINK_LOCALES,
+  PREVIEW_LINK_THEMES,
+  type PreviewLinkLocale,
+  type PreviewLinkTheme,
+} from "./preview-link-preferences.constant.ts";
 import { buildSdkOperationExample } from "./sdk-operation-examples.service.ts";
 import { selectSdkExecution } from "./sdk-execution.model.ts";
 
-export const PREVIEW_LINK_LOCALES = ["en", "es"] as const;
-export const PREVIEW_LINK_THEMES = ["brand", "light", "dark", "forest"] as const;
-
-export type PreviewLinkLocale = (typeof PREVIEW_LINK_LOCALES)[number];
-export type PreviewLinkTheme = (typeof PREVIEW_LINK_THEMES)[number];
+export { PREVIEW_LINK_LOCALES, PREVIEW_LINK_THEMES, type PreviewLinkLocale, type PreviewLinkTheme };
 
 export interface PreviewLinkSelection {
   locale: PreviewLinkLocale;
