@@ -64,6 +64,8 @@ export interface ComponentPlan {
 	apiChange: ApiChange;
 	/** Exact core embedded/adopted by this component in the candidate. */
 	adoptedCoreVersion: string | null;
+	/** Core adopted at this component's published baseline, when known. */
+	previousAdoptedCoreVersion: string | null;
 }
 
 export interface ReleasePlan {
@@ -296,6 +298,7 @@ export function planRelease(
 			dependenciesChanged: delta.dependenciesChanged,
 			apiChange,
 			adoptedCoreVersion: null,
+			previousAdoptedCoreVersion: null,
 		});
 	}
 	const corePlan = plans.find((component) => component.component === 'core');
@@ -305,6 +308,10 @@ export function planRelease(
 		plan.adoptedCoreVersion = plan.component === 'php'
 			? phpAdoption!
 			: corePlan?.nextVersion ?? null;
+		plan.previousAdoptedCoreVersion = published.adopted[plan.component]
+			?? (plan.component === 'php' && plan.baselineTag
+				? phpCoreAdoptionAt(tagRevision(plan.baselineTag!, root), root)
+				: null);
 		if (plan.adoptedCoreVersion && corePlan
 			&& compareVersions(plan.adoptedCoreVersion, corePlan.nextVersion) > 0) {
 			blockers.push(`${plan.component} adopts core ${plan.adoptedCoreVersion}, newer than planned core ${corePlan.nextVersion}`);
