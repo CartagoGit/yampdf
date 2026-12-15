@@ -1,0 +1,296 @@
+/** @jsxFrag Fragment */
+/** @jsx h */
+import { Fragment, h } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
+import { AppSelect } from '../../../../libs/app-shell/app-select.component.tsx';
+import { AppPanel } from '../../../../libs/app-shell/app-panel.component.tsx';
+import { AppActionButton, AppActionLink } from '../../../../libs/app-shell/app-action.component.tsx';
+import type { DownloadObservation, DownloadRegistry, DownloadSnapshot, PackageIdentity } from '../../../../libs/package-downloads/downloads.model.ts';
+import { selectPackageDownloads } from '../../../../libs/package-downloads/downloads-query.service.ts';
+import { downloadsCopy, type DownloadsLocale } from './downloads-copy.constant.ts';
+
+export interface DownloadsViewProps extends DownloadsData {
+	readonly locale: DownloadsLocale;
+	readonly prefix: string;
+	readonly packageId?: string;
+}
+
+export interface DownloadsData {
+	readonly snapshot: DownloadSnapshot | null;
+	readonly catalog: readonly PackageIdentity[];
+}
+
+export function downloadsPackageId(id: string): boolean {
+	return /^[a-z][a-z0-9-]{0,62}$/u.test(id);
+}
+
+function safeHttpsUrl(value: string | null | undefined): string | undefined {
+	if (!value) return undefined;
+	try {
+		const url = new URL(value);
+		if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+	} catch { /* Invalid collector links are omitted. */ }
+	return undefined;
+}
+
+function exportReport(value: unknown): void {
+	const blob = new Blob([`${JSON.stringify(value, null, 2)}\n`], { type: 'application/json' });
+	const url = URL.createObjectURL(blob);
+	const link = document.createElement('a');
+	link.href = url;
+	link.download = 'yampdf-downloads.json';
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function dayLabel(observation: DownloadObservation, text: typeof downloadsCopy[DownloadsLocale]): string {
+	if (observation.interval === 'cumulative') return text.lifetime;
+	if (!observation.start) return text.noDate;
+	return observation.end && observation.end !== observation.start
+		? `${observation.start} – ${observation.end}`
+		: observation.start;
+}
+
+function intervalLabel(observation: DownloadObservation, text: typeof downloadsCopy[DownloadsLocale]): string {
+	switch (observation.interval) {
+		case 'daily': return text.dailyInterval;
+		case 'weekly': return text.weeklyInterval;
+		case 'seven-day-version': return text.versionInterval;
+		case 'cumulative': return text.cumulativeInterval;
+		default: return text.noInterval;
+	}
+}
+
+function providerLabel(provider: DownloadRegistry | null, text: typeof downloadsCopy[DownloadsLocale]): string {
+	if (provider === 'npm') return text.npmProvider;
+	if (provider === 'github') return text.githubProvider;
+	return text.noProvider;
+}
+
+function DownloadChart({ observations, locale }: { observations: readonly DownloadObservation[]; locale: DownloadsLocale }) {
+	const series = observations.filter((item) => item.registry === 'npm' && item.level === 'package' && item.interval === 'daily'
+		&& item.start && item.downloads !== null && (item.status === 'measured' || item.status === 'reportable-zero'))
+		.sort((left, right) => (left.start ?? '').localeCompare(right.start ?? ''));
+	if (!series.length) return null;
+	const text = downloadsCopy[locale];
+	const total = series.reduce((sum, item) => sum + (item.downloads ?? 0), 0);
+	const max = Math.max(1, ...series.map(({ downloads }) => downloads ?? 0));
+	const number = new Intl.NumberFormat(locale);
+	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' });
+	const firstDay = new Date(`${series[0]!.start}T00:00:00Z`);
+	const lastDay = new Date(`${series.at(-1)!.start}T00:00:00Z`);
+	return (
+      <AppPanel as="figure" className="downloads__chart">
+			<figcaption>{text.chart} · {series[0]!.packageName ?? series[0]!.componentId}</figcaption>
+			<p class="downloads__result">
+				<strong data-downloads-daily-total={total}>{number.format(total)}</strong> {text.measuredDownloads}
+				<span>{date.formatRange(firstDay, lastDay)} · {text.daysWithData}: {series.length}</span>
+			</p>
+			<div class="downloads__bars" aria-hidden="true">
+				{series.map((item) => <span key={item.start} title={`${item.start} · ${item.downloads}`}
+					style={{ '--download-bar-size': `${((item.downloads ?? 0) / max) * 100}%` }} />)}
+			</div>
+      </AppPanel>
+	);
+}
+
+function PackageCards({ packages, locale, prefix }: {
+	readonly packages: readonly PackageIdentity[];
+	readonly locale: DownloadsLocale;
+	readonly prefix: string;
+}) {
+	const text = downloadsCopy[locale];
+	return (
+		<section class="downloads__package-overview" aria-labelledby="downloads-packages-title">
+			<div class="downloads__section-heading">
+				<h2 id="downloads-packages-title">{text.packages}</h2>
+				<p>{text.packageOverview}</p>
+			</div>
+			<div class="downloads__package-grid">
+				{packages.map((item) => {
+					const registryUrl = safeHttpsUrl(item.registryUrl);
+					const detailUrl = `${prefix}downloads/${item.componentId}/`;
+					return (
+            <AppPanel as="article" className="downloads__package-card" key={item.componentId}>
+							<div>
+								<p class="downloads__package-registry">{item.registry ?? text.noProvider}</p>
+								<h3>{item.packageName ?? item.title}</h3>
+                {item.packageName && item.title !== item.packageName && <p>{item.title}</p>}
+								<p class="downloads__package-version">
+									{item.published && item.currentVersion
+										? <>{text.publishedVersion} <strong>{item.currentVersion}</strong></>
+										: text.statuses['not-yet-published']}
+								</p>
+							</div>
+							<div class="downloads__package-actions">
+                <AppActionLink className="downloads__detail-link" href={detailUrl}>{text.viewPackage}</AppActionLink>
+                {registryUrl && <AppActionLink href={registryUrl} target="_blank" rel="noopener noreferrer">{text.registryDetails}</AppActionLink>}
+							</div>
+            </AppPanel>
+					);
+				})}
+			</div>
+		</section>
+	);
+}
+
+function ObservationTable({
+	observations, locale, emptyMessage, tableName,
+}: {
+	readonly observations: readonly DownloadObservation[];
+	readonly locale: DownloadsLocale;
+	readonly emptyMessage: string;
+	readonly tableName: 'registry' | 'assets';
+}) {
+	const text = downloadsCopy[locale];
+	const number = new Intl.NumberFormat(locale);
+	const dateTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+	if (observations.length === 0) return <p class="downloads__notice" role="status">{emptyMessage}</p>;
+	return (
+		<div class="downloads__table" role="region" aria-label={tableName === 'assets' ? text.releaseAssets : text.registryActivity} tabIndex={0}>
+			<table data-downloads-table={tableName}>
+				<thead><tr>{[text.packageName, text.provider, text.period, text.total, text.state, text.observed]
+					.map((label) => <th scope="col" key={label}>{label}</th>)}</tr></thead>
+				<tbody>{observations.map((item) => {
+					const sourceUrl = safeHttpsUrl(item.provenance?.url);
+					const digest = item.provenance?.responseSha256;
+					const retrievedAt = item.provenance?.retrievedAt;
+					const identity = item.assetName ?? item.packageName ?? item.componentId;
+					return (
+						<tr key={JSON.stringify([item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName, item.start, item.end])}
+							data-downloads-observation={item.level}>
+							<th scope="row">{identity}<small>{item.level === 'native-asset' ? text.projectReleaseAsset : text.levels[item.level]}
+								{item.version ? ` · ${text.version} ${item.version}` : ''}
+								{item.sourceReleaseTag ? ` · ${text.projectReleaseTag} ${item.sourceReleaseTag}` : ''}</small></th>
+							<td>
+								<span>{providerLabel(item.registry, text)}</span>
+								{sourceUrl ? <a class="downloads__source-link" href={sourceUrl} target="_blank" rel="noopener noreferrer">{text.sourceRecord}</a> : <span class="downloads__source-unavailable">{text.sourceUnavailable}</span>}
+								{digest && retrievedAt && <details class="downloads__provenance">
+									<summary>{text.provenance}</summary>
+									<p>{text.sourceRetrieved}: <time dateTime={retrievedAt}>{dateTime.format(new Date(retrievedAt))} UTC</time></p>
+									<p>{text.responseDigest}: <code>{digest}</code></p>
+								</details>}
+							</td>
+							<td><span>{dayLabel(item, text)}</span><small>{intervalLabel(item, text)}</small></td>
+							<td>{item.downloads === null ? '—' : number.format(item.downloads)}</td>
+							<td>{text.statuses[item.status]}</td>
+							<td><time dateTime={item.observedAt}>{dateTime.format(new Date(item.observedAt))} UTC</time></td>
+						</tr>
+					);
+				})}</tbody>
+			</table>
+		</div>
+	);
+}
+
+export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: DownloadsViewProps) {
+	const text = downloadsCopy[locale];
+	const [interactive, setInteractive] = useState(false);
+	useEffect(() => setInteractive(true), []);
+	const [days, setDays] = useState(30);
+	const [registry, setRegistry] = useState<DownloadRegistry | null>(null);
+	const [version, setVersion] = useState('');
+	const packages = catalog.filter((item) => item.registry && downloadsPackageId(item.componentId));
+	const selected = packages.find(({ componentId }) => componentId === packageId);
+	const now = new Date();
+	const filters = { days, registry, version: version || null, packages: packageId ? [packageId] : [] };
+	const report = snapshot ? selectPackageDownloads(snapshot, filters, now) : null;
+	const assetReport = snapshot && packageId
+		? selectPackageDownloads(snapshot, { ...filters, packages: ['project'] }, now)
+		: report;
+	const registryObservations = report?.observations.filter((item) => item.level !== 'native-asset') ?? [];
+	const releaseAssetObservations = (assetReport?.observations ?? []).filter((item) => item.level === 'native-asset'
+		&& (!packageId || (selected?.projectReleaseTag !== null && selected?.projectReleaseTag !== undefined
+			&& item.sourceReleaseTag === selected.projectReleaseTag)));
+	const displayedObservations = [...registryObservations, ...releaseAssetObservations];
+	const exportValue = report ? { ...report, observations: displayedObservations } : null;
+	const versions = [...new Set((snapshot?.observations ?? [])
+		.filter((item) => !packageId || item.componentId === packageId || item.componentId === 'project')
+		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
+		.filter((value): value is string => Boolean(value)))].sort();
+	const snapshotTime = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+	const freshnessTime = (value: string | null) => value === null ? null : snapshotTime.format(new Date(value));
+	const registryLinks = selected ? packageLinks(selected) : [];
+	const releaseLink = selected ? safeHttpsUrl(selected.releaseUrl) : undefined;
+	return (
+		<section class="downloads">
+			<header class="downloads__heading">
+				{selected && <a class="downloads__back" href={`${prefix}downloads/`}>← {text.backToPackages}</a>}
+				<h1>{selected?.packageName ?? text.title}</h1>
+				<p>{selected ? text.packageIntro : text.overviewIntro}</p>
+				{selected && <div class="downloads__links">
+					{registryLinks.filter(({ type }) => type === 'registry').map(({ link, type }) => <a href={link} key={type} target="_blank" rel="noopener noreferrer">{text.registryDetails}</a>)}
+					{releaseLink && <a href={releaseLink} target="_blank" rel="noopener noreferrer">{text.projectRelease}</a>}
+				</div>}
+				{selected && <p class="downloads__release-identity">
+					{selected.projectReleaseTag ? <>{text.projectReleaseTag} <strong>{selected.projectReleaseTag}</strong> · {selected.projectReleaseIdentitySource === 'verified-npm-publication' ? text.releaseIdentityFromReceipt : text.releaseIdentityFromGit}</> : text.noProjectRelease}
+				</p>}
+			</header>
+			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
+				.map((item) => <DownloadChart key={item.componentId} locale={locale}
+					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
+			{!packageId && <PackageCards packages={packages} locale={locale} prefix={prefix} />}
+			{report && <div class="downloads__filters">
+				<label>{text.dailyWindow}
+					<AppSelect class="downloads__select" disabled={!interactive} value={days} onChange={(event) => setDays(Number(event.currentTarget.value))}>
+						{[7, 30, 90].map((value) => <option value={value} key={value}>{value} {text.days}</option>)}
+					</AppSelect>
+				</label>
+				<label>{text.provider}
+					<AppSelect class="downloads__select" disabled={!interactive} value={registry ?? ''} onChange={(event) => {
+						const next = event.currentTarget.value;
+						setRegistry(next === 'github' || next === 'npm' ? next : null);
+					}}>
+						<option value="">{text.allSources}</option><option value="npm">npm</option><option value="github">GitHub</option>
+					</AppSelect>
+				</label>
+				{versions.length > 0 && <label>{text.filterVersion}
+					<AppSelect class="downloads__select" disabled={!interactive} value={version} onChange={(event) => setVersion(event.currentTarget.value)}>
+						<option value="">{text.allVersions}</option>
+						{versions.map((value) => <option key={value} value={value}>{value}</option>)}
+					</AppSelect>
+				</label>}
+      <AppActionButton type="button" className="button" disabled={!interactive || exportValue === null} onClick={() => exportValue && exportReport(exportValue)}>{text.exportReport}</AppActionButton>
+			</div>}
+			{report && <>
+				<AppPanel as="details" className="downloads__coverage">
+					<summary>{text.sourceFreshness}</summary>
+					<p class="downloads__notice">
+						{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}).
+					</p>
+					<ul class="downloads__freshness" aria-label={text.sourceFreshness}>
+						{Object.entries(report.coverage.sources).map(([source, evidence]) => <li key={source}>
+							<strong>{source === 'none' ? text.noSource : providerLabel(source as DownloadRegistry, text)}</strong>: {evidence.measured} {text.measured}, {evidence.stale} {text.stale}, {evidence.partial} {text.partial}. {text.latestMeasured}: {evidence.latestMeasuredAt ? <time dateTime={evidence.latestMeasuredAt}>{freshnessTime(evidence.latestMeasuredAt)}</time> : text.noFreshMeasurement}; {text.latestObservation}: {evidence.latestObservedAt ? <time dateTime={evidence.latestObservedAt}>{freshnessTime(evidence.latestObservedAt)}</time> : text.noObservation}.
+						</li>)}
+					</ul>
+				</AppPanel>
+				<section class="downloads__activity" data-downloads-section="registry" aria-labelledby="downloads-registry-title">
+					<div class="downloads__section-heading">
+						<h2 id="downloads-registry-title">{text.registryActivity}</h2>
+						<p>{text.registryActivityDescription}</p>
+					</div>
+					<ObservationTable observations={registryObservations} locale={locale} tableName="registry" emptyMessage={text.noRegistryActivity} />
+				</section>
+				<section class="downloads__activity" data-downloads-section="assets" aria-labelledby="downloads-assets-title">
+					<div class="downloads__section-heading">
+						<h2 id="downloads-assets-title">{text.releaseAssets}</h2>
+						<p>{selected ? <>{text.relatedReleaseAssets} {selected.projectReleaseTag ?? text.noProjectRelease}.</> : text.releaseAssetsDescription}</p>
+						<p class="downloads__notice">{text.assetCountsAreSeparate}</p>
+					</div>
+					<ObservationTable observations={releaseAssetObservations} locale={locale} tableName="assets" emptyMessage={text.noReleaseAssets} />
+				</section>
+				{report.observations.length === 0 && releaseAssetObservations.length === 0 && <p class="downloads__notice" role="status">{text.empty}</p>}
+			</>}
+			{!report && <p class="downloads__notice" role="status">{text.unavailable}</p>}
+		</section>
+	);
+}
+
+function packageLinks(item: PackageIdentity): { type: 'registry' | 'release'; link: string }[] {
+	const registry = safeHttpsUrl(item.registryUrl);
+	const release = safeHttpsUrl(item.releaseUrl);
+	return [
+		...(registry ? [{ type: 'registry' as const, link: registry }] : []),
+		...(release ? [{ type: 'release' as const, link: release }] : []),
+	];
+}
