@@ -258,6 +258,7 @@
       "publishable": false,
       "publicApi": [],
       "productionInputs": [
+        "libs/app-shell",
         "libs/package-downloads",
         "apps/docs/src"
       ],

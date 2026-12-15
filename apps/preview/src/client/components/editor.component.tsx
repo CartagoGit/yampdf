@@ -6,6 +6,7 @@ import { OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
 import { ImageOptimizationComponent } from './image-optimization.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 import { MAX_PREVIEW_REPEAT_COUNT } from '../document-state.model.ts';
+import { AppActionButton } from '../../../../../libs/app-shell/app-action.component.tsx';
 
 type EditorTab = 'html' | 'styles' | 'data' | 'templates' | 'options' | 'summary';
 const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'templates', 'options', 'summary'];
@@ -59,11 +60,11 @@ export function EditorComponent() {
 							<span id="templateDirtyBadge" className="template-dirty-badge" data-i18n-title="templateDirtyTooltip" data-i18n-aria-label="templateDirtyTooltip" title="This template has been modified" aria-label="This template has been modified" hidden>!</span>
 						</span>
 					</label>
-					<button id="render" className="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render final PDF" aria-label="Render final PDF">
+					<AppActionButton id="render" className="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render final PDF" aria-label="Render final PDF">
 						<span className="button-icon" data-ui-icon="refresh" />
 						<span className="render-spinner" aria-hidden="true" />
 						<span id="renderLabel" className="sr-only" data-i18n="renderBtn">Render final PDF</span>
-					</button>
+					</AppActionButton>
 				</div>
 				<div className="editor-tabs editor-panel-head__tabs" role="tablist" data-i18n-aria-label="editorTabsLabel" aria-label="Editor views" onKeyDown={navigateTabs}>
 					<div className="editor-tabs-group" style={{ display: 'flex', flex: '0 0 auto' }}>

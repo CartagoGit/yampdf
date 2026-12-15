@@ -30,7 +30,7 @@ describe('local dropdown assets', () => {
 });
 
 describe('dropdown decoration contract', () => {
-	test('accepts local preview SVGs and six-digit hex swatches only', () => {
+	test('accepts local preview SVGs and allowlisted theme swatches only', () => {
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/en.svg')).toBe('/assets/preview/flags/en.svg');
 		expect(normalizeDropdownIconSrc('/yampdf/assets/preview/flags/es.svg')).toBe('/yampdf/assets/preview/flags/es.svg');
 		expect(normalizeDropdownIconSrc('//example.org/assets/preview/flags/es.svg')).toBeUndefined();
@@ -38,9 +38,12 @@ describe('dropdown decoration contract', () => {
 		expect(normalizeDropdownIconSrc('https://example.com/en.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/../secret.svg')).toBeUndefined();
 		expect(normalizeDropdownIconSrc('/assets/preview/flags/en.png')).toBeUndefined();
-		expect(normalizeDropdownSwatch('#3FE0D0')).toBe('#3FE0D0');
+		expect(normalizeDropdownSwatch('brand')).toBe('var(--theme-swatch-brand)');
+		expect(normalizeDropdownSwatch('light')).toBe('var(--theme-swatch-light)');
+		expect(normalizeDropdownSwatch('dark')).toBe('var(--theme-swatch-dark)');
+		expect(normalizeDropdownSwatch('brand; color: red')).toBeUndefined();
 		expect(normalizeDropdownSwatch('var(--accent)')).toBeUndefined();
-		expect(normalizeDropdownSwatch('#fff')).toBeUndefined();
+		expect(normalizeDropdownSwatch('#3FE0D0')).toBeUndefined();
 		expect(normalizeDropdownText('  Live\n\t preview\u0000 ')).toBe('Live preview');
 		expect(normalizeDropdownText(' \t\n ')).toBeUndefined();
 		expect(normalizeDropdownText('x'.repeat(130))).toHaveLength(120);
