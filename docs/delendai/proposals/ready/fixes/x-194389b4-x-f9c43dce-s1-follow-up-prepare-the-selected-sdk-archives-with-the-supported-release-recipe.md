@@ -39,6 +39,7 @@ The review of x-f9c43dce S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "Run `bun tools/scripts/package/prepare-npm-candidate.script.ts` from the exact promoted source with verified release workers. Verify the npm receipt with `bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` in the network-disabled toolbox used for Python and Composer preparation. — proven by a spec `delendai work deliver` runs"
   - "Run `bun test tools/scripts/package/preview-sdk-proof.spec.ts tools/scripts/package/preview-project-rehearsal.spec.ts`, `bun run validate` and `bun run typecheck`. The hosted workflow reuses the pinned browser from exact npm staging, keeps all three packaged Preview test suites and uploads JUnit evidence. — proven by a spec `delendai work deliver` runs"
+- shipped-in: `f1b8c8af841d`
 
 ## acceptance
 
