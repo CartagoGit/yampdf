@@ -37,6 +37,7 @@ The review of x-992510a1 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "Scenario: `bun test apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/preview.spec.ts --bail` proves the root loopback response has one shared header/control composition, preserves English/Spanish labels, theme controls, keyboard/focus behavior, and does not eagerly import editor-format or PDF-viewer chunks before the app mount. — proven by apps/preview/tests/editor.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/preview-ui.unit.spec.ts"
+- shipped-in: `e61cb34318eb`
 
 ## acceptance
 
