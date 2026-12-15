@@ -2,7 +2,7 @@
 id: r-b2c123d3
 title: "r-28ea5d22 S1 follow-up: Correlate Preview test reloads with the owned CDP navigation"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
