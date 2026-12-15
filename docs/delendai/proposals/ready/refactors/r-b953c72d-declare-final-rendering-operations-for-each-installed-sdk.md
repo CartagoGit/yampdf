@@ -30,13 +30,15 @@ Preview currently infers installed execution from the example operation map and 
 - global_gate: none
 
 ### S1 — Compile and enforce per-SDK neutral rendering operations
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/capabilities/capability.model.ts`, `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/sdk-execution.model.ts`, `product/yampdf/bindings/capability.schema.json`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/capability.json`, `apps/preview/tests/sdk-execution.spec.ts`, `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: type
 - **Decisions**: Declare a nonempty unique set of neutral render, repeat and renderBatch operations on each installed execution descriptor. Reuse the canonical execution contract and compiler validation, retaining the current binding public entrypoint verification. Author only the existing TS, JS, Python and PHP declarations. Distinguish the execution operation allowlist from the example operation map and the projection allowlist. Reject an unknown operation, missing coverage or unavailable capability when selecting execution. Keep the existing server-validated runtime restrictions for this slice.
 - acceptance:
   - "Run `bun test apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/capabilities.spec.ts --bail` with the managed fixtures. Existing executable SDKs retain all supported operations. A modeled render-only target accepts render even if the example map lacks it and rejects repeat and renderBatch even if an example exists. Missing, empty, duplicate or unknown execution operation declarations fail validation, and no existing code-example or projection selection changes."
   - "Run `bun run typecheck` and `bun run validate`. The compiled catalog uses the descriptor operations to select installed execution, without introducing a second runtime allowlist."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
