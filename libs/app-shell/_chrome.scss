@@ -48,11 +48,58 @@
 		text-decoration: none;
 	}
 
+	&__home {
+		min-width: 0;
+		color: inherit;
+		text-decoration: none;
+	}
+
+	&__banner-disclosure {
+		position: relative;
+		flex: 0 0 auto;
+	}
+
 	&__mark {
+		position: relative;
 		display: block;
 		width: 52px;
 		height: 52px;
-		flex: 0 0 52px;
+		list-style: none;
+		border-radius: var(--radius-md);
+		cursor: pointer;
+
+		&::-webkit-details-marker { display: none; }
+		&:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+
+		&::after {
+			position: absolute;
+			inset: auto 0 0 auto;
+			width: 8px;
+			height: 8px;
+			border-inline-end: 2px solid var(--accent-text);
+			border-block-end: 2px solid var(--accent-text);
+			content: '';
+		}
+	}
+
+	&__banner-preview {
+		position: absolute;
+		inset: calc(100% + var(--space-2)) auto auto 0;
+		z-index: 60;
+		width: min(36rem, calc(100vw - 3 * var(--space-4)));
+		padding: var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-lg);
+		background: var(--panel);
+		box-shadow: 0 12px 28px var(--shadow);
+		animation: rise var(--speed) var(--motion-standard) both;
+	}
+
+	&__banner-image {
+		display: block;
+		width: 100%;
+		height: auto;
+		border-radius: var(--radius-md);
 	}
 
 	&__logo {
@@ -202,6 +249,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.app-shell__bar,
+	.app-shell__banner-preview,
 	.app-footer,
 	.app-shell__logo,
 	.app-shell__navigation a,

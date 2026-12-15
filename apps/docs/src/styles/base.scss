@@ -109,7 +109,17 @@ h2 {
   }
 
   .lede {
-    margin: var(--space-3) 0 var(--space-6);
+    margin: var(--space-3) 0 0;
+  }
+
+  &__intro {
+    display: grid;
+    grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr);
+    align-items: center;
+    gap: clamp(var(--space-4), 4vw, var(--space-8));
+    margin-block-end: var(--space-6);
+
+    .app-shell__banner-image { border: 1px solid var(--line); }
   }
 
   &__destinations {
@@ -433,6 +443,7 @@ td small {
   .dashboard__destinations { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
+  .dashboard__intro,
   .dashboard__destinations { grid-template-columns: minmax(0, 1fr); }
 
   .site-header,
