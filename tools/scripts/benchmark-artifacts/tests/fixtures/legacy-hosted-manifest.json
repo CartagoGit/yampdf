@@ -1,0 +1,1345 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-14T14:48:29.963Z",
+  "current": {
+    "merge-10-ordered-memory": "sha256:8764e29801f898a9ab669688a95b76d40f94e5ff20a5c0b269603e948969e479"
+  },
+  "records": [
+    {
+      "createdAt": "2026-12-14T14:48:29.961Z",
+      "runId": "9b32944a-8504-4782-a94b-7d36e29ef621",
+      "summary": {
+        "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/summary.json",
+        "bytes": 147424,
+        "sha256": "sha256:54d628804c245c56d752b7160d11e595737d8f0871996f109f99991e5ddbb03a"
+      },
+      "files": [
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/attempts/01-merge-10-ordered-memory-pdf-lib-01.json",
+          "bytes": 21861,
+          "sha256": "sha256:3ee9aab4824517e0aea3b744816d9d36624b19ffd357feb609a2d2dc8bcf395b"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/attempts/02-merge-10-ordered-memory-yampdf-01.json",
+          "bytes": 18582,
+          "sha256": "sha256:d4ad439ce0fa9cc3631712aed4790bb93ac147147290805fb808a0972d5549d2"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/attempts/03-merge-10-ordered-memory-yampdf-02.json",
+          "bytes": 18581,
+          "sha256": "sha256:3613b8c50c4bea2df55917351333fe2cccfff267366032bbc36affdef4aad4c3"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/attempts/04-merge-10-ordered-memory-pdf-lib-02.json",
+          "bytes": 21863,
+          "sha256": "sha256:234d17bbf5c95fbf2e4ceae3fa06c6afd9cc96ca8bfc8db8f7a3c1b6754e34f8"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/attempts/05-merge-10-ordered-memory-pdf-lib-03.json",
+          "bytes": 21863,
+          "sha256": "sha256:5123319228c19c58abd89936c05a02d284f53a45304f251cde3e31da5a3b51c0"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/attempts/06-merge-10-ordered-memory-yampdf-03.json",
+          "bytes": 18582,
+          "sha256": "sha256:dbce5d9426c20ba3fa94242fbf100cd39077f533f46ed3f94e0bc0a69302c899"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/inputs/manifest.json",
+          "bytes": 8923,
+          "sha256": "sha256:2282b091bceb7c2fb14b21d86cb1c99ff29db0bf18026d2a526b21a0bb947a6d"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/oracles/merge-10-ordered-memory-pdf-lib-01.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:5a2e546c4462709a2a0deb07038756066c256f1a8be49c4140f363c3c4bb5999"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/oracles/merge-10-ordered-memory-pdf-lib-02.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:717229353185049353edf79565014c5b90ab6c260091f437d7d998fa34e96de3"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/oracles/merge-10-ordered-memory-pdf-lib-03.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:b362c5bc8a3bee5fb3fa266695dd63989a5fdafd3ab159042f4f123dc170b843"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/oracles/merge-10-ordered-memory-yampdf-01.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:4a0394cc44cec45bc37f3f7645ae5481df1d57fcb36c1b73bf07ab3e2c581145"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/oracles/merge-10-ordered-memory-yampdf-02.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:da4f875781e904b69da3bb9ea77fb5d1f03e9dcf10a843df9ec7db90e2d2425a"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/oracles/merge-10-ordered-memory-yampdf-03.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:b5225eab25cb60315086cca7beca40e394fbd7d9e92db9065eedbda0e3c55161"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/summary.json",
+          "bytes": 147424,
+          "sha256": "sha256:54d628804c245c56d752b7160d11e595737d8f0871996f109f99991e5ddbb03a"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/comparator-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/9b32944a-8504-4782-a94b-7d36e29ef621/visuals/yampdf-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        }
+      ],
+      "key": "sha256:8764e29801f898a9ab669688a95b76d40f94e5ff20a5c0b269603e948969e479",
+      "plan": {
+        "schemaVersion": 1,
+        "environment": "hosted",
+        "profile": "smoke",
+        "workload": {
+          "id": "merge-10-ordered-memory",
+          "version": 1,
+          "digest": "sha256:b4adeb8c458838bf5b35b2279bd6af2f4901a6ace9941eaf1ab9b862d42e56df",
+          "semanticsDigest": "sha256:0d14490af9539bbeac00ccfb4e8ce66af4c5cc1c315877171c1de1581ad04a63"
+        },
+        "participants": [
+          {
+            "id": "yampdf",
+            "version": "0.11.6",
+            "artifact": "yampdf-0.11.6.tgz",
+            "sha256": "sha256:42cf448c5fa3b019dba68aa203fadec846fc98f47cf663910aa29381d180eb4c",
+            "source": "public-registry",
+            "integrity": "sha512-f5U8ItKxJ+HU4ykPFcAvtHn8JQScPLQZQevlcLedtgJ/b5h1H6ivRXVhYmvrbPQhkniFRpRefHOFKB9Wqo5NyQ=="
+          },
+          {
+            "id": "pdf-lib",
+            "version": "1.17.1",
+            "artifact": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "source": "public-registry",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          }
+        ],
+        "packageClosure": [
+          {
+            "name": "pdf-lib",
+            "version": "1.17.1",
+            "filename": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          },
+          {
+            "name": "@pdf-lib/standard-fonts",
+            "version": "1.0.0",
+            "filename": "pdf-lib-standard-fonts-1.0.0.tgz",
+            "sha256": "sha256:8a6b3a914d6d928840b484aa247d12702fc7b5ef00130a914929a129a5423d36",
+            "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA=="
+          },
+          {
+            "name": "@pdf-lib/upng",
+            "version": "1.0.1",
+            "filename": "pdf-lib-upng-1.0.1.tgz",
+            "sha256": "sha256:737ffe924e0e207173427b7fe30a610144c93b27a1c894ac006b6ff70fc84f6c",
+            "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ=="
+          },
+          {
+            "name": "pako",
+            "version": "1.0.11",
+            "filename": "pako-1.0.11.tgz",
+            "sha256": "sha256:0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+            "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+          },
+          {
+            "name": "tslib",
+            "version": "1.14.1",
+            "filename": "tslib-1.14.1.tgz",
+            "sha256": "sha256:733b312e29ef6488eb668db728bcd0dee92f087872001a06c8594999c06d91fb",
+            "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+          }
+        ],
+        "toolbox": {
+          "imageId": "sha256:fa45e2445bfdb696277ee5afbb703a14fdf8118ce3d3dfa02a5bf8faac4aa260",
+          "dockerfileSha256": "sha256:697d9e749d2e715b62ddd8c2a93ba21f5aa717a9a114b75ed96195ff725569a6",
+          "platform": "linux-x64"
+        },
+        "runnerDigest": "sha256:ed5e55c57794995be87b1e84e36cd71bbfa9fd61e783e2975645878cdbe639b3"
+      },
+      "profile": "smoke",
+      "workloadId": "merge-10-ordered-memory"
+    },
+    {
+      "createdAt": "2026-12-14T14:35:05.089Z",
+      "runId": "5647d183-e9d5-4afb-bf34-85aeb10272f0",
+      "summary": {
+        "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/summary.json",
+        "bytes": 147455,
+        "sha256": "sha256:441f237ccf5a8feaedbc3b08d1d3383af2932b4c2a69173f9854f3b9195a6dcc"
+      },
+      "files": [
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/attempts/01-merge-10-ordered-memory-pdf-lib-01.json",
+          "bytes": 21863,
+          "sha256": "sha256:8bd5ffe2821f1f3a1b93b5c82de1b5930495200c1440d92c853cc7376df7bdd1"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/attempts/02-merge-10-ordered-memory-yampdf-01.json",
+          "bytes": 18582,
+          "sha256": "sha256:5344b5eabc3814bcb80929d9ef088286c50ee14b220f761b3af37d8ea696c429"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/attempts/03-merge-10-ordered-memory-yampdf-02.json",
+          "bytes": 18582,
+          "sha256": "sha256:074187ee256e02c691c543db95768b01c454058c880eb54b50d4881870f650a6"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/attempts/04-merge-10-ordered-memory-pdf-lib-02.json",
+          "bytes": 21863,
+          "sha256": "sha256:569284cfb7ff2c4ff88c7144b7f2b2743166e3a866f384efa44cd8dd387f0edd"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/attempts/05-merge-10-ordered-memory-pdf-lib-03.json",
+          "bytes": 21863,
+          "sha256": "sha256:9172a591aaf95cc5a2d7c34f112a9f611a3a2bfda36bfaf69ca787f8a60f2dc2"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/attempts/06-merge-10-ordered-memory-yampdf-03.json",
+          "bytes": 18582,
+          "sha256": "sha256:e2201526c2a84121c183d507467b9c7192cb74646095fd5eb2e6f66ba89b185c"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/inputs/manifest.json",
+          "bytes": 8923,
+          "sha256": "sha256:2282b091bceb7c2fb14b21d86cb1c99ff29db0bf18026d2a526b21a0bb947a6d"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/oracles/merge-10-ordered-memory-pdf-lib-01.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:1c43d1b8ffab27f098449ec8b20dd4f16bedc17acc8db3830a67b5ae0ff5894c"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/oracles/merge-10-ordered-memory-pdf-lib-02.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:c9db8de13cd81d537b3ead00c1770dae8ea7a695e4d5ed7a69ecd5ca7fb2d862"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/oracles/merge-10-ordered-memory-pdf-lib-03.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:2641948474394ec088f9614c1b8c00f9ac5cf9d4808fde19ee6559e12e37c6a4"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/oracles/merge-10-ordered-memory-yampdf-01.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:06330224bc2d439ec825657545041a4c9e144bff5d7db78aa644b93ed914ab04"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/oracles/merge-10-ordered-memory-yampdf-02.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:b18753e5ba28dbcebda64dbd25fa29ec11f43aac23ab90348f10d94cf9f60a46"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/oracles/merge-10-ordered-memory-yampdf-03.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:0012a5e9a715da93c20ab1020a9d204ff937e9ff3af4cfd6446b3c1c36bf44ef"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/summary.json",
+          "bytes": 147455,
+          "sha256": "sha256:441f237ccf5a8feaedbc3b08d1d3383af2932b4c2a69173f9854f3b9195a6dcc"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/comparator-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/5647d183-e9d5-4afb-bf34-85aeb10272f0/visuals/yampdf-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        }
+      ],
+      "key": "sha256:ac5d44d8c1b0f2320dd9543023eb87bc953e7cf171ed78f6cf8036e9b1ad2767",
+      "plan": {
+        "schemaVersion": 1,
+        "environment": "hosted",
+        "profile": "smoke",
+        "workload": {
+          "id": "merge-10-ordered-memory",
+          "version": 1,
+          "digest": "sha256:b4adeb8c458838bf5b35b2279bd6af2f4901a6ace9941eaf1ab9b862d42e56df",
+          "semanticsDigest": "sha256:0d14490af9539bbeac00ccfb4e8ce66af4c5cc1c315877171c1de1581ad04a63"
+        },
+        "participants": [
+          {
+            "id": "yampdf",
+            "version": "0.11.6",
+            "artifact": "yampdf-0.11.6.tgz",
+            "sha256": "sha256:42cf448c5fa3b019dba68aa203fadec846fc98f47cf663910aa29381d180eb4c",
+            "source": "public-registry",
+            "integrity": "sha512-f5U8ItKxJ+HU4ykPFcAvtHn8JQScPLQZQevlcLedtgJ/b5h1H6ivRXVhYmvrbPQhkniFRpRefHOFKB9Wqo5NyQ=="
+          },
+          {
+            "id": "pdf-lib",
+            "version": "1.17.1",
+            "artifact": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "source": "public-registry",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          }
+        ],
+        "packageClosure": [
+          {
+            "name": "pdf-lib",
+            "version": "1.17.1",
+            "filename": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          },
+          {
+            "name": "@pdf-lib/standard-fonts",
+            "version": "1.0.0",
+            "filename": "pdf-lib-standard-fonts-1.0.0.tgz",
+            "sha256": "sha256:8a6b3a914d6d928840b484aa247d12702fc7b5ef00130a914929a129a5423d36",
+            "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA=="
+          },
+          {
+            "name": "@pdf-lib/upng",
+            "version": "1.0.1",
+            "filename": "pdf-lib-upng-1.0.1.tgz",
+            "sha256": "sha256:737ffe924e0e207173427b7fe30a610144c93b27a1c894ac006b6ff70fc84f6c",
+            "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ=="
+          },
+          {
+            "name": "pako",
+            "version": "1.0.11",
+            "filename": "pako-1.0.11.tgz",
+            "sha256": "sha256:0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+            "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+          },
+          {
+            "name": "tslib",
+            "version": "1.14.1",
+            "filename": "tslib-1.14.1.tgz",
+            "sha256": "sha256:733b312e29ef6488eb668db728bcd0dee92f087872001a06c8594999c06d91fb",
+            "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+          }
+        ],
+        "toolbox": {
+          "imageId": "sha256:d7293c83f09425ddad1c1c1d7f373d7e23534b7f2f209c69714696531db7b854",
+          "dockerfileSha256": "sha256:697d9e749d2e715b62ddd8c2a93ba21f5aa717a9a114b75ed96195ff725569a6",
+          "platform": "linux-x64"
+        },
+        "runnerDigest": "sha256:98f79932ef8f991157d3006b080efc53312fffe82f92f43795e5e21f4c855519"
+      },
+      "profile": "smoke",
+      "workloadId": "merge-10-ordered-memory"
+    },
+    {
+      "createdAt": "2026-12-14T14:30:47.454Z",
+      "runId": "1060d9c8-f37e-41c9-b1d6-b350af459c6f",
+      "summary": {
+        "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/summary.json",
+        "bytes": 147422,
+        "sha256": "sha256:9034b7f596facb8798af32d41d8923d54fa77106dc2564f2a3d4d6bc3447ff5f"
+      },
+      "files": [
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/attempts/01-merge-10-ordered-memory-pdf-lib-01.json",
+          "bytes": 21861,
+          "sha256": "sha256:ac9236d8006bd83e001c2a9f7b2b4e43de66cf904cee12483a85901c8a5310ab"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/attempts/02-merge-10-ordered-memory-yampdf-01.json",
+          "bytes": 18581,
+          "sha256": "sha256:7a02329b3dafd0abc8cf4851bd3db4054d3878f386a2d2376871a55e50215470"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/attempts/03-merge-10-ordered-memory-yampdf-02.json",
+          "bytes": 18581,
+          "sha256": "sha256:f4a4ef0c424577176ab94e77ee95865eae73be6d646688c6a0888de0a89efebd"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/attempts/04-merge-10-ordered-memory-pdf-lib-02.json",
+          "bytes": 21863,
+          "sha256": "sha256:2a67957f99652a8e34d527614da676fa68a0c37031e94dcc0119857c9391a8e9"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/attempts/05-merge-10-ordered-memory-pdf-lib-03.json",
+          "bytes": 21863,
+          "sha256": "sha256:4cc91bc0d776594105548018c76ac88fc021ffe4899bcda9f1c7d965b51a4880"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/attempts/06-merge-10-ordered-memory-yampdf-03.json",
+          "bytes": 18582,
+          "sha256": "sha256:db61cd52f137408971d86da33c0c2cf55ccb572227e9f323ac36dfcc24b1a8ce"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/inputs/manifest.json",
+          "bytes": 8923,
+          "sha256": "sha256:2282b091bceb7c2fb14b21d86cb1c99ff29db0bf18026d2a526b21a0bb947a6d"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/oracles/merge-10-ordered-memory-pdf-lib-01.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:ec7fe0bf5306683fb1f508068cb8c47e788fa71baa476a1f039656b6814d533e"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/oracles/merge-10-ordered-memory-pdf-lib-02.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:376bb6f172819817692b2f637add22394cdef30d2b0c4e217b453d44f61ace1c"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/oracles/merge-10-ordered-memory-pdf-lib-03.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:56a824fc5df954f47eb5a68bc4850140a4176eede4d97f7ff0401f14af0fdbfc"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/oracles/merge-10-ordered-memory-yampdf-01.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:9e3e82127f7276b5a6a1c305eb9377e73ce08681505c06faba5f8f2a72faf15e"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/oracles/merge-10-ordered-memory-yampdf-02.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:f51d7089b5061fa4c9e055277250c5cb10c3db909798b23688c721b20a210d1d"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/oracles/merge-10-ordered-memory-yampdf-03.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:49238fcf9b988a42f11443858d0e4498a75fe56452c606e9901617a4f5c922c7"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/summary.json",
+          "bytes": 147422,
+          "sha256": "sha256:9034b7f596facb8798af32d41d8923d54fa77106dc2564f2a3d4d6bc3447ff5f"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/comparator-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/1060d9c8-f37e-41c9-b1d6-b350af459c6f/visuals/yampdf-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        }
+      ],
+      "key": "sha256:3b1af4b4b4c9b04ce129acf7ede196e1bd510972fa9790d4724ae2d59e567ea2",
+      "plan": {
+        "schemaVersion": 1,
+        "environment": "hosted",
+        "profile": "smoke",
+        "workload": {
+          "id": "merge-10-ordered-memory",
+          "version": 1,
+          "digest": "sha256:b4adeb8c458838bf5b35b2279bd6af2f4901a6ace9941eaf1ab9b862d42e56df",
+          "semanticsDigest": "sha256:0d14490af9539bbeac00ccfb4e8ce66af4c5cc1c315877171c1de1581ad04a63"
+        },
+        "participants": [
+          {
+            "id": "yampdf",
+            "version": "0.11.6",
+            "artifact": "yampdf-0.11.6.tgz",
+            "sha256": "sha256:42cf448c5fa3b019dba68aa203fadec846fc98f47cf663910aa29381d180eb4c",
+            "source": "public-registry",
+            "integrity": "sha512-f5U8ItKxJ+HU4ykPFcAvtHn8JQScPLQZQevlcLedtgJ/b5h1H6ivRXVhYmvrbPQhkniFRpRefHOFKB9Wqo5NyQ=="
+          },
+          {
+            "id": "pdf-lib",
+            "version": "1.17.1",
+            "artifact": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "source": "public-registry",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          }
+        ],
+        "packageClosure": [
+          {
+            "name": "pdf-lib",
+            "version": "1.17.1",
+            "filename": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          },
+          {
+            "name": "@pdf-lib/standard-fonts",
+            "version": "1.0.0",
+            "filename": "pdf-lib-standard-fonts-1.0.0.tgz",
+            "sha256": "sha256:8a6b3a914d6d928840b484aa247d12702fc7b5ef00130a914929a129a5423d36",
+            "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA=="
+          },
+          {
+            "name": "@pdf-lib/upng",
+            "version": "1.0.1",
+            "filename": "pdf-lib-upng-1.0.1.tgz",
+            "sha256": "sha256:737ffe924e0e207173427b7fe30a610144c93b27a1c894ac006b6ff70fc84f6c",
+            "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ=="
+          },
+          {
+            "name": "pako",
+            "version": "1.0.11",
+            "filename": "pako-1.0.11.tgz",
+            "sha256": "sha256:0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+            "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+          },
+          {
+            "name": "tslib",
+            "version": "1.14.1",
+            "filename": "tslib-1.14.1.tgz",
+            "sha256": "sha256:733b312e29ef6488eb668db728bcd0dee92f087872001a06c8594999c06d91fb",
+            "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+          }
+        ],
+        "toolbox": {
+          "imageId": "sha256:adafbe7486cc28bc371b10a3280cbf76cfb7bb512dce2a68574e632d20eaa5d2",
+          "dockerfileSha256": "sha256:697d9e749d2e715b62ddd8c2a93ba21f5aa717a9a114b75ed96195ff725569a6",
+          "platform": "linux-x64"
+        },
+        "runnerDigest": "sha256:060d97b7a8471552aa248097029a3cb4e0ab2a28dc723bd60ff97f7948e0cdc8"
+      },
+      "profile": "smoke",
+      "workloadId": "merge-10-ordered-memory"
+    },
+    {
+      "createdAt": "2026-12-14T14:22:27.454Z",
+      "runId": "49b7c268-0ccb-4818-bb46-84d7710b916e",
+      "summary": {
+        "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/summary.json",
+        "bytes": 147452,
+        "sha256": "sha256:78c8e865619d63e1069d1e47054b2f5d63087bb9467028449799d7aea0bc3efa"
+      },
+      "files": [
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/attempts/01-merge-10-ordered-memory-pdf-lib-01.json",
+          "bytes": 21863,
+          "sha256": "sha256:0c8de87b1bb6c10e76cf0ab1c91b4ffbd93d454c7ecd30f98c185b863d8c1641"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/attempts/02-merge-10-ordered-memory-yampdf-01.json",
+          "bytes": 18582,
+          "sha256": "sha256:6fca9cbd1482900c15e9409efb08609e5970e643abdece9ca00b1206617dcfd2"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/attempts/03-merge-10-ordered-memory-yampdf-02.json",
+          "bytes": 18582,
+          "sha256": "sha256:264618f2da94ace54debfb993fb402d5a1d403cd3a6a3b48d3650370381d873d"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/attempts/04-merge-10-ordered-memory-pdf-lib-02.json",
+          "bytes": 21863,
+          "sha256": "sha256:5fd31343cd6b23980e06ba1ebd2af6c83eaed5226c58e73fdb928cdb582851af"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/attempts/05-merge-10-ordered-memory-pdf-lib-03.json",
+          "bytes": 21863,
+          "sha256": "sha256:a4211f7e058f9c84b7f1e28ff00b990140784ad99eac020a3230258de02b2642"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/attempts/06-merge-10-ordered-memory-yampdf-03.json",
+          "bytes": 18582,
+          "sha256": "sha256:75d881354097b874335ffae8a104701343609cbd226e658bba8cc5b0fe60210b"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/inputs/manifest.json",
+          "bytes": 8923,
+          "sha256": "sha256:2282b091bceb7c2fb14b21d86cb1c99ff29db0bf18026d2a526b21a0bb947a6d"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/oracles/merge-10-ordered-memory-pdf-lib-01.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:b527667631041df9801f22bf5b98b47ba903f116d31c4b1dcf1da411c340d24b"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/oracles/merge-10-ordered-memory-pdf-lib-02.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:53d90be7f5d3e99b24c260b926ba5202dcbc12f9fa89f4bcc61402773df0a86f"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/oracles/merge-10-ordered-memory-pdf-lib-03.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:a51866f5ca5c8e33106843a8d65beb4bbaac564ea6b006871b583b2cabf63439"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/oracles/merge-10-ordered-memory-yampdf-01.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:48866082ec5ae527c0914f9861cb52a5d8a9dc0efdc2aec774ed43226f131533"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/oracles/merge-10-ordered-memory-yampdf-02.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:39773ac892590e642cd518a05b2c81e5ef03510459f47303d0a97ee35624264d"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/oracles/merge-10-ordered-memory-yampdf-03.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:9180088fc1b496a0829ff551f168bfff3b2c707de205d17598ec2a7b6a0a1145"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/summary.json",
+          "bytes": 147452,
+          "sha256": "sha256:78c8e865619d63e1069d1e47054b2f5d63087bb9467028449799d7aea0bc3efa"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/comparator-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-01.png",
+          "bytes": 12900,
+          "sha256": "sha256:ebb3041a5d399b91e79c6d3ace35bfc29fcccd9b3b4aeff20c6588fcc9bf72ab"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-02.png",
+          "bytes": 12701,
+          "sha256": "sha256:6c2f1c456e45a7719f087f375d76e790759c5ff83f1bfbc7d4e4b0e43b5dc7f8"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-03.png",
+          "bytes": 12224,
+          "sha256": "sha256:0b2bbeb1e6d5b27f2fbdd40f680ac0dd4d1c0b9a7e1bc5c416ffeb17ec090d9d"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-04.png",
+          "bytes": 11753,
+          "sha256": "sha256:4ea9798ded7c2d6658e8fed25e3764f36188dfb8daf42ded20aee7c3bb3c45e9"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-05.png",
+          "bytes": 11431,
+          "sha256": "sha256:8706c37e37af66f03bea923af69a3ccef3a5356e9ecb5107d756f56e2101d16b"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-06.png",
+          "bytes": 11094,
+          "sha256": "sha256:04ec2468c5d057766eaeee13b3156a65e020cfeff56a190d2a85be459f1822ea"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-07.png",
+          "bytes": 11742,
+          "sha256": "sha256:25efb1edfc3fb78c8f1dbf541be1a2d3af1f446a2976b920814b721e657fafe2"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-08.png",
+          "bytes": 11514,
+          "sha256": "sha256:4321342348e6dcd7bc5e8a894a25b509453363ac979829e549d55e442074a045"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-09.png",
+          "bytes": 10987,
+          "sha256": "sha256:ee2db249c4e9477654a7607b45d5e17bd7a05a4a39c78ac14bfb8194008ad626"
+        },
+        {
+          "path": "runs/49b7c268-0ccb-4818-bb46-84d7710b916e/visuals/yampdf-10.png",
+          "bytes": 10719,
+          "sha256": "sha256:6d1ca9e3b979f6a88b4fb7917433567cfa3b65b78a7db6d461fe13274d8dc5a8"
+        }
+      ],
+      "key": "sha256:d94cbd3d58db6bee412120fc6447ffa0b1a3102c8cea8ad767a91eb3371ec5e3",
+      "plan": {
+        "schemaVersion": 1,
+        "environment": "hosted",
+        "profile": "smoke",
+        "workload": {
+          "id": "merge-10-ordered-memory",
+          "version": 1,
+          "digest": "sha256:b4adeb8c458838bf5b35b2279bd6af2f4901a6ace9941eaf1ab9b862d42e56df",
+          "semanticsDigest": "sha256:0d14490af9539bbeac00ccfb4e8ce66af4c5cc1c315877171c1de1581ad04a63"
+        },
+        "participants": [
+          {
+            "id": "yampdf",
+            "version": "0.11.6",
+            "artifact": "yampdf-0.11.6.tgz",
+            "sha256": "sha256:42cf448c5fa3b019dba68aa203fadec846fc98f47cf663910aa29381d180eb4c",
+            "source": "public-registry",
+            "integrity": "sha512-f5U8ItKxJ+HU4ykPFcAvtHn8JQScPLQZQevlcLedtgJ/b5h1H6ivRXVhYmvrbPQhkniFRpRefHOFKB9Wqo5NyQ=="
+          },
+          {
+            "id": "pdf-lib",
+            "version": "1.17.1",
+            "artifact": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "source": "public-registry",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          }
+        ],
+        "packageClosure": [
+          {
+            "name": "pdf-lib",
+            "version": "1.17.1",
+            "filename": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          },
+          {
+            "name": "@pdf-lib/standard-fonts",
+            "version": "1.0.0",
+            "filename": "pdf-lib-standard-fonts-1.0.0.tgz",
+            "sha256": "sha256:8a6b3a914d6d928840b484aa247d12702fc7b5ef00130a914929a129a5423d36",
+            "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA=="
+          },
+          {
+            "name": "@pdf-lib/upng",
+            "version": "1.0.1",
+            "filename": "pdf-lib-upng-1.0.1.tgz",
+            "sha256": "sha256:737ffe924e0e207173427b7fe30a610144c93b27a1c894ac006b6ff70fc84f6c",
+            "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ=="
+          },
+          {
+            "name": "pako",
+            "version": "1.0.11",
+            "filename": "pako-1.0.11.tgz",
+            "sha256": "sha256:0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+            "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+          },
+          {
+            "name": "tslib",
+            "version": "1.14.1",
+            "filename": "tslib-1.14.1.tgz",
+            "sha256": "sha256:733b312e29ef6488eb668db728bcd0dee92f087872001a06c8594999c06d91fb",
+            "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+          }
+        ],
+        "toolbox": {
+          "imageId": "sha256:10f0f9cb2b0af623dafc93f420a6eb83a09043c1eb4c698677750c54fdbe5803",
+          "dockerfileSha256": "sha256:697d9e749d2e715b62ddd8c2a93ba21f5aa717a9a114b75ed96195ff725569a6",
+          "platform": "linux-x64"
+        },
+        "runnerDigest": "sha256:060d97b7a8471552aa248097029a3cb4e0ab2a28dc723bd60ff97f7948e0cdc8"
+      },
+      "profile": "smoke",
+      "workloadId": "merge-10-ordered-memory"
+    },
+    {
+      "createdAt": "2026-12-14T13:19:44.655Z",
+      "runId": "65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0",
+      "summary": {
+        "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/summary.json",
+        "bytes": 145240,
+        "sha256": "sha256:d5fb308ef220f87318f5bfd6c14072f4dccb5bf5826ed958c5c29e249e5f1dcb"
+      },
+      "files": [
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/attempts/01-merge-10-ordered-memory-pdf-lib-01.json",
+          "bytes": 21863,
+          "sha256": "sha256:489564d6138316a4ed47d7f5e4963570ecfc04848072fef08393999ebe09fa9c"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/attempts/02-merge-10-ordered-memory-yampdf-01.json",
+          "bytes": 18582,
+          "sha256": "sha256:072e62d84ca972accfbe848e81bbc04a76927c80e7c327c67604117d02eb7b46"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/attempts/03-merge-10-ordered-memory-yampdf-02.json",
+          "bytes": 18582,
+          "sha256": "sha256:b77903899e8c8dc4240274ba24a8bee3df6f9b4ceca493bb905ab19473d10f3d"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/attempts/04-merge-10-ordered-memory-pdf-lib-02.json",
+          "bytes": 21863,
+          "sha256": "sha256:cd6cc7c9d1a3ee61ad1d82d22a87dfd9ac269bbdbf6374dbfc350918f81fc834"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/attempts/05-merge-10-ordered-memory-pdf-lib-03.json",
+          "bytes": 21863,
+          "sha256": "sha256:e30aca750a9e90509f2aba1af6112383fefafc45bd96086f99b79cba0795388d"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/attempts/06-merge-10-ordered-memory-yampdf-03.json",
+          "bytes": 18580,
+          "sha256": "sha256:14d7a6c99f0b9ef375aa6b7ae1b7ed6cebb93979f9405c1a25b0e60cc29fe718"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/inputs/manifest.json",
+          "bytes": 8923,
+          "sha256": "sha256:2282b091bceb7c2fb14b21d86cb1c99ff29db0bf18026d2a526b21a0bb947a6d"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/oracles/merge-10-ordered-memory-pdf-lib-01.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:5cbf1b32070c8d833e2dbe62d71b9bb1d245cd450e17b2f1ff86b7301526dc9f"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/oracles/merge-10-ordered-memory-pdf-lib-02.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:cdc0891e0431a6ddeb1402f22d6be925751f48332b15fe004b98b95ca7931e06"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/oracles/merge-10-ordered-memory-pdf-lib-03.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:9509e92a72ec7efe9bbebc6d91abf29b3e00f49c2cf7bdc5cd5cee18ca6d56f7"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/oracles/merge-10-ordered-memory-yampdf-01.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:b557134f0bb16f368cde9610df43ed987944c0f442aace06367f35a410bb9553"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/oracles/merge-10-ordered-memory-yampdf-02.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:03917d07e7003aec14cc90108d6f5ff7b29ba82bf29e5cc2d5363e8778705a89"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/oracles/merge-10-ordered-memory-yampdf-03.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:ac22c80cc79eeca501338a6bbfd9f8d8219d82cff5bf0f2c8f7c7c8ae23a1183"
+        },
+        {
+          "path": "runs/65a83f08-aec5-4bcc-bd9d-5c115b5fb8d0/summary.json",
+          "bytes": 145240,
+          "sha256": "sha256:d5fb308ef220f87318f5bfd6c14072f4dccb5bf5826ed958c5c29e249e5f1dcb"
+        }
+      ],
+      "key": "sha256:4cd42265b766e2d75d7a6afbf58256bfafb589e42be7b83088f378a5897d40d1",
+      "plan": {
+        "schemaVersion": 1,
+        "environment": "hosted",
+        "profile": "smoke",
+        "workload": {
+          "id": "merge-10-ordered-memory",
+          "version": 1,
+          "digest": "sha256:b4adeb8c458838bf5b35b2279bd6af2f4901a6ace9941eaf1ab9b862d42e56df",
+          "semanticsDigest": "sha256:0d14490af9539bbeac00ccfb4e8ce66af4c5cc1c315877171c1de1581ad04a63"
+        },
+        "participants": [
+          {
+            "id": "yampdf",
+            "version": "0.11.6",
+            "artifact": "yampdf-0.11.6.tgz",
+            "sha256": "sha256:42cf448c5fa3b019dba68aa203fadec846fc98f47cf663910aa29381d180eb4c",
+            "source": "public-registry",
+            "integrity": "sha512-f5U8ItKxJ+HU4ykPFcAvtHn8JQScPLQZQevlcLedtgJ/b5h1H6ivRXVhYmvrbPQhkniFRpRefHOFKB9Wqo5NyQ=="
+          },
+          {
+            "id": "pdf-lib",
+            "version": "1.17.1",
+            "artifact": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "source": "public-registry",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          }
+        ],
+        "packageClosure": [
+          {
+            "name": "pdf-lib",
+            "version": "1.17.1",
+            "filename": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          },
+          {
+            "name": "@pdf-lib/standard-fonts",
+            "version": "1.0.0",
+            "filename": "pdf-lib-standard-fonts-1.0.0.tgz",
+            "sha256": "sha256:8a6b3a914d6d928840b484aa247d12702fc7b5ef00130a914929a129a5423d36",
+            "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA=="
+          },
+          {
+            "name": "@pdf-lib/upng",
+            "version": "1.0.1",
+            "filename": "pdf-lib-upng-1.0.1.tgz",
+            "sha256": "sha256:737ffe924e0e207173427b7fe30a610144c93b27a1c894ac006b6ff70fc84f6c",
+            "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ=="
+          },
+          {
+            "name": "pako",
+            "version": "1.0.11",
+            "filename": "pako-1.0.11.tgz",
+            "sha256": "sha256:0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+            "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+          },
+          {
+            "name": "tslib",
+            "version": "1.14.1",
+            "filename": "tslib-1.14.1.tgz",
+            "sha256": "sha256:733b312e29ef6488eb668db728bcd0dee92f087872001a06c8594999c06d91fb",
+            "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+          }
+        ],
+        "toolbox": {
+          "imageId": "sha256:6f0c9d256bf23455cdd834216c5bf76b1667eb35527ec630af916dce56c73b0f",
+          "dockerfileSha256": "sha256:697d9e749d2e715b62ddd8c2a93ba21f5aa717a9a114b75ed96195ff725569a6",
+          "platform": "linux-x64"
+        },
+        "runnerDigest": "sha256:f46b62d0d9857d9a743e10c51f9697cedc70f59b1910e1e6d4e84b3983c53e46"
+      },
+      "profile": "smoke",
+      "workloadId": "merge-10-ordered-memory"
+    },
+    {
+      "createdAt": "2026-12-14T12:30:50.404Z",
+      "runId": "5577c523-3476-4103-9438-08524b818a1b",
+      "summary": {
+        "path": "runs/5577c523-3476-4103-9438-08524b818a1b/summary.json",
+        "bytes": 145283,
+        "sha256": "sha256:c021bfcb73b9a4c68958e0cc3c9912fc4e5599389a538e0d71384568679e22b1"
+      },
+      "files": [
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/attempts/01-merge-10-ordered-memory-pdf-lib-01.json",
+          "bytes": 21861,
+          "sha256": "sha256:151d1510792f1f100a88c6b6c610edbdde89bd689e872017fc61a44037afd841"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/attempts/02-merge-10-ordered-memory-yampdf-01.json",
+          "bytes": 18582,
+          "sha256": "sha256:a9a3d33d5d2ac0dbc1dd5257627c381ce04a322130c1b858e33d54af26013947"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/attempts/03-merge-10-ordered-memory-yampdf-02.json",
+          "bytes": 18582,
+          "sha256": "sha256:f53f50ba9a2b524c4bea9d930eba2cd66b15c935028022d7ac90f41014b66f9d"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/attempts/04-merge-10-ordered-memory-pdf-lib-02.json",
+          "bytes": 21863,
+          "sha256": "sha256:fea2ce410fa0da2ccab97300c094dd53fd19a767c90e548a168016e43e278d1a"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/attempts/05-merge-10-ordered-memory-pdf-lib-03.json",
+          "bytes": 21863,
+          "sha256": "sha256:67bd69a75d9085d8323e9e1679ec34a82da1df806c9b726667565e9de03f3b25"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/attempts/06-merge-10-ordered-memory-yampdf-03.json",
+          "bytes": 18582,
+          "sha256": "sha256:ad9ce736c7b644f3067f78a802c30be095bcf61b96547d2928dbf53755b075f6"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/inputs/manifest.json",
+          "bytes": 8923,
+          "sha256": "sha256:2282b091bceb7c2fb14b21d86cb1c99ff29db0bf18026d2a526b21a0bb947a6d"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/oracles/merge-10-ordered-memory-pdf-lib-01.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:47297034afadae37662cfb07b90bde9b6838ddce8dd0d87208cc3de17e823e24"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/oracles/merge-10-ordered-memory-pdf-lib-02.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:1ed115873c3c81b5e6f534935915fe45ea0690c2bada279ea69e3f59e3136dbe"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/oracles/merge-10-ordered-memory-pdf-lib-03.qpdf.json",
+          "bytes": 19750,
+          "sha256": "sha256:63a2316879c8e99575b9a4bcf14b2d693fb63b84115728d93bde530571ad428b"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/oracles/merge-10-ordered-memory-yampdf-01.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:76efdeeb0ad6113315480b8126aabf265f1d52975ae7e723cc0803ef90ff9358"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/oracles/merge-10-ordered-memory-yampdf-02.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:f1bad74b6f5689bd6a5b9c38e5599d740d07fc66f85893dc902c9b8616ad5a0d"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/oracles/merge-10-ordered-memory-yampdf-03.qpdf.json",
+          "bytes": 16524,
+          "sha256": "sha256:b6d23bd4b3447555f8cdfb5e7aed1b31e2bfb7b07775c2df668780dd5a30a682"
+        },
+        {
+          "path": "runs/5577c523-3476-4103-9438-08524b818a1b/summary.json",
+          "bytes": 145283,
+          "sha256": "sha256:c021bfcb73b9a4c68958e0cc3c9912fc4e5599389a538e0d71384568679e22b1"
+        }
+      ],
+      "key": "sha256:561bb19c0bd0776fbdf3b2d9100bfc05d9b7ada2efea4f4fa03a4b41b19b6a4a",
+      "plan": {
+        "schemaVersion": 1,
+        "environment": "hosted",
+        "profile": "smoke",
+        "workload": {
+          "id": "merge-10-ordered-memory",
+          "version": 1,
+          "digest": "sha256:b4adeb8c458838bf5b35b2279bd6af2f4901a6ace9941eaf1ab9b862d42e56df",
+          "semanticsDigest": "sha256:0d14490af9539bbeac00ccfb4e8ce66af4c5cc1c315877171c1de1581ad04a63"
+        },
+        "participants": [
+          {
+            "id": "yampdf",
+            "version": "0.11.6",
+            "artifact": "yampdf-0.11.6.tgz",
+            "sha256": "sha256:42cf448c5fa3b019dba68aa203fadec846fc98f47cf663910aa29381d180eb4c",
+            "source": "public-registry",
+            "integrity": "sha512-f5U8ItKxJ+HU4ykPFcAvtHn8JQScPLQZQevlcLedtgJ/b5h1H6ivRXVhYmvrbPQhkniFRpRefHOFKB9Wqo5NyQ=="
+          },
+          {
+            "id": "pdf-lib",
+            "version": "1.17.1",
+            "artifact": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "source": "public-registry",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          }
+        ],
+        "packageClosure": [
+          {
+            "name": "pdf-lib",
+            "version": "1.17.1",
+            "filename": "pdf-lib-1.17.1.tgz",
+            "sha256": "sha256:a7cc1eaf12e41e612a7be581162a63b18118aefc01e90f6a1f35347b1f324a1c",
+            "integrity": "sha512-V/mpyJAoTsN4cnP31vc0wfNA1+p20evqqnap0KLoRUN0Yk/p3wN52DOEsL4oBFcLdb76hlpKPtzJIgo67j/XLw=="
+          },
+          {
+            "name": "@pdf-lib/standard-fonts",
+            "version": "1.0.0",
+            "filename": "pdf-lib-standard-fonts-1.0.0.tgz",
+            "sha256": "sha256:8a6b3a914d6d928840b484aa247d12702fc7b5ef00130a914929a129a5423d36",
+            "integrity": "sha512-hU30BK9IUN/su0Mn9VdlVKsWBS6GyhVfqjwl1FjZN4TxP6cCw0jP2w7V3Hf5uX7M0AZJ16vey9yE0ny7Sa59ZA=="
+          },
+          {
+            "name": "@pdf-lib/upng",
+            "version": "1.0.1",
+            "filename": "pdf-lib-upng-1.0.1.tgz",
+            "sha256": "sha256:737ffe924e0e207173427b7fe30a610144c93b27a1c894ac006b6ff70fc84f6c",
+            "integrity": "sha512-dQK2FUMQtowVP00mtIksrlZhdFXQZPC+taih1q4CvPZ5vqdxR/LKBaFg0oAfzd1GlHZXXSPdQfzQnt+ViGvEIQ=="
+          },
+          {
+            "name": "pako",
+            "version": "1.0.11",
+            "filename": "pako-1.0.11.tgz",
+            "sha256": "sha256:0d4028dc0352a740c30cbfd772917f2744986d42bfa0b06ec7642bffe7ad3941",
+            "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+          },
+          {
+            "name": "tslib",
+            "version": "1.14.1",
+            "filename": "tslib-1.14.1.tgz",
+            "sha256": "sha256:733b312e29ef6488eb668db728bcd0dee92f087872001a06c8594999c06d91fb",
+            "integrity": "sha512-Xni35NKzjgMrwevysHTCArtLDpPvye8zV/0E4EyYn43P7/7qvQwPh9BGkHewbMulVntbigmcT7rdX3BNo9wRJg=="
+          }
+        ],
+        "toolbox": {
+          "imageId": "sha256:84d5d4431fc8b9f6ea29fb3e0d7091e5f4d4f54d8ee36456418afd812975d792",
+          "dockerfileSha256": "sha256:697d9e749d2e715b62ddd8c2a93ba21f5aa717a9a114b75ed96195ff725569a6",
+          "platform": "linux-x64"
+        },
+        "runnerDigest": "sha256:f46b62d0d9857d9a743e10c51f9697cedc70f59b1910e1e6d4e84b3983c53e46"
+      },
+      "profile": "smoke",
+      "workloadId": "merge-10-ordered-memory"
+    }
+  ]
+}
