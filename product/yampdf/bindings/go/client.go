@@ -80,6 +80,30 @@ func New(config Config) (*Client, error) {
 // Job contains fields from the neutral YamPdf contract.
 type Job map[string]any
 
+// CatalogInspection is the bounded, opt-in catalog projection returned by inspect.
+type CatalogInspection struct {
+	Metadata           map[string]string `json:"metadata"`
+	FormNames          []string          `json:"formNames"`
+	FormNamesTruncated bool              `json:"formNamesTruncated"`
+	PageLabels         []string          `json:"pageLabels"`
+	Bookmarks          []Bookmark        `json:"bookmarks"`
+	Attachments        []string          `json:"attachments"`
+}
+
+type Bookmark struct {
+	Title string `json:"title"`
+	Page  *int   `json:"page"`
+}
+
+type InspectResult struct {
+	Pages     int                `json:"pages"`
+	BoxesMM   []map[string]any   `json:"boxesMm"`
+	Encrypted bool               `json:"encrypted"`
+	Catalog   *CatalogInspection `json:"catalog,omitempty"`
+}
+
+type InspectOptions struct{ IncludeCatalog bool }
+
 // Render produces a PDF from neutral render fields.
 func (c *Client) Render(ctx context.Context, fields Job) ([]byte, error) {
 	return c.execute(ctx, "render", "pdf", fields)
@@ -149,6 +173,24 @@ func (c *Client) Inspect(ctx context.Context, path string) (json.RawMessage, err
 	return c.execute(ctx, "inspect", "json", Job{"inputs": []string{path}})
 }
 
+// InspectWithOptions preserves Inspect's default JSON shape while allowing the
+// bounded catalog projection to be requested explicitly.
+func (c *Client) InspectWithOptions(ctx context.Context, path string, options InspectOptions) (InspectResult, error) {
+	fields := Job{"inputs": []string{path}}
+	if options.IncludeCatalog {
+		fields["includeCatalog"] = true
+	}
+	payload, err := c.execute(ctx, "inspect", "json", fields)
+	if err != nil {
+		return InspectResult{}, err
+	}
+	var result InspectResult
+	if err := json.Unmarshal(payload, &result); err != nil {
+		return InspectResult{}, &Diagnostic{"IO_ERROR", "inspect", "worker returned invalid inspection JSON"}
+	}
+	return result, nil
+}
+
 // Save publishes a PDF through the worker's atomic save implementation.
 func (c *Client) Save(ctx context.Context, pdf []byte, path string, overwrite bool) (json.RawMessage, error) {
 	return c.execute(ctx, "save", "json", Job{"bytesBase64": pdf, "path": path, "overwrite": overwrite})
@@ -202,13 +244,19 @@ func filteredWorkerEnvironmentFrom(source []string) []string {
 	allowed := make(map[string]struct{}, len(workerEnvironmentKeys))
 	for _, key := range workerEnvironmentKeys {
 		allowed[key] = struct{}{}
-		if runtime.GOOS == "windows" { allowed[strings.ToLower(key)] = struct{}{} }
+		if runtime.GOOS == "windows" {
+			allowed[strings.ToLower(key)] = struct{}{}
+		}
 	}
 	result := make([]string, 0, len(allowed))
 	for _, entry := range source {
 		name, _, ok := strings.Cut(entry, "=")
-		if !ok { continue }
-		if _, ok := allowed[name]; ok || (runtime.GOOS == "windows" && func() bool { _, found := allowed[strings.ToLower(name)]; return found }()) { result = append(result, entry) }
+		if !ok {
+			continue
+		}
+		if _, ok := allowed[name]; ok || (runtime.GOOS == "windows" && func() bool { _, found := allowed[strings.ToLower(name)]; return found }()) {
+			result = append(result, entry)
+		}
 	}
 	return result
 }
