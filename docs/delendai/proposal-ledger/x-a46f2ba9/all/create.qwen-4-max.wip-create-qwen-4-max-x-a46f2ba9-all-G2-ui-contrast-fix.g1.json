@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-a46f2ba9",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-a46f2ba9-all-G2/ui-contrast-fix",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T07:23:25.008Z"
+}
