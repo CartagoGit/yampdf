@@ -122,8 +122,11 @@ public sealed class YamPdfClient
         if (options?.IncludeCatalog == true) fields["includeCatalog"] = true;
         var payload = await ExecuteAsync("inspect", "json", fields, cancellationToken).ConfigureAwait(false);
         using var document = ParseJson(payload, "inspect");
-        return document.Deserialize<InspectResult>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
+        var result = document.Deserialize<InspectResult>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
             ?? throw new YamPdfException("IO_ERROR", "inspect", "worker returned invalid inspection JSON");
+        if (options?.IncludeCatalog == true && result.Catalog is null)
+            throw new YamPdfException("UNSUPPORTED_CAPABILITY", "inspect", "the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection");
+        return result;
     }
 
     public async Task<JsonDocument> SaveAsync(ReadOnlyMemory<byte> pdf, string path, bool overwrite = false, CancellationToken cancellationToken = default)

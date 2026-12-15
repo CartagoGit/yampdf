@@ -240,7 +240,9 @@ export interface InspectOptions extends ClientOptions { includeCatalog?: boolean
 export function inspect(pdfPath: string, opts?: InspectOptions): InspectResult {
 	const { includeCatalog = false, ...client } = opts ?? {};
 	if (typeof includeCatalog !== 'boolean') throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'inspect', message: 'includeCatalog must be a boolean' });
-	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
+	const result = callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
+	if (includeCatalog && !result.catalog) throw new YamPdfBindingError({ code: 'UNSUPPORTED_CAPABILITY', operation: 'inspect', message: 'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection' });
+	return result;
 }
 
 export interface VerifiedSignature {

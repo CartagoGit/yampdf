@@ -19,7 +19,8 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	if os.Getenv("YAMPDF_OFFLINE") == "__yampdf_environment_fixture__" {
+	switch os.Getenv("YAMPDF_OFFLINE") {
+	case "__yampdf_environment_fixture__":
 		home := os.Getenv("YAMPDF_HOME")
 		dotnetCasing := runtime.GOOS == "windows" && home == "__yampdf_dotnet_windows_casing__"
 		if (home != "synthetic-home" && !dotnetCasing) || os.Getenv("TEMP") == "" ||
@@ -48,8 +49,40 @@ func TestMain(m *testing.M) {
 			os.Exit(21)
 		}
 		os.Exit(0)
+	case "__yampdf_legacy_catalog_fixture__":
+		var job struct {
+			Operation string `json:"operation"`
+		}
+		if err := json.NewDecoder(os.Stdin).Decode(&job); err != nil || job.Operation != "inspect" {
+			os.Exit(20)
+		}
+		body := []byte(`{"pages":1,"boxesMm":[{"w":148,"h":210}],"encrypted":false}`)
+		header := fmt.Sprintf(`{"ok":true,"kind":"json","payloadLength":%d}`, len(body))
+		if _, err := os.Stdout.Write(frame(header, body)); err != nil {
+			os.Exit(21)
+		}
+		os.Exit(0)
 	}
 	os.Exit(m.Run())
+}
+
+func TestInspectWithOptionsRejectsLegacyCatalogResponse(t *testing.T) {
+	worker, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("YAMPDF_OFFLINE", "__yampdf_legacy_catalog_fixture__")
+	client, err := New(Config{WorkerPath: worker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.InspectWithOptions(context.Background(), "legacy.pdf", InspectOptions{IncludeCatalog: true})
+	requireCode(t, err, "UNSUPPORTED_CAPABILITY")
+
+	result, err := client.InspectWithOptions(context.Background(), "legacy.pdf", InspectOptions{})
+	if err != nil || result.Pages != 1 || result.Catalog != nil {
+		t.Fatalf("legacy ordinary inspect changed shape: %+v, %v", result, err)
+	}
 }
 
 func frame(header string, data []byte) []byte {
