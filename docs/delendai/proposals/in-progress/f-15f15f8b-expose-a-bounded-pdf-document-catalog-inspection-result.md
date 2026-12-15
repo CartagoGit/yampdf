@@ -2,7 +2,7 @@
 id: f-15f15f8b
 title: "Expose a bounded PDF document catalog inspection result"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-14
