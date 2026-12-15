@@ -2,7 +2,7 @@
 id: x-5e51181b
 title: "x-4ce90afe S1 follow-up: Add physical-pixel tolerance to capability reachability diagnostics"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
