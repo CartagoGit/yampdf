@@ -2,7 +2,7 @@
 id: c-1ed4c10b
 title: "Prepare the YamPdf 0.29.0 pre-alpha release candidate"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -30,7 +30,7 @@ The project is published at v0.28.0 and the engine plans v0.29.0. The proposed P
 - global_gate: none
 
 ### S1 — Generate and validate the prepared candidate with linked changelogs
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: none
 - **Decisions**: Prepare only after the PHP worker adoption correction has landed. Use the existing Release Engine and protected promotion route. Keep Git publication and the registry proofs bound to their exact validated commits.
@@ -39,6 +39,10 @@ The project is published at v0.28.0 and the engine plans v0.29.0. The proposed P
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice on the exact candidate base and verify the tracked tree is byte-identical after the second invocation, with project and component changelogs present."
   - "Run `bun run validate` and the existing Composer root compatibility fixture, then prove a copied ordinary Composer install performs a real cold merge and repeats offline with the exact admitted worker from the prepared source."
   - "Run `bun test tools/scripts/release/engine/tests --bail` for direct release-engine and provenance coverage. Save validation and consumer evidence for the exact candidate, before invoking the normal protected release PR route."
+- ledger: {"activeMs":38049,"agent":"gpt-6-luna","at":"2026-12-15T05:06:20.049Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/c-1ed4c10b-S1/prepare-0-29","wallMs":38049}
+- shipped-in: `7cf9c4ce7c70`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
