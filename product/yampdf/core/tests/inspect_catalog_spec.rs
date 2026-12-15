@@ -142,7 +142,7 @@ fn inspect_catalog_form_graph_caps_entries_and_cycles() {
 		("Kids", Object::Array(vec![])),
 		("Count", Object::Integer(0)),
 	])));
-	let mut fields = Vec::new();
+	let mut fields = vec![Object::Null; 300];
 	for index in 0..300 {
 		let field = doc.new_object_id();
 		doc.objects.insert(field, Object::Dictionary(Dictionary::from_iter([
@@ -172,4 +172,5 @@ fn inspect_catalog_form_graph_caps_entries_and_cycles() {
 	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
 	assert!(result.catalog.form_names.len() <= 64);
 	assert!(result.catalog.form_names_truncated);
+	assert!(result.catalog.form_names.is_empty(), "a valid reference after the entry cap must not bypass it");
 }

@@ -295,9 +295,8 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 		.and_then(|object| object.as_dict().ok())
 		.map(|info| info.iter().take(MAX_CATALOG_METADATA_ENTRIES).filter_map(|(key, value)| {
 			let raw = match value { Object::String(raw, _) => raw, _ => return None };
-			if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
+			if raw.len() > MAX_CATALOG_STRING_BYTES || key.len() > MAX_CATALOG_STRING_BYTES { return None; }
 			let text = bounded_catalog_text(value)?;
-			if text.len() > MAX_CATALOG_STRING_BYTES { return None; }
 			let key = String::from_utf8_lossy(key);
 			if key.len() > MAX_CATALOG_STRING_BYTES { return None; }
 			let key = key.into_owned();
@@ -350,15 +349,14 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
 				let mut queue: Vec<(ObjectId, usize)> = Vec::new();
+				let mut examined = 0;
 				for field in fields.iter() {
-					if queue.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+					examined += 1;
+					if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 					if let Object::Reference(id) = field { queue.push((*id, 0)); }
 				}
 				let mut visited = HashSet::new();
-				let mut examined = 0;
 				while let Some((field, depth)) = queue.pop() {
-					examined += 1;
-					if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 					if visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
 					if !visited.insert(field) { form_names_truncated = true; continue; }
@@ -371,7 +369,8 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 					if depth < MAX_CATALOG_FORM_DEPTH {
 						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
 							for kid in kids.iter() {
-								if queue.len() + visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+								examined += 1;
+								if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 								if let Object::Reference(id) = kid { queue.push((*id, depth + 1)); }
 							}
 						}
