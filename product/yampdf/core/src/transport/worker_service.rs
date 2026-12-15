@@ -14,7 +14,7 @@ use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{file_repeat_request, inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
+use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, inspect_catalog, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
 use crate::render::planner_service::{execute, execute_file_repeat, file_repeat_remaining, PlannerOptions};
 
@@ -209,7 +209,11 @@ fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.messa
 
 fn inspection_json(info: InspectResult) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
-    json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})
+	let mut result = json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted});
+	if let Some(catalog) = info.catalog {
+		result["catalog"] = json!({"metadata":catalog.metadata,"formNames":catalog.form_names,"formNamesTruncated":catalog.form_names_truncated,"pageLabels":catalog.page_labels,"bookmarks":catalog.bookmarks.iter().map(|(title, page)| json!({"title":title,"page":page})).collect::<Vec<_>>(),"attachments":catalog.attachments});
+	}
+	result
 }
 
 #[cfg(feature = "pdf-signatures")]
@@ -395,6 +399,12 @@ fn handle_with_context(
         if op != "merge" && job.get("includeInspection").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
         }
+        let include_catalog = match job.get("includeCatalog") {
+            None => false,
+            Some(Value::Bool(value)) if op == "inspect" => *value,
+            Some(Value::Bool(_)) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeCatalog is only valid for inspect")),
+            Some(_) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeCatalog must be a boolean")),
+        };
         let include_image_evidence = match job.get("includeImageEvidence") {
             None => false,
             Some(Value::Bool(value)) if matches!(op.as_str(), "render" | "renderBatch" | "repeat") => *value,
@@ -467,7 +477,7 @@ fn handle_with_context(
                 let path = path_of(&inputs[0], "inputs[0]", &op)?;
                 std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
             };
-            let info = inspect(&bytes, &op)?;
+			let info = if include_catalog { inspect_catalog(&bytes, &op)? } else { inspect(&bytes, &op)? };
             if inline.is_some() && info.encrypted {
                 return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
             }

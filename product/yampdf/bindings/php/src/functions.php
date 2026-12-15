@@ -196,10 +196,12 @@ function arrangePages(array $inputs, array $selections, bool $discardTaggedStruc
     return $c->call([$job], workingDirectory: '.')[0];
 }
 
-function inspect(string $pdfPath, ?Client $client = null): array
+function inspect(string $pdfPath, ?Client $client = null, bool $includeCatalog = false): array
 {
     $c = $client ?? new Client();
-    return $c->call([['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]]], workingDirectory: '.')[0];
+    $job = ['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]];
+    if ($includeCatalog) $job['includeCatalog'] = true;
+    return $c->call([$job], workingDirectory: '.')[0];
 }
 
 /** @param list<string> $trustedRootsPem @return array{signatures:list<array{signedRevisionBytes:int,coversCurrentRevision:bool,cryptographicallyValid:bool,trustedChain:?bool,signerCertificateFingerprintsSha256:list<string>}>} */
