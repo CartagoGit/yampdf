@@ -2,7 +2,7 @@
 id: c-c97887d2
 title: "Record the verified public npm receipt for YamPdf 0.11.10"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
