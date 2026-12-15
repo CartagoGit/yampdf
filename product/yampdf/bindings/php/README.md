@@ -30,3 +30,8 @@ PDF and 128 MiB of decoded input in total. Use `merge` for existing file paths.
 
 `YamPdfException` exposes the stable `errorCode` and `operation`. Malformed or
 encrypted PDFs return `PDF_INVALID` with the zero-based input index.
+
+To inspect catalog metadata, page labels, bookmarks, form names and attachment
+names, pass the named argument `includeCatalog: true` to `YamPdf\inspect()`.
+If the selected worker predates the catalog feature, YamPdf returns
+`UNSUPPORTED_CAPABILITY`. Ordinary inspection remains available with that worker.
