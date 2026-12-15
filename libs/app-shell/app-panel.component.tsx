@@ -1,10 +1,24 @@
 /** @jsx h */
-import { h, type HTMLAttributes } from 'preact';
+import { h, type ArticleHTMLAttributes, type HTMLAttributes } from 'preact';
 
-type PanelElement = 'section' | 'article' | 'div';
+type AppPanelProps =
+	| (Omit<HTMLAttributes<HTMLElement>, 'className'> & { as?: 'section'; className?: string })
+	| (Omit<ArticleHTMLAttributes<HTMLElement>, 'className'> & { as: 'article'; className?: string })
+	| (Omit<HTMLAttributes<HTMLDivElement>, 'className'> & { as: 'div'; className?: string });
 
-export function AppPanel({ as: Element = 'section', ...props }: HTMLAttributes<HTMLElement> & { as?: PanelElement }) {
-	// This narrow cast keeps the native tag union while forwarding the shared
-	// HTML attributes unchanged; each allowed tag remains a semantic element.
-	return h(Element as never, props as never);
+function panelClassName(className?: string): string {
+	return className ? `app-panel ${className}` : 'app-panel';
+}
+
+export function AppPanel(props: AppPanelProps) {
+	if (props.as === 'article') {
+		const { as: _as, className, ...attributes } = props;
+		return <article {...attributes} className={panelClassName(className)} />;
+	}
+	if (props.as === 'div') {
+		const { as: _as, className, ...attributes } = props;
+		return <div {...attributes} className={panelClassName(className)} />;
+	}
+	const { as: _as, className, ...attributes } = props;
+	return <section {...attributes} className={panelClassName(className)} />;
 }

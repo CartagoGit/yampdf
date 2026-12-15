@@ -47,8 +47,11 @@ describe('shared app-shell primitives', () => {
 		const source = readPreviewViewSource();
 		const appShell = source.slice(source.indexOf('export function AppPanel'), source.indexOf('export function AppActionButton'));
 		const actions = source.slice(source.indexOf('export function AppActionButton'));
-		expect(source).toContain("type PanelElement = 'section' | 'article' | 'div'");
-		expect(appShell).toContain('h(Element as never, props as never)');
+		expect(source).toContain("as?: 'section'");
+		expect(source).toContain("as: 'article'");
+		expect(source).toContain("as: 'div'");
+		expect(source).toContain("return className ? `app-panel ${className}` : 'app-panel'");
+		expect(appShell).toContain('<section {...attributes} className={panelClassName(className)} />');
 		expect(actions).toContain('<button {...props} />');
 		expect(actions).toContain('<a {...props} />');
 		expect(source).toContain('id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle"');
@@ -65,6 +68,8 @@ describe('shared app-shell primitives', () => {
 		const style = readFileSync(join(root, 'apps/preview/src/client/styles/components/_workspace.scss'), 'utf8');
 		expect(style).toContain('@include primitives.panel-surface(transparent, 0, 0, none)');
 		expect(style).toContain('.panel {');
+		const shell = readFileSync(join(root, 'libs/app-shell/_chrome.scss'), 'utf8');
+		expect(shell).toMatch(/\.app-panel\s*\{[^}]*margin:\s*0;/s);
 	});
 
 	test('preference swatches use only theme token keys sourced once from shared Sass', () => {
