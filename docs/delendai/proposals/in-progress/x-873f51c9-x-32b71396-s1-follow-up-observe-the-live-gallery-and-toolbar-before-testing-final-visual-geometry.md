@@ -2,7 +2,7 @@
 id: x-873f51c9
 title: "x-32b71396 S1 follow-up: Observe the live gallery and toolbar before testing final visual geometry"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
