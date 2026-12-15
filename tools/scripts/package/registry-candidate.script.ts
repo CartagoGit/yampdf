@@ -16,7 +16,7 @@ import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-fram
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
-import { parseWorkerAssetManifest, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
+import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
@@ -694,6 +694,12 @@ async function pythonWorkerInput(commit: string): Promise<{
 	if (data.byteLength !== info.size) throw new Error('Python release worker manifest changed during verification');
 	const manifest = parseWorkerAssetManifest(JSON.parse(data.toString('utf8')));
 	verifyNpmWorkerManifestIdentity(manifest, commit, npmCoreVersionAt(commit));
+	const buildReceipts = join(directory, 'worker-builds.json');
+	const buildInfo = await lstat(buildReceipts);
+	if (!buildInfo.isFile() || buildInfo.size < 1 || buildInfo.size > receiptByteLimit) {
+		throw new Error('Invalid Python release worker build receipts');
+	}
+	verifyWorkerBuildReceipts(JSON.parse(await readFile(buildReceipts, 'utf8')), manifest);
 	const target = nativeTargetForCurrentRuntime()?.id;
 	const asset = manifest.assets.find((entry) => entry.target === target);
 	if (!asset) throw new Error('No certified worker asset for the Python rehearsal platform');
