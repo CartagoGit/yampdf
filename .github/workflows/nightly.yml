@@ -50,6 +50,8 @@ jobs:
       - name: Python binding (stdlib)
         if: matrix.runtime == 'python'
         run: python3 product/yampdf/bindings/python/tests/test_contract.py
+      - name: Python shared error contract
+        run: python3 product/yampdf/bindings/python/tests/test_contract_codes.py
       - name: PHP binding (toolbox container)
         if: matrix.runtime == 'php'
         run: |

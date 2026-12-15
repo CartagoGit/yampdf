@@ -157,6 +157,8 @@ jobs:
           node tools/scripts/package/node18-smoke.script.mjs
       - name: Python binding contract suite (host python3, stdlib only)
         run: python3 product/yampdf/bindings/python/tests/test_contract.py
+      - name: Python shared error contract
+        run: python3 product/yampdf/bindings/python/tests/test_contract_codes.py
       - name: Python binding error and timeout ownership suite
         run: python3 product/yampdf/bindings/python/tests/test_errors.py
       - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
