@@ -4,10 +4,11 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
-## 0.1.17 - 2026-12-15
+## 0.2.0 - 2026-12-15
 
 ### Compatibility
 - Updated YamPdf Core to 0.12.0.
+- Added: bindings/go/api.snapshot.json::symbol:Bookmark, bindings/go/api.snapshot.json::symbol:Bookmark.Page, bindings/go/api.snapshot.json::symbol:Bookmark.Title, bindings/go/api.snapshot.json::symbol:CatalogInspection, bindings/go/api.snapshot.json::symbol:CatalogInspection.Attachments, bindings/go/api.snapshot.json::symbol:CatalogInspection.Bookmarks, bindings/go/api.snapshot.json::symbol:CatalogInspection.FormNames, bindings/go/api.snapshot.json::symbol:CatalogInspection.FormNamesTruncated, bindings/go/api.snapshot.json::symbol:CatalogInspection.Metadata, bindings/go/api.snapshot.json::symbol:CatalogInspection.PageLabels, bindings/go/api.snapshot.json::symbol:Client.InspectWithOptions, bindings/go/api.snapshot.json::symbol:InspectOptions, bindings/go/api.snapshot.json::symbol:InspectOptions.IncludeCatalog, bindings/go/api.snapshot.json::symbol:InspectResult, bindings/go/api.snapshot.json::symbol:InspectResult.BoxesMM, bindings/go/api.snapshot.json::symbol:InspectResult.Catalog, bindings/go/api.snapshot.json::symbol:InspectResult.Encrypted, bindings/go/api.snapshot.json::symbol:InspectResult.Pages.
 
 ### Added
 

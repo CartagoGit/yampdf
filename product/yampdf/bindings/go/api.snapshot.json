@@ -1,5 +1,55 @@
 [
   {
+    "name": "Bookmark",
+    "signature": "type Bookmark struct",
+    "deprecated": false
+  },
+  {
+    "name": "Bookmark.Page",
+    "signature": "Page *int \"json:\\\"page\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Bookmark.Title",
+    "signature": "Title string \"json:\\\"title\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection",
+    "signature": "type CatalogInspection struct",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.Attachments",
+    "signature": "Attachments []string \"json:\\\"attachments\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.Bookmarks",
+    "signature": "Bookmarks []Bookmark \"json:\\\"bookmarks\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.FormNames",
+    "signature": "FormNames []string \"json:\\\"formNames\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.FormNamesTruncated",
+    "signature": "FormNamesTruncated bool \"json:\\\"formNamesTruncated\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.Metadata",
+    "signature": "Metadata map[string]string \"json:\\\"metadata\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.PageLabels",
+    "signature": "PageLabels []string \"json:\\\"pageLabels\\\"\"",
+    "deprecated": false
+  },
+  {
     "name": "Client",
     "signature": "type Client struct",
     "deprecated": false
@@ -7,6 +57,11 @@
   {
     "name": "Client.Inspect",
     "signature": "method *Client func(context.Context, string) (encoding/json.RawMessage, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.InspectWithOptions",
+    "signature": "method *Client func(context.Context, string, InspectOptions) (InspectResult, error)",
     "deprecated": false
   },
   {
@@ -87,6 +142,41 @@
   {
     "name": "FileMergeOptions.Overwrite",
     "signature": "Overwrite bool",
+    "deprecated": false
+  },
+  {
+    "name": "InspectOptions",
+    "signature": "type InspectOptions struct",
+    "deprecated": false
+  },
+  {
+    "name": "InspectOptions.IncludeCatalog",
+    "signature": "IncludeCatalog bool",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult",
+    "signature": "type InspectResult struct",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.BoxesMM",
+    "signature": "BoxesMM []map[string]any \"json:\\\"boxesMm\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.Catalog",
+    "signature": "Catalog *CatalogInspection \"json:\\\"catalog,omitempty\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.Encrypted",
+    "signature": "Encrypted bool \"json:\\\"encrypted\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.Pages",
+    "signature": "Pages int \"json:\\\"pages\\\"\"",
     "deprecated": false
   },
   {

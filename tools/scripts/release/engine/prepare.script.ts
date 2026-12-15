@@ -142,6 +142,8 @@ const prepared = plan.components.filter((component) => component.publish).map((c
 		? adoptCore(def, component.component, versioned, component.adoptedCoreVersion) : versioned;
 	return { component, def, path, before, after };
 });
+const previousDraftVersions = Object.fromEntries(Object.entries(ledger.versions)
+	.filter(([id, version]) => ledger.lastRelease?.versions?.[id] !== version));
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const { component: c, def, path, before, after } of prepared) {
 	if (before === after && ledger.versions[c.component] === c.nextVersion) continue;
@@ -159,8 +161,9 @@ for (const { component: c, def, path, before, after } of prepared) {
 
 if (!dryRun) {
 	prepareProject();
+	const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT, previousDraftVersions);
+	// Keep the draft versions available to a retry until all component notes are updated.
 	writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
-	const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT);
 	if (!asJson) for (const path of written) console.log(`wrote ${path}`);
 	const compatibility = spawnSync(process.execPath, [join(import.meta.dir, 'compatibility.script.ts')], {
 		cwd: ROOT, encoding: 'utf8',
