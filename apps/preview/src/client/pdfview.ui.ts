@@ -10,6 +10,9 @@ async function loadPdfJs(): Promise<PdfJsModule> {
 	return pdfJsModule ??= import('pdfjs-dist/build/pdf.mjs').then((module) => {
 		module.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
 		return module;
+	}).catch((error) => {
+		pdfJsModule = null;
+		throw error;
 	});
 }
 
@@ -402,6 +405,10 @@ async function loadCachedDocument(
 		const loadingTask = await ('fetchRange' in bytes
 			? createRangedTask(bytes, signal)
 			: (await loadPdfJs()).getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES }));
+		if (signal?.aborted) {
+			await loadingTask.destroy().catch(() => undefined);
+			assertNotAborted(signal);
+		}
 		const cached: CachedPdfDocument = {
 			cacheKey,
 			contentSha256,
@@ -419,6 +426,7 @@ async function loadCachedDocument(
 export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
 	signal.throwIfAborted();
 	const pdfjs = await loadPdfJs();
+	signal.throwIfAborted();
 	const task = pdfjs.getDocument({ data: bytes, ...PDFJS_RESOURCES });
 	let cleanup: Promise<void> | undefined;
 	const destroy = () => cleanup ??= task.destroy().catch(() => undefined);
@@ -525,6 +533,7 @@ export async function loadRangedPdfDocument(
 
 	async function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): Promise<PDFDocumentLoadingTask> {
 	const pdfjs = await loadPdfJs();
+	assertNotAborted(signal);
 	const transport = new pdfjs.PDFDataRangeTransport(source.byteLength, new Uint8Array(), false);
 	let task: PDFDocumentLoadingTask | null = null;
 	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => { void task?.destroy(); }); };
