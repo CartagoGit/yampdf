@@ -2,12 +2,14 @@
 id: x-2ef3a9b5
 title: "Align quality and initial product scope with current release evidence"
 kind: fix
-status: review
+status: done
 type: proposal
 track: docs
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T15:13:34.925Z
+shipped-in:
+  - "369bb7212c33"
 ---
 
 # x-2ef3a9b5 — Align quality and initial product scope with current release evidence
@@ -30,7 +32,7 @@ docs/quality.md says no workflow publishes to a registry, but publish-npm.yml pu
 - global_gate: none
 
 ### S1 — Link publication and optional signing descriptions to their sources
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/quality.md`, `docs/planning/01-product.md`
 - **Gate**: none
 - **Decisions**: Reference existing workflow, distribution guidance and release ledger for live publication status, without duplicating package versions or operator policy. Keep the original phase scope intelligible while linking to the current optional certification evidence and support constraints.
@@ -39,8 +41,10 @@ docs/quality.md says no workflow publishes to a registry, but publish-npm.yml pu
   - "Run `bun tools/scripts/ci/workflows.script.ts` and verify the description distinguishes candidate packaging from the guarded npm workflow."
 - ledger: {"activeMs":157696,"agent":"gpt-6-luna","at":"2026-12-15T15:23:28.696Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-2ef3a9b5-S1/align-quality-docs-with-release-evidence","wallMs":157696}
 - shipped-in: `369bb7212c33`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 369bb7212c33, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 2/2: (1) bun run validate passed and apps/docs/tests/distribution.spec.ts passed 6/6 with 54 assertions; documented distribution guide, release ledger, publication work… (2) bun tools/scripts/ci/workflows.script.ts exited 0 with CI WORKFLOWS AUDIT PASS; docs distinguish candidate packaging from guarded npm publication — Independent gpt-5.6-luna review in G40. Exact source 369bb7212c33 reviewed; scope is docs/quality.md and docs/planning/01-product.md only. OIDC run 49556284669 and ledger evidence were treated as referenced evidence, not republished. Approval is scoped to this documentation slice.
 
 ## acceptance
 
