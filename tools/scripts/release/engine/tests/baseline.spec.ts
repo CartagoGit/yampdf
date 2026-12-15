@@ -342,9 +342,13 @@ test('PHP adoption follows an admitted released worker manifest across a two-rel
 	}
 });
 
-test('prepare notes match PHP adoption across the deferred and certified releases', () => {
+test('prepare notes and core range match PHP adoption across the deferred and certified releases', () => {
 	const fixture = makePhpAdoptionFixture();
 	try {
+		const oldRange = '>=0.11.0 <0.11.3';
+		const phpManifest = 'bindings/php/composer.json';
+		fixture.write(phpManifest, readFileSync(join(fixture.root, phpManifest), 'utf8').replace('>=0.11.0 <0.12.0', oldRange));
+		fixture.commit('test(fixture): bound PHP compatibility below the upcoming core');
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
 		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
 		for (const dependency of ['libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
@@ -366,7 +370,7 @@ test('prepare notes match PHP adoption across the deferred and certified release
 		const phpChangelog = () => readFileSync(join(fixture.root, 'bindings/php/CHANGELOG.md'), 'utf8');
 		const phpConstant = () => readFileSync(join(fixture.root, 'bindings/php/src/VersionConstant.php'), 'utf8');
 		const compatibility = () => JSON.parse(readFileSync(join(fixture.root, 'releases/compatibility.json'), 'utf8')) as {
-			components: { php: { version: string; coreVersion: string } };
+			components: { php: { version: string; coreVersion: string; coreVersionRange: string } };
 		};
 
 		prepare();
@@ -381,7 +385,7 @@ test('prepare notes match PHP adoption across the deferred and certified release
 		expect(first.changelog).not.toContain('published on packagist');
 		expect(first.changelog).not.toContain('Updated YamPdf Core');
 		expect(first.constant).toContain('CORE_VERSION = "0.11.2"');
-		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2' });
+		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2', coreVersionRange: oldRange });
 		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
 		const committedDiff = fixture.runGit(['diff', '--binary', 'HEAD', '--']);
 		const committedStatus = fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all']);
@@ -399,7 +403,7 @@ test('prepare notes match PHP adoption across the deferred and certified release
 		prepare();
 		expect(phpChangelog()).toContain('Updated YamPdf Core to 0.11.3.');
 		expect(phpConstant()).toContain('CORE_VERSION = "0.11.3"');
-		expect(compatibility().components.php).toMatchObject({ version: '0.10.8', coreVersion: '0.11.3' });
+		expect(compatibility().components.php).toMatchObject({ version: '0.10.8', coreVersion: '0.11.3', coreVersionRange: '>=0.11.3 <0.12.0' });
 	} finally {
 		fixture.cleanup();
 	}
