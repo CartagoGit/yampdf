@@ -27,7 +27,7 @@ const spanishStatuses: Record<DownloadStatus, string> = {
 
 export const downloadsCopy = {
 	en: {
-		title: 'Downloads', packages: 'Packages', packageOverview: 'Registry package status and package details.',
+    title: 'Package activity', packages: 'Packages', packageOverview: 'Registry package status and package details.',
 		allPackages: 'All packages', viewPackage: 'View package activity', backToPackages: 'All packages',
 		packageIntro: 'Package registry reports and project release file counts are shown separately.',
 		overviewIntro: 'Observed package registry activity and project release file counts are separate measures.',
@@ -57,7 +57,7 @@ export const downloadsCopy = {
 		statuses: englishStatuses,
 	},
 	es: {
-		title: 'Descargas', packages: 'Paquetes', packageOverview: 'Estado de cada paquete en su registro y acceso al detalle.',
+    title: 'Actividad de paquetes', packages: 'Paquetes', packageOverview: 'Estado de cada paquete en su registro y acceso al detalle.',
 		allPackages: 'Todos los paquetes', viewPackage: 'Ver actividad del paquete', backToPackages: 'Todos los paquetes',
 		packageIntro: 'Los informes de los registros y los contadores de archivos de releases del proyecto se muestran por separado.',
 		overviewIntro: 'La actividad observada en los registros y las descargas de archivos de releases son mediciones distintas.',
