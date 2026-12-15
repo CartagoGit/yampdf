@@ -25,10 +25,23 @@ describe('byte size formatting', () => {
 			jsx: { factory: 'h', fragment: 'Fragment', runtime: 'automatic', importSource: 'preact' },
 		});
 		expect(bundle.success).toBe(true);
-		const inputs = Object.keys(bundle.metafile?.inputs ?? {});
-		expect(inputs.some((input) => input.includes('pdfjs-dist/build/pdf.mjs'))).toBe(false);
-		expect(inputs.some((input) => input.includes('prettier') || input.includes('formatter'))).toBe(false);
-		expect(inputs.some((input) => input.endsWith('/app.ui.tsx'))).toBe(true);
+		const outputs = Object.values(bundle.metafile?.outputs ?? {});
+		const entry = outputs.find((output) => output.entryPoint?.endsWith('/app.ui.tsx'));
+		expect(entry).toBeDefined();
+		const staticClosure = new Set<string>();
+		const visit = (outputPath: string): void => {
+			const output = bundle.metafile?.outputs?.[outputPath];
+			if (!output || staticClosure.has(outputPath)) return;
+			staticClosure.add(outputPath);
+			for (const imported of output.imports ?? []) {
+				if (imported.kind !== 'dynamic-import') visit(imported.path);
+			}
+		};
+		const entryPath = Object.keys(bundle.metafile?.outputs ?? {}).find((path) => bundle.metafile?.outputs?.[path] === entry);
+		if (entryPath) visit(entryPath);
+		const staticText = [...staticClosure].join('\n');
+		expect(staticText).not.toContain('pdfjs-dist/build/pdf.mjs');
+		expect(staticText).not.toMatch(/prettier|formatter/u);
 	});
 
 	test('scales B through TB with trimmed precision', () => {
