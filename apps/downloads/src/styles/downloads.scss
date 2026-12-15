@@ -1,0 +1,291 @@
+@use '../../../../libs/app-shell/primitives' as primitives;
+
+.downloads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(var(--space-4), 3vw, var(--space-8));
+  padding: clamp(var(--space-5), 5vw, var(--space-8)) clamp(var(--space-4), 3vw, var(--space-6));
+
+  &__heading,
+  &__section-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+
+    h1 {
+      font-size: clamp(2.2rem, 5vw, 4rem);
+      overflow-wrap: anywhere;
+      line-height: 1.06;
+    }
+
+    h2 {
+      font-size: clamp(1.35rem, 2.8vw, 1.8rem);
+    }
+  }
+
+  &__back,
+  &__links a,
+  &__package-actions a:not(.app-action),
+  &__source-link {
+    color: var(--accent-text);
+    text-underline-offset: .2em;
+  }
+
+  &__release-identity,
+  &__notice {
+    margin: 0;
+    color: var(--muted);
+    line-height: 1.65;
+  }
+
+  &__links,
+  &__package-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2) var(--space-4);
+  }
+
+  &__package-overview,
+  &__activity {
+    display: grid;
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  &__package-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+    gap: var(--space-4);
+    min-width: 0;
+  }
+
+  &__package-card {
+    @include primitives.panel-surface;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: var(--space-4);
+    min-height: 10rem;
+
+    h3,
+    p {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+
+    h3 {
+      margin-block: var(--space-1);
+      font-size: 1.2rem;
+    }
+  }
+
+  &__package-registry,
+  &__package-version {
+    color: var(--muted);
+    font-size: .9rem;
+  }
+
+  &__package-actions {
+    justify-content: space-between;
+  }
+
+  &__detail-link {
+    font-weight: 700;
+  }
+
+  &__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space-3) var(--space-4);
+    min-width: 0;
+
+    label {
+      display: grid;
+      gap: var(--space-1);
+      min-width: min(100%, 10rem);
+      font-size: .9rem;
+      font-weight: 650;
+    }
+
+    .button {
+      @include primitives.action-control;
+      min-height: 2.65rem;
+      background: var(--accent);
+      color: var(--accent-ink);
+
+      &:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 3px;
+      }
+
+      &:disabled {
+        cursor: default;
+        opacity: .65;
+      }
+    }
+  }
+
+  &__coverage {
+    summary {
+      cursor: pointer;
+      font-weight: 700;
+    }
+
+    &[open] .downloads__notice {
+      margin-block-start: var(--space-3);
+    }
+  }
+
+  &__freshness {
+    display: grid;
+    gap: var(--space-2);
+    margin-block-end: 0;
+    padding-inline-start: var(--space-5);
+  }
+
+  &__chart {
+    @include primitives.panel-surface;
+    padding: var(--space-4);
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+
+    figcaption {
+      font-weight: 700;
+    }
+  }
+
+  &__result {
+    margin: 0;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+
+    strong {
+      color: var(--ink);
+      font-size: clamp(1.7rem, 3vw, 2.4rem);
+    }
+
+    span {
+      display: block;
+      margin-block-start: var(--space-1);
+    }
+  }
+
+  &__bars {
+    display: flex;
+    align-items: end;
+    gap: min(.5rem, .5%);
+    height: 7rem;
+    border-bottom: 1px solid var(--line);
+
+    span {
+      flex: 1;
+      height: var(--download-bar-size);
+      min-inline-size: 0;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      background: var(--accent);
+      transition: height var(--speed) var(--motion-standard);
+    }
+  }
+
+  &__table {
+    min-inline-size: 0;
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-lg);
+    background: var(--panel);
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-variant-numeric: tabular-nums;
+    }
+
+    th,
+    td {
+      padding: var(--space-3) var(--space-4);
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+    }
+
+    thead th {
+      background: var(--panel-soft);
+    }
+
+    tbody tr:last-child > * {
+      border-bottom: 0;
+    }
+
+    small {
+      display: block;
+      margin-top: var(--space-1);
+      color: var(--muted);
+      font-weight: 400;
+      line-height: 1.5;
+    }
+  }
+
+  &__source-link,
+  &__source-unavailable {
+    display: block;
+    margin-block-start: var(--space-1);
+    font-size: .9rem;
+  }
+
+  &__source-unavailable {
+    color: var(--muted);
+  }
+
+  &__provenance {
+    max-inline-size: 24rem;
+    margin-block-start: var(--space-2);
+    font-size: .82rem;
+
+    summary {
+      color: var(--accent-text);
+      cursor: pointer;
+      text-underline-offset: .2em;
+    }
+
+    p {
+      margin-block: var(--space-2) 0;
+      overflow-wrap: anywhere;
+    }
+
+    code {
+      font-family: var(--font-code);
+      overflow-wrap: anywhere;
+    }
+  }
+}
+
+@media (width <= 760px) {
+  .downloads {
+    padding-inline: var(--space-3);
+
+    &__package-grid {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    &__package-actions {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .downloads__bars span {
+    transition-duration: 0s;
+  }
+}
