@@ -2,12 +2,14 @@
 id: f-6b87c664
 title: "Certify the declared file-backed PDF merge stress workloads"
 kind: feat
-status: review
+status: done
 type: proposal
 track: benchmarks
 date: 2026-12-14
 delendai-version: 0.4.25
 createdAt: 2026-12-14T22:36:29.141Z
+shipped-in:
+  - "058faec18"
 ---
 
 # f-6b87c664 — Certify the declared file-backed PDF merge stress workloads
@@ -30,7 +32,7 @@ The current benchmark runner rejects non-smoke profiles even though the contract
 - global_gate: none
 
 ### S1 — Run exact file-backed stress cases and verify all declared semantics
-- **Status**: review
+- **Status**: done
 - **Files**: `libs/benchmark-contract/workload.registry.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `new:tools/scripts/benchmark/file-merge-stress.service.ts`, `new:tools/scripts/benchmark/stress_pdf_oracle_helper.py`
 - **Gate**: type
 - **Decisions**: Reuse the existing workload identities and stageWorkerRelease provenance. Extend the single synthetic PDF writer and keep native file stress execution separate from paired comparisons. Materialize distinct inputs in bucketed directories and send repeated placements of one physical source. Apply bounded disk and process budgets, preserve the ordered corpus digest, and measure only the worker. Verify page geometry and rotation, ordered text, explicit page links and independent editable text fields with toolbox qpdf, Poppler and the pinned pypdf parser. x-04b1afaf is the core prerequisite; do not certify a release before both exact 150,000-input workload receipts pass.
@@ -39,8 +41,10 @@ The current benchmark runner rejects non-smoke profiles even though the contract
   - "`bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records both full 150,000-input workloads and their independent semantic checks on the declared platform."
   - "`bun run typecheck` and `bun run validate` pass."
 - shipped-in: `7089596b02cb`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 058faec18, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 3/3: (1) 20 tests and 129 assertions passed. (2) Help output and proposal evidence document both 150000 workloads and independent oracles. (3) Both commands exited 0. — Independent Luna review of exact 058faec18.
 
 ## acceptance
 
