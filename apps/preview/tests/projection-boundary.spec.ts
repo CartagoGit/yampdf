@@ -388,6 +388,45 @@ describe('projection boundary policy', () => {
 		expect(createProjectionDeadline(10, () => Number.NaN)).toMatchObject({ ok: false, field: 'deadline' });
 	});
 
+	test('invokes the staged .NET launcher without accepting a projection source', () => {
+		const root = mkdtempSync(join(tmpdir(), 'dotnet-projection-plan-'));
+		try {
+			const runDirectory = join(root, 'run');
+			const sdkDirectory = join(runDirectory, 'sdk');
+			const workerPath = join(root, 'worker');
+			mkdirSync(sdkDirectory, { recursive: true });
+			writeFileSync(workerPath, '');
+			writeFileSync(join(runDirectory, 'input.json'), '{}');
+			const input = {
+				runtime: 'installed-dotnet',
+				repositoryPath: join(import.meta.dir, '../../..'),
+				workerPath,
+				runDirectory,
+				stagedSdk: true,
+				containerName: 'installed-dotnet-test',
+				environment: {},
+				uid: 1000,
+				gid: 1000,
+			} as const;
+			const plan = buildProjectionContainerPlan(input);
+			expect(plan.args.slice(-4)).toEqual([
+				'/usr/local/bin/dotnet', 'exec', '/runtime/yampdf-sdk/PreviewDotnetRender.dll', '/projection/data',
+			]);
+			expect(plan.args).toContain(`type=bind,source=${realpathSync(sdkDirectory)},target=/runtime/yampdf-sdk,readonly`);
+			expect(plan.args.some((arg) => arg.includes('target=/projection/source'))).toBe(false);
+			expect(plan.args).toContain('--read-only');
+			expect(resolveProjectionRuntimeLocation('installed-dotnet', { toolboxAvailable: false })).toMatchObject({
+				ok: false, code: 'RUNTIME_UNAVAILABLE', hostFallback: 'denied',
+			});
+			expect(() => buildProjectionContainerPlan({ ...input, stagedSdk: false } as never))
+				.toThrow('requires the staged SDK and no projection source');
+			expect(() => buildProjectionContainerPlan({ ...input, scriptPath: '/private/caller.cs' } as never))
+				.toThrow('requires the staged SDK and no projection source');
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
 	test('builds exact host mounts and declares bounded tmpfs scratch separately', () => {
 		const result = buildProjectionMountPlan({
 			toolboxAvailable: true,
