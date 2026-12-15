@@ -126,8 +126,7 @@ let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
-let lastCssDiagnostic: StyleSourceDiagnostic | null = null;
-let lastCssCompileDiagnosticRevision: number | null = null;
+let lastCssDiagnostic: { source: string; diagnostic: StyleSourceDiagnostic } | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
 let autoPreviewRevision = 0;
@@ -559,9 +558,19 @@ let sourceDiagnosticTimer: ReturnType<typeof setTimeout> | null = null;
 let sourceDiagnosticRevision = 0;
 const SOURCE_DIAGNOSTIC_DELAY_MS = 450;
 
+function styleDiagnosticFor(source: string, language: string): StyleSourceDiagnostic | null {
+	return lastCssDiagnostic?.source === source && lastCssDiagnostic.diagnostic.language === language
+		? lastCssDiagnostic.diagnostic : null;
+}
+
 function renderSourceDiagnostics(): void {
 	renderEditorDiagnostic(html, htmlErrorMarker, htmlDiagnostic, 'htmlDiagnosticLabel', lastHtmlDiagnostic);
-	renderEditorDiagnostic(css, cssErrorMarker, cssDiagnostic, 'styleDiagnosticLabel', lastCssDiagnostic);
+	renderEditorDiagnostic(css, cssErrorMarker, cssDiagnostic, 'styleDiagnosticLabel', styleDiagnosticFor(css.value, styleType.value));
+}
+
+function setStyleSourceDiagnostic(diagnostic: StyleSourceDiagnostic | null, source: string): void {
+	lastCssDiagnostic = diagnostic ? { source, diagnostic } : null;
+	renderSourceDiagnostics();
 }
 
 async function runSourceDiagnostics(): Promise<void> {
@@ -575,15 +584,11 @@ async function runSourceDiagnostics(): Promise<void> {
 	]);
 	if (revision !== sourceDiagnosticRevision) return;
 	lastHtmlDiagnostic = htmlResult;
-	const currentState = documentState.read();
-	if (lastCssCompileDiagnosticRevision === documentState.version
-		&& currentState.css === styleSource && currentState.styleType === styleLanguage) {
+	if (styleDiagnosticFor(styleSource, styleLanguage)?.phase === 'compile') {
 		renderSourceDiagnostics();
 		return;
 	}
-	lastCssCompileDiagnosticRevision = null;
-	lastCssDiagnostic = styleResult ? { ...styleResult, language: styleLanguage, phase: 'parse' } : null;
-	renderSourceDiagnostics();
+	setStyleSourceDiagnostic(styleResult ? { ...styleResult, language: styleLanguage, phase: 'parse' } : null, styleSource);
 }
 
 function clearSourceDiagnostics(): void {
@@ -592,7 +597,6 @@ function clearSourceDiagnostics(): void {
 	sourceDiagnosticRevision++;
 	lastHtmlDiagnostic = null;
 	lastCssDiagnostic = null;
-	lastCssCompileDiagnosticRevision = null;
 	renderSourceDiagnostics();
 }
 
@@ -917,11 +921,7 @@ const previewCommand = new PreviewCommandService({
 	setStatus,
 	setCodeState,
 	renderViewerProgress,
-	setStyleDiagnostic: (diagnostic) => {
-		lastCssDiagnostic = diagnostic;
-		lastCssCompileDiagnosticRevision = diagnostic?.phase === 'compile' ? documentState.version : null;
-		renderSourceDiagnostics();
-	},
+	setStyleDiagnostic: (diagnostic) => setStyleSourceDiagnostic(diagnostic, documentState.read().css),
 	cancelAutoPreview,
 	cancelProjectionValidation,
 	scheduleLivePreview,
@@ -1317,8 +1317,7 @@ async function renderLivePreview(): Promise<void> {
 				if (!isCurrentDraft()) return;
 				if (failure?.code === 'COMPILE_FAILED') {
 					const diagnostic = styleSourceDiagnosticFromError(sourceState.css, sourceState.styleType, 'compile', new Error(failure.message ?? 'Stylesheet could not be compiled'));
-					lastCssDiagnostic = diagnostic;
-					renderSourceDiagnostics();
+					setStyleSourceDiagnostic(diagnostic, sourceState.css);
 					setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
 				} else {
 					setStatus('previewBlocked', 'error');
@@ -1358,7 +1357,9 @@ wireEditor(css, cssHl, highlightCss);
 html.addEventListener('input', scheduleSourceDiagnostics);
 css.addEventListener('input', scheduleSourceDiagnostics);
 html.addEventListener('scroll', () => positionEditorMarker(html, htmlErrorMarker, lastHtmlDiagnostic));
-css.addEventListener('scroll', () => positionEditorMarker(css, cssErrorMarker, lastCssDiagnostic));
+css.addEventListener('scroll', () => {
+	positionEditorMarker(css, cssErrorMarker, styleDiagnosticFor(css.value, styleType.value));
+});
 wireEditor(repeatDataTa, repeatDataHl, highlightJson, false);
 wireEditor(repeatTemplateTa, repeatTemplateHl, highlightCallback, false);
 repeatDataTa.addEventListener('scroll', () => positionEditorMarker(repeatDataTa, repeatDataErrorMarker, lastRepeatDataDiagnostic));

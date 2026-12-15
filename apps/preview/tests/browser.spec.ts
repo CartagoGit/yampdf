@@ -3135,13 +3135,43 @@ test('Less compiler diagnostics preserve the committed publication and Summary',
 		await wait(() => !byId('render').disabled && byId('cssDiagnostic').textContent.includes('LESS')
 			&& byId('cssDiagnostic').textContent.includes('compilación') && /No se pudo compilar/i.test(byId('status').textContent));
 		const after = await snapshot();
+		const styleMessage = byId('cssDiagnostic').textContent;
+		const styleDiagnosticDescribedBy = byId('css').getAttribute('aria-describedby');
+		const styleDiagnosticRemains = () => byId('css').getAttribute('aria-invalid') === 'true'
+			&& !byId('cssErrorMarker').hidden
+			&& !byId('cssDiagnostic').hidden
+			&& byId('cssDiagnostic').textContent === styleMessage;
+		byId('editorTabHtml').click();
+		let styleDiagnosticWasCleared = false;
+		const markStyleClear = (changes) => {
+			if (changes.length && (changes.some(({ oldValue }) => oldValue !== 'true')
+				|| byId('css').getAttribute('aria-invalid') !== 'true')) styleDiagnosticWasCleared = true;
+		};
+		const styleObserver = new MutationObserver(markStyleClear);
+		styleObserver.observe(byId('css'), { attributes: true, attributeOldValue: true, attributeFilter: ['aria-invalid'] });
+		const previousHtml = byId('html').value;
+		byId('html').value = '<div></span>';
+		byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+		await wait(() => byId('html').getAttribute('aria-invalid') === 'true' && !byId('htmlDiagnostic').hidden);
+		const styleDiagnosticSurvivesInvalidHtml = styleDiagnosticRemains();
+		byId('html').value = previousHtml;
+		byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+		await wait(() => byId('html').getAttribute('aria-invalid') === 'false' && byId('htmlDiagnostic').hidden);
+		const styleDiagnosticSurvivesHtmlCorrection = styleDiagnosticRemains();
+		markStyleClear(styleObserver.takeRecords());
+		styleObserver.disconnect();
+		const afterHtmlCorrection = await snapshot();
 		return {
 			selectedLessWasCompiledForNeutralJob: before.job.styles[0].type === 'css',
 			selectedLessSourceWasRetained: JSON.stringify(before.selectedStyleSource) === JSON.stringify({ language: 'less', content: '@ink: #123456; main { color: @ink; }' }),
-			diagnosticShowsLanguageAndPhase: /LESS.*compilación/i.test(byId('cssDiagnostic').textContent),
-			diagnosticIsAttachedToStyles: byId('css').getAttribute('aria-describedby') === byId('cssDiagnostic').id,
-			diagnosticHasNoRawPathOrData: !/\\/tmp\\/|data:|base64,/i.test(byId('cssDiagnostic').textContent),
-			finalAndSummaryUnchanged: JSON.stringify(before) === JSON.stringify(after),
+			diagnosticShowsLanguageAndPhase: /LESS.*compilación/i.test(styleMessage),
+			diagnosticIsAttachedToStyles: styleDiagnosticDescribedBy === byId('cssDiagnostic').id,
+			diagnosticHasNoRawPathOrData: !/\\/tmp\\/|data:|base64,/i.test(styleMessage),
+			styleDiagnosticSurvivesInvalidHtml,
+			styleDiagnosticSurvivesHtmlCorrection,
+			styleDiagnosticWasCleared,
+			finalAndSummaryUnchanged: JSON.stringify(before) === JSON.stringify(after)
+				&& JSON.stringify(before) === JSON.stringify(afterHtmlCorrection),
 		};
 		})()`, 60_000) as Record<string, unknown>;
 		expect(result).toEqual({
@@ -3150,6 +3180,9 @@ test('Less compiler diagnostics preserve the committed publication and Summary',
 			diagnosticShowsLanguageAndPhase: true,
 			diagnosticIsAttachedToStyles: true,
 			diagnosticHasNoRawPathOrData: true,
+			styleDiagnosticSurvivesInvalidHtml: true,
+			styleDiagnosticSurvivesHtmlCorrection: true,
+			styleDiagnosticWasCleared: false,
 			finalAndSummaryUnchanged: true,
 		});
 		const beforeLessReload = browser.client.navigation.snapshot();
