@@ -92,6 +92,30 @@ class SharedErrorTable(unittest.TestCase):
         worker = _worker(os.path.join(self._dir, "failing"), "#!/bin/sh\nexit 3\n")
         self.assertEqual(self._code_of(worker, 5.0), "IO_ERROR")
 
+    def test_inspect_catalog_opt_in_rejects_legacy_worker(self) -> None:
+        request = Path(self._dir) / "request.json"
+        inspection = {"pages": 1, "boxesMm": [{"w": 148, "h": 210}], "encrypted": False}
+        script = f"""#!/usr/bin/env python3
+import json
+import struct
+import sys
+from pathlib import Path
+
+Path({str(request)!r}).write_bytes(sys.stdin.buffer.read())
+payload = json.dumps({inspection!r}).encode()
+header = json.dumps({{"ok": True, "kind": "json", "payloadLength": len(payload)}}).encode()
+sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
+"""
+        os.environ["YAMPDF_WORKER"] = _worker(os.path.join(self._dir, "legacy-inspection"), script)
+
+        with self.assertRaises(YamPdfError) as error:
+            yampdf.inspect("legacy.pdf", include_catalog=True)
+        self.assertEqual(error.exception.code, "UNSUPPORTED_CAPABILITY", error.exception.message)
+        self.assertIs(json.loads(request.read_bytes())["includeCatalog"], True)
+
+        self.assertEqual(yampdf.inspect("legacy.pdf"), inspection)
+        self.assertNotIn("includeCatalog", json.loads(request.read_bytes()))
+
     def test_a_permission_error_is_never_a_raw_exception(self) -> None:
         # Before the fix a PermissionError escaped as a native Python
         # exception, so a caller catching YamPdfError never saw it. Every

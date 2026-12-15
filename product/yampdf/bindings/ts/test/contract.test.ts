@@ -305,6 +305,37 @@ describe('TS binding: contract operations over the worker', () => {
 			else process.env.YAMPDF_WORKER = previousWorker;
 		}
 	});
+	test('PDF-only render helpers reject worker-only results before launch and type-check replies', () => {
+		const previousWorker = process.env.YAMPDF_WORKER;
+		const outputPath = join(dir, 'must-not-be-published.pdf');
+		process.env.YAMPDF_WORKER = join(dir, 'worker-does-not-exist');
+		try {
+			expect(refusalCode(() => yampdf.render({ html: '<p>x</p>', includeImageEvidence: true } as never))).toBe('INVALID_INPUT');
+			expect(refusalCode(() => yampdf.render({ html: '<p>x</p>', outputPath } as never))).toBe('ENGINE_UNAVAILABLE');
+			expect(refusalCode(() => yampdf.renderJob({ contractVersion: 0, operation: 'repeat', repeat: { count: 1, allowLargeOutput: true }, outputPath } as never))).toBe('INVALID_INPUT');
+			expect(existsSync(outputPath)).toBe(false);
+		} finally {
+			if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
+			else process.env.YAMPDF_WORKER = previousWorker;
+		}
+
+		const payload = Buffer.from('{}');
+		const header = Buffer.from(JSON.stringify({ ok: true, kind: 'json', payloadLength: payload.length }));
+		const frame = Buffer.alloc(4 + header.length + payload.length);
+		frame.writeUInt32BE(header.length, 0); header.copy(frame, 4); payload.copy(frame, 4 + header.length);
+		const framePath = join(dir, 'json-frame.bin');
+		const workerPath = join(dir, 'json-frame-worker');
+		writeFileSync(framePath, frame);
+		writeFileSync(workerPath, `#!/bin/sh\ncat ${JSON.stringify(framePath)}\n`);
+		chmodSync(workerPath, 0o755);
+		process.env.YAMPDF_WORKER = workerPath;
+		try {
+			expect(refusalCode(() => yampdf.renderJob({ contractVersion: 0, operation: 'render', html: '<p>x</p>' }))).toBe('IO_ERROR');
+		} finally {
+			if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
+			else process.env.YAMPDF_WORKER = previousWorker;
+		}
+	});
 	test('compose labels on A4', () => {
 		const pdf = yampdf.compose(Array.from({ length: 8 }, () => labelPath), 'A4', { ...opts, gap: '2mm', margin: '5mm' });
 		const p = join(dir, 'composed.pdf');

@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.13.0 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.1.
+- Changed: bindings/ts/src/index.ts::function:repeat, bindings/ts/src/index.ts::type:NeutralRenderJob.
+
+### Fixed
+
+- Validate repeat modes and callback failures
+- Preserve byte-only render results
+- Diagnose unsupported catalog inspection
+
 ## 0.12.0 - 2026-12-15
 
 ### Compatibility

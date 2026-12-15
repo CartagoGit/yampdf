@@ -10,7 +10,11 @@ fn catalog_pdf() -> Vec<u8> {
     use lopdf::{dictionary, Stream};
 
     let mut doc = Document::with_version("1.7");
-    let field = doc.add_object(dictionary! { "T" => Object::string_literal("customer.name") });
+    let field_name = doc.add_object(Object::string_literal("customer.name"));
+    let child_name = doc.add_object(Object::string_literal("customer.address"));
+    let child = doc.add_object(dictionary! { "T" => child_name });
+    let kids = doc.add_object(Object::Array(vec![Object::Reference(child)]));
+    let field = doc.add_object(dictionary! { "T" => field_name, "Kids" => kids });
     let fields = doc.add_object(Object::Array(vec![Object::Reference(field)]));
     let acroform = doc.add_object(dictionary! { "Fields" => fields });
     let pages = doc.new_object_id();
@@ -77,7 +81,7 @@ fn inspect_catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	assert_eq!(inspect(&bytes, "inspect").expect("default inspect").pages, 2);
 	let catalog = inspect_catalog(&bytes, "inspect").expect("catalog inspect").catalog;
 	assert_eq!(catalog.metadata.get("Title").map(String::as_str), Some("short title"));
-	assert_eq!(catalog.form_names, vec!["customer.name"]);
+	assert_eq!(catalog.form_names, vec!["customer.name", "customer.address"]);
 	assert!(!catalog.form_names_truncated);
 	assert_eq!(catalog.page_labels, vec!["0:Front-", "1:Body-"]);
 	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), Some(1)), ("Second".to_owned(), None), ("Nested".to_owned(), Some(2))]);
@@ -238,4 +242,20 @@ fn inspect_catalog_rejects_oversized_strings_inside_admitted_metadata_window() {
 	assert!(!result.catalog.metadata.contains_key(&oversized_key));
 	assert_eq!(result.catalog.metadata.get("ExactInput").map(String::len), Some(4096));
 	assert_eq!(result.catalog.metadata.get("Good").map(String::as_str), Some("retained"));
+}
+
+#[test]
+fn inspect_catalog_marks_an_omitted_long_form_name() {
+    let mut doc = Document::load_mem(&catalog_pdf()).expect("load synthetic catalog");
+    let catalog = doc.trailer.get(b"Root").unwrap().as_reference().unwrap();
+    let form = doc.get_dictionary(catalog).unwrap().get(b"AcroForm").unwrap().as_reference().unwrap();
+    let long_name = doc.add_object(Object::string_literal("n".repeat(4097)));
+    let long_field = doc.add_object(lopdf::dictionary! { "T" => long_name });
+    let other_field = doc.add_object(lopdf::dictionary! { "T" => Object::string_literal("available") });
+    doc.get_dictionary_mut(form).unwrap().set("Fields", vec![Object::Reference(other_field), Object::Reference(long_field)]);
+    let mut bytes = Vec::new();
+    doc.save_to(&mut bytes).expect("synthetic form PDF saves");
+    let catalog = inspect_catalog(&bytes, "inspect").expect("catalog inspect").catalog;
+    assert_eq!(catalog.form_names, vec!["available"]);
+    assert!(catalog.form_names_truncated);
 }

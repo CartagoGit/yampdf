@@ -6,6 +6,27 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.31.0] - 2026-12-15
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.12.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.13.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.12.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.11.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.1. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.1. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.2.1. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.6.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.12. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Fixed
+
+- Validate repeat modes and callback failures
+- Preserve byte-only render results
+- Resolve bounded form catalog references
+- Diagnose unsupported catalog inspection
+
 ## [0.30.0] - 2026-12-15
 
 Lifecycle stage: pre-alpha.

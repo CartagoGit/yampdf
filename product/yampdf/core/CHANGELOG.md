@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.12.1 - 2026-12-15
+
+### Fixed
+
+- Resolve bounded form catalog references
+
 ## 0.12.0 - 2026-12-15
 
 ### Added

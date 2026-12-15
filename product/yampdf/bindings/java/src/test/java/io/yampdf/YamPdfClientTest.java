@@ -32,6 +32,23 @@ public final class YamPdfClientTest {
     private YamPdfClientTest() { }
 
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && "--catalog-legacy".equals(args[0])) {
+            YamPdfClient legacyClient = new YamPdfClient(Path.of(args[1]));
+            Path source = Path.of("legacy.pdf");
+            try {
+                legacyClient.inspect(source, true);
+                throw new AssertionError("legacy catalog opt-in unexpectedly succeeded");
+            } catch (YamPdfException error) {
+                if (!"UNSUPPORTED_CAPABILITY".equals(error.code())) throw error;
+            }
+
+            String ordinary = legacyClient.inspect(source);
+            if (!ordinary.contains("\"pages\":1") || ordinary.contains("\"catalog\"")) {
+                throw new AssertionError("legacy ordinary inspect changed shape");
+            }
+            System.out.println("Java legacy catalog capability guard: PASS");
+            return;
+        }
         boolean installed = args.length == 2 && "--installed".equals(args[0]);
         boolean environmentOnly = args.length >= 2 && args.length <= 3 && "--environment".equals(args[0]);
         if (!installed && !environmentOnly && args.length != 1) throw new IllegalArgumentException("expected [--installed|--environment] and one temporary directory");

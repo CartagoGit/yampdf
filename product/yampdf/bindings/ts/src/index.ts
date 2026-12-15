@@ -32,44 +32,95 @@ export type NeutralRenderJob = {
 	[key: string]: unknown;
 };
 
+function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): void {
+	if (job === null || typeof job !== 'object' || Array.isArray(job)) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'renderJob', message: 'neutral render job must be an object' });
+	}
+	const operation = typeof job.operation === 'string' ? job.operation : 'renderJob';
+	if (job.includeImageEvidence === true) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message: 'PDF-only render helpers do not return image evidence' });
+	}
+	if (operation === 'repeat') {
+		const repeat = job.repeat;
+		const repeatObject = repeat !== null && typeof repeat === 'object' && !Array.isArray(repeat)
+			? repeat as Record<string, unknown> : undefined;
+		if (repeatObject?.allowLargeOutput === true) {
+			throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message: 'PDF-only repeat helpers do not return file receipts' });
+		}
+	}
+}
+
+function pdfResult(result: unknown, operation: string): Buffer {
+	if (!Buffer.isBuffer(result)) {
+		throw new YamPdfBindingError({ code: 'IO_ERROR', operation, message: 'worker returned a non-PDF result' });
+	}
+	return result;
+}
+
 /** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
 export function renderJob(job: NeutralRenderJob, opts?: ClientOptions): Buffer {
-	return callWorker([job], opts, 1, '.')[0] as Buffer;
+	rejectPdfOnlyWorkerOptions(job);
+	const operation = typeof job.operation === 'string' ? job.operation : 'renderJob';
+	return pdfResult(callWorker([job], opts, 1, '.')[0], operation);
 }
 
 /** Render one resolved HTML document to PDF bytes. */
 export function render(job: RenderFields, opts?: ClientOptions): Buffer {
-	return callWorker([{ ...job, contractVersion: 0, operation: 'render' }], opts, 1, '.')[0] as Buffer;
+	const neutral = { ...job, contractVersion: 0 as const, operation: 'render' as const };
+	rejectPdfOnlyWorkerOptions(neutral);
+	return pdfResult(callWorker([neutral], opts, 1, '.')[0], 'render');
 }
 
 function renderBatchJob(documents: RenderFields[]) {
-	return { contractVersion: 0, operation: 'renderBatch', documents: documents.map((d) => ({ ...d, contractVersion: 0, operation: 'render' })) };
+	return { contractVersion: 0 as const, operation: 'renderBatch' as const, documents: documents.map((d) => ({ ...d, contractVersion: 0 as const, operation: 'render' as const })) };
 }
 
 /** Render independent documents and concatenate in order. */
 export function renderBatch(documents: RenderFields[], opts?: ClientOptions): Buffer {
-	return callWorker([renderBatchJob(documents)], opts, 1, '.')[0] as Buffer;
+	const job = renderBatchJob(documents);
+	return pdfResult(callWorker([job], opts, 1, '.')[0], 'renderBatch');
 }
 
 /** Repeat: identical source count times, or a HOST callback per data item.
  * The callback never crosses the transport — it runs in this runtime. */
 export function repeat(
-	job: { repeat: { count: number } & RenderFields } | { repeat: { data: unknown[]; template: (item: unknown, index: number) => RenderFields | Promise<RenderFields> } },
+	job: { repeat: { count: number; data?: never; template?: never } & RenderFields } | { repeat: { count?: never; data: unknown[]; template: (item: unknown, index: number) => RenderFields | Promise<RenderFields> } },
 	opts?: ClientOptions,
 ): Buffer | Promise<Buffer> {
-	const rep = job.repeat as Record<string, unknown>;
-	if ('count' in rep) {
-		const { count, ...source } = rep as { count: number } & RenderFields;
-		return callWorker([{ ...source, contractVersion: 0, operation: 'repeat', repeat: { count } }], opts, 1, '.')[0] as Buffer;
+	const invalid = (message: string): never => {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'repeat', message });
+	};
+	if (job === null || typeof job !== 'object' || Array.isArray(job)
+		|| job.repeat === null || typeof job.repeat !== 'object' || Array.isArray(job.repeat)) {
+		invalid('repeat requires an object repeat specification');
 	}
+	const rep = job.repeat as Record<string, unknown>;
+	const hasCount = Object.prototype.hasOwnProperty.call(rep, 'count');
+	const hasData = Object.prototype.hasOwnProperty.call(rep, 'data');
+	const hasTemplate = Object.prototype.hasOwnProperty.call(rep, 'template');
+	if (hasCount && (hasData || hasTemplate)) invalid('repeat requires exactly one mode: count or data with template');
+	if (!hasCount && !hasData) invalid('repeat requires exactly one mode: count or data with template');
+	if (hasCount) {
+		const { count, ...source } = rep as { count: number } & RenderFields;
+		if (!Number.isSafeInteger(count) || count < 1) invalid('repeat count must be a positive safe integer');
+		const neutral = { ...source, contractVersion: 0 as const, operation: 'repeat' as const, repeat: rep };
+		rejectPdfOnlyWorkerOptions(neutral);
+		return pdfResult(callWorker([{ ...neutral, repeat: { count } }], opts, 1, '.')[0], 'repeat');
+	}
+	if (!Array.isArray(rep.data)) invalid('repeat data must be an array');
+	if (!hasTemplate || typeof rep.template !== 'function') invalid('repeat data requires a template callback');
 	const { data, template } = rep as { data: unknown[]; template: (item: unknown, i: number) => RenderFields | Promise<RenderFields> };
 	return (async () => {
 		const docs: RenderFields[] = [];
 		for (let i = 0; i < data.length; i++) {
 			try { docs.push(await template(data[i], i)); }
-			catch (e) { throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${String((e as Error).message ?? e).slice(0, 200)}` }); }
+			catch (e) {
+				let detail = 'unknown host callback failure';
+				try { detail = e instanceof Error && typeof e.message === 'string' ? e.message : String(e); } catch { /* hostile conversion */ }
+				throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${detail.slice(0, 200)}` });
+			}
 		}
-		return (await callWorkerAsync([renderBatchJob(docs)], opts, 1, '.'))[0] as Buffer;
+		return pdfResult((await callWorkerAsync([renderBatchJob(docs)], opts, 1, '.'))[0], 'renderBatch');
 	})();
 }
 
@@ -189,7 +240,9 @@ export interface InspectOptions extends ClientOptions { includeCatalog?: boolean
 export function inspect(pdfPath: string, opts?: InspectOptions): InspectResult {
 	const { includeCatalog = false, ...client } = opts ?? {};
 	if (typeof includeCatalog !== 'boolean') throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'inspect', message: 'includeCatalog must be a boolean' });
-	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
+	const result = callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
+	if (includeCatalog && !result.catalog) throw new YamPdfBindingError({ code: 'UNSUPPORTED_CAPABILITY', operation: 'inspect', message: 'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection' });
+	return result;
 }
 
 export interface VerifiedSignature {
