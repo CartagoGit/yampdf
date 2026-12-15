@@ -2,7 +2,7 @@
 id: f-41d4e6de
 title: "f-70be4c88 S6 follow-up: Prove generated Summary and public options follow the capability source of truth"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
