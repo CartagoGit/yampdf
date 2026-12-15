@@ -2,7 +2,7 @@
 id: x-ebc012db
 title: "Validate render-job operations before SDK transport"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
