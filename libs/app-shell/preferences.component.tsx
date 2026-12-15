@@ -10,7 +10,6 @@ export const PREFERENCE_ICONS = {
 } as const;
 
 const LOCALE_LABELS = { en: 'English', es: 'Español' } as const;
-const SWATCHES = { brand: '#7FD6CC', light: '#2E6FD8', dark: '#3FE0D0' } as const;
 const THEME_KEYS = { brand: 'themeBrand', light: 'themeLight', dark: 'themeDark' } as const;
 
 export function PreferenceControls({
@@ -44,7 +43,7 @@ export function PreferenceControls({
           <AppSelect id="theme">
             {PREVIEW_LINK_THEMES.map((theme) => (
               <option key={theme} value={theme} data-i18n={translateInPlace ? THEME_KEYS[theme] : undefined}
-                data-swatch={SWATCHES[theme]}>{PREFERENCE_TRANSLATIONS[THEME_KEYS[theme]][locale]}</option>
+                data-swatch={theme}>{PREFERENCE_TRANSLATIONS[THEME_KEYS[theme]][locale]}</option>
             ))}
           </AppSelect>
         </label>

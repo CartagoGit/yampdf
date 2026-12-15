@@ -2,6 +2,7 @@
 import { h } from "preact";
 import type { ComponentChildren } from "preact";
 import { copy, type Locale } from "../i18n/site.constant";
+import { brandAssetHref } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { AppFooter, AppHeader, AppIdentity } from "../../../../libs/app-shell/app-header.component.tsx";
 import { DOCS_PAGES, docsHref, docsLocaleSwitch, docsNavigation } from "../../../../libs/app-shell/navigation.service.ts";
 import { PreferenceControls } from "../../../../libs/app-shell/preferences.component.tsx";
@@ -38,14 +39,14 @@ export function SiteLayout({
         <meta name="description" content={t.intro} />
         <title>{title}</title>
         <link rel="alternate" hreflang={locale === "en" ? "es" : "en"} href={alternateHref} />
-        <link rel="icon" href={`${base}assets/branding/favicon.svg`} />
+        <link rel="icon" href={brandAssetHref(base, "favicon")} />
         <link rel="stylesheet" href={`${base}assets/site.css`} />
       </head>
       <body>
         <a class="site-skip" href="#site-content">{t.skipToContent}</a>
         <AppHeader
           className="site-header app-shell__bar app-shell__bar--with-navigation"
-          identity={<AppIdentity logoSrc={`${base}assets/branding/favicon.svg`} href={docsHref(base, locale)}
+          identity={<AppIdentity assetBase={base} locale={locale} href={docsHref(base, locale)}
             name={items.find(({ current }) => current)?.label ?? t.navHome} label={`YamPdf · ${t.navHome}`} />}
           navigation={{ items, label: t.navLabel, className: "app-shell__navigation" }}
           controls={<PreferenceControls locale={locale} assetBase={base} localeLinks={localeLinks} />}
