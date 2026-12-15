@@ -30,13 +30,15 @@ The existing 4,002-page scenario verifies bytes from the real download and open 
 - global_gate: none
 
 ### S1 — Exercise the managed browser download against the published repeated PDF
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Extend the existing 4,002-page real Preview case. Require a CDP click on the visible control, a matching browser download completion, and independent file bytes and page count. Use an owned temporary download directory and preserve the direct inline and attachment checks.
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --bail --test-name-pattern 'browser publishes exact copies of a two-page source and preserves that PDF when a count is refused'` with its managed runtime. The browser emits completion for the clicked Download control, the file length and SHA-256 match the exact publication, and inspection counts 4,002 pages."
   - "Run `bun run typecheck` and `bun run validate`. The current HTTP open/download and refusal-preserves-publication assertions remain in the case."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
