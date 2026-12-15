@@ -4,6 +4,7 @@ import { render } from "preact-render-to-string";
 import { h } from "preact";
 import { compile } from "sass";
 import { SiteLayout } from "../components/site-layout.component";
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../../libs/app-shell/brand-assets.constant.ts";
 import { StudioView } from "../../../benchmarks/src/components/studio-view.component";
 import { readStudioSnapshot, studioArtifactPath } from "../../../benchmarks/src/data/studio-evidence.service";
 import { readBenchmarkFile } from "../../../../libs/benchmark-contract/artifacts/verify.service.ts";
@@ -152,8 +153,10 @@ export async function buildDocs(
     : null;
   const styles = compile(join(appRoot, "src/styles/base.scss")).css;
   await rm(output, { recursive: true, force: true });
-  await mkdir(join(output, "assets/branding"), { recursive: true });
-  await copyFile(join(repositoryRoot, "assets/branding/favicon.svg"), join(output, "assets/branding/favicon.svg"));
+  const brandingOutput = join(output, BRAND_ASSET_DIRECTORY);
+  await mkdir(brandingOutput, { recursive: true });
+  await Promise.all(Object.values(BRAND_ASSETS).map(({ filename }) =>
+    copyFile(join(repositoryRoot, BRAND_ASSET_DIRECTORY, filename), join(brandingOutput, filename))));
   const flagOutput = join(output, "assets/preview/flags");
   await mkdir(flagOutput, { recursive: true });
   for (const locale of ["en", "es"] as const) {
