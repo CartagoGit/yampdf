@@ -21,9 +21,9 @@ export interface WorkerAssetManifest {
 	readonly assets: readonly WorkerAsset[];
 }
 
-function record(value: unknown): Record<string, unknown> {
+function record(value: unknown, error = 'Expected an object in the worker asset manifest'): Record<string, unknown> {
 	if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-		throw new Error('Expected an object in the worker asset manifest');
+		throw new Error(error);
 	}
 	return value as Record<string, unknown>;
 }
@@ -69,4 +69,21 @@ export function parseWorkerAssetManifest(value: unknown): WorkerAssetManifest {
 		return asset;
 	});
 	return { schemaVersion: 1, releaseTag: tag, revision, coreVersion, assets: orderedAssets };
+}
+
+export function verifyWorkerBuildReceipts(value: unknown, manifest: WorkerAssetManifest): void {
+	if (!Array.isArray(value) || value.length !== manifest.assets.length) throw new Error('Worker build evidence does not cover the manifest');
+	const byTarget = new Map<string, Record<string, unknown>>();
+	for (const item of value) {
+		const receipt = record(item, 'Invalid worker build receipt');
+		if (typeof receipt.target !== 'string' || byTarget.has(receipt.target)) throw new Error('Worker build evidence has a duplicate target');
+		byTarget.set(receipt.target, receipt);
+	}
+	for (const asset of manifest.assets) {
+		const receipt = byTarget.get(asset.target);
+		if (!receipt || receipt.filename !== asset.filename || receipt.bytes !== asset.bytes || receipt.sha256 !== asset.sha256
+			|| receipt.revision !== manifest.revision || receipt.coreVersion !== manifest.coreVersion || receipt.inspectionPages !== 1) {
+			throw new Error(`Worker build evidence does not match ${asset.target}`);
+		}
+	}
 }

@@ -93,19 +93,25 @@ jobs:
           git clone --no-hardlinks --no-checkout . "$candidate"
           git -C "$candidate" checkout --detach "$commit"
           (cd "$candidate" && bun run toolbox build)
+          python_worker_release=false
+          if [[ "$component" == python ]] && git -C "$candidate" cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py"; then
+            python_worker_release=true
+          fi
 
           docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/tmp
             -e CARGO_HOME=/dependency-seed/cargo -e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven
             -v "$candidate:/work" -v "$seed:/dependency-seed" -w /work)
-          docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
-            cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
-            if [[ "$1" == java ]]; then
-              mvn --batch-mode --strict-checksums --no-transfer-progress \
-                "-Dmaven.repo.local=$YAMPDF_MAVEN_LOCAL_REPOSITORY" -DskipTests \
-                --file product/yampdf/bindings/java/pom.xml install
-            fi
-          ' seed "$component"
-          if [[ "$component" == ts ]]; then
+          if [[ "$python_worker_release" != true ]]; then
+            docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
+              cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
+              if [[ "$1" == java ]]; then
+                mvn --batch-mode --strict-checksums --no-transfer-progress \
+                  "-Dmaven.repo.local=$YAMPDF_MAVEN_LOCAL_REPOSITORY" -DskipTests \
+                  --file product/yampdf/bindings/java/pom.xml install
+              fi
+            ' seed "$component"
+          fi
+          if [[ "$component" == ts || "$python_worker_release" == true ]]; then
             mapfile -t project_tags < <(git tag --points-at "$commit" --list 'v[0-9]*')
             if [[ "${#project_tags[@]}" != 1 ]]; then
               echo 'Expected exactly one project release tag on the certified promotion' >&2
@@ -115,10 +121,19 @@ jobs:
             gh release view "$tag" --json isDraft --jq '.isDraft' | grep -Fx false
             worker_inputs="$RUNNER_TEMP/yampdf-release-worker-assets"
             mkdir -p "$worker_inputs"
+          fi
+          if [[ "$component" == ts ]]; then
             gh release download "$tag" --dir "$worker_inputs" --pattern 'worker-assets.json' --pattern 'yampdf-worker-*'
             (cd "$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" YAMPDF_NO_SANDBOX=1 \
               bun tools/scripts/package/prepare-npm-candidate.script.ts)
           else
+            if [[ "$python_worker_release" == true ]]; then
+              gh release download "$tag" --repo CartagoGit/yampdf --dir "$worker_inputs" --pattern 'worker-assets.json' \
+                --pattern 'worker-builds.json' --pattern 'yampdf-worker-linux-x64-glibc'
+              docker_args+=(-e YAMPDF_RELEASE_WORKER_DIR=/release-workers -v "$worker_inputs:/release-workers:ro")
+              docker run "${docker_args[@]}" --network none yampdf-toolbox python3 -B -m unittest discover \
+                -s product/yampdf/bindings/python/tests -p test_worker_assets.py
+            fi
             docker run "${docker_args[@]}" --network none yampdf-toolbox \
               bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
           fi
