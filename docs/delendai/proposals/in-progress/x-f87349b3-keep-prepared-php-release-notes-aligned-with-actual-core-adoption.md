@@ -38,6 +38,8 @@ During the 0.29.0 pre-alpha prepare, core advances to 0.11.3 while PHP 0.10.7 in
   - "Run `bun test tools/scripts/release/engine/tests/compatibility.spec.ts --bail` to verify generated PHP core compatibility against its per-component adoption and recorded state, not the current project core unconditionally."
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` with the actual Release Engine prepare script in an isolated PHP candidate: prove repeated preparation is byte-idempotent; PHP 0.10.7 keeps its generated constant, compatibility manifest and ledger pin at 0.11.2 while project core is 0.11.3 and its generated changelog makes no false 0.11.3 update claim; then prove a later certified manifest adoption of 0.11.3 generates that exact update."
   - "Run `bun run validate` after the prepared-candidate regression to verify the generated compatibility manifest and PHP version constant remain aligned."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/compatibility.spec.ts @b20139d
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/baseline.spec.ts @b20139d
 
 ## acceptance
 
