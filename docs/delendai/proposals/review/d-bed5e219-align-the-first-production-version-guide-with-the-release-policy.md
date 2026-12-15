@@ -2,7 +2,7 @@
 id: d-bed5e219
 title: "Align the first-production version guide with the release policy"
 kind: docs
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-15
@@ -30,12 +30,17 @@ The latest audit confirmed that docs/versioning.md says every component reaches 
 - global_gate: none
 
 ### S1 — Document the shared first-major milestone and registry boundary
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/versioning.md`, `releases/policy.json`
 - **Gate**: type
 - **Decisions**: Link the version guide to the existing release policy and planner. Explain the shared first production baseline for components with Git releases, the independent component version calculations outside that transition, and why a tag is separate from authorization and evidence for a public registry.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` and `bun run validate`. The current release, pre-alpha minor behavior, and shared first production plan still pass. Verify the guide references the same lifecycle rule and explicitly preserves the existing per-registry publication gate."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
+- ledger: {"activeMs":298416,"agent":"gpt-6.2-sol","at":"2026-12-15T22:19:17.416Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/d-bed5e219-S1/align-the-first-production-version-guide-with","wallMs":298416}
+- shipped-in: `f87875f7a380`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @c8ed109
 
 ## acceptance
