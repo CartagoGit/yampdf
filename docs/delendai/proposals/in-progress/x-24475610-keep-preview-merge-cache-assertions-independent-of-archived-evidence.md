@@ -2,7 +2,7 @@
 id: x-24475610
 title: "Keep Preview merge cache assertions independent of archived evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
