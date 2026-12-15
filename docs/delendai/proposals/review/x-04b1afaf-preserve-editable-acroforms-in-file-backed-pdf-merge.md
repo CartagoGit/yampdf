@@ -2,7 +2,7 @@
 id: x-04b1afaf
 title: "Preserve editable AcroForms in file-backed PDF merge"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-15
@@ -31,7 +31,7 @@ The file-backed writer currently imports page-reachable objects and emits a Cata
 - global_gate: none
 
 ### S1 — Keep supported text fields and links in the staged native merge
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bulk_merge_form_service.rs`, `new:product/yampdf/core/tests/bulk_merge_forms_spec.rs`, `docs/planning/03-api-contract.md`
 - **Gate**: type
 - **Decisions**: Reuse lopdf 0.48 and existing page/object remapping, staging, and worker error paths. Extend the single-pass writer with output field references and bounded form-wide resources under the same object, graph, xref and output budgets. Preserve supported terminal text fields with explicit widget ownership, values, flags, appearance and declared Helvetica default resources. Scope the first implementation to a single compatible default resource set. Assign deterministic unique field names by source ordinal, preserving single-source names where unambiguous. Use the existing error contract to return an indexed diagnostic for AcroForm shapes outside that subset. Direct explicit page destinations and existing URI annotations remain valid. Enforce budget and progress checkpoints while collecting and emitting form data. Reuse the one existing toolbox for independent qpdf verification.
@@ -40,6 +40,10 @@ The file-backed writer currently imports page-reachable objects and emits a Cata
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test bulk_merge_forms_spec` also proves unsupported or malformed forms report the source index and produce no new output or leave an existing overwrite target intact. Exercise a small object/byte limit and cancellation cleanup under the existing staging rules."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test bulk_merge_forms_spec independent_qpdf_forms -- --ignored --exact` runs independent qpdf syntax and structural checks in the existing toolbox, checking Catalog AcroForm, distinct field ownership and values, link target object IDs, and order with fresh synthetic PDFs."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test bulk_merge_benchmark_spec` and `bun run validate` pass."
+- ledger: {"activeMs":263329,"agent":"gpt-6-luna","at":"2026-12-15T03:34:00.329Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-04b1afaf-S1/preserve-editable-acroforms-in-file-backed-pdf","wallMs":263329}
+- shipped-in: `a5bd76e97234`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
