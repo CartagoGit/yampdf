@@ -1,20 +1,24 @@
 #!/usr/bin/env bun
+import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { writeFile } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { readFile as readRevisionFile } from '../release/engine/git.helper.ts';
+import { git, readFile as readRevisionFile } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { previewSdkComponentsAt } from './preview-project-rehearsal.service.ts';
-import { canRetainPreviewSdkProof,
-	provesDotnetSdkRun, fingerprintPreviewSdkProof, type PreviewSdkProofInputs, type PreviewSdkProofReceipt } from './preview-sdk-proof-gate.service.ts';
+import {
+	canRetainPreviewSdkProof, fingerprintPreviewSdkProof, isSuccessfulPreviewSdkProof, provesDotnetSdkRun,
+	type PreviewSdkProofInputs, type PreviewSdkProofReceipt, type PreviewSdkProofResult,
+} from './preview-sdk-proof-gate.service.ts';
 import { buildSdkProof } from './preview-sdk-proof.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const usage = 'Usage: bun tools/scripts/package/preview-sdk-proof.script.ts --receipts=<candidate-receipts-dir> --workers=<verified-project-release-assets-dir> --engine=<managed-engine-path> --output=<new-proof-directory> [--project-tag=<tag> --promotion-pr=<number>]';
+const localScope = 'local-package-rehearsal-no-hosted-run';
 const { values } = parseArgs({ options: {
 	receipts: { type: 'string' }, workers: { type: 'string' }, engine: { type: 'string' }, output: { type: 'string' }, help: { type: 'boolean' },
 	'project-tag': { type: 'string' }, 'promotion-pr': { type: 'string' },
-	'fingerprint-commit': { type: 'string' }, 'record-junit': { type: 'string' },
+	'fingerprint-commit': { type: 'string' }, 'record-junit': { type: 'string' }, 'local-evidence': { type: 'boolean' },
 	'check-evidence': { type: 'string' }, 'expected-digest': { type: 'string' },
 	'expected-commit': { type: 'string' }, 'expected-run': { type: 'string' },
 	'expected-rehearsal': { type: 'string' },
@@ -29,7 +33,7 @@ function proofDirectory(output: string): string {
 	return resolved;
 }
 
-async function recordRun(output: string, report: string): Promise<void> {
+async function recordRun(output: string, report: string, localEvidence: boolean): Promise<void> {
 	const directory = proofDirectory(output);
 	const proof = await Bun.file(resolve(directory, 'project-rehearsal.json')).json() as PreviewSdkProofInputs & {
 		worker: { sha256: string };
@@ -37,22 +41,30 @@ async function recordRun(output: string, report: string): Promise<void> {
 			archiveSha256: string; launcherSha256: string; toolboxImageId: string;
 		} }>;
 		engine?: { sha256: string };
+		evidenceScope?: string;
+		previewSource?: string;
 	};
+	if ((!localEvidence && proof.evidenceScope !== undefined) || (localEvidence && proof.evidenceScope !== localScope)) {
+		throw new Error('The rehearsal evidence scope does not match the requested recorder mode');
+	}
 	const junit = Bun.file(report);
 	if (!junit.size || junit.size > 2 * 1024 * 1024) throw new Error('Expected the bounded Bun JUnit report');
-	const xml = await junit.text();
+	const junitBytes = Buffer.from(await junit.arrayBuffer());
+	const xml = junitBytes.toString('utf8');
 	const summary = /<testsuites\s+([^>]+)>/u.exec(xml)?.[1] ?? '';
 	const total = (key: string) => Number(new RegExp(`(?:^|\\s)${key}="([0-9]+)"`, 'u').exec(summary)?.[1]);
 	const failed = total('failures');
 	const skipped = total('skipped');
 	const passed = total('tests') - failed - skipped;
+	let dotnetExecutionSha256: string | undefined;
 	if (proof.versions.dotnet) {
 		const installation = proof.installations.dotnet;
 		const verified = Bun.file(resolve(directory, 'dotnet-execution.json'));
 		if (!provesDotnetSdkRun(xml) || !installation?.dotnet || !verified.size || verified.size > 64 * 1024) {
 			throw new Error('Expected executed .NET worker and browser evidence');
 		}
-		const execution = await verified.json() as { binding?: string; sdkVersion?: string; runtimeVersion?: string;
+		const executionBytes = Buffer.from(await verified.arrayBuffer());
+		const execution = JSON.parse(executionBytes.toString('utf8')) as { binding?: string; sdkVersion?: string; runtimeVersion?: string;
 			sdkRevision?: string; archiveSha256?: string; launcherSha256?: string; toolboxImageId?: string;
 			jobSha256?: string; pdfSha256?: string; worker?: { sha256?: string }; engine?: { sha256?: string } };
 		if (execution.binding !== 'dotnet' || execution.sdkVersion !== proof.versions.dotnet || execution.sdkRevision !== proof.commit
@@ -62,12 +74,10 @@ async function recordRun(output: string, report: string): Promise<void> {
 			|| !/^[a-f0-9]{64}$/u.test(execution.jobSha256 ?? '') || !/^[a-f0-9]{64}$/u.test(execution.pdfSha256 ?? '')) {
 			throw new Error('Expected exact installed .NET render provenance in the packaged proof');
 		}
+		dotnetExecutionSha256 = createHash('sha256').update(executionBytes).digest('hex');
 	}
-	const receipt: PreviewSdkProofReceipt = {
+	const result: PreviewSdkProofResult = {
 		commit: proof.commit,
-		workflowRunId: Number(process.env.GITHUB_RUN_ID),
-		expiresAt: Date.now() + 14 * 24 * 60 * 60 * 1000,
-		result: 'success',
 		inputDigest: fingerprintPreviewSdkProof(proof, root),
 		workerDigest: proof.worker.sha256,
 		archives: {
@@ -78,6 +88,31 @@ async function recordRun(output: string, report: string): Promise<void> {
 		},
 		tests: { passed, failed, skipped },
 	};
+	if (!isSuccessfulPreviewSdkProof(result)) {
+		throw new Error('Expected successful package-specific JUnit evidence and certified archive identities');
+	}
+	if (localEvidence) {
+		const previewCommit = proof.previewSource;
+		if (typeof previewCommit !== 'string' || !/^[a-f0-9]{40}$/u.test(previewCommit)
+			|| git(['rev-parse', '--verify', `${previewCommit}^{commit}`], root).trim() !== previewCommit) {
+			throw new Error('Local evidence requires the exact tested Preview commit');
+		}
+		await writeFile(resolve(directory, 'local-proof-evidence.json'), `${JSON.stringify({
+			kind: 'local-preview-sdk-rehearsal',
+			...result,
+			previewCommit,
+			previewInputDigest: fingerprintPreviewSdkProof({ commit: previewCommit, versions: proof.versions }, root),
+			junitSha256: createHash('sha256').update(junitBytes).digest('hex'),
+			...(dotnetExecutionSha256 && { dotnetExecutionSha256 }),
+		}, null, 2)}\n`, { flag: 'wx' });
+		return;
+	}
+	const receipt: PreviewSdkProofReceipt = {
+		...result,
+		workflowRunId: Number(process.env.GITHUB_RUN_ID),
+		expiresAt: Date.now() + 14 * 24 * 60 * 60 * 1000,
+		result: 'success',
+	};
 	if (!canRetainPreviewSdkProof(receipt, receipt, Date.now())) {
 		throw new Error('Expected successful package-specific JUnit evidence and certified archive identities');
 	}
@@ -87,8 +122,11 @@ async function recordRun(output: string, report: string): Promise<void> {
 	}, null, 2)}\n`, { flag: 'wx' });
 }
 
+if (values['local-evidence'] && values['record-junit'] === undefined) {
+	throw new Error('Local evidence requires --record-junit');
+}
 if (values.help) {
-	console.log(`${usage}\nThe receipts directory must contain ts/, python/, and php/ subdirectories with receipt.json and its listed archives. Registry-candidate mode also requires each provenance.json.\nThe worker directory must contain the exact project's worker-assets.json, worker-builds.json, SHA256SUMS, notices and native assets.\nThe optional project tag and promotion PR enable local rehearsal from verified receipts prepared on the exact project revision. This mode does not produce registry provenance.\nThe output must be new and live under .cache/yampdf.\nUse --fingerprint-commit=<sha> to identify the relevant inputs without preparing any packages.`);
+	console.log(`${usage}\nThe receipts directory must contain a receipt.json and its listed archives for every SDK required by the candidate revision. Registry-candidate mode also requires each provenance.json.\nThe worker directory must contain the exact project's worker-assets.json, worker-builds.json, SHA256SUMS, notices and native assets.\nThe optional project tag and promotion PR enable local rehearsal from verified receipts prepared on the exact project revision. This mode does not produce registry provenance.\nThe output must be new and live under .cache/yampdf.\nUse --fingerprint-commit=<sha> to identify the relevant inputs without preparing any packages.\nAdd --local-evidence to --record-junit to write local-proof-evidence.json without issuing a hosted receipt.`);
 } else if (values['check-evidence'] !== undefined) {
 	const receiptFile = Bun.file(values['check-evidence']);
 	if (!receiptFile.size || receiptFile.size > 64 * 1024) throw new Error('Expected a bounded Preview proof receipt');
@@ -100,6 +138,7 @@ if (values.help) {
 	const rehearsal = await rehearsalFile.json() as PreviewSdkProofInputs & {
 		worker: { sha256: string };
 		installations: Record<string, { archive: { sha256: string } }>;
+		evidenceScope?: string;
 	};
 	const current = {
 		inputDigest: values['expected-digest'] ?? '',
@@ -111,7 +150,8 @@ if (values.help) {
 			...(rehearsal.versions.dotnet ? { dotnet: rehearsal.installations.dotnet?.archive.sha256 ?? '' } : {}),
 		},
 	};
-	if (receipt.commit !== values['expected-commit'] || rehearsal.commit !== values['expected-commit']
+	if (rehearsal.evidenceScope !== undefined
+		|| receipt.commit !== values['expected-commit'] || rehearsal.commit !== values['expected-commit']
 		|| fingerprintPreviewSdkProof(rehearsal, root) !== values['expected-digest']
 		|| receipt.workflowRunId !== Number(values['expected-run'])
 		|| !canRetainPreviewSdkProof(current, receipt, Date.now())) {
@@ -120,7 +160,7 @@ if (values.help) {
 	console.log(receipt.workflowRunId);
 } else if (values['record-junit'] !== undefined) {
 	if (!values.output) throw new Error('Recording JUnit requires the prepared --output directory');
-	await recordRun(values.output, values['record-junit']);
+	await recordRun(values.output, values['record-junit'], values['local-evidence'] ?? false);
 } else if (values['fingerprint-commit'] !== undefined) {
 	const commit = values['fingerprint-commit'];
 	if (!/^[a-f0-9]{40}$/u.test(commit)) throw new Error('Packaged Preview proof requires a full certified commit SHA');

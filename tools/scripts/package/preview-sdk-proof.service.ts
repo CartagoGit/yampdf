@@ -95,7 +95,7 @@ export interface SdkProofManifests {
 	};
 }
 export interface SdkProofInput {
-	/** One directory per SDK (`ts`, `python`, `php`), each with receipt.json and its listed archives. */
+	/** Each SDK required by the candidate revision has a directory with its receipt and archives. */
 	readonly receipts: string;
 	/** Exact project GitHub Release asset bundle containing worker-assets.json, worker-builds.json and binaries. */
 	readonly workerBundle: string;
@@ -112,6 +112,7 @@ export interface SdkProofServices {
 	readonly verifyProjectRelease?: typeof verifyPreviewProjectRehearsal;
 	readonly verifyTaggedProvenance?: (provenance: CandidateProvenance, root: string) => void;
 	readonly verifyManifestIdentity?: (manifest: WorkerAssetManifest, revision: string) => void;
+	readonly installDotnet?: typeof installDotnetLauncher;
 }
 
 function record(value: unknown, label: string): Record<string, unknown> {
@@ -440,7 +441,15 @@ export async function installDotnetLauncher(archive: string, version: string, ta
 	}
 }
 
-async function installReceipt(component: Component, prepared: Awaited<ReturnType<typeof verifyReceipt>>, destination: string, artifactDestination: string, commit: string, repositoryRoot: string): Promise<{ installation: PreparedInstall & { archive: { path: string; sha256: string } }; dotnet?: RuntimeObservation }> {
+async function installReceipt(
+	component: Component,
+	prepared: Awaited<ReturnType<typeof verifyReceipt>>,
+	destination: string,
+	artifactDestination: string,
+	commit: string,
+	repositoryRoot: string,
+	installDotnet: typeof installDotnetLauncher,
+): Promise<{ installation: PreparedInstall & { archive: { path: string; sha256: string } }; dotnet?: RuntimeObservation }> {
 	if (prepared.receipt.commit !== commit) throw new Error('SDK registry receipts do not share one candidate revision');
 	await mkdir(artifactDestination, { recursive: true, mode: 0o700 });
 	const copiedArchive = join(artifactDestination, basename(prepared.archive));
@@ -449,7 +458,7 @@ async function installReceipt(component: Component, prepared: Awaited<ReturnType
 	if (measured.bytes !== prepared.artifact.bytes || measured.sha256 !== prepared.artifact.sha256) throw new Error(`Copied ${component} archive differs from its receipt`);
 	await validateArchiveIdentity(component, copiedArchive, prepared.receipt.version);
 	const dotnet = component === 'dotnet'
-		? await installDotnetLauncher(copiedArchive, prepared.receipt.version, destination, commit, repositoryRoot)
+		? await installDotnet(copiedArchive, prepared.receipt.version, destination, commit, repositoryRoot)
 		: undefined;
 	if (component !== 'dotnet') await stageArchive(component, copiedArchive, destination);
 	const sdkHash = await stagedPackageHash(destination, component);
@@ -528,7 +537,7 @@ export async function buildSdkProof(input: SdkProofInput, services: SdkProofServ
 		const observedRuntimes = services.observeRuntimes();
 		for (const component of components) {
 			const staged = await installReceipt(component, prepared[component],
-				join(stageRoot, component), join(archives, component), commit, repositoryRoot);
+				join(stageRoot, component), join(archives, component), commit, repositoryRoot, services.installDotnet ?? installDotnetLauncher);
 			installationEntries[component] = staged.installation;
 			if (staged.dotnet) observedRuntimes.dotnet = staged.dotnet;
 		}
