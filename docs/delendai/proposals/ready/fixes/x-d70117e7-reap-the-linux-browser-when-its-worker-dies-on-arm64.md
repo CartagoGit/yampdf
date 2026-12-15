@@ -1,0 +1,48 @@
+---
+id: x-d70117e7
+title: "Reap the Linux browser when its worker dies on ARM64"
+kind: fix
+status: ready
+type: proposal
+track: runtime
+date: 2026-12-15
+delendai-version: 0.4.27
+createdAt: 2026-12-15T17:34:16.363Z
+---
+
+# x-d70117e7 — Reap the Linux browser when its worker dies on ARM64
+
+## goal
+
+Apply the Linux browser parent-death policy on native ARM64 and x64 and verify both targets through the existing native-consumer matrix.
+
+## why
+
+The render spawn uses an x86_64-only inline assembly prctl call, so the ARM64 Linux build silently skips the policy even though native render, startup timeout, and manual cleanup passed. The native matrix currently runs the parent-death test only on x64. Linux man-pages documents that registering PR_SET_PDEATHSIG after the parent has already exited does not deliver a signal (https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html).
+
+## non-goals
+
+- Changing Windows Job Object ownership, macOS browser lifecycle, rendering behavior, or published artifacts.
+
+## slices
+
+- global_gate: none
+
+### S1 — Use portable Linux parent-death setup and qualify the ARM64 worker
+- **Status**: pending
+- **Files**: `product/yampdf/core/src/render/render_service.rs`, `.github/workflows/native-consumer.yml`, `docs/engine-management.md`
+- **Gate**: none
+- **Decisions**: Reuse the existing libc dependency on Linux and propagate launch failure when the policy cannot be armed. After registration compare the current parent PID with the known spawning worker to cover the early process-exit race. Keep the pre-exec path free of allocation or locks, and keep the Linux-only test under Linux configuration. Use the existing native-consumer runners without adding a separate build matrix. The evidence covers the directly owned browser process.
+- acceptance:
+  - "Run `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1 --nocapture` locally and collect the equivalent literal test receipt on Linux x64 and ARM64 in the existing native-consumer workflow."
+  - "The original browser startup and matching-runtime checks pass and Linux spawn reports an error when the parent changed before the hook completed. Run `bun run validate` and document the verified Linux behavior."
+
+## acceptance
+
+- Run `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib a_child_dies_with_its_parent -- --test-threads=1 --nocapture` locally and collect the equivalent literal test receipt on Linux x64 and ARM64 in the existing native-consumer workflow.
+- The original browser startup and matching-runtime checks pass and Linux spawn reports an error when the parent changed before the hook completed. Run `bun run validate` and document the verified Linux behavior.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6-luna","at":"2026-12-15T17:34:23.611Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-d70117e7-all-G2/work"}
