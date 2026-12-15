@@ -25,14 +25,16 @@ describe('byte size formatting', () => {
 			jsx: { factory: 'h', fragment: 'Fragment', runtime: 'automatic', importSource: 'preact' },
 		});
 		expect(bundle.success).toBe(true);
-		const outputs = Object.values(bundle.metafile?.outputs ?? {});
+		const outputMap = new Map(Object.entries(bundle.metafile?.outputs ?? {}).map(([path, output]) => [path.replace(/^\.\//u, ''), output]));
+		const outputs = [...outputMap.values()];
 		const entry = outputs.find((output) => output.entryPoint?.endsWith('/app.ui.tsx'));
 		expect(entry).toBeDefined();
 		const staticClosure = new Set<string>();
 		const eagerInputs: string[] = [];
 		const visit = (outputPath: string): void => {
-			const output = bundle.metafile?.outputs?.[outputPath];
-			if (!output || staticClosure.has(outputPath)) return;
+			const output = outputMap.get(outputPath);
+			if (!output) throw new Error(`Missing transitive static output: ${outputPath}`);
+			if (staticClosure.has(outputPath)) return;
 			staticClosure.add(outputPath);
 			for (const [input, detail] of Object.entries(output.inputs ?? {})) {
 				if (detail.bytesInOutput > 0 && /pdfjs-dist|prettier|\/less\//u.test(input)) eagerInputs.push(input);
@@ -41,8 +43,9 @@ describe('byte size formatting', () => {
 				if (imported.kind === 'import-statement' && !imported.external) visit(imported.path.replace(/^\.\//u, ''));
 			}
 		};
-		const entryPath = Object.keys(bundle.metafile?.outputs ?? {}).find((path) => bundle.metafile?.outputs?.[path] === entry)?.replace(/^\.\//u, '');
-		if (entryPath) visit(entryPath);
+		const entryPath = [...outputMap.entries()].find(([, output]) => output === entry)?.[0];
+		expect(entryPath).toBeDefined();
+		visit(entryPath!);
 		expect(eagerInputs).toEqual([]);
 	});
 
