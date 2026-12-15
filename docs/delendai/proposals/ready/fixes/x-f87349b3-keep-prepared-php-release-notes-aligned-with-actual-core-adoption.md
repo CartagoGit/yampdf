@@ -31,7 +31,7 @@ During the 0.29.0 pre-alpha prepare, core advances to 0.11.3 while PHP 0.10.7 in
 
 ### S1 — Derive PHP changelog updates from per-release adoption
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`
+- **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: none
 - **Decisions**: Use the exact adopted core already carried by each release plan and its prior PHP baseline. Preserve existing behavior for bindings without independent worker adoption. A PHP changelog says it updated core only when the new certified manifest changes the PHP component's previous adopted core.
 - acceptance:
