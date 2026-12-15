@@ -677,8 +677,10 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(v["contractVersion"], 0)
         self.assertEqual(v["workerProtocolVersion"], 0)
         self.assertEqual(v["abiVersion"], 0)
-        self.assertRegex(v["bindingVersion"], r"^\d+\.\d+\.\d+$")
-        self.assertRegex(v["coreVersion"], r"^\d+\.\d+\.\d+$")
+        manifest = PRODUCT_ROOT.parents[1] / "releases" / "compatibility.json"
+        expected = json.loads(manifest.read_text(encoding="utf-8"))["components"]["python"]
+        self.assertEqual(v["bindingVersion"], expected["version"])
+        self.assertEqual(v["coreVersion"], expected["coreVersion"])
         self.assertTrue(v["coreVersionRange"])
         self.assertRegex(v["platform"], r"^[a-z]+-[a-z0-9]+$")
 

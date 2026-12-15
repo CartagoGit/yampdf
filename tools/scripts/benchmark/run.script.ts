@@ -10,6 +10,7 @@ import { evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contra
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { verifyCurrentPublicNpmReceipt } from '../benchmark-artifacts/provenance.service.ts';
 import { runFileMergeStress } from './file-merge-stress.service.ts';
+import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createRenderSemanticOracleReceipt, npmPackageIntegrityMatches, parseToolboxImageInspection, parseToolboxPins, participantElapsedMs, sampleWallRange, qpdfExecutionFailureReceipt, rasterOracleIdentityMatches, renderOracleHasExpectedPageCount, renderSmokeWorkload, selectWorkload, sha256, smokeWorkload, verifyOutputEvidence, verifyRenderOutputEvidence, wheelLockPackageDigest, writeInputs } from './benchmark.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -501,7 +502,7 @@ async function verifyPhpInputs(args: Args, workload: BenchmarkWorkload): Promise
 	const workerHash = await hashFile(workerPath);
 	const workerAssets = workerManifest.assets.filter(({ target, filename }) => target === 'linux-x64-glibc' && filename === basename(workerPath));
 	if (workerManifest.schemaVersion !== 1 || workerManifest.releaseTag !== publicRelease.tagName || workerManifest.revision !== receipt.commit
-		|| !/^\d+\.\d+\.\d+$/u.test(workerManifest.coreVersion) || workerAssets.length !== 1
+		|| !tryParseVersion(workerManifest.coreVersion) || workerAssets.length !== 1
 		|| workerAssets[0]?.sha256 !== workerHash.sha256 || workerAssets[0]?.bytes !== workerHash.bytes) {
 		throw new Error('The PHP registry candidate and exact public release worker do not share the same source revision.');
 	}
