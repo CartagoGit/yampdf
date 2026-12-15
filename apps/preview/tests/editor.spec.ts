@@ -83,15 +83,14 @@ describe('Preact application ownership', () => {
 		const entryLines = styleEntry.trim().split('\n');
 		expect(entryLines.length).toBeLessThan(150);
 		expect(entryLines.every((line) => /^@use '[^']+';$/.test(line))).toBe(true);
-		for (const partial of [
-			'app-shell.scss',
-			'editor.scss',
-			'templates.scss',
-			'data.scss',
-			'summary.scss',
-			'viewer.scss',
-		]) {
-			const source = readFileSync(join(import.meta.dir, '../src/client/styles/components', `_${partial}`), 'utf8');
+		expect(styleEntry).toContain("@use '../../../../../libs/app-shell/chrome';");
+		const previewPartials = ['editor', 'templates', 'data', 'summary', 'viewer'];
+		const bemModules = [
+			'../../../libs/app-shell/_chrome.scss',
+			...previewPartials.map((partial) => `../src/client/styles/components/_${partial}.scss`),
+		];
+		for (const partial of bemModules) {
+			const source = readFileSync(join(import.meta.dir, partial), 'utf8');
 			expect(source, partial).toContain('&__');
 			expect(source, partial).toContain('&--');
 		}
