@@ -2,7 +2,7 @@
 id: x-d20f98b3
 title: "Report the actual Rust compiler requirement for source consumers"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-15
@@ -30,7 +30,7 @@ The generated dashboard repeats edition 2021 as the minimum Rust compiler. In th
 - global_gate: none
 
 ### S1 — Separate the Rust edition, dependency floor and certified compiler
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/support-matrix.json`, `docs/distribution.md`
 - **Gate**: none
 - **Decisions**: Use the existing support matrix projection and the crate rehearsal. Report the dependency floor as a bound and name the tested compiler until the full crate consumer has passed at the minimum. Keep the existing toolbox and separate compiler edition from source consumer compatibility.
@@ -38,6 +38,11 @@ The generated dashboard repeats edition 2021 as the minimum Rust compiler. In th
   - "Run `cargo metadata --offline --locked --format-version 1 --filter-platform=x86_64-unknown-linux-gnu --manifest-path product/yampdf/core/Cargo.toml` to verify the default locked Linux x64 dependency floor and identify its determining crate."
   - "Run `bun tools/scripts/package/registry-candidate.script.ts --prepare-crate` in the project toolbox with networking disabled. Record which compiler built and ran the extracted package."
   - "Run `bun test apps/docs/tests/distribution.spec.ts` and `bun run validate`. Confirm that dashboard evidence matches the support matrix and distinguishes a locked dependency requirement from a compiler tested with an extracted crate."
+- criterion-evidence: 3 pass apps/docs/tests/distribution.spec.ts @3557c2e
+- ledger: {"activeMs":76129,"agent":"gpt-6.2-sol","at":"2026-12-15T22:40:39.129Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d20f98b3-S1/report-the-actual-rust-compiler-requirement-for","wallMs":76129}
+- shipped-in: `f28c331c7eea`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 3 pass apps/docs/tests/distribution.spec.ts @3557c2e
 
 ## acceptance
