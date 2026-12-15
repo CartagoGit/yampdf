@@ -43,7 +43,7 @@
     "dotnet": {
       "component": "dotnet",
       "title": "YamPdf .NET SDK (source distribution candidate)",
-      "version": "0.1.17",
+      "version": "0.2.0",
       "registry": null,
       "path": "product/yampdf/bindings/dotnet",
       "coreVersion": "0.12.0",
@@ -79,7 +79,7 @@
     "go": {
       "component": "go",
       "title": "YamPdf Go SDK (source distribution candidate)",
-      "version": "0.1.17",
+      "version": "0.2.0",
       "registry": null,
       "path": "product/yampdf/bindings/go",
       "coreVersion": "0.12.0",
@@ -97,7 +97,7 @@
     "java": {
       "component": "java",
       "title": "YamPdf Java SDK (source distribution candidate)",
-      "version": "0.1.14",
+      "version": "0.2.0",
       "registry": null,
       "path": "product/yampdf/bindings/java",
       "coreVersion": "0.12.0",
