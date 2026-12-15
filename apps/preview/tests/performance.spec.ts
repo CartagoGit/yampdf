@@ -24,6 +24,7 @@ import {
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
 import { NativeError, type NativeEngineStatus } from '../../../libs/native/native.helper.ts';
 
 let server: PreviewServer | null = null;
@@ -31,6 +32,45 @@ afterEach(() => {
 	server?.stop();
 	server = null;
 });
+
+test('cold Preview fetches one size-appropriate logo resource', async () => {
+	const started = performance.now();
+	server = await createPreviewServer({ port: 0 });
+	const serverReadyMs = Math.round(performance.now() - started);
+	const browser = await openPerformanceBrowser(server.url);
+	const logoPaths = [BRAND_ASSETS.logo, ...BRAND_LOGO_VARIANTS].map(({ filename }) => `/${BRAND_ASSET_DIRECTORY}/${filename}`);
+	try {
+		const receipt = await browser.client.evaluate(`(async () => {
+			const logo = document.querySelector('header .app-shell__logo');
+			await logo.decode();
+			const resources = performance.getEntriesByType('resource');
+			const logoPaths = ${JSON.stringify(logoPaths)};
+			const logoResources = resources.filter(({ name }) => logoPaths.includes(new URL(name).pathname));
+			const chosen = logoResources.find(({ name }) => name === logo.currentSrc);
+			const navigation = performance.getEntriesByType('navigation')[0];
+			return {
+				density: devicePixelRatio,
+				filename: new URL(logo.currentSrc).pathname.split('/').at(-1),
+				width: logo.getBoundingClientRect().width,
+				logoRequests: logoResources.length,
+				logoEncodedBytes: chosen?.encodedBodySize ?? 0,
+				logoTransferBytes: chosen?.transferSize ?? 0,
+				shellTransferBytes: navigation.transferSize + resources.reduce((sum, resource) => sum + resource.transferSize, 0),
+			};
+		})()`) as { density: number; filename: string; width: number; logoRequests: number; logoEncodedBytes: number; logoTransferBytes: number; shellTransferBytes: number };
+		const variant = BRAND_LOGO_VARIANTS.find(({ density }) => density >= receipt.density) ?? BRAND_LOGO_VARIANTS.at(-1);
+		if (!variant) throw new Error('No responsive logo variant is configured.');
+		expect(receipt.filename).toBe(variant.filename);
+		expect(receipt.width).toBe(BRAND_LOGO_WIDTH);
+		expect(receipt.logoRequests).toBe(1);
+		expect(receipt.logoEncodedBytes).toBeGreaterThan(0);
+		expect(receipt.logoTransferBytes).toBeGreaterThan(0);
+		expect(receipt.logoEncodedBytes).toBeLessThan(BRAND_LOGO_MAX_BYTES);
+		console.info('Preview branding transfer receipt', JSON.stringify({ serverReadyMs, ...receipt }));
+	} finally {
+		await browser.close();
+	}
+}, 30_000);
 
 test('late capability startup preserves an accepted file-backed render', async () => {
 	server = await createPreviewServer({ port: 0 });

@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { h } from 'preact';
 import { render as renderHtml } from 'preact-render-to-string';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from '../../../../libs/app-shell/brand-assets.constant.ts';
+import { buildBrandLogoVariants } from '../../../../libs/app-shell/brand-variants.service.ts';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
@@ -462,7 +463,12 @@ export async function createPreviewServer(opts: {
 		};
 	}
 
+	const pendingLogoVariants = buildBrandLogoVariants(ROOT).catch((error: unknown) => {
+		console.warn('[preview] Responsive logo unavailable. Using the source logo.', error);
+		return [];
+	});
 	let clientAssets = await buildClientAssets();
+	const logoVariants = await pendingLogoVariants;
 	let previousClientChunks: ReadonlyMap<string, PreviewAsset> = new Map();
 	// The installed worker is fixed for this server process and shared with every generation.
 	const pdfWorker = previewAsset(
@@ -1003,6 +1009,7 @@ export async function createPreviewServer(opts: {
 					const locale = requestedAppLocale(url.searchParams) ?? 'en';
 					const chrome = renderHtml(h(PreviewChrome, {
 						translateInPlace: true,
+						responsiveLogo: logoVariants.length > 0,
 						locale,
 						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace' }),
 					}));
@@ -1039,6 +1046,10 @@ export async function createPreviewServer(opts: {
 						'cache-control': 'no-cache, no-transform',
 						'connection': 'keep-alive',
 					} });
+				}
+				const logoVariant = logoVariants.find(({ filename }) => url.pathname === `/${BRAND_ASSET_DIRECTORY}/${filename}`);
+				if (logoVariant) {
+					return new Response(logoVariant.bytes, { headers: { 'content-type': BRAND_ASSETS.logo.contentType } });
 				}
 				const brandAsset = url.pathname === '/favicon.svg' ? BRAND_ASSETS.favicon : Object.values(BRAND_ASSETS)
 					.find(({ filename }) => url.pathname === `/${BRAND_ASSET_DIRECTORY}/${filename}`);
