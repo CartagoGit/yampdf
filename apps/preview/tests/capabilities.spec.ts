@@ -75,7 +75,10 @@ async function evaluateCapabilityUi(
 				const rect = element.getBoundingClientRect();
 				const target = { id: element.id, rect: rect.toJSON() };
 				const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
-				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
+				const physicalPixelTolerance = 1 / Math.max(1, devicePixelRatio);
+				const exceeds = (value, limit) => value - limit > physicalPixelTolerance;
+				if (rect.width <= 0 || rect.height <= 0 || rect.left < -physicalPixelTolerance || rect.top < -physicalPixelTolerance
+					|| exceeds(rect.right, innerWidth) || exceeds(rect.bottom, innerHeight)) {
 					return { kind: 'viewport', target, viewport };
 				}
 				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
@@ -86,7 +89,8 @@ async function evaluateCapabilityUi(
 					const top = clip.top + ancestor.clientTop;
 					const right = left + ancestor.clientWidth;
 					const bottom = top + ancestor.clientHeight;
-					if (rect.left < left || rect.top < top || rect.right > right || rect.bottom > bottom) {
+					if (rect.left < left - physicalPixelTolerance || rect.top < top - physicalPixelTolerance
+						|| exceeds(rect.right, right) || exceeds(rect.bottom, bottom)) {
 						const constraint = {
 							id: ancestor.id, className: ancestor.className, overflowX, overflowY,
 							left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
@@ -97,6 +101,25 @@ async function evaluateCapabilityUi(
 				}
 				return null;
 			};
+			const toleranceFixture = document.createElement('button');
+			toleranceFixture.id = 'capabilities-subpixel-tolerance';
+		toleranceFixture.style.cssText = 'position:fixed;left:8px;top:calc(100vh - 36px);width:24px;height:36.07px;padding:0;min-height:0;appearance:none';
+			document.body.append(toleranceFixture);
+		const toleranceResult = await scrollToAndMeasureClipping(toleranceFixture);
+		let toleranceClicked = false;
+		toleranceFixture.addEventListener('click', () => { toleranceClicked = true; }, { once: true });
+		toleranceFixture.click();
+		toleranceFixture.remove();
+		const clippedFixture = document.createElement('div');
+		clippedFixture.id = 'capabilities-real-clipping';
+		clippedFixture.style.cssText = 'position:fixed;left:8px;top:8px;width:10px;height:10px;overflow:clip;opacity:0';
+		const clippedSyntheticControl = document.createElement('button');
+		clippedSyntheticControl.id = 'capabilities-clipped-control';
+		clippedSyntheticControl.style.cssText = 'display:block;width:24px;height:24px;padding:0';
+		clippedFixture.append(clippedSyntheticControl);
+		document.body.append(clippedFixture);
+		const clippedSyntheticResult = await scrollToAndMeasureClipping(clippedSyntheticControl);
+		clippedFixture.remove();
 			const themeGeometry = {};
 			const mergeActionClipping = {};
 			for (const themeName of ['brand', 'light', 'dark']) {
@@ -314,7 +337,7 @@ async function evaluateCapabilityUi(
 				restoredFocus,
 				cSuppressesCallbacks,
 				selectedOperation: initialOperation,
-				mergeActionClipping, clippedControl,
+				mergeActionClipping, clippedControl, toleranceResult, toleranceClicked, clippedSyntheticResult,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
@@ -464,6 +487,13 @@ for (const viewport of viewportCases) {
 				operationGroupFocusReachedControl: true,
 			});
 		}
+		expect(result.toleranceResult).toBe(null);
+		expect(result.toleranceClicked).toBe(true);
+		expect(result.clippedSyntheticResult).toMatchObject({
+			kind: 'ancestor',
+			target: { id: 'capabilities-clipped-control' },
+			constraint: { id: 'capabilities-real-clipping', overflowX: 'clip', overflowY: 'clip' },
+		});
 		expect(result.clippedControl).toMatchObject({
 			kind: 'ancestor',
 			target: { id: 'capabilities-clipped-control' },
