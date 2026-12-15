@@ -31,7 +31,6 @@ The worker contract audit reproduced null and array root replies, non-object cat
 
 ### S1 — Validate base inspection and the optional catalog before returning either
 - **Status**: pending
-- **DependsOn**: [f-f88abb01 S1]
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/tests/test_contract.py`
 - **Gate**: type
 - **Decisions**: Validate the base result and optional extension against the existing native inspect writer. Keep compatibility with legitimate empty lists, unresolved bookmark targets, bounded truncation and the absent optional catalog on earlier workers. Return IO_ERROR for invalid roots, types or extension fields. Return UNSUPPORTED_CAPABILITY only for explicit catalog requests whose otherwise valid result lacks that extension. Reuse typed result and existing mock-worker fixture builders; do not broaden SDK operation coverage.
