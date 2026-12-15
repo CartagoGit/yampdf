@@ -38,6 +38,7 @@ The generated dashboard repeats edition 2021 as the minimum Rust compiler. In th
   - "Run `cargo metadata --offline --locked --format-version 1 --filter-platform=x86_64-unknown-linux-gnu --manifest-path product/yampdf/core/Cargo.toml` to verify the default locked Linux x64 dependency floor and identify its determining crate."
   - "Run `bun tools/scripts/package/registry-candidate.script.ts --prepare-crate` in the project toolbox with networking disabled. Record which compiler built and ran the extracted package."
   - "Run `bun test apps/docs/tests/distribution.spec.ts` and `bun run validate`. Confirm that dashboard evidence matches the support matrix and distinguishes a locked dependency requirement from a compiler tested with an extracted crate."
+- criterion-evidence: 3 pass apps/docs/tests/distribution.spec.ts @3557c2e
 
 ## acceptance
 
