@@ -2,7 +2,7 @@
 id: x-e78394f6
 title: "Resolve indirect form names and child arrays during bounded PDF inspection"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-15
@@ -29,13 +29,17 @@ A benign synthetic PDF with an indirect T string and indirect Kids array reprodu
 - global_gate: none
 
 ### S1 — Resolve bounded form metadata and keep omission diagnostics truthful
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/inspect_catalog_spec.rs`
 - **Gate**: none
 - **Decisions**: Use the existing lopdf dictionary dereferencing path for T and Kids. Preserve node, depth and text budgets and the existing partial-result boolean. Omit inadmissible text without treating absent optional names as truncation.
 - acceptance:
   - "Run `cargo test --manifest-path product/yampdf/core/Cargo.toml --locked --test inspect_catalog_spec` to prove both indirect names are present, an oversized name is omitted with a partial-result flag, and prior entry, recursion, cycle, default inspection and no-extraction behavior still passes."
   - "Run `bun run validate` and verify the existing catalog schema and worker response fields remain compatible."
+- ledger: {"activeMs":127942,"agent":"gpt-6-luna","at":"2026-12-15T14:33:22.942Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-e78394f6-S1/resolve-catalog-form-references","wallMs":127942}
+- shipped-in: `afb61ab9bb69`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
