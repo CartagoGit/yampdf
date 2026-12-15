@@ -2,7 +2,7 @@
 id: x-e0284f5f
 title: "Keep the Preview shell language consistent from the first response"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -41,6 +41,8 @@ At released candidate e405afd64, /?locale=es declares Spanish and localizes the 
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @ba7d660
 - criterion-evidence: 2 pass apps/docs/tests/shell-handoff.spec.ts @ba7d660
+- ledger: {"activeMs":431471,"agent":"gpt-6-luna","at":"2026-12-15T05:53:58.471Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-e0284f5f-S1/preview-shell-locale","wallMs":431471}
+- shipped-in: `53dd658b9272`
 
 ## acceptance
 
