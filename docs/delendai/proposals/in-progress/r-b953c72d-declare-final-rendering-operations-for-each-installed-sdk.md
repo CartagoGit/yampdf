@@ -2,7 +2,7 @@
 id: r-b953c72d
 title: "Declare final rendering operations for each installed SDK"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
