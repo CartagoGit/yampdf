@@ -1,0 +1,17 @@
+{
+  "format": "yampdf-binding-capabilities",
+  "bindingVersion": 1,
+  "bindingId": "c",
+  "exportSyntax": "c",
+  "exportPattern": "\\b{{export}}\\s*\\(",
+  "exportSource": "../../core/include/yampdf.h",
+  "languages": [
+    { "id": "c", "title": "C ABI", "entrypoint": "main.c", "fileExtension": "c", "transport": "c-abi", "setup": ["Make yampdf.h and libyampdf available to the compiler."] }
+  ],
+  "operations": {
+    "render": "yampdf_render_json",
+    "renderBatch": "yampdf_render_json",
+    "repeat": "yampdf_render_json",
+    "compose": "yampdf_render_json"
+  }
+}
