@@ -2,12 +2,14 @@
 id: x-563f2e9d
 title: "Fit the Preview document to its actual virtual viewport"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T09:07:03.451Z
+shipped-in:
+  - "c3b0ba8fe994"
 ---
 
 # x-563f2e9d — Fit the Preview document to its actual virtual viewport
