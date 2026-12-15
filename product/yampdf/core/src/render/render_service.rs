@@ -35,35 +35,30 @@ use crate::styles::styles_service::{
 
 type Ws = WebSocket<std::net::TcpStream>;
 
-/// Make this process's CHILDREN die with it (Linux).
-///
-/// `prctl(PR_SET_PDEATHSIG, SIGKILL)`: the kernel sends SIGKILL to the
-/// child the moment its parent is gone. A worker that is killed — a
-/// binding's timeout, a closed pipe — cannot clean up, so the engine it
-/// started would keep running and become an orphan.
-#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-fn set_parent_death_signal() {
-    const SYS_PRCTL: u64 = 157; // x86_64
-    const PR_SET_PDEATHSIG: u64 = 1;
-    const SIGKILL: u64 = 9;
-    // SAFETY: the raw syscall only sets a flag in the calling process.
-    unsafe {
-        std::arch::asm!(
-            "syscall",
-            inlateout("rax") SYS_PRCTL => _,
-            in("rdi") PR_SET_PDEATHSIG,
-            in("rsi") SIGKILL,
-            lateout("rcx") _,
-            lateout("r11") _,
-            options(nostack)
-        );
+/// Arm the Linux signal before starting the directly owned browser process.
+#[cfg(target_os = "linux")]
+fn set_parent_death_signal(worker_pid: libc::pid_t) -> io::Result<()> {
+    let zero: libc::c_ulong = 0;
+    // SAFETY: this changes the calling child's signal setting and reads its
+    // parent PID. Each variadic argument has the Linux ABI's word width.
+    let result = unsafe {
+        libc::prctl(
+            libc::PR_SET_PDEATHSIG,
+            libc::SIGKILL as libc::c_ulong,
+            zero,
+            zero,
+            zero,
+        )
+    };
+    if result == -1 {
+        return Err(io::Error::last_os_error());
     }
+    // SAFETY: getppid reads the current parent without accessing pointers.
+    if unsafe { libc::getppid() } != worker_pid {
+        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+    }
+    Ok(())
 }
-
-/// The parent-death signal is a Linux facility: elsewhere the child is
-/// killed with the parent's process group.
-#[cfg(all(unix, not(all(target_os = "linux", target_arch = "x86_64"))))]
-fn set_parent_death_signal() {}
 
 pub struct RenderOptions {
     pub prefer_css_page_size: bool,
@@ -355,12 +350,7 @@ pub struct RenderSession {
     pub engine_version: String,
 }
 
-/// Start the engine, with the parent-death signal set.
-///
-/// The engine dies with the worker that started it. A worker that is
-/// KILLED — a binding's timeout, a closed pipe — cannot clean up: the engine
-/// it started would keep running and become an orphan. The parent-death
-/// signal makes the kernel kill the child the moment its parent is gone.
+/// Start the owned browser. Linux arms parent-death handling before exec.
 #[cfg(not(windows))]
 fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<BrowserChild> {
     let mut proc = Command::new(binary);
@@ -368,15 +358,17 @@ fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<Br
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::piped());
-    #[cfg(unix)]
-    // SAFETY: the closure runs between fork and exec; it calls prctl only,
-    // which is async-signal-safe.
-    unsafe {
+    #[cfg(target_os = "linux")]
+    {
         use std::os::unix::process::CommandExt;
-        proc.pre_exec(|| {
-            set_parent_death_signal();
-            Ok(())
-        });
+
+        // SAFETY: getpid reads the PID of the current worker and takes no pointers.
+        let worker_pid = unsafe { libc::getpid() };
+        // SAFETY: the post-fork setup makes only the two Linux calls and
+        // returns an OS error before executing the browser on failure.
+        unsafe {
+            proc.pre_exec(move || set_parent_death_signal(worker_pid));
+        }
     }
     proc.spawn()
 }
@@ -1458,25 +1450,18 @@ mod tests {
         }
     }
 
-    /// The name the test harness gives this test: the child process runs it
-    /// alone and then EXITS, which is what must kill the sleeper.
+    #[cfg(target_os = "linux")]
     const TEST_NAME: &str = "render::render_service::tests::a_child_dies_with_its_parent";
 
-    /// Is the process alive? A zombie is not: the kernel reaped it.
+    #[cfg(target_os = "linux")]
     fn alive(pid: u32) -> bool {
-        PathBuf::from(format!("/proc/{pid}")).exists()
+        std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
+            stat.rsplit_once(") ")
+                .and_then(|(_, fields)| fields.chars().next())
+                .is_some_and(|state| !matches!(state, 'Z' | 'X'))
+        })
     }
 
-    /// The engine must die with the worker that started it.
-    ///
-    /// A worker that is KILLED — a binding's timeout, a closed pipe —
-    /// cannot clean up: the engine it started would keep running and become
-    /// an orphan. The parent-death signal makes the kernel kill the child
-    /// the moment its parent is gone.
-    ///
-    /// The proof runs the spawn in a CHILD process: the child starts a
-    /// sleeper with the signal set and then exits, exactly as a killed
-    /// worker would. The parent then checks that the sleeper is gone.
     #[test]
     fn image_evidence_mime_is_ascii_validated_and_byte_bounded() {
         assert_eq!(safe_image_mime(Some("image/png"), 128).as_deref(), Some("image/png"));
@@ -1486,6 +1471,7 @@ mod tests {
         assert_eq!(safe_image_mime(Some("image/png"), 8), None);
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn a_child_dies_with_its_parent() {
         if std::env::var("YAMPDF_PDEATHSIG_CHILD").is_ok() {
@@ -1503,11 +1489,10 @@ mod tests {
         let exe = std::env::current_exe().unwrap();
         let out = std::process::Command::new("sh")
             .arg("-c")
-            .arg(format!(
-                "trap '' 25; exec {} --exact {} --nocapture",
-                exe.display(),
-                TEST_NAME
-            ))
+            .arg("trap '' 25; exec \"$@\"")
+            .arg("yampdf-parent-death-test")
+            .arg(exe)
+            .args(["--exact", TEST_NAME, "--nocapture"])
             .env("YAMPDF_PDEATHSIG_CHILD", "1")
             .output()
             .expect("the child must run");
@@ -1531,5 +1516,21 @@ mod tests {
             dead,
             "the child must die with its parent (the engine would be an orphan)"
         );
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_child_dies_with_its_parent_rejects_an_unexpected_parent_before_exec() {
+        use std::os::unix::process::CommandExt;
+
+        let mut command = Command::new("sleep");
+        command.arg("0");
+        // SAFETY: this uses the production post-fork handler with a PID
+        // that differs from the parent spawning this child.
+        unsafe {
+            command.pre_exec(|| set_parent_death_signal(0));
+        }
+        let error = command.spawn().expect_err("the executable must not start");
+        assert_eq!(error.raw_os_error(), Some(libc::ESRCH));
     }
 }

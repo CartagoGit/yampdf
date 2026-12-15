@@ -1146,6 +1146,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const renderRect = byId('render').getBoundingClientRect();
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
 		const templateGalleryUniqueVisuals = new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryItems.length;
+		const templateGalleryPreservesAspectRatio = templateGalleryImages.every((image) => {
+			const { width, height } = image.getBoundingClientRect();
+			const { objectFit } = getComputedStyle(image);
+			return image.naturalWidth > 0 && image.naturalHeight > 0 && width > 0 && height > 0
+				&& (objectFit === 'cover' || objectFit === 'contain');
+		});
 		const templateGalleryRenderable = templateGalleryItems.every((button) => {
 			const rect = button.getBoundingClientRect();
 			const preview = button.querySelector('.template-quick-preview').getBoundingClientRect();
@@ -1332,6 +1338,15 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			const overlay = byId(id);
 			return overlay?.tagName === 'PRE' && overlay.getAttribute('aria-hidden') === 'true';
 		});
+		const jsonEditor = byId('dataEditorJson');
+		const originalJson = jsonEditor.value;
+		setValue('dataEditorJson', JSON.stringify([{ name: 'Overlay example', count: 17 }], null, 2));
+		const jsonOverlay = byId('dataEditorJsonHl');
+		const modalJsonHasSyntax = Boolean([...jsonOverlay.querySelectorAll('.tk-st')]
+			.some((token) => token.textContent === '"Overlay example"')
+			&& jsonOverlay.querySelector('.tk-nm')?.textContent === '17'
+			&& jsonOverlay.textContent === jsonEditor.value + '\\n');
+		setValue('dataEditorJson', originalJson);
 		const modalProjectionEditorsStacked = modalDataRect.height >= 150
 			&& modalProjectionRect.height >= 150
 			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
@@ -1895,6 +1910,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateGalleryCount: templateGalleryItems.length,
 			templateGalleryImageFloor,
 			templateGalleryUniqueVisuals,
+			templateGalleryPreservesAspectRatio,
 			templateGalleryRenderable,
 			templateLibraryVisible,
 			templateLibraryGeometry,
@@ -1923,6 +1939,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dataFits,
 			modalProjectionEditorsStacked,
 			modalSyntaxOverlays,
+			modalJsonHasSyntax,
 			modalProjectionHasSyntax,
 			dataExpansion,
 			projectionExpansion,
@@ -2571,6 +2588,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateGalleryCount: 18,
 				templateGalleryImageFloor: true,
 				templateGalleryUniqueVisuals: true,
+				templateGalleryPreservesAspectRatio: true,
 				templateGalleryRenderable: true,
 				templateLibraryVisible: true,
 				templateToolbarUnderPressure: true,
@@ -2594,6 +2612,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				dataFits: true,
 				modalProjectionEditorsStacked: true,
 				modalSyntaxOverlays: true,
+				modalJsonHasSyntax: true,
 				modalProjectionHasSyntax: true,
 				dataExpansion: { expanded: true, restored: true },
 				projectionExpansion: { expanded: true, restored: true },

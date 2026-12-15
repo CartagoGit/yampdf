@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { formatRenderDuration } from '../src/client/document-metrics.ui.ts';
+import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
@@ -1124,8 +1126,10 @@ const INITIAL_SCENARIO = `
     const overflow = { x: viewer.scrollWidth - viewer.clientWidth, y: viewer.scrollHeight - viewer.clientHeight };
     window.__s11FitExpectation = { id: 'fitAllPages', ratio, beforeDocumentFit, viewport, bottom, overflow, mountedPages: sheets.length };
     const completePublicationFits = sheets.length === window.__s11PageBoxesMm.length && sheets.every((sheet, index) => {
-      const surfaces = [...sheet.querySelectorAll('.pdf-page-label, .pdf-page')];
-      return Number(sheet.dataset.page) === index + 1 && surfaces.length === 2 && surfaces.every((surface) => {
+      const caption = sheet.querySelector('.pdf-page-label');
+      const raster = sheet.querySelector('canvas.pdf-page');
+      if (!caption || !raster || raster.width <= 0 || raster.height <= 0) return false;
+      return Number(sheet.dataset.page) === index + 1 && [caption, raster].every((surface) => {
         const box = surface.getBoundingClientRect();
         return box.width > 0 && box.height > 0 && box.left >= viewport.left - tolerance
           && box.right <= viewport.right + tolerance && box.top >= viewport.top - tolerance
@@ -1134,6 +1138,7 @@ const INITIAL_SCENARIO = `
     });
     return ratio < beforeDocumentFit && overflow.x <= tolerance && overflow.y <= tolerance
       && completePublicationFits && Math.abs(viewport.bottom - bottom) <= tolerance
+      && pages.dataset.renderedPublicationId === baselineSession.generation.publicationId
       && document.documentElement.dataset.committedPublicationId === baselineSession.generation.publicationId;
   });
   fitResults.fitAllPages = rect(document.querySelector('#pages canvas'));
@@ -3132,13 +3137,43 @@ test('Less compiler diagnostics preserve the committed publication and Summary',
 		await wait(() => !byId('render').disabled && byId('cssDiagnostic').textContent.includes('LESS')
 			&& byId('cssDiagnostic').textContent.includes('compilación') && /No se pudo compilar/i.test(byId('status').textContent));
 		const after = await snapshot();
+		const styleMessage = byId('cssDiagnostic').textContent;
+		const styleDiagnosticDescribedBy = byId('css').getAttribute('aria-describedby');
+		const styleDiagnosticRemains = () => byId('css').getAttribute('aria-invalid') === 'true'
+			&& !byId('cssErrorMarker').hidden
+			&& !byId('cssDiagnostic').hidden
+			&& byId('cssDiagnostic').textContent === styleMessage;
+		byId('editorTabHtml').click();
+		let styleDiagnosticWasCleared = false;
+		const markStyleClear = (changes) => {
+			if (changes.length && (changes.some(({ oldValue }) => oldValue !== 'true')
+				|| byId('css').getAttribute('aria-invalid') !== 'true')) styleDiagnosticWasCleared = true;
+		};
+		const styleObserver = new MutationObserver(markStyleClear);
+		styleObserver.observe(byId('css'), { attributes: true, attributeOldValue: true, attributeFilter: ['aria-invalid'] });
+		const previousHtml = byId('html').value;
+		byId('html').value = '<div></span>';
+		byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+		await wait(() => byId('html').getAttribute('aria-invalid') === 'true' && !byId('htmlDiagnostic').hidden);
+		const styleDiagnosticSurvivesInvalidHtml = styleDiagnosticRemains();
+		byId('html').value = previousHtml;
+		byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+		await wait(() => byId('html').getAttribute('aria-invalid') === 'false' && byId('htmlDiagnostic').hidden);
+		const styleDiagnosticSurvivesHtmlCorrection = styleDiagnosticRemains();
+		markStyleClear(styleObserver.takeRecords());
+		styleObserver.disconnect();
+		const afterHtmlCorrection = await snapshot();
 		return {
 			selectedLessWasCompiledForNeutralJob: before.job.styles[0].type === 'css',
 			selectedLessSourceWasRetained: JSON.stringify(before.selectedStyleSource) === JSON.stringify({ language: 'less', content: '@ink: #123456; main { color: @ink; }' }),
-			diagnosticShowsLanguageAndPhase: /LESS.*compilación/i.test(byId('cssDiagnostic').textContent),
-			diagnosticIsAttachedToStyles: byId('css').getAttribute('aria-describedby') === byId('cssDiagnostic').id,
-			diagnosticHasNoRawPathOrData: !/\\/tmp\\/|data:|base64,/i.test(byId('cssDiagnostic').textContent),
-			finalAndSummaryUnchanged: JSON.stringify(before) === JSON.stringify(after),
+			diagnosticShowsLanguageAndPhase: /LESS.*compilación/i.test(styleMessage),
+			diagnosticIsAttachedToStyles: styleDiagnosticDescribedBy === byId('cssDiagnostic').id,
+			diagnosticHasNoRawPathOrData: !/\\/tmp\\/|data:|base64,/i.test(styleMessage),
+			styleDiagnosticSurvivesInvalidHtml,
+			styleDiagnosticSurvivesHtmlCorrection,
+			styleDiagnosticWasCleared,
+			finalAndSummaryUnchanged: JSON.stringify(before) === JSON.stringify(after)
+				&& JSON.stringify(before) === JSON.stringify(afterHtmlCorrection),
 		};
 		})()`, 60_000) as Record<string, unknown>;
 		expect(result).toEqual({
@@ -3147,6 +3182,9 @@ test('Less compiler diagnostics preserve the committed publication and Summary',
 			diagnosticShowsLanguageAndPhase: true,
 			diagnosticIsAttachedToStyles: true,
 			diagnosticHasNoRawPathOrData: true,
+			styleDiagnosticSurvivesInvalidHtml: true,
+			styleDiagnosticSurvivesHtmlCorrection: true,
+			styleDiagnosticWasCleared: false,
 			finalAndSummaryUnchanged: true,
 		});
 		const beforeLessReload = browser.client.navigation.snapshot();
@@ -3421,13 +3459,15 @@ test('format feedback stays separate from generation status and clears when sour
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
-		const result = await evaluateEventually(browser.client, `(async () => {
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
 			let stage = 'ready';
 			const wait = async (predicate, timeout = 5000) => {
 				const deadline = Date.now() + timeout;
 				while (Date.now() < deadline) {
-					if (predicate()) return;
+					const value = await predicate();
+					if (value) return value;
 					await new Promise((resolve) => setTimeout(resolve, 20));
 				}
 				throw new Error('Format status condition timed out at ' + stage + ': ' + JSON.stringify({
@@ -3435,10 +3475,11 @@ test('format feedback stays separate from generation status and clears when sour
 					className: byId('formatState')?.className,
 					hidden: byId('formatState')?.hidden,
 					status: byId('status')?.textContent,
+					publication: window.__publicationWaitState,
 				}));
 			};
 			await wait(() => document.readyState === 'complete' && byId('formatHtml') && byId('formatState')
-				&& /Empty document loaded|Documento vacío cargado/.test(byId('status')?.textContent ?? ''));
+				&& byId('html')?.value.trim() === '<main></main>' && !byId('render').disabled, 20000);
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			const defaultEmpty = byId('examples').value === ''
@@ -3468,39 +3509,67 @@ test('format feedback stays separate from generation status and clears when sour
 				&& byId('size').value === 'A4'
 				&& byId('sdkLang').value === 'web-ts'
 				&& byId('mediaAssets').children.length === 0;
-			const generationStatus = byId('status').textContent;
-			byId('html').value = '<main><p>Valid source</p></main>';
+			const readFinal = async () => {
+				const publication = await semanticPublication(undefined, false);
+				const summary = byId('summarySource').textContent;
+				if (!publication || !summary.includes('Published format fixture')) return null;
+				const { publicationId, pdfSha256, byteLength, renderDurationMs } = publication.generation;
+				return { publicationId, pdfSha256, byteLength, renderDurationMs, summary, status: byId('status').textContent };
+			};
+			stage = 'publish PDF';
+			byId('html').value = '<main><p>Published format fixture</p></main>';
+			byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+			await wait(() => !byId('render').disabled);
+			byId('render').click();
+			await wait(async () => {
+				const final = await semanticPublication(undefined, false);
+				return !byId('render').disabled && final?.job?.html?.includes('Published format fixture');
+			}, 25000);
+			stage = 'prepare Summary';
+			byId('editorTabSummary').click();
+			await wait(() => !byId('editorSummaryPanel').hidden);
+			byId('summaryLanguage').value = 'web-js';
+			byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('summaryMode').value = 'inline';
+			byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+			const beforeFormat = await wait(readFinal);
 			stage = 'success';
+			byId('editorTabHtml').click();
 			byId('formatHtml').click();
 			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('ok'));
-			const successIndependent = byId('status').textContent === generationStatus;
+			const afterFormat = await readFinal();
 			byId('css').value = 'main { color: "unterminated';
 			stage = 'error';
+			byId('editorTabStyles').click();
 			byId('formatCss').click();
 			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('error'));
-			const errorIndependent = byId('status').textContent === generationStatus;
+			const afterFormatError = await readFinal();
 			byId('css').value = '';
 			byId('css').dispatchEvent(new Event('input', { bubbles: true }));
 			return {
 				defaultEmpty,
 				resetToEmpty,
-				successIndependent,
-				errorIndependent,
+				beforeFormat,
+				afterFormat,
+				afterFormatError,
 				clearedOnEdit: byId('formatState').hidden,
 			};
-		})()`, 20_000) as Record<string, unknown>;
-		expect(result).toEqual({
-			defaultEmpty: true,
-			resetToEmpty: true,
-			successIndependent: true,
-			errorIndependent: true,
-			clearedOnEdit: true,
-		});
+		})()`, 55_000) as Record<string, unknown> & {
+			beforeFormat: { byteLength: number; renderDurationMs: number; status: string };
+		};
+		const { beforeFormat, afterFormat, afterFormatError, ...editorState } = result;
+		expect(editorState).toEqual({ defaultEmpty: true, resetToEmpty: true, clearedOnEdit: true });
+		expect(beforeFormat.byteLength).toBeGreaterThan(0);
+		expect(beforeFormat.renderDurationMs).toBeGreaterThanOrEqual(0);
+		expect(beforeFormat.status).toContain(formatByteSize(beforeFormat.byteLength));
+		expect(beforeFormat.status).toContain(formatRenderDuration(beforeFormat.renderDurationMs));
+		expect(afterFormat).toEqual(beforeFormat);
+		expect(afterFormatError).toEqual(beforeFormat);
 	} finally {
 		await browser?.close();
 		server.stop();
 	}
-}, 45_000);
+}, 70_000);
 
 test('local images show partial import results and survive a page reload', async () => {
 	const server = await createPreviewServer({ port: 0 });

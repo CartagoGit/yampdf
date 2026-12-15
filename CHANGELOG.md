@@ -6,6 +6,37 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-15
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.12.2. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.13.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.12.2. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.2. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.2. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.2.2. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.6.2. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.13. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.6. See [component changelog](apps/benchmarks/CHANGELOG.md).
+- YamPdf package downloads 0.1.5. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Preserve editable fields during PDF certification
+
+### Changed
+
+- Release parsed PDF before detached CMS verification
+
+### Fixed
+
+- Validate capability sources against the job schema
+- Reap the owned browser on Linux ARM64
+- Preserve diagnostics for unchanged stylesheets
+- Validate image evidence without exposing source URLs
+- Apply the saved theme before the first paint
+
 ## [0.31.0] - 2026-12-15
 
 Lifecycle stage: pre-alpha.

@@ -70,3 +70,22 @@ fn dangling_and_duplicate_operations_are_refused() {
     let error = validate_catalog_sources(&duplicate, &job_schema()).expect_err("duplicate operation");
     assert!(error.message.contains("duplicate operation"));
 }
+
+#[test]
+fn capability_sources_match_the_operations_declared_by_the_job_schema() {
+    for source in ["unrecognized", "transport"] {
+        let mut catalog = capability_catalog().expect("catalog");
+        let render = catalog["operations"]
+            .as_array_mut()
+            .expect("operations")
+            .iter_mut()
+            .find(|operation| operation["id"] == "render")
+            .expect("render operation");
+        render["source"] = serde_json::json!(source);
+
+        let error = validate_catalog_sources(&catalog, &job_schema())
+            .expect_err("render must have the job source");
+        assert!(error.message.contains("operation render"), "{error:?}");
+        assert!(error.message.contains("source"), "{error:?}");
+    }
+}

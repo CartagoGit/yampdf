@@ -64,6 +64,12 @@ downloading the manifest URL, `sha256sum --check` accepted
 `ELF64`, little-endian data and `AArch64`. This verifies archive identity and
 executable architecture; it is not a claim of local ARM64 execution.
 
+The Linux worker arms a parent-death signal for the headless browser before
+launch. The startup hook rejects a missing worker or changed parent before
+executing the browser. The native consumer workflow exercises the directly
+owned process on both Linux x64 and Linux ARM64.
+[Linux parent-death signal](https://man7.org/linux/man-pages/man2/PR_SET_PDEATHSIG.2const.html)
+
 Windows x64 verifies and renders through a private, noninheritable Job Object.
 The process belongs to the job from creation. Closing the owner also closes
 the job, terminating its processes even when the owner cannot run cleanup.

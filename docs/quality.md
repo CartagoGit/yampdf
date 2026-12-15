@@ -276,6 +276,73 @@ Set `YAMPDF_SIGNING_TEST_WORKER` to the optional signing worker. The recorded
 memory values are high-water marks for this process and fixture, with exact
 input and output sizing independent of the host's available memory.
 
+### Certification and approval of editable file merges
+
+The optional signing worker accepts supported unsigned text forms from the
+file-merge pipeline. It keeps the original field, widget, appearance and link
+references and appends the two signature fields in the certification revision.
+The approval revision adds only the second signature. The focused worker
+test checks both predecessor byte prefixes, original page and field objects,
+appearance streams, links and both trusted synthetic signer fingerprints.
+
+The Linux x86-64 profile used the largest declared native file-merge workload.
+It placed 200,000 distinct inputs and independently checked every page, link
+and editable text field before signing. The published v0.29.0 merge worker ran
+in the one-CPU toolbox. Certification, approval and verification used the
+optimized optional Linux worker in separate fresh WSL2 processes with synthetic
+certificates. Signing timings run from request dispatch to receipt of the
+response and reflect local host load. Fixture generation, qpdf checks and
+prefix comparisons occur outside that interval.
+
+| Phase | Wall time | Worker peak RSS | Output bytes |
+| --- | ---: | ---: | ---: |
+| File merge | 48.394 s | 96,052 KiB | 207,023,425 |
+| Certification | 120.801 s | 5,311,120 KiB | 209,298,312 |
+| Approval | 20.798 s | 5,488,672 KiB | 209,331,450 |
+| Signature verification | 8.276 s | 4,700,584 KiB | — |
+
+The final PDF stays within the 256 MiB verification budget. The verification
+process checks both trusted fingerprints and each revision's ByteRange, and
+qpdf independently counts 200,000 pages in the approved file. Both incremental
+prefix comparisons cover every byte of the preceding revision.
+
+A follow-up used the same retained input
+(SHA-256 `e48f5a04e47c4e4b80ba8127143c086d1f78067f3fdc12682e8cdc7bf8c21aeb`)
+for two baseline runs and two optimized runs on WSL2. The optimized worker
+keeps only checked byte ranges and the bounded CMS envelopes from the parsed
+document and releases the object graph before CMS verification.
+
+| Phase | Baseline peak RSS | Optimized peak RSS |
+| --- | ---: | ---: |
+| Certification | 5,255,728–5,422,616 KiB | 5,293,612–5,342,856 KiB |
+| Approval | 5,269,956–5,341,932 KiB | 5,283,516–5,427,400 KiB |
+| Signature verification | 4,698,480–4,700,092 KiB | 4,401,844–4,403,140 KiB |
+
+Verification used about 290 MiB less peak RSS in both runs. The certification
+and approval peaks varied across runs. Verification took 8.896–19.306 s in
+the baseline and 12.990–23.134 s with the change under variable host load.
+Each run independently confirmed the same page count, signed revision coverage,
+trusted synthetic signer fingerprints and original byte prefixes.
+
+Prepare the pinned toolbox and fetch the annotated v0.29.0 Git tag. From the
+repository root, use a fresh output directory and perform the same profile.
+
+```bash
+merge_dir="$PWD/.cache/yampdf/editable-merge-profile"
+signing_target="$PWD/.cache/yampdf/editable-signing-target"
+bun tools/scripts/benchmark/run.script.ts --profile=stress --release=v0.29.0 \
+  --workload=merge-200000-distinct-file --output="$merge_dir" \
+  --expected-corpus-sha256=8a765a9af7746d48744177ba2740b91252db7c3946b9cbffe59a45c97ae40b8a
+cargo build --release --locked --manifest-path product/yampdf/core/Cargo.toml \
+  --target-dir "$signing_target" --features pdf-signatures --bin yampdf-worker
+YAMPDF_SIGNING_TEST_EDITABLE_MERGE="$merge_dir/output/merged.pdf" \
+YAMPDF_SIGNING_TEST_EDITABLE_PAGES=200000 \
+YAMPDF_SIGNING_TEST_WORKER="$signing_target/release/yampdf-worker" \
+cargo test --release --locked --manifest-path product/yampdf/core/Cargo.toml \
+  --target-dir "$signing_target" --features pdf-signatures --test worker_signing_spec \
+  profile_signing_retained_editable_merge -- --exact --ignored --nocapture
+```
+
 ## Native platform evidence
 
 The PDF-only worker contract passed on Linux ARM64, macOS ARM64 and Windows
