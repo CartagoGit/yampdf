@@ -15,6 +15,7 @@ import { prepareNativeWorker } from '../../../libs/native/native.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const SHARED_ENGINE = join('/home/cartago/_projects/yampdf', '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 let server: PreviewServer | null = null;
 
 // Prepare the native fixture before Bun enters the five-second beforeAll hook.
@@ -29,7 +30,7 @@ async function evaluateCapabilityUi(
 	height: number,
 	expected: Awaited<ReturnType<typeof compileCapabilityCatalog>>,
 ): Promise<Record<string, unknown>> {
-	if (!existsSync(ENGINE)) {
+	if (!existsSync(ENGINE) && !existsSync(SHARED_ENGINE)) {
 		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
@@ -365,6 +366,42 @@ beforeAll(async () => {
 afterAll(() => {
 	server?.stop();
 	server = null;
+});
+
+async function trustedPointerClick(browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>>, rect: { left: number; top: number; width: number; height: number }): Promise<void> {
+	const x = rect.left + rect.width / 2;
+	const y = rect.top + rect.height / 2;
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+}
+
+test('mobile reachability proves physical-pointer activation and independent fractional bounds', async () => {
+	const runningServer = server;
+	if (!runningServer) throw new Error('Preview capability test server did not start');
+	if (!existsSync(ENGINE) && !existsSync(SHARED_ENGINE)) {
+		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
+		if (provision.status !== 0) throw new Error('engine fetch failed');
+	}
+	const browser = await openOwnedPreviewBrowser({ root: ROOT, enginePath: existsSync(ENGINE) ? ENGINE : SHARED_ENGINE, url: runningServer.url, profilePrefix: 'capability-trusted-', width: 390, height: 844, defaultEvaluateTimeoutMs: 30_000, evaluateTimeoutMessage: () => 'trusted pointer timed out', startupStderr: 'capture', startupError: (error, w, h, diagnostic) => `trusted pointer ${w}x${h}: ${String(error)} ${diagnostic}`, readyTimeoutMs: 60_000, readyEvaluationTimeoutMs: 2_000, readyExpression: `Boolean(document.getElementById('operationType'))` });
+	try {
+		const fixtures = await browser.client.evaluate(`(() => {
+			const make = (id, height, top) => { const e = document.createElement('button'); e.id = id; e.style.cssText = 'position:fixed;left:8px;top:' + top + ';width:24px;height:' + height + 'px;padding:0;min-height:0;appearance:none'; e.dataset.clicked = 'false'; e.addEventListener('click', () => { e.dataset.clicked = 'true'; e.dataset.focusedAtClick = String(document.activeElement === e); }, { once: true }); document.body.append(e); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return { left:r.left, top:r.top, width:r.width, height:r.height }; };
+			const a = make('trusted-dpr1', '36.07', 'calc(100vh - 36px)'); const b = make('trusted-fractional', '36.5', '300px'); return { dpr: devicePixelRatio, a, b };
+		})()`) as { dpr: number; a: { left:number; top:number; width:number; height:number }; b: { left:number; top:number; width:number; height:number } };
+		expect(fixtures.dpr).toBe(1);
+		await trustedPointerClick(browser, fixtures.a);
+		await trustedPointerClick(browser, fixtures.b);
+		const result = await browser.client.evaluate(`(() => ({ a: document.getElementById('trusted-dpr1')?.dataset.clicked === 'true', b: document.getElementById('trusted-fractional')?.dataset.clicked === 'true', aTrusted: document.getElementById('trusted-dpr1')?.dataset.focusedAtClick === 'true', bTrusted: document.getElementById('trusted-fractional')?.dataset.focusedAtClick === 'true' }))()`) as { a:boolean; b:boolean; aTrusted:boolean; bTrusted:boolean };
+		expect(result).toEqual({ a: true, b: true, aTrusted: true, bTrusted: true });
+		await browser.client.evaluate(`document.getElementById('trusted-dpr1')?.remove(); document.getElementById('trusted-fractional')?.remove();`);
+		for (const theme of ['brand', 'light', 'dark', 'forest']) {
+			const rect = await browser.client.evaluate(`(async () => { const s = document.getElementById('theme'); s.value = ${JSON.stringify(theme)}; s.dispatchEvent(new Event('change', { bubbles:true })); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const tab=document.getElementById('editorTabTemplates'); tab?.click(); await new Promise(requestAnimationFrame); const g = document.querySelector('[data-operation-id="merge"]'); if (!g) return null; g.focus({ preventScroll:true }); g.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'instant' }); g.click(); await new Promise(requestAnimationFrame); const e = document.getElementById('templateOpenMergeDialog'); if (!e) return null; e.dataset.trustedPointer = 'false'; e.dataset.trustedTarget = 'false'; e.addEventListener('pointerdown', event => { e.dataset.trustedPointer = String(event.isTrusted); e.dataset.trustedTarget = String(event.target === e); }, { capture:true, once:true }); e.focus({ preventScroll:true }); e.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'instant' }); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const r=e.getBoundingClientRect(); return {left:r.left,top:r.top,width:r.width,height:r.height}; })()`) as {left:number;top:number;width:number;height:number} | null;
+			expect(rect).not.toBeNull();
+			const hit = await browser.client.evaluate(`(() => { const e=document.getElementById('templateOpenMergeDialog'); const r=e?.getBoundingClientRect(); return Boolean(e && r && document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===e); })()`);
+			expect(hit).toBe(true); await trustedPointerClick(browser, rect!); const opened = await browser.client.evaluate(`(async () => { for (let i=0;i<10;i++) { if (document.querySelector('#pdfMergeMount dialog.pdf-merge')?.open) return true; await new Promise(requestAnimationFrame); } return false; })()`); expect(opened).toBe(true); expect(await browser.client.evaluate(`(() => { const e=document.getElementById('templateOpenMergeDialog'); return { trusted:e?.dataset.trustedPointer === 'true', target:e?.dataset.trustedTarget === 'true' }; })()`)).toEqual({ trusted:true, target:true }); await browser.client.evaluate(`document.querySelector('#pdfMergeMount dialog.pdf-merge')?.close()`);
+		}
+	} finally { await browser.close(); }
 });
 
 test('the preview serves the exact compiled library capability catalog without an engine call', async () => {
