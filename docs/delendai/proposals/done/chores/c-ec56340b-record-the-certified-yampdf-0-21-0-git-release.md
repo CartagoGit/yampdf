@@ -2,12 +2,14 @@
 id: c-ec56340b
 title: "Record the certified YamPdf 0.21.0 Git release"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
 delendai-version: 0.4.22
 createdAt: 2026-12-13T23:03:16.252Z
+shipped-in:
+  - "ed658d1b27e2"
 ---
 
 # c-ec56340b — Record the certified YamPdf 0.21.0 Git release
