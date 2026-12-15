@@ -361,14 +361,23 @@ const nightly = read('nightly.yml');
 if (nightly) {
 	if (!/schedule:\s*\n\s*- cron:/.test(nightly)) fail('nightly.yml: no schedule cron');
 	else ok('nightly.yml is scheduled');
-	if (!/matrix:\s*\n\s*runtime: \[bun, node, python, php\]/.test(nightly)) fail('nightly.yml: declared Tier-1 runtime matrix missing');
-	else ok('nightly.yml covers the declared Tier-1 matrix (no Cartesian explosion)');
+	const support = JSON.parse(readFileSync(join(ROOT, 'docs/planning/support-matrix.json'), 'utf8')) as {
+		ciTiers?: { nightly?: { platform?: string; runner?: string; runtimes?: string[] } };
+	};
+	const coverage = support.ciTiers?.nightly;
+	const workflow = Bun.YAML.parse(nightly) as {
+		jobs?: Record<string, { 'runs-on'?: unknown; strategy?: { matrix?: { runtime?: string[] } } }>;
+	};
+	const jobs = Object.values(workflow.jobs ?? {});
+	const runtimes = workflow.jobs?.['tier1-matrix']?.strategy?.matrix?.runtime ?? [];
+	if (!runtimes.length || JSON.stringify(runtimes) !== JSON.stringify(coverage?.runtimes)) {
+		fail('nightly.yml: Tier-1 runtimes differ from the nightly support matrix');
+	} else ok('nightly.yml covers the declared nightly Tier-1 runtimes');
 	if (!nightly.includes('bun run package') || !nightly.includes('bun run smoke')) fail('nightly.yml: package + clean-install smoke missing');
 	if (!nightly.includes('upload-artifact')) fail('nightly.yml: artifacts not retained');
-	// Platform CLAIMS are runs-on/matrix entries, not honest comment mentions.
-	const claimLines = nightly.split('\n').filter((l) => /^\s*(runs-on:|.*- (macos|windows))/i.test(l) || /matrix:.*\b(macos|windows)\b/i.test(l));
-	if (claimLines.some((l) => /macos|windows/i.test(l))) fail('nightly.yml: claims unverified platforms in runs-on/matrix (no native runners)');
-	else ok('nightly.yml claims only linux (macOS/Windows honestly unverified)');
+	if (!coverage?.platform || !coverage.runner || !jobs.length || jobs.some((job) => job['runs-on'] !== coverage.runner)) {
+		fail('nightly.yml: runners differ from the platform declared for nightly coverage');
+	} else ok(`nightly.yml uses ${coverage.runner} for ${coverage.platform}. macOS and Windows are outside the nightly runs`);
 }
 
 // 3. Release level: owner-gated dispatch only, dry-run artifacts, NO publication.
