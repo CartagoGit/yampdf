@@ -2,7 +2,7 @@
 id: f-6b87c664
 title: "Certify the declared file-backed PDF merge stress workloads"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: benchmarks
 date: 2026-12-14
@@ -30,7 +30,7 @@ The current benchmark runner rejects non-smoke profiles even though the contract
 - global_gate: none
 
 ### S1 — Run exact file-backed stress cases and verify all declared semantics
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/benchmark-contract/workload.registry.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `new:tools/scripts/benchmark/file-merge-stress.service.ts`, `new:tools/scripts/benchmark/stress_pdf_oracle_helper.py`
 - **Gate**: type
 - **Decisions**: Reuse the existing workload identities and stageWorkerRelease provenance. Extend the single synthetic PDF writer and keep native file stress execution separate from paired comparisons. Materialize distinct inputs in bucketed directories and send repeated placements of one physical source. Apply bounded disk and process budgets, preserve the ordered corpus digest, and measure only the worker. Verify page geometry and rotation, ordered text, explicit page links and independent editable text fields with toolbox qpdf, Poppler and the pinned pypdf parser. x-04b1afaf is the core prerequisite; do not certify a release before both exact 150,000-input workload receipts pass.
@@ -38,6 +38,9 @@ The current benchmark runner rejects non-smoke profiles even though the contract
   - "`bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves that file-backed stress admission rejects a mismatched release, corpus or unsupported verification, and validates distinct and repeated inputs separately."
   - "`bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records both full 150,000-input workloads and their independent semantic checks on the declared platform."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `7089596b02cb`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
