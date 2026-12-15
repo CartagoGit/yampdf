@@ -6,9 +6,22 @@ nothing here is typed by hand.
 
 ## 0.1.4 - 2026-12-14
 
+### Added
+
+- Render preview chrome from shared app shell
+- Share panels and actions across apps
+- Use canonical artwork in the shared application identity
+
 ### Changed
 
 - Share app chrome, preferences and controls
+- Adopt shared panel and action primitives
+- Style shared action wrappers
+- Route panel chrome through shared surface
+
+### Fixed
+
+- Reset shared panel margins
 
 ## 0.1.3 - 2026-12-14
 
