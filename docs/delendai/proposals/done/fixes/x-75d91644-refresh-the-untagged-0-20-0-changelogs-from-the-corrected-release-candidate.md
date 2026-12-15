@@ -2,7 +2,7 @@
 id: x-75d91644
 title: "Refresh the untagged 0.20.0 changelogs from the corrected release candidate"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
@@ -29,7 +29,7 @@ The original 0.20.0 preparation predates both corrected source changes. The stan
 - global_gate: none
 
 ### S1 — Regenerate and verify the exact candidate notes
-- **Status**: review
+- **Status**: done
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Run the existing generator after the renderer correction and CI fixes land, and retain every additional legitimate delivered change reported by that generator. Limit scope to the three reviewed changelogs, and confirm the candidate remains pre-alpha 0.20.0 with stable component versions.
