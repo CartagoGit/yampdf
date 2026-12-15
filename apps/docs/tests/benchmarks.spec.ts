@@ -1,0 +1,170 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
+import type { StudioData } from "../../benchmarks/src/data/studio.model.ts";
+import { buildDocs } from "../src/server/build.script.ts";
+
+const root = resolve(import.meta.dir, "../../..");
+const base = "/yampdf/";
+
+test("Benchmarks shares the Docs localization and consumes verified static evidence", async () => {
+  const output = await mkdtemp(join(tmpdir(), "yampdf-benchmarks-docs-"));
+  try {
+    await buildDocs(base, output);
+    const data = await Bun.file(join(output, "assets/benchmarks/data.json")).json() as StudioData;
+    for (const [route, locale, localizedAlternate, alternateLocale] of [
+      ["benchmarks/", "en", "es/benchmarks/", "es"],
+      ["es/benchmarks/", "es", "benchmarks/", "en"],
+    ] as const) {
+      const page = await Bun.file(join(output, route, "index.html")).text();
+      const alternateLinks: Array<{ href: string | null; locale: string | null }> = [];
+      const alternateChoices: Array<{ href: string | null; locale: string | null }> = [];
+      const documentLocales: Array<string | null> = [];
+      const selectedLocales: Array<string | null> = [];
+      await new HTMLRewriter()
+        .on("html", {
+          element: (html) => { documentLocales.push(html.getAttribute("lang")); },
+        })
+        .on('link[rel="alternate"]', {
+          element: (link) => { alternateLinks.push({ href: link.getAttribute("href"), locale: link.getAttribute("hreflang") }); },
+        })
+        .on("#lang option[selected]", {
+          element: (option) => { selectedLocales.push(option.getAttribute("value")); },
+        })
+        .on("#lang option[data-href]", {
+          element: (option) => { alternateChoices.push({ href: option.getAttribute("data-href"), locale: option.getAttribute("value") }); },
+        })
+        .transform(new Response(page)).text();
+      expect(documentLocales).toEqual([locale]);
+      expect(selectedLocales).toEqual([locale]);
+      const expectedAlternate = [{ href: base + localizedAlternate, locale: alternateLocale }];
+      expect(alternateLinks).toEqual(expectedAlternate);
+      expect(alternateChoices).toEqual(expectedAlternate);
+      expect(page).toContain(`href="${base + route}" aria-current="page"`);
+      expect(page).toContain(`data-source="${base}assets/benchmarks/data.json"`);
+      expect(page).toContain(`src="${base}assets/benchmarks/studio.ui.js"`);
+      expect(page).not.toContain("http://127.0.0.1:4780/");
+    }
+    if (data.status === "missing") return;
+    if (data.comparisons.length === 0) throw new Error("Verified Studio data contains no comparisons.");
+    const comparison = data.comparisons.find(({ current, language }) => current && language === "javascript")
+      ?? data.comparisons.find(({ current }) => current) ?? data.comparisons[0]!;
+    const pythonComparison = data.comparisons.find(({ current, language }) => current && language === "python");
+    expect(await Bun.file(join(output, "assets/benchmarks/evidence", comparison.summaryPath)).exists()).toBe(true);
+    for (const pair of comparison.visuals) {
+      expect(await Bun.file(join(output, "assets/benchmarks/evidence", pair.left)).exists()).toBe(true);
+      expect(await Bun.file(join(output, "assets/benchmarks/evidence", pair.right)).exists()).toBe(true);
+    }
+    const server = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (!path.startsWith(base)) return new Response(null, { status: 404 });
+        const relative = path.slice(base.length);
+        const file = Bun.file(join(output, relative, path.endsWith("/") ? "index.html" : ""));
+        return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+      },
+    });
+    try {
+      const enginePath = ensureTestChrome(root);
+      for (const { width, route, locale } of [
+        { width: 390, route: "es/benchmarks/", locale: "es" },
+        { width: 1440, route: "benchmarks/", locale: "en" },
+      ]) {
+        const browser = await openOwnedPreviewBrowser({
+          root, enginePath, url: new URL(base + route, server.url).href, profilePrefix: "docs-benchmarks-",
+          width, height: 900, noSandbox: process.platform === "linux", defaultEvaluateTimeoutMs: 5_000,
+          evaluateTimeoutMessage: (_expression, milliseconds) => `Benchmarks evaluation timed out after ${milliseconds} ms`,
+          startupStderr: "capture",
+          startupError: (error, w, h, diagnostics) => `Benchmarks failed at ${w}x${h}: ${error}\n${diagnostics}`,
+          readyExpression: 'document.querySelector("#benchmark-studio")?.dataset.ready === "true"',
+        });
+        try {
+          expect(await browser.client.evaluate(`(() => ({
+            locale: document.documentElement.lang,
+            language: document.querySelector('#bench-language').value,
+            workload: document.querySelector('#bench-workload').value,
+            fitsViewport: document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+            canonicalWorkload: document.querySelector('[data-testid=bench-studio-record-status]').dataset.workloadId,
+            firstSummaryVisible: (() => { const r = document.querySelector('.bench-studio__metric-card').getBoundingClientRect(); return Math.min(r.bottom, innerHeight) - Math.max(r.top, 0) >= 48; })(),
+          }))()`)).toEqual({ locale, language: comparison.language, workload: comparison.workloadId, fitsViewport: true,
+            canonicalWorkload: comparison.workloadId, firstSummaryVisible: true });
+          const fallbackMetricTop = await browser.client.evaluate(`(async () => {
+            document.documentElement.style.setProperty('--font-ui', '"DejaVu Sans", sans-serif');
+            document.documentElement.style.setProperty('--font-display', 'serif');
+            await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+            return document.querySelector('.bench-studio__metric-card').getBoundingClientRect().top;
+          })()`);
+          expect(fallbackMetricTop).toBeLessThanOrEqual(800);
+          if (pythonComparison) {
+            const pythonSelection = await browser.client.evaluate(`(async () => {
+              const select = document.querySelector('#bench-language');
+              select.value = 'python';
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+              const record = document.querySelector('[data-testid=bench-studio-record-status]');
+              const metric = document.querySelector('.bench-studio__metric-card').getBoundingClientRect();
+              const url = new URL(location.href);
+              return { language: select.value, workload: document.querySelector('#bench-workload').value,
+                canonicalWorkload: record.dataset.workloadId, profileId: record.dataset.profileId,
+                sourceVisible: document.body.innerText.includes(${JSON.stringify(locale === "es" ? "Candidato sin publicar" : "Unpublished candidate")}),
+                firstSummaryVisible: Math.min(metric.bottom, innerHeight) - Math.max(metric.top, 0) >= 48,
+                canonicalQuery: url.searchParams.get('workload') === ${JSON.stringify(pythonComparison.workloadId)}
+                  && url.searchParams.get('comparison') === ${JSON.stringify(pythonComparison.key)}
+                  && url.searchParams.get('alternative') === ${JSON.stringify(`${pythonComparison.right.library}@${pythonComparison.right.version}`)},
+                fitsViewport: document.documentElement.scrollWidth <= document.documentElement.clientWidth };
+            })()`);
+            expect(pythonSelection).toEqual({ language: 'python', workload: pythonComparison.workloadId,
+              canonicalWorkload: pythonComparison.workloadId, profileId: pythonComparison.profileTitle,
+              sourceVisible: true, firstSummaryVisible: true, canonicalQuery: true, fitsViewport: true });
+            expect(await browser.client.evaluate('document.querySelector(".bench-studio__metric-card").getBoundingClientRect().top')).toBeLessThanOrEqual(800);
+            expect(await browser.client.evaluate(`(async () => {
+              const select = document.querySelector('#bench-language');
+              select.value = ${JSON.stringify(comparison.language)};
+              select.dispatchEvent(new Event('change', { bubbles: true }));
+              await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame);
+              return new URL(location.href).searchParams.get('comparison');
+            })()`)).toBe(comparison.key);
+          }
+          await browser.client.evaluate("document.querySelector('#bench-language').focus()");
+          await browser.client.send("Input.dispatchKeyEvent", { type: "keyDown", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+          await browser.client.send("Input.dispatchKeyEvent", { type: "keyUp", key: "Tab", code: "Tab", windowsVirtualKeyCode: 9 });
+          expect(await browser.client.evaluate("document.activeElement?.id")).toBe("bench-alternative");
+          if (comparison.visuals.length) {
+            expect(await browser.client.evaluate(`[...document.querySelectorAll('[data-testid=bench-studio-visuals] img')].map(img => img.loading)`))
+              .toEqual(["lazy", "lazy"]);
+            const first = comparison.visuals[0]!;
+            if (first.overlay) {
+              const toggle = `document.querySelector('[data-testid=bench-studio-visual-overlay-toggle]')`;
+              const overlay = `document.querySelector('.bench-studio__visual-pair--overlay') !== null`;
+              await browser.client.evaluate(`${toggle}.click()`);
+              expect(await browser.client.evaluate(overlay)).toBe(true);
+              await browser.client.evaluate(`${toggle}.click()`);
+              expect(await browser.client.evaluate(overlay)).toBe(false);
+            }
+            const next = comparison.visuals[1];
+            if (next) {
+              const visibleImages = await browser.client.evaluate(`(async () => {
+                const select = document.querySelector('[data-testid=bench-studio-page-selector]');
+                select.value = ${JSON.stringify(String(next.page))};
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+                await new Promise(requestAnimationFrame);
+                return [...document.querySelectorAll('[data-testid=bench-studio-visuals] img')].map(img => img.getAttribute('src'));
+              })()`);
+              expect(visibleImages).toEqual([next.left, next.right].map((path) => `${base}assets/benchmarks/evidence/${path}`));
+            }
+          }
+        } finally {
+          await browser.close();
+        }
+      }
+    } finally {
+      server.stop(true);
+    }
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+}, 30_000);
