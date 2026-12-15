@@ -2,7 +2,7 @@
 id: x-f9f984dd
 title: "Make the TypeScript declaration build configuration self-contained"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-15
@@ -40,6 +40,8 @@ In an exact develop 106b8aff archive with bun install --frozen-lockfile and Type
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves existing public ESM and CommonJS imports and declarations remain usable."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- ledger: {"activeMs":509089,"agent":"gpt-6-luna","at":"2026-12-15T06:50:24.089Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-f9f984dd-S1/make-the-typescript-declaration-build","wallMs":509089}
+- shipped-in: `316d5bac858f`
 
 ## acceptance
 
