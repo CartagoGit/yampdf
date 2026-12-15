@@ -2,7 +2,7 @@
 id: f-549e3f1b
 title: "f-e70bcb91 S6 follow-up: Qualify native Windows browser ownership"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-13
