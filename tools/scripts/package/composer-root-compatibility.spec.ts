@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { formatVersion, parseVersion } from '../release/engine/version.helper.ts';
 
 const toolbox = 'yampdf-toolbox';
 const dockerExecutable = process.platform === 'linux' ? '/usr/bin/docker' : 'docker';
@@ -51,7 +52,7 @@ test('ordinary root Composer tags resolve the adapter while component identity s
 		expect(rootPrefix?.[1]).toBe(`product/yampdf/bindings/php/${componentPrefix?.[1]}`);
 		expect(rootAutoload.files).toEqual(componentAutoload.files.map((file) => `product/yampdf/bindings/php/${file}`));
 		expect(actualBindingManifest.name).toBe('yampdf/yampdf');
-		expect(componentVersion).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(formatVersion(parseVersion(componentVersion))).toBe(componentVersion);
 		expect(componentRequire.php).toBe('>=8.0');
 		expect(componentExtra['yampdf-core']).toMatch(/^\S+/);
 		git(join(root, 'repo'), 'init', '-q');
