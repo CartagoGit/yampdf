@@ -4,8 +4,11 @@ Real PDFs, common fixtures, host callbacks stay host-side, stable codes.
 Stdlib unittest only — no pip dependencies.
 """
 import contextlib
+import json
 import os
 import shutil
+import shlex
+import struct
 import subprocess
 import sys
 import tempfile
@@ -193,6 +196,48 @@ class ContractTests(unittest.TestCase):
         p = str(Path(self.dir.name) / "a5.pdf")
         yampdf.save(pdf, p)
         self.assertAlmostEqual(yampdf.inspect(p, **OPTS)["boxesMm"][0]["w"], 148, delta=1)
+
+    def test_pdf_only_render_helpers_reject_worker_results_before_launch(self):
+        output = Path(self.dir.name) / "must-not-be-published.pdf"
+        previous_worker = os.environ.get("YAMPDF_WORKER")
+        os.environ["YAMPDF_WORKER"] = str(Path(self.dir.name) / "worker-does-not-exist")
+        try:
+            with self.assertRaises(yampdf.YamPdfError) as evidence:
+                yampdf.render({"html": "<p>x</p>", "includeImageEvidence": True}, **OPTS)
+            self.assertEqual(evidence.exception.code, "INVALID_INPUT")
+            with self.assertRaises(yampdf.YamPdfError) as ordinary:
+                yampdf.render_job({"contractVersion": 0, "operation": "render",
+                                   "html": "<p>x</p>", "outputPath": str(output)}, **OPTS)
+            self.assertEqual(ordinary.exception.code, "ENGINE_UNAVAILABLE")
+            with self.assertRaises(yampdf.YamPdfError) as receipt:
+                yampdf.render_job({"contractVersion": 0, "operation": "repeat",
+                                   "repeat": {"count": 1, "allowLargeOutput": True},
+                                   "outputPath": str(output)}, **OPTS)
+            self.assertEqual(receipt.exception.code, "INVALID_INPUT")
+            self.assertFalse(output.exists())
+        finally:
+            if previous_worker is None:
+                os.environ.pop("YAMPDF_WORKER", None)
+            else:
+                os.environ["YAMPDF_WORKER"] = previous_worker
+
+        payload = b"{}"
+        header = json.dumps({"ok": True, "kind": "json", "payloadLength": len(payload)}).encode()
+        frame_path = Path(self.dir.name) / "json-frame.bin"
+        worker_path = Path(self.dir.name) / "json-frame-worker"
+        frame_path.write_bytes(struct.pack(">I", len(header)) + header + payload)
+        worker_path.write_text("#!/bin/sh\ncat " + shlex.quote(str(frame_path)) + "\n")
+        worker_path.chmod(0o755)
+        os.environ["YAMPDF_WORKER"] = str(worker_path)
+        try:
+            with self.assertRaises(yampdf.YamPdfError) as non_pdf:
+                yampdf.render_job({"contractVersion": 0, "operation": "render", "html": "<p>x</p>"}, **OPTS)
+            self.assertEqual(non_pdf.exception.code, "IO_ERROR")
+        finally:
+            if previous_worker is None:
+                os.environ.pop("YAMPDF_WORKER", None)
+            else:
+                os.environ["YAMPDF_WORKER"] = previous_worker
 
     def test_inspect_catalog_is_opt_in(self):
         pdf = yampdf.render({"html": "<p>catalog</p>", "size": "A5"}, **OPTS)

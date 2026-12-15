@@ -7,6 +7,28 @@ require_once __DIR__ . '/Client.php';
 require_once __DIR__ . '/InlinePdfLimitsConstant.php';
 require_once __DIR__ . '/VersionConstant.php';
 
+/** Reject worker-only result selectors from the PDF-only convenience helpers. */
+function _rejectPdfOnlyWorkerOptions(array $job): void
+{
+    $operation = is_string($job['operation'] ?? null) ? $job['operation'] : 'worker';
+    if (($job['includeImageEvidence'] ?? null) === true) {
+        throw new YamPdfException('INVALID_INPUT', $operation, 'PDF-only render helpers do not return image evidence');
+    }
+    if ($operation === 'repeat' && is_array($job['repeat'] ?? null)
+        && (($job['repeat']['allowLargeOutput'] ?? null) === true)) {
+        throw new YamPdfException('INVALID_INPUT', $operation, 'PDF-only repeat helpers do not return file receipts');
+    }
+}
+
+/** @return string */
+function _pdfResult(mixed $result, string $operation): string
+{
+    if (!is_string($result)) {
+        throw new YamPdfException('IO_ERROR', $operation, 'worker returned a non-PDF result');
+    }
+    return $result;
+}
+
 /**
  * Functional API (pre-alpha, contract v0). Nothing runs on include.
  * Host callbacks stay in PHP; the worker only sees resolved render jobs.
@@ -41,14 +63,17 @@ function absolutePath(string $path): string
 function render(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();
-    return $c->call([array_merge($job, ['contractVersion' => 0, 'operation' => 'render'])], workingDirectory: '.')[0];
+    $neutral = array_merge($job, ['contractVersion' => 0, 'operation' => 'render']);
+    _rejectPdfOnlyWorkerOptions($neutral);
+    return _pdfResult($c->call([$neutral], workingDirectory: '.')[0], 'render');
 }
 
 /** Send an already-formed neutral render job without adding or removing contract fields. */
 function renderJob(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();
-    return $c->call([$job], workingDirectory: '.')[0];
+    _rejectPdfOnlyWorkerOptions($job);
+    return _pdfResult($c->call([$job], workingDirectory: '.')[0], (string) ($job['operation'] ?? 'worker'));
 }
 
 /** @param list<array<string,mixed>> $documents */
@@ -59,7 +84,8 @@ function renderBatch(array $documents, ?Client $client = null): string
         static fn (array $d): array => array_merge($d, ['contractVersion' => 0, 'operation' => 'render']),
         $documents,
     );
-    return $c->call([['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $docs]], workingDirectory: '.')[0];
+    $job = ['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $docs];
+    return _pdfResult($c->call([$job], workingDirectory: '.')[0], 'renderBatch');
 }
 
 /**
@@ -78,9 +104,11 @@ function repeat(array $spec, ?Client $client = null): string
         if (!isset($spec['source'])) {
             throw new YamPdfException('INVALID_INPUT', 'repeat', 'count requires an identical source');
         }
-        return $c->call([array_merge($spec['source'], [
+        $job = array_merge($spec['source'], [
             'contractVersion' => 0, 'operation' => 'repeat', 'repeat' => ['count' => $spec['count']],
-        ])], workingDirectory: '.')[0];
+        ]);
+        _rejectPdfOnlyWorkerOptions($job);
+        return _pdfResult($c->call([$job], workingDirectory: '.')[0], 'repeat');
     }
     if (!isset($spec['template']) || !is_callable($spec['template'])) {
         throw new YamPdfException('INVALID_INPUT', 'repeat', 'data requires a template callback');
