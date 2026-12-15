@@ -1,0 +1,16 @@
+{
+  "attempt": {
+    "schemaVersion": 1,
+    "attemptedAt": "2026-12-14T14:48:29.963Z",
+    "profile": "smoke",
+    "workloadId": "merge-10-ordered-memory",
+    "planKey": "sha256:8764e29801f898a9ab669688a95b76d40f94e5ff20a5c0b269603e948969e479",
+    "status": "measured",
+    "reason": null,
+    "candidateVersion": "0.11.6",
+    "currentVersion": "0.11.6"
+  },
+  "lastGoodManifestSha256": "sha256:2a2c5bdf8a14161c121371d6b4749d3e4c3c4dc08e147ed1fe245fad687ca46c",
+  "runnerStdout": "{\n  \"runId\": \"9b32944a-8504-4782-a94b-7d36e29ef621\",\n  \"runDir\": \"/home/runner/work/_temp/benchmark-evidence/.runner-work\",\n  \"summaryPath\": \"/home/runner/work/_temp/benchmark-evidence/.runner-work/summary.json\",\n  \"status\": \"measured\",\n  \"sampleCountPerParticipant\": 3,\n  \"qpdfVersion\": \"qpdf version 11.3.0\"\n}\n",
+  "runnerStderr": ""
+}
