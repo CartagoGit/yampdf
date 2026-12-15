@@ -1,0 +1,15 @@
+{
+	"proposalId": "d-db425794",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/d-db425794-all/readme-s9-status",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T09:30:49.136Z"
+}
