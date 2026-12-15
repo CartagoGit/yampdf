@@ -15,8 +15,13 @@ if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--composer-custom-vendor-
     $environment = new \ReflectionMethod(Client::class, 'workerEnvironment');
     $env = $environment->invoke($client, [], null);
     $isDevelopment = ($argv[1] ?? '') === '--development-fixture';
+    if (!$isDevelopment && $worker->getValue($client) !== null) {
+        fwrite(STDERR, "Client construction resolved an installed worker before any call.\n");
+        exit(1);
+    }
+    $workerForCall = new \ReflectionMethod(Client::class, 'workerForCall');
     $workingDirectory = new \ReflectionProperty(Client::class, 'workingDirectory');
-    if ($worker->getValue($client) !== getenv('YAMPDF_EXPECTED_CACHED_WORKER')
+    if ($workerForCall->invoke($client) !== getenv('YAMPDF_EXPECTED_CACHED_WORKER')
         || $development->getValue($client) !== $isDevelopment
         || $workingDirectory->getValue($client) !== getenv('YAMPDF_EXPECTED_WORKING_DIRECTORY')
         || array_key_exists('YAMPDF_TEST_ENGINE_SCOPE', $env) === !$isDevelopment) {

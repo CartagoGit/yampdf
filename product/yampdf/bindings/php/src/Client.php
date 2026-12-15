@@ -24,7 +24,7 @@ final class Client
     private string $packageRoot;
     private string $workingDirectory;
     private bool $developmentCheckout = false;
-    private string $worker;
+    private ?string $worker = null;
 
     /**
      * Whether the worker was started in its OWN session (and so leads its
@@ -71,15 +71,18 @@ final class Client
             elseif ($this->developmentCheckout) {
                 throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
                     'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
-            } else {
-                try { $this->worker = WorkerProvisionService::resolve(); }
-                catch (\Throwable $error) {
-                    throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
-                        'could not provision the certified worker: ' . substr($error->getMessage(), 0, 220));
-                }
             }
         }
-        $this->compiled = true;
+    }
+
+    private function workerForCall(): string
+    {
+        try {
+            return $this->worker ??= WorkerProvisionService::resolve();
+        } catch (\Throwable $error) {
+            throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                'could not provision the certified worker: ' . substr($error->getMessage(), 0, 220));
+        }
     }
 
     private static function isComposerVendorCheckout(string $workspace): bool
@@ -129,8 +132,6 @@ final class Client
         $cwd = getcwd();
         return $cwd === false ? false : $cwd . DIRECTORY_SEPARATOR . $path;
     }
-
-    private bool $compiled = false;
 
     /**
      * Kill the worker AND every process it spawned.
@@ -211,11 +212,12 @@ final class Client
         // The worker leads its OWN session when setsid is available, so
         // the whole tree it spawns can be killed at the deadline. The
         // command stays an argv array: no shell, no string to escape.
-        $cmd = [$this->worker]; // native binary only — argv array, never a shell string
+        $worker = $this->workerForCall();
+        $cmd = [$worker]; // native binary only — argv array, never a shell string
         $setsid = self::setsidPath();
         $this->workerOwnGroup = $setsid !== null;
         if ($setsid !== null) {
-            $cmd = [$setsid, $this->worker];
+            $cmd = [$setsid, $worker];
         }
         $proc = proc_open(
             $cmd,
@@ -324,7 +326,7 @@ final class Client
             // that actually ran and returned the same exit status.
             $launchFailed = $stdout === '' && ($exitCode === 126 || $exitCode === 127)
                 && ($this->workerOwnGroup
-                    ? str_starts_with($stderr, 'setsid: ') && str_contains($stderr, $this->worker)
+                    ? str_starts_with($stderr, 'setsid: ') && str_contains($stderr, $worker)
                     : str_contains($stderr, 'proc_open(): Exec failed:'));
             if ($launchFailed) {
                 throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
