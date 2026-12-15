@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-3df8408b",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-3df8408b-all/s1-lifecycle-and-planner",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T02:23:37.296Z"
+}
