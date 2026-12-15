@@ -2,12 +2,14 @@
 id: r-a063d1b3
 title: "Share panel and action components across YamPdf applications"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-14
 delendai-version: 0.4.22
 createdAt: 2026-12-14T23:27:41.834Z
+shipped-in:
+  - "1f6e8ff72aad"
 ---
 
 # r-a063d1b3 — Share panel and action components across YamPdf applications
@@ -49,7 +51,7 @@ The public applications now share theme tokens, header, preferences, selectors a
 - review-attribution: gpt-6-luna from commit 3b86c9bdf72b names refs/heads/wip/create/gpt-6-luna/r-a063d1b3-all-G3/shared-ui-primitives (3b86c9bdf72b7782420e81e0f548e66d508ef620), opened by mai-code-2-flash
 
 ### S2 — Adopt shared panel/action primitives in Docs, Downloads and Benchmarks
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/docs/src/styles/base.scss`, `apps/docs/src/components/home-page.component.tsx`, `apps/docs/src/components/distribution-page.component.tsx`, `apps/docs/src/components/playground-page.component.tsx`, `apps/downloads/src/styles/downloads.scss`, `apps/downloads/src/components/downloads-view.component.tsx`, `apps/downloads/src/components/downloads-copy.constant.ts`, `apps/benchmarks/src/styles/studio.scss`, `apps/benchmarks/src/components/studio-view.component.tsx`, `apps/benchmarks/src/components/studio-view.component.spec.ts`, `apps/benchmarks/tests/studio.spec.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `apps/docs/tests/downloads.spec.ts`, `apps/docs/tests/benchmarks.spec.ts`, `releases/components.json`, `releases/compatibility.json`, `libs/app-shell/app-panel.component.tsx`, `libs/app-shell/app-action.component.tsx`, `libs/app-shell/_chrome.scss`, `libs/app-shell/_primitives.scss`, `apps/preview/tests/preview-ui.unit.spec.ts`
 - **Gate**: e2e
@@ -57,6 +59,11 @@ The public applications now share theme tokens, header, preferences, selectors a
 - acceptance:
   - "bun test apps/docs/tests/site-shell.spec.ts apps/docs/tests/site-build.spec.ts apps/docs/tests/downloads.spec.ts apps/docs/tests/benchmarks.spec.ts apps/benchmarks/src/components/studio-view.component.spec.ts apps/benchmarks/tests/studio.spec.ts --bail proves all four applications render the shared panel/action components and Sass rules while preserving localized routes, existing BEM selectors and link/button semantics. The Docs Benchmarks browser test measures first-metric reachability at 390x900 with fallback fonts and preserves its existing visible-area assertion."
 - shipped-in: `1f6e8ff72aad`
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 1f6e8ff72aad, validate exit 0 and tests 20/21 claimed, no recorded run cited; acceptance 1/1: (1) Ran exact six-file suite in G95:20 pass,1 skip,0 fail,272 expect() calls across6 files,11.44s. Candidate1f6e8ff72aad is in G95 and the suite passed public Docs… — S2 gate e2e satisfied;20/21 pass (one existing skip),0 fail. Candidate1f6e8ff72aad verified in G95.
+- review-attribution: gpt-6-luna from merge: land refs/heads/wip/create/gpt-6-luna/r-a063d1b3-all-G3/shared-ui-primitives on develop (refs/heads/wip/create/gpt-6-luna/r-a063d1b3-all-G3/shared-ui-primitives) (1f6e8ff72aadc1664a6bb6a65a8e943dd8912924), opened by mai-code-2-flash
 
 ## acceptance
 
