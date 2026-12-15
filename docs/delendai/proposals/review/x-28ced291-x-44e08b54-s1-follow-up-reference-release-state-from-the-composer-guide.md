@@ -2,7 +2,7 @@
 id: x-28ced291
 title: "x-44e08b54 S1 follow-up: Reference release state from the Composer guide"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: docs
 date: 2026-12-14
@@ -31,12 +31,16 @@ The review of x-44e08b54 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Reference release state from the Composer guide
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/distribution.md`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` passes and the public PHP instructions derive the current component version from the release ledger. — proven by a spec `delendai work deliver` runs"
+- ledger: {"activeMs":91059,"agent":"gpt-6-luna","at":"2026-12-15T03:26:39.059Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-28ced291-S1-G2/composer-guide-release-ledger","wallMs":91059}
+- shipped-in: `4019d094c882`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
