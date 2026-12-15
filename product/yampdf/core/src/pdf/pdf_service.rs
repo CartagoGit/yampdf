@@ -298,7 +298,10 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 			if raw.len() > MAX_CATALOG_STRING_BYTES { return None; }
 			let text = decode_text_string(value).ok()?;
 			if text.len() > MAX_CATALOG_STRING_BYTES { return None; }
-			Some((String::from_utf8_lossy(&key[..key.len().min(MAX_CATALOG_STRING_BYTES)]).into_owned(), text))
+			let key = String::from_utf8_lossy(key);
+			let key = key.char_indices().take_while(|(offset, _)| *offset < MAX_CATALOG_STRING_BYTES).map(|(_, ch)| ch).collect::<String>();
+			let text = text.chars().take(MAX_CATALOG_STRING_BYTES).collect::<String>();
+			Some((key, text))
 		}).collect())
 		.unwrap_or_default();
 	let mut form_names = Vec::new();
@@ -352,7 +355,10 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 					if let Object::Reference(id) = field { queue.push((*id, 0)); }
 				}
 				let mut visited = HashSet::new();
+				let mut examined = 0;
 				while let Some((field, depth)) = queue.pop() {
+					examined += 1;
+					if examined > MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 					if visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
 					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
 					if !visited.insert(field) { form_names_truncated = true; continue; }

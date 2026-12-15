@@ -126,6 +126,7 @@ fn inspect_catalog_metadata_is_bounded_and_decodes_unicode() {
 	doc.save_to(&mut bytes).expect("metadata fixture saves");
 	let result = inspect_catalog(&bytes, "inspect").expect("catalog inspect");
 	assert!(result.catalog.metadata.len() <= 64);
+	assert!(result.catalog.metadata.iter().all(|(key, value)| key.len() <= 4096 && value.len() <= 4096));
 	assert_eq!(result.catalog.metadata.get("Title").map(String::as_str), Some("Unicode"));
 }
 
