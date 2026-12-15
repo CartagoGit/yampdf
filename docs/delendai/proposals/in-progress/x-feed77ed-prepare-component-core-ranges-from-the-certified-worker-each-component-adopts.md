@@ -2,7 +2,7 @@
 id: x-feed77ed
 title: "Prepare component core ranges from the certified worker each component adopts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
