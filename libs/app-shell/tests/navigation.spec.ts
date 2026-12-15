@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { compileCapabilityCatalog } from '../../capabilities/capability-compiler.service.ts';
 import { createPreviewLinkQuery, parsePreviewLinkQuery } from '../../capabilities/preview-link.model.ts';
 import { docsHref, docsLocaleSwitch, docsNavigation, localPreviewHref } from '../navigation.service.ts';
-import { readAppLocale, readAppTheme, requestedAppLocale, saveAppLocale, saveAppTheme } from '../preferences.service.ts';
+import { readAppLocale, readAppTheme, requestedAppLocale, requestedAppTheme, saveAppLocale, saveAppTheme } from '../preferences.service.ts';
 
 test('preserves the path and active section across Docs locales on repository Pages', () => {
   expect(docsHref('/', 'en')).toBe('/');
@@ -55,6 +55,15 @@ test('keeps the validated Preview selection on the explicit loopback link', asyn
   expect(link.origin).toBe('http://127.0.0.1:4780');
   expect(parsePreviewLinkQuery(link.search, catalog)).toEqual(selection);
   expect(new URL(localPreviewHref('//example.invalid/')).origin).toBe(link.origin);
+});
+
+test('allows an explicit theme only when it is a single supported choice', () => {
+  for (const theme of ['brand', 'light', 'dark'] as const) {
+    expect(requestedAppTheme(new URLSearchParams(`theme=${theme}&operation=merge`))).toBe(theme);
+  }
+  for (const search of ['', 'theme=', 'theme=system', 'theme=dark&theme=light', 'theme=dark&theme=dark']) {
+    expect(requestedAppTheme(new URLSearchParams(search))).toBeUndefined();
+  }
 });
 
 test('allows an explicit locale only when it is a single supported choice', () => {
