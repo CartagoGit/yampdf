@@ -2,7 +2,7 @@
 id: x-28fce4a2
 title: "x-ee977e75 S4 follow-up: Expose adjustable image optimization in Preview and preserve library defaults"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-13
@@ -45,6 +45,7 @@ The review of x-ee977e75 S4 delegated these criteria here (follow-up), so the re
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/document-state.spec.ts, apps/preview/tests/editor.spec.ts, apps/preview/tests/projection.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/performance.spec.ts"
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- shipped-in: `f4782f8f118d`
 
 ## acceptance
 
