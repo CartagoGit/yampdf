@@ -1,8 +1,13 @@
 # YamPdf Python binding — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan (published on pypi);
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: pypi);
 nothing here is typed by hand.
+
+## 0.11.7 - 2026-12-15
+
+### Changed
+- Updated YamPdf Core to 0.11.3.
 
 ## 0.11.6 - 2026-12-14
 
