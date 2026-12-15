@@ -1,6 +1,7 @@
 /** @jsx h */
 import { h } from "preact";
 import { AppBrandBanner } from "../../../../libs/app-shell/app-header.component.tsx";
+import { AppPanel } from "../../../../libs/app-shell/app-panel.component.tsx";
 import { DOCS_PAGES, docsHref } from "../../../../libs/app-shell/navigation.service.ts";
 import { SiteLayout } from "./site-layout.component";
 import { copy, type Locale } from "../i18n/site.constant";
@@ -34,11 +35,11 @@ export function HomePage({
         <ul class="dashboard__destinations">
           {destinations.map(({ page, label, description }) => (
             <li key={page}>
-              <a class="app-panel dashboard__destination" href={docsHref(base, locale, page)}>
+              <AppPanel as="a" className="dashboard__destination" href={docsHref(base, locale, page)}>
                 <h2>{label}</h2>
                 <p>{description}</p>
                 <span aria-hidden="true">→</span>
-              </a>
+              </AppPanel>
             </li>
           ))}
         </ul>

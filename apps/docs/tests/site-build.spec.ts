@@ -34,7 +34,9 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(home).toContain('value="light"');
   expect(home).toContain('value="dark"');
   expect(home).toContain('data-theme="brand"');
+  expect(home).toContain('class="app-panel dashboard__destination"');
   expect(matrix).toContain("linux-x64-gnu");
+  expect(matrix).toContain('class="app-panel runtime-matrix__component"');
   expect(matrix).toContain("/yampdf/es/distribution/");
   expect(matrix).not.toContain("<style>");
 });
