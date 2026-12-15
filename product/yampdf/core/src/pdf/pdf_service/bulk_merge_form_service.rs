@@ -9,6 +9,12 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 const MAX_DEFAULT_APPEARANCE_BYTES: usize = 256;
 const MAX_FIELD_NAME_BYTES: usize = 1024;
+const SOURCE_FIELD_PREFIX: &str = "source-";
+// Imported names can gain a source index and switch from a single-byte
+// encoding to UTF-16 when merge rewrites them as PDF text strings.
+#[cfg(feature = "pdf-signatures")]
+const MAX_MERGED_FIELD_NAME_BYTES: usize =
+    2 * (MAX_FIELD_NAME_BYTES + SOURCE_FIELD_PREFIX.len() + usize::MAX.ilog10() as usize + 2) + 2;
 const HELVETICA: &[u8] = b"Helvetica";
 const FORM_KEYS: &[&[u8]] = &[b"Fields", b"DR", b"DA", b"NeedAppearances", b"SigFlags"];
 const FIELD_KEYS: &[&[u8]] = &[
@@ -72,7 +78,7 @@ impl MergedForms {
             if multiple_sources {
                 names.insert(
                     output_id,
-                    text_string(&format!("source-{}-{name}", input_index + 1)),
+                    text_string(&format!("{SOURCE_FIELD_PREFIX}{}-{name}", input_index + 1)),
                 );
             }
         }
@@ -105,7 +111,17 @@ pub(super) fn read_source_form(
     input_index: usize,
     checkpoint: impl Fn() -> Result<(), YamPdfError>,
 ) -> Result<Option<SourceForm>, YamPdfError> {
-    let source = FormReader { document, input_index };
+    read_form(document, page_ids, input_index, MAX_FIELD_NAME_BYTES, checkpoint)
+}
+
+fn read_form(
+    document: &Document,
+    page_ids: &[ObjectId],
+    input_index: usize,
+    max_field_name_bytes: usize,
+    checkpoint: impl Fn() -> Result<(), YamPdfError>,
+) -> Result<Option<SourceForm>, YamPdfError> {
+    let source = FormReader { document, input_index, max_field_name_bytes };
     let catalog = document.catalog().map_err(|_| source.invalid("missing source catalog"))?;
     if catalog.has(b"Perms") {
         return Err(source.unsupported("document permissions or certification signature"));
@@ -142,6 +158,56 @@ pub(super) fn read_source_form(
     Ok(defaults.map(|defaults| SourceForm { defaults, fields: registered }))
 }
 
+/// Preserve the original field and resource references after validating the
+/// same unsigned text-form policy used by file-backed merge.
+#[cfg(feature = "pdf-signatures")]
+pub(in crate::pdf) fn copy_unsigned_signing_form(
+    document: &Document,
+    reserved_field_names: &[&[u8]],
+) -> Result<Option<Dictionary>, YamPdfError> {
+    use crate::contract::errors_constant::SECURITY_POLICY;
+
+    let invalid = |message| YamPdfError::new(PDF_INVALID, "signPdf", message);
+    let catalog = document.catalog().map_err(|_| invalid("PDF catalog is missing"))?;
+    let Ok(form) = catalog.get(b"AcroForm") else {
+        return Ok(None);
+    };
+    let form = document
+        .dereference(form)
+        .and_then(|(_, form)| form.as_dict())
+        .map_err(|_| invalid("invalid AcroForm dictionary"))?;
+    let pages: Vec<_> = document.page_iter().collect();
+    let validated = read_form(document, &pages, 0, MAX_MERGED_FIELD_NAME_BYTES, || Ok(())).map_err(|problem| {
+        let code = if problem.code == UNSUPPORTED_CAPABILITY {
+            SECURITY_POLICY
+        } else {
+            problem.code
+        };
+        YamPdfError::new(code, "signPdf", problem.message)
+    })?;
+    if validated.is_some_and(|source| {
+        source
+            .fields
+            .iter()
+            .any(|(_, name)| reserved_field_names.contains(&name.as_bytes()))
+    }) {
+        return Err(YamPdfError::new(
+            SECURITY_POLICY,
+            "signPdf",
+            "source contains a reserved signature field name",
+        ));
+    }
+    let mut copy = form.clone();
+    if matches!(form.get(b"Fields"), Ok(Object::Reference(_))) {
+        let fields = form
+            .get_deref(b"Fields", document)
+            .and_then(Object::as_array)
+            .map_err(|_| invalid("invalid AcroForm Fields array"))?;
+        copy.set("Fields", Object::Array(fields.clone()));
+    }
+    Ok(Some(copy))
+}
+
 struct TextField<'a> {
     id: ObjectId,
     name: String,
@@ -153,6 +219,7 @@ struct TextField<'a> {
 struct FormReader<'a> {
     document: &'a Document,
     input_index: usize,
+    max_field_name_bytes: usize,
 }
 
 impl<'a> FormReader<'a> {
@@ -228,7 +295,7 @@ impl<'a> FormReader<'a> {
         }
         let name_object = self.resolve(self.get(field, b"T", "missing field name")?, "invalid field name reference")?;
         let name_bytes = name_object.as_str().map_err(|_| self.invalid("field name must be a string"))?;
-        if name_bytes.len() > MAX_FIELD_NAME_BYTES {
+        if name_bytes.len() > self.max_field_name_bytes {
             return Err(self.unsupported("field name exceeds the supported length"));
         }
         let name = decode_text_string(name_object).map_err(|_| self.invalid("invalid field name encoding"))?;

@@ -6,7 +6,7 @@ use std::ops::Range;
 use std::path::PathBuf;
 
 use lopdf::{
-    dictionary, xref::XrefEntry, Dictionary, Document, IncrementalDocument, Object, ObjectId,
+    decode_text_string, dictionary, xref::XrefEntry, Dictionary, Document, IncrementalDocument, Object, ObjectId,
     StringFormat,
 };
 use sha2::{Digest, Sha256};
@@ -15,6 +15,7 @@ use crate::{
     contract::errors_constant::YamPdfError,
     io::save_service::{save, SaveOptions},
     pdf::{
+        pdf_service::copy_unsigned_signing_form,
         signature_cms_service::{verify_detached_cms, MAX_VERIFIED_CONTENT},
         signature_service::DetachedPdfSignature,
     },
@@ -100,12 +101,14 @@ pub fn sign_certification<S: ExternalCmsSigner + ?Sized>(
     )?;
     let doc = parse_signable_pdf(input)?;
     reject_existing_signatures(&doc)?;
+    let form = copy_unsigned_signing_form(&doc, &[CERTIFICATION_FIELD, APPROVAL_FIELD])?
+        .unwrap_or_else(|| dictionary! { "Fields" => Object::Array(Vec::new()) });
     let root = root_id(&doc)?;
     let prepared = allocate_signature_revision(
         input,
         doc,
         root,
-        SignatureRevision::Certification,
+        SignatureRevision::Certification { form },
         authorization.reserved_cms_bytes,
         CERTIFICATION_REVISION_LIMIT,
     )?;
@@ -245,16 +248,15 @@ fn reject_existing_signatures(doc: &Document) -> Result<(), YamPdfError> {
     let catalog = doc
         .catalog()
         .map_err(|_| invalid("PDF catalog is missing"))?;
-    if catalog.get(b"Perms").is_ok() || catalog.get(b"AcroForm").is_ok() {
-        return Err(policy(
-            "certification requires an unsigned PDF without an existing AcroForm",
-        ));
+    if catalog.has(b"Perms") {
+        return Err(policy("certification requires an unsigned PDF without existing permissions"));
     }
     if doc.objects.values().any(|object| {
         let Ok(dict) = object.as_dict() else {
             return false;
         };
         dict.get(b"Type").and_then(Object::as_name).ok() == Some(b"Sig" as &[u8])
+            || dict.get(b"FT").and_then(Object::as_name).ok() == Some(b"Sig" as &[u8])
             || (dict.get(b"ByteRange").is_ok() && dict.get(b"Contents").is_ok())
     }) {
         return Err(policy("source already contains a signature dictionary"));
@@ -286,10 +288,10 @@ fn unique_blank_approval_field(doc: &Document) -> Result<ObjectId, YamPdfError> 
             .and_then(Object::as_dict)
             .map_err(|_| policy("approval field is malformed"))?;
         let name = field
-            .get(b"T")
-            .and_then(Object::as_str)
+            .get_deref(b"T", doc)
+            .and_then(decode_text_string)
             .map_err(|_| policy("approval field has no stable name"))?;
-        if name == APPROVAL_FIELD {
+        if name.as_bytes() == APPROVAL_FIELD {
             if field.get(b"V").is_ok()
                 || field.get(b"FT").and_then(Object::as_name).ok() != Some(b"Sig" as &[u8])
             {
@@ -343,9 +345,8 @@ fn has_form_fill_docmdp(doc: &Document, signature: ObjectId) -> bool {
     })
 }
 
-#[derive(Clone, Copy)]
 enum SignatureRevision {
-    Certification,
+    Certification { form: Dictionary },
     Approval { approval_field: ObjectId },
 }
 
@@ -361,7 +362,7 @@ fn allocate_signature_revision(
     let signature_id = incremental.new_document.new_object_id();
     let mut signature = signature_dictionary(reserved_cms_bytes);
     match revision {
-        SignatureRevision::Certification => {
+        SignatureRevision::Certification { mut form } => {
             incremental
                 .opt_clone_object_to_new_document(root)
                 .map_err(|_| invalid("PDF catalog cannot be cloned into the new revision"))?;
@@ -378,11 +379,16 @@ fn allocate_signature_revision(
             incremental
                 .new_document
                 .set_object(approval_field_id, approval_field);
-            let acroform = dictionary! {
-                "SigFlags" => 3,
-                "Fields" => vec![Object::Reference(cert_field_id), Object::Reference(approval_field_id)],
-            };
-            incremental.new_document.set_object(acroform_id, acroform);
+            let fields = form
+                .get_mut(b"Fields")
+                .and_then(Object::as_array_mut)
+                .map_err(|_| invalid("validated AcroForm Fields array is missing"))?;
+            fields.extend([
+                Object::Reference(cert_field_id),
+                Object::Reference(approval_field_id),
+            ]);
+            form.set("SigFlags", 3);
+            incremental.new_document.set_object(acroform_id, form);
             let catalog = incremental
                 .new_document
                 .get_object_mut(root)

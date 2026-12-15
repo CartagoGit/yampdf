@@ -4,6 +4,8 @@
 
 #[path = "support/bulk_pdf_fixture_helper.rs"]
 mod bulk_pdf_fixture_helper;
+#[path = "support/bulk_pdf_form_fixture_helper.rs"]
+mod bulk_pdf_form_fixture_helper;
 
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use lopdf::{dictionary, Document, Object};
@@ -100,7 +102,7 @@ fn unsigned_pdf() -> Vec<u8> {
 fn pdf_payload(frame: &[u8]) -> Vec<u8> {
     let header_len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
     let header: Value = serde_json::from_slice(&frame[4..4 + header_len]).unwrap();
-    assert_eq!(header["ok"], true);
+    assert_eq!(header["ok"], true, "{header}");
     assert_eq!(header["kind"], "pdf");
     let payload = &frame[4 + header_len..];
     assert_eq!(header["payloadLength"].as_u64().unwrap() as usize, payload.len());
@@ -425,6 +427,94 @@ fn owned_test_directory(label: &str) -> OwnedTestDirectory {
     let path = std::env::temp_dir().join(format!("yampdf-signing-stack-{label}-{}-{nonce:x}", std::process::id()));
     fs::create_dir(&path).unwrap();
     OwnedTestDirectory(path)
+}
+
+#[test]
+fn merged_text_fields_and_links_survive_certification_and_approval() {
+    use bulk_pdf_form_fixture_helper::{Form, fixture};
+
+    let scratch = owned_test_directory("editable");
+    let inputs = [scratch.0.join("split.pdf"), scratch.0.join("plain.pdf"), scratch.0.join("combined.pdf")];
+    fixture(Form::Split, 180, "first").save(&inputs[0]).unwrap();
+    fixture(Form::None, 230, "plain").save(&inputs[1]).unwrap();
+    fixture(Form::Combined, 260, "second").save(&inputs[2]).unwrap();
+    let merged = scratch.0.join("merged.pdf");
+
+    let operator = Identity::new(4301);
+    let product = Identity::new(4302);
+    let mut builder = SignerRegistryBuilder::new();
+    operator.register(&mut builder, "operator");
+    product.register(&mut builder, "yampdf-product");
+    let registry = builder.build();
+    let request = |job: Value| handle_with_signers(&job.to_string(), None, &registry);
+
+    json_payload(&request(json!({
+        "contractVersion": 0, "operation": "mergeFiles", "filePaths": inputs,
+        "outputPath": merged, "overwrite": false,
+    })));
+    let source = fs::read(&merged).unwrap();
+    let original = Document::load_mem(&source).unwrap();
+    let fields = |doc: &Document| {
+        let form = doc.catalog().unwrap().get_deref(b"AcroForm", doc).unwrap().as_dict().unwrap();
+        form.get_deref(b"Fields", doc).unwrap().as_array().unwrap().clone()
+    };
+    let original_fields = fields(&original);
+    assert_eq!(original_fields.len(), 2);
+    let assert_preserved = |signed: &[u8]| {
+        let doc = Document::load_mem(signed).unwrap();
+        let signed_fields = fields(&doc);
+        assert_eq!(signed_fields.len(), original_fields.len() + 2);
+        for field in &original_fields {
+            assert!(signed_fields.contains(field), "original text field is no longer registered");
+            let id = field.as_reference().unwrap();
+            assert_eq!(doc.get_object(id).unwrap(), original.get_object(id).unwrap());
+        }
+        let pages = original.get_pages();
+        assert_eq!(pages.len(), 3);
+        assert_eq!(doc.get_pages(), pages);
+        for (page_number, page_id) in &pages {
+            let page = original.get_object(*page_id).unwrap().as_dict().unwrap();
+            assert_eq!(doc.get_object(*page_id).unwrap().as_dict().unwrap(), page);
+            if *page_number == 2 {
+                assert!(!page.has(b"Annots"), "plain fixture page gained annotations");
+                continue;
+            }
+            let mut has_appearance = false;
+            let mut has_direct_link = false;
+            for annotation in page.get(b"Annots").unwrap().as_array().unwrap() {
+                let id = annotation.as_reference().unwrap();
+                let before = original.get_object(id).unwrap().as_dict().unwrap();
+                assert_eq!(doc.get_object(id).unwrap().as_dict().unwrap(), before);
+                if let Ok(appearance) = before.get_deref(b"AP", &original) {
+                    let stream_id = appearance.as_dict().unwrap().get(b"N").unwrap().as_reference().unwrap();
+                    assert_eq!(doc.get_object(stream_id).unwrap(), original.get_object(stream_id).unwrap());
+                    has_appearance = true;
+                }
+                has_direct_link |= before.has(b"Dest");
+            }
+            assert!(has_appearance && has_direct_link, "fixture lacks appearance or direct link");
+        }
+    };
+
+    let certification = pdf_payload(&request(json!({
+        "contractVersion": 0, "operation": "signPdf", "signatureKind": "certification",
+        "signerAlias": "operator", "bytesBase64": STANDARD.encode(&source),
+    })));
+    assert!(certification.starts_with(&source));
+    assert_preserved(&certification);
+    assert_eq!(signer_fingerprints(&certification, &[operator.pem.clone()]), vec![operator.fingerprint]);
+
+    let approval = pdf_payload(&request(json!({
+        "contractVersion": 0, "operation": "signPdf", "signatureKind": "approval",
+        "signerAlias": "yampdf-product", "certifierAlias": "operator",
+        "bytesBase64": STANDARD.encode(&certification),
+    })));
+    assert!(approval.starts_with(&certification));
+    assert_preserved(&approval);
+    assert_eq!(
+        signer_fingerprints(&approval, &[operator.pem.clone(), product.pem.clone()]),
+        vec![operator.fingerprint, product.fingerprint],
+    );
 }
 
 fn worker_peak_rss_kib(pid: u32) -> Option<u64> {
