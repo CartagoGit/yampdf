@@ -2,7 +2,7 @@
 id: c-c5e3a4b8
 title: "Refresh the exact YamPdf 0.28.0 visual release candidate"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
