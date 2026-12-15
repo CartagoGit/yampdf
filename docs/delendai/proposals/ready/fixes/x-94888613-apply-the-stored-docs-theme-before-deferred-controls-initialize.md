@@ -31,21 +31,16 @@ The release candidate Docs job 152816133257 on develop 89452dec8 reached /yampdf
 
 ### S1 — Use the shared saved-theme source at Docs startup and verify delayed hydration
 - **Status**: pending
-- **Files**: `apps/docs/src/components/site-layout.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `new:apps/docs/src/client/site-theme.ui.ts`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `libs/app-shell/preferences.service.ts`
+- **Files**: `apps/docs/src/components/site-layout.component.tsx`, `new:apps/docs/src/client/site-theme-bootstrap.ui.ts`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Apply the theme before paint from the existing typed preference service. Defer selectors and other controls independently. A deterministic test delays the regular controls, inspects the current document before those controls run, then verifies their selected value once they initialize. Preserve brand defaults and keyboard, language and reduced-motion behavior.
+- **Decisions**: Compile the existing shared theme preference resolver into a small inline script, applied before CSS at the one static page writer. Keep controls deferred and assert their eventual hydration together with preservation of the first theme on locale and route changes.
 - acceptance:
-  - "Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. With the deferred controls intentionally delayed, a stored Forest preference is already applied to the new localized route; the selector agrees after hydration and existing keyboard, theme contrast, logo and layout assertions still pass."
-  - "Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built Docs site serves a working startup asset under its configured base path and its regular controls."
+  - "Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. When the deferred controls are intentionally delayed, the stored Forest preference is already applied to the new localized route; the selector agrees after hydration and the keyboard, theme contrast, logo and layout checks still pass."
+  - "Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains the shared theme bootstrap before any site CSS and retains the deferred controls under its configured base path."
   - "Run `bun run typecheck` and `bun run validate` before recording the new exact release certification."
 
 ## acceptance
 
-- Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. With the deferred controls intentionally delayed, a stored Forest preference is already applied to the new localized route; the selector agrees after hydration and existing keyboard, theme contrast, logo and layout assertions still pass.
-- Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built Docs site serves a working startup asset under its configured base path and its regular controls.
+- Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. When the deferred controls are intentionally delayed, the stored Forest preference is already applied to the new localized route; the selector agrees after hydration and the keyboard, theme contrast, logo and layout checks still pass.
+- Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains the shared theme bootstrap before any site CSS and retains the deferred controls under its configured base path.
 - Run `bun run typecheck` and `bun run validate` before recording the new exact release certification.
-
-## Ledger
-
-Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-15T19:10:02.320Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/x-94888613-all-G2/work"}
