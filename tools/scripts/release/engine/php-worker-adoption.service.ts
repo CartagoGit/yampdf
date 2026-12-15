@@ -145,7 +145,7 @@ export function adoptedCoreVersionAtRelease(
 	if (componentId === 'php') {
 		const pin = phpWorkerAdoptionAt(revision, root);
 		if (!pin) return legacyCorePinAt(revision, root);
-		const constantPath = `${definition.path}/src/VersionConstant.php`;
+		const constantPath = `${phpDefinitionAt(revision, root).path}/src/VersionConstant.php`;
 		const constants = readRevisionFile(revision, constantPath, root);
 		const match = constants && /CORE_VERSION\s*=\s*"([^"]+)"/u.exec(constants);
 		if (match?.[1] !== pin.coreVersion) {
@@ -153,10 +153,5 @@ export function adoptedCoreVersionAtRelease(
 		}
 		return pin.coreVersion;
 	}
-	const core = loadRegistryAt(revision, root)?.components.core;
-	if (!core) throw new Error(`Release registry at ${revision} has no core component`);
-	const raw = readRevisionFile(revision, core.manifest!, root);
-	const match = raw && /^version\s*=\s*"([^"]+)"/mu.exec(raw);
-	if (!match?.[1]) throw new Error(`Release ${revision} has no core version`);
-	return match[1];
+	return coreVersionAtRelease(revision, root);
 }
