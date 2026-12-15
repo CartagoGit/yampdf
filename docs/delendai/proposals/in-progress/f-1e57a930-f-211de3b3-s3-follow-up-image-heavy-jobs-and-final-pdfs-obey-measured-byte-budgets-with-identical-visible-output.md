@@ -2,7 +2,7 @@
 id: f-1e57a930
 title: "f-211de3b3 S3 follow-up: Image-heavy jobs and final PDFs obey measured byte budgets with identical visible output"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
