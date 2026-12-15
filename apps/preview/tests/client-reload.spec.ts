@@ -60,6 +60,46 @@ test('coalesces additional edits during one active rebuild into the latest input
 	}
 });
 
+test('waits for an active rebuild after stopping new reload scheduling', async () => {
+	const dir = mkdtempSync(join(tmpdir(), 'yampdf-client-stop-'));
+	const path = join(dir, 'input.ts');
+	writeFileSync(path, 'initial');
+	const inputs: ClientInputWatches = new Map([[dir, { files: new Set(['input.ts']), recoverDirectory: false }]]);
+	const started = signal();
+	const finish = signal();
+	let builds = 0;
+	const reload = createClientReload({
+		watchedInputs: () => inputs,
+		async rebuild() {
+			builds++;
+			started.resolve();
+			await finish.promise;
+		},
+		reportError(error) { throw error; },
+	});
+	try {
+		reload.initialize();
+		writeFileSync(path, 'changed');
+		reload.inputHint();
+		await started.promise;
+		reload.stop();
+		let idle = false;
+		const quiescence = reload.waitForIdle().then(() => { idle = true; });
+		await Promise.resolve();
+		expect(idle).toBe(false);
+		finish.resolve();
+		await quiescence;
+		expect(idle).toBe(true);
+		reload.inputHint();
+		await Bun.sleep(100);
+		expect(builds).toBe(1);
+	} finally {
+		finish.resolve();
+		reload.stop();
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test('reconciles backward input timestamps only while subscribed or when a hint arrives', async () => {
 	const dir = mkdtempSync(join(tmpdir(), 'yampdf-client-reconcile-'));
 	const path = join(dir, 'input.ts');

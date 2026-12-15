@@ -1,19 +1,17 @@
-@use '../../../../libs/app-shell/brand';
-
 .bench-studio {
-  --bench-line: var(--line, #d7d4ca);
-  --bench-panel: var(--panel, #fffaf2);
-  --bench-ink: var(--ink, #172044);
-  --bench-muted: var(--muted, #58647c);
-  --bench-accent: var(--accent, #0a1e5e);
-  --bench-accent-ink: var(--accent-ink, #fff);
-  --bench-teal: var(--teal, #3fe0d0);
-  --bench-radius: 1.15rem;
+  --bench-line: var(--line);
+  --bench-panel: var(--panel);
+  --bench-ink: var(--ink);
+  --bench-muted: var(--muted);
+  --bench-accent: var(--accent);
+  --bench-accent-ink: var(--accent-ink);
+  --bench-teal: var(--accent);
+  --bench-radius: var(--radius-lg);
   width: min(100% - 2rem, 76rem);
   margin: 0 auto;
   padding: clamp(1.25rem, 4vw, 3.5rem) 0 5rem;
   color: var(--bench-ink);
-  font-family: var(--font-ui, Inter, ui-sans-serif, system-ui, sans-serif);
+  font-family: var(--font-ui);
 
   &__hero {
     display: grid;
@@ -49,25 +47,15 @@
   &__select-field { display: grid; gap: .42rem; min-width: 0; }
   &__select-field label, &__section-heading label { color: var(--bench-muted); font-size: .8rem; font-weight: 750; }
   &__select-field select, &__section-heading select {
-    min-height: 2.85rem;
-    min-width: 0;
     width: 100%;
-    max-width: 100%;
-    padding: .6rem 2rem .6rem .75rem;
-    border: 1px solid var(--bench-line);
-    border-radius: .65rem;
-    color: var(--bench-ink);
-    background: var(--bench-panel);
-    font: inherit;
   }
-  &__select-field select:disabled { opacity: .68; }
   &__share { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .85rem; }
   &__share > span { flex-basis: 100%; color: var(--bench-muted); font-size: .76rem; }
   &__button {
     min-height: 2.85rem;
     padding: .65rem 1rem;
     border: 0;
-    border-radius: .65rem;
+    border-radius: var(--radius-md);
     color: var(--bench-accent-ink);
     background: var(--bench-accent);
     font: inherit;

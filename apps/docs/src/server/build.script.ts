@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { render } from "preact-render-to-string";
 import { h } from "preact";
@@ -152,7 +152,13 @@ export async function buildDocs(
     : null;
   const styles = compile(join(appRoot, "src/styles/base.scss")).css;
   await rm(output, { recursive: true, force: true });
-  await mkdir(join(output, "assets"), { recursive: true });
+  await mkdir(join(output, "assets/branding"), { recursive: true });
+  await copyFile(join(repositoryRoot, "assets/branding/favicon.svg"), join(output, "assets/branding/favicon.svg"));
+  const flagOutput = join(output, "assets/preview/flags");
+  await mkdir(flagOutput, { recursive: true });
+  for (const locale of ["en", "es"] as const) {
+    await copyFile(join(repositoryRoot, "assets/preview/flags", `${locale}.svg`), join(flagOutput, `${locale}.svg`));
+  }
   const downloadsStyles = compile(join(repositoryRoot, "apps/downloads/src/styles/downloads.scss")).css;
   const studioStyles = compile(join(repositoryRoot, "apps/benchmarks/src/styles/studio.scss")).css;
   await writeFile(join(output, "assets/site.css"), `${styles}
