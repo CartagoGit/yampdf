@@ -188,6 +188,9 @@ func (c *Client) InspectWithOptions(ctx context.Context, path string, options In
 	if err := json.Unmarshal(payload, &result); err != nil {
 		return InspectResult{}, &Diagnostic{"IO_ERROR", "inspect", "worker returned invalid inspection JSON"}
 	}
+	if options.IncludeCatalog && result.Catalog == nil {
+		return InspectResult{}, &Diagnostic{"UNSUPPORTED_CAPABILITY", "inspect", "the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection"}
+	}
 	return result, nil
 }
 

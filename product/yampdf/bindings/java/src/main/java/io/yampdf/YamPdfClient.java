@@ -9,6 +9,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
+import tools.jackson.core.ObjectReadContext;
+
 /** Local Java client for YamPdf's installed native worker. */
 public final class YamPdfClient {
     private static final Duration DEFAULT_TIMEOUT = Duration.ofMinutes(2);
@@ -115,7 +119,7 @@ public final class YamPdfClient {
      */
     public String inspect(Path input, boolean includeCatalog) {
         if (input == null || input.toString().isEmpty()) throw invalid("inspect", "inputs[0] must be a non-empty path");
-        return new String(transport.execute("inspect", "json", generator -> {
+        String result = new String(transport.execute("inspect", "json", generator -> {
             generator.writeStartObject();
             generator.writeNumberProperty("contractVersion", InlinePdfLimitsConstant.CONTRACT_VERSION);
             generator.writeStringProperty("operation", "inspect");
@@ -125,6 +129,25 @@ public final class YamPdfClient {
             generator.writeEndArray();
             generator.writeEndObject();
         }, timeout), StandardCharsets.UTF_8);
+        if (includeCatalog && !hasCatalog(result)) {
+            throw new YamPdfException("UNSUPPORTED_CAPABILITY", "inspect", "the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection");
+        }
+        return result;
+    }
+
+    private static boolean hasCatalog(String json) {
+        try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), json)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) return false;
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String field = parser.currentName();
+                JsonToken value = parser.nextToken();
+                if ("catalog".equals(field)) return value == JsonToken.START_OBJECT;
+                parser.skipChildren();
+            }
+            return false;
+        } catch (Exception error) {
+            throw new YamPdfException("IO_ERROR", "inspect", "worker returned invalid inspection JSON", error);
+        }
     }
 
     private static Duration requireTimeout(Duration timeout) {

@@ -1,6 +1,26 @@
 using System.Text.Json.Nodes;
 using YamPdf;
 
+if (args.Length == 2 && args[0] == "--catalog-legacy")
+{
+    var legacyClient = new YamPdfClient(args[1]);
+    const string fixture = "legacy.pdf";
+    try
+    {
+        await legacyClient.InspectDetailedAsync(fixture, new YamPdfClient.InspectOptions(true));
+        throw new Exception("legacy catalog opt-in unexpectedly succeeded");
+    }
+    catch (YamPdfException error) when (error.Code == "UNSUPPORTED_CAPABILITY")
+    {
+    }
+
+    var ordinary = await legacyClient.InspectDetailedAsync(fixture);
+    if (ordinary.Pages != 1 || ordinary.Catalog is not null)
+        throw new Exception("legacy ordinary inspect changed shape");
+    Console.WriteLine(".NET legacy catalog capability guard: PASS");
+    return;
+}
+
 if (args.Length >= 1 && args.Length <= 2 && args[0] == "--environment")
 {
     if (OperatingSystem.IsWindows())
