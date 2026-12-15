@@ -829,7 +829,7 @@ export function decodeNativeImageEvidenceResult(stdout: Buffer): NativeProjectio
 	let imageEvidence: unknown;
 	try { imageEvidence = JSON.parse(metadata) as unknown; }
 	catch { throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned invalid JSON metadata'); }
-	if (!isNativeProjectionEvidence(imageEvidence) || metadata.includes('data:image')) {
+	if (!isNativeProjectionEvidence(imageEvidence)) {
 		throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an invalid metadata shape');
 	}
 	return { pdf: Buffer.from(pdfFrame.payload), imageEvidence };

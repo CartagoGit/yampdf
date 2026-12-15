@@ -82,8 +82,33 @@ export function isImageEvidenceDocuments(value: unknown): value is NativeDocumen
 	return true;
 }
 
+function hasExactFields(value: object, fields: readonly string[]): boolean {
+	return Object.keys(value).length === fields.length && fields.every((field) => Object.hasOwn(value, field));
+}
+
+function hasExpectedWorkerPlacementFields(row: NativeImagePlacementEvidence): boolean {
+	return row.placementId.length === 10 && /^img-[0-9]{6}$/u.test(row.placementId)
+		&& hasExactFields(row, ['placementId', 'pageIndex', 'source', 'natural', 'printed', 'embedded'])
+		&& hasExactFields(row.source, ['kind', 'mime', 'sha256', 'pixelSha256', 'byteLength'])
+		&& hasExactFields(row.natural, ['widthPx', 'heightPx'])
+		&& hasExactFields(row.printed, ['cssWidthPx', 'cssHeightPx', 'widthPt', 'heightPt'])
+		&& hasExactFields(row.embedded, ['status', 'widthPx', 'heightPx', 'colorComponents', 'retainedPixelRatio', 'psnrDb']);
+}
+
 export function isNativeProjectionEvidence(value: unknown): value is NativeProjectionEvidence {
-	return object(value) && value.schemaVersion === 1 && (Object.hasOwn(value, 'available')
-		? value.available === false && value.reason === 'metadataLimit' && !Object.hasOwn(value, 'documents')
-		: isImageEvidenceDocuments(value.documents));
+	if (!object(value) || value.schemaVersion !== 1) return false;
+	if (Object.hasOwn(value, 'available')) {
+		return value.available === false && value.reason === 'metadataLimit'
+			&& hasExactFields(value, ['schemaVersion', 'available', 'reason']);
+	}
+	return hasExactFields(value, ['schemaVersion', 'documents'])
+		&& isImageEvidenceDocuments(value.documents)
+		&& value.documents.every((document) => {
+			const { evidence } = document;
+			return hasExactFields(document, ['sourceOrdinal', 'evidence'])
+				&& (evidence === null || (
+					hasExactFields(evidence, ['schemaVersion', 'complete', 'truncated', 'omittedPlacementCount', 'placements'])
+					&& evidence.placements.every(hasExpectedWorkerPlacementFields)
+				));
+		});
 }

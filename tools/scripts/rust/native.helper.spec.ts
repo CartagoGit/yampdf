@@ -12,6 +12,29 @@ function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
 	return Buffer.concat([length, encoded, payload]);
 }
 
+const imagePlacement = {
+	placementId: 'img-000001',
+	pageIndex: 2,
+	source: { kind: 'inline-data', mime: 'image/png', sha256: 'a'.repeat(64), pixelSha256: 'b'.repeat(64), byteLength: 16 },
+	natural: { widthPx: 720, heightPx: 480 },
+	printed: { cssWidthPx: 960, cssHeightPx: 640, widthPt: 720, heightPt: 480 },
+	embedded: { status: 'exact-pixels', widthPx: 720, heightPx: 480, colorComponents: 3, retainedPixelRatio: 1, psnrDb: null },
+};
+
+function imageEvidenceFramePair(value: unknown, pdf = Buffer.from('%PDF-test')): Buffer {
+	return Buffer.concat([
+		frame({ ok: true, kind: 'pdf' }, pdf),
+		frame({ ok: true, kind: 'json' }, Buffer.from(JSON.stringify(value))),
+	]);
+}
+
+function projectionWithPlacement(placement: unknown = imagePlacement) {
+	return {
+		schemaVersion: 1,
+		documents: [{ sourceOrdinal: 1, evidence: { schemaVersion: 1, complete: true, truncated: false, omittedPlacementCount: 0, placements: [placement] } }],
+	};
+}
+
 describe('native image evidence frames', () => {
 	test('preserves a worker compile error frame when image evidence was requested', () => {
 		const error = frame({ ok: false, code: 'COMPILE_FAILED', operation: 'styles', message: 'Undefined variable.' }, Buffer.alloc(0));
@@ -21,23 +44,28 @@ describe('native image evidence frames', () => {
 
 	test('decodes an unchanged PDF frame and typed source metadata frame', () => {
 		const pdf = Buffer.from('%PDF-test');
-		const metadata = Buffer.from(JSON.stringify({
-			schemaVersion: 1,
-			documents: [{ sourceOrdinal: 1, evidence: { schemaVersion: 1, complete: true, truncated: false, omittedPlacementCount: 0, placements: [
-				{ placementId: 'img-000001', pageIndex: 2, source: { kind: 'inline-data', mime: 'image/png', sha256: 'a'.repeat(64), pixelSha256: 'b'.repeat(64), byteLength: 16 },
-					natural: { widthPx: 720, heightPx: 480 }, printed: { cssWidthPx: 960, cssHeightPx: 640, widthPt: 720, heightPt: 480 },
-					embedded: { status: 'exact-pixels', widthPx: 720, heightPx: 480, colorComponents: 3, retainedPixelRatio: 1, psnrDb: null } },
-			] } }],
-		}));
-		const result = decodeNativeImageEvidenceResult(Buffer.concat([
-			frame({ ok: true, kind: 'pdf' }, pdf),
-			frame({ ok: true, kind: 'json' }, metadata),
-		]));
+		const result = decodeNativeImageEvidenceResult(imageEvidenceFramePair(projectionWithPlacement(), pdf));
 		expect(result.pdf).toEqual(pdf);
 		expect(result.imageEvidence.schemaVersion).toBe(1);
 		if ('documents' in result.imageEvidence) {
 			expect(result.imageEvidence.documents[0]?.sourceOrdinal).toBe(1);
 			expect(result.imageEvidence.documents[0]?.evidence?.placements[0]?.pageIndex).toBe(2);
+		}
+	});
+
+	test('rejects URLs and unknown fields at the native frame boundary', () => {
+		const url = 'https://example.invalid/synthetic-source.png';
+		const omitted = { schemaVersion: 1, available: false, reason: 'metadataLimit' } as const;
+		expect(decodeNativeImageEvidenceResult(imageEvidenceFramePair(omitted)).imageEvidence).toEqual(omitted);
+
+		for (const value of [
+			{ ...projectionWithPlacement(), debug: url },
+			projectionWithPlacement({ ...imagePlacement, source: { ...imagePlacement.source, url } }),
+			projectionWithPlacement({ ...imagePlacement, printed: { ...imagePlacement.printed, note: url } }),
+			projectionWithPlacement({ ...imagePlacement, placementId: url }),
+			{ ...omitted, debug: url },
+		]) {
+			expect(() => decodeNativeImageEvidenceResult(imageEvidenceFramePair(value))).toThrow('invalid metadata shape');
 		}
 	});
 
