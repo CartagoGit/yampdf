@@ -1,16 +1,3 @@
-/* ---------- owner footer ---------- */
-.app-footer {
-	display: grid;
-	grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-3) 0 var(--space-5);
-	margin-top: var(--space-5);
-	color: var(--muted);
-	font-size: .72rem;
-	animation: rise var(--speed-slow) var(--motion-emphasized) both;
-	animation-delay: 130ms;
-}
 .f-copy,
 .f-note {
 	margin: 0;

@@ -17,6 +17,14 @@ const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.
 if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
 const OWN_BROWSER_PROFILES = new Set<string>();
 
+test('stylesheet fixture disposal waits for a server that is still starting', async () => {
+	const stylesheet = capturePreviewStylesheet();
+	const starting = stylesheet.createServer({ port: 0 });
+	await stylesheet.cleanup();
+	await expect(starting).rejects.toThrow('The Preview Sass fixture was cleaned up while its server was starting');
+	expect(existsSync(stylesheet.clientSourceRoot)).toBe(false);
+});
+
 test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
@@ -57,6 +65,132 @@ test('validated documentation links restore the operation SDK example, locale, a
 		server.stop();
 	}
 }, 60_000);
+
+const sdkDeepLinkCases = [
+	{ name: 'native control', execution: undefined, catalogFailure: false },
+	{ name: 'Python', execution: 'python', catalogFailure: false },
+	{ name: 'Python with a failed catalog', execution: 'python', catalogFailure: true },
+] as const;
+
+for (const { name, execution, catalogFailure } of sdkDeepLinkCases) {
+	test(`SDK deep link: ${name} keeps the final action truthful during delayed capabilities`, async () => {
+		const catalog = await compileCapabilityCatalog(ROOT);
+		const query = createPreviewLinkQuery({
+			locale: 'en', operation: 'render', language: 'ts', theme: 'brand', example: 'render-label', execution,
+		}, catalog);
+		if (!query) throw new Error('SDK deep link fixture is missing from the capability catalog');
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(execution ? new URL(query, server.url).href : server.url, 1440, 900);
+			const { client } = browser;
+			await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+				const fetchFromBrowser = window.fetch;
+				const capabilities = new Promise(resolve => { window.releaseSdkCapabilities = resolve; });
+				window.finalRenderTargets = [];
+				window.finalRenderStatuses = [];
+				window.fetch = async (...args) => {
+					const path = new URL(String(args[0]), location.href).pathname;
+					if (path === '/api/capabilities') {
+						window.sdkCapabilitiesWaiting = true;
+						await capabilities;
+						if (${catalogFailure}) return new Response(null, { status: 503 });
+					}
+					if (path !== '/api/render') return fetchFromBrowser(...args);
+					window.finalRenderTargets.push(JSON.parse(args[1].body).sdkExecution ?? null);
+					const response = await fetchFromBrowser(...args);
+					window.finalRenderStatuses.push(response.status);
+					return response;
+				};
+			})()` });
+			await client.send('Page.reload', { ignoreCache: true });
+			await evaluateEventually(client, `Boolean(window.sdkCapabilitiesWaiting && document.getElementById('render'))`);
+			expect(await client.evaluate(`document.getElementById('sdkExecution').disabled`)).toBe(execution !== undefined);
+			const wasDisabled = await client.evaluate(`(() => {
+				const set = (id, value, event = 'input') => {
+					const control = document.getElementById(id);
+					if (typeof value === 'boolean') control.checked = value;
+					else control.value = value;
+					control.dispatchEvent(new Event(event, { bubbles: true }));
+				};
+				set('livePreview', false, 'change');
+				set('size', 'css', 'change');
+				set('html', '<main>SDK deep link render</main>');
+				set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}');
+				if (${!execution || catalogFailure}) {
+					set('repeatEnabled', true, 'change');
+					set('repeatCount', '1');
+					set('allowLargeOutput', true, 'change');
+				}
+				const render = document.getElementById('render');
+				const disabled = render.disabled;
+				if (disabled) render.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+				else render.click();
+				return disabled;
+			})()`);
+			expect(wasDisabled).toBe(execution !== undefined);
+			if (execution) {
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([]);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: false });
+			} else {
+				await evaluateEventually(client, 'window.finalRenderTargets.length === 1');
+			}
+			await client.evaluate('window.releaseSdkCapabilities()');
+			if (catalogFailure) {
+				await evaluateEventually(client, `document.getElementById('sdkExecution').selectedIndex === -1
+					&& document.getElementById('render').disabled
+					&& document.getElementById('sdkExecutionStatus').textContent.includes('Choose an engine in Summary')`);
+				await client.evaluate(`document.getElementById('render').dispatchEvent(new MouseEvent('click', { bubbles: true }))`);
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([]);
+				await client.evaluate(`(() => {
+					document.getElementById('editorTabSummary').click();
+					const execution = document.getElementById('sdkExecution');
+					execution.value = '';
+					execution.dispatchEvent(new Event('change', { bubbles: true }));
+				})()`);
+				await evaluateEventually(client, `!document.getElementById('render').disabled`);
+				await client.evaluate(`document.getElementById('render').click()`);
+			}
+			if (execution && !catalogFailure) {
+				await evaluateEventually(client, `document.getElementById('sdkExecution').value === 'python' && !document.getElementById('render').disabled`);
+				await client.evaluate(`document.getElementById('render').click()`);
+				await evaluateEventually(client, `window.finalRenderTargets.length === 1`);
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual(['python']);
+				await evaluateEventually(client, `document.getElementById('status').classList.contains('error') && !document.getElementById('render').disabled`);
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: false });
+			} else {
+				try {
+					await evaluateEventually(client, `Boolean(document.querySelector('#pages canvas')) && document.getElementById('status').classList.contains('ok')`, 12_000);
+				} catch (error) {
+					const state = await client.evaluate(`({
+						targets: window.finalRenderTargets, responses: window.finalRenderStatuses,
+						status: document.getElementById('status').textContent,
+						selection: document.getElementById('sdkExecution').value,
+						repeat: document.getElementById('repeatEnabled').checked,
+						pages: document.querySelectorAll('#pages canvas').length,
+					})`);
+					throw new Error(`SDK deep link viewer did not publish: ${JSON.stringify(state)}`, { cause: error });
+				}
+				expect(await client.evaluate('window.finalRenderTargets')).toEqual([null]);
+				if (catalogFailure) {
+					expect(await client.evaluate(`({
+						exportStatus: document.getElementById('summaryState').textContent,
+						canCopy: !document.getElementById('copySummary').disabled,
+						execution: document.getElementById('finalExecutionStatus').textContent,
+					})`)).toEqual({
+						exportStatus: 'The export language is unavailable.',
+						canCopy: false,
+						execution: 'Exact final revision · YamPdf native renderer',
+					});
+				}
+				expect(await fetch(new URL('/api/session', server.url), { signal: AbortSignal.timeout(3_000) }).then(response => response.json())).toMatchObject({ hasPdf: true });
+			}
+		} finally {
+			await browser?.close();
+			await server.stop();
+		}
+	}, 90_000);
+}
 
 test('documentation links distinguish an unavailable selected SDK without submitting a job', async () => {
 	const catalog = await compileCapabilityCatalog(ROOT);
@@ -112,8 +246,10 @@ for (const width of [1440, 390]) {
 		const query = createPreviewLinkQuery({
 			locale, operation: 'render', language: 'ts', theme: 'dark', example: 'render-label', execution: 'python',
 		}, catalog)!;
-		const server = await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
 		const stylesheet = width === 1440 ? capturePreviewStylesheet() : null;
+		const server = stylesheet
+			? await stylesheet.createServer({ port: 0, sdkManifestPath: selectedSdkManifest })
+			: await createPreviewServer({ port: 0, sdkManifestPath: selectedSdkManifest });
 		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(new URL(query, server.url).href, width, 900);
@@ -213,9 +349,11 @@ for (const width of [1440, 390]) {
 			expect(second.generation.execution.language).toBe('js');
 			expect(second.generation.publicationId).not.toBe(first.generation.publicationId);
 		} finally {
-			stylesheet?.restore();
 			try { await browser?.close(); }
-			finally { await server.stop(); }
+			finally {
+				if (stylesheet) await stylesheet.cleanup();
+				else server.stop();
+			}
 		}
 	}, 120_000);
 }
@@ -1255,7 +1393,7 @@ for (const width of [1440, 390]) {
 
 test('hot reload restores image quality even when the editor has no HTML or CSS', async () => {
 	const stylesheet = capturePreviewStylesheet();
-	const server = await createPreviewServer({ port: 0 });
+	const server = await stylesheet.createServer({ port: 0 });
 	let browser: BrowserHarness | undefined;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
@@ -1283,15 +1421,16 @@ test('hot reload restores image quality even when the editor has no HTML or CSS'
 		)`, 60_000);
 		expect(restored).toBe(true);
 	} finally {
-		stylesheet.restore();
-		await browser?.close();
-		await server.stop();
+		try { await browser?.close(); }
+		finally {
+			await stylesheet.cleanup();
+		}
 	}
 }, 90_000);
 
 test('hot reload restores current finals and leaves newer drafts visible with the previous final export', async () => {
-	const server = await createPreviewServer({ port: 0 });
 	const stylesheet = capturePreviewStylesheet();
+	const server = await stylesheet.createServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1280, 900);
@@ -1366,9 +1505,10 @@ test('hot reload restores current finals and leaves newer drafts visible with th
 			});
 		}
 	} finally {
-		stylesheet.restore();
-		await browser?.close();
-		server.stop();
+		try { await browser?.close(); }
+		finally {
+			await stylesheet.cleanup();
+		}
 	}
 }, 180_000);
 
@@ -2070,9 +2210,9 @@ test('stacked Preview keeps the PDF viewer steady when generation details wrap',
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
-		const server = await createPreviewServer({ port: 0 });
-		let browser: BrowserHarness | null = null;
 		const stylesheet = capturePreviewStylesheet();
+		const server = await stylesheet.createServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
 		try {
 			browser = await openBrowser(server.url, width, height);
 			// 150s covers the existing cumulative phase guards; the surrounding 180s case timeout leaves room for reload checks.
@@ -2168,17 +2308,18 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			})()` ) as { draft: boolean; nonBlank: boolean; revision: number };
 			expect(hotReloadState).toEqual({ draft: true, nonBlank: true, revision });
 		} finally {
-			stylesheet.restore();
-			await browser?.close();
-			server.stop();
+			try { await browser?.close(); }
+			finally {
+				await stylesheet.cleanup();
+			}
 		}
 	}, 180_000);
 }
 
 test('CSS hot reload preserves repeat preset identity while a PDF operation hides the selector', async () => {
-	const server = await createPreviewServer({ port: 0 });
-	let browser: BrowserHarness | null = null;
 	const stylesheet = capturePreviewStylesheet();
+	const server = await stylesheet.createServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
 		const selected = await evaluateEventually(browser.client, `(() => {
@@ -2240,9 +2381,10 @@ test('CSS hot reload preserves repeat preset identity while a PDF operation hide
 		})()`);
 		expect(legacyCustom).toBe('custom');
 	} finally {
-		stylesheet.restore();
-		await browser?.close();
-		server.stop();
+		try { await browser?.close(); }
+		finally {
+			await stylesheet.cleanup();
+		}
 	}
 }, 90_000);
 
