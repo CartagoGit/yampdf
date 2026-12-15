@@ -1,0 +1,8 @@
+{
+  "name": "@yampdf/app-shell",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "preact": "catalog:"
+  }
+}
