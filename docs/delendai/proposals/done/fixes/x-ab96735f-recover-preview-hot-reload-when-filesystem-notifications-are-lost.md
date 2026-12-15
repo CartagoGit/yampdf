@@ -2,12 +2,14 @@
 id: x-ab96735f
 title: "Recover Preview hot reload when filesystem notifications are lost"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-13
 delendai-version: 0.4.20
 createdAt: 2026-12-13T08:53:59.815Z
+shipped-in:
+  - "d94167c04544"
 ---
 
 # x-ab96735f — Recover Preview hot reload when filesystem notifications are lost
