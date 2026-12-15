@@ -37,6 +37,7 @@ A local exact 0.30.0 rehearsal produced PHP coreVersion 0.11.2 with coreVersionR
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` proves that a PHP constraint continues to admit the pinned older worker through a first release whose planned core is outside that constraint, then changes to include the newer certified worker when its manifest is adopted."
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` followed by `bun run validate` succeeds on an isolated rehearsal of the exact 0.30.0 source and the second preparation is idempotent. Verify the non-PHP components preserve their computed core range and no worker pin changes."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/baseline.spec.ts @18d745b
 
 ## acceptance
 
