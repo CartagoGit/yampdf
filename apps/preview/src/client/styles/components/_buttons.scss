@@ -1,4 +1,6 @@
 /* ---------- buttons & icon primitives ---------- */
+@use '../../../../../../libs/app-shell/primitives' as primitives;
+
 .ui-icon,
 .profile-icon {
 	display: block;
@@ -7,23 +9,9 @@
 	flex: 0 0 18px;
 }
 button {
-	font: inherit;
-	font-size: .84rem;
-	font-weight: 700;
-	min-height: 36px;
-	padding: 8px 14px;
-	border-radius: var(--radius-md);
-	border: 1px solid transparent;
+	@include primitives.action-control;
 	/* The gradient stays inside the accent family (accent -> a darker
 	   accent). The theme ink clears AA on both stops. */
-	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
-	color: var(--accent-ink);
-	cursor: pointer;
-	transition: transform var(--speed-fast) var(--motion-standard),
-		box-shadow var(--speed) var(--motion-standard),
-		background-color var(--speed-theme) var(--motion-standard),
-		border-color var(--speed) var(--motion-standard),
-		opacity var(--speed) var(--motion-standard);
 }
 button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px var(--shadow); }
 button:active:not(:disabled) { transform: translateY(0) scale(.97); box-shadow: none; }
