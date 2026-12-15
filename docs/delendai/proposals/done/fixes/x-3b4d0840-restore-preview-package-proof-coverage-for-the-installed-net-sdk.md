@@ -2,12 +2,14 @@
 id: x-3b4d0840
 title: "Restore Preview package proof coverage for the installed .NET SDK"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T21:48:32.554Z
+shipped-in:
+  - "97035b7dc3f0"
 ---
 
 # x-3b4d0840 — Restore Preview package proof coverage for the installed .NET SDK
@@ -30,7 +32,7 @@ On develop 0235b2786c679209f3ffb10aa915925fbc54f461, the installed .NET feature 
 - global_gate: none
 
 ### S1 — Cover both package sets and verify actual local .NET evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/preview-sdk-proof.service.ts`, `tools/scripts/package/preview-sdk-proof.spec.ts`, `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the package preparer service seams to test staging identities deterministically. Keep the candidate revision authoritative for its SDK set. Show the previous three-SDK release path and the current four-SDK path, including .NET archive identity, launcher and runtime provenance, and explicit refusal before publishing proof when the candidate requires missing or invalid .NET evidence.
@@ -41,9 +43,13 @@ Share one JUnit and exact execution verification path for hosted and local resul
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @07c39f2
 - ledger: {"activeMs":530979,"agent":"gpt-6.2-sol","at":"2026-12-15T22:00:58.979Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3b4d0840-S1/restore-preview-package-proof-coverage-for-the","wallMs":530979}
 - shipped-in: `97035b7dc3f0`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @07c39f2
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @07c39f2
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @07c39f2
+- review-log: approved by gpt-5.6-luna — verified at 97035b7dc3f0, validate exit 0 and tests 22/22 claimed, no recorded run cited; acceptance 2/2: (1) Exact three proof suites passed 22/22 with 116 expectations; typecheck and validate also passed. Four-SDK and historical three-SDK paths plus malformed/missing… (2) Reviewed retained real local evidence JSON: tested commit and worker/archive digests include .NET; joined tool evidence records 41/0 with Maven external skip; … — Independent Luna review against exact merge 02e8c4636. Local .NET evidence was inspected with real archive/worker hashes; Alpine/hosted attribution remains separated from local evidence. No claim that local evidence certifies hosted release.
 
 ## acceptance
 
