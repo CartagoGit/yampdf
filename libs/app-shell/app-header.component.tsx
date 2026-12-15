@@ -2,7 +2,7 @@
 import { h } from 'preact';
 import type { ComponentChildren } from 'preact';
 import type { PreviewLinkLocale } from '../capabilities/preview-link.model.ts';
-import { brandAssetHref } from './brand-assets.constant.ts';
+import { BRAND_LOGO_WIDTH, brandAssetHref, brandLogoSrcSet } from './brand-assets.constant.ts';
 import type { AppNavigationItem } from './navigation.service.ts';
 import { PREFERENCE_TRANSLATIONS } from './preferences.service.ts';
 
@@ -41,6 +41,7 @@ interface AppIdentityProps {
   label?: string;
   href?: string;
   heading?: boolean;
+  responsiveLogo?: boolean;
   translations?: { label?: string; name?: string; description?: string };
 }
 
@@ -50,7 +51,7 @@ export function AppBrandBanner({ assetBase = '/' }: { assetBase?: string }) {
 }
 
 export function AppIdentity({
-  assetBase = '/', locale = 'en', name, description, label, href, heading, translations,
+  assetBase = '/', locale = 'en', name, description, label, href, heading, responsiveLogo = true, translations,
 }: AppIdentityProps) {
   const Title = heading ? 'h1' : 'span';
   const bannerLabel = PREFERENCE_TRANSLATIONS.brandBanner[locale];
@@ -71,7 +72,8 @@ export function AppIdentity({
         <details className="app-shell__banner-disclosure">
           <summary className="brand-mark app-shell__mark" aria-label={bannerLabel} title={bannerLabel}
             data-i18n-aria-label={bannerTranslation} data-i18n-title={bannerTranslation}>
-            <img className="app-logo app-shell__logo" src={logoSrc} alt="" width={52} height={52} decoding="async" />
+            <img className="app-logo app-shell__logo" src={logoSrc} srcSet={responsiveLogo ? brandLogoSrcSet(assetBase) : undefined}
+              alt="" width={BRAND_LOGO_WIDTH} height={BRAND_LOGO_WIDTH} decoding="async" />
           </summary>
           <div className="app-shell__banner-preview"><AppBrandBanner assetBase={assetBase} /></div>
         </details>

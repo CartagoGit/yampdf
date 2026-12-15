@@ -6,6 +6,8 @@ import { spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import { compileAsync } from 'sass';
+import { BRAND_ASSET_DIRECTORY, brandLogoSrcSet } from '../../../libs/app-shell/brand-assets.constant.ts';
+import { buildBrandLogoVariants } from '../../../libs/app-shell/brand-variants.service.ts';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../libs/native/native.helper.ts';
 import { observeScopedEngineExit } from '../../../libs/native/engine-process.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -1059,6 +1061,20 @@ describe('preview server (localhost only, real core)', () => {
 			storedTheme: null,
 		});
 	}, 60000);
+	test('serves the shared responsive logo derivatives and canonical fallback', async () => {
+		const html = await fetch(server.url).then((response) => response.text());
+		expect(html).toContain(`srcset="${brandLogoSrcSet('/')}"`);
+		expect(html).toContain(`src="/${BRAND_ASSET_DIRECTORY}/logo.png"`);
+		for (const { filename, bytes } of await buildBrandLogoVariants(root)) {
+			const response = await fetch(`${server.url}/${BRAND_ASSET_DIRECTORY}/${filename}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toBe('image/png');
+			expect(Buffer.from(await response.arrayBuffer()).equals(bytes)).toBe(true);
+		}
+		const source = await fetch(`${server.url}/${BRAND_ASSET_DIRECTORY}/logo.png`);
+		expect(Buffer.from(await source.arrayBuffer()).equals(readFileSync(join(root, BRAND_ASSET_DIRECTORY, 'logo.png')))).toBe(true);
+		expect((await fetch(`${server.url}/${BRAND_ASSET_DIRECTORY}/logo-208.png`)).status).toBe(404);
+	});
 	test('serves canonical branding assets and the exact Cartago logo variants', async () => {
 		const color = await fetch(`${server.url}/branding/cartago.svg`);
 		const current = await fetch(`${server.url}/branding/cartago-current.svg`);

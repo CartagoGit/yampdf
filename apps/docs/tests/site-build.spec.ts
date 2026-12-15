@@ -2,7 +2,8 @@ import { beforeAll, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from "../../../libs/app-shell/brand-assets.constant.ts";
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, brandLogoSrcSet } from "../../../libs/app-shell/brand-assets.constant.ts";
+import { buildBrandLogoVariants } from "../../../libs/app-shell/brand-variants.service.ts";
 import { buildDocs } from "../src/server/build.script";
 import { copy } from "../src/i18n/site.constant";
 import support from "../../../docs/planning/support-matrix.json";
@@ -41,7 +42,7 @@ test("base-path build keeps links and matrix facts inside the configured path", 
   expect(matrix).not.toContain("<style>");
 });
 
-test("public Docs CLI builds the shared Preact header with its configured base path", () => {
+test("public Docs CLI builds the shared Preact header with its configured base path", async () => {
   const repositoryRoot = join(import.meta.dir, "../../..");
   const result = spawnSync("bun", ["run", "docs:build"], {
     cwd: repositoryRoot,
@@ -62,11 +63,17 @@ test("public Docs CLI builds the shared Preact header with its configured base p
     const published = readFileSync(join(dist, BRAND_ASSET_DIRECTORY, filename));
     expect(published.equals(source), filename).toBe(true);
   }
+  for (const { filename, bytes } of await buildBrandLogoVariants(repositoryRoot)) {
+    const published = readFileSync(join(dist, BRAND_ASSET_DIRECTORY, filename));
+    expect(published.equals(bytes), filename).toBe(true);
+    expect(published.byteLength, filename).toBeLessThan(BRAND_LOGO_MAX_BYTES);
+  }
   for (const localePath of ["", "es"]) {
     for (const route of ["", "distribution", "playground", "benchmarks", "downloads", "downloads/ts"]) {
       const page = readFileSync(join(dist, localePath, route, "index.html"), "utf8");
       expect(page).toContain('href="/yampdf/assets/branding/favicon.svg"');
       expect(page).toContain('src="/yampdf/assets/branding/logo.png"');
+      expect(page).toContain(`srcset="${brandLogoSrcSet("/yampdf/")}"`);
       expect(page).toContain('src="/yampdf/assets/branding/banner.png"');
     }
   }
