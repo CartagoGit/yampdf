@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-11fcc9bb",
+	"slice": "all",
+	"phase": "create",
+	"agent": "mai-code-2",
+	"unit": "wip/create/mai-code-2/x-11fcc9bb-all/preview-studio-ux-and-viewer",
+	"generation": 1,
+	"models": [
+		{
+			"model": "mai-code-2",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-05T13:58:17.408Z"
+}
