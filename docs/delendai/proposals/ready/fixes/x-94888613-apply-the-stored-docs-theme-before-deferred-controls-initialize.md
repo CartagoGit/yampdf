@@ -31,16 +31,16 @@ The release candidate Docs job 152816133257 on develop 89452dec8 reached /yampdf
 
 ### S1 — Use the shared saved-theme source at Docs startup and verify delayed hydration
 - **Status**: pending
-- **Files**: `apps/docs/src/components/site-layout.component.tsx`, `new:apps/docs/src/client/site-theme-bootstrap.ui.ts`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`
+- **Files**: `apps/docs/src/components/site-layout.component.tsx`, `new:apps/docs/src/client/site-theme-bootstrap.ui.ts`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/site-shell.spec.ts`, `apps/docs/tests/site-build.spec.ts`, `libs/app-shell/preferences.service.ts`, `new:libs/capabilities/preview-link-preferences.constant.ts`, `libs/capabilities/preview-link.model.ts`
 - **Gate**: e2e
-- **Decisions**: Compile the existing shared theme preference resolver into a small inline script, applied before CSS at the one static page writer. Keep controls deferred and assert their eventual hydration together with preservation of the first theme on locale and route changes.
+- **Decisions**: Use one lightweight module for the shared locale and theme constants. Preserve the existing preview-link exports, compile the shared resolver into a bounded inline script before CSS, and independently verify deferred selector hydration.
 - acceptance:
   - "Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. When the deferred controls are intentionally delayed, the stored Forest preference is already applied to the new localized route; the selector agrees after hydration and the keyboard, theme contrast, logo and layout checks still pass."
-  - "Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains the shared theme bootstrap before any site CSS and retains the deferred controls under its configured base path."
+  - "Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains a shared theme bootstrap of at most 2 KiB before site CSS and retains the deferred controls under its configured base path."
   - "Run `bun run typecheck` and `bun run validate` before recording the new exact release certification."
 
 ## acceptance
 
 - Run `bun test apps/docs/tests/site-shell.spec.ts --bail`. When the deferred controls are intentionally delayed, the stored Forest preference is already applied to the new localized route; the selector agrees after hydration and the keyboard, theme contrast, logo and layout checks still pass.
-- Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains the shared theme bootstrap before any site CSS and retains the deferred controls under its configured base path.
+- Run `bun test apps/docs/tests/site-build.spec.ts --bail`. The built document contains a shared theme bootstrap of at most 2 KiB before site CSS and retains the deferred controls under its configured base path.
 - Run `bun run typecheck` and `bun run validate` before recording the new exact release certification.
