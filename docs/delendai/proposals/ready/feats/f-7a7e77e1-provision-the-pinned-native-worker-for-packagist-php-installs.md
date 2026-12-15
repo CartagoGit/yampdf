@@ -33,7 +33,7 @@ The PHP Composer package currently resolves only a workspace-built worker or exp
 
 ### S1 — Provision the exact packaged worker on first operation
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/php/src/Client.php`, `new:product/yampdf/bindings/php/src/WorkerProvisionService.php`, `new:product/yampdf/bindings/php/src/worker-assets.json`, `new:product/yampdf/bindings/php/tests/worker-provision.php`
+- **Files**: `product/yampdf/bindings/php/src/Client.php`, `new:product/yampdf/bindings/php/src/WorkerProvisionService.php`, `new:product/yampdf/bindings/php/src/worker-assets.json`, `new:product/yampdf/bindings/php/tests/worker-provision.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: e2e
 - **Decisions**: Embed the byte-identical canonical worker-assets.json from the certified v0.27.0 release bundle, which publishes core 0.11.2 currently used by PHP. Keep existing explicit and development worker behavior. Only an installed client without a worker resolves the certified worker during its first call. Verify the supported target, official release origin, bounded download and cache integrity, and support verified offline reuse. Use the existing toolbox and local Composer package-root rehearsal.
 - acceptance:
