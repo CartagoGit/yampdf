@@ -2,11 +2,13 @@
 id: f-20758728
 title: "f-211de3b3 S1 follow-up: Inline diagnostics identify malformed HTML, stylesheet, JSON and projection source in the owning editor"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-13
 follows: f-211de3b3 S1
+shipped-in:
+  - "9edf4d0c87ed"
 ---
 
 # f-20758728 — f-211de3b3 S1 follow-up: Inline diagnostics identify malformed HTML, stylesheet, JSON and projection source in the owning editor
@@ -32,7 +34,7 @@ The review of f-211de3b3 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Inline diagnostics identify malformed HTML, stylesheet, JSON and projection source in the owning editor
-- **Status**: review
+- **Status**: done
 - **Files**: `new:apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/src/application/studio-controller.service.ts`
 - **Gate**: e2e
 - **Decisions**: none
@@ -42,10 +44,16 @@ The review of f-211de3b3 S1 delegated these criteria here (follow-up), so the re
 - criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @82db38e
 - criterion-evidence: 2 pass apps/preview/tests/browser.spec.ts @82db38e
 - shipped-in: `9edf4d0c87ed`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @82db38e
 - criterion-evidence: 2 pass apps/preview/tests/browser.spec.ts @82db38e
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @82db38e
+- criterion-evidence: 2 pass apps/preview/tests/browser.spec.ts @82db38e
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @82db38e
+- criterion-evidence: 2 pass apps/preview/tests/browser.spec.ts @82db38e
+- review-log: approved by gpt-5.6-luna — verified at 9edf4d0c87ed, validate exit 0 and tests 39/39 claimed, no recorded run cited; acceptance 2/2: (1) retained f-20758728-unit-deliver.log reports focused 1/0/2 and full browser criteria pass; fresh editor suite 39 pass, 842 expect calls (2) retained f-20758728-unit-deliver.log reports both generated criteria pass; fresh editor suite and validate pass — Approved as genuine gpt-5.6-luna. Exact shipped source 9edf4d0c87ed, canonical integration a3c32a93e523323a8c6ce5e79c70ad8efb7896fb. Fresh owned editor suite 39/39 with 842 expect calls and validate PASS. Retained literal browser evidence covers MutationObserver red reproduction, focused 1/0/2, and both requested browser criteria; scope is inline diagnostics and preservation of generated status/summary.
 
 ## acceptance
 

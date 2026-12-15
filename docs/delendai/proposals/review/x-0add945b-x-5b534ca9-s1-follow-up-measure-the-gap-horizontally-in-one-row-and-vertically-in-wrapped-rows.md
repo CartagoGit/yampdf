@@ -2,7 +2,7 @@
 id: x-0add945b
 title: "x-5b534ca9 S1 follow-up: Measure the gap horizontally in one row and vertically in wrapped rows"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-12
@@ -31,12 +31,15 @@ The review of x-5b534ca9 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Measure the gap horizontally in one row and vertically in wrapped rows
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` verifies the final PDF stays nonblank across tabs, templates, reload and hot reload on both desktop and wrapped mobile widths. — proven by apps/preview/tests/browser.spec.ts"
+- shipped-in: `9d7bf974311f`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
