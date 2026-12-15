@@ -272,6 +272,7 @@ export interface PreviewServer {
 	port: number;
 	url: string;
 	stop(): void;
+	stopAndWaitForClientBuild(): Promise<void>;
 }
 
 function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
@@ -1374,25 +1375,30 @@ export async function createPreviewServer(opts: {
 		throw error;
 	}
 
+	function stop(): void {
+		if (stopped) return;
+		stopped = true;
+		healthLifetime.abort();
+		supersedePendingFinal();
+		retireFinalSession();
+		drafts.close();
+		reload.stop();
+		publicWatcher?.close();
+		for (const watcher of clientWatchers.values()) watcher.close();
+		clientWatchers.clear();
+		for (const client of liveClients) {
+			try { client.close(); } catch {}
+		}
+		liveClients.clear();
+		server.stop(true);
+	}
 	return {
 		port: server.port ?? opts.port ?? 4780,
 		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
-		stop() {
-			if (stopped) return;
-			stopped = true;
-			healthLifetime.abort();
-			supersedePendingFinal();
-			retireFinalSession();
-			drafts.close();
-			reload.stop();
-			publicWatcher?.close();
-			for (const watcher of clientWatchers.values()) watcher.close();
-			clientWatchers.clear();
-			for (const client of liveClients) {
-				try { client.close(); } catch {}
-			}
-			liveClients.clear();
-			server.stop(true);
+		stop,
+		async stopAndWaitForClientBuild() {
+			stop();
+			await reload.waitForIdle();
 		},
 	};
 }

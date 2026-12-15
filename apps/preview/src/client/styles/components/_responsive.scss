@@ -1,12 +1,3 @@
-/* ---------- theme transition ---------- */
-:root[data-theme-transition='1'],
-:root[data-theme-transition='1'] *,
-:root[data-theme-transition='1'] *::before,
-:root[data-theme-transition='1'] *::after {
-	transition-duration: var(--speed-theme) !important;
-	transition-timing-function: var(--motion-emphasized) !important;
-}
-
 /* ---------- responsive workspace ---------- */
 @media (max-width: 1080px) {
 	.app-bar { flex-wrap: wrap; }

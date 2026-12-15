@@ -1,3 +1,5 @@
+import { PREFERENCE_TRANSLATIONS } from '../../../../libs/app-shell/preferences.service.ts';
+
 // YamPdf preview inspector — i18n dictionaries (PROJECT-POLICY §4: every
 // visual surface multi-language en/es). Complete key parity is tested.
 export const LANGS = ['en', 'es'] as const;
@@ -165,11 +167,7 @@ export const STRINGS = {
 	viewerError: { en: 'The PDF was generated, but the in-page viewer could not display it.', es: 'El PDF se generó, pero el visor interno no pudo mostrarlo.' },
 	errorPrefix: { en: 'Error', es: 'Error' },
 	serverDown: { en: 'Cannot reach the preview server. Start it with: bun run preview', es: 'No se puede contactar con el servidor. Arráncalo con: bun run preview' },
-	themeBrand: { en: 'Brand', es: 'Marca' },
-	themeLight: { en: 'Light', es: 'Claro' },
-	themeDark: { en: 'Dark', es: 'Oscuro' },
-	language: { en: 'Language', es: 'Idioma' },
-	theme: { en: 'Theme', es: 'Tema' },
+	...PREFERENCE_TRANSLATIONS,
 	previewFrame: { en: 'PDF preview', es: 'Vista previa del PDF' },
 	pageSingular: { en: 'page', es: 'página' },
 	pagePlural: { en: 'pages', es: 'páginas' },
