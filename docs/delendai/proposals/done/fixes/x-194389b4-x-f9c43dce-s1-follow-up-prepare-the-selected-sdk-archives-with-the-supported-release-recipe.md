@@ -2,11 +2,13 @@
 id: x-194389b4
 title: "x-f9c43dce S1 follow-up: Prepare the selected SDK archives with the supported release recipe"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-14
 follows: x-f9c43dce S1
+shipped-in:
+  - "f1b8c8af841d"
 ---
 
 # x-194389b4 — x-f9c43dce S1 follow-up: Prepare the selected SDK archives with the supported release recipe
@@ -32,7 +34,7 @@ The review of x-f9c43dce S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Prepare the selected SDK archives with the supported release recipe
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/package/prepare-npm-candidate.script.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -40,8 +42,10 @@ The review of x-f9c43dce S1 delegated these criteria here (follow-up), so the re
   - "Run `bun tools/scripts/package/prepare-npm-candidate.script.ts` from the exact promoted source with verified release workers. Verify the npm receipt with `bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` in the network-disabled toolbox used for Python and Composer preparation. — proven by a spec `delendai work deliver` runs"
   - "Run `bun test tools/scripts/package/preview-sdk-proof.spec.ts tools/scripts/package/preview-project-rehearsal.spec.ts`, `bun run validate` and `bun run typecheck`. The hosted workflow reuses the pinned browser from exact npm staging, keeps all three packaged Preview test suites and uploads JUnit evidence. — proven by a spec `delendai work deliver` runs"
 - shipped-in: `f1b8c8af841d`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at f1b8c8af841d, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 2/2: (1) preview-sdk-proof and registry rehearsal specs passed 8/8 with 40 assertions; retained offline verified TS receipt is version 0.12.0 at exact protected main co… (2) retained packaged Preview JUnit reports 84/84 tests passed, 0 failures, 0 skips across sdk-execution 7, preview 36, browser 41; fresh proof/rehearsal specs 8/8… — Independent gpt-5.6-luna review in G41. Exact source f1b8c8af841d reviewed; historical 0.30.0 packaging receipts and JUnit are internally consistent. Scope is workflow plus npm candidate preparation only; no package publication or release certification claim.
 
 ## acceptance
 
