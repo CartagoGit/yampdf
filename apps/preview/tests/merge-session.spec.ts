@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expectedMergeRevision, readMergeRequest } from '../src/server/pdf-merge.service.ts';
@@ -7,11 +7,13 @@ import { createPreviewServer } from '../src/server/preview.script.ts';
 import { encryptedOnePagePdf, onePagePdf } from './synthetic-pdf.helper.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
-function pdfFilesUnder(root: string): string[] {
+function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints')): string[] {
 	if (!existsSync(root)) return [];
 	return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
 		const path = join(root, entry.name);
-		if (entry.isDirectory()) return pdfFilesUnder(path);
+		// Checkpoints contain validation artifacts, outside the Preview cache lifecycle.
+		if (path === checkpointArchive) return [];
+		if (entry.isDirectory()) return pdfFilesUnder(path, checkpointArchive);
 		return entry.isFile() && entry.name.toLowerCase().endsWith('.pdf') ? [path] : [];
 	}).sort();
 }
@@ -89,6 +91,24 @@ test('merge upload deadline cancels a body that stops delivering data', async ()
 		diagnostic: { code: 'RENDER_TIMEOUT', operation: 'merge' },
 	});
 	expect(cancelled).toBe(true);
+});
+
+test('merge cache snapshots exclude only the archived evidence root', () => {
+	const cache = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-cache-'));
+	const archived = join(cache, 'checkpoints', 'composer', '.locks');
+	try {
+		mkdirSync(archived, { recursive: true });
+		writeFileSync(join(archived, 'historical.pdf'), 'synthetic archive witness');
+		chmodSync(archived, 0o000);
+		const live = join(cache, 'render', 'checkpoints');
+		mkdirSync(live, { recursive: true });
+		const livePdf = join(live, 'output.pdf');
+		writeFileSync(livePdf, 'synthetic product cache witness');
+		expect(pdfFilesUnder(cache)).toEqual([livePdf]);
+	} finally {
+		if (existsSync(archived)) chmodSync(archived, 0o700);
+		rmSync(cache, { recursive: true, force: true });
+	}
 });
 
 test('merge publishes one viewer-only generation and refusals preserve it', async () => {
