@@ -2,7 +2,7 @@
 id: r-f7a01693
 title: "Use the canonical YamPdf logo, banner and favicon in every app"
 kind: refactor
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-15
@@ -37,6 +37,7 @@ The shared header presently uses the favicon as its logo and the site builder pu
   - "`bun test --bail apps/docs/tests/site-build.spec.ts apps/docs/tests/site-shell.spec.ts` verifies original branding assets, responsive placement and keyboard disclosure in EN and ES."
   - "`bun test apps/preview/tests/design.spec.ts` verifies the Preview identity, app shell geometry and canonical asset routes."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `2c1366c974d5`
 
 ## acceptance
 
@@ -47,4 +48,4 @@ The shared header presently uses the favicon as its logo and the site builder pu
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6-luna","at":"2026-12-15T00:46:34.357Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6-luna/r-f7a01693-all-G2/canonical-shell-brand-assets"}
+- ledger: {"activeMs":433000,"agent":"gpt-6-luna","at":"2026-12-15T00:46:34.357Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6-luna/r-f7a01693-all-G2/canonical-shell-brand-assets","wallMs":433000}
