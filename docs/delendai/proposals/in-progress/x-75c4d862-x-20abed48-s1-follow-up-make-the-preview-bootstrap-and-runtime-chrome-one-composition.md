@@ -37,6 +37,7 @@ The review of x-20abed48 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "The focused Preview tests prove preview-command and pdfview no longer import pdfjs-dist or formatter code before first PDF/editor action; a real initial-bundle or request-graph assertion records zero eager PDF.js/formatter chunks; first PDF use preserves worker retry, range and cancellation behavior. — proven by apps/preview/tests/preview.spec.ts, apps/preview/tests/preview-ui.unit.spec.ts, apps/preview/tests/editor.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @2948d0d
 
 ## acceptance
 
