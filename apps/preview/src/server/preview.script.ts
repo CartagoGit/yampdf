@@ -7,6 +7,9 @@
 // Tools convention §3.1 (TS + Bun). Launch: bun run preview
 // (builds the native core on demand — single deployable command).
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { h } from 'preact';
+import { render as renderHtml } from 'preact-render-to-string';
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS } from '../../../../libs/app-shell/brand-assets.constant.ts';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
@@ -38,6 +41,7 @@ import { renderLocalRepeatToFile, reportOwnedRepeatCleanup, type LocalRepeatPubl
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
+import { PreviewChrome } from '../../../../libs/app-shell/preview-chrome.component.tsx';
 import {
 	compileTypeScriptProjectionSource,
 	executeServerProjection,
@@ -993,7 +997,15 @@ export async function createPreviewServer(opts: {
 					return await commitMerge(req);
 				}
 				if (url.pathname === '/' || url.pathname === '/index.html') {
-					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+					const html = await Bun.file(join(HERE, '../../public/index.html')).text();
+					const locale = url.searchParams.get('locale') === 'es' ? 'es' : 'en';
+					const chrome = renderHtml(h(PreviewChrome, {
+						translateInPlace: true,
+						locale,
+						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace' }),
+					}));
+					const localizedHtml = html.replace('<html lang="en"', `<html lang="${locale}"`);
+					return new Response(localizedHtml.replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
 					return previewAssetResponse(req, clientAssets.app);
@@ -1025,9 +1037,10 @@ export async function createPreviewServer(opts: {
 						'connection': 'keep-alive',
 					} });
 				}
-				if (url.pathname === '/favicon.svg') {
-					// Canonical brand asset, referenced in place (policy §4: never copied).
-					return new Response(Bun.file(join(ROOT, 'assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+				const brandAsset = url.pathname === '/favicon.svg' ? BRAND_ASSETS.favicon : Object.values(BRAND_ASSETS)
+					.find(({ filename }) => url.pathname === `/${BRAND_ASSET_DIRECTORY}/${filename}`);
+				if (brandAsset) {
+					return new Response(Bun.file(join(ROOT, BRAND_ASSET_DIRECTORY, brandAsset.filename)), { headers: { 'content-type': brandAsset.contentType } });
 				}
 				if (url.pathname === '/branding/cartago.svg' || url.pathname === '/branding/cartago-current.svg') {
 					const asset = url.pathname.slice('/branding/'.length);

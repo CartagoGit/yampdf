@@ -71,12 +71,30 @@ test("the built Docs shell supports keyboard navigation and readable themes", as
             footer: document.querySelector('footer')?.classList.contains('app-shell__footer'),
             alternate: document.querySelector('#lang option[data-href]')?.getAttribute('data-href'),
             benchmarks: document.querySelector('header nav a[href*="benchmarks"]')?.getAttribute('href'),
-          }))()`)).toEqual({ locale, active: base + route, logo: base + "assets/branding/favicon.svg", footer: true, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
+          }))()`)).toEqual({ locale, active: base + route, logo: base + "assets/branding/logo.png", footer: true, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
 
           await press(browser.client, "Tab", "Tab", 9);
           expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
           await press(browser.client, "Enter", "Enter", 13);
           expect(await browser.client.evaluate('document.activeElement?.id')).toBe("site-content");
+
+          expect(await browser.client.evaluate(`(() => {
+            const summary = document.querySelector('.app-shell__banner-disclosure summary');
+            summary.focus();
+            return { label: summary.getAttribute('aria-label'), focused: document.activeElement === summary };
+          })()`)).toEqual({ label: locale === "es" ? "Ver el banner de YamPdf" : "View YamPdf banner", focused: true });
+          await press(browser.client, " ", "Space", 32);
+          expect(await browser.client.evaluate("document.querySelector('.app-shell__banner-disclosure').open")).toBe(true);
+          expect(await browser.client.evaluate(`(async () => {
+            const disclosure = document.querySelector('.app-shell__banner-disclosure');
+            const image = disclosure.querySelector('img.app-shell__banner-image');
+            const { left, right, width } = image.getBoundingClientRect();
+            await image.decode();
+            return { open: disclosure.open, width: image.naturalWidth,
+              fits: left >= 0 && right <= innerWidth && width > 0 };
+          })()`)).toEqual({ open: true, width: 1672, fits: true });
+          await press(browser.client, " ", "Space", 32);
+          expect(await browser.client.evaluate("document.querySelector('.app-shell__banner-disclosure').open")).toBe(false);
 
           expect(await browser.client.evaluate(`getComputedStyle(document.querySelector('header nav a')).transitionProperty`)).toContain("color");
           const resultAnimation = `(() => {
