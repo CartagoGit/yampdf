@@ -2,7 +2,7 @@
 id: r-5c8ff4e8
 title: "r-a063d1b3 S1 follow-up: Create shared Sass and Preact panel/action primitives and migrate Preview"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
