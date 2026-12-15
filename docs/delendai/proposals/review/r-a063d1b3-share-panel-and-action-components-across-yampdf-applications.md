@@ -31,7 +31,7 @@ The public applications now share theme tokens, header, preferences, selectors a
 - global_gate: none
 
 ### S1 — Create shared Sass and Preact panel/action primitives and migrate Preview
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:libs/app-shell/_primitives.scss`, `new:libs/app-shell/app-panel.component.tsx`, `new:libs/app-shell/app-action.component.tsx`, `libs/app-shell/_theme.scss`, `libs/app-shell/_chrome.scss`, `libs/app-shell/preferences.component.tsx`, `libs/app-shell/dropdown.ui.ts`, `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/client/styles/components/_buttons.scss`, `apps/preview/src/client/components/app-shell.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/public/index.html`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/preview-ui.unit.spec.ts`, `apps/preview/tests/dropdown.spec.ts`, `apps/preview/tests/view-source.helper.ts`
 - **Gate**: e2e
 - **Decisions**: Use concrete AppPanel, AppActionLink and AppActionButton Preact wrappers with typed semantic elements and prop forwarding. Use the same Sass source for shared surface/action primitives and let app-specific classes provide geometry. Keep Preview .panel, .editor-panel, .result-panel, .panel-head, .panel-actions and #render selectors intact; preserve the transparent workbench. Store the existing three accent colors once as Sass custom-property tokens and resolve only the statically allowlisted brand/light/dark keys in preferences and dropdown code.
@@ -41,6 +41,12 @@ The public applications now share theme tokens, header, preferences, selectors a
   - "`bun test apps/preview/tests/preview-ui.unit.spec.ts --bail` proves preference swatches resolve only brand/light/dark tokens from shared Sass and contain no duplicated accent hex values."
   - "`bun run typecheck` and `bun run validate` pass with shared Preview/AppShell source."
 - shipped-in: `3063f073fb70`
+- review-state: delegated
+- review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- follow-up: r-5c8ff4e8
+- review-log: requested_changes by mai-code-2-flash — C3 passed: preview-ui.unit25/25,2066 expect. C4 passed: typecheck0, validate PASS. S2 acceptance suite passed20/21,1 skip,272 expect. Objection is scoped to re-delivery3b86c9bdf72b7782420e81e0f548e66d508ef620: C1 design dropdown flag markup and C2 browser continuity null-value failure.; unmet: `bun test apps/preview/tests/preview-ui.unit.spec.ts apps/preview/tests/design.spec.ts --bail` proves AppPanel and action wrappers preserve existing elements, attributes, IDs/classes and variants, while Sass mixins add no global selectors. => The preview UI unit spec passes25/25 with2066 expect(), but the combined design rerun bailed on a real design spec failure: the dropdown test "all selects are enhanced and carry local flags, logos, and theme swatches" expected data-icon-src="/assets/preview/flags/en.svg" but received the unhydrated app-shell HTML. The isolated rerun reproduced the failure in483ms/1 fail, so C1 is unmet.; unmet: `bun test apps/preview/tests/browser.spec.ts --bail` proves Preview panel geometry, transparent workbench behavior, keyboard focus and theme colors at 1440x900, 1280x640 and 390x844 in brand, light and dark. => The full browser suite failed after29 tests in219.42s at 1440px S4 report-render continuity: Cannot set properties of null (setting "value"). The isolated rerun reproduced it in8145.83ms/1 fail. It did not complete 1280/390 or all theme coverage, so C2 is unmet.
+- review-attribution: gpt-6-luna from commit 3b86c9bdf72b names refs/heads/wip/create/gpt-6-luna/r-a063d1b3-all-G3/shared-ui-primitives (3b86c9bdf72b7782420e81e0f548e66d508ef620), opened by mai-code-2-flash
 
 ### S2 — Adopt shared panel/action primitives in Docs, Downloads and Benchmarks
 - **Status**: pending
