@@ -20,6 +20,8 @@ use crate::pdf::image_dedup_service::{
 
 #[path = "pdf_service/bounded_pdf_writer_service.rs"]
 pub(super) mod bounded_pdf_writer_service;
+#[path = "pdf_service/bulk_merge_form_service.rs"]
+mod bulk_merge_form_service;
 #[path = "pdf_service/bulk_merge_service.rs"]
 mod bulk_merge_service;
 pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
