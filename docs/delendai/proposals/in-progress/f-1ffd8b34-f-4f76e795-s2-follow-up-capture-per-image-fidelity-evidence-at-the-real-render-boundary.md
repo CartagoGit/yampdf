@@ -37,6 +37,7 @@ The review of f-4f76e795 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass. — proven by tools/scripts/rust/native.helper.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/rust/native.helper.spec.ts @e49f36a
 
 ## acceptance
 
