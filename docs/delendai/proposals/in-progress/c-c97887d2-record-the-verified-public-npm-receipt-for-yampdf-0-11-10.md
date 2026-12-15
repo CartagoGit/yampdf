@@ -38,6 +38,7 @@ Protected promotion #56 released v0.29.0 at 576fd38866553fbbf3cbfca8ae78238ef88f
   - "`bun tools/scripts/release/engine/record-npm.script.ts v0.29.0 ts/v0.11.10 49472142565 1` verifies GitHub Actions provenance, tarball integrity and component Release attachment and repeats byte-for-byte."
   - "`bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` proves the immutable receipt and shared distribution projections without erasing any previous version."
   - "`bun run typecheck` and `bun run validate` pass and the public registry reports the correct highest available lifecycle tag before the receipt is delivered."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/record-npm.spec.ts @3e08384
 
 ## acceptance
 
