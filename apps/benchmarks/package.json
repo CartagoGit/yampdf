@@ -1,0 +1,12 @@
+{
+  "name": "@yampdf/benchmarks",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "bun src/server/studio.script.ts"
+  },
+  "dependencies": {
+    "preact": "catalog:",
+    "preact-render-to-string": "6.8.4"
+  }
+}
