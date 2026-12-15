@@ -2,7 +2,7 @@
 // Installs the single SDK npm tarball offline and exercises its native worker.
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
@@ -10,6 +10,7 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeTestPath, chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
+import { pdfPageFixture } from '../benchmark/benchmark.service.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const retainArchives = process.argv[2] === '--retain-archives' && process.argv.length === 3;
@@ -37,9 +38,6 @@ const engineReceipt = JSON.parse(readFileSync(join(dirname(dirname(enginePath)),
 if (engineReceipt.version !== chromeToolchain.version || engineReceipt.sha256 !== enginePin.sha256 || engineReceipt.binarySha256 !== engineSha256) {
 	throw new Error('managed browser differs from its verified cache receipt or checked-in archive pin');
 }
-const fixture = join(product.core, 'tests/fixtures/signatures/certification.pdf');
-if (!existsSync(fixture)) throw new Error(`synthetic PDF fixture is missing: ${fixture}`);
-
 const pdfTextScript = String.raw`
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -131,7 +129,11 @@ mkdirSync(emptyPath);
 mkdirSync(inputs);
 for (const directory of [consumer, bunConsumer]) writeFileSync(join(directory, 'package.json'), JSON.stringify({ name: 'yampdf-native-offline-consumer', version: '0.0.0', private: true }, null, 2));
 const input = join(inputs, 'fixture with spaces.pdf');
-copyFileSync(fixture, input);
+const unsignedFixture = Buffer.from(pdfPageFixture(0));
+if (unsignedFixture.includes(Buffer.from('/Perms')) || unsignedFixture.includes(Buffer.from('/Sig'))) {
+	throw new Error('npm native smoke fixture must be unsigned and free of certification metadata');
+}
+writeFileSync(input, unsignedFixture);
 const output = join(consumer, 'merged output with spaces.pdf');
 const esmFile = join(consumer, 'consumer.mjs');
 const cjsFile = join(consumer, 'consumer.cjs');
