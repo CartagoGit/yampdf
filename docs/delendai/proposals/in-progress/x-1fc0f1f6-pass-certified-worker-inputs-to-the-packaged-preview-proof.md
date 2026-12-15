@@ -37,6 +37,7 @@ The release proof contains an unterminated Bash quote and does not provide verif
 - acceptance:
   - "`bun test tools/scripts/ci/preview-sdk-workflow.spec.ts` proves Bash syntax and both release variants, including read-only worker inputs in the network-disabled invocation."
   - "`bun run validate` and `bun run typecheck` pass."
+- criterion-evidence: 1 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @90cd151
 
 ## acceptance
 
