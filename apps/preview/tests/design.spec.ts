@@ -16,6 +16,7 @@ import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 import { capturePreviewStylesheet, previewStylesheetRevision } from './preview-stylesheet.fixture.ts';
+import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, brandAssetHref } from '../../../libs/app-shell/brand-assets.constant.ts';
 import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
@@ -353,7 +354,10 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
 			expect(roots).toContain(hex);
 		}
-		expect(brand).toContain('--ACCENT: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-BRAND: #7FD6CC');
+		expect(roots).toContain('--THEME-SWATCH-LIGHT: #2E6FD8');
+		expect(roots).toContain('--THEME-SWATCH-DARK: #3FE0D0');
+		expect(brand).toContain('--ACCENT: VAR(--THEME-SWATCH-BRAND)');
 		expect(brand).toContain('--ACCENT-2: #7898C8');
 	});
 	test('light and dark themes exist besides brand', () => {
@@ -430,7 +434,8 @@ describe('custom animated dropdowns', () => {
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
-		expect(html).toContain('data-swatch="#7FD6CC"');
+		expect(html).toContain('data-swatch="brand"');
+		expect(html).not.toMatch(/data-swatch="#[0-9a-f]{6}"/i);
 		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
 		expect(dd).toContain('technology-icon');
 		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");
@@ -459,9 +464,25 @@ describe('themed scrollbars', () => {
 
 describe('real app logo + owner footer', () => {
 	test('header shows the canonical app logo served in place', () => {
-		expect(html).toContain('logoSrc="/favicon.svg"');
+		expect(html).toContain("brandAssetHref(assetBase, 'logo')");
+		expect(html).toContain("brandAssetHref(assetBase, 'banner')");
 		expect(html).toContain('className="app-logo app-shell__logo" src={logoSrc}');
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
+	});
+	test('Preview serves the original brand assets with the correct MIME types', async () => {
+		const { url } = await getDesignServer();
+		const files = await Promise.all(Object.entries(BRAND_ASSETS).map(async ([name, { filename, contentType }]) => {
+			const response = await fetch(`${url}/${BRAND_ASSET_DIRECTORY}/${filename}`);
+			const body = Buffer.from(await response.arrayBuffer());
+			return { name, status: response.status, type: response.headers.get('content-type'), contentType,
+				matches: body.equals(readFileSync(join(ROOT, BRAND_ASSET_DIRECTORY, filename))) };
+		}));
+		for (const { name, status, type, contentType, matches } of files) {
+			expect({ status, type, matches }, name).toEqual({ status: 200, type: contentType, matches: true });
+		}
+		const alias = await fetch(`${url}/favicon.svg`);
+		expect(alias.status).toBe(200);
+		expect(Buffer.from(await alias.arrayBuffer()).equals(readFileSync(join(ROOT, brandAssetHref('', 'favicon'))))).toBe(true);
 	});
 	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
 		expect(html).toContain('data-ui-icon="code"');
