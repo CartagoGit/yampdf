@@ -2,7 +2,7 @@
 id: f-7cf24abb
 title: "f-e70bcb91 S1 follow-up: Install a locally packed npm SDK with its matching native worker"
 kind: feat
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-13
@@ -31,7 +31,7 @@ The review of f-e70bcb91 S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Generate versioned, reproducible TypeScript consumer profiles
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/package/consumer-runtime-profiles.script.ts`, `new:tools/scripts/package/consumer-runtime-pins.json`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/package/language-runtime-provision.service.ts`
 - **Gate**: e2e
 - **Decisions**: Provide an explicit preparation command using checksum-pinned Linux x64 Node distributions and compiler tarballs, verified SDK and worker packs, and the managed browser pin. Persist generated paths only in the caller's ignored workspace output. Keep ordinary consumer execution offline and never provision implicitly. Use the existing toolbox or verified curl/tar host tools.
