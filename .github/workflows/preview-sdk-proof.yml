@@ -1,0 +1,193 @@
+name: Preview packaged SDK proof
+
+on:
+  workflow_call:
+    inputs:
+      project_tag:
+        required: true
+        type: string
+      promotion:
+        required: true
+        type: string
+      npm_candidate_artifact:
+        description: Same-run receipt and archive that the npm publisher must use
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      project_tag:
+        description: Annotated YamPdf project release tag
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR number
+        required: true
+        type: string
+      build_worker_proof:
+        description: Build the verified native worker bundle for a release with no new npm tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: preview-sdk-proof-${{ inputs.project_tag }}
+  cancel-in-progress: false
+
+jobs:
+  prepare-workers:
+    if: inputs.build_worker_proof == true && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/worker-artifacts.yml
+    with:
+      project_tag: ${{ inputs.project_tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+      project_rehearsal: true
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+
+  package-execution:
+    needs: prepare-workers
+    if: >-
+      ${{ !cancelled() &&
+          ((inputs.build_worker_proof == true && needs.prepare-workers.result == 'success') ||
+           (inputs.build_worker_proof != true && needs.prepare-workers.result == 'skipped')) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+      PROJECT_TAG: ${{ inputs.project_tag }}
+      PROMOTION_PR: ${{ inputs.promotion }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-lts-version
+          package-manager-cache: false
+      - uses: dtolnay/rust-toolchain@1.99.0
+      - name: Fetch certified project evidence
+        id: project
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_WORKER_PROOF: ${{ needs.prepare-workers.outputs.artifact_name }}
+        run: |
+          bun -e '
+            import { verifyPreviewProjectRehearsal } from "./tools/scripts/package/preview-project-rehearsal.service.ts";
+            const { PROJECT_TAG, PROMOTION_PR } = process.env;
+            if (!PROJECT_TAG || !PROMOTION_PR || !/^[1-9]\d*$/.test(PROMOTION_PR)) throw new Error("Specify a project release tag and promotion PR");
+            const proof = verifyPreviewProjectRehearsal({ tag: PROJECT_TAG, pullRequest: Number(PROMOTION_PR) }, process.cwd());
+            console.log(JSON.stringify(proof));
+          ' > "$RUNNER_TEMP/yampdf-project-proof.json"
+          commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-project-proof.json")
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          gh release view "$PROJECT_TAG" --json isDraft --jq '.isDraft' | grep -Fx false
+          mkdir -p "$RUNNER_TEMP/yampdf-proof-workers"
+          if [[ -z "$BUILT_WORKER_PROOF" ]]; then
+            gh release download "$PROJECT_TAG" --dir "$RUNNER_TEMP/yampdf-proof-workers" \
+              --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
+              --pattern SHA256SUMS --pattern 'yampdf-worker-*'
+          fi
+      - uses: actions/download-artifact@v7
+        if: needs.prepare-workers.outputs.artifact_name != ''
+        with:
+          name: ${{ needs.prepare-workers.outputs.artifact_name }}
+          path: ${{ runner.temp }}/yampdf-proof-workers
+      - uses: actions/download-artifact@v7
+        if: inputs.npm_candidate_artifact != ''
+        with:
+          name: ${{ inputs.npm_candidate_artifact }}
+          path: ${{ runner.temp }}/yampdf-preview-npm-candidate
+      - name: Prepare and install SDKs from the certified release tree
+        env:
+          PROJECT_COMMIT: ${{ steps.project.outputs.commit }}
+          NPM_CANDIDATE_ARTIFACT: ${{ inputs.npm_candidate_artifact }}
+        run: |
+          source="$RUNNER_TEMP/yampdf-proof-source"
+          seed="$RUNNER_TEMP/yampdf-proof-dependencies"
+          mkdir -p "$seed/cargo"
+          git clone --no-hardlinks --no-checkout . "$source"
+          git -C "$source" checkout --detach "$PROJECT_COMMIT"
+          npm_candidate="$RUNNER_TEMP/yampdf-preview-npm-candidate"
+          if [[ -n "$NPM_CANDIDATE_ARTIFACT" ]]; then
+            (cd "$npm_candidate" && sha256sum --strict --check SHA256SUMS)
+            npm_version=$(jq -er '.versions.ts' "$source/releases/state.json")
+            npm_receipt="$source/.cache/yampdf/registry-candidates/$PROJECT_COMMIT/ts"
+            mkdir -p "$npm_receipt"
+            cp -- "$npm_candidate/receipt.json" "$npm_candidate/yampdf-$npm_version.tgz" "$npm_receipt/"
+          fi
+          bun install --frozen-lockfile
+          bun run toolbox build
+          bun run build
+          (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$RUNNER_TEMP/yampdf-proof-workers" \
+            bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts")
+          mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
+          ln -sT "$source/.cache/yampdf/engine" "$GITHUB_WORKSPACE/.cache/yampdf/engine"
+          docker_args=(--rm --pull=never --user "$(id -u):$(id -g)" -e HOME=/tmp
+            -e CARGO_HOME=/dependency-seed/cargo
+            -v "$source:/work" -v "$seed:/dependency-seed" -w /work)
+          docker run "${docker_args[@]}" yampdf-toolbox bash -euc '
+            cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
+          '
+          dotnet_enabled=false
+          dotnet_capability="$source/product/yampdf/bindings/dotnet/capability.json"
+          if [[ -f "$dotnet_capability" ]]; then
+            dotnet_enabled=$(jq -r 'any(.languages[]; .sdkExecution.runtime == "dotnet")' "$dotnet_capability")
+          fi
+          docker run "${docker_args[@]}" --network none yampdf-toolbox bash -euc '
+            bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts
+            components=(python php)
+            if [[ "$1" == true ]]; then components+=(dotnet); fi
+            for component in "${components[@]}"; do
+              bun tools/scripts/package/registry-candidate.script.ts "--prepare-component=$component"
+            done
+          ' prepare-preview-sdks "$dotnet_enabled
+      - name: Run selected SDK Preview and browser proofs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROJECT_COMMIT: ${{ steps.project.outputs.commit }}
+        run: |
+          output="$GITHUB_WORKSPACE/.cache/yampdf/preview-sdk-release-proof"
+          bun tools/scripts/package/preview-sdk-proof.script.ts \
+            --receipts "$RUNNER_TEMP/yampdf-proof-source/.cache/yampdf/registry-candidates/$PROJECT_COMMIT" \
+            --workers "$RUNNER_TEMP/yampdf-proof-workers" \
+            --engine "$GITHUB_WORKSPACE/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell" \
+            --output "$output" --project-tag "$PROJECT_TAG" --promotion-pr "$PROMOTION_PR"
+          env -u GH_TOKEN YAMPDF_SDK_EXECUTION_PROOF=package \
+            YAMPDF_SDK_EXECUTION_TEST_PLAN="$output/plan.json" \
+            YAMPDF_PREVIEW_SDK_TEST_MANIFEST="$output/preview-publication.json" \
+            bun test --reporter=junit --reporter-outfile="$RUNNER_TEMP/preview-sdk-junit.xml" \
+              apps/preview/tests/sdk-execution.spec.ts apps/preview/tests/preview.spec.ts \
+              apps/preview/tests/browser.spec.ts --bail 2>&1 | tee "$RUNNER_TEMP/preview-sdk-test.log"
+          env -u GH_TOKEN bun tools/scripts/package/preview-sdk-proof.script.ts \
+            --output "$output" --record-junit "$RUNNER_TEMP/preview-sdk-junit.xml"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: preview-sdk-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/yampdf-project-proof.json
+            ${{ runner.temp }}/preview-sdk-test.log
+            ${{ runner.temp }}/preview-sdk-junit.xml
+            .cache/yampdf/preview-sdk-release-proof/project-rehearsal.json
+            .cache/yampdf/preview-sdk-release-proof/proof-receipt.json
+            .cache/yampdf/preview-sdk-release-proof/dotnet-execution.json
+            .cache/yampdf/preview-sdk-release-proof/rehearsal-receipts
+          include-hidden-files: true
+          retention-days: 14
