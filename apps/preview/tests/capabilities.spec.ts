@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { SDK_RENDER_OPERATIONS } from '../../../libs/capabilities/capability.model.ts';
@@ -11,11 +9,10 @@ import bindingSchema from '../../../product/yampdf/bindings/capability.schema.js
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { prepareNativeWorker } from '../../../libs/native/native.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-const SHARED_ENGINE = join('/home/cartago/_projects/yampdf', '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 let server: PreviewServer | null = null;
 
 // Prepare the native fixture before Bun enters the five-second beforeAll hook.
@@ -24,20 +21,57 @@ let server: PreviewServer | null = null;
 // browser assertion runs. Warm worktrees pay no cost here.
 prepareNativeWorker();
 
+// Shared by the diagnostic and the real pointer fixture.
+const controlGeometry = String.raw`
+	const frame = () => new Promise(requestAnimationFrame);
+	const focusAndScrollToControl = async (element) => {
+		element.focus({ preventScroll: true });
+		element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+		await frame();
+		await frame();
+	};
+	const measureControlClipping = (element) => {
+		const rect = element.getBoundingClientRect();
+		const target = { id: element.id, rect: rect.toJSON() };
+		const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
+		const physicalPixelTolerance = 1 / Math.max(1, devicePixelRatio);
+		const exceeds = (value, limit) => value - limit > physicalPixelTolerance;
+		if (rect.width <= 0 || rect.height <= 0 || rect.left < -physicalPixelTolerance || rect.top < -physicalPixelTolerance
+			|| exceeds(rect.right, innerWidth) || exceeds(rect.bottom, innerHeight)) {
+			return { kind: 'viewport', target, viewport };
+		}
+		for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+			const { overflowX, overflowY } = getComputedStyle(ancestor);
+			if (![overflowX, overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
+			const clip = ancestor.getBoundingClientRect();
+			const left = clip.left + ancestor.clientLeft;
+			const top = clip.top + ancestor.clientTop;
+			const right = left + ancestor.clientWidth;
+			const bottom = top + ancestor.clientHeight;
+			if (rect.left < left - physicalPixelTolerance || rect.top < top - physicalPixelTolerance
+				|| exceeds(rect.right, right) || exceeds(rect.bottom, bottom)) {
+				const constraint = {
+					id: ancestor.id, className: ancestor.className, overflowX, overflowY,
+					left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
+					scrollWidth: ancestor.scrollWidth, scrollHeight: ancestor.scrollHeight,
+				};
+				return { kind: 'ancestor', target, viewport, constraint };
+			}
+		}
+		return null;
+	};
+`;
+
 async function evaluateCapabilityUi(
 	url: string,
 	width: number,
 	height: number,
 	expected: Awaited<ReturnType<typeof compileCapabilityCatalog>>,
 ): Promise<Record<string, unknown>> {
-	if (!existsSync(ENGINE) && !existsSync(SHARED_ENGINE)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
 	const availableOperations = operationOptionRecords(expected);
 	const browser = await openOwnedPreviewBrowser({
 		root: ROOT,
-		enginePath: ENGINE,
+		enginePath: ensureTestChrome(ROOT),
 		url,
 		profilePrefix: 'capability-browser-',
 		width,
@@ -69,49 +103,11 @@ async function evaluateCapabilityUi(
 				const rect = element.getBoundingClientRect();
 				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth;
 			});
+			${controlGeometry}
 			const scrollToAndMeasureClipping = async (element) => {
-				element.focus({ preventScroll: true });
-				element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-				await new Promise(requestAnimationFrame);
-				await new Promise(requestAnimationFrame);
-				const rect = element.getBoundingClientRect();
-				const target = { id: element.id, rect: rect.toJSON() };
-				const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
-				const physicalPixelTolerance = 1 / Math.max(1, devicePixelRatio);
-				const exceeds = (value, limit) => value - limit > physicalPixelTolerance;
-				if (rect.width <= 0 || rect.height <= 0 || rect.left < -physicalPixelTolerance || rect.top < -physicalPixelTolerance
-					|| exceeds(rect.right, innerWidth) || exceeds(rect.bottom, innerHeight)) {
-					return { kind: 'viewport', target, viewport };
-				}
-				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-					const { overflowX, overflowY } = getComputedStyle(ancestor);
-					if (![overflowX, overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
-					const clip = ancestor.getBoundingClientRect();
-					const left = clip.left + ancestor.clientLeft;
-					const top = clip.top + ancestor.clientTop;
-					const right = left + ancestor.clientWidth;
-					const bottom = top + ancestor.clientHeight;
-					if (rect.left < left - physicalPixelTolerance || rect.top < top - physicalPixelTolerance
-						|| exceeds(rect.right, right) || exceeds(rect.bottom, bottom)) {
-						const constraint = {
-							id: ancestor.id, className: ancestor.className, overflowX, overflowY,
-							left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
-							scrollWidth: ancestor.scrollWidth, scrollHeight: ancestor.scrollHeight,
-						};
-						return { kind: 'ancestor', target, viewport, constraint };
-					}
-				}
-				return null;
+				await focusAndScrollToControl(element);
+				return measureControlClipping(element);
 			};
-			const toleranceFixture = document.createElement('button');
-			toleranceFixture.id = 'capabilities-subpixel-tolerance';
-		toleranceFixture.style.cssText = 'position:fixed;left:8px;top:calc(100vh - 36px);width:24px;height:36.07px;padding:0;min-height:0;appearance:none';
-			document.body.append(toleranceFixture);
-		const toleranceResult = await scrollToAndMeasureClipping(toleranceFixture);
-		let toleranceClicked = false;
-		toleranceFixture.addEventListener('click', () => { toleranceClicked = true; }, { once: true });
-		toleranceFixture.click();
-		toleranceFixture.remove();
 		const clippedFixture = document.createElement('div');
 		clippedFixture.id = 'capabilities-real-clipping';
 		clippedFixture.style.cssText = 'position:fixed;left:8px;top:8px;width:10px;height:10px;overflow:clip;opacity:0';
@@ -348,7 +344,7 @@ async function evaluateCapabilityUi(
 				restoredFocus,
 				cSuppressesCallbacks,
 				selectedOperation: initialOperation,
-				mergeActionClipping, clippedControl, toleranceResult, toleranceClicked, clippedSyntheticResult,
+				mergeActionClipping, clippedControl, clippedSyntheticResult,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
@@ -368,40 +364,138 @@ afterAll(() => {
 	server = null;
 });
 
-async function trustedPointerClick(browser: Awaited<ReturnType<typeof openOwnedPreviewBrowser>>, rect: { left: number; top: number; width: number; height: number }): Promise<void> {
-	const x = rect.left + rect.width / 2;
-	const y = rect.top + rect.height / 2;
+type PreviewBrowser = Awaited<ReturnType<typeof openOwnedPreviewBrowser>>;
+
+interface ControlMeasurement {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	dpr: number;
+	overflow: number;
+	focused: boolean;
+	hit: boolean;
+	clipping: unknown;
+}
+
+const measureTrustedTarget = String.raw`${controlGeometry}
+	const measureTrustedTarget = async (control) => {
+		control.addEventListener('pointerdown', (event) => {
+			control.dataset.trustedPointer = String(event.isTrusted && event.target === control);
+		}, { capture: true, once: true });
+		control.addEventListener('click', (event) => {
+			control.dataset.trustedClick = String(event.isTrusted && event.target === control);
+			control.dataset.focusedAtClick = String(document.activeElement === control);
+		}, { capture: true, once: true });
+		await focusAndScrollToControl(control);
+		const rect = control.getBoundingClientRect();
+		const x = rect.left + rect.width / 2;
+		const y = rect.top + rect.height / 2;
+		return {
+			x, y, width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+			overflow: rect.bottom - innerHeight,
+			focused: document.activeElement === control,
+			hit: document.elementFromPoint(x, y) === control,
+			clipping: measureControlClipping(control),
+		};
+	};
+`;
+
+async function clickMeasuredControl(browser: PreviewBrowser, id: string, measurement: ControlMeasurement): Promise<void> {
+	expect(measurement.focused).toBe(true);
+	expect(measurement.hit).toBe(true);
+	const { x, y } = measurement;
 	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
 	await browser.client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
 	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+	const evidence = await browser.client.evaluate(`(() => {
+		const control = document.getElementById(${JSON.stringify(id)});
+		return control && {
+			pointer: control.dataset.trustedPointer,
+			click: control.dataset.trustedClick,
+			focus: control.dataset.focusedAtClick,
+		};
+	})()`);
+	expect(evidence).toEqual({ pointer: 'true', click: 'true', focus: 'true' });
 }
 
-test('mobile reachability proves physical-pointer activation and independent fractional bounds', async () => {
+test('small physical viewport overflow keeps controls within reach and Merge opens in every theme', async () => {
 	const runningServer = server;
 	if (!runningServer) throw new Error('Preview capability test server did not start');
-	if (!existsSync(ENGINE) && !existsSync(SHARED_ENGINE)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
-	const browser = await openOwnedPreviewBrowser({ root: ROOT, enginePath: existsSync(ENGINE) ? ENGINE : SHARED_ENGINE, url: runningServer.url, profilePrefix: 'capability-trusted-', width: 390, height: 844, defaultEvaluateTimeoutMs: 30_000, evaluateTimeoutMessage: () => 'trusted pointer timed out', startupStderr: 'capture', startupError: (error, w, h, diagnostic) => `trusted pointer ${w}x${h}: ${String(error)} ${diagnostic}`, readyTimeoutMs: 60_000, readyEvaluationTimeoutMs: 2_000, readyExpression: `Boolean(document.getElementById('operationType'))` });
+	const viewport = { width: 390, height: 844 };
+	const browser = await openOwnedPreviewBrowser({
+		root: ROOT, enginePath: ensureTestChrome(ROOT), url: runningServer.url,
+		profilePrefix: 'capability-trusted-', ...viewport, defaultEvaluateTimeoutMs: 30_000,
+		evaluateTimeoutMessage: () => 'Capability pointer evaluation timed out',
+		startupStderr: 'capture',
+		startupError: (error, width, height, diagnostic) => `Capability pointer at ${width}x${height}: ${String(error)} ${diagnostic}`,
+		readyTimeoutMs: 60_000, readyEvaluationTimeoutMs: 2_000,
+		readyExpression: "Boolean(document.getElementById('operationType'))",
+	});
+	const setScale = (deviceScaleFactor: number) => browser.client.send('Emulation.setDeviceMetricsOverride', {
+		...viewport, deviceScaleFactor, mobile: false,
+	});
 	try {
-		const fixtures = await browser.client.evaluate(`(() => {
-			const make = (id, height, top) => { const e = document.createElement('button'); e.id = id; e.style.cssText = 'position:fixed;left:8px;top:' + top + ';width:24px;height:' + height + 'px;padding:0;min-height:0;appearance:none'; e.dataset.clicked = 'false'; e.addEventListener('click', () => { e.dataset.clicked = 'true'; e.dataset.focusedAtClick = String(document.activeElement === e); }, { once: true }); document.body.append(e); e.focus({ preventScroll: true }); e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); const r = e.getBoundingClientRect(); return { left:r.left, top:r.top, width:r.width, height:r.height }; };
-			const a = make('trusted-dpr1', '36.07', 'calc(100vh - 36px)'); const b = make('trusted-fractional', '36.5', '300px'); return { dpr: devicePixelRatio, a, b };
-		})()`) as { dpr: number; a: { left:number; top:number; width:number; height:number }; b: { left:number; top:number; width:number; height:number } };
-		expect(fixtures.dpr).toBe(1);
-		await trustedPointerClick(browser, fixtures.a);
-		await trustedPointerClick(browser, fixtures.b);
-		const result = await browser.client.evaluate(`(() => ({ a: document.getElementById('trusted-dpr1')?.dataset.clicked === 'true', b: document.getElementById('trusted-fractional')?.dataset.clicked === 'true', aTrusted: document.getElementById('trusted-dpr1')?.dataset.focusedAtClick === 'true', bTrusted: document.getElementById('trusted-fractional')?.dataset.focusedAtClick === 'true' }))()`) as { a:boolean; b:boolean; aTrusted:boolean; bTrusted:boolean };
-		expect(result).toEqual({ a: true, b: true, aTrusted: true, bTrusted: true });
-		await browser.client.evaluate(`document.getElementById('trusted-dpr1')?.remove(); document.getElementById('trusted-fractional')?.remove();`);
-		for (const theme of ['brand', 'light', 'dark', 'forest']) {
-			const rect = await browser.client.evaluate(`(async () => { const s = document.getElementById('theme'); s.value = ${JSON.stringify(theme)}; s.dispatchEvent(new Event('change', { bubbles:true })); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const tab=document.getElementById('editorTabTemplates'); tab?.click(); await new Promise(requestAnimationFrame); const g = document.querySelector('[data-operation-id="merge"]'); if (!g) return null; g.focus({ preventScroll:true }); g.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'instant' }); g.click(); await new Promise(requestAnimationFrame); const e = document.getElementById('templateOpenMergeDialog'); if (!e) return null; e.dataset.trustedPointer = 'false'; e.dataset.trustedTarget = 'false'; e.addEventListener('pointerdown', event => { e.dataset.trustedPointer = String(event.isTrusted); e.dataset.trustedTarget = String(event.target === e); }, { capture:true, once:true }); e.focus({ preventScroll:true }); e.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'instant' }); await new Promise(requestAnimationFrame); await new Promise(requestAnimationFrame); const r=e.getBoundingClientRect(); return {left:r.left,top:r.top,width:r.width,height:r.height}; })()`) as {left:number;top:number;width:number;height:number} | null;
-			expect(rect).not.toBeNull();
-			const hit = await browser.client.evaluate(`(() => { const e=document.getElementById('templateOpenMergeDialog'); const r=e?.getBoundingClientRect(); return Boolean(e && r && document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)===e); })()`);
-			expect(hit).toBe(true); await trustedPointerClick(browser, rect!); const opened = await browser.client.evaluate(`(async () => { for (let i=0;i<10;i++) { if (document.querySelector('#pdfMergeMount dialog.pdf-merge')?.open) return true; await new Promise(requestAnimationFrame); } return false; })()`); expect(opened).toBe(true); expect(await browser.client.evaluate(`(() => { const e=document.getElementById('templateOpenMergeDialog'); return { trusted:e?.dataset.trustedPointer === 'true', target:e?.dataset.trustedTarget === 'true' }; })()`)).toEqual({ trusted:true, target:true }); await browser.client.evaluate(`document.querySelector('#pdfMergeMount dialog.pdf-merge')?.close()`);
+		for (const fixture of [{ dpr: 1, overflow: 0.07 }, { dpr: 1.5, overflow: 0.5 }]) {
+			await setScale(fixture.dpr);
+			const id = `trusted-viewport-edge-${fixture.dpr}`;
+			const measurement = await browser.client.evaluate(`(async () => {
+				${measureTrustedTarget}
+				const button = document.createElement('button');
+				button.id = ${JSON.stringify(id)};
+				button.type = 'button';
+				button.textContent = 'Edge';
+				Object.assign(button.style, {
+					position: 'fixed', inset: 'auto', top: (innerHeight - 36) + 'px', left: '8px',
+					width: '44px', height: '${36 + fixture.overflow}px', minHeight: '0',
+					padding: '0', margin: '0', border: '0', boxSizing: 'border-box', zIndex: '2147483647',
+				});
+				document.body.append(button);
+				return await measureTrustedTarget(button);
+			})()`) as ControlMeasurement;
+			expect(measurement).toMatchObject({ ...viewport, dpr: fixture.dpr, clipping: null });
+			expect(Math.abs(measurement.overflow - fixture.overflow)).toBeLessThan(0.02);
+			const physicalOverflow = measurement.overflow * measurement.dpr;
+			expect(physicalOverflow).toBeGreaterThan(0);
+			expect(physicalOverflow).toBeLessThan(1);
+			await clickMeasuredControl(browser, id, measurement);
+			await browser.client.evaluate(`document.getElementById(${JSON.stringify(id)}).remove()`);
 		}
-	} finally { await browser.close(); }
+		await setScale(1);
+		const id = 'templateOpenMergeDialog';
+		for (const theme of PREVIEW_LINK_THEMES) {
+			const measurement = await browser.client.evaluate(`(async () => {
+				${measureTrustedTarget}
+				const theme = document.getElementById('theme');
+				theme.value = ${JSON.stringify(theme)};
+				theme.dispatchEvent(new Event('change', { bubbles: true }));
+				await frame();
+				await frame();
+				document.getElementById('editorTabTemplates').click();
+				await frame();
+				const group = document.querySelector('[data-operation-id="merge"]');
+				if (!group) throw new Error('Merge group missing');
+				await focusAndScrollToControl(group);
+				group.click();
+				await frame();
+				const control = document.getElementById(${JSON.stringify(id)});
+				if (!control || control.hidden) throw new Error('Merge control missing');
+				return { ...await measureTrustedTarget(control), theme: document.documentElement.dataset.theme };
+			})()`) as ControlMeasurement & { theme: string };
+			expect(measurement).toMatchObject({ ...viewport, theme, clipping: null });
+			await clickMeasuredControl(browser, id, measurement);
+			const opened = await browser.client.evaluate(`(async () => {
+				const dialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+				for (let attempt = 0; attempt < 10 && !dialog?.open; attempt++) await new Promise(requestAnimationFrame);
+				if (!dialog?.open) return false;
+				dialog.close();
+				return true;
+			})()`);
+			expect(opened).toBe(true);
+		}
+	} finally {
+		await browser.close();
+	}
 });
 
 test('the preview serves the exact compiled library capability catalog without an engine call', async () => {
@@ -536,8 +630,6 @@ for (const viewport of viewportCases) {
 				operationGroupFocusReachedControl: true,
 			});
 		}
-		expect(result.toleranceResult).toBe(null);
-		expect(result.toleranceClicked).toBe(true);
 		expect(result.clippedSyntheticResult).toMatchObject({
 			kind: 'ancestor',
 			target: { id: 'capabilities-clipped-control' },
