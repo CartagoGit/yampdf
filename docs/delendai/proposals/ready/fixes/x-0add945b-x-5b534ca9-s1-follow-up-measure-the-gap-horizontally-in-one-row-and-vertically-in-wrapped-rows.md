@@ -37,6 +37,7 @@ The review of x-5b534ca9 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` verifies the final PDF stays nonblank across tabs, templates, reload and hot reload on both desktop and wrapped mobile widths. — proven by apps/preview/tests/browser.spec.ts"
+- shipped-in: `9d7bf974311f`
 
 ## acceptance
 
