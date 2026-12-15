@@ -37,6 +37,8 @@ The additional animation-frame and dynamic import before starting the controller
   - "Run `bun test apps/preview/tests/preview.spec.ts apps/preview/tests/browser.spec.ts apps/preview/tests/performance.spec.ts --test-name-pattern="serves bundled modules|S4 measurement rail|server-down state|Fit Document|archive alias portability" --timeout 120000` for the reproduced failures."
   - "Run `bun test apps/preview/tests/editor.spec.ts --bail` for the thin entrypoint contract."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --json` twice and compare the generated 0.28.0 and Preview entries."
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @3a776a7
+- criterion-evidence: 2 pass apps/preview/tests/editor.spec.ts @3a776a7
 
 ## acceptance
 
