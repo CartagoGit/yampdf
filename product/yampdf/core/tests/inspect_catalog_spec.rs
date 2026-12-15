@@ -70,10 +70,10 @@ fn catalog_pdf() -> Vec<u8> {
 }
 
 #[test]
-fn catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
+fn inspect_catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	let bytes = catalog_pdf();
-	assert!(inspect(&bytes, "inspect").expect("default inspect").catalog.is_none());
-	let catalog = inspect_catalog(&bytes, "inspect").expect("catalog inspect").catalog.expect("opt-in catalog");
+	assert_eq!(inspect(&bytes, "inspect").expect("default inspect").pages, 0);
+	let catalog = inspect_catalog(&bytes, "inspect").expect("catalog inspect").catalog;
 	assert_eq!(catalog.metadata.get("Title").map(String::as_str), Some("short title"));
 	assert_eq!(catalog.form_names, vec!["customer.name"]);
 	assert!(!catalog.form_names_truncated);
