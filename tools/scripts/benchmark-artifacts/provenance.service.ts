@@ -5,6 +5,7 @@ import { npmPackageIntegrityMatches, parseToolboxPins, sha256 as digestBytes } f
 import { git } from '../release/engine/git.helper.ts';
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { npmReleaseVersionsAt } from '../package/npm-worker-input.service.ts';
+import { parseWorkerAssetManifest, workerAssetUrl } from '../../../libs/native/worker-assets.service.ts';
 import type { BenchmarkIdentity, Sha256 } from '../../../libs/benchmark-contract/artifacts/benchmark-artifacts.model.ts';
 
 const MAX_METADATA_BYTES = 8 * 1024 * 1024;
@@ -220,6 +221,43 @@ async function stageWorkerRelease(projectTag: string, commit: string, coreVersio
 	if (manifest?.schemaVersion !== 1 || manifest.releaseTag !== projectTag || manifest.revision !== commit || manifest.coreVersion !== coreVersion
 		|| !worker || worker.sha256 !== workerHash) throw new Error('Certified worker manifest identity disagrees with the verified project publication receipt.');
 	return { workerPath, manifestPath, workerHash: `sha256:${workerHash}` as Sha256, manifest };
+}
+
+const STRESS_WORKER_TARGET = 'linux-x64-glibc';
+
+export function verifyFileStressWorkerIdentity(
+	manifestValue: unknown,
+	expected: { projectTag: string; revision: string; coreVersion: string },
+	worker: { filename: string; bytes: number; sha256: string },
+) {
+	const manifest = parseWorkerAssetManifest(manifestValue);
+	const asset = manifest.assets.find(({ target }) => target === STRESS_WORKER_TARGET);
+	if (manifest.releaseTag !== expected.projectTag || manifest.revision !== expected.revision
+		|| manifest.coreVersion !== expected.coreVersion || !asset || asset.filename !== worker.filename
+		|| asset.bytes !== worker.bytes || `sha256:${asset.sha256}` !== worker.sha256) {
+		throw new Error('Native file stress worker bytes and manifest disagree with the exact certified project release.');
+	}
+	return { ...expected, ...worker, target: asset.target };
+}
+
+export async function stageFileStressWorkerRelease(root: string, projectTag: string, directory: string) {
+	workerAssetUrl(projectTag, STRESS_WORKER_TARGET);
+	const ref = `refs/tags/${projectTag}`;
+	if (git(['cat-file', '-t', ref], root).trim() !== 'tag') {
+		throw new Error('Native file stress requires an annotated project release tag.');
+	}
+	const revision = git(['rev-parse', '--verify', `${ref}^{commit}`], root).trim();
+	git(['merge-base', '--is-ancestor', revision, 'refs/remotes/origin/main'], root);
+	const coreVersion = npmReleaseVersionsAt(revision, root).core;
+	if (!coreVersion) throw new Error('The tagged project release has no core version in its release ledger.');
+	const staged = await stageWorkerRelease(projectTag, revision, coreVersion, directory);
+	const manifestDigest = digestBytes(await readFile(staged.manifestPath));
+	const identity = verifyFileStressWorkerIdentity(staged.manifest, { projectTag, revision, coreVersion }, {
+		filename: basename(staged.workerPath),
+		bytes: (await lstat(staged.workerPath)).size,
+		sha256: staged.workerHash,
+	});
+	return { path: staged.workerPath, manifestPath: staged.manifestPath, manifestDigest, identity };
 }
 
 export function verifyCurrentPublicNpmReceipt(root: string, ledgerValue: unknown): { receipt: PublicationReceipt; coreVersion: string } {
