@@ -2,7 +2,7 @@
 id: x-c7ec26b6
 title: "Synchronize Preview auxiliary cleanup fixtures with their child processes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
