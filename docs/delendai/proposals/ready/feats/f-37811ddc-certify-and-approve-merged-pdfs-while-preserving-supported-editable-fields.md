@@ -31,7 +31,7 @@ File-backed merge now produces and verifies 150,000-page outputs containing edit
 
 ### S1 — Preserve a bounded compatible unsigned form through incremental certification and approval
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/pdf/pdf_signer.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_form_service.rs`, `product/yampdf/core/tests/worker_signing_spec.rs`, `product/yampdf/core/tests/bulk_merge_forms_spec.rs`, `docs/quality.md`
+- **Files**: `product/yampdf/core/src/pdf/pdf_signer.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_form_service.rs`, `product/yampdf/core/tests/worker_signing_spec.rs`, `product/yampdf/core/tests/bulk_merge_forms_spec.rs`, `docs/quality.md`, `new:product/yampdf/core/tests/support/bulk_pdf_form_fixture_helper.rs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
