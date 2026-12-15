@@ -38,6 +38,8 @@ The review of x-4ce90afe S1 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "Run `bun test apps/preview/tests/capabilities.spec.ts --bail`. Independent CDP device metrics cover DPR 1 and DPR 1.5, asserting roughly 0.07 CSS-pixel viewport overflow at DPR 1 and roughly 0.5 CSS-pixel overflow at DPR 1.5 (0.75 physical pixels). Each test asserts measured overflow, the expected clipping classification, hit-testing, focus, exact pointer target and event.isTrusted. The genuinely clipped negative remains rejected with diagnostics."
   - "Run `bun test apps/preview/tests/capabilities.spec.ts --bail` for the real 390x844 merge control under the four themes. Preserve exact-target trusted pointer and dialog-open assertions. In a clean checkout select one verified Chromium executable for prerequisite and launch through the canonical resolver (honor an explicit supported override if used). The focused capability run must not depend on a developer home path and must not skip setup for one binary while attempting to launch another."
+- criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @2ac585c
+- criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @2ac585c
 
 ## acceptance
 
