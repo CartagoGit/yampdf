@@ -10,6 +10,9 @@ export interface SdkExecutionObservation {
 	readonly source: 'package' | 'workspace';
 	readonly sdkRevision: string;
 	readonly packageSha256: string;
+	readonly archiveSha256?: string;
+	readonly launcherSha256?: string;
+	readonly toolboxImageId?: string;
 	readonly runtime: SdkExecutionRuntime;
 	readonly runtimeVersion: string;
 	readonly system: string;

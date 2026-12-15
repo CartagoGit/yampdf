@@ -25,7 +25,7 @@ export interface CoreCapabilityCatalog {
 	operations: CoreOperationCapability[];
 }
 
-export const SDK_EXECUTION_RUNTIMES = ['node', 'python', 'php'] as const;
+export const SDK_EXECUTION_RUNTIMES = ['node', 'python', 'php', 'dotnet'] as const;
 export type SdkExecutionRuntime = (typeof SDK_EXECUTION_RUNTIMES)[number];
 
 export const SDK_RENDER_OPERATIONS = ['render', 'repeat', 'renderBatch'] as const;

@@ -403,6 +403,7 @@ describe('projection boundary policy', () => {
 				workerPath,
 				runDirectory,
 				stagedSdk: true,
+				imageId: `sha256:${'a'.repeat(64)}`,
 				containerName: 'installed-dotnet-test',
 				environment: {},
 				uid: 1000,
@@ -415,6 +416,7 @@ describe('projection boundary policy', () => {
 			expect(plan.args).toContain(`type=bind,source=${realpathSync(sdkDirectory)},target=/runtime/yampdf-sdk,readonly`);
 			expect(plan.args.some((arg) => arg.includes('target=/projection/source'))).toBe(false);
 			expect(plan.args).toContain('--read-only');
+			expect(plan.image).toBe(input.imageId);
 			expect(resolveProjectionRuntimeLocation('installed-dotnet', { toolboxAvailable: false })).toMatchObject({
 				ok: false, code: 'RUNTIME_UNAVAILABLE', hostFallback: 'denied',
 			});

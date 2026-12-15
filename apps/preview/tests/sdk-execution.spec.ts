@@ -32,12 +32,22 @@ test('selects only catalog-backed public SDK entrypoints for neutral rendering',
 });
 
 test('explicitly refuses example-only, browser and C options and non-render operations', () => {
-	for (const language of ['go', 'dotnet', 'java', 'web-ts', 'web-js', 'c', 'unknown']) {
+	for (const language of ['go', 'java', 'web-ts', 'web-js', 'c', 'unknown']) {
 		expect(selectSdkExecution(catalog, language, 'render')).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_EXECUTION' });
 	}
 	for (const operation of ['merge', 'signPdf', 'constructor', 'unknown']) {
 		expect(selectSdkExecution(catalog, 'ts', operation)).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_OPERATION' });
 	}
+});
+
+test('selects .NET only for neutral SDK render without enabling authoring projection', () => {
+	expect(selectSdkExecution(catalog, 'dotnet', 'render')).toEqual({ ok: true, target: {
+		language: 'dotnet', binding: 'dotnet', runtime: 'dotnet', neutralEntrypoint: 'RenderAsync', operations: ['render'],
+	} });
+	for (const operation of ['renderBatch', 'repeat', 'merge']) {
+		expect(selectSdkExecution(catalog, 'dotnet', operation)).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_OPERATION' });
+	}
+	expect(catalog.languages.find(({ id }) => id === 'dotnet')).toMatchObject({ transport: 'local-worker', purpose: 'code-example' });
 });
 
 const base = { contractVersion: 0, operation: 'render', html: '<main>SDK parity</main>', size: ['100mm', '50mm'] };

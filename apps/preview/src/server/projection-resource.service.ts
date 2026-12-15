@@ -54,7 +54,7 @@ interface ProjectionContainerPaths {
 
 type ProjectionContainerExecution =
 	| { readonly runtime: ProjectionServerRuntime; readonly scriptPath: string; readonly stagedSdk?: true }
-	| { readonly runtime: 'installed-dotnet'; readonly scriptPath?: never; readonly stagedSdk: true };
+	| { readonly runtime: 'installed-dotnet'; readonly scriptPath?: never; readonly stagedSdk: true; readonly imageId: string };
 
 export type ProjectionContainerPlanInput = ProjectionContainerPaths & ProjectionContainerExecution & {
 	readonly containerName: string;
@@ -302,7 +302,10 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 	const paths = Object.fromEntries(result.plan.mounts.map((mount) => [mount.role, mount.containerPath]));
 	const scratch = PROJECTION_BOUNDARY_POLICY.filesystem.scratch;
 	const inherited = createProjectionEnvironment(input.environment);
-	const image = inherited.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+	const image = input.runtime === 'installed-dotnet' ? input.imageId : inherited.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+	if (input.runtime === 'installed-dotnet' && !/^sha256:[a-f0-9]{64}$/u.test(image)) {
+		throw projectionError('RUNTIME_UNAVAILABLE', 'The installed .NET SDK requires a verified toolbox image');
+	}
 	const environment = Object.freeze(Object.assign({}, inherited, {
 		YAMPDF_WORKER: paths.worker!,
 		YAMPDF_CHROME: paths.engine
