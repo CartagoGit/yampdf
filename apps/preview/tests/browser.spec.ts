@@ -2,6 +2,8 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
+import { formatRenderDuration } from '../src/client/document-metrics.ui.ts';
+import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
@@ -3457,13 +3459,15 @@ test('format feedback stays separate from generation status and clears when sour
 	let browser: BrowserHarness | null = null;
 	try {
 		browser = await openBrowser(server.url, 1440, 900);
-		const result = await evaluateEventually(browser.client, `(async () => {
+		const result = await evaluateScenarioOnce(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
 			let stage = 'ready';
 			const wait = async (predicate, timeout = 5000) => {
 				const deadline = Date.now() + timeout;
 				while (Date.now() < deadline) {
-					if (predicate()) return;
+					const value = await predicate();
+					if (value) return value;
 					await new Promise((resolve) => setTimeout(resolve, 20));
 				}
 				throw new Error('Format status condition timed out at ' + stage + ': ' + JSON.stringify({
@@ -3471,10 +3475,11 @@ test('format feedback stays separate from generation status and clears when sour
 					className: byId('formatState')?.className,
 					hidden: byId('formatState')?.hidden,
 					status: byId('status')?.textContent,
+					publication: window.__publicationWaitState,
 				}));
 			};
 			await wait(() => document.readyState === 'complete' && byId('formatHtml') && byId('formatState')
-				&& /Empty document loaded|Documento vacío cargado/.test(byId('status')?.textContent ?? ''));
+				&& byId('html')?.value.trim() === '<main></main>' && !byId('render').disabled, 20000);
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			const defaultEmpty = byId('examples').value === ''
@@ -3504,39 +3509,67 @@ test('format feedback stays separate from generation status and clears when sour
 				&& byId('size').value === 'A4'
 				&& byId('sdkLang').value === 'web-ts'
 				&& byId('mediaAssets').children.length === 0;
-			const generationStatus = byId('status').textContent;
-			byId('html').value = '<main><p>Valid source</p></main>';
+			const readFinal = async () => {
+				const publication = await semanticPublication(undefined, false);
+				const summary = byId('summarySource').textContent;
+				if (!publication || !summary.includes('Published format fixture')) return null;
+				const { publicationId, pdfSha256, byteLength, renderDurationMs } = publication.generation;
+				return { publicationId, pdfSha256, byteLength, renderDurationMs, summary, status: byId('status').textContent };
+			};
+			stage = 'publish PDF';
+			byId('html').value = '<main><p>Published format fixture</p></main>';
+			byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+			await wait(() => !byId('render').disabled);
+			byId('render').click();
+			await wait(async () => {
+				const final = await semanticPublication(undefined, false);
+				return !byId('render').disabled && final?.job?.html?.includes('Published format fixture');
+			}, 25000);
+			stage = 'prepare Summary';
+			byId('editorTabSummary').click();
+			await wait(() => !byId('editorSummaryPanel').hidden);
+			byId('summaryLanguage').value = 'web-js';
+			byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('summaryMode').value = 'inline';
+			byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+			const beforeFormat = await wait(readFinal);
 			stage = 'success';
+			byId('editorTabHtml').click();
 			byId('formatHtml').click();
 			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('ok'));
-			const successIndependent = byId('status').textContent === generationStatus;
+			const afterFormat = await readFinal();
 			byId('css').value = 'main { color: "unterminated';
 			stage = 'error';
+			byId('editorTabStyles').click();
 			byId('formatCss').click();
 			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('error'));
-			const errorIndependent = byId('status').textContent === generationStatus;
+			const afterFormatError = await readFinal();
 			byId('css').value = '';
 			byId('css').dispatchEvent(new Event('input', { bubbles: true }));
 			return {
 				defaultEmpty,
 				resetToEmpty,
-				successIndependent,
-				errorIndependent,
+				beforeFormat,
+				afterFormat,
+				afterFormatError,
 				clearedOnEdit: byId('formatState').hidden,
 			};
-		})()`, 20_000) as Record<string, unknown>;
-		expect(result).toEqual({
-			defaultEmpty: true,
-			resetToEmpty: true,
-			successIndependent: true,
-			errorIndependent: true,
-			clearedOnEdit: true,
-		});
+		})()`, 55_000) as Record<string, unknown> & {
+			beforeFormat: { byteLength: number; renderDurationMs: number; status: string };
+		};
+		const { beforeFormat, afterFormat, afterFormatError, ...editorState } = result;
+		expect(editorState).toEqual({ defaultEmpty: true, resetToEmpty: true, clearedOnEdit: true });
+		expect(beforeFormat.byteLength).toBeGreaterThan(0);
+		expect(beforeFormat.renderDurationMs).toBeGreaterThanOrEqual(0);
+		expect(beforeFormat.status).toContain(formatByteSize(beforeFormat.byteLength));
+		expect(beforeFormat.status).toContain(formatRenderDuration(beforeFormat.renderDurationMs));
+		expect(afterFormat).toEqual(beforeFormat);
+		expect(afterFormatError).toEqual(beforeFormat);
 	} finally {
 		await browser?.close();
 		server.stop();
 	}
-}, 45_000);
+}, 70_000);
 
 test('local images show partial import results and survive a page reload', async () => {
 	const server = await createPreviewServer({ port: 0 });
