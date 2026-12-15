@@ -4,7 +4,7 @@ import { createReadStream } from 'node:fs';
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
-import { parseWorkerAssetManifest, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset, type WorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { prepareProjectionEngine } from '../../../apps/preview/src/server/projection-engine.service.ts';
 import { DOTNET_SDK_FILES, type SdkRenderEnvironment } from '../../../apps/preview/src/server/sdk-execution.service.ts';
@@ -222,22 +222,6 @@ async function verifyReceipt(directory: string, component: Component, services: 
 	const artifact = eligible[0]!;
 	return { receipt: verified as CandidateReceipt, archive: safeChild(root, artifact.file), artifact, ...(provenance && { provenance }) };
 }
-function verifyBuildReceipts(value: unknown, manifest: WorkerAssetManifest): void {
-	if (!Array.isArray(value) || value.length !== manifest.assets.length) throw new Error('Worker build evidence does not cover the manifest');
-	const byTarget = new Map<string, Record<string, unknown>>();
-	for (const item of value) {
-		const receipt = record(item, 'worker build receipt');
-		if (typeof receipt.target !== 'string' || byTarget.has(receipt.target)) throw new Error('Worker build evidence has a duplicate target');
-		byTarget.set(receipt.target, receipt);
-	}
-	for (const asset of manifest.assets) {
-		const receipt = byTarget.get(asset.target);
-		if (!receipt || receipt.filename !== asset.filename || receipt.bytes !== asset.bytes || receipt.sha256 !== asset.sha256
-			|| receipt.revision !== manifest.revision || receipt.coreVersion !== manifest.coreVersion || receipt.inspectionPages !== 1) {
-			throw new Error(`Worker build evidence does not match ${asset.target}`);
-		}
-	}
-}
 async function verifyWorkerBundle(directory: string, npmManifest: WorkerAssetManifest, commit: string): Promise<{ manifest: WorkerAssetManifest; assets: WorkerAsset[] }> {
 	const root = await realpath(resolve(directory));
 	const manifestPath = join(root, 'worker-assets.json');
@@ -246,7 +230,7 @@ async function verifyWorkerBundle(directory: string, npmManifest: WorkerAssetMan
 		|| workerManifest.coreVersion !== npmManifest.coreVersion || JSON.stringify(workerManifest.assets) !== JSON.stringify(npmManifest.assets)) {
 		throw new Error('The npm worker manifest does not match the exact project release worker assets');
 	}
-	verifyBuildReceipts(await readJson(join(root, 'worker-builds.json'), 128 * 1024, 'worker build receipts'), workerManifest);
+	verifyWorkerBuildReceipts(await readJson(join(root, 'worker-builds.json'), 128 * 1024, 'worker build receipts'), workerManifest);
 	const sumPath = join(root, 'SHA256SUMS');
 	const sumInfo = await lstat(sumPath);
 	if (!sumInfo.isFile() || sumInfo.isSymbolicLink() || sumInfo.size < 1 || sumInfo.size > 64 * 1024) throw new Error('Invalid worker checksum manifest');
