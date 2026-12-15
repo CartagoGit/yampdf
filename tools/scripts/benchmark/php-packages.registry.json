@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "comparator": "setasign/fpdi + setasign/fpdf",
+  "source": "https://www.setasign.com/products/fpdi/",
+  "registry": "https://repo.packagist.org/p2",
+  "resolvedAt": "2026-12-14",
+  "packages": [
+    {
+      "name": "setasign/fpdi",
+      "version": "2.6.11",
+      "filename": "setasign-fpdi-2.6.11.zip",
+      "metadata": "https://repo.packagist.org/p2/setasign/fpdi.json",
+      "archive": "https://api.github.com/repos/Setasign/FPDI/zipball/86bed1cb94302017c5730ce0c3cbcac4aa26d138",
+      "sourceCommit": "86bed1cb94302017c5730ce0c3cbcac4aa26d138",
+      "sha256": "a7e7edb326caa1eedf525881a5b1a623d6ddb24a0bcf1134ec0da0bc962162d6",
+      "license": "MIT",
+      "requiredExtensions": ["zlib"]
+    },
+    {
+      "name": "setasign/fpdf",
+      "version": "1.9.0",
+      "filename": "setasign-fpdf-1.9.0.zip",
+      "metadata": "https://repo.packagist.org/p2/setasign/fpdf.json",
+      "archive": "https://api.github.com/repos/Setasign/FPDF/zipball/051b70e4c57dedc88df41b1eff1c62894e5f9ed0",
+      "sourceCommit": "051b70e4c57dedc88df41b1eff1c62894e5f9ed0",
+      "sha256": "aa01921322891eece25f0c194ded5a9874234d8f40682eefeb76e8a5e56e50d7",
+      "license": "MIT",
+      "requiredExtensions": ["zlib", "gd"],
+      "measuredCorpusExtensionException": {
+        "extension": "gd",
+        "reason": "The toolbox does not include GD; this memory-only synthetic corpus has text and geometry but no images, so no FPDF image API is used."
+      }
+    }
+  ]
+}
