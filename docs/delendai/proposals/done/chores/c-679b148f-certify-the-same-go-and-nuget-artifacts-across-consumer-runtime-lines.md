@@ -2,12 +2,14 @@
 id: c-679b148f
 title: "Certify the same Go and NuGet artifacts across consumer runtime lines"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T19:58:05.837Z
+shipped-in:
+  - "27756f0d8556"
 ---
 
 # c-679b148f — Certify the same Go and NuGet artifacts across consumer runtime lines

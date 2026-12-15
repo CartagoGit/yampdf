@@ -2,11 +2,13 @@
 id: r-28ea5d22
 title: "r-29021364 S6 follow-up: Correlate Preview test reloads with the owned CDP navigation"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
 follows: r-29021364 S6
+shipped-in:
+  - "0ce459efb65c"
 ---
 
 # r-28ea5d22 — r-29021364 S6 follow-up: Correlate Preview test reloads with the owned CDP navigation
