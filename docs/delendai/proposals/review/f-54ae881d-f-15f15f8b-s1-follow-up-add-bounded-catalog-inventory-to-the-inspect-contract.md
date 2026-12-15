@@ -2,7 +2,7 @@
 id: f-54ae881d
 title: "f-15f15f8b S1 follow-up: Add bounded catalog inventory to the inspect contract"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-15
@@ -41,6 +41,8 @@ The review of f-15f15f8b S1 delegated these criteria here (follow-up), so the re
   - "Scenario: `bun run validate` passes with the neutral schema, capability registry, and all SDK result projections synchronized; existing inspect page/box/encryption behavior remains backward compatible. — proven by a spec `delendai work deliver` runs"
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":1665386,"agent":"gpt-5.6-luna","at":"2026-12-15T07:55:17.386Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-54ae881d-S1/f-15f15f8b-s1-follow-up-add-bounded-catalog","wallMs":1665386}
+- shipped-in: `694c7903e996`
 
 ## acceptance
 
