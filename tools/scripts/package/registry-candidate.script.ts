@@ -483,6 +483,7 @@ cache = Path(worker_cache)
 assert 'YAMPDF_WORKER' not in os.environ and os.environ['PATH'] == ''
 assert not cache.exists()
 from yampdf import YamPdfError, inspect, merge_bytes
+assert 'yampdf.worker_assets' not in sys.modules, 'import loaded worker provisioning'
 assert not cache.exists(), 'import touched the worker cache'
 package = distribution('yampdf')
 assert package.version == version and not package.requires

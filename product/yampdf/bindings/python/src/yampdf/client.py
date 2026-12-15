@@ -27,7 +27,6 @@ from .version_constant import (
     WORKER_PROTOCOL_VERSION,
 )
 
-from .worker_assets import WorkerAssetError, provision_worker
 from .worker_environment_constant import DEVELOPMENT_KEYS, SIGNING_KEY, SIGNING_OPERATION, WORKER_KEYS
 
 import base64
@@ -148,6 +147,8 @@ def _worker_cmd() -> list:
             "the configured YAMPDF_WORKER is not a regular file; correct it or unset the override",
         )
     if not _SOURCE_LAYOUT:
+        from .worker_assets import WorkerAssetError, provision_worker
+
         try:
             return [str(provision_worker(CORE_VERSION))]
         except (WorkerAssetError, OSError) as error:
