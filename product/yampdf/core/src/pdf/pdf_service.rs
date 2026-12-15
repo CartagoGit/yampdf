@@ -273,6 +273,9 @@ pub fn inspect_catalog(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfEr
 fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
     let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
+	if !include_catalog {
+		return InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: None };
+	}
 	let metadata = doc.trailer.get(b"Info").ok()
 		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
 		.and_then(|object| object.as_dict().ok())
