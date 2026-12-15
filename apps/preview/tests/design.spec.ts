@@ -34,6 +34,9 @@ const dd = readFileSync(join(HERE, '../../../libs/app-shell/dropdown.ui.ts'), 'u
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
+// The HTML load event can precede the deferred controller and its draft restoration.
+const previewControlsReady = `document.readyState === 'complete'
+	&& document.getElementById('lang')?.classList.contains('dd-native')`;
 let enginePath: string;
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }; error?: { message?: string } }
@@ -2246,7 +2249,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 				height,
 				defaultEvaluateTimeoutMs: 30_000,
 				evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
-				readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('projectionConsent'))",
+				readyExpression: `(${previewControlsReady}) && Boolean(document.getElementById('projectionConsent'))`,
 				readyEvaluationTimeoutMs: 1_000,
 				readyTimeoutMs: 15_000,
 				startupStderr: 'capture',
@@ -2318,9 +2321,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 }, 90_000);
 
 test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
-	// The HTML load event can precede the deferred controller and its draft restoration.
-	const workspaceReady = `document.readyState === 'complete'
-		&& document.getElementById('lang')?.classList.contains('dd-native')
+	const workspaceReady = `(${previewControlsReady})
 		&& ['saveExample', 'render', 'operationType'].every((id) => document.getElementById(id))`;
 	const stylesheet = capturePreviewStylesheet();
 	try {
