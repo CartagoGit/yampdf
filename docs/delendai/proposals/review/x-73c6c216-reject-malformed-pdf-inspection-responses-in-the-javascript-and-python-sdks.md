@@ -2,7 +2,7 @@
 id: x-73c6c216
 title: "Reject malformed PDF inspection responses in the JavaScript and Python SDKs"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: product
 date: 2026-12-15
@@ -30,14 +30,17 @@ The worker contract audit reproduced null and array root replies, non-object cat
 - global_gate: none
 
 ### S1 — Validate base inspection and the optional catalog before returning either
-- **Status**: pending
-- **DependsOn**: [f-f88abb01 S1]
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/tests/test_contract.py`
 - **Gate**: type
-- **Decisions**: Validate the base result and optional extension against the existing native inspect writer. Keep compatibility with legitimate empty lists, unresolved bookmark targets, bounded truncation and the absent optional catalog on earlier workers. Return IO_ERROR for invalid roots, types or extension fields. Return UNSUPPORTED_CAPABILITY only for explicit catalog requests whose otherwise valid result lacks that extension. Reuse typed result and existing mock-worker fixture builders; do not broaden SDK operation coverage.
+- **Decisions**: The Python wheel prerequisite f-f88abb01 S1 is done on develop at 47b47f49a36262fd29dad67e4e572c5198545d04. Validate the base result and optional extension against the native inspect writer. Allow empty collections, unresolved bookmark targets, bounded truncation and the absent optional catalog on earlier workers. Reject malformed worker results with IO_ERROR. Use UNSUPPORTED_CAPABILITY only for explicit catalog requests whose otherwise valid result lacks that extension. Reuse typed results and mock-worker fixture builders.
 - acceptance:
   - "Run `bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` and `python3 -m unittest discover -s product/yampdf/bindings/python/tests -p test_contract.py` with the managed fixtures. Synthetic responses cover null and array roots, empty or non-object catalog, wrong nested field types, valid catalog including empty arrays, and a valid older worker without a catalog."
   - "Run `bun run typecheck` and `bun run validate`. Preserve ordinary inspection and explicit opt-in behavior with the installed worker, including metadata and page boxes."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- ledger: {"activeMs":315758,"agent":"gpt-6.2-sol","at":"2026-12-15T22:06:03.758Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-73c6c216-S1/reject-malformed-pdf-inspection-responses-in-the","wallMs":315758}
+- shipped-in: `b92fbb6ef159`
 
 ## acceptance
 
