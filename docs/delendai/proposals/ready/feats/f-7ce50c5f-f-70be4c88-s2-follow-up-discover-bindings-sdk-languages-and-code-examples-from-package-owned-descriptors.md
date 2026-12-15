@@ -37,6 +37,7 @@ The review of f-70be4c88 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 and compiles core operations plus every binding capability descriptor in bindings/ into one deterministic catalog. — proven by tools/scripts/capabilities/capabilities.spec.ts"
+- shipped-in: `ecc9b50e63bb`
 
 ## acceptance
 
