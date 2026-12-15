@@ -87,6 +87,56 @@ fn a_well_formed_batch_is_still_accepted() {
     );
 }
 
+#[test]
+fn a_batch_cannot_relax_its_offline_engine_policy() {
+    let mut batch = json!({
+        "contractVersion": 0,
+        "operation": "renderBatch",
+        "documents": [
+            {"html": "<p>a</p>"},
+            {"html": "<p>b</p>", "enginePolicy": "pinned"},
+            {"html": "<p>c</p>", "enginePolicy": "offline"}
+        ]
+    });
+    for (root_policy, expected) in [
+        (None, ["pinned", "pinned", "offline"]),
+        (Some("pinned"), ["pinned", "pinned", "offline"]),
+        (Some("offline"), ["offline", "offline", "offline"]),
+    ] {
+        if let Some(policy) = root_policy {
+            batch["enginePolicy"] = json!(policy);
+        }
+        let Job::Batch(documents) = validate_job(&batch).unwrap() else { panic!("expected a batch") };
+        let policies: Vec<_> = documents.iter().map(|doc| doc.engine_policy.as_str()).collect();
+        assert_eq!(policies, expected);
+    }
+    batch["documents"][1]["enginePolicy"] = json!("unsupported");
+    let (code, message) = refusal(&batch);
+    assert_eq!(code, "INVALID_INPUT");
+    assert!(message.contains("enginePolicy"));
+}
+
+#[test]
+fn batch_root_options_are_validated_before_the_planner_uses_them() {
+    for (field, invalid) in [
+        ("enginePolicy", json!("unsupported")),
+        ("enginePolicy", json!(null)),
+        ("recycleEvery", json!(0)),
+        ("recycleEvery", json!("17")),
+    ] {
+        let mut batch = batch_with(json!({"html": "<p>a</p>"}));
+        batch[field] = invalid;
+        let (code, message) = refusal(&batch);
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(message.contains(field));
+    }
+    for count in [1, 250] {
+        let mut batch = batch_with(json!({"html": "<p>a</p>"}));
+        batch["recycleEvery"] = json!(count);
+        assert!(validate_job(&batch).is_ok());
+    }
+}
+
 /// A render job with the extra field under test.
 fn job_with(field: &str, value: serde_json::Value) -> serde_json::Value {
     let mut job = json!({
