@@ -5,7 +5,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -537,7 +537,9 @@ describe('real app logo + owner footer', () => {
 async function navigateBrowser(width: number, height: number): Promise<void> {
 	await closeDesignBrowser();
 	const { url } = await getDesignServer();
-	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
+	const profileDirectory = join(ROOT, '.cache/yampdf');
+	mkdirSync(profileDirectory, { recursive: true });
+	browserProfile = mkdtempSync(join(profileDirectory, 'design-browser-'));
 	browserProcess = Bun.spawn([
 		SETSID,
 		enginePath,
@@ -926,9 +928,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& style.boxShadow === 'none'
 				&& style.backdropFilter === 'none';
 		});
-		const globalControlsTransparent = [...globalControls.querySelectorAll('.dd-btn')].every((button) => {
+		const preferenceButtons = [...globalControls.querySelectorAll('.dd-btn')];
+		const nativePreferenceStyle = getComputedStyle(byId('theme'));
+		const preferenceControlsUseSharedSurface = preferenceButtons.length === 2 && preferenceButtons.every((button) => {
 			const style = getComputedStyle(button);
-			return isTransparent(style.backgroundColor) && isBorderless(style);
+			return !isTransparent(style.backgroundColor) && !isBorderless(style)
+				&& style.backgroundColor === nativePreferenceStyle.backgroundColor
+				&& style.color === nativePreferenceStyle.color
+				&& style.borderTopWidth === nativePreferenceStyle.borderTopWidth;
 		});
 		const editorRect = editorPanel.getBoundingClientRect();
 		const resultRect = resultPanel.getBoundingClientRect();
@@ -1830,7 +1837,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			headerControlGap,
 			headerControlsUnified,
 			mainChromeUnframed,
-			globalControlsTransparent,
+			preferenceControlsUseSharedSurface,
 			panelsDoNotOverlap,
 			proofingSurfaceDistinct,
 			technologyColorShared,
@@ -2507,7 +2514,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				viewerGuideLinesRemoved: true,
 				headerControlsUnified: true,
 				mainChromeUnframed: true,
-				globalControlsTransparent: true,
+				preferenceControlsUseSharedSurface: true,
 				panelsDoNotOverlap: true,
 				proofingSurfaceDistinct: true,
 				technologyColorShared: true,
