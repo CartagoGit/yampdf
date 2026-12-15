@@ -2,7 +2,7 @@
 id: x-34c84d31
 title: "Replace superseded unpublished component notes when re-preparing a release"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
