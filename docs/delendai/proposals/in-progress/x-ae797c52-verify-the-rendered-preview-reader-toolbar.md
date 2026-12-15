@@ -36,6 +36,7 @@ The integrated shared action components render native controls, and the hosted r
 - acceptance:
   - "In apps/preview/tests/reader.spec.ts verify page jump, zoom, fit commands, and both export links in rendered markup."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass apps/preview/tests/reader.spec.ts @810beb8
 
 ## acceptance
 
