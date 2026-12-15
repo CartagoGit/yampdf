@@ -2,7 +2,7 @@
 id: x-194389b4
 title: "x-f9c43dce S1 follow-up: Prepare the selected SDK archives with the supported release recipe"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-14
@@ -32,7 +32,7 @@ The review of x-f9c43dce S1 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Prepare the selected SDK archives with the supported release recipe
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/preview-sdk-proof.yml`, `tools/scripts/package/prepare-npm-candidate.script.ts`
 - **Gate**: type
 - **Decisions**: none
@@ -40,6 +40,8 @@ The review of x-f9c43dce S1 delegated these criteria here (follow-up), so the re
   - "Run `bun tools/scripts/package/prepare-npm-candidate.script.ts` from the exact promoted source with verified release workers. Verify the npm receipt with `bun tools/scripts/package/registry-candidate.script.ts --verify-component=ts` in the network-disabled toolbox used for Python and Composer preparation. — proven by a spec `delendai work deliver` runs"
   - "Run `bun test tools/scripts/package/preview-sdk-proof.spec.ts tools/scripts/package/preview-project-rehearsal.spec.ts`, `bun run validate` and `bun run typecheck`. The hosted workflow reuses the pinned browser from exact npm staging, keeps all three packaged Preview test suites and uploads JUnit evidence. — proven by a spec `delendai work deliver` runs"
 - shipped-in: `f1b8c8af841d`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
