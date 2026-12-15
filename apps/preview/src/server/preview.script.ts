@@ -998,11 +998,14 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/' || url.pathname === '/index.html') {
 					const html = await Bun.file(join(HERE, '../../public/index.html')).text();
+					const locale = url.searchParams.get('locale') === 'es' ? 'es' : 'en';
 					const chrome = renderHtml(h(PreviewChrome, {
 						translateInPlace: true,
+						locale,
 						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace' }),
 					}));
-					return new Response(html.replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+					const localizedHtml = html.replace('<html lang="en"', `<html lang="${locale}"`);
+					return new Response(localizedHtml.replace('<div id="preview-chrome"></div>', `<div id="preview-chrome">${chrome}</div>`), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
 					return previewAssetResponse(req, clientAssets.app);
