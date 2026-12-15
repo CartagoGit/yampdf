@@ -7,7 +7,7 @@
 //!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
-use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use lopdf::{decode_text_string, Dictionary, Document, LoadOptions, Object, ObjectId};
 use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
@@ -46,6 +46,9 @@ const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
 /// malformed or unexpectedly deep trees from making property lookup unbounded.
 const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
 const INLINE_PAGE_ANCESTORS: usize = 16;
+const MAX_CATALOG_FORM_NAMES: usize = 64;
+const MAX_CATALOG_FORM_DEPTH: usize = 16;
+const MAX_CATALOG_FORM_NODES: usize = 256;
 
 /// The inherited properties materialized on pages imported into a flat tree.
 const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
@@ -61,6 +64,17 @@ pub struct InspectResult {
     pub pages: usize,
     pub boxes_mm: Vec<(f64, f64)>,
     pub encrypted: bool,
+	pub catalog: Option<CatalogInspection>,
+}
+
+#[derive(Debug, Clone)]
+pub struct CatalogInspection {
+	pub metadata: BTreeMap<String, String>,
+	pub form_names: Vec<String>,
+	pub form_names_truncated: bool,
+	pub page_labels: Vec<String>,
+	pub bookmarks: Vec<(String, Option<usize>)>,
+	pub attachments: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -253,13 +267,102 @@ pub(super) fn walk_page_ancestors_checked<'a, T>(
 
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
-    Ok(inspect_document(&load(bytes, op)?))
+	Ok(inspect_document(&load(bytes, op)?, false))
 }
 
-fn inspect_document(doc: &Document) -> InspectResult {
+pub fn inspect_catalog(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
+	Ok(inspect_document(&load(bytes, op)?, true))
+}
+
+fn inspect_document(doc: &Document, include_catalog: bool) -> InspectResult {
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
     let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
-    InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
+	if !include_catalog {
+		return InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: None };
+	}
+	let metadata = doc.trailer.get(b"Info").ok()
+		.and_then(|info| doc.dereference(info).ok().map(|(_, object)| object))
+		.and_then(|object| object.as_dict().ok())
+		.map(|info| info.iter().filter_map(|(key, value)| {
+			let raw = value.as_str().ok()?;
+			let text = raw[..raw.len().min(4096)].to_vec();
+			Some((String::from_utf8_lossy(key).into_owned(), String::from_utf8_lossy(&text).into_owned()))
+		}).collect())
+		.unwrap_or_default();
+	let mut form_names = Vec::new();
+	let mut form_names_truncated = false;
+	let mut page_labels = Vec::new();
+	let mut bookmarks = Vec::new();
+	let mut attachments = Vec::new();
+	if let Ok(catalog) = doc.catalog() {
+		if let Ok(names) = catalog.get_deref(b"Names", doc).and_then(Object::as_dict) {
+			if let Ok(embedded) = names.get_deref(b"EmbeddedFiles", doc).and_then(Object::as_dict) {
+				if let Ok(entries) = embedded.get_deref(b"Names", doc).and_then(Object::as_array) {
+					for pair in entries.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
+						if let Some(value) = pair.first().and_then(|v| v.as_str().ok()) {
+							attachments.push(String::from_utf8_lossy(&value[..value.len().min(4096)]).into_owned());
+						}
+					}
+				}
+			}
+		}
+		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
+			let mut next = outlines.get(b"First").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
+			let mut seen = HashSet::new();
+			while let Some(id) = next.take() {
+				if bookmarks.len() >= MAX_CATALOG_FORM_NAMES || !seen.insert(id) { break; }
+				let Some(raw) = doc.objects.get(&id) else { break };
+				let Ok((_, object)) = doc.dereference(raw) else { break };
+				let Ok(item) = object.as_dict() else { break };
+				let title = item.get(b"Title").ok().and_then(|v| v.as_str().ok()).filter(|v| v.len() <= 4096).and_then(|_| item.get(b"Title").ok().and_then(|v| decode_text_string(v).ok())).unwrap_or_default();
+				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => pages.iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
+				bookmarks.push((title, destination));
+				next = item.get(b"Next").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
+			}
+		}
+		if let Ok(labels) = catalog.get_deref(b"PageLabels", doc).and_then(Object::as_dict) {
+			if let Ok(nums) = labels.get_deref(b"Nums", doc).and_then(Object::as_array) {
+				for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
+					if let [Object::Integer(index), value] = pair {
+						if let Ok(dict) = value.as_dict() {
+							let prefix = dict.get(b"P").ok().and_then(|value| value.as_str().ok()).map(|v| String::from_utf8_lossy(&v[..v.len().min(4096)]).into_owned()).unwrap_or_default();
+							page_labels.push(format!("{index}:{prefix}"));
+						}
+					}
+				}
+			}
+		}
+		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
+			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
+				let mut queue: Vec<(ObjectId, usize)> = Vec::new();
+				for field in fields.iter() {
+					if queue.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+					if let Object::Reference(id) = field { queue.push((*id, 0)); }
+				}
+				let mut visited = HashSet::new();
+				while let Some((field, depth)) = queue.pop() {
+					if visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+					if form_names.len() >= MAX_CATALOG_FORM_NAMES { form_names_truncated = true; break; }
+					if !visited.insert(field) { form_names_truncated = true; continue; }
+					let Some(raw) = doc.objects.get(&field) else { continue };
+					let Ok((_, object)) = doc.dereference(raw) else { continue };
+					let Ok(dictionary) = object.as_dict() else { continue };
+					if let Ok(name) = dictionary.get(b"T").and_then(Object::as_str) {
+						form_names.push(String::from_utf8_lossy(&name[..name.len().min(4096)]).into_owned());
+					}
+					if depth < MAX_CATALOG_FORM_DEPTH {
+						if let Ok(kids) = dictionary.get(b"Kids").and_then(Object::as_array) {
+							for kid in kids.iter() {
+								if queue.len() + visited.len() >= MAX_CATALOG_FORM_NODES { form_names_truncated = true; break; }
+								if let Object::Reference(id) = kid { queue.push((*id, depth + 1)); }
+							}
+						}
+					} else if dictionary.has(b"Kids") { form_names_truncated = true; }
+				}
+			}
+		}
+	}
+	InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted(), catalog: include_catalog.then_some(CatalogInspection { metadata, form_names, form_names_truncated, page_labels, bookmarks, attachments }) }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
@@ -494,7 +597,7 @@ fn optimized_render_candidate(
             return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
         }
         if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
-        let original_info = inspect_document(&doc);
+        let original_info = inspect_document(&doc, false);
         let original_version = doc.version.clone();
         let mut original_images = HashSet::new();
         let mut candidate_doc = doc;
@@ -506,7 +609,7 @@ fn optimized_render_candidate(
         candidate_doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
         if candidate.len() >= bytes.len() || Instant::now() >= deadline { return Ok(None); }
         let Ok(parsed_candidate) = load(&candidate, op) else { return Ok(None); };
-        let after = inspect_document(&parsed_candidate);
+        let after = inspect_document(&parsed_candidate, false);
         if parsed_candidate.version != original_version
             || after.pages != original_info.pages
             || after.boxes_mm != original_info.boxes_mm
@@ -523,7 +626,7 @@ fn optimized_render_candidate(
     if doc.is_encrypted() {
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
     }
-    let original = inspect_document(&doc);
+    let original = inspect_document(&doc, false);
     let original_version = doc.version.clone();
     let original_image_metadata = image_metadata(&doc);
     let Some(original_page_resources) = page_resources(&doc) else { return Ok(None); };
@@ -541,7 +644,7 @@ fn optimized_render_candidate(
         return Ok(None);
     }
     let Ok(candidate_doc) = load(&candidate, op) else { return Ok(None); };
-    let after = inspect_document(&candidate_doc);
+    let after = inspect_document(&candidate_doc, false);
     if after.pages != original.pages || after.boxes_mm != original.boxes_mm || after.encrypted != original.encrypted {
         return Ok(None);
     }
@@ -661,7 +764,7 @@ pub(crate) fn merge_inline_bytes(
 ) -> Result<InlineMergeResult, YamPdfError> {
     let mut budget = MergeGraphBudget::default();
     let document = merge_document(inputs, op, false, Some(&mut budget))?;
-    let inspection = inspect_merged.then(|| inspect_document(&document));
+    let inspection = inspect_merged.then(|| inspect_document(&document, false));
     let estimated_output_graph_bytes =
         measure.then(|| estimated_document_graph_bytes(&document, budget.pages));
     let pdf = save_merged_document(document, op)?;
@@ -1807,9 +1910,9 @@ mod tests {
         }
 
         for document in [&mut doc, &mut indirect] {
-            assert_eq!(inspect_document(document).boxes_mm, vec![(141.111, 70.556)]);
+            assert_eq!(inspect_document(document, false).boxes_mm, vec![(141.111, 70.556)]);
             document.get_dictionary_mut(parent).unwrap().remove(b"CropBox");
-            assert_eq!(inspect_document(document).boxes_mm, vec![(282.222, 141.111)]);
+            assert_eq!(inspect_document(document, false).boxes_mm, vec![(282.222, 141.111)]);
         }
     }
 

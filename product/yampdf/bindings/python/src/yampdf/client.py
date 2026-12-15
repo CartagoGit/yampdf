@@ -457,8 +457,30 @@ def arrange_pages(inputs: Sequence[str], selections: Sequence[PageSelection], *,
     return _run([job], engine_path, timeout, working_directory=".")[0]
 
 
-def inspect(pdf_path: str, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> dict:
-    return _run([{"contractVersion": 0, "operation": "inspect", "inputs": [pdf_path]}],
+class CatalogInspection(TypedDict):
+    metadata: dict[str, str]
+    formNames: list[str]
+    formNamesTruncated: bool
+    pageLabels: list[str]
+    bookmarks: list[dict[str, Any]]
+    attachments: list[str]
+
+
+class InspectResult(TypedDict, total=False):
+    pages: int
+    boxesMm: list[dict[str, float]]
+    encrypted: bool
+    catalog: CatalogInspection
+
+
+def inspect(pdf_path: str, *, include_catalog: bool = False,
+            engine_path: Optional[str] = None, timeout: float = 120.0) -> InspectResult:
+    if not isinstance(include_catalog, bool):
+        raise YamPdfError("INVALID_INPUT", "inspect", "include_catalog must be a boolean")
+    job = {"contractVersion": 0, "operation": "inspect", "inputs": [pdf_path]}
+    if include_catalog:
+        job["includeCatalog"] = True
+    return _run([job],
                 engine_path, timeout, working_directory=".")[0]
 
 

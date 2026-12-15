@@ -194,6 +194,16 @@ class ContractTests(unittest.TestCase):
         yampdf.save(pdf, p)
         self.assertAlmostEqual(yampdf.inspect(p, **OPTS)["boxesMm"][0]["w"], 148, delta=1)
 
+    def test_inspect_catalog_is_opt_in(self):
+        pdf = yampdf.render({"html": "<p>catalog</p>", "size": "A5"}, **OPTS)
+        path = str(Path(self.dir.name) / "catalog.pdf")
+        yampdf.save(pdf, path)
+        default = yampdf.inspect(path, **OPTS)
+        catalog = yampdf.inspect(path, include_catalog=True, **OPTS)
+        self.assertNotIn("catalog", default)
+        self.assertIn("catalog", catalog)
+        self.assertIsInstance(catalog["catalog"]["metadata"], dict)
+
     def test_image_optimization_policies_cross_every_render_api(self):
         policies = [
             None,

@@ -63,7 +63,10 @@ describe('native core via bun:ffi', () => {
 			writeFileSync(a, native); writeFileSync(b, worker);
 			const ia = yampdf.inspect(a, { enginePath: ENGINE });
 			const ib = yampdf.inspect(b, { enginePath: ENGINE });
+			const catalog = yampdf.inspect(a, { enginePath: ENGINE, includeCatalog: true });
 			expect(ia.pages).toBe(1);
+			expect(ia.catalog).toBeUndefined();
+			expect(catalog.catalog).toBeDefined();
 			expect(Math.abs(ia.boxesMm[0]!.w - ib.boxesMm[0]!.w)).toBeLessThanOrEqual(0.2);
 			expect(Math.abs(ia.boxesMm[0]!.h - ib.boxesMm[0]!.h)).toBeLessThanOrEqual(0.2);
 		} finally { rmSync(dir, { recursive: true, force: true }); }
