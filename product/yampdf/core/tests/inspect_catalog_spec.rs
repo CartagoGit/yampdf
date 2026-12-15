@@ -1,5 +1,8 @@
 use lopdf::{Dictionary, Document, Object};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde_json::{json, Value};
 use yampdf::pdf_service::{inspect, inspect_catalog};
+use yampdf::transport::worker_service::handle;
 
 fn catalog_pdf() -> Vec<u8> {
 	let mut doc = Document::with_version("1.7");
@@ -77,4 +80,26 @@ fn catalog_is_absent_by_default_and_bounded_opt_in_is_deterministic() {
 	assert_eq!(catalog.page_labels, vec!["0:Front-"]);
 	assert_eq!(catalog.bookmarks, vec![("First".to_owned(), None), ("Second".to_owned(), None)]);
 	assert_eq!(catalog.attachments, vec!["report.txt"]);
+
+	fn worker_payload(request: Value) -> Value {
+		let frame = handle(&request.to_string(), None);
+		let header_len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+		let header: Value = serde_json::from_slice(&frame[4..4 + header_len]).unwrap();
+		assert_eq!(header["ok"], true);
+		let payload_len = header["payloadLength"].as_u64().unwrap() as usize;
+		serde_json::from_slice(&frame[4 + header_len..4 + header_len + payload_len]).unwrap()
+	}
+	let default_shape = worker_payload(json!({"contractVersion": 0, "operation": "inspect", "bytesBase64": STANDARD.encode(&bytes)}));
+	assert!(default_shape.get("catalog").is_none(), "catalog is opt-in");
+	let catalog_shape = worker_payload(json!({"contractVersion": 0, "operation": "inspect", "includeCatalog": true, "bytesBase64": STANDARD.encode(&bytes)}));
+	assert!(catalog_shape.get("catalog").is_some(), "includeCatalog exposes bounded catalog projection");
+	for invalid in [
+		json!({"contractVersion": 0, "operation": "split", "includeCatalog": true, "inputs": [], "ranges": ["1-1"]}),
+		json!({"contractVersion": 0, "operation": "inspect", "includeCatalog": "yes", "bytesBase64": STANDARD.encode(&bytes)}),
+	] {
+		let frame = handle(&invalid.to_string(), None);
+		let header_len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+		let header: Value = serde_json::from_slice(&frame[4..4 + header_len]).unwrap();
+		assert_eq!(header["code"], "INVALID_INPUT");
+	}
 }

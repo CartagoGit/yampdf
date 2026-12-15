@@ -815,32 +815,6 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     assert_eq!(inspected["pages"], 2);
     assert!(inspected["boxesMm"][0]["w"].as_f64().unwrap() < inspected["boxesMm"][1]["w"].as_f64().unwrap());
 
-    let default_shape = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({"contractVersion": 0, "operation": "inspect", "bytesBase64": STANDARD.encode(minimal_pdf())}),
-        1,
-        "json",
-    ).remove(0);
-    let default_shape: Value = serde_json::from_slice(&default_shape).unwrap();
-    assert!(default_shape.get("catalog").is_none(), "catalog is opt-in");
-    let catalog_shape = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({"contractVersion": 0, "operation": "inspect", "includeCatalog": true, "bytesBase64": STANDARD.encode(minimal_pdf())}),
-        1,
-        "json",
-    ).remove(0);
-    let catalog_shape: Value = serde_json::from_slice(&catalog_shape).unwrap();
-    assert!(catalog_shape.get("catalog").is_some(), "includeCatalog exposes bounded catalog projection");
-    for invalid in [
-        json!({"contractVersion": 0, "operation": "split", "includeCatalog": true, "inputs": [merged_path.to_string_lossy()], "ranges": ["1-1"]}),
-        json!({"contractVersion": 0, "operation": "inspect", "includeCatalog": "yes", "bytesBase64": STANDARD.encode(minimal_pdf())}),
-    ] {
-        let refused = refuse_worker(&mut stdin, &mut stdout, invalid);
-        assert_eq!(refused["code"], "INVALID_INPUT");
-    }
-
     let split = request_worker(
         &mut stdin,
         &mut stdout,
