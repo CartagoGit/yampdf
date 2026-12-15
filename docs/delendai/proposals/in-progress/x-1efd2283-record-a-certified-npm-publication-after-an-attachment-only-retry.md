@@ -39,6 +39,7 @@ A registry tarball can propagate after the attachment job times out. GitHub reru
   - "Run `bun run typecheck` and `bun run validate`."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-npm.spec.ts @bd63913
 
 ## acceptance
 
