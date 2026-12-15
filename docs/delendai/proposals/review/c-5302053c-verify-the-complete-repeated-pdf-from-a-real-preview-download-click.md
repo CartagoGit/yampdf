@@ -2,7 +2,7 @@
 id: c-5302053c
 title: "Verify the complete repeated PDF from a real Preview download click"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-15
@@ -40,6 +40,8 @@ The existing 4,002-page scenario verifies bytes from the real download and open 
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @be9d96c
+- ledger: {"activeMs":512837,"agent":"gpt-6.2-sol","at":"2026-12-15T20:23:15.837Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-5302053c-S1/verify-the-complete-repeated-pdf-from-a-real","wallMs":512837}
+- shipped-in: `1d475eb612ea`
 
 ## acceptance
 
