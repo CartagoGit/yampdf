@@ -2,7 +2,7 @@
 id: x-73c6c216
 title: "Reject malformed PDF inspection responses in the JavaScript and Python SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-15
