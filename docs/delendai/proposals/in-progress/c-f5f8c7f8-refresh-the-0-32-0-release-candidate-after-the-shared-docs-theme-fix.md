@@ -2,7 +2,7 @@
 id: c-f5f8c7f8
 title: "Refresh the 0.32.0 release candidate after the shared Docs theme fix"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-15
