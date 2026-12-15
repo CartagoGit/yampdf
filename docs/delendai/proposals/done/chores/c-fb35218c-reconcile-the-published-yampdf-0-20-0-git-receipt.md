@@ -2,7 +2,7 @@
 id: c-fb35218c
 title: "Reconcile the published YamPdf 0.20.0 Git receipt"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-13
@@ -31,7 +31,7 @@ The Git-only release is complete only after develop contains the exact tagged ma
 - global_gate: none
 
 ### S1 — Follow main and record the exact pre-alpha Git receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use the configured release follow route when available. Otherwise merge the verified promoted main revision into the owned unit and record the exact annotated v0.20.0 tag through the Release Engine. Require the same project and component versions as the tagged tree, preserve registry publication entries, and certify delivery through DelendAI.
