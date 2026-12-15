@@ -4,6 +4,15 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.3-alpha.1 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.13.0-alpha.1.
+
+### Added
+
+- Render neutral jobs through the verified .NET SDK
+
 ## 0.2.2 - 2026-12-15
 
 ### Changed

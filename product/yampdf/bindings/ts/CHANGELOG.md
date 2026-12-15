@@ -4,6 +4,21 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.14.0-alpha.1 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.13.0-alpha.1.
+- Changed: bindings/ts/src/index.ts::interface:InspectResult, bindings/ts/src/index.ts::type:NeutralRenderJob.
+
+### Changed
+
+- Declare installed SDK rendering operations
+
+### Fixed
+
+- Reject unsupported neutral render operations
+- Validate PDF inspection worker results
+
 ## 0.13.1 - 2026-12-15
 
 ### Changed
