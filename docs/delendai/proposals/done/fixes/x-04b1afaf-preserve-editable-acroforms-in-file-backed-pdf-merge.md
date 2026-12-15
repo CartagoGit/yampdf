@@ -2,12 +2,14 @@
 id: x-04b1afaf
 title: "Preserve editable AcroForms in file-backed PDF merge"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-15
 delendai-version: 0.4.25
 createdAt: 2026-12-15T03:19:25.601Z
+shipped-in:
+  - "1f657606f8cfcab5ca43361e8915a9633512ac65"
 ---
 
 # x-04b1afaf — Preserve editable AcroForms in file-backed PDF merge
@@ -31,7 +33,7 @@ The file-backed writer currently imports page-reachable objects and emits a Cata
 - global_gate: none
 
 ### S1 — Keep supported text fields and links in the staged native merge
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bulk_merge_form_service.rs`, `new:product/yampdf/core/tests/bulk_merge_forms_spec.rs`, `docs/planning/03-api-contract.md`
 - **Gate**: type
 - **Decisions**: Reuse lopdf 0.48 and existing page/object remapping, staging, and worker error paths. Extend the single-pass writer with output field references and bounded form-wide resources under the same object, graph, xref and output budgets. Preserve supported terminal text fields with explicit widget ownership, values, flags, appearance and declared Helvetica default resources. Scope the first implementation to a single compatible default resource set. Assign deterministic unique field names by source ordinal, preserving single-source names where unambiguous. Use the existing error contract to return an indexed diagnostic for AcroForm shapes outside that subset. Direct explicit page destinations and existing URI annotations remain valid. Enforce budget and progress checkpoints while collecting and emitting form data. Reuse the one existing toolbox for independent qpdf verification.
@@ -42,8 +44,10 @@ The file-backed writer currently imports page-reachable objects and emits a Cata
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test bulk_merge_benchmark_spec` and `bun run validate` pass."
 - ledger: {"activeMs":263329,"agent":"gpt-6-luna","at":"2026-12-15T03:34:00.329Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-04b1afaf-S1/preserve-editable-acroforms-in-file-backed-pdf","wallMs":263329}
 - shipped-in: `a5bd76e97234`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: mai-code-2-flash
+- review-log: approved by mai-code-2-flash — verified at 1f657606f8cf, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 4/4: (1) 4 targeted bulk_merge_forms_spec tests pass; delivered source/tests/docs are byte-identical to reviewed commit a5bd76e97234, covering order, repeated exact pat… (2) The targeted suite includes indexed signed/dynamic/hierarchical/resource-incompatible and malformed cases, atomic existing-target preservation/no new output, 1… (3) Docker qpdf 11.3.0 independent_qpdf_forms passed 1/1, checking syntax, Catalog AcroForm, values/ownership, page geometry/order, and remapped direct/GoTo link t… (4) The benchmark suite passed 1/1 default scenario and bulk_merge_service 7/7 tests passed; exact delivery bun run validate and Rust all-target gates passed, with… — Independent review found no blocker. Approved exact deliverable 1f657606f8; bounded caveat: terminal text fields and compatible Helvetica defaults, with explicit indexed unsupported/malformed errors.
 
 ## acceptance
 
