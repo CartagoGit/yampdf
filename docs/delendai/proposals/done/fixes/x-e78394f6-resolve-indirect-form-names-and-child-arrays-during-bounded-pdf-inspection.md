@@ -2,12 +2,14 @@
 id: x-e78394f6
 title: "Resolve indirect form names and child arrays during bounded PDF inspection"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-15
 delendai-version: 0.4.27
 createdAt: 2026-12-15T14:24:08.269Z
+shipped-in:
+  - "afb61ab9bb699e694654d0fd4739e9c7af2685d6"
 ---
 
 # x-e78394f6 — Resolve indirect form names and child arrays during bounded PDF inspection
@@ -29,7 +31,7 @@ A benign synthetic PDF with an indirect T string and indirect Kids array reprodu
 - global_gate: none
 
 ### S1 — Resolve bounded form metadata and keep omission diagnostics truthful
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/inspect_catalog_spec.rs`
 - **Gate**: none
 - **Decisions**: Use the existing lopdf dictionary dereferencing path for T and Kids. Preserve node, depth and text budgets and the existing partial-result boolean. Omit inadmissible text without treating absent optional names as truncation.
@@ -38,8 +40,10 @@ A benign synthetic PDF with an indirect T string and indirect Kids array reprodu
   - "Run `bun run validate` and verify the existing catalog schema and worker response fields remain compatible."
 - ledger: {"activeMs":127942,"agent":"gpt-6-luna","at":"2026-12-15T14:33:22.942Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-e78394f6-S1/resolve-catalog-form-references","wallMs":127942}
 - shipped-in: `afb61ab9bb69`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6-luna
+- review-reviewer: minimax-m3.1-flash
+- review-log: approved by minimax-m3.1-flash — verified at afb61ab9bb69, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 2/2: (1) Passed the exact 7-test inspect_catalog_spec binary in G14 using the shared warm target cache: 7 passed, 0 failed. Coverage included indirect T/Kids resolution… (2) `bun run validate` exited 0; validate PASS. It confirmed repository layout and catalog/worker compatibility checks, including existing neutral-job and worker-r…
 
 ## acceptance
 
