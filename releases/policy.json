@@ -1,0 +1,94 @@
+{
+  "$comment": "Release policy \u2014 deterministic rules the Release Engine applies. The owner approves the resulting PLAN; the engine never asks for a version, a component or a registry. Changing this file requires an owner-reviewed PR (it is the only place where release semantics live).",
+  "schemaVersion": 1,
+  "versioning": {
+    "$comment": "SemVer 2.0.0. While a component is pre-1.0 (major 0), an incompatible public-API change is published as the next MINOR and recorded as breaking (0.x semantics). Lifecycle advances in order from pre-alpha to alpha, beta, and production. Alpha and beta advances require at least a project minor release. Production aligns all publishable components at 1.0.0.",
+    "lifecycleStage": "pre-alpha",
+    "projectMinorForFeatures": true,
+    "preReleaseBumpAsMinor": true
+  },
+  "classification": {
+    "$comment": "Deterministic rules, in ORDER: the engine takes the FIRST matching rule, so the most specific wins. Each rule declares a `condition` from the engine's vocabulary \u2014 the engine EXECUTES these rules, it does not re-implement them: changing a rule here changes the decision, and a condition the engine does not know is a hard error, never a silent default.",
+    "rules": [
+      {
+        "id": "docs-only",
+        "when": "no distributed fingerprint changed",
+        "condition": "nothing-distributed-changed",
+        "bump": "none"
+      },
+      {
+        "id": "contract-changed",
+        "when": "the neutral contract or the worker protocol version changed",
+        "condition": "contract-changed",
+        "bump": "breaking"
+      },
+      {
+        "id": "public-api-removed",
+        "when": "a published symbol of the public API was removed",
+        "condition": "public-api-removed",
+        "bump": "breaking"
+      },
+      {
+        "id": "public-api-changed",
+        "when": "a published symbol of the public API changed incompatibly (parameter, return type, enum variant, error code)",
+        "condition": "public-api-changed",
+        "bump": "breaking"
+      },
+      {
+        "id": "public-api-deprecated",
+        "when": "a published symbol was deprecated but still works",
+        "condition": "public-api-deprecated",
+        "bump": "minor"
+      },
+      {
+        "id": "public-api-added",
+        "when": "a new published symbol was added and nothing existing changed",
+        "condition": "public-api-added",
+        "bump": "minor"
+      },
+      {
+        "id": "implementation-changed",
+        "when": "the implementation, the dependencies or the packaged artifact changed but the public API and the contract did not",
+        "condition": "implementation-changed",
+        "bump": "patch"
+      }
+    ]
+  },
+  "propagation": {
+    "$comment": "How a component's bump reaches its dependents. A dependent that must adopt a newer dependency is bumped at least 'patch'; a dependent whose own public API is unchanged stays at 'patch' even when the dependency jumps major.",
+    "adoptDependencyAs": "patch",
+    "propagateBreakingToDependents": true
+  },
+  "validation": {
+    "$comment": "Which validation suites a change requires. 'affected' = the component's own code changed. 'dependent' = a dependency changed and the component adopts it. 'full' = a breaking change at the contract level.",
+    "rules": [
+      {
+        "when": "affected",
+        "require": [
+          "own-suites",
+          "dependent-suites"
+        ]
+      },
+      {
+        "when": "dependent",
+        "require": [
+          "own-suites"
+        ]
+      },
+      {
+        "when": "breaking",
+        "require": [
+          "own-suites",
+          "dependent-suites",
+          "full-regression"
+        ]
+      }
+    ]
+  },
+  "publication": {
+    "$comment": "Owner-gated: the engine PREPARES and DRY-RUNS, a human authorizes the actual registry publication (PROJECT-POLICY \u00a72.6).",
+    "ownerAuthorizationRequired": true,
+    "publishOrder": "dependencies-first",
+    "resumable": true
+  }
+}
