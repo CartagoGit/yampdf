@@ -4,6 +4,26 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.6.3-alpha.1 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.13.0-alpha.1.
+
+### Added
+
+- Add package-backed .NET render launcher
+- Isolate the installed .NET launcher runtime
+- Render neutral jobs through the verified .NET SDK
+
+### Changed
+
+- Declare installed SDK rendering operations
+
+### Fixed
+
+- Reject unsupported neutral render operations
+- Validate PDF inspection worker results
+
 ## 0.6.2 - 2026-12-15
 
 ### Compatibility
