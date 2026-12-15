@@ -2,7 +2,7 @@
 id: x-0b5a9fda
 title: "Expose the bounded PDF catalog through Java inspection"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-15
