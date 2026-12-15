@@ -2,7 +2,7 @@
 id: c-12c0d620
 title: "Reconcile and record the certified YamPdf 0.28.0 Git release"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-15
@@ -31,7 +31,7 @@ Promotion #55 published annotated v0.28.0 at the exact main merge, while develop
 - global_gate: none
 
 ### S1 — Record exact public v0.28.0 release receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: none
 - **Decisions**: none
@@ -39,6 +39,10 @@ Promotion #55 published annotated v0.28.0 at the exact main merge, while develop
   - "`git merge-base --is-ancestor 1558e3c4dba6b48499dc6f990ea398b9db82a376 HEAD` proves the annotated v0.28.0 main merge is present in the isolated reconciliation tree."
   - "`bun tools/scripts/release/record-release.script.ts --help` or the repository-declared Release Engine recorder, run twice, leaves releases/state.json byte-identical and preserves published.ts 0.11.9."
   - "`bun run typecheck` and `bun run validate` exit 0 with only releases/state.json changed."
+- ledger: {"activeMs":483268,"agent":"gpt-5.6-luna","at":"2026-12-15T02:42:10.268Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/c-12c0d620-S1/record-0-28-0-release","wallMs":483268}
+- shipped-in: `714b766caca0`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
