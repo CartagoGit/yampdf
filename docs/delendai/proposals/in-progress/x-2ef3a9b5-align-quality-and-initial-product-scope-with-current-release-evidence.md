@@ -2,7 +2,7 @@
 id: x-2ef3a9b5
 title: "Align quality and initial product scope with current release evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-15
