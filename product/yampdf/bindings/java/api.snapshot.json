@@ -1,0 +1,52 @@
+[
+  {
+    "name": "constructor:io.yampdf.YamPdfClient()",
+    "signature": "public io.yampdf.YamPdfClient()",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:io.yampdf.YamPdfClient(java.nio.file.Path)",
+    "signature": "public io.yampdf.YamPdfClient(java.nio.file.Path)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:io.yampdf.YamPdfClient(java.nio.file.Path,java.time.Duration)",
+    "signature": "public io.yampdf.YamPdfClient(java.nio.file.Path,java.time.Duration)",
+    "deprecated": false
+  },
+  {
+    "name": "method:io.yampdf.YamPdfClient.inspect(java.nio.file.Path)",
+    "signature": "public java.lang.String io.yampdf.YamPdfClient.inspect(java.nio.file.Path)",
+    "deprecated": false
+  },
+  {
+    "name": "method:io.yampdf.YamPdfClient.merge(java.util.List)",
+    "signature": "public byte[] io.yampdf.YamPdfClient.merge(java.util.List<java.nio.file.Path>)",
+    "deprecated": false
+  },
+  {
+    "name": "method:io.yampdf.YamPdfClient.mergeBytes(java.util.List)",
+    "signature": "public byte[] io.yampdf.YamPdfClient.mergeBytes(java.util.List<byte[]>)",
+    "deprecated": false
+  },
+  {
+    "name": "method:io.yampdf.YamPdfException.code()",
+    "signature": "public java.lang.String io.yampdf.YamPdfException.code()",
+    "deprecated": false
+  },
+  {
+    "name": "method:io.yampdf.YamPdfException.operation()",
+    "signature": "public java.lang.String io.yampdf.YamPdfException.operation()",
+    "deprecated": false
+  },
+  {
+    "name": "type:io.yampdf.YamPdfClient",
+    "signature": "public final class io.yampdf.YamPdfClient",
+    "deprecated": false
+  },
+  {
+    "name": "type:io.yampdf.YamPdfException",
+    "signature": "public final class io.yampdf.YamPdfException extends java.lang.RuntimeException",
+    "deprecated": false
+  }
+]
