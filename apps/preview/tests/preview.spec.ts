@@ -1212,7 +1212,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(appPackage.dependencies.sass).toBeTruthy();
 		expect(appPackage.devDependencies.sass).toBeUndefined();
 		expect(appText).toContain("from 'preact'");
-		expect(appText).toContain('h(AppShellComponent, null)');
+		expect(appText).toContain('h(AppShellContent, null)');
 		expect(appText).toContain('h(TemplateWorkspaceComponent, null)');
 		expect(appText).toContain('h(DataPresetDialog, null)');
 		expect(shellComponent).toContain('<EditorComponent />');
