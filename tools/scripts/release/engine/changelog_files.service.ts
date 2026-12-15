@@ -122,7 +122,9 @@ export function writeComponentChangelogs(
 		const adoptedCore = def.dependsOn.includes('core')
 			? (entry.adoptedCoreVersion !== undefined ? entry.adoptedCoreVersion : coreVersion)
 			: null;
-		const previousAdoptedCore = entry.previousAdoptedCoreVersion;
+		const previousAdoptedCore = entry.component === 'php'
+			? entry.previousAdoptedCoreVersion
+			: entry.previousAdoptedCoreVersion ?? undefined;
 		let dependenciesChanged = entry.dependenciesChanged;
 		let notes: string | undefined;
 		if (baseline !== plan.target) {

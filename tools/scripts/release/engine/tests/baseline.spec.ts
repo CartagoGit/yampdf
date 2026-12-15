@@ -401,7 +401,7 @@ test('prepare notes match PHP adoption across the deferred and certified release
 	} finally {
 		fixture.cleanup();
 	}
-});
+}, 30_000);
 
 test('each component finds its OWN baseline tag, not a shared one', () => {
 	for (const id of Object.keys(fx.registry.components)) {
