@@ -4,7 +4,7 @@ import { basename, dirname, join } from 'node:path';
 const APP_ROOT = join(import.meta.dir, '..');
 const COMPONENT_ROOT = join(APP_ROOT, 'src/client/components');
 const STYLE_ROOT = join(APP_ROOT, 'src/client/styles');
-const SHARED_SHELL = ['app-header.component.tsx', 'preferences.component.tsx'];
+const SHARED_SHELL = ['app-header.component.tsx', 'preferences.component.tsx', 'app-panel.component.tsx', 'app-action.component.tsx'];
 const COMPONENT_ORDER = [
 	'app-shell.component.tsx',
 	'editor.component.tsx',
@@ -33,7 +33,7 @@ export function readPreviewStyleSource(): string {
 		if (seen.has(path)) return;
 		seen.add(path);
 		const source = readFileSync(path, 'utf8');
-		for (const match of source.matchAll(/@use '([^']+)';/gu)) {
+		for (const match of source.matchAll(/@use '([^']+)'(?: as [\w-]+)?;/gu)) {
 			const module = match[1]!;
 			readModule(join(dirname(path), dirname(module), `_${basename(module)}.scss`));
 		}
