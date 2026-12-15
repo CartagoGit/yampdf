@@ -88,7 +88,7 @@ function makePhpAdoptionFixture() {
 	write('bindings/php/src/Client.php', '<?php class Client { public function render(): string { return ""; } }\n');
 	write('bindings/php/src/functions.php', '<?php function render(): string { return ""; }\n');
 	write('bindings/php/src/VersionConstant.php', '<?php final class VersionConstant { public const CORE_VERSION = "0.11.2"; }\n');
-	write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n');
+	write('CHANGELOG.md', '# Changelog\n\n## [Unreleased]\n\n## [0.27.0] - 2026-12-01\n\nPrior fixture release.\n');
 	const release = commit('chore(release): fixture v0.27');
 	write('releases/state.json', `${JSON.stringify({
 		versions: { core: '0.11.2', php: '0.10.6' }, published: {},
@@ -363,9 +363,14 @@ test('prepare notes match PHP adoption across the deferred and certified release
 			state: readFileSync(join(fixture.root, 'releases/state.json'), 'utf8'),
 		};
 		expect(first.changelog).toContain('## 0.10.7');
+		expect(first.changelog).toContain('(distribution registry: packagist)');
+		expect(first.changelog).not.toContain('published on packagist');
 		expect(first.changelog).not.toContain('Updated YamPdf Core to 0.11.3.');
 		expect(first.constant).toContain('CORE_VERSION = "0.11.2"');
 		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2' });
+		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
+		const committedDiff = fixture.runGit(['diff', '--binary', 'HEAD', '--']);
+		const committedStatus = fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all']);
 		prepare();
 		expect({
 			changelog: phpChangelog(),
@@ -373,8 +378,9 @@ test('prepare notes match PHP adoption across the deferred and certified release
 			compatibility: readFileSync(join(fixture.root, 'releases/compatibility.json'), 'utf8'),
 			state: readFileSync(join(fixture.root, 'releases/state.json'), 'utf8'),
 		}).toEqual(first);
+		expect(fixture.runGit(['diff', '--binary', 'HEAD', '--'])).toBe(committedDiff);
+		expect(fixture.runGit(['status', '--porcelain=v1', '--untracked-files=all'])).toBe(committedStatus);
 
-		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
 		fixture.publishFirstRelease(preparedRevision);
 		prepare();
 		expect(phpChangelog()).toContain('Updated YamPdf Core to 0.11.3.');

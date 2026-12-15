@@ -115,6 +115,8 @@ test('the manifest records every component with its contract versions', () => {
 		expect(c.abiVersions, id).toEqual([0]);
 		if (id === 'core' || !releasesFromGit(registry.components[id]!)) {
 			expect(c.coreVersion, id).toBeNull();
+		} else if (id === 'php') {
+			expect(c.coreVersion, id).toBe(phpCoreAdoptionFromWorkingTree(ROOT));
 		} else {
 			expect(c.coreVersion, id).toBe(ledger.versions.core ?? null);
 		}

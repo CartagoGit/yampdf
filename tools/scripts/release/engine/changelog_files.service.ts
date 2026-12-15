@@ -21,7 +21,7 @@ export function changelogPath(componentPath: string): string {
 
 /** The header every component changelog starts with. */
 function header(title: string, registry: string | null): string {
-	const where = registry ? ` (published on ${registry})` : '';
+	const where = registry ? ` (distribution registry: ${registry})` : '';
 	return `# ${title} — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
