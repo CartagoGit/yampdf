@@ -2,7 +2,7 @@
 id: x-ae797c52
 title: "Verify the rendered Preview reader toolbar"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-15
