@@ -2,7 +2,7 @@
 id: f-2046601a
 title: "f-4f76e795 S5 follow-up: Reconstruct separate-file Summary without job.json"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
