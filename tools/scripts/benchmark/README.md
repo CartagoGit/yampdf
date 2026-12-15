@@ -97,6 +97,7 @@ the annotated project release tag and update `origin/main` before running it.
 bun tools/scripts/benchmark/run.script.ts --profile=stress --help
 bun tools/scripts/benchmark/run.script.ts --profile=stress --release=vX.Y.Z --workload=merge-10-distinct-file
 bun tools/scripts/benchmark/run.script.ts --profile=stress --release=vX.Y.Z --workload=merge-10-repeated-file
+bun tools/scripts/benchmark/run.script.ts --profile=stress --release=v0.29.0 --workload=merge-200000-distinct-file
 ```
 
 Replace `vX.Y.Z` with a published annotated project release. The runner resolves
@@ -106,12 +107,13 @@ the release's SHA-256 checksums. Set `--output` to a new directory to choose an
 evidence location. Set `--expected-corpus-sha256` to require an exact replay of
 the ordered, length-framed fixture bytes.
 
-The declared counts are 10, 1,000, and 150,000. The distinct corpus gives each
-one-page input its own marker and field value and cycles the MediaBox, CropBox,
-and rotation. The repeated corpus sends the same one-page path for every
-placement. Its nonzero rotation and differing media and crop boxes exercise
-geometry preservation. Each placed page must have a direct link to itself and
-an independently registered editable text field.
+The declared file workloads cover 10, 1,000, and 150,000 distinct and repeated
+inputs, plus one 200,000 distinct-file workload. Each distinct input has its own
+marker and field value and cycles the MediaBox, CropBox, and rotation. The
+repeated corpus sends the same one-page path for every placement. Its nonzero
+rotation and differing media and crop boxes exercise geometry preservation.
+Each placed page must have a direct link to itself and an independently
+registered editable text field.
 
 Disk availability and corpus construction are recorded before worker timing.
 The constrained worker and verification containers run separately with
@@ -129,8 +131,4 @@ policy, separate worker and verification times, and the actual oracle mode.
 The runner retains the request, expectations, worker manifest, summary, and
 output and removes its generated input directory.
 
-This profile emits native-worker evidence to its run directory. Run and retain
-validated receipts for both `merge-150000-distinct-file` and
-`merge-150000-repeated-file` on the same eligible project release before
-reporting the declared 150,000-input capability. Comparator results still use
-the paired smoke profiles.
+This profile emits native-worker evidence to its run directory. Retain validated receipts for both `merge-150000-distinct-file` and `merge-150000-repeated-file` on the same eligible project release before reporting the 150,000-input capability. The separate `merge-200000-distinct-file` receipt reports only that exact workload on its recorded worker, toolbox and host; it does not change application limits or establish a universal maximum. Comparator results still use the paired smoke profiles.

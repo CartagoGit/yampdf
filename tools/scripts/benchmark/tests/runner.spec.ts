@@ -6,8 +6,8 @@ import { classifyQpdfOutcome, classifyRasterOutcome, cleanupWasVerified, createR
 import { evidenceDigest, workloadIdentity } from '../../../../libs/benchmark-contract/corpus.service.ts';
 import { createHash } from 'node:crypto';
 import {
-	fileMergeStressWorkloads, fileStressPageExpectation, fileStressPdfFixture,
-	materializeFileStressCorpus, parseFileMergeStressArgs, selectFileMergeStressWorkload,
+	fileMergeStressWorkloads, fileStressOracleArguments, fileStressPageExpectation, fileStressPdfFixture,
+	fileStressSourceCount, materializeFileStressCorpus, parseFileMergeStressArgs, selectFileMergeStressWorkload,
 } from '../file-merge-stress.service.ts';
 import { verifyFileStressWorkerIdentity } from '../../benchmark-artifacts/provenance.service.ts';
 import { nativePlatformTargets } from '../../../../libs/native/platform-package.service.ts';
@@ -265,14 +265,32 @@ test('qpdf execution errors retain a digestable per-pair raw receipt without imp
 });
 
 
-test('native stress admits only the six declared file workloads', () => {
+test('native stress admits only the seven declared file workloads', () => {
 	expect(fileMergeStressWorkloads.map(({ id }) => id)).toEqual([
 		'merge-10-distinct-file', 'merge-10-repeated-file',
 		'merge-1000-distinct-file', 'merge-1000-repeated-file',
 		'merge-150000-distinct-file', 'merge-150000-repeated-file',
+		'merge-200000-distinct-file',
 	]);
 	expect(() => selectFileMergeStressWorkload('merge-10-distinct-memory')).toThrow('Unknown native file stress workload');
 	expect(() => selectFileMergeStressWorkload('merge-10-ordered-file')).toThrow('Unknown native file stress workload');
+});
+
+test('native 200000 distinct file workload uses its declared count for generation and oracle admission', () => {
+	const workload = selectFileMergeStressWorkload('merge-200000-distinct-file');
+	const first = fileStressPageExpectation(workload, 0);
+	const last = fileStressPageExpectation(workload, 199999);
+	expect(fileStressSourceCount(workload)).toBe(200000);
+	expect(last.pageNumber).toBe(200000);
+	expect(last.marker).not.toBe(first.marker);
+	expect(fileStressOracleArguments(workload, '/output/merged.pdf', '/expectations.jsonl')).toEqual([
+		'python3', '/stress.py', 'verify', '/output/merged.pdf', '/expectations.jsonl', '200000',
+	]);
+	const inconsistent = { ...workload, semantics: { ...workload.semantics, outputPageCount: 199999 } };
+	expect(() => fileStressSourceCount(inconsistent)).toThrow('source and output counts disagree');
+	expect(() => fileStressOracleArguments(inconsistent, '/output/merged.pdf', '/expectations.jsonl'))
+		.toThrow('source and output counts disagree');
+	expect(() => fileStressPageExpectation(workload, 200000)).toThrow(RangeError);
 });
 
 test('native file stress materializes distinct and repeated corpora with reproducible semantics', async () => {
