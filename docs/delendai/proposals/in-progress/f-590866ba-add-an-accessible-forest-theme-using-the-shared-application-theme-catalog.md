@@ -2,7 +2,7 @@
 id: f-590866ba
 title: "Add an accessible Forest theme using the shared application theme catalog"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-15
