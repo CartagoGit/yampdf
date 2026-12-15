@@ -2,7 +2,7 @@
 id: x-7adf5478
 title: "Make browser setup actionable for installed SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-15
