@@ -2,7 +2,7 @@
 id: f-7ce50c5f
 title: "f-70be4c88 S2 follow-up: Discover bindings, SDK languages and code examples from package-owned descriptors"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
