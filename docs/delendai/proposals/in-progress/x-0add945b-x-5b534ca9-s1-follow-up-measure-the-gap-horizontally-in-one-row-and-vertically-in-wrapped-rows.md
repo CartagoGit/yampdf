@@ -2,7 +2,7 @@
 id: x-0add945b
 title: "x-5b534ca9 S1 follow-up: Measure the gap horizontally in one row and vertically in wrapped rows"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
