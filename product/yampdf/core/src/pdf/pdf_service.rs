@@ -315,30 +315,11 @@ fn catalog_for_document(doc: &Document) -> CatalogInspection {
 			}
 		}
 		if let Ok(outlines) = catalog.get_deref(b"Outlines", doc).and_then(Object::as_dict) {
-			let mut next = outlines.get(b"First").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
 			let mut seen = HashSet::new();
-			while let Some(id) = next.take() {
-				if bookmarks.len() >= MAX_CATALOG_FORM_NAMES || !seen.insert(id) { break; }
-				let Some(raw) = doc.objects.get(&id) else { break };
-				let Ok((_, object)) = doc.dereference(raw) else { break };
-				let Ok(item) = object.as_dict() else { break };
-				let title = item.get(b"Title").ok().and_then(bounded_catalog_text).unwrap_or_default();
-				let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => pages.iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
-				bookmarks.push((title, destination));
-				next = item.get(b"Next").ok().and_then(|v| match v { Object::Reference(id) => Some(*id), _ => None });
-			}
+			if let Some(Object::Reference(first)) = outlines.get(b"First").ok() { walk_outline(doc, *first, 0, &pages, &mut seen, &mut bookmarks); }
 		}
 		if let Ok(labels) = catalog.get_deref(b"PageLabels", doc).and_then(Object::as_dict) {
-			if let Ok(nums) = labels.get_deref(b"Nums", doc).and_then(Object::as_array) {
-				for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
-					if let [Object::Integer(index), value] = pair {
-						if let Ok(dict) = value.as_dict() {
-							let prefix = dict.get(b"P").ok().and_then(bounded_catalog_text).unwrap_or_default();
-							page_labels.push(format!("{index}:{prefix}"));
-						}
-					}
-				}
-			}
+			if let Ok(node) = labels.get(b"Nums") { let mut budget = 0; let mut entries = Vec::new(); walk_number_tree(doc, node, 0, &mut budget, &mut entries); for (index, prefix) in entries { page_labels.push(format!("{index}:{prefix}")); } }
 		}
 		if let Ok(acroform) = catalog.get_deref(b"AcroForm", doc).and_then(Object::as_dict) {
 			if let Ok(fields) = acroform.get_deref(b"Fields", doc).and_then(Object::as_array) {
@@ -397,6 +378,38 @@ fn walk_name_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usiz
 	if let Ok(names) = dict.get(b"Names").and_then(Object::as_array) {
 		for pair in names.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let Some(value) = pair.first().and_then(bounded_catalog_text) { out.push(value); } }
 	}
+}
+
+fn walk_number_tree(doc: &Document, node: &Object, depth: usize, budget: &mut usize, out: &mut Vec<(i64, String)>) {
+	if depth > MAX_CATALOG_FORM_DEPTH || *budget >= MAX_CATALOG_FORM_NODES { return; }
+	let object = doc.dereference(node).map(|(_, object)| object).unwrap_or(node);
+	if let Ok(nums) = object.as_array() {
+		for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } if let [Object::Integer(index), value] = pair { if let Ok(value) = value.as_dict() { let prefix = value.get(b"P").ok().and_then(bounded_catalog_text).unwrap_or_default(); out.push((*index, prefix)); } } }
+		return;
+	}
+	let Ok(dict) = object.as_dict() else { return };
+	if let Ok(kids) = dict.get(b"Kids").and_then(Object::as_array) {
+		for kid in kids { *budget += 1; if *budget > MAX_CATALOG_FORM_NODES { break; } walk_number_tree(doc, kid, depth + 1, budget, out); }
+	}
+	if let Ok(nums) = dict.get(b"Nums").and_then(Object::as_array) {
+		for pair in nums.chunks(2).take(MAX_CATALOG_FORM_NAMES) {
+			*budget += 1;
+			if *budget > MAX_CATALOG_FORM_NODES { break; }
+			if let [Object::Integer(index), value] = pair { if let Ok(value) = value.as_dict() { let prefix = value.get(b"P").ok().and_then(bounded_catalog_text).unwrap_or_default(); out.push((*index, prefix)); } }
+		}
+	}
+}
+
+fn walk_outline(doc: &Document, id: ObjectId, depth: usize, pages: &BTreeMap<u32, ObjectId>, seen: &mut HashSet<ObjectId>, out: &mut Vec<(String, Option<usize>)>) {
+	if depth > MAX_CATALOG_FORM_DEPTH || out.len() >= MAX_CATALOG_FORM_NAMES || !seen.insert(id) { return; }
+	let Some(raw) = doc.objects.get(&id) else { return };
+	let Ok((_, object)) = doc.dereference(raw) else { return };
+	let Ok(item) = object.as_dict() else { return };
+	let title = item.get(b"Title").ok().and_then(bounded_catalog_text).unwrap_or_default();
+	let destination = item.get(b"Dest").ok().and_then(|v| v.as_array().ok()).and_then(|a| a.first()).and_then(|v| match v { Object::Reference(page) => pages.iter().find(|(_, id)| *id == page).map(|(n, _)| *n as usize), _ => None });
+	out.push((title, destination));
+	if let Ok(Object::Reference(child)) = item.get(b"First") { walk_outline(doc, *child, depth + 1, pages, seen, out); }
+	if let Ok(Object::Reference(next)) = item.get(b"Next") { walk_outline(doc, *next, depth, pages, seen, out); }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
