@@ -2,7 +2,7 @@
 id: f-f617e41b
 title: "f-211de3b3 S2 follow-up: Each canonical template and meaningful section has a distinct optimized local visual identity"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-13
