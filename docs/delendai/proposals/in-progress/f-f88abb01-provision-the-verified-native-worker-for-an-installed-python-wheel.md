@@ -2,7 +2,7 @@
 id: f-f88abb01
 title: "Provision the verified native worker for an installed Python wheel"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-15
