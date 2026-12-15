@@ -39,6 +39,8 @@ The review of f-78dbb354 S2 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` verifies the static app checks and rendered syntax overlays across supported workspace viewport sizes. — proven by apps/preview/tests/design.spec.ts"
   - "`bun run validate` passes. — proven by apps/preview/tests/design.spec.ts"
+- criterion-evidence: 1 pass apps/preview/tests/design.spec.ts @fdc4330
+- criterion-evidence: 2 pass apps/preview/tests/design.spec.ts @fdc4330
 
 ## acceptance
 
