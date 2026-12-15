@@ -39,6 +39,8 @@ At released candidate e405afd64, /?locale=es declares Spanish and localizes the 
   - "`bun test apps/docs/tests/shell-handoff.spec.ts --timeout 60000` continues to prove the complete selection after an explicit Docs launch, and `bun run typecheck` plus `bun run validate` pass without a second translation dictionary."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/preview.spec.ts @ba7d660
+- criterion-evidence: 2 pass apps/docs/tests/shell-handoff.spec.ts @ba7d660
 
 ## acceptance
 
