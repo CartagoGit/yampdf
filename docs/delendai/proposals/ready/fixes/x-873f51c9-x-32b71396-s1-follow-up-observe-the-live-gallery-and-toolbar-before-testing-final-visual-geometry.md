@@ -37,6 +37,7 @@ The review of x-32b71396 S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies the same gallery assets, toolbar ownership and spacing at 1440, 1280 and 390 CSS pixels. — proven by apps/preview/tests/design.spec.ts"
+- shipped-in: `e7b8f355d305`
 
 ## acceptance
 
