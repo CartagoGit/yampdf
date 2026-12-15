@@ -41,7 +41,7 @@ The current inspect contract reports only page count, physical boxes, and encryp
 - shipped-in: `053d59d78a18`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- ledger: {"activeMs":2560000,"agent":"gpt-5.6-luna","at":"2026-12-15T06:40:29.401Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-15f15f8b-S1/bounded-pdf-catalog-inspection","wallMs":4727000}
+- ledger: {"activeMs":3182000,"agent":"gpt-5.6-luna","at":"2026-12-15T06:40:29.401Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-15f15f8b-S1/bounded-pdf-catalog-inspection","wallMs":5349000}
 
 ## acceptance
 
