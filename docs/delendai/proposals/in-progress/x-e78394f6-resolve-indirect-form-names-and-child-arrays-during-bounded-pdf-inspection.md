@@ -2,7 +2,7 @@
 id: x-e78394f6
 title: "Resolve indirect form names and child arrays during bounded PDF inspection"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-15
