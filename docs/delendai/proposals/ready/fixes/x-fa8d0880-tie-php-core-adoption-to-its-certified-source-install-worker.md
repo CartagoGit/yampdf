@@ -31,7 +31,7 @@ The buffered merge makes the next release plan adopt core 0.11.3 in PHP, whereas
 
 ### S1 — Derive PHP adoption from an admitted immutable worker release
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/tests/project-changelog.spec.ts`
+- **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `new:tools/scripts/release/engine/php-worker-adoption.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: none
 - **Decisions**: Preserve the exact certified PHP core pin while a newer core is prepared or released. Derive and record the per-component PHP adoption from the digest-verified source-install manifest whose tag and revision already identify a published Git release. A later source manifest update from that release advances PHP adoption in its own certified follow-up. Generated version constants, planner, compatibility and ledger agree throughout. Keep planned registry publication gated separately.
 - acceptance:
