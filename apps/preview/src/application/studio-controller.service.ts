@@ -22,7 +22,7 @@ import { SummaryFeatureService } from '../features/summary/summary-feature.servi
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { parsePreviewLinkQuery, PREVIEW_LINK_LOCALES } from '../../../../libs/capabilities/preview-link.model.ts';
-import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
+import { applyAppTheme, isAppTheme, readAppLocale, readAppTheme, requestedAppLocale, saveAppLocale, saveAppTheme } from '../../../../libs/app-shell/preferences.service.ts';
 import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
@@ -118,7 +118,8 @@ function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
 }
 setExpectedPublicationIdentity(expectedPublicationIdentity);
 
-let lang: Lang = readAppLocale(navigator.language.startsWith('es') ? 'es' : 'en');
+let lang: Lang = requestedAppLocale(new URLSearchParams(location.search))
+	?? readAppLocale(navigator.language.startsWith('es') ? 'es' : 'en');
 let theme = readAppTheme();
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
