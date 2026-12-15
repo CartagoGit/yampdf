@@ -2,7 +2,7 @@
 id: x-5d1a4ee8
 title: "Keep the neutral SDK render helpers byte-returning"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-15
@@ -30,13 +30,17 @@ The audit and an independent inspection found that the worker can return a JSON 
 - global_gate: none
 
 ### S1 — Validate PDF-only SDK calls against the existing neutral response contract
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: none
 - **Decisions**: Treat request fields already documented in the neutral schema as worker-only when they select a JSON receipt or multiple frames. Reuse the existing binding error taxonomy and worker transport. Validate before invoking the worker while preserving supported neutral fields, output types, validation diagnostics, and direct-worker capabilities.
 - acceptance:
   - "Run `bun run test:worker` to prove the TS, Python and PHP SDK helpers accept byte-returning render, batch and repeat; reject enabled image evidence and file-backed output before worker launch; leave the requested destination absent; and reject an unexpected non-byte frame with a binding diagnostic."
   - "Run `bun run validate` and the existing direct-worker image and file-repeat tests to verify the private worker still emits its genuine evidence pair and atomic file receipt under the existing opt-ins."
+- ledger: {"activeMs":143074,"agent":"gpt-6-luna","at":"2026-12-15T14:40:45.074Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-5d1a4ee8-S1/preserve-pdf-render-result-contract","wallMs":143074}
+- shipped-in: `ef8208bece09`
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
