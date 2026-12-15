@@ -2,7 +2,7 @@
 id: f-d0bf5b3a
 title: "f-da6fff32 S1 follow-up: Render operation, language and template workspaces from the compiled catalog"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-14
