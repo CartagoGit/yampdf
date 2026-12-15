@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: pypi);
 nothing here is typed by hand.
 
+## 0.12.0 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.0.
+- Changed production dependency requirements or locked versions.
+- Added: bindings/python/src/yampdf/client.py::class:CatalogInspection, bindings/python/src/yampdf/client.py::class:InspectResult.
+- Changed: bindings/python/src/yampdf/client.py::def:inspect.
+
+### Added
+
+- Expose opt-in catalog inspection
+
 ## 0.11.7 - 2026-12-15
 
 ### Changed

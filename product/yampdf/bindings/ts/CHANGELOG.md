@@ -4,6 +4,23 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.12.0 - 2026-12-15
+
+### Compatibility
+- Updated YamPdf Core to 0.12.0.
+- Changed production dependency requirements or locked versions.
+- Added: bindings/ts/src/index.ts::interface:CatalogInspection, bindings/ts/src/index.ts::interface:InspectOptions.
+- Changed: bindings/ts/src/index.ts::function:inspect, bindings/ts/src/index.ts::interface:InspectResult.
+
+### Added
+
+- Formalize opt-in catalog inspection contract
+- Expose opt-in catalog inspection
+
+### Fixed
+
+- Unify declaration build configuration
+
 ## 0.11.10 - 2026-12-15
 
 ### Changed
