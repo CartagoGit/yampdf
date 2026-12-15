@@ -38,6 +38,7 @@ Share one JUnit and exact execution verification path for hosted and local resul
 - acceptance:
   - "Run `bun test tools/scripts/package/preview-sdk-proof.spec.ts tools/scripts/package/preview-sdk-proof-gate.spec.ts tools/scripts/package/preview-sdk-proof-receipt.spec.ts --bail` plus `bun run typecheck` and `bun run validate`. The current four-SDK preparer and historical three-SDK path pass, and required malformed or missing receipt cases fail before a publishable result is written."
   - "Scenario actual local .NET evidence: run the worker, HTTP and browser package suites with real SDKs and the official target worker. Run `bun tools/scripts/package/preview-sdk-proof.script.ts --output <proof-directory> --record-junit <real-junit-report> --local-evidence` on their measured JUnit and rehearsal descriptor. Preserve a matching local report with the package archive identities and tested Preview commit. Missing, skipped or altered .NET evidence is refused, and hosted evidence validation refuses the local report."
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof.spec.ts @07c39f2
 
 ## acceptance
 
