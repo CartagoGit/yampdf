@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { renderNative, nativeVersion } from '../src/native.client.ts';
+import compatibility from '../../../../../releases/compatibility.json';
 import * as yampdf from '../src/index.ts';
 import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
 import { chromeTestPath, ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
@@ -35,7 +36,7 @@ afterAll(() => {
 
 describe('native core via bun:ffi', () => {
 	test('version resolves from the library', () => {
-		expect(nativeVersion()).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(nativeVersion()).toBe(compatibility.components.core.version);
 	});
 
 	test('renders the neutral label fixture to real PDF bytes', () => {
