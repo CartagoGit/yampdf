@@ -34,7 +34,8 @@ nothing here is typed by hand.
 function changelogBody(plan: ChangelogFacts, adoptedCore: string | null, previousAdoptedCore?: string | null): string {
 	const lines: string[] = [];
 	const changed: string[] = [];
-	if (adoptedCore && (previousAdoptedCore === undefined || previousAdoptedCore !== adoptedCore)) {
+	if (adoptedCore && (previousAdoptedCore === undefined
+		|| (previousAdoptedCore !== null && previousAdoptedCore !== adoptedCore))) {
 		changed.push(`Updated YamPdf Core to ${adoptedCore}.`);
 	}
 	if (plan.dependenciesChanged) changed.push('Changed production dependency requirements or locked versions.');

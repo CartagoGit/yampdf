@@ -308,14 +308,16 @@ export function planRelease(
 		plan.adoptedCoreVersion = plan.component === 'php'
 			? phpAdoption!
 			: corePlan?.nextVersion ?? null;
-		plan.previousAdoptedCoreVersion = plan.component === 'php' && plan.baselineTag
-			? phpCoreAdoptionAt(tagRevision(plan.baselineTag, root), root ?? ROOT)
+		plan.previousAdoptedCoreVersion = plan.component === 'php'
+			? (plan.baselineTag ? phpCoreAdoptionAt(tagRevision(plan.baselineTag, root), root ?? ROOT) : null)
 			: published.adopted[plan.component] ?? null;
 		if (plan.adoptedCoreVersion && corePlan
 			&& compareVersions(plan.adoptedCoreVersion, corePlan.nextVersion) > 0) {
 			blockers.push(`${plan.component} adopts core ${plan.adoptedCoreVersion}, newer than planned core ${corePlan.nextVersion}`);
 		}
-		const previousAdoption = published.adopted[plan.component];
+		const previousAdoption = plan.component === 'php'
+			? plan.previousAdoptedCoreVersion
+			: published.adopted[plan.component];
 		if (previousAdoption && plan.adoptedCoreVersion
 			&& compareVersions(plan.adoptedCoreVersion, previousAdoption) < 0) {
 			blockers.push(`${plan.component} would regress its adopted core from ${previousAdoption} to ${plan.adoptedCoreVersion}`);

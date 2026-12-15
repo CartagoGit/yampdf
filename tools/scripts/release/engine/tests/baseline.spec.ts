@@ -30,6 +30,7 @@ import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixtur
 import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from '../php-worker-adoption.service.ts';
 import { buildCompatibility, compatibilityJson } from '../compatibility.service.ts';
 import { versionFileSource } from '../version_files.service.ts';
+import { renderChangelog } from '../changelog_files.service.ts';
 
 const policy: PolicyOptions = {
 	preReleaseBumpAsMinor: true,
@@ -145,6 +146,16 @@ test('a component tag carries a plain version', () => {
 	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
 	expect(versionFromTag('ts/v0.2.1')).toBe('0.2.1');
 	expect(versionFromTag('v0.6.1')).toBe('');
+});
+
+test('an unknown PHP baseline does not produce a claimed core update', () => {
+	const notes = renderChangelog(null, {
+		nextVersion: '0.10.1',
+		reason: 'first PHP release',
+		apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+	}, 'YamPdf PHP', 'packagist', '0.11.2', null);
+	expect(notes).toContain('(distribution registry: packagist)');
+	expect(notes).not.toContain('Updated YamPdf Core');
 });
 
 test('the published version is the bump applied to the BASELINE, never to the carried one', () => {
@@ -271,10 +282,11 @@ test('PHP adoption follows an admitted released worker manifest across a two-rel
 			adoptedCoreVersion: '0.11.2', previousAdoptedCoreVersion: '0.11.2',
 		});
 		const staleLedgerPlan = planRelease(firstRegistry, {
-			...published, adopted: { php: '0.11.1' },
+			...published, adopted: { php: '0.11.4' },
 		}, fixture.release, fixture.firstCandidate, policy, fixture.root);
-		expect(staleLedgerPlan.components.find(({ component }) => component === 'php')?.previousAdoptedCoreVersion)
-			.toBe('0.11.2');
+		const staleLedgerPhp = staleLedgerPlan.components.find(({ component }) => component === 'php')!;
+		expect(staleLedgerPhp.previousAdoptedCoreVersion).toBe('0.11.2');
+		expect(staleLedgerPlan.blockers.some((blocker) => blocker.includes('php would regress'))).toBe(false);
 		expect(firstPhp.reason).not.toContain('adopts core 0.11.3');
 		const firstCompatibility = buildCompatibility(firstRegistry, { core: '0.11.3', php: firstPhp.nextVersion }, fixture.root);
 		expect(firstCompatibility.components.php?.coreVersion).toBe('0.11.2');
@@ -365,7 +377,7 @@ test('prepare notes match PHP adoption across the deferred and certified release
 		expect(first.changelog).toContain('## 0.10.7');
 		expect(first.changelog).toContain('(distribution registry: packagist)');
 		expect(first.changelog).not.toContain('published on packagist');
-		expect(first.changelog).not.toContain('Updated YamPdf Core to 0.11.3.');
+		expect(first.changelog).not.toContain('Updated YamPdf Core');
 		expect(first.constant).toContain('CORE_VERSION = "0.11.2"');
 		expect(compatibility().components.php).toMatchObject({ version: '0.10.7', coreVersion: '0.11.2' });
 		const preparedRevision = fixture.commit('chore(release): prepare fixture v0.28.0');
