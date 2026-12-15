@@ -22,8 +22,11 @@ test('selects only catalog-backed public SDK entrypoints for neutral rendering',
 		['php', 'php', 'php', 'renderJob'],
 		['python', 'python', 'python', 'render_job'],
 	] as const) {
-		for (const operation of ['render', 'renderBatch', 'repeat']) {
-			expect(selectSdkExecution(catalog, language, operation)).toEqual({ ok: true, target: { language, binding, runtime, neutralEntrypoint } });
+		const operations = ['render', 'repeat', 'renderBatch'] as const;
+		for (const operation of operations) {
+			expect(selectSdkExecution(catalog, language, operation)).toEqual({
+				ok: true, target: { language, binding, runtime, neutralEntrypoint, operations },
+			});
 		}
 	}
 });

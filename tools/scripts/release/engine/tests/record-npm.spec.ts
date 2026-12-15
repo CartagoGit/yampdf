@@ -21,7 +21,8 @@ const archive = 'synthetic certified SDK bytes';
 const artifactHash = createHash('sha256').update(archive).digest('hex');
 const integrity = `sha512-${createHash('sha512').update(archive).digest('base64')}`;
 
-function fixture() {
+function fixture(initialRequest = request) {
+	const request = initialRequest;
 	const root = mkdtempSync(join(tmpdir(), 'record-npm-spec-'));
 	roots.push(root);
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Release Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
@@ -72,7 +73,35 @@ function fixture() {
 	};
 	const step = {
 		name: 'Publish the exact certified archive through npm trusted publishing', status: 'completed', conclusion: 'success',
-		completed_at: '2026-07-14T12:34:56Z',
+		started_at: '2026-07-14T12:34:50Z', completed_at: '2026-07-14T12:34:56Z',
+	};
+	const job = (id: number, name: string, conclusion: string, started_at: string, completed_at: string, steps: typeof step[] = []) => ({
+		id, name, conclusion, started_at, completed_at, steps, status: 'completed',
+		run_id: request.run, run_attempt: request.attempt, head_branch: 'main', head_sha: commit,
+	});
+	const publisher = job(1, 'publish-npm', 'success', '2026-07-14T12:34:00Z', '2026-07-14T12:35:00Z', [step]);
+	const originalJobs = { total_count: 1, jobs: [publisher] };
+	const retryWorkflow = { ...workflow, run_attempt: request.attempt + 1 };
+	const retryJobs: typeof originalJobs = { total_count: 0, jobs: [] };
+	const retryAttachment = () => {
+		const archiveStep = (conclusion: string, startTime: string, endTime: string) => ({
+			name: 'Archive the exact public npm tarball on the TypeScript release', status: 'completed', conclusion,
+			started_at: startTime, completed_at: endTime,
+		});
+		workflow.conclusion = 'failure';
+		const originalAttachment = job(2, 'attach-npm-assets', 'failure', '2026-07-14T12:35:04Z', '2026-07-14T12:40:00Z',
+			[archiveStep('failure', '2026-07-14T12:35:20Z', '2026-07-14T12:39:58Z')]);
+		const preparation = job(3, 'packaged-preview-proof / prepare-workers', 'skipped', '2026-07-14T12:30:00Z', '2026-07-14T12:30:00Z');
+		originalJobs.jobs.push(originalAttachment, preparation);
+		originalJobs.total_count = originalJobs.jobs.length;
+		const carry = (original: typeof publisher) => ({ ...structuredClone(original), id: original.id + 100, run_attempt: retryWorkflow.run_attempt });
+		const inheritedPublisher = carry(publisher);
+		const skippedAgain = { ...carry(preparation), started_at: '2026-07-14T12:41:00Z', completed_at: '2026-07-14T12:41:00Z' };
+		const attachment = { ...carry(originalAttachment), conclusion: 'success', started_at: '2026-07-14T12:41:01Z', completed_at: '2026-07-14T12:42:00Z',
+			steps: [archiveStep('success', '2026-07-14T12:41:10Z', '2026-07-14T12:41:50Z')] };
+		retryJobs.jobs = [attachment, inheritedPublisher, skippedAgain];
+		retryJobs.total_count = retryJobs.jobs.length;
+		return { workflow: retryWorkflow, publisher: inheritedPublisher, originalAttachment, attachment, preparation, skippedAgain, retryJobs };
 	};
 	const artifact = {
 		id: 44, name: `registry-candidate-${request.run}-${request.attempt}`, expired: false,
@@ -82,8 +111,10 @@ function fixture() {
 	const read = (path: string) => {
 		switch (path) {
 			case attemptPath: return Buffer.from(JSON.stringify(workflow));
-			case `${attemptPath}/jobs?per_page=100`:
-				return Buffer.from(JSON.stringify({ jobs: [{ name: 'publish-npm', status: 'completed', conclusion: 'success', steps: [step] }] }));
+			case `${attemptPath}/jobs?per_page=100`: return Buffer.from(JSON.stringify(originalJobs));
+			case `actions/runs/${request.run}`: return Buffer.from(JSON.stringify(retryWorkflow));
+			case `actions/runs/${request.run}/attempts/${retryWorkflow.run_attempt}/jobs?per_page=100`:
+				return Buffer.from(JSON.stringify(retryJobs));
 			case `actions/runs/${request.run}/artifacts?per_page=100`:
 				return Buffer.from(JSON.stringify({ artifacts: [artifact] }));
 			case `actions/artifacts/${artifact.id}/zip`: return zip;
@@ -105,7 +136,7 @@ function fixture() {
 		throw new Error(`Unexpected registry request for ${url}`);
 	};
 	const record = (input = request) => recordNpmPublication(input, { root, read, fetchRegistry });
-	return { record, ledger, save, state, statePath, root, metadata, tags, publicArchive, workflow, step, artifact, git };
+	return { record, ledger, save, state, statePath, root, metadata, tags, publicArchive, workflow, step, artifact, git, retryAttachment };
 }
 
 async function rejectsWithoutWriting(setup: ReturnType<typeof fixture>, message: string) {
@@ -135,6 +166,80 @@ test('records only the exact public SDK and preserves prior release evidence on 
 	expect(await setup.record()).toBe(false);
 	expect(setup.state()).toBe(before);
 	expect(statSync(setup.statePath).ino).toBe(inode);
+});
+
+const originalPublication = { ...request, attempt: 1 };
+
+test('records the original publication after an attachment-only retry with reflected GitHub job IDs', async () => {
+	const setup = fixture(originalPublication);
+	setup.retryAttachment();
+	expect(await setup.record()).toBe(true);
+	const before = setup.state();
+	const inode = statSync(setup.statePath).ino;
+	const recorded = JSON.parse(before).publicationReceipts.ts;
+	expect(recorded).toMatchObject({ publishedAt: setup.step.completed_at, integrity, sha256: artifactHash,
+		workflow: { run: request.run, attempt: 1, attachmentAttempt: 2, artifactId: setup.artifact.id, artifactDigest: setup.artifact.digest } });
+	expect(await setup.record()).toBe(false);
+	expect(setup.state()).toBe(before);
+	expect(statSync(setup.statePath).ino).toBe(inode);
+});
+
+test.each(['id', 'run_attempt', 'head_sha', 'head_branch', 'path', 'repository', 'head_repository', 'event', 'conclusion'] as const)(
+	'refuses a later attempt with mismatched %s', async (field) => {
+		const setup = fixture(originalPublication);
+		const retry = setup.retryAttachment();
+		Object.assign(retry.workflow, { [field]: 'mismatch' });
+		await rejectsWithoutWriting(setup, 'later successful attempt');
+	},
+);
+
+test('refuses another job failure during the original or recovery attempt', async () => {
+	const setup = fixture(originalPublication);
+	const retry = setup.retryAttachment();
+	retry.preparation.conclusion = 'failure';
+	await rejectsWithoutWriting(setup, 'Only failure of the npm release attachment');
+	retry.preparation.conclusion = 'skipped';
+	retry.skippedAgain.conclusion = 'failure';
+	await rejectsWithoutWriting(setup, 'only retry the release attachment');
+});
+
+test('refuses incomplete or missing completed attachment evidence', async () => {
+	const setup = fixture(originalPublication);
+	const retry = setup.retryAttachment();
+	const attachmentStep = retry.attachment.steps[0]!;
+	retry.retryJobs.total_count++;
+	await rejectsWithoutWriting(setup, 'complete job evidence');
+	retry.retryJobs.total_count--;
+	attachmentStep.conclusion = 'skipped';
+	await rejectsWithoutWriting(setup, 'must have archived the exact public npm tarball');
+	attachmentStep.conclusion = 'success';
+	retry.attachment.steps = [];
+	await rejectsWithoutWriting(setup, 'must have archived the exact public npm tarball');
+});
+
+test('refuses a second publisher execution even when the retry itself succeeds', async () => {
+	const setup = fixture(originalPublication);
+	const retry = setup.retryAttachment();
+	const inheritedStart = retry.publisher.started_at;
+	retry.publisher.started_at = '2026-07-14T12:34:01Z';
+	await rejectsWithoutWriting(setup, 'must not repeat the successful npm publication');
+	retry.publisher.started_at = inheritedStart;
+	retry.publisher.steps[0]!.completed_at = '2026-07-14T12:34:57Z';
+	await rejectsWithoutWriting(setup, 'must not repeat the successful npm publication');
+});
+
+test('recovery still requires the original candidate and exact public npm data', async () => {
+	const setup = fixture(originalPublication);
+	setup.retryAttachment();
+	const originalArtifact = setup.artifact.name;
+	setup.artifact.name = `registry-candidate-${request.run}-2`;
+	await rejectsWithoutWriting(setup, 'exact npm workflow attempt');
+	setup.artifact.name = originalArtifact;
+	setup.metadata.dist.integrity = 'unexpected';
+	await rejectsWithoutWriting(setup, 'Public npm metadata differs');
+	setup.metadata.dist.integrity = integrity;
+	setup.tags.latest = '0.1.2';
+	await rejectsWithoutWriting(setup, 'latest tag');
 });
 
 test('records a delayed older receipt without regressing the current pointer', async () => {

@@ -22,7 +22,8 @@ import {
 	boundPdfRasterScales,
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
-import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { openOwnedPreviewBrowser, PreviewCdpClient, type CdpReply, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { findDevToolsBrowser } from './devtools-target.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
@@ -566,6 +567,55 @@ async function captureProjectSummary(browser: PerformanceBrowser) {
 	const entries = unzipSync(Uint8Array.from(result.archive));
 	const decoder = new TextDecoder();
 	return { copied: result.copied, files: Object.fromEntries(Object.entries(entries).map(([name, data]) => [name, decoder.decode(data)])) };
+}
+
+async function clickPublishedPdfDownload(browser: PerformanceBrowser): Promise<Buffer> {
+	const socket = await findDevToolsBrowser(browser.profile);
+	if (!socket) throw new Error('Owned profile has no browser-level CDP socket');
+	const directory = mkdtempSync(join(browser.profile, 'pdf-download-'));
+	const control = new PreviewCdpClient(new WebSocket(socket), 'browser', {
+		defaultEvaluateTimeoutMs: 5_000,
+		evaluateTimeoutMessage: (_expression, timeoutMs) => `Download CDP evaluation timed out after ${timeoutMs} ms`,
+	});
+	try {
+		await control.ready();
+		const link = await waitFor(async () => await browser.client.evaluate(`(() => {
+			const link = document.getElementById('downloadPdf');
+			if (!link?.href || link.getAttribute('aria-disabled') !== 'false') return null;
+			const bounds = link.getBoundingClientRect();
+			const x = bounds.left + bounds.width / 2;
+			const y = bounds.top + bounds.height / 2;
+			return document.elementFromPoint(x, y)?.closest('#downloadPdf') ? { x, y, href: link.href } : null;
+		})()`) as { x: number; y: number; href: string } | null, 15_000);
+		const downloads = new Map<string, { filename: unknown; state?: string }>();
+		control.socket.addEventListener('message', ({ data }) => {
+			const { method, params } = JSON.parse(String(data)) as CdpReply;
+			if (!params || typeof params.guid !== 'string') return;
+			if (method === 'Browser.downloadWillBegin' && params.url === link.href) {
+				downloads.set(params.guid, { filename: params.suggestedFilename });
+			} else if (method === 'Browser.downloadProgress' && typeof params.state === 'string') {
+				const download = downloads.get(params.guid);
+				if (download) download.state = params.state;
+			}
+		});
+		await control.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: directory, eventsEnabled: true });
+		const mouse = { x: link.x, y: link.y, button: 'left', clickCount: 1 };
+		await browser.client.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', buttons: 1 });
+		await browser.client.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', buttons: 0 });
+		const completed = await waitFor(async () => {
+			for (const [guid, { filename, state }] of downloads) {
+				if (state === 'completed' || state === 'canceled') return { guid, filename, state };
+			}
+			return null;
+		}, 15_000);
+		expect(completed.state).toBe('completed');
+		expect(completed.filename).toBe('yampdf-preview.pdf');
+		const path = join(directory, completed.guid);
+		return await waitFor(async () => existsSync(path) ? readFileSync(path) : null, 5_000);
+	} finally {
+		control.close();
+		rmSync(directory, { recursive: true, force: true });
+	}
 }
 
 async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
@@ -2101,6 +2151,13 @@ describe('2000-page preview performance truth', () => {
 			expect(download.headers.get('content-disposition')).toContain('attachment');
 			expect(download.bytes.equals(inline.bytes)).toBe(true);
 			expect(inspectPreviewPdf(download.bytes).pages).toBe(4002);
+			const browserDownload = await clickPublishedPdfDownload(browser);
+			const browserDownloadSha256 = createHash('sha256').update(browserDownload).digest('hex');
+			expect(browserDownload.byteLength).toBe(download.bytes.byteLength);
+			expect(download.headers.get('x-yampdf-pdf-sha256')).toBe(browserDownloadSha256);
+			const browserDownloadPages = inspectPreviewPdf(browserDownload).pages;
+			expect(browserDownloadPages).toBe(4002);
+			console.info(`preview-browser-pdf-download ${JSON.stringify({ pages: browserDownloadPages, byteLength: browserDownload.byteLength, sha256: browserDownloadSha256 })}`);
 
 			// A count outside the neutral bound must never reach the worker.
 			// A count inside it can still exceed the bound when expanded by the source.
