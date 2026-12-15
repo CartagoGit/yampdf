@@ -2,7 +2,7 @@
 id: f-babe42b4
 title: "f-458c2f99 S7 follow-up: Add accessible ordered multi-PDF upload and drop to the preview"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-13
