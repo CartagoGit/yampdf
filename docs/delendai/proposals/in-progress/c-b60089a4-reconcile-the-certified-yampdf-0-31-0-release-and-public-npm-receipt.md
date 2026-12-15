@@ -41,6 +41,7 @@ Protected promotion #58 merged the reviewed candidate ebe50f907 into main at 7a5
   - "Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.31.0 ts/v0.13.0 49589976952 1` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @b3c1f7d
 
 ## acceptance
 
