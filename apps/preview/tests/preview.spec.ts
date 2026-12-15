@@ -984,6 +984,10 @@ describe('preview server (localhost only, real core)', () => {
 		expect(idx.status).toBe(200);
 		const htmlText = await idx.text();
 		expect(htmlText).toContain('data-i18n');
+		expect(htmlText).toContain('id="preview-chrome"');
+		expect((htmlText.match(/class="topbar app-bar/g) ?? []).length).toBe(1);
+		expect((htmlText.match(/id="lang"/g) ?? []).length).toBe(1);
+		expect((htmlText.match(/id="theme"/g) ?? []).length).toBe(1);
 		expect(htmlText).toContain('/app.js');
 		const js = await fetch(`${server.url}/app.js`);
 		expect(js.status).toBe(200);
