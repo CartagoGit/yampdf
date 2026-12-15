@@ -21,7 +21,6 @@ describe('byte size formatting', () => {
 			format: 'esm',
 			splitting: true,
 			metafile: true,
-			write: false,
 			jsx: { factory: 'h', fragment: 'Fragment', runtime: 'automatic', importSource: 'preact' },
 		});
 		expect(bundle.success).toBe(true);
@@ -40,7 +39,7 @@ describe('byte size formatting', () => {
 				if (detail.bytesInOutput > 0 && /pdfjs-dist|prettier|\/less\//u.test(input)) eagerInputs.push(input);
 			}
 			for (const imported of output.imports ?? []) {
-				if (imported.kind === 'import-statement' && !imported.external) visit(imported.path.replace(/^\.\//u, ''));
+				if (imported.kind === 'import-statement' && !('external' in imported && imported.external === true)) visit(imported.path.replace(/^\.\//u, ''));
 			}
 		};
 		const entryPath = [...outputMap.entries()].find(([, output]) => output === entry)?.[0];
