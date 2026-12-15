@@ -31,18 +31,18 @@ The current benchmark runner rejects non-smoke profiles even though the contract
 
 ### S1 — Run exact file-backed stress cases and verify all declared semantics
 - **Status**: pending
-- **Files**: `libs/benchmark-contract/workload.registry.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`
+- **Files**: `libs/benchmark-contract/workload.registry.ts`, `tools/scripts/benchmark/run.script.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `tools/scripts/benchmark/tests/runner.spec.ts`, `tools/scripts/benchmark/README.md`, `tools/scripts/benchmark-artifacts/provenance.service.ts`, `new:tools/scripts/benchmark/file-merge-stress.service.ts`, `new:tools/scripts/benchmark/stress_pdf_oracle_helper.py`
 - **Gate**: type
-- **Decisions**: Reuse the existing workload identities and release-input admission. Materialize distinct and repeated corpus controls with bounded disk, preserve input digests, independently verify page order, geometry, link destinations and form data, and keep native-only evidence separate from paired comparisons. Split corpus materialization from measured worker execution and report resource availability explicitly.
+- **Decisions**: Reuse the existing workload identities and stageWorkerRelease provenance. Extend the single synthetic PDF writer and keep native file stress execution separate from paired comparisons. Materialize distinct inputs in bucketed directories and send repeated placements of one physical source. Apply bounded disk and process budgets, preserve the ordered corpus digest, and measure only the worker. Verify page geometry and rotation, ordered text, explicit page links and independent editable text fields with toolbox qpdf, Poppler and the pinned pypdf parser. x-04b1afaf is the core prerequisite; do not certify a release before both exact 150,000-input workload receipts pass.
 - acceptance:
   - "`bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves that file-backed stress admission rejects a mismatched release, corpus or unsupported verification, and validates distinct and repeated inputs separately."
-  - "`bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records the full 150,000 distinct input invocation and its independent semantic checks on its declared platform."
+  - "`bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records both full 150,000-input workloads and their independent semantic checks on the declared platform."
   - "`bun run typecheck` and `bun run validate` pass."
 
 ## acceptance
 
 - `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail` proves that file-backed stress admission rejects a mismatched release, corpus or unsupported verification, and validates distinct and repeated inputs separately.
-- `bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records the full 150,000 distinct input invocation and its independent semantic checks on its declared platform.
+- `bun tools/scripts/benchmark/run.script.ts --profile=stress --help` documents the exact worker and provenance inputs for opt-in file stress execution. The proposal's evidence records both full 150,000-input workloads and their independent semantic checks on the declared platform.
 - `bun run typecheck` and `bun run validate` pass.
 
 ## Ledger
