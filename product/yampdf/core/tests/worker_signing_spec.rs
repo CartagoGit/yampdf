@@ -517,6 +517,94 @@ fn merged_text_fields_and_links_survive_certification_and_approval() {
     );
 }
 
+#[test]
+fn signing_refuses_incompatible_forms_and_authorizations_without_publishing() {
+    use bulk_pdf_form_fixture_helper::{FIELD, Form, SOURCE_FORM, fixture};
+    use std::{cell::Cell, rc::Rc};
+
+    struct RefusalSigner(Rc<Cell<usize>>);
+
+    impl yampdf::pdf_signer::ExternalCmsSigner for RefusalSigner {
+        fn sign_detached(&mut self, _: &[u8]) -> Result<Vec<u8>, YamPdfError> {
+            self.0.set(self.0.get() + 1);
+            Err(YamPdfError::new("IO_ERROR", "testSigner", "unexpected signing callback"))
+        }
+    }
+
+    let scratch = owned_test_directory("refusals");
+    let operator = Identity::new(4401);
+    let product = Identity::new(4402);
+    let mut setup = SignerRegistryBuilder::new();
+    operator.register(&mut setup, "operator");
+    let certified = pdf_payload(&handle_with_signers(&json!({
+        "contractVersion": 0, "operation": "signPdf", "signatureKind": "certification",
+        "signerAlias": "operator", "bytesBase64": STANDARD.encode(unsigned_pdf()),
+    }).to_string(), None, &setup.build()));
+
+    let calls = Rc::new(Cell::new(0));
+    let mut builder = SignerRegistryBuilder::new();
+    for (alias, identity) in [("operator", &operator), ("yampdf-product", &product)] {
+        builder.register(alias, identity.fingerprint, vec![identity.pem.clone()], 16 * 1024,
+            RefusalSigner(Rc::clone(&calls))).unwrap();
+    }
+    let registry = builder.build();
+
+    let refuse = |name: &str, pdf: &[u8], kind: &str, signer: &str, certifier: Option<&str>,
+                  code: &str, detail: &str| {
+        let output = scratch.0.join(format!("{name}.pdf"));
+        let mut job = json!({
+            "contractVersion": 0, "operation": "signPdf", "signatureKind": kind,
+            "signerAlias": signer, "bytesBase64": STANDARD.encode(pdf), "outputPath": output,
+        });
+        if let Some(alias) = certifier {
+            job["certifierAlias"] = json!(alias);
+        }
+        let frame = handle_with_signers(&job.to_string(), None, &registry);
+        let len = u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+        let header: Value = serde_json::from_slice(&frame[4..4 + len]).unwrap();
+        assert_eq!(calls.get(), 0, "{name} contacted a signer");
+        assert!(!output.exists(), "{name} published a PDF");
+        assert_eq!(frame.len(), 4 + len, "{name} returned a partial payload");
+        assert_eq!(header["operation"], "signPdf", "{name}: {header}");
+        assert_eq!(header["code"], code, "{name}: {header}");
+        assert!(header["message"].as_str().unwrap().contains(detail), "{name}: {header}");
+    };
+
+    let certify = |name: &str, mut doc: Document, code: &str, detail: &str| {
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        refuse(name, &bytes, "certification", "operator", None, code, detail);
+    };
+
+    let editable = fixture(Form::Split, 180, "text");
+    let mut reserved = editable.clone();
+    reserved.get_object_mut(FIELD).unwrap().as_dict_mut().unwrap()
+        .set("T", Object::string_literal("YamPdfCertification"));
+    certify("reserved-certification", reserved, "SECURITY_POLICY", "reserved signature field name");
+
+    let mut reserved_utf16 = editable.clone();
+    let approval_name = [0xfe, 0xff].into_iter()
+        .chain("YamPdfApproval".encode_utf16().flat_map(u16::to_be_bytes)).collect::<Vec<_>>();
+    reserved_utf16.get_object_mut(FIELD).unwrap().as_dict_mut().unwrap()
+        .set("T", Object::String(approval_name, lopdf::StringFormat::Hexadecimal));
+    certify("reserved-approval-utf16", reserved_utf16, "SECURITY_POLICY", "reserved signature field name");
+
+    let mut dynamic = editable.clone();
+    dynamic.get_object_mut(SOURCE_FORM).unwrap().as_dict_mut().unwrap()
+        .set("XFA", Object::string_literal("fixture"));
+    certify("xfa", dynamic, "SECURITY_POLICY", "unsupported AcroForm settings");
+
+    let mut malformed = editable;
+    malformed.get_object_mut(SOURCE_FORM).unwrap().as_dict_mut().unwrap()
+        .set("Fields", Object::Boolean(false));
+    certify("malformed", malformed, "PDF_INVALID", "invalid AcroForm Fields array");
+
+    refuse("recertification", &certified, "certification", "operator", None,
+        "SECURITY_POLICY", "existing permissions");
+    refuse("wrong-certifier", &certified, "approval", "operator", Some("yampdf-product"),
+        "SECURITY_POLICY", "certification signer does not match");
+}
+
 fn worker_peak_rss_kib(pid: u32) -> Option<u64> {
     let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
     status.lines().find(|line| line.starts_with("VmHWM:"))?.split_whitespace().nth(1)?.parse().ok()
@@ -554,6 +642,95 @@ fn assert_signed_file(header: &Value, bytes: &[u8], path: &Path) {
     assert_eq!(header["kind"], "pdf");
     assert_eq!(header["payloadLength"].as_u64().unwrap() as usize, bytes.len());
     assert_eq!(bytes.len() as u64, fs::metadata(path).unwrap().len());
+}
+
+#[cfg(target_os = "linux")]
+fn measure_signing_request(config: Option<&Path>, job: Value) -> (Value, Vec<u8>, Value) {
+    let (child, mut stdin, mut stdout) = launch_worker(config);
+    let started = Instant::now();
+    let (header, bytes) = worker_request(&mut stdin, &mut stdout, &job);
+    let elapsed_ms = started.elapsed().as_millis();
+    let peak_rss_kib = worker_peak_rss_kib(child.id()).expect("Linux worker peak RSS");
+    assert!(worker_stderr(child, stdin, stdout).is_empty());
+    (header, bytes, json!({ "elapsedMs": elapsed_ms, "workerPeakRssKiB": peak_rss_kib }))
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "opt-in signing profile for a retained, independently checked editable file merge"]
+fn profile_signing_retained_editable_merge() {
+    let source = PathBuf::from(
+        std::env::var_os("YAMPDF_SIGNING_TEST_EDITABLE_MERGE")
+            .expect("set to a retained editable PDF from the native file-merge stress runner"),
+    );
+    let expected_pages: u64 = std::env::var("YAMPDF_SIGNING_TEST_EDITABLE_PAGES")
+        .expect("set to the page count of the retained merge")
+        .parse()
+        .unwrap();
+    let worker_path = PathBuf::from(
+        std::env::var_os("YAMPDF_SIGNING_TEST_WORKER")
+            .expect("set to the release-profile optional signing worker"),
+    );
+    assert!(worker_path.is_file());
+
+    let source_bytes = fs::metadata(&source).unwrap().len();
+    let source_pages = signing_qpdf(&source, &["--show-npages"]);
+    assert!(source_pages.status.success());
+    assert_eq!(String::from_utf8_lossy(&source_pages.stdout).trim(), expected_pages.to_string());
+    let scratch = owned_test_directory("editable-signing-profile");
+    let certified = scratch.0.join("certified.pdf");
+    let approved = scratch.0.join("approved.pdf");
+    let signer_directory = OwnedTestDirectory(temp_config_dir("editable-signing-profile"));
+    let operator = Identity::new(7403);
+    let product = Identity::new(7404);
+    let config = write_signer_config(
+        &signer_directory.0,
+        &operator,
+        &product,
+        "synthetic-passphrase-editable-profile",
+    );
+
+    let sign_to = |input: &Path, output: &Path, kind, signer, certifier: Option<&str>| {
+        let mut job = json!({
+            "contractVersion": 0, "operation": "signPdf", "signatureKind": kind,
+            "signerAlias": signer, "inputs": [input], "outputPath": output, "overwrite": false,
+        });
+        if let Some(certifier) = certifier {
+            job["certifierAlias"] = json!(certifier);
+        }
+        let (header, bytes, measured) = measure_signing_request(Some(&config), job);
+        assert_eq!(header["ok"], true, "{header}");
+        assert_signed_file(&header, &bytes, output);
+        assert_exact_prefix(input, output);
+        measured
+    };
+    let certification = sign_to(&source, &certified, "certification", "operator", None);
+    let approval = sign_to(&certified, &approved, "approval", "yampdf-product", Some("operator"));
+    let roots = [&operator.pem, &product.pem].map(|pem| std::str::from_utf8(pem).unwrap());
+    let (header, payload, verification) = measure_signing_request(None, json!({
+        "contractVersion": 0, "operation": "verifySignatures", "inputs": [&approved],
+        "trustedRootsPem": roots,
+    }));
+    assert_eq!(header["ok"], true, "{header}");
+    let result: Value = serde_json::from_slice(&payload).unwrap();
+    let signatures = result["signatures"].as_array().unwrap();
+    assert_eq!(signatures.len(), 2);
+    for (signature, (identity, current)) in signatures.iter().zip([(&operator, false), (&product, true)]) {
+        let fingerprint = identity.fingerprint.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+        assert_eq!(signature["cryptographicallyValid"], true);
+        assert_eq!(signature["trustedChain"], true);
+        assert_eq!(signature["coversCurrentRevision"], current);
+        assert_eq!(signature["signerCertificateFingerprintsSha256"], json!([fingerprint]));
+    }
+    let final_pages = signing_qpdf(&approved, &["--show-npages"]);
+    assert!(final_pages.status.success());
+    assert_eq!(String::from_utf8_lossy(&final_pages.stdout).trim(), expected_pages.to_string());
+    eprintln!("editable_signing_profile={}", json!({
+        "worker": worker_path, "pages": expected_pages, "mergedBytes": source_bytes,
+        "certifiedBytes": fs::metadata(certified).unwrap().len(),
+        "approvedBytes": fs::metadata(approved).unwrap().len(),
+        "certification": certification, "approval": approval, "verification": verification,
+    }));
 }
 
 #[test]
