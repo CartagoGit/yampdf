@@ -2,7 +2,7 @@
 id: f-6771ecf6
 title: "f-78dbb354 S2 follow-up: Verify composed editor overlays in the rendered Preview"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-13
