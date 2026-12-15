@@ -20,15 +20,14 @@ downloads on the first render.
 
 For a packaged SDK, install Chromium through a source you trust and set
 `YAMPDF_ENGINE` to the absolute path of its executable before starting your
-app. For example, on a POSIX shell with Chromium installed at
-`/usr/bin/chromium`:
+app. This POSIX example uses Chromium installed at `/usr/bin/chromium`.
 
 ```sh
 export YAMPDF_ENGINE=/usr/bin/chromium
 node app.mjs
 ```
 
-On PowerShell, use the actual path to your installed executable:
+In PowerShell, use the actual path to your installed executable.
 
 ```powershell
 $env:YAMPDF_ENGINE = 'C:\tools\chromium\chrome.exe'
