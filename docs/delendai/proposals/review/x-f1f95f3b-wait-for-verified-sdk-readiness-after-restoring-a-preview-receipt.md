@@ -2,7 +2,7 @@
 id: x-f1f95f3b
 title: "Wait for verified SDK readiness after restoring a Preview receipt"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-16
@@ -40,6 +40,8 @@ Protected pre-alpha v0.34.0 workflow 49721751386 attempt 1 failed the 390px repl
 - review-state: in_review
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @6848a01
+- ledger: {"activeMs":512703,"agent":"gpt-6-luna","at":"2026-12-16T05:30:30.703Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-f1f95f3b-S1/wait-for-verified-sdk-readiness-after-restoring","wallMs":512703}
+- shipped-in: `26f514446875`
 
 ## acceptance
 
