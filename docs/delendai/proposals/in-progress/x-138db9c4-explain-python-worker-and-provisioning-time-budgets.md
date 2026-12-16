@@ -2,7 +2,7 @@
 id: x-138db9c4
 title: "Explain Python worker and provisioning time budgets"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-16
