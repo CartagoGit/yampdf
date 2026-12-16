@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.14.1 - 2026-12-16
+
+### Added
+
+- Show evidence-backed SDK setup in Preview and Docs
+
+### Fixed
+
+- Enforce nonempty PDF worker results
+
 ## 0.14.0 - 2026-12-16
 
 ### Compatibility

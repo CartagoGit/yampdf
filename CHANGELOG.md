@@ -6,6 +6,33 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-16
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf TypeScript/JavaScript binding 0.14.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.13.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.11.3. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.4. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.4. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.2.4. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.6.4. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.15. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf package downloads 0.1.6. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Show evidence-backed SDK setup in Preview and Docs
+
+### Fixed
+
+- Block final runs with an incompatible selected SDK
+- Resolve installation setup from shared release evidence
+- Resolve the default root from the module
+- Enforce nonempty PDF worker results
+- Validate repeat inputs before worker resolution
+- Reject image evidence in PDF-only rendering before launch
+
 ## [0.33.0] - 2026-12-16
 
 Lifecycle stage: pre-alpha.

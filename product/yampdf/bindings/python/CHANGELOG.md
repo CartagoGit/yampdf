@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: pypi);
 nothing here is typed by hand.
 
+## 0.13.0 - 2026-12-16
+
+### Compatibility
+- Changed: bindings/python/src/yampdf/client.py::def:repeat.
+
+### Added
+
+- Show evidence-backed SDK setup in Preview and Docs
+
+### Fixed
+
+- Enforce nonempty PDF worker results
+- Validate repeat inputs before worker resolution
+
 ## 0.12.3 - 2026-12-16
 
 ### Compatibility
