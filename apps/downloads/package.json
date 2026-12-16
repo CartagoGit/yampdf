@@ -1,0 +1,11 @@
+{
+  "name": "@yampdf/downloads",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun build src/client/downloads.ui.tsx --target=browser --outdir dist"
+  },
+  "dependencies": {
+    "preact": "catalog:"
+  }
+}
