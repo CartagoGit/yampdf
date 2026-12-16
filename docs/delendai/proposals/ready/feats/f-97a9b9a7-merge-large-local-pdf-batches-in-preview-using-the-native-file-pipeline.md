@@ -1,0 +1,86 @@
+---
+id: f-97a9b9a7
+title: "Merge large local PDF batches in Preview using the native file pipeline"
+kind: feat
+status: ready
+type: proposal
+track: preview
+date: 2026-12-16
+delendai-version: 0.4.27
+createdAt: 2026-12-16T07:06:50.271Z
+---
+
+# f-97a9b9a7 — Merge large local PDF batches in Preview using the native file pipeline
+
+## goal
+
+Allow local Preview users to combine large ordered selections of PDFs and open or download the exact bounded file-backed result, without buffering every PDF in browser or server memory.
+
+## why
+
+The current browser queue is limited to 64 Base64 inputs. The native file merge independently proved 150,000 and 200,000 inputs with geometry, links and editable forms. Preview requires a separate private, streaming path and its own end-to-end capacity evidence.
+
+## non-goals
+
+- Make Preview itself public or let a browser supply host filesystem paths.
+- Raise existing inline limits or silently execute an installed SDK selection through a different language.
+- Change the source-signature policy. Signing and approval remain explicit independent operations.
+
+## slices
+
+- global_gate: none
+
+### S1 — Expose the native file merge page count without parsing its output
+- **Status**: pending
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
+- **Gate**: type
+- **Decisions**: Carry the page count already calculated by the streaming writer and the staged file byte length through the successful atomic publication. Add an opt-in includeFileMergeReceipt field to mergeFiles only. Preserve the exact historic path-only result and existing Rust and binding APIs. Keep every native budget and failure boundary.
+- acceptance:
+  - "Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec file_merge_` to prove the legacy path-only result, opted-in exact pages and bytes, and reject malformed or unrelated requests before file IO. Verify the ordered PDF and preserved preexisting output on failure."
+  - "Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and `bun run validate` with the native bounds and atomic publication unchanged."
+
+### S2 — Stream ordered local selections into an owned native merge and ranged result
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/local-repeat-worker.service.ts`, `apps/preview/src/server/preview-pdf-response.service.ts`, `new:apps/preview/src/server/local-pdf-publication.service.ts`, `new:apps/preview/src/server/local-file-merge.service.ts`, `new:apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/tests/merge-session.spec.ts`, `apps/preview/tests/pdf-range.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Use an explicit loopback-only binary batch request built from Blob file parts and a compact framing manifest, avoiding eager multipart or ArrayBuffer materialization. Filenames and paths stay client-side; assign private exclusive staging paths server-side. Validate frame lengths, count, time, disk/bytes and one active merge using native caps as ceilings. Reuse cancellable worker transport and file publication lease/hash/range behavior from repeat. Guard revision and cancellation before atomic Preview publication; clean owned inputs and any unpublished output. Include real engine identity, count, bytes and SHA in the receipt.
+- acceptance:
+  - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` for more than 64 inputs, known order and duplicates, exact PDF receipt/full digest, HTTP Range and HEAD, repeated interruption, stale revision, quota and invalid-document errors, prior good PDF retention and cleanup."
+  - "Run `bun run typecheck` and `bun run validate`. Keep the inline path and existing file-backed repeat range behavior green."
+
+### S3 — Add the local batch workflow to the ordered Preview merge editor
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Make the local native lane explicit in the merge dialog and keep installed SDK selection honest. Keep File references and virtualize the large queue; use the shared translation and BEM/interaction models. Show progress and cancellation, represent unknown per-input geometry honestly, and restore the immutable final ranged PDF after reload. Avoid holding full output bytes or showing placeholder measurements as exact.
+- acceptance:
+  - "Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/browser.spec.ts --bail` with real desktop and mobile fixtures. Test enablement/labels in English and Spanish, ordering, duplicate inputs, virtual queue, cancellation and retention of the previous PDF, exact Open and Download and reload restoration with 206."
+  - "Run `bun run typecheck` and `bun run validate` for the shared theme and navigation model."
+
+### S4 — Measure and certify a realistic large local Preview merge
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload, native merge and first visible canvas separately, including output bytes, memory and disk peaks. Exercise an opt-in 150,000-entry stress and record what the host/browser actually supports. Public support claims must match evidence, with full ordering, editable-form and link checks in an appropriate mixed batch and independent native stress receipts linked separately.
+- acceptance:
+  - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts."
+  - "Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log."
+
+## acceptance
+
+- Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec file_merge_` to prove the legacy path-only result, opted-in exact pages and bytes, and reject malformed or unrelated requests before file IO. Verify the ordered PDF and preserved preexisting output on failure.
+- Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and `bun run validate` with the native bounds and atomic publication unchanged.
+- Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` for more than 64 inputs, known order and duplicates, exact PDF receipt/full digest, HTTP Range and HEAD, repeated interruption, stale revision, quota and invalid-document errors, prior good PDF retention and cleanup.
+- Run `bun run typecheck` and `bun run validate`. Keep the inline path and existing file-backed repeat range behavior green.
+- Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/browser.spec.ts --bail` with real desktop and mobile fixtures. Test enablement/labels in English and Spanish, ordering, duplicate inputs, virtual queue, cancellation and retention of the previous PDF, exact Open and Download and reload restoration with 206.
+- Run `bun run typecheck` and `bun run validate` for the shared theme and navigation model.
+- Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts.
+- Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-16T07:06:55.235Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-97a9b9a7-all/work"}
