@@ -2,7 +2,7 @@
 id: x-b571c0fd
 title: "Reject frame-incompatible image evidence before starting the .NET render worker"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-16
