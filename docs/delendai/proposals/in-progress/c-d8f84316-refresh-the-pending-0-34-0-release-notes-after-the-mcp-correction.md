@@ -36,6 +36,7 @@ The normal prepare after the MCP fix regenerates only the untagged 0.34.0 projec
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts` twice, confirm the tracked diff contains only the mechanically added MCP release note, and verify the output is byte-identical across repeats."
   - "Run `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` and `bun run validate` before independent review."
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/project-changelog.spec.ts @1d9ccda
 
 ## acceptance
 
