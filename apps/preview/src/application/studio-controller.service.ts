@@ -436,6 +436,7 @@ function renderMergeControl(): void {
 	const mount = document.getElementById('pdfMergeMount');
 	if (mount) render(h(PdfMergeComponent, {
 		lang,
+		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
 		merge: (entries, signal) => previewCommand.mergePdfs(entries, signal),
 	}), mount);
@@ -913,6 +914,7 @@ dataFeature = new DataFeatureService({
 });
 const summaryFeature = new SummaryFeatureService({
 	documentState,
+	catalog: () => installedCapabilityCatalog,
 	language: () => lang,
 	executionLanguageTitle,
 	downloadSource,

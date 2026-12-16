@@ -1,3 +1,4 @@
+import type { SdkSetupLabels } from '../../../../libs/capabilities/sdk-source.registry.ts';
 import { PREFERENCE_TRANSLATIONS } from '../../../../libs/app-shell/preferences.service.ts';
 import { PREVIEW_CHROME_TRANSLATIONS } from '../../../../libs/app-shell/preview-chrome.constant.ts';
 
@@ -61,9 +62,12 @@ export const STRINGS = {
 	mergePdfExampleDuplicateNames: { en: 'Repeated filenames switch every input to a distinct ordered merge-input-N.pdf path placeholder. Replace them with your local paths.', es: 'Si hay nombres repetidos, cada entrada usa una ruta de ejemplo merge-input-N.pdf distinta y ordenada. Sustitúyelas por tus rutas locales.' },
 	mergePdfExampleCode: { en: 'Generated SDK merge example', es: 'Ejemplo generado de unión con el SDK' },
 	mergePdfExampleSetup: { en: 'SDK setup', es: 'Preparación del SDK' },
-	mergePdfGoSetup: { en: 'Use the Go module in bindings/go from the extracted YamPdf archive; add a local go.mod replace for github.com/CartagoGit/yampdf/product/yampdf/bindings/go so no unpublished registry package is assumed.', es: 'Usa el módulo Go de bindings/go del archivo YamPdf extraído y configura YAMPDF_WORKER o Config.WorkerPath. No requiere motor de renderizado.' },
-	mergePdfJavaSetup: { en: 'Compile with the Java SDK and Jackson Core JARs from bindings/java/lib in the extracted archive and set YAMPDF_WORKER to its worker executable. No rendering engine is required.', es: 'Compila con los JAR de YamPdf y Jackson Core de bindings/java/lib en el archivo extraído. Configura YAMPDF_WORKER con la ruta al ejecutable. No requiere motor de renderizado.' },
-	mergePdfDotnetSetup: { en: 'Reference bindings/dotnet/src/YamPdf.csproj from your application project inside the extracted YamPdf archive; no NuGet feed package is assumed.', es: 'Referencia bindings/dotnet/src/YamPdf.csproj y configura YAMPDF_WORKER o la ruta del worker. No requiere motor de renderizado.' },
+	sdkSetupPublished: { en: 'Published package', es: 'Paquete publicado' },
+	sdkSetupArchive: { en: 'Verified release archive', es: 'Archivo de release verificado' },
+	sdkSetupSource: { en: 'Released source code', es: 'Código fuente de la release' },
+	sdkSetupLocal: { en: 'Local build', es: 'Compilación local' },
+	sdkSetupWorker: { en: 'Set YAMPDF_WORKER to the compatible worker executable.', es: 'Configura YAMPDF_WORKER con la ruta del ejecutable compatible.' },
+	sdkSetupBrowser: { en: 'HTML rendering requires a compatible Chromium engine.', es: 'Para generar PDF a partir de HTML se necesita un motor Chromium compatible.' },
 	examplesLabel: { en: 'Templates', es: 'Plantillas' },
 	operationGroupsLabel: { en: 'Available operations', es: 'Operaciones disponibles' },
 	templateTransportTitle: { en: 'PDF operation', es: 'Operación de PDF' },
@@ -378,4 +382,15 @@ export type StringKey = keyof typeof STRINGS;
 
 export function t(key: StringKey, lang: Lang): string {
 	return STRINGS[key][lang];
+}
+
+export function sdkSetupLabels(lang: Lang): SdkSetupLabels {
+	return {
+		published: t('sdkSetupPublished', lang),
+		archive: t('sdkSetupArchive', lang),
+		source: t('sdkSetupSource', lang),
+		local: t('sdkSetupLocal', lang),
+		worker: t('sdkSetupWorker', lang),
+		browser: t('sdkSetupBrowser', lang),
+	};
 }

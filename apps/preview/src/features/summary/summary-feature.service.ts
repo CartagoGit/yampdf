@@ -1,14 +1,16 @@
-import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
+import type { CompiledCapabilityCatalog } from '../../../../../libs/capabilities/capability.model.ts';
+import { sdkSetupLabels, t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCss, highlightHtml, highlightJson, highlightSdk, type SdkHighlightLanguage } from '../../client/highlight.ui.ts';
 import { uiIcon } from '../../client/icons.ui.ts';
 import type { DocumentStateStore, FinalDocumentSnapshot } from '../../client/document-state.model.ts';
-import { associateAuthorStyleSource, SDK_LANGUAGES } from '../../../../../libs/capabilities/sdk-source.registry.ts';
+import { associateAuthorStyleSource, sdkExampleSetup, sdkSetupRows, SDK_LANGUAGES } from '../../../../../libs/capabilities/sdk-source.registry.ts';
 import { sdkSourceSet, type NeutralJob, type SdkAuthorStyleSource, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from '../../client/sdk-files.ui.ts';
 
 export interface SummaryFeatureDependencies {
 	readonly documentState: DocumentStateStore;
 	readonly language: () => Lang;
+	readonly catalog: () => CompiledCapabilityCatalog | null;
 	readonly executionLanguageTitle: (id: string) => string;
 	readonly downloadSource: (source: string | Blob, filename: string, mimeType: string) => void;
 }
@@ -85,9 +87,21 @@ export class SummaryFeatureService {
 		const sourceSet = sdkSourceSet(language, this.mode.value as SdkSourceMode, { job, authorStyles });
 		this.currentSet = sourceSet;
 		this.updateProjectButton();
-		this.setup.replaceChildren(...sourceSet.setup.map((step) => {
+		const setup = sdkExampleSetup(this.dependencies.catalog(), language, job.operation ?? 'render');
+		this.setup.replaceChildren(...sdkSetupRows(setup, sdkSetupLabels(this.dependencies.language())).map((row) => {
 			const item = document.createElement('li');
-			item.textContent = step;
+			item.dataset.sdkSetup = row.kind;
+			if (row.url) {
+				const link = document.createElement('a');
+				link.href = row.url;
+				link.textContent = row.label;
+				item.append(link);
+			} else item.textContent = row.label;
+			if (row.code) {
+				const code = document.createElement('code');
+				code.textContent = row.code;
+				item.append(' ', code);
+			}
 			return item;
 		}));
 		this.files.replaceChildren(...sourceSet.files.map((file) => this.fileItem(file)));

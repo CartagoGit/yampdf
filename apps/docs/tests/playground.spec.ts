@@ -5,9 +5,12 @@ import { h } from "preact";
 import { render } from "preact-render-to-string";
 import { compileCapabilityCatalog } from "../../../libs/capabilities/capability-compiler.service.ts";
 import { createPreviewLinkQuery, parsePreviewLinkQuery } from "../../../libs/capabilities/preview-link.model.ts";
+import { resolvePackageDistributions } from "../../../libs/package-downloads/downloads.registry.ts";
 import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
 import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
 import { buildDocs } from "../src/server/build.script";
+import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
 
 const root = resolve(import.meta.dir, "../../..");
 const catalog = await compileCapabilityCatalog(root);
@@ -115,12 +118,103 @@ test("static playground routes carry generated samples and link only to local Pr
 });
 
 
+test("localized example records expose the verified install or source channel", () => {
+  const channels = new Map(resolvePackageDistributions(root).map(({ identity, installation }) => [identity.componentId, installation]));
+  for (const [locale, route] of [["en", "playground"], ["es", "es/playground"]] as const) {
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    for (const id of ["ts", "python", "php"] as const) {
+      const match = html.match(new RegExp(`<template[^>]*data-operation="merge" data-language="${id}"[^>]*>(.*?)</template>`, "s"));
+      const recipe = match?.[1]?.match(/<div data-playground-record-setup="true">(.*?)<\/div>/s)?.[1];
+      const channel = channels.get(id)!;
+      expect(recipe).toBeDefined();
+      expect(recipe).toContain(`data-sdk-setup="${channel.kind}"`);
+      if ("url" in channel) expect(recipe).toContain(`href="${channel.url}"`);
+      if (channel.kind === "published") {
+        expect(recipe).toContain(locale === "en" ? "Published package" : "Paquete publicado");
+        expect(recipe).toContain(`<code>${channel.command}</code>`);
+      }
+      if (channel.kind === "source") expect(recipe).toContain(locale === "en" ? "Released source code" : "Código fuente de la release");
+      expect(recipe).not.toContain("pip install");
+      expect(recipe).not.toContain("composer require");
+      expect(recipe).not.toContain("Chromium");
+    }
+    const renderRecord = html.match(/<template[^>]*data-operation="render" data-language="ts"[^>]*>(.*?)<\/template>/s)?.[1];
+    expect(renderRecord).toContain('data-sdk-setup="browser"');
+  }
+});
+
+test("switching SDK examples replaces the live setup, links and copied code", async () => {
+  const base = "/yampdf/";
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+      return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+    },
+  });
+  try {
+    const browser = await openOwnedPreviewBrowser({
+      root, enginePath: ensureTestChrome(root), url: new URL(base + "es/playground/", server.url).href,
+      profilePrefix: "docs-playground-setup-", width: 900, height: 900, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 5_000,
+      evaluateTimeoutMessage: () => "Docs Playground setup evaluation timed out",
+      startupStderr: "capture",
+      startupError: (error, width, height, diagnostics) => `Docs Playground at ${width}x${height}: ${error} ${diagnostics}`,
+      readyExpression: 'document.querySelector("[data-playground-copy]")?.hidden === false',
+    });
+    try {
+      const observations = await browser.client.evaluate(`(async () => {
+        let copied = '';
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (source) => { copied = source; } } });
+        const change = (selector, value) => {
+          const field = document.querySelector(selector);
+          field.value = value;
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        change('[data-playground-operation]', 'render');
+        const result = [];
+        for (const language of ['ts', 'python', 'ts']) {
+          change('[data-playground-language]', language);
+          document.querySelector('[data-playground-copy]').click();
+          await Promise.resolve();
+          const source = document.querySelector('[data-playground-code]').textContent;
+          const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
+          const link = row?.querySelector('a');
+          result.push({
+            language: new URL(document.querySelector('[data-playground-preview]').href).searchParams.get('language'),
+            setup: row?.dataset.sdkSetup,
+            href: link?.getAttribute('href') ?? null,
+            copied: copied === source && source.length > 0,
+          });
+        }
+        return result;
+      })()`) as { language: string; setup: string; href: string | null; copied: boolean }[];
+      const channels = new Map(resolvePackageDistributions(root).map(({ identity, installation }) => [identity.componentId, installation]));
+      for (const [index, language] of (["ts", "python", "ts"] as const).entries()) {
+        const channel = channels.get(language)!;
+        expect(observations[index]).toMatchObject({
+          language, setup: channel.kind, copied: true,
+          href: "url" in channel ? channel.url : null,
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.stop();
+  }
+}, 20_000);
+
 test("maps verified result fragments, source and local handoff to the same selection", () => {
   const pdf = "/yampdf/assets/playground-output/ts-merge-merge-documents.pdf";
   const merge: PlaygroundExample = {
     operation: "merge", operationTitle: "Merge PDFs", language: "ts", languageTitle: "TypeScript",
     example: "merge-documents", exampleTitle: "Combine ordered PDFs", entrypoint: "yampdf",
-    setup: [], source: "merge(['first.pdf', 'second.pdf']);",
+    setup: { installation: { kind: "archive", version: "1.2.3", url: "https://example.com/yampdf.zip", sha256: "a".repeat(64) },
+      prerequisites: [], needsWorker: false, needsBrowser: false }, source: "merge(['first.pdf', 'second.pdf']);",
     previewQuery: "?operation=merge&language=ts&example=merge-documents&theme=brand",
     executionTargets: [],
     result: { kind: "pdf", sdkVersion: "1.2.3", runtime: "Bun 1.4.3", pdf, thumbnail: pdf.replace(/\.pdf$/, ".png") },
@@ -129,11 +223,14 @@ test("maps verified result fragments, source and local handoff to the same selec
     ...merge,
     operation: "inspect", operationTitle: "Inspect structure", language: "php", languageTitle: "PHP",
     example: "inspect-pages", exampleTitle: "Read page geometry", source: "inspect('source.pdf');",
+    setup: { ...merge.setup, installation: { kind: "source", version: "1.2.3", url: "https://example.com/yampdf-source" } },
     previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
     result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
   };
   const html = render(h(PlaygroundPage, { locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] }));
   expect(html).toContain("Resultado del ejemplo");
+  expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
+  expect(html).toContain(`SHA-256 ${"a".repeat(64)}`);
   expect(html).toContain(`href="${pdf}"`);
   expect(html).not.toContain(`src="${pdf}"`);
   expect(html).toContain('loading="lazy"');

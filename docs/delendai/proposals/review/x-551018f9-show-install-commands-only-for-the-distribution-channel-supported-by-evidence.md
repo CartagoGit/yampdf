@@ -2,7 +2,7 @@
 id: x-551018f9
 title: "Show install commands only for the distribution channel supported by evidence"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-16
@@ -41,9 +41,10 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
+- shipped-in: `5c78c76d119c`
 
 ### S2 — Render the same verified setup in Preview and Docs examples
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/capabilities/capability.model.ts`, `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/sdk-source.registry.ts`, `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/go/capability.json`, `product/yampdf/bindings/dotnet/capability.json`, `product/yampdf/bindings/java/capability.json`, `apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/docs/src/server/build.script.ts`, `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/tests/playground.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: type
 - **Decisions**: Supply the shared setup projection from the existing Preview capability endpoint and Docs build. Project ordered setup from that same compiled evidence for Summary, Merge and Docs Playground. Retain prerequisites from language descriptors, including host transport and HTML browser setup, and stop describing publication there. Preserve generated code, clipboard, Summary archive and SDK execution. Label channels in English and Spanish using each application's existing locale tables and remove the separate Spanish Merge archive guidance. S1 source already landed on develop in 5c78c76d119c6e4da3f3c73e3dc05621a52f5bb3, so S2 can use it while both slices await independent review. Synchronize Docs setup links with example selection in site-controls.ui.ts.
@@ -51,6 +52,9 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
   - "Run `bun test libs/capabilities/sdk-operation-examples.service.spec.ts apps/preview/tests/capabilities.spec.ts apps/docs/tests/playground.spec.ts --bail`. Verify identical same-SDK guidance across example views, missing Python/PHP commands until exact public evidence, distinct verified archive and source guidance, both locale labels, browser guidance only for HTML and unchanged code, archive and execution selection."
   - "Run `bun test apps/preview/tests/sdk-media.spec.ts --bail` for evidence-safe generated setup with unchanged autoload behavior, and the localized Merge setup browser regression in `bun test apps/preview/tests/browser.spec.ts --bail` with the certified Preview runtime."
   - "Run `bun run typecheck` and `bun run validate`."
+- review-state: in_review
+- review-implementer: gpt-6-luna
+- shipped-in: `15079539d16b`
 
 ## acceptance
 

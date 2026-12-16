@@ -14,10 +14,7 @@
       "transport": "local-worker",
       "purpose": "code-example",
       "packageRef": "github.com/CartagoGit/yampdf/product/yampdf/bindings/go",
-      "setup": [
-        "Use the Go module in bindings/go from the extracted YamPdf archive; add a local go.mod replace for github.com/CartagoGit/yampdf/product/yampdf/bindings/go so no unpublished registry package is assumed.",
-        "Set YAMPDF_WORKER or pass Config.WorkerPath; merging PDFs does not need a rendering engine."
-      ]
+      "setup": []
     }
   ],
   "operations": {
