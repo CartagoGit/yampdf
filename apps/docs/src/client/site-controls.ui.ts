@@ -88,6 +88,8 @@ if (playground) {
       if (!record) return;
       if (record !== selectedRecord) {
         code.textContent = record.content.querySelector("[data-playground-record-source]")?.textContent ?? "";
+        const recipe = record.content.querySelector("[data-playground-record-setup]");
+        if (recipe) setup.replaceChildren(...[...recipe.childNodes].map((node) => node.cloneNode(true)));
         const result = record.content.querySelector("[data-playground-record-output]");
         if (result && output) output.replaceChildren(...[...result.childNodes].map((node) => node.cloneNode(true)));
         if (copyStatus) {
@@ -97,7 +99,6 @@ if (playground) {
         selectedRecord = record;
       }
       entrypoint.textContent = record.dataset.entrypoint ?? "";
-      setup.textContent = record.dataset.setup || "—";
       const query = record.dataset.previewQuery;
       if (!query) return;
       const params = new URLSearchParams(query);

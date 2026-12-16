@@ -13,6 +13,7 @@ import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
+import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { PREVIEW_LINK_THEMES, createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
@@ -1259,8 +1260,19 @@ const INITIAL_SCENARIO = `
   const summaryInlineAvailable = byId('summaryMode').value === 'files'
     && !document.querySelector('[data-summary-file="job.json"]');
   const previousRuntime = byId('summaryLanguage').value;
+  const catalog = await (await fetch('/api/capabilities')).json();
+  const installation = catalog.languages.find((language) => language.id === 'ts').installation;
+  byId('summaryLanguage').value = 'ts';
+  byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+  const installRow = byId('summarySetup').querySelector('[data-sdk-setup="' + installation.kind + '"]');
+  const summarySetupMatchesChannel = Boolean(installRow)
+    && (installRow.querySelector('a')?.getAttribute('href') ?? null) === (installation.url ?? null)
+    && (installation.kind !== 'published' || installRow.querySelector('code')?.textContent === installation.command)
+    && Boolean(byId('summarySetup').querySelector('[data-sdk-setup="browser"]'));
   byId('summaryLanguage').value = 'web-js';
   byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+  const summaryLocalHttpSetup = byId('summarySetup').querySelector('[data-sdk-setup="prerequisite"]')?.textContent.includes('bun run preview')
+    && !byId('summarySetup').querySelector('[data-sdk-setup="published"], [data-sdk-setup="source"], [data-sdk-setup="archive"]');
   byId('summaryMode').value = 'inline';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
   const inlineSource = byId('summarySource').textContent;
@@ -1492,6 +1504,8 @@ const INITIAL_SCENARIO = `
     managedDataCopyExact,
     managedProjectionCopyExact,
     summaryInlineAvailable,
+    summarySetupMatchesChannel,
+    summaryLocalHttpSetup,
     summaryUsesItemSize,
     summaryDocumentExact,
     summaryDownloadExact,
@@ -2096,13 +2110,17 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 				exact: window.__mergeSdkCopied === source,
 				localizedStatus: document.getElementById('mergeSdkExampleCopyStatus').textContent,
 				localizedName: document.getElementById('copyMergeSdkExample').getAttribute('aria-label'),
-				localizedSetup: document.querySelector('.pdf-merge__example-setup').textContent,
+				setup: [...document.querySelectorAll('.pdf-merge__example-setup [data-sdk-setup]')].map((row) => ({
+					kind: row.dataset.sdkSetup, text: row.textContent, href: row.querySelector('a')?.getAttribute('href') ?? null,
+				})),
 			};
-		})()`) as { exact: boolean; localizedStatus: string; localizedName: string; localizedSetup: string };
+		})()`) as { exact: boolean; localizedStatus: string; localizedName: string; setup: { kind: string; text: string; href: string | null }[] };
 		expect(exactCopy).toMatchObject({ exact: true, localizedStatus: 'Copiado', localizedName: 'Copiar código fuente' });
-		expect(exactCopy.localizedSetup).toContain('YAMPDF_WORKER');
-		expect(exactCopy.localizedSetup).toContain('bindings/java/lib');
-		expect(exactCopy.localizedSetup).toContain('No requiere motor de renderizado');
+		const java = resolvePackageDistributions(ROOT).find(({ identity }) => identity.componentId === 'java')!.installation;
+		expect(exactCopy.setup[0]).toMatchObject({ kind: java.kind, href: 'url' in java ? java.url : null });
+		expect(exactCopy.setup).toContainEqual({ kind: 'worker', text: 'Configura YAMPDF_WORKER con la ruta del ejecutable compatible.', href: null });
+		if (java.kind === 'source') expect(exactCopy.setup[0]?.text).toBe(`Código fuente de la release ${java.version}`);
+		expect(exactCopy.setup.some(({ kind }) => kind === 'browser')).toBe(false);
 		await author.client.evaluate(`(() => {
 			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))], name, {type: 'application/pdf'});
 			const selected = new DataTransfer();
@@ -2580,6 +2598,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				managedDataCopyExact: true,
 				managedProjectionCopyExact: true,
 				summaryInlineAvailable: true,
+				summarySetupMatchesChannel: true,
+				summaryLocalHttpSetup: true,
 				summaryUsesItemSize: true,
 				summaryDocumentExact: true,
 				summaryDownloadExact: true,

@@ -1,17 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { t, type Lang, type StringKey } from '../i18n.ui.ts';
+import { sdkSetupLabels, t, type Lang } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, planOutputPageRanges, type PdfMergeEntry } from '../pdf-merge.model.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
 import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
+import { sdkExampleSetup, sdkSetupRows } from '../../../../../libs/capabilities/sdk-source.registry.ts';
+import type { CompiledCapabilityCatalog } from '../../../../../libs/capabilities/capability.model.ts';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
 interface PdfMergeProps {
 	lang: Lang;
+	catalog: CompiledCapabilityCatalog | null;
 	countPages: (bytes: Uint8Array, signal: AbortSignal) => Promise<number>;
 	merge: (entries: readonly PdfMergeEntry[], signal: AbortSignal) => Promise<void>;
 }
 
-export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
+export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMergeProps) {
 	const model = useRef(new PdfMergeModel());
 	const dialog = useRef<HTMLDialogElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
@@ -195,7 +198,7 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 			</div>
 			{error && <p className="pdf-merge__error" role="alert">{error === 'limit' ? limitText
 				: getText(error === 'invalid' ? 'mergePdfInvalid' : 'mergePdfFailed')}</p>}
-			{snapshot.entries.length >= 2 && <MergeSdkExamplesComponent lang={lang} entries={snapshot.entries} disabled={busy} />}
+			{snapshot.entries.length >= 2 && <MergeSdkExamplesComponent lang={lang} catalog={catalog} entries={snapshot.entries} disabled={busy} />}
 			</div>
 			<div className="pdf-merge__footer">
 				<button type="button" onClick={() => dialog.current?.close()}>{getText('cancel')}</button>
@@ -206,13 +209,12 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 	</>;
 }
 
-const MERGE_SETUP_KEYS: Record<SdkMergeBytesLanguage, StringKey> = {
-	go: 'mergePdfGoSetup',
-	dotnet: 'mergePdfDotnetSetup',
-	java: 'mergePdfJavaSetup',
-};
-
-function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; entries: readonly PdfMergeEntry[]; disabled: boolean }) {
+function MergeSdkExamplesComponent({ lang, catalog, entries, disabled }: {
+	lang: Lang;
+	catalog: CompiledCapabilityCatalog | null;
+	entries: readonly PdfMergeEntry[];
+	disabled: boolean;
+}) {
 	const [language, setLanguage] = useState<SdkMergeBytesLanguage>(SDK_EXAMPLE_ONLY_LANGUAGES[0]);
 	const exampleRoot = useRef<HTMLElement>(null);
 	const source = useRef('');
@@ -235,9 +237,7 @@ function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; en
 		return bindCopyCodeControl({ button, status, source: () => source.current, language: () => currentLanguage.current });
 	}, []);
 
-	const setup = lang === 'en'
-		? example.setup
-		: [t(MERGE_SETUP_KEYS[language], lang)];
+	const setup = sdkSetupRows(sdkExampleSetup(catalog, language, 'merge'), sdkSetupLabels(lang));
 	return <section ref={exampleRoot} className="pdf-merge__examples" aria-labelledby="mergeSdkExampleTitle">
 		<div className="pdf-merge__example-heading">
 			<div>
@@ -259,7 +259,10 @@ function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; en
 		<pre className="pdf-merge__example-source" tabIndex={0} aria-label={t('mergePdfExampleCode', lang)}><code>{example.source}</code></pre>
 		<details className="pdf-merge__example-setup">
 			<summary>{t('mergePdfExampleSetup', lang)}</summary>
-			<ol>{setup.map((step, index) => <li key={`${language}-setup-${index}`}>{step}</li>)}</ol>
+			<ol>{setup.map((row) => <li key={`${row.kind}:${row.label}`} data-sdk-setup={row.kind}>
+				{row.url ? <a href={row.url}>{row.label}</a> : row.label}
+				{row.code && <> <code>{row.code}</code></>}
+			</li>)}</ol>
 		</details>
 	</section>;
 }

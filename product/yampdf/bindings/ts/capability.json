@@ -12,9 +12,7 @@
       "entrypoint": "index.ts",
       "fileExtension": "ts",
       "transport": "server",
-      "setup": [
-        "npm install yampdf"
-      ],
+      "setup": [],
       "sdkExecution": {
         "runtime": "node",
         "neutralEntrypoint": "renderJob",
@@ -27,9 +25,7 @@
       "entrypoint": "index.mjs",
       "fileExtension": "mjs",
       "transport": "server",
-      "setup": [
-        "npm install yampdf"
-      ],
+      "setup": [],
       "sdkExecution": {
         "runtime": "node",
         "neutralEntrypoint": "renderJob",
@@ -42,9 +38,7 @@
       "entrypoint": "browser.ts",
       "fileExtension": "ts",
       "transport": "local-http",
-      "setup": [
-        "Run bun run preview; this is the local HTTP client, not a browser SDK."
-      ]
+      "setup": ["bun run preview (local HTTP host)"]
     },
     {
       "id": "web-js",
@@ -52,9 +46,7 @@
       "entrypoint": "browser.mjs",
       "fileExtension": "mjs",
       "transport": "local-http",
-      "setup": [
-        "Run bun run preview; this is the local HTTP client, not a browser SDK."
-      ]
+      "setup": ["bun run preview (local HTTP host)"]
     }
   ],
   "operations": {
