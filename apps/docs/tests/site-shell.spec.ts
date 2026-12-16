@@ -1,0 +1,190 @@
+import { expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { openOwnedPreviewBrowser, type PreviewCdpClient } from "../../preview/tests/devtools-browser.helper.ts";
+import { buildDocs } from "../src/server/build.script.ts";
+
+const root = resolve(import.meta.dir, "../../..");
+const base = "/yampdf/";
+
+function luminance(color: string): number {
+  const rgb = color.match(/\d+(?:\.\d+)?/gu)?.slice(0, 3).map(Number);
+  if (!rgb || rgb.length !== 3) throw new Error(`Expected an RGB color, got ${color}`);
+  const [red, green, blue] = rgb.map((value) => {
+    const component = value / 255;
+    return component <= 0.04045 ? component / 12.92 : ((component + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return red * 0.2126 + green * 0.7152 + blue * 0.0722;
+}
+
+function contrast(first: string, second: string): number {
+  const colors = [luminance(first), luminance(second)];
+  return (Math.max(...colors) + 0.05) / (Math.min(...colors) + 0.05);
+}
+
+async function press(client: PreviewCdpClient, key: string, code: string, virtualKey: number): Promise<void> {
+  await client.send("Input.dispatchKeyEvent", { type: "keyDown", key, code, windowsVirtualKeyCode: virtualKey });
+  await client.send("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: virtualKey });
+}
+
+test("the built Docs shell supports keyboard navigation and readable themes", async () => {
+  const output = await mkdtemp(join(tmpdir(), "yampdf-docs-shell-"));
+  try {
+    await buildDocs(base, output);
+    const server = Bun.serve({
+      hostname: "127.0.0.1",
+      port: 0,
+      async fetch(request) {
+        const path = new URL(request.url).pathname;
+        if (!path.startsWith(base)) return new Response(null, { status: 404 });
+        const file = Bun.file(join(output, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+        return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+      },
+    });
+    try {
+      const enginePath = ensureTestChrome(root);
+      for (const { locale, route, alternate, width } of [
+        { locale: "en", route: "playground/", alternate: "es/playground/", width: 1440 },
+        { locale: "es", route: "es/playground/", alternate: "playground/", width: 390 },
+      ]) {
+        const browser = await openOwnedPreviewBrowser({
+          root,
+          enginePath,
+          url: new URL(base + route, server.url).href,
+          profilePrefix: "docs-shell-",
+          width,
+          height: 900,
+          noSandbox: process.platform === "linux",
+          defaultEvaluateTimeoutMs: 5_000,
+          evaluateTimeoutMessage: (_expression, milliseconds) => `Docs shell evaluation timed out after ${milliseconds} ms`,
+          startupStderr: "capture",
+          startupError: (error, w, h, diagnostics) => `Docs shell failed at ${w}x${h}: ${error}\n${diagnostics}`,
+          readyExpression: 'document.querySelector("[data-playground-copy]")?.hidden === false',
+        });
+        try {
+          expect(await browser.client.evaluate(`(() => ({
+            locale: document.documentElement.lang,
+            active: document.querySelector('header nav [aria-current="page"]')?.getAttribute('href'),
+            logo: document.querySelector('header .app-shell__logo')?.getAttribute('src'),
+            footer: document.querySelector('footer')?.classList.contains('app-shell__footer'),
+            alternate: document.querySelector('#lang option[data-href]')?.getAttribute('data-href'),
+            benchmarks: document.querySelector('header nav a[href*="benchmarks"]')?.getAttribute('href'),
+          }))()`)).toEqual({ locale, active: base + route, logo: base + "assets/branding/logo.png", footer: true, alternate: base + alternate, benchmarks: base + (locale === "es" ? "es/benchmarks/" : "benchmarks/") });
+
+          await press(browser.client, "Tab", "Tab", 9);
+          expect(await browser.client.evaluate('document.activeElement?.className')).toBe("site-skip");
+          await press(browser.client, "Enter", "Enter", 13);
+          expect(await browser.client.evaluate('document.activeElement?.id')).toBe("site-content");
+
+          expect(await browser.client.evaluate(`(() => {
+            const summary = document.querySelector('.app-shell__banner-disclosure summary');
+            summary.focus();
+            return { label: summary.getAttribute('aria-label'), focused: document.activeElement === summary };
+          })()`)).toEqual({ label: locale === "es" ? "Ver el banner de YamPdf" : "View YamPdf banner", focused: true });
+          await press(browser.client, " ", "Space", 32);
+          expect(await browser.client.evaluate("document.querySelector('.app-shell__banner-disclosure').open")).toBe(true);
+          expect(await browser.client.evaluate(`(async () => {
+            const disclosure = document.querySelector('.app-shell__banner-disclosure');
+            const image = disclosure.querySelector('img.app-shell__banner-image');
+            const { left, right, width } = image.getBoundingClientRect();
+            await image.decode();
+            return { open: disclosure.open, width: image.naturalWidth,
+              fits: left >= 0 && right <= innerWidth && width > 0 };
+          })()`)).toEqual({ open: true, width: 1672, fits: true });
+          await press(browser.client, " ", "Space", 32);
+          expect(await browser.client.evaluate("document.querySelector('.app-shell__banner-disclosure').open")).toBe(false);
+
+          expect(await browser.client.evaluate(`getComputedStyle(document.querySelector('header nav a')).transitionProperty`)).toContain("color");
+          const resultAnimation = `(() => {
+            const result = document.createElement('div');
+            result.className = 'playground__verified';
+            document.body.append(result);
+            const name = getComputedStyle(result).animationName;
+            result.remove();
+            return name;
+          })()`;
+          expect(await browser.client.evaluate(resultAnimation)).toBe("playground-result-in");
+          await browser.client.send("Emulation.setEmulatedMedia", {
+            features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+          });
+          expect(await browser.client.evaluate(resultAnimation)).toBe("none");
+          const themes = ["brand", "light", "dark"] as const;
+          for (const [index, theme] of themes.entries()) {
+            await browser.client.evaluate(`document.getElementById('theme').closest('.dd').querySelector('[role="combobox"]').focus()`);
+            await press(browser.client, " ", "Space", 32);
+            await press(browser.client, "Home", "Home", 36);
+            for (let offset = 0; offset < index; offset++) await press(browser.client, "ArrowDown", "ArrowDown", 40);
+            await press(browser.client, "Enter", "Enter", 13);
+            expect(await browser.client.evaluate('document.documentElement.dataset.theme')).toBe(theme);
+            expect(await browser.client.evaluate('document.getElementById("theme").value')).toBe(theme);
+            const result = await browser.client.evaluate(`(() => {
+              const background = getComputedStyle(document.documentElement).backgroundColor;
+              const styles = (selector) => getComputedStyle(document.querySelector(selector));
+              const action = styles('[data-playground-preview]');
+              const control = styles('#theme + [role=combobox]');
+              return {
+                text: {
+                  introduction: [styles('.lede').color, background],
+                  eyebrow: [styles('.eyebrow').color, background],
+                  navigation: [styles('header nav a').color, background],
+                  previewAction: [action.color, action.backgroundColor],
+                  themeControl: [control.color, control.backgroundColor],
+                },
+                nonText: {
+                  keyboardFocus: [control.borderTopColor, background],
+                },
+                focusRing: control.boxShadow,
+                sharedSurface: getComputedStyle(document.documentElement).getPropertyValue('--surface').trim().toLowerCase(),
+              };
+            })()`) as { text: Record<string, [string, string]>; nonText: Record<string, [string, string]>; focusRing: string; sharedSurface: string };
+            expect(result.focusRing).not.toBe("none");
+            expect(result.sharedSurface).toBe(({ brand: "#0b1b3f", light: "#f6f4ee", dark: "#14161c" })[theme]);
+            for (const [pairs, minimum] of [[result.text, 4.5], [result.nonText, 3]] as const) {
+              const failures = Object.entries(pairs).filter(([, pair]) => contrast(...pair) < minimum);
+              expect({ locale, theme, minimum, failures }).toEqual({ locale, theme, minimum, failures: [] });
+            }
+          }
+          expect(await browser.client.evaluate(`(() => {
+            const link = document.querySelector('[data-playground-preview]');
+            return {
+              origin: new URL(link.href).origin,
+              locale: new URL(link.href).searchParams.get('locale'),
+              theme: new URL(link.href).searchParams.get('theme'),
+              accessed: performance.getEntriesByType('resource').some(({ name }) => new URL(name).port === '4780'),
+              overflow: document.documentElement.scrollWidth > window.innerWidth,
+            };
+          })()`)).toEqual({ origin: "http://127.0.0.1:4780", locale, theme: "dark", accessed: false, overflow: false });
+
+          await browser.client.evaluate(`(() => {
+            history.replaceState(null, '', '?source=dashboard#site-content');
+            document.getElementById('lang').closest('.dd').querySelector('[role="combobox"]').focus();
+          })()`);
+          await press(browser.client, " ", "Space", 32);
+          if (locale === "en") await press(browser.client, "End", "End", 35);
+          else await press(browser.client, "Home", "Home", 36);
+          await press(browser.client, "Enter", "Enter", 13);
+          const targetLocale = locale === "en" ? "es" : "en";
+          let navigated: unknown;
+          for (let attempt = 0; attempt < 40; attempt++) {
+            navigated = await browser.client.evaluate(`({
+              path: location.pathname, query: location.search, fragment: location.hash,
+              locale: document.documentElement.lang, theme: document.documentElement.dataset.theme
+            })`).catch(() => undefined);
+            if ((navigated as { locale?: string; theme?: string } | undefined)?.locale === targetLocale
+                && (navigated as { theme?: string }).theme === "dark") break;
+            await Bun.sleep(50);
+          }
+          expect(navigated).toEqual({ path: base + alternate, query: "?source=dashboard", fragment: "#site-content", locale: targetLocale, theme: "dark" });
+        } finally {
+          await browser.close();
+        }
+      }
+    } finally {
+      await server.stop(true);
+    }
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+}, 120_000);
