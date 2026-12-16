@@ -2,7 +2,7 @@
 id: c-2cfa7d40
 title: "Record the verified YamPdf 0.14.2 pre-alpha npm publication"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -41,6 +41,8 @@ Protected YamPdf v0.34.1 carries TS v0.14.2. The Git release has its own verifie
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 3 pass tools/scripts/release/engine/tests/record-npm.spec.ts @7169321
+- ledger: {"activeMs":102466,"agent":"gpt-6.2-sol","at":"2026-12-16T06:53:54.466Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-2cfa7d40-S1/record-the-verified-yampdf-0-14-2-pre-alpha-npm","wallMs":102466}
+- shipped-in: `30676da4788d`
 
 ## acceptance
 
