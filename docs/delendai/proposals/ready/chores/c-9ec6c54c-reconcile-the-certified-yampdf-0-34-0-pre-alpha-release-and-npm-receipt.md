@@ -14,11 +14,11 @@ createdAt: 2026-12-16T04:52:31.705Z
 
 ## goal
 
-Rehydrate develop from its protected v0.34.0 main merge and record the exact Git release and verified npm 0.14.1 OIDC receipt.
+Rehydrate develop from its protected v0.34.0 main merge, record the exact Git release, and retain the verified npm 0.14.0 receipt.
 
 ## why
 
-Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d71109396d6e19841032686a51b717. The release stays in pre-alpha and the ledger must preserve all previous public receipts.
+Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d71109396d6e19841032686a51b717. The release stays in pre-alpha and the ledger must preserve all previous public receipts. Both attempts of npm workflow 49721751386 stopped before publishing. The first reached packaged Preview and the second detected a mismatch when rebuilding the Windows workers. Reconcile the public Git release now. A new certified patch will carry the npm publication.
 
 ## non-goals
 
