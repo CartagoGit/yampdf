@@ -448,8 +448,7 @@ fn an_operator_override_stays_an_explicit_approval_through_the_worker() {
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let previous = std::env::var("YAMPDF_ENGINE").ok();
-    std::env::set_var("YAMPDF_ENGINE", &bin);
+    let _explicit_override = EnvironmentGuard::set("YAMPDF_ENGINE", &bin);
     match worker_engine() {
         WorkerEngine::Ready(engine) => {
             assert_eq!(engine.path(), bin, "the override must be the engine that runs");
@@ -461,10 +460,13 @@ fn an_operator_override_stays_an_explicit_approval_through_the_worker() {
         }
         other => panic!("an explicit override must be ready: {other:?}"),
     }
-    match previous {
-        Some(value) => std::env::set_var("YAMPDF_ENGINE", value),
-        None => std::env::remove_var("YAMPDF_ENGINE"),
-    }
+
+    let missing = dir.join("missing-chromium");
+    let _missing_override = EnvironmentGuard::set("YAMPDF_ENGINE", &missing);
+    let error = yampdf::engine_service::ensure_engine("offline").expect_err("missing explicit override");
+    assert_eq!(error.code, "ENGINE_UNAVAILABLE");
+    assert_eq!(error.operation, "render");
+    assert_eq!(error.message, format!("YAMPDF_ENGINE points at a path that does not exist: {}", missing.display()));
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -517,6 +519,8 @@ fn an_unproven_engine_does_not_block_the_operations_that_do_not_need_it() {
             serde_json::json!("SECURITY_POLICY"),
             "the refusal must carry the stable code: {header}"
         );
+        let diagnostic = header["message"].as_str().unwrap();
+        assert!(diagnostic.starts_with("engine not verified:"), "{diagnostic}");
         assert!(
             !cache.marker().exists(),
             "the unproven engine must not be executed"
@@ -526,18 +530,34 @@ fn an_unproven_engine_does_not_block_the_operations_that_do_not_need_it() {
 }
 
 #[test]
-fn an_installed_worker_explains_missing_chromium_and_still_inspects_pdfs() {
+fn an_installed_worker_explains_missing_chromium_and_still_processes_pdfs() {
     let cache = ManagedCache::new("missing-engine");
     fs::remove_file(&cache.bin).unwrap();
     let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/signatures/certification.pdf");
+    let source = PathBuf::from(env!("CARGO_BIN_EXE_yampdf-worker"));
+    // Keep the search inside scratch even when TMPDIR is inside a checkout.
+    let home = (0..8).fold(cache.home.clone(), |path, _| path.join("isolated"));
+    fs::create_dir_all(home.join("core")).unwrap();
+    let worker = home.join(source.file_name().unwrap());
+    fs::copy(source, &worker).unwrap();
+
+    let render_job = |policy| serde_json::json!({
+        "contractVersion": 0, "operation": "render", "html": "<p>Example</p>", "enginePolicy": policy,
+    });
+    let pinned = render_job("pinned");
+    let offline = render_job("offline");
     let jobs = [
-        serde_json::json!({"contractVersion": 0, "operation": "render", "html": "<p>Example</p>"}),
+        pinned.clone(),
+        offline.clone(),
+        serde_json::json!({"contractVersion": 0, "operation": "renderBatch", "documents": [pinned, offline]}),
         serde_json::json!({"contractVersion": 0, "operation": "inspect", "inputs": [fixture]}),
+        serde_json::json!({"contractVersion": 0, "operation": "merge", "inputs": [fixture, fixture]}),
     ];
-    let mut child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
-        .current_dir(&cache.home)
-        .env("YAMPDF_HOME", &cache.home)
+    let mut child = Command::new(worker)
+        .current_dir(&home)
+        .env("YAMPDF_HOME", &home)
+        .env("YAMPDF_OFFLINE", "1")
         .env_remove("YAMPDF_ENGINE")
         .env_remove("YAMPDF_CHROME")
         .stdin(Stdio::piped())
@@ -554,24 +574,44 @@ fn an_installed_worker_explains_missing_chromium_and_still_inspects_pdfs() {
     cache.cleanup();
 
     assert!(output.status.success());
-    let render = header_of(&output.stdout);
-    assert_eq!(render["ok"], false);
-    assert_eq!(render["code"], "ENGINE_UNAVAILABLE");
-    assert_eq!(render["operation"], "render");
-    let diagnostic = render["message"].as_str().unwrap();
-    assert!(diagnostic.contains("YAMPDF_ENGINE"), "{diagnostic}");
-    assert!(diagnostic.contains("absolute path"), "{diagnostic}");
-    assert!(!diagnostic.contains("tools/scripts/"), "{diagnostic}");
+    let mut frames = output.stdout.as_slice();
+    let mut missing_engine_message = None;
+    for operation in ["render", "render", "renderBatch"] {
+        let (header, payload) = next_frame(&mut frames);
+        assert!(payload.is_empty());
+        assert_eq!(header["ok"], false, "{header}");
+        assert_eq!(header["code"], "ENGINE_UNAVAILABLE", "{header}");
+        assert_eq!(header["operation"], operation, "{header}");
+        let diagnostic = header["message"].as_str().unwrap();
+        assert!(diagnostic.starts_with("No Chromium engine is configured."), "{diagnostic}");
+        assert!(diagnostic.contains("Set YAMPDF_ENGINE to the absolute path"), "{diagnostic}");
+        assert!(diagnostic.contains("docs/engine-management.md"), "{diagnostic}");
+        assert!(!diagnostic.contains("policy="), "{diagnostic}");
+        assert!(!diagnostic.contains("tools/scripts/"), "{diagnostic}");
+        let expected = missing_engine_message.get_or_insert_with(|| diagnostic.to_owned());
+        assert_eq!(expected.as_str(), diagnostic);
+    }
 
-    let length = u32::from_be_bytes(output.stdout[..4].try_into().unwrap()) as usize;
-    let inspection = &output.stdout[4 + length..];
-    let header = header_of(inspection);
-    assert_eq!(header["ok"], true);
-    assert_eq!(header["kind"], "json");
-    let payload_length = header["payloadLength"].as_u64().unwrap() as usize;
-    let report: serde_json::Value =
-        serde_json::from_slice(&inspection[inspection.len() - payload_length..]).unwrap();
+    let (header, inspection) = next_frame(&mut frames);
+    assert_eq!(header["ok"], true, "{header}");
+    assert_eq!(header["kind"], "json", "{header}");
+    let report: serde_json::Value = serde_json::from_slice(inspection).unwrap();
     assert_eq!(report["pages"], 1);
+
+    let (header, merged) = next_frame(&mut frames);
+    assert_eq!(header["ok"], true, "{header}");
+    assert_eq!(header["kind"], "pdf", "{header}");
+    assert!(merged.starts_with(b"%PDF-"));
+    assert!(frames.is_empty());
+}
+
+fn next_frame<'a>(frames: &mut &'a [u8]) -> (serde_json::Value, &'a [u8]) {
+    let header = header_of(frames);
+    let header_length = u32::from_be_bytes(frames[..4].try_into().unwrap()) as usize;
+    let payload_length = header["payloadLength"].as_u64().unwrap_or(0) as usize;
+    let (payload, remaining) = frames[4 + header_length..].split_at(payload_length);
+    *frames = remaining;
+    (header, payload)
 }
 
 /// The frame the worker answers with, decoded back into its header.
