@@ -36,8 +36,14 @@ public sealed class YamPdfClient
             throw new ArgumentOutOfRangeException(nameof(timeout));
     }
 
-    public Task<ReadOnlyMemory<byte>> RenderAsync(JsonObject fields, CancellationToken cancellationToken = default) =>
-        ExecuteAsync("render", "pdf", (JsonObject)fields.DeepClone(), cancellationToken);
+    public Task<ReadOnlyMemory<byte>> RenderAsync(JsonObject fields, CancellationToken cancellationToken = default)
+    {
+        const string operation = "render";
+        cancellationToken.ThrowIfCancellationRequested();
+        if (fields["includeImageEvidence"]?.GetValueKind() == JsonValueKind.True)
+            throw new YamPdfException("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence");
+        return ExecuteAsync(operation, "pdf", (JsonObject)fields.DeepClone(), cancellationToken);
+    }
 
     public Task<ReadOnlyMemory<byte>> MergeAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default) =>
         ExecuteAsync("merge", "pdf", new JsonObject { ["inputs"] = JsonSerializer.SerializeToNode(paths) }, cancellationToken);
