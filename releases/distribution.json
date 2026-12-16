@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "candidateFormats": {
+    "core": { "format": "crate" },
+    "ts": { "format": "npm-archive" },
+    "python": { "format": "python-distributions" },
+    "php": { "format": "composer-source" },
+    "go": { "format": "go-module", "plannedRegistry": "go-modules" },
+    "dotnet": { "format": "nuget-package", "plannedRegistry": "nuget.org" },
+    "java": { "format": "maven-bundle", "plannedRegistry": "maven-central" }
+  }
+}
