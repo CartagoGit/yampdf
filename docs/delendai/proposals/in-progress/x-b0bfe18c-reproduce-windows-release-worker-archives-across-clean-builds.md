@@ -2,7 +2,7 @@
 id: x-b0bfe18c
 title: "Reproduce Windows release worker archives across clean builds"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-16
