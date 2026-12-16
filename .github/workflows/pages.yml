@@ -1,0 +1,64 @@
+name: pages
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Exact released project tag
+        required: true
+        type: string
+      docs_run_id:
+        description: Successful docs.yml run built from the exact release commit
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Verify release and docs artifact identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DOCS_RUN_ID: ${{ inputs.docs_run_id }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]]
+          [[ "$DOCS_RUN_ID" =~ ^[0-9]+$ ]]
+          git fetch --tags origin main
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
+          tag_sha=$(git rev-parse "refs/tags/$RELEASE_TAG^{commit}")
+          git merge-base --is-ancestor "$tag_sha" refs/remotes/origin/main
+          release=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$RELEASE_TAG")
+          test "$(jq -r .draft <<<"$release")" = false
+          run=$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$DOCS_RUN_ID")
+          test "$(jq -r .path <<<"$run")" = .github/workflows/docs.yml
+          test "$(jq -r .head_branch <<<"$run")" = main
+          test "$(jq -r .head_sha <<<"$run")" = "$tag_sha"
+          test "$(jq -r .conclusion <<<"$run")" = success
+          test "$(jq -r .repository.full_name <<<"$run")" = "$GITHUB_REPOSITORY"
+          attempt=$(jq -r .run_attempt <<<"$run")
+          name="docs-site-${DOCS_RUN_ID}-${attempt}"
+          rm -rf "$RUNNER_TEMP/docs-site"
+          gh run download "$DOCS_RUN_ID" --name "$name" --dir "$RUNNER_TEMP/docs-site"
+          test -s "$RUNNER_TEMP/docs-site/index.html"
+          for route in es/index.html downloads/ts/index.html benchmarks/index.html es/benchmarks/index.html; do test -s "$RUNNER_TEMP/docs-site/$route"; done
+          cp -a "$RUNNER_TEMP/docs-site/." apps-docs-dist
+      - uses: actions/upload-pages-artifact@v4
+        with: { path: apps-docs-dist }
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { pages: write, id-token: write }
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
