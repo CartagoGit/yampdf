@@ -2,7 +2,7 @@
 id: t-4ca55fe0
 title: "Verify the displayed PDF raster after deep jumps in the large Preview"
 kind: test
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-16
