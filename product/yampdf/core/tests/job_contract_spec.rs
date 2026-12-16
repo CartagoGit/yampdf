@@ -88,6 +88,77 @@ fn a_well_formed_batch_is_still_accepted() {
 }
 
 #[test]
+fn the_wire_schema_requires_an_exclusive_source_and_count_mode() {
+    let schema: serde_json::Value =
+        serde_json::from_str(include_str!("../contract/job.schema.json")).expect("job schema");
+    let when = |operation: &str| {
+        let rule = schema["allOf"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|rule| rule["if"]["properties"]["operation"]["const"] == operation)
+            .unwrap_or_else(|| panic!("missing wire schema for {operation}"));
+        &rule["then"]
+    };
+    let source_ref = json!({"$ref": "#/definitions/renderSource"});
+    let source = &schema["definitions"]["renderSource"];
+    assert_eq!(source["type"], "object");
+    assert_eq!(
+        source["oneOf"],
+        json!([{"required": ["html"]}, {"required": ["htmlFile"]}])
+    );
+    for field in ["html", "htmlFile"] {
+        assert_eq!(
+            source["properties"][field]["$ref"],
+            format!("#/properties/{field}")
+        );
+        assert_eq!(schema["properties"][field]["type"], "string");
+    }
+    assert_eq!(*when("render"), source_ref);
+    let batch = when("renderBatch");
+    assert_eq!(batch["required"], json!(["documents"]));
+    assert_eq!(batch["properties"]["documents"]["minItems"], 1);
+    assert_eq!(batch["properties"]["documents"]["items"], source_ref);
+    let repeat = when("repeat");
+    assert_eq!(repeat["required"], json!(["repeat"]));
+    assert!(repeat["allOf"].as_array().unwrap().contains(&source_ref));
+    assert_eq!(repeat["properties"]["repeat"]["required"], json!(["count"]));
+    assert_eq!(
+        repeat["properties"]["repeat"]["not"]["required"],
+        json!(["data"])
+    );
+}
+
+#[test]
+fn the_planner_refuses_incomplete_batch_and_count_jobs() {
+    let cases = [
+        (
+            json!({"contractVersion": 0, "operation": "renderBatch", "documents": []}),
+            "non-empty documents",
+        ),
+        (batch_with(json!({})), "html / htmlFile"),
+        (
+            json!({
+                "contractVersion": 0,
+                "operation": "repeat",
+                "html": "<p>x</p>",
+                "repeat": {"count": 2, "data": [1]}
+            }),
+            "exactly one of count",
+        ),
+        (
+            json!({"contractVersion": 0, "operation": "repeat", "repeat": {"count": 2}}),
+            "identical source",
+        ),
+    ];
+    for (job, reason) in cases {
+        let (code, message) = refusal(&job);
+        assert_eq!(code, "INVALID_INPUT", "{job}: {message}");
+        assert!(message.contains(reason), "{job}: {message}");
+    }
+}
+
+#[test]
 fn a_batch_cannot_relax_its_offline_engine_policy() {
     let mut batch = json!({
         "contractVersion": 0,

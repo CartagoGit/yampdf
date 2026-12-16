@@ -134,10 +134,9 @@
 		},
 		"repeat": {
 			"type": "object",
-			"description": "count+identical source OR data+host callback; mutually exclusive (callback runs in the host SDK, never shipped to the engine).",
+			"description": "Count repeat for one identical source. Host SDK callbacks expand to renderBatch before transport.",
 			"properties": {
 				"count": { "type": "integer", "minimum": 1, "description": "Copy count for an identical source. The applicable page limit also bounds the total source pages multiplied by copies." },
-				"data": { "type": "array" },
 				"allowLargeOutput": { "type": "boolean", "default": false, "description": "Local worker only. Write an atomic file at outputPath and return JSON instead of PDF bytes." }
 			},
 			"if": { "required": ["allowLargeOutput"], "properties": { "allowLargeOutput": { "const": true } } },
@@ -192,6 +191,14 @@
 	},
 	"definitions": {
 		"renderOperation": { "enum": ["render", "renderBatch", "repeat"] },
+		"renderSource": {
+			"type": "object",
+			"properties": {
+				"html": { "$ref": "#/properties/html" },
+				"htmlFile": { "$ref": "#/properties/htmlFile" }
+			},
+			"oneOf": [{ "required": ["html"] }, { "required": ["htmlFile"] }]
+		},
 		"defaultRepeatCount": { "maximum": 100000 },
 		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
 	},
@@ -229,30 +236,26 @@
 		},
 		{
 			"if": { "properties": { "operation": { "const": "render" } } },
-			"then": {
-				"oneOf": [
-					{ "required": ["html"], "not": { "required": ["htmlFile"] } },
-					{ "required": ["htmlFile"], "not": { "required": ["html"] } }
-				]
-			}
+			"then": { "$ref": "#/definitions/renderSource" }
 		},
 		{
 			"if": { "properties": { "operation": { "const": "renderBatch" } } },
-			"then": { "required": ["documents"] }
+			"then": {
+				"required": ["documents"],
+				"properties": { "documents": { "minItems": 1, "items": { "$ref": "#/definitions/renderSource" } } }
+			}
 		},
 		{
 			"if": { "properties": { "operation": { "const": "repeat" } } },
 			"then": {
 				"required": ["repeat"],
+				"allOf": [{ "$ref": "#/definitions/renderSource" }],
+				"properties": { "repeat": { "required": ["count"], "not": { "required": ["data"] } } },
 				"if": { "properties": { "repeat": { "required": ["allowLargeOutput"], "properties": { "allowLargeOutput": { "const": true } } } } },
 				"then": {
 					"required": ["outputPath"],
-					"oneOf": [
-						{ "required": ["html"], "not": { "required": ["htmlFile"] } },
-						{ "required": ["htmlFile"], "not": { "required": ["html"] } }
-					],
 					"properties": {
-						"repeat": { "required": ["count"], "not": { "anyOf": [{ "required": ["data"] }, { "required": ["template"] }] } },
+						"repeat": { "not": { "required": ["template"] } },
 						"includeImageEvidence": { "const": false }
 					}
 				},

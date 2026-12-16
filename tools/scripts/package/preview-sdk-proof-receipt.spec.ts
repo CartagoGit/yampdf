@@ -29,6 +29,12 @@ function cliCall(args: string[], env: NodeJS.ProcessEnv = {}) {
 	return spawnSync(process.execPath, [cli, ...args], { cwd: root, encoding: 'utf8', env: { ...process.env, ...env } });
 }
 
+function junitReport(names: readonly string[]) {
+	const counts = `tests="${names.length}" failures="0" skipped="0"`;
+	const cases = names.map((name) => `<testcase name="${name}"/>`).join('');
+	return `<testsuites ${counts}><testsuite ${counts}>${cases}</testsuite></testsuites>\n`;
+}
+
 function fixture() {
 	const parent = join(root, '.cache/yampdf');
 	mkdirSync(parent, { recursive: true });
@@ -37,7 +43,7 @@ function fixture() {
 	mkdirSync(output);
 	writeFileSync(join(output, 'project-rehearsal.json'), `${JSON.stringify(rehearsal)}\n`);
 	const junit = join(directory, 'junit.xml');
-	writeFileSync(junit, '<testsuites tests="75" failures="0" skipped="0"><testsuite /></testsuites>\n');
+	writeFileSync(junit, junitReport(['installed worker renders successfully']));
 	const recorded = cliCall(['--output', output, '--record-junit', junit], { GITHUB_RUN_ID: '59' });
 	if (recorded.status !== 0) throw new Error(recorded.stderr);
 	const receiptPath = join(output, 'proof-receipt.json');
@@ -84,7 +90,7 @@ test('records a bounded successful JUnit report and accepts its exact retained r
 	const value = fixture();
 	try {
 		expect(value.receipt.workflowRunId).toBe(59);
-		expect(value.receipt.tests).toEqual({ passed: 75, failed: 0, skipped: 0 });
+		expect(value.receipt.tests).toEqual({ passed: 1, failed: 0, skipped: 0 });
 		expect(value.receipt.expiresAt).toBeGreaterThan(Date.now());
 		const scenario = retainedRunner(value.directory, value.receipt);
 		expect(dispatchPreviewProof(scenario.runner, scenario.main, '0.25.0', 42)).toBe(false);
@@ -129,6 +135,7 @@ test.each([
 
 test.each([
 	['malformed JUnit', '<testsuites>not a summary</testsuites>\n'],
+	['an unrelated testcase error hidden by clean counters', junitReport(['named worker', 'unrelated']).replace('<testcase name="unrelated"/>', '<testcase name="unrelated"><error/></testcase>')],
 	['zero passing tests', '<testsuites tests="1" failures="1" skipped="0"></testsuites>\n'],
 	['JUnit larger than the bound', `<testsuites tests="75" failures="0" skipped="0">${'x'.repeat(2 * 1024 * 1024)}</testsuites>`],
 ] as const)('refuses %s instead of recording a successful receipt', (_reason, xml) => {
@@ -138,12 +145,18 @@ test.each([
 	try {
 		const output = join(directory, 'proof');
 		mkdirSync(output);
-		writeFileSync(join(output, 'project-rehearsal.json'), `${JSON.stringify(rehearsal)}\n`);
+		const descriptor = join(output, 'project-rehearsal.json');
+		writeFileSync(descriptor, JSON.stringify(rehearsal));
 		const report = join(directory, 'junit.xml');
 		writeFileSync(report, xml);
-		const result = cliCall(['--output', output, '--record-junit', report], { GITHUB_RUN_ID: '59' });
-		expect(result.status).not.toBe(0);
+		const record = ['--output', output, '--record-junit', report];
+		expect(cliCall(record, { GITHUB_RUN_ID: '59' }).status).not.toBe(0);
+		writeFileSync(descriptor, JSON.stringify({
+			...rehearsal, evidenceScope: 'local-package-rehearsal-no-hosted-run', previewSource: commit,
+		}));
+		expect(cliCall([...record, '--local-evidence']).status).not.toBe(0);
 		expect(() => readFileSync(join(output, 'proof-receipt.json'))).toThrow();
+		expect(() => readFileSync(join(output, 'local-proof-evidence.json'))).toThrow();
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -178,14 +191,27 @@ test('requires exact .NET execution evidence before recording the packaged recei
 		const report = join(value.directory, 'junit.xml');
 		const run = () => cliCall(['--output', output, '--record-junit', report], { GITHUB_RUN_ID: '59' });
 		expect(run().stderr).toContain('Expected executed .NET worker and browser evidence');
-		const names = Object.values(dotnetSdkProofTests).map((name) => `<testcase name="${name}"/>`).join('');
-		writeFileSync(report, `<testsuites tests="75" failures="0" skipped="0"><testsuite>${names}</testsuite></testsuites>`);
+		const names = Object.values(dotnetSdkProofTests);
+		writeFileSync(report, junitReport(names));
 		const execution = { ...dotnet, binding: 'dotnet', sdkVersion: '0.2.2', sdkRevision: commit, runtimeVersion: '10.0.16',
 			worker: rehearsal.worker, engine: rehearsalRecord.engine, jobSha256: 'f'.repeat(64), pdfSha256: '0'.repeat(64) };
 		const observation = join(output, 'dotnet-execution.json');
 		writeFileSync(observation, JSON.stringify({ ...execution, launcherSha256: '8'.repeat(64) }));
 		expect(run().stderr).toContain('Expected exact installed .NET render provenance');
 		writeFileSync(observation, JSON.stringify(execution));
+		const browser = `<testcase name="${dotnetSdkProofTests.browser}"/>`;
+		const validJUnit = junitReport(names);
+		for (const invalidJUnit of [
+			junitReport([dotnetSdkProofTests.worker]),
+			junitReport([...names, dotnetSdkProofTests.browser]),
+			validJUnit.replaceAll('skipped="0"', 'skipped="1"').replace(browser, browser.replace('/>', '><skipped/></testcase>')),
+			validJUnit.replaceAll('failures="0"', 'failures="1"').replace(browser, browser.replace('/>', '><failure/></testcase>')),
+		]) {
+			writeFileSync(report, invalidJUnit);
+			expect(run().status).not.toBe(0);
+			expect(() => readFileSync(join(output, 'proof-receipt.json'))).toThrow();
+		}
+		writeFileSync(report, validJUnit);
 		const verified = run();
 		expect(verified.stderr).toBe('');
 		expect(verified.status).toBe(0);
@@ -209,8 +235,8 @@ test('records local .NET results with their tested source and keeps them outside
 		const descriptor = join(output, 'project-rehearsal.json');
 		writeFileSync(descriptor, JSON.stringify(local));
 		const report = join(value.directory, 'local-junit.xml');
-		const names = Object.values(dotnetSdkProofTests).map((name) => `<testcase name="${name}"/>`).join('');
-		const junit = `<testsuites tests="2" failures="0" skipped="0"><testsuite>${names}</testsuite></testsuites>`;
+		const names = Object.values(dotnetSdkProofTests);
+		const junit = junitReport(names);
 		writeFileSync(report, junit);
 		const record = ['--output', output, '--record-junit', report];
 		const recordLocal = () => cliCall([...record, '--local-evidence'], { GITHUB_RUN_ID: '0' });
