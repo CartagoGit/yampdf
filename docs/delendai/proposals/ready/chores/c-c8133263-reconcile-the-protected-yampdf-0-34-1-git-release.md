@@ -30,7 +30,7 @@ The Git release ledger follows the protected main merge. A public package is rec
 - global_gate: none
 
 ### S1 — Reconcile the verified Git release while preserving npm receipts
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Join exact protected main from the owned unit and use the Release Engine recorder. Preserve npm published state and all receipt history, and verify the actual lifecycle tags independently.
@@ -39,6 +39,8 @@ The Git release ledger follows the protected main merge. A public package is rec
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=8705ebdee489fb72e529f4c33150d93e9e334fb7 --tag=v0.34.1` twice, confirming byte idempotence and matching component versions without changes to version manifests."
   - "Run `npm view yampdf dist-tags --json` to identify the public channel separately and verify that the Git recorder preserves the prior stored npm 0.14.0 receipt and complete prior receipt history."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` against the ledger-only content."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
