@@ -1,3 +1,4 @@
+import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
 import { CAPABILITY_TRANSPORTS, SDK_EXECUTION_RUNTIMES, SDK_RENDER_OPERATIONS } from './capability.model.ts';
@@ -13,6 +14,7 @@ import { productPaths } from '../native/product-path.helper.ts';
 export interface CapabilityCompilerOptions {
 	bindingsDirectory?: string;
 	coreCatalog?: unknown;
+	installations?: Readonly<Record<string, PackageInstallation>>;
 }
 
 interface LoadedDescriptor {
@@ -268,7 +270,10 @@ export async function compileCapabilityCatalog(
 				if (operation.supportedTransports && !operation.supportedTransports.includes(language.transport)) return false;
 				return language.transport !== 'local-http' || !operation.requiredFeature;
 			}));
-			languages.push({ ...language, purpose: language.purpose ?? 'projection', bindingId: descriptor.bindingId, operations: languageOperations });
+			const installation = language.transport === 'local-http' || language.transport === 'c-abi'
+				? undefined : options.installations?.[descriptor.bindingId];
+			languages.push({ ...language, purpose: language.purpose ?? 'projection', bindingId: descriptor.bindingId,
+				operations: languageOperations, ...(installation && { installation }) });
 		}
 	}
 	if (languages.length === 0) throw new Error('no binding capability descriptors were found');

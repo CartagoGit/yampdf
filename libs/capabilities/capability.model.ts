@@ -1,3 +1,5 @@
+import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
+
 export interface CoreOperationCapability {
 	id: string;
 	source: 'job' | 'transport';
@@ -64,6 +66,7 @@ export interface BindingCapabilityDescriptor {
 }
 
 export interface CompiledLanguageCapability extends BindingLanguageCapability {
+	installation?: PackageInstallation;
 	bindingId: string;
 	purpose: 'projection' | 'code-example';
 	operations: Record<string, string>;

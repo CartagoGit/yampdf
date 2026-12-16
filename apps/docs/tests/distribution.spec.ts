@@ -1,5 +1,7 @@
 import { expect, test } from 'bun:test';
+import { resolve } from 'node:path';
 import { distribution } from '../src/data/distribution.service';
+import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import support from '../../../docs/planning/support-matrix.json';
 import catalog from '../../../releases/distribution.json';
 import compatibility from '../../../releases/compatibility.json';
@@ -7,17 +9,18 @@ import registry from '../../../releases/components.json';
 import ledger from '../../../releases/state.json';
 
 const candidateFormats: Readonly<Record<string, { format: string; plannedRegistry?: string }>> = catalog.candidateFormats;
-const published: Readonly<Record<string, string>> = ledger.published;
-const released: Readonly<Record<string, { releasedVersion: string; publishedVersion: string | null }>> = ledger.components;
+const released: Readonly<Record<string, { releasedVersion: string }>> = ledger.components;
 
 test('reports every release component and matches its git and registry evidence', () => {
 	expect(distribution.rows.map(({ id }) => id).sort()).toEqual(Object.keys(registry.components).sort());
+	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
 	for (const row of distribution.rows) {
-		const release = released[row.id];
-		const publishedVersion = release?.publishedVersion ?? published[row.id] ?? null;
-		const releasedVersion = release?.releasedVersion ?? null;
+		const evidence = packages.find(({ identity }) => identity.componentId === row.id)!;
+		const publishedVersion = evidence.verifiedPublishedVersion;
+		const releasedVersion = released[row.id]?.releasedVersion ?? null;
 		expect(row.publishedVersion).toBe(publishedVersion);
 		expect(row.releasedVersion).toBe(releasedVersion);
+		expect(row.installation).toEqual(evidence.installation);
 		if (publishedVersion) {
 			expect(row.state).toBe('published');
 		} else if (releasedVersion) {
@@ -27,6 +30,22 @@ test('reports every release component and matches its git and registry evidence'
 		}
 	}
 	expect(distribution.rows.find(({ id }) => id === 'core')?.version).toBe(compatibility.components.core.version);
+});
+
+test('links the recorded npm publication without promising the carried version is already installable', () => {
+	const row = distribution.rows.find(({ id }) => id === 'ts')!;
+	const publishedVersion = ledger.publicationReceipts.ts.version;
+	expect(row.publishedVersion).toBe(publishedVersion);
+	if (row.version === publishedVersion && row.releasedVersion === publishedVersion) {
+		expect(row.installation).toMatchObject({ kind: 'published', command: `npm install yampdf@${publishedVersion}` });
+	} else {
+		expect(row.installation.kind).not.toBe('published');
+	}
+	for (const id of ['python', 'php']) {
+		const planned = distribution.rows.find((row) => row.id === id)!;
+		expect(planned.publishedVersion).toBeNull();
+		expect(planned.installation.kind).not.toBe('published');
+	}
 });
 
 test('reports registry destinations separately from release status', () => {

@@ -1,5 +1,6 @@
 /** @jsx h */
 /** @jsxFrag Fragment */
+import { sdkSetupRows, type SdkExampleSetup } from "../../../../libs/capabilities/sdk-source.registry.ts";
 import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
 import { AppActionButton, AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
 import { Fragment, h } from "preact";
@@ -23,11 +24,20 @@ export interface PlaygroundExample {
   example: string;
   exampleTitle?: string;
   entrypoint: string;
-  setup: readonly string[];
+  setup: SdkExampleSetup;
   source: string;
   previewQuery: string;
   executionTargets: readonly { id: string; title: string }[];
   result?: PlaygroundResult;
+}
+
+function PlaygroundExampleSetup({ setup, locale }: { setup: SdkExampleSetup; locale: Locale }) {
+  const rows = sdkSetupRows(setup, copy[locale].playgroundSetupLabels);
+  if (!rows.length) return <span>—</span>;
+  return <ol>{rows.map((row) => <li key={`${row.kind}:${row.label}`} data-sdk-setup={row.kind}>
+    {row.url ? <a href={row.url}>{row.label}</a> : row.label}
+    {row.code && <> <code>{row.code}</code></>}
+  </li>)}</ol>;
 }
 
 function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
@@ -110,7 +120,9 @@ export function PlaygroundPage({
               <AppActionButton type="button" className="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
             </div>
             <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
-            <p><strong>{t.playgroundSetup}:</strong> <code data-playground-setup>{initial.setup.join(" · ") || "—"}</code></p>
+            <div><strong>{t.playgroundSetup}</strong>
+              <div data-playground-setup><PlaygroundExampleSetup setup={initial.setup} locale={locale} /></div>
+            </div>
             <pre><code data-playground-code>{initial.source}</code></pre>
             <p class="sr-only" role="status" data-playground-copy-status />
           </section>
@@ -129,11 +141,11 @@ export function PlaygroundPage({
             data-example={example.example}
             data-example-title={title(example.example, example.exampleTitle ?? example.example)}
             data-entrypoint={example.entrypoint}
-            data-setup={example.setup.join(" · ")}
             data-preview-query={example.previewQuery}
             data-execution-targets={example.executionTargets.map(({ id }) => id).join(" ")}
           >
             <code data-playground-record-source>{example.source}</code>
+            <div data-playground-record-setup><PlaygroundExampleSetup setup={example.setup} locale={locale} /></div>
             <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
           </template>
         ))}

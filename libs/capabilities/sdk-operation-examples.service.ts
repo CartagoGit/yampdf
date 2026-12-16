@@ -1,12 +1,12 @@
 import type { CompiledCapabilityCatalog } from './capability.model.ts';
-import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, SDK_SOURCE_REGISTRY, type NeutralJob, type SdkLanguage } from './sdk-source.registry.ts';
+import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, SDK_SOURCE_REGISTRY, sdkExampleSetup, type NeutralJob, type SdkExampleSetup, type SdkLanguage } from './sdk-source.registry.ts';
 import { selectSdkExecution } from './sdk-execution.model.ts';
 
 export interface SdkOperationExample {
 	language: string;
 	operationId: string;
 	entrypoint: string;
-	setup: string[];
+	setup: SdkExampleSetup;
 	resultKind: 'pdf' | 'pdf-list' | 'json';
 	source: string;
 }
@@ -29,7 +29,7 @@ function renderExample(catalog: CompiledCapabilityCatalog, language: string, ope
 		|| !Object.hasOwn(renderExamples, operationId)) return null;
 	const operation = operationId as NeutralJob['operation'];
 	const example = buildSdkSourceSet(language as SdkLanguage, 'inline', renderExamples[operation]);
-	return { language, operationId, entrypoint: example.entrypoint, setup: example.setup, resultKind: 'pdf', source: example.files[0]!.content };
+	return { language, operationId, entrypoint: example.entrypoint, setup: sdkExampleSetup(catalog, language, operationId), resultKind: 'pdf', source: example.files[0]!.content };
 }
 const pageSelection = [
 	{ sourceIndex: 0, from: 1 },
@@ -117,7 +117,7 @@ export function buildSdkOperationExample(
 		language,
 		operationId,
 		entrypoint: descriptor.entrypoint,
-		setup: [...descriptor.setup],
+		setup: sdkExampleSetup(catalog, language, operationId),
 		resultKind: operation.resultKind,
 		source,
 	};

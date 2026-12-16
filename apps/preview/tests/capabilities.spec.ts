@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { SDK_RENDER_OPERATIONS } from '../../../libs/capabilities/capability.model.ts';
 import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.model.ts';
 import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
@@ -504,8 +505,19 @@ test('the preview serves the exact compiled library capability catalog without a
 	const response = await fetch(`${runningServer.url}/api/capabilities`);
 	expect(response.status).toBe(200);
 	const received = await response.json();
-	const expected = await compileCapabilityCatalog(ROOT);
+	const installations = Object.fromEntries(
+		resolvePackageDistributions(ROOT).map(({ identity, installation }) => [identity.componentId, installation]),
+	);
+	const expected = await compileCapabilityCatalog(ROOT, { installations });
 	expect(received).toEqual(expected);
+	for (const language of ['ts', 'js', 'python', 'php', 'go', 'dotnet', 'java']) {
+		const installation = installations[language === 'js' ? 'ts' : language];
+		expect(installation).toBeDefined();
+		expect(received.languages.find(({ id }: { id: string }) => id === language)?.installation).toEqual(installation);
+	}
+	for (const language of ['web-ts', 'web-js', 'c']) {
+		expect(received.languages.find(({ id }: { id: string }) => id === language)).not.toHaveProperty('installation');
+	}
 	expect(expected.operations).toContainEqual(expect.objectContaining({ id: 'mergeFiles', resultKind: 'json' }));
 	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'java', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 	expect(expected.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });

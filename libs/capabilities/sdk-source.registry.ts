@@ -1,3 +1,5 @@
+import { SDK_RENDER_OPERATIONS, type CompiledCapabilityCatalog } from './capability.model.ts';
+import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
 import cDescriptor from '../../product/yampdf/bindings/c/capability.json';
 import dotnetDescriptor from '../../product/yampdf/bindings/dotnet/capability.json';
 import javaDescriptor from '../../product/yampdf/bindings/java/capability.json';
@@ -79,6 +81,55 @@ export function associateAuthorStyleSource(
 		}
 	}
 	return matches.length === 1 ? { ...source, ...matches[0]! } : { ...source };
+}
+
+export interface SdkExampleSetup {
+	readonly installation: PackageInstallation | null;
+	readonly prerequisites: readonly string[];
+	readonly needsWorker: boolean;
+	readonly needsBrowser: boolean;
+}
+
+export type SdkSetupLabels = Readonly<Record<PackageInstallation['kind'] | 'worker' | 'browser', string>>;
+
+export interface SdkSetupRow {
+	readonly kind: PackageInstallation['kind'] | 'prerequisite' | 'worker' | 'browser';
+	readonly label: string;
+	readonly code?: string;
+	readonly url?: string;
+}
+
+export function sdkExampleSetup(catalog: CompiledCapabilityCatalog | null, language: string, operation: string): SdkExampleSetup {
+	const capability = catalog?.languages.find(({ id }) => id === language);
+	const metadata = registryByLanguage.get(language);
+	const transport = capability?.transport ?? metadata?.kind;
+	const installation = capability?.installation
+		?? (transport === 'server' || transport === 'local-worker' ? { kind: 'local', version: null } : null);
+	return {
+		installation,
+		prerequisites: capability?.setup ?? metadata?.setup ?? [],
+		needsWorker: transport === 'local-worker',
+		needsBrowser: SDK_RENDER_OPERATIONS.some((candidate) => candidate === operation),
+	};
+}
+
+export function sdkSetupRows(setup: SdkExampleSetup, labels: SdkSetupLabels): SdkSetupRow[] {
+	const rows: SdkSetupRow[] = [];
+	const { installation } = setup;
+	if (installation) {
+		const { kind, version } = installation;
+		rows.push({
+			kind,
+			label: version ? `${labels[kind]} ${version}` : labels[kind],
+			...('url' in installation && { url: installation.url }),
+			...(kind === 'published' ? { code: installation.command }
+				: kind === 'archive' ? { code: `SHA-256 ${installation.sha256}` } : {}),
+		});
+	}
+	rows.push(...setup.prerequisites.map((label) => ({ kind: 'prerequisite' as const, label })));
+	if (setup.needsWorker) rows.push({ kind: 'worker', label: labels.worker });
+	if (setup.needsBrowser) rows.push({ kind: 'browser', label: labels.browser });
+	return rows;
 }
 
 export interface SdkMergeBytesExample {

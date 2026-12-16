@@ -1,3 +1,5 @@
+import type { SdkSetupLabels } from "../../../../libs/capabilities/sdk-source.registry.ts";
+
 export type Locale = "en" | "es";
 export const copy = {
   en: {
@@ -52,6 +54,14 @@ export const copy = {
     playgroundLanguage: "SDK example language",
     playgroundExample: "Catalog example",
     playgroundSetup: "Setup",
+    playgroundSetupLabels: {
+      published: "Published package",
+      archive: "Verified release archive",
+      source: "Released source code",
+      local: "Local build",
+      worker: "Set YAMPDF_WORKER to the compatible worker executable.",
+      browser: "HTML rendering requires a compatible Chromium engine.",
+    },
     playgroundEntrypoint: "Entrypoint",
     playgroundSource: "Generated source",
     playgroundNotExecuted: "Verified results come from running these examples during the documentation build. This page displays the saved output.",
@@ -120,6 +130,14 @@ export const copy = {
     playgroundLanguage: "Lenguaje del ejemplo SDK",
     playgroundExample: "Ejemplo del catálogo",
     playgroundSetup: "Preparación",
+    playgroundSetupLabels: {
+      published: "Paquete publicado",
+      archive: "Archivo de release verificado",
+      source: "Código fuente de la release",
+      local: "Compilación local",
+      worker: "Configura YAMPDF_WORKER con la ruta del ejecutable compatible.",
+      browser: "Para generar PDF a partir de HTML se necesita un motor Chromium compatible.",
+    },
     playgroundEntrypoint: "Punto de entrada",
     playgroundSource: "Código generado",
     playgroundNotExecuted: "Los resultados verificados se obtienen al ejecutar los ejemplos durante la compilación de la documentación. Esta página muestra el resultado guardado.",
@@ -136,7 +154,7 @@ export const copy = {
     playgroundExecutionDefault: "Usar el motor nativo",
     playgroundPreviewHint: "Inicia Preview en este dispositivo primero. El enlace selecciona el ejemplo y, si lo eliges, un SDK. Para ejecutarlo debes tenerlo instalado y pulsar Generar en Preview.",
   },
-} as const satisfies Record<Locale, Record<string, string>>;
+} as const satisfies Record<Locale, Record<string, string | SdkSetupLabels>>;
 
 // English titles come from the capability catalog. This map supplies the Spanish UI labels.
 export const playgroundTitlesEs: Readonly<Record<string, string>> = {

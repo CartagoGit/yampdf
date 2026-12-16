@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.6 - 2026-12-16
+
+### Fixed
+
+- Resolve installation setup from shared release evidence
+- Resolve the default root from the module
+
 ## 0.1.5 - 2026-12-15
 
 ### Fixed

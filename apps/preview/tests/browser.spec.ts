@@ -13,6 +13,7 @@ import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper
 import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 import { capturePreviewStylesheet } from './preview-stylesheet.fixture.ts';
+import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { PREVIEW_LINK_THEMES, createPreviewLinkQuery } from '../../../libs/capabilities/preview-link.model.ts';
 
@@ -101,6 +102,10 @@ for (const { name, execution, catalogFailure } of sdkDeepLinkCases) {
 						window.sdkCapabilitiesWaiting = true;
 						await capabilities;
 						if (${catalogFailure}) return new Response(null, { status: 503 });
+					}
+					if (path === '/api/health' && ${execution === 'python' && !catalogFailure}) {
+						return Response.json({ engine: { available: true, version: null },
+							sdkExecution: { selections: [{ language: 'python', configured: true }] } });
 					}
 					if (path !== '/api/render') return fetchFromBrowser(...args);
 					window.finalRenderTargets.push(JSON.parse(args[1].body).sdkExecution ?? null);
@@ -458,6 +463,180 @@ if (dotnetToolbox) {
 		}
 	}, 90_000);
 }
+
+test('Preview keeps an incompatible SDK selection and the previous downloadable PDF', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	const session = () => fetch(new URL('/api/session', server.url)).then((response) => response.json());
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const { client } = browser;
+		await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+			const fetchFromBrowser = window.fetch;
+			window.finalSdkRequests = [];
+			window.dotnetConfigured = true;
+			window.setSdkFixtureControl = (id, value, event = 'change') => {
+				const control = document.getElementById(id);
+				if (typeof value === 'boolean') control.checked = value;
+				else control.value = value;
+				control.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			window.fetch = async (...args) => {
+				const path = new URL(String(args[0]), location.href).pathname;
+				if (path === '/api/health') {
+					return Response.json({ engine: { available: true, version: null },
+						sdkExecution: { selections: [{ language: 'dotnet', configured: window.dotnetConfigured }] } });
+				}
+				if ((path === '/api/render' || path === '/api/projection') && typeof args[1]?.body === 'string') {
+					const request = JSON.parse(args[1].body);
+					if (path === '/api/render' || request.final === true) {
+						window.finalSdkRequests.push({
+							path, sdk: request.sdkExecution ?? null, operation: request.job?.operation ?? 'renderBatch',
+						});
+					}
+				}
+				return fetchFromBrowser(...args);
+			};
+			window.sdkDownloadSha = async () => {
+				const link = document.getElementById('downloadPdf');
+				const bytes = await fetchFromBrowser(link.href).then((response) => response.arrayBuffer());
+				return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)),
+					(byte) => byte.toString(16).padStart(2, '0')).join('');
+			};
+		})()` });
+		await client.send('Page.reload', { ignoreCache: true });
+		await evaluateEventually(client, `document.querySelector('#sdkExecution option[value="dotnet"]')?.disabled === false`);
+		await client.evaluate(`document.getElementById('editorTabSummary').click()`);
+		await evaluateEventually(client, `!document.getElementById('editorSummaryPanel').hidden`);
+		await client.evaluate(`(() => {
+			const set = window.setSdkFixtureControl;
+			set('lang', 'en');
+			set('livePreview', false);
+			set('repeatEnabled', false);
+			set('size', 'css');
+			set('html', '<main>Previously published PDF</main>', 'input');
+			set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}', 'input');
+			window.sdkTrustedClicks = [];
+			document.getElementById('render').addEventListener('click', (event) => {
+				if (event.isTrusted) window.sdkTrustedClicks.push(event.detail);
+			});
+		})()`);
+		const clickRender = async (enabled = true) => {
+			const point = await client.evaluate(`(() => {
+				const button = document.getElementById('render');
+				button.scrollIntoView({ block: 'center', inline: 'nearest' });
+				const box = button.getBoundingClientRect();
+				const x = box.x + box.width / 2;
+				const y = box.y + box.height / 2;
+				return { x, y, visible: box.width > 0 && box.height > 0 && x > 0 && y > 0
+					&& x < innerWidth && y < innerHeight, hit: button.contains(document.elementFromPoint(x, y)) };
+			})()`) as { x: number; y: number; visible: boolean; hit: boolean };
+			expect(point.visible).toBe(true);
+			expect(point.hit).toBe(enabled);
+			for (const type of ['mousePressed', 'mouseReleased']) {
+				await client.send('Input.dispatchMouseEvent', { type, x: point.x, y: point.y, button: 'left', clickCount: 1 });
+			}
+		};
+		const enterRender = async (enabled: boolean) => {
+			expect(await client.evaluate(`(() => {
+				const render = document.getElementById('render');
+				document.activeElement?.blur();
+				render.focus();
+				return document.activeElement === render;
+			})()`)).toBe(enabled);
+			const key = { key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 };
+			await client.send('Input.dispatchKeyEvent', { ...key, type: 'keyDown', text: '\r', unmodifiedText: '\r' });
+			await client.send('Input.dispatchKeyEvent', { ...key, type: 'keyUp' });
+		};
+		await clickRender();
+		await evaluateEventually(client, `document.getElementById('downloadPdf').href.startsWith('blob:')`);
+		const previous = await session();
+		expect(previous.generation.pdfSha256).toMatch(/^[a-f0-9]{64}$/u);
+		const download = await client.evaluate(`document.getElementById('downloadPdf').href`);
+		expect(await client.evaluate(`window.sdkTrustedClicks`)).toEqual([1]);
+		expect(await client.evaluate(`window.finalSdkRequests`)).toEqual([{ path: '/api/render', sdk: null, operation: 'render' }]);
+
+		await client.evaluate(`window.setSdkFixtureControl('sdkExecution', 'dotnet')`);
+		const verifyBlocked = async (en: string, es: string) => {
+			for (const [locale, reason] of [['en', en], ['es', es]]) {
+				await client.evaluate(`window.setSdkFixtureControl('lang', ${JSON.stringify(locale)})`);
+				expect(await client.evaluate(`(() => {
+					const select = document.getElementById('sdkExecution');
+					const render = document.getElementById('render');
+					return { sdk: select.value, optionDisabled: select.selectedOptions[0].disabled,
+						renderDisabled: render.disabled, label: render.getAttribute('aria-label'),
+						status: document.getElementById('sdkExecutionStatus').textContent };
+				})()`)).toEqual({ sdk: 'dotnet', optionDisabled: true, renderDisabled: true, label: reason, status: reason });
+			}
+			await clickRender(false);
+			await enterRender(false);
+			await client.evaluate(`(async () => {
+				document.getElementById('render').dispatchEvent(new MouseEvent('click', { bubbles: true }));
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			})()`);
+			expect(await client.evaluate(`window.finalSdkRequests.length`)).toBe(1);
+			expect((await session()).generation).toEqual(previous.generation);
+			expect(await client.evaluate(`document.getElementById('downloadPdf').href`)).toBe(download);
+			expect(await client.evaluate(`window.sdkDownloadSha()`)).toBe(previous.generation.pdfSha256);
+		};
+		const unsupported = ['Unavailable for this operation', 'No disponible para esta operación'] as const;
+		await client.evaluate(`(() => {
+			const set = window.setSdkFixtureControl;
+			set('repeatData', '', 'input');
+			set('repeatEnabled', true);
+			set('repeatCount', '2', 'input');
+		})()`);
+		await verifyBlocked(...unsupported);
+
+		await client.evaluate(`(() => {
+			const set = window.setSdkFixtureControl;
+			set('sdkLang', 'ts');
+			set('repeatData', '[{"label":"A"},{"label":"B"}]', 'input');
+			set('repeatTemplate', "return { html: '<main>' + item.label + '</main>' };", 'input');
+			document.getElementById('projectionConsent').click();
+		})()`);
+		await verifyBlocked(...unsupported);
+
+		await client.evaluate(`(() => {
+			const set = window.setSdkFixtureControl;
+			set('repeatData', '', 'input');
+			set('repeatOrderSequential', true);
+			set('allowLargeOutput', true);
+		})()`);
+		await verifyBlocked('Large output requires the native renderer', 'Las salidas grandes requieren el motor nativo');
+
+		await client.evaluate(`(() => {
+			window.setSdkFixtureControl('repeatEnabled', false);
+			window.dotnetConfigured = false;
+		})()`);
+		await evaluateEventually(client, `document.getElementById('sdkExecutionStatus').textContent === 'Instalación local no disponible'`, 15_000);
+		await verifyBlocked('Local installation unavailable', 'Instalación local no disponible');
+		await client.evaluate(`window.dotnetConfigured = true`);
+		await evaluateEventually(client, `document.getElementById('sdkExecution').value === 'dotnet'
+			&& !document.getElementById('render').disabled`, 15_000);
+		await enterRender(true);
+		await evaluateEventually(client, `window.finalSdkRequests.length === 2 && !document.getElementById('render').disabled`);
+		expect(await client.evaluate(`window.finalSdkRequests[1]`)).toEqual({ path: '/api/render', sdk: 'dotnet', operation: 'render' });
+		expect(await client.evaluate(`window.sdkTrustedClicks`)).toEqual([1, 0]);
+		expect((await session()).generation).toEqual(previous.generation);
+
+		await client.evaluate(`(() => {
+			const set = window.setSdkFixtureControl;
+			set('sdkExecution', '');
+			set('allowLargeOutput', false);
+			set('repeatEnabled', true);
+			set('repeatCount', '2', 'input');
+		})()`);
+		expect(await client.evaluate(`document.getElementById('render').disabled`)).toBe(false);
+		await clickRender();
+		await evaluateEventually(client, `window.finalSdkRequests.length === 3 && !document.getElementById('render').disabled`);
+		expect(await client.evaluate(`window.finalSdkRequests[2]`)).toEqual({ path: '/api/render', sdk: null, operation: 'repeat' });
+		expect((await session()).info.pages).toBe(2);
+	} finally {
+		try { await browser?.close(); } finally { server.stop(); }
+	}
+}, 75_000);
+
 
 interface CdpReply {
 	id?: number;
@@ -1081,8 +1260,19 @@ const INITIAL_SCENARIO = `
   const summaryInlineAvailable = byId('summaryMode').value === 'files'
     && !document.querySelector('[data-summary-file="job.json"]');
   const previousRuntime = byId('summaryLanguage').value;
+  const catalog = await (await fetch('/api/capabilities')).json();
+  const installation = catalog.languages.find((language) => language.id === 'ts').installation;
+  byId('summaryLanguage').value = 'ts';
+  byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+  const installRow = byId('summarySetup').querySelector('[data-sdk-setup="' + installation.kind + '"]');
+  const summarySetupMatchesChannel = Boolean(installRow)
+    && (installRow.querySelector('a')?.getAttribute('href') ?? null) === (installation.url ?? null)
+    && (installation.kind !== 'published' || installRow.querySelector('code')?.textContent === installation.command)
+    && Boolean(byId('summarySetup').querySelector('[data-sdk-setup="browser"]'));
   byId('summaryLanguage').value = 'web-js';
   byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+  const summaryLocalHttpSetup = byId('summarySetup').querySelector('[data-sdk-setup="prerequisite"]')?.textContent.includes('bun run preview')
+    && !byId('summarySetup').querySelector('[data-sdk-setup="published"], [data-sdk-setup="source"], [data-sdk-setup="archive"]');
   byId('summaryMode').value = 'inline';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
   const inlineSource = byId('summarySource').textContent;
@@ -1314,6 +1504,8 @@ const INITIAL_SCENARIO = `
     managedDataCopyExact,
     managedProjectionCopyExact,
     summaryInlineAvailable,
+    summarySetupMatchesChannel,
+    summaryLocalHttpSetup,
     summaryUsesItemSize,
     summaryDocumentExact,
     summaryDownloadExact,
@@ -1918,13 +2110,17 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 				exact: window.__mergeSdkCopied === source,
 				localizedStatus: document.getElementById('mergeSdkExampleCopyStatus').textContent,
 				localizedName: document.getElementById('copyMergeSdkExample').getAttribute('aria-label'),
-				localizedSetup: document.querySelector('.pdf-merge__example-setup').textContent,
+				setup: [...document.querySelectorAll('.pdf-merge__example-setup [data-sdk-setup]')].map((row) => ({
+					kind: row.dataset.sdkSetup, text: row.textContent, href: row.querySelector('a')?.getAttribute('href') ?? null,
+				})),
 			};
-		})()`) as { exact: boolean; localizedStatus: string; localizedName: string; localizedSetup: string };
+		})()`) as { exact: boolean; localizedStatus: string; localizedName: string; setup: { kind: string; text: string; href: string | null }[] };
 		expect(exactCopy).toMatchObject({ exact: true, localizedStatus: 'Copiado', localizedName: 'Copiar código fuente' });
-		expect(exactCopy.localizedSetup).toContain('YAMPDF_WORKER');
-		expect(exactCopy.localizedSetup).toContain('bindings/java/lib');
-		expect(exactCopy.localizedSetup).toContain('No requiere motor de renderizado');
+		const java = resolvePackageDistributions(ROOT).find(({ identity }) => identity.componentId === 'java')!.installation;
+		expect(exactCopy.setup[0]).toMatchObject({ kind: java.kind, href: 'url' in java ? java.url : null });
+		expect(exactCopy.setup).toContainEqual({ kind: 'worker', text: 'Configura YAMPDF_WORKER con la ruta del ejecutable compatible.', href: null });
+		if (java.kind === 'source') expect(exactCopy.setup[0]?.text).toBe(`Código fuente de la release ${java.version}`);
+		expect(exactCopy.setup.some(({ kind }) => kind === 'browser')).toBe(false);
 		await author.client.evaluate(`(() => {
 			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))], name, {type: 'application/pdf'});
 			const selected = new DataTransfer();
@@ -2402,6 +2598,8 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				managedDataCopyExact: true,
 				managedProjectionCopyExact: true,
 				summaryInlineAvailable: true,
+				summarySetupMatchesChannel: true,
+				summaryLocalHttpSetup: true,
 				summaryUsesItemSize: true,
 				summaryDocumentExact: true,
 				summaryDownloadExact: true,

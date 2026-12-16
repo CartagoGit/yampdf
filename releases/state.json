@@ -3,33 +3,33 @@
   "schemaVersion": 1,
   "versions": {
     "core": "0.13.0",
-    "ts": "0.14.0",
-    "python": "0.12.3",
-    "php": "0.11.2",
-    "go": "0.2.3",
-    "dotnet": "0.2.3",
-    "preview": "0.6.3",
-    "java": "0.2.3",
-    "runner": "0.1.14",
-    "downloads": "0.1.5",
+    "ts": "0.14.1",
+    "python": "0.13.0",
+    "php": "0.11.3",
+    "go": "0.2.4",
+    "dotnet": "0.2.4",
+    "preview": "0.6.4",
+    "java": "0.2.4",
+    "runner": "0.1.15",
+    "downloads": "0.1.6",
     "benchmarks": "0.1.6"
   },
   "published": {
-    "ts": "0.14.0-alpha.1"
+    "ts": "0.14.0"
   },
   "lastRelease": {
-    "tag": "v0.33.0-alpha.1",
-    "revision": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+    "tag": "v0.33.0",
+    "revision": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
     "versions": {
-      "core": "0.13.0-alpha.1",
-      "ts": "0.14.0-alpha.1",
-      "python": "0.12.3-alpha.1",
-      "php": "0.11.2-alpha.1",
-      "go": "0.2.3-alpha.1",
-      "dotnet": "0.2.3-alpha.1",
-      "java": "0.2.3-alpha.1",
-      "preview": "0.6.3-alpha.1",
-      "runner": "0.1.14-alpha.1",
+      "core": "0.13.0",
+      "ts": "0.14.0",
+      "python": "0.12.3",
+      "php": "0.11.2",
+      "go": "0.2.3",
+      "dotnet": "0.2.3",
+      "java": "0.2.3",
+      "preview": "0.6.3",
+      "runner": "0.1.14",
       "benchmarks": "0.1.6",
       "downloads": "0.1.5"
     }
@@ -38,56 +38,56 @@
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.13.0-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.13.0",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.14.0-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
-      "publishedVersion": "0.14.0-alpha.1",
-      "adoptedCoreVersion": "0.13.0-alpha.1",
-      "lastPublishedVersion": "0.13.1"
+      "releasedVersion": "0.14.0",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "publishedVersion": "0.14.0",
+      "adoptedCoreVersion": "0.13.0",
+      "lastPublishedVersion": "0.14.0-alpha.1"
     },
     "python": {
-      "releasedVersion": "0.12.3-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.12.3",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.13.0-alpha.1"
+      "adoptedCoreVersion": "0.13.0"
     },
     "php": {
-      "releasedVersion": "0.11.2-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.11.2",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.11.2"
     },
     "go": {
-      "releasedVersion": "0.2.3-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.2.3",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.13.0-alpha.1"
+      "adoptedCoreVersion": "0.13.0"
     },
     "dotnet": {
-      "releasedVersion": "0.2.3-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.2.3",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.13.0-alpha.1"
+      "adoptedCoreVersion": "0.13.0"
     },
     "preview": {
-      "releasedVersion": "0.6.3-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.6.3",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.13.0-alpha.1"
+      "adoptedCoreVersion": "0.13.0"
     },
     "java": {
-      "releasedVersion": "0.2.3-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.2.3",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.13.0-alpha.1"
+      "adoptedCoreVersion": "0.13.0"
     },
     "runner": {
-      "releasedVersion": "0.1.14-alpha.1",
-      "releasedCommit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+      "releasedVersion": "0.1.14",
+      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
       "publishedVersion": null
     },
     "downloads": {
@@ -105,28 +105,28 @@
     "ts": {
       "registry": "npm",
       "package": "yampdf",
-      "version": "0.14.0-alpha.1",
-      "commit": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
-      "projectTag": "v0.33.0-alpha.1",
-      "componentTag": "ts/v0.14.0-alpha.1",
-      "pullRequest": 60,
-      "certifiedCandidate": "f23685d7f30b9132313f31d0818febaccdb582b8",
-      "file": "yampdf-0.14.0-alpha.1.tgz",
-      "bytes": 56176,
-      "sha256": "bb5ae605f0b4296be1d54e616dae0896bfdc6fd64240aca75780cd513b1e2d45",
-      "integrity": "sha512-aAGTKZ6OBp+6RhV8j3TW5Up4Lh5X9RjKq0CD44vjY/XbB57ySNestL+kFVDyhtUnk3n5U5zhIusJHlXO9564lg==",
-      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.14.0-alpha.1.tgz",
-      "channel": "alpha",
-      "channelVersion": "0.14.0-alpha.1",
-      "latest": "0.14.0-alpha.1",
-      "publishedAt": "2026-12-16T01:33:37Z",
+      "version": "0.14.0",
+      "commit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "projectTag": "v0.33.0",
+      "componentTag": "ts/v0.14.0",
+      "pullRequest": 61,
+      "certifiedCandidate": "c97ea047ad2048087eff03f1266b1f88b98a3c04",
+      "file": "yampdf-0.14.0.tgz",
+      "bytes": 56172,
+      "sha256": "a39f4c6a184af67fe264ec35cae3dc607d4ac011cc027be334a5242d7187a4b0",
+      "integrity": "sha512-CSe6AbW1s6luM3SPttJyW7AxksIM/4Sjh6fMLnXzUTidFTacR764/ztAtNdPbjVAKBQdUteNv9LKzT9P5kfR1A==",
+      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.14.0.tgz",
+      "channel": "prealpha",
+      "channelVersion": "0.14.0",
+      "latest": "0.14.0",
+      "publishedAt": "2026-12-16T02:55:24Z",
       "workflow": {
         "repository": "CartagoGit/yampdf",
         "path": ".github/workflows/publish-npm.yml",
-        "run": 49690053799,
+        "run": 49702327689,
         "attempt": 1,
-        "artifactId": 16951650787,
-        "artifactDigest": "sha256:c0a0d99826568db2fb1757597b7cff9e53b5921d749aa9e3196c524ebd5bfef7"
+        "artifactId": 16956109662,
+        "artifactDigest": "sha256:085f23c30f2bd5a5b8db42a159093c0d9742c6171ad88a719781ee17f1087fd2"
       },
       "versions": {
         "0.11.5": {
@@ -372,13 +372,40 @@
             "artifactId": 16951650787,
             "artifactDigest": "sha256:c0a0d99826568db2fb1757597b7cff9e53b5921d749aa9e3196c524ebd5bfef7"
           }
+        },
+        "0.14.0": {
+          "registry": "npm",
+          "package": "yampdf",
+          "version": "0.14.0",
+          "commit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+          "projectTag": "v0.33.0",
+          "componentTag": "ts/v0.14.0",
+          "pullRequest": 61,
+          "certifiedCandidate": "c97ea047ad2048087eff03f1266b1f88b98a3c04",
+          "file": "yampdf-0.14.0.tgz",
+          "bytes": 56172,
+          "sha256": "a39f4c6a184af67fe264ec35cae3dc607d4ac011cc027be334a5242d7187a4b0",
+          "integrity": "sha512-CSe6AbW1s6luM3SPttJyW7AxksIM/4Sjh6fMLnXzUTidFTacR764/ztAtNdPbjVAKBQdUteNv9LKzT9P5kfR1A==",
+          "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.14.0.tgz",
+          "channel": "prealpha",
+          "channelVersion": "0.14.0",
+          "latest": "0.14.0",
+          "publishedAt": "2026-12-16T02:55:24Z",
+          "workflow": {
+            "repository": "CartagoGit/yampdf",
+            "path": ".github/workflows/publish-npm.yml",
+            "run": 49702327689,
+            "attempt": 1,
+            "artifactId": 16956109662,
+            "artifactDigest": "sha256:085f23c30f2bd5a5b8db42a159093c0d9742c6171ad88a719781ee17f1087fd2"
+          }
         }
       },
       "channelObservation": {
-        "channel": "alpha",
-        "version": "0.14.0-alpha.1",
-        "latest": "0.14.0-alpha.1",
-        "observedAt": "2026-12-16T01:36:03.262Z"
+        "channel": "prealpha",
+        "version": "0.14.0",
+        "latest": "0.14.0",
+        "observedAt": "2026-12-16T02:58:19.476Z"
       }
     }
   }

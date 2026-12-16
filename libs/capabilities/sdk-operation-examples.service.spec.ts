@@ -2,6 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { compileCapabilityCatalog } from './capability-compiler.service.ts';
 import { buildSdkOperationExample } from './sdk-operation-examples.service.ts';
+import { sdkExampleSetup, sdkSetupRows } from './sdk-source.registry.ts';
+import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
 
 const catalog = await compileCapabilityCatalog(resolve(import.meta.dir, '../..'));
 
@@ -39,6 +41,41 @@ describe('shared SDK operation examples', () => {
 				expect(example?.source).toContain('Shipping label');
 			}
 		}
+	});
+
+	test('projects the same verified installation into render and merge guidance without changing source', async () => {
+		const sha256 = 'a'.repeat(64);
+		const installations = {
+			ts: { kind: 'published', version: '0.14.0', url: 'https://www.npmjs.com/package/yampdf/v/0.14.0', command: 'npm install yampdf@0.14.0' },
+			python: { kind: 'source', version: '0.12.2', url: 'https://github.com/CartagoGit/yampdf/releases/tag/python-v0.12.2' },
+			php: { kind: 'local', version: '0.11.1' },
+			java: { kind: 'archive', version: '0.2.2', url: 'https://github.com/CartagoGit/yampdf/releases/download/java-v0.2.2/yampdf.jar', sha256 },
+		} as const satisfies Record<string, PackageInstallation>;
+		const labels = { published: 'Published package', source: 'Released source', archive: 'Verified archive', local: 'Local build', worker: 'Worker', browser: 'Chromium' };
+		const configured = await compileCapabilityCatalog(resolve(import.meta.dir, '../..'), { installations });
+		for (const [language, install] of Object.entries({ ...installations, js: installations.ts })) {
+			for (const operation of ['render', 'repeat', 'renderBatch', 'merge']) {
+				const setup = sdkExampleSetup(configured, language, operation);
+				const example = buildSdkOperationExample(configured, language, operation);
+				const original = buildSdkOperationExample(catalog, language, operation);
+				expect(setup.installation).toEqual(install);
+				expect(setup.needsBrowser).toBe(operation !== 'merge');
+				expect(setup.needsWorker).toBe(language === 'java');
+				expect(example?.source).toEqual(original?.source);
+				if (example) {
+					expect(example.setup).toEqual(setup);
+				}
+			}
+		}
+		const rowsFor = (language: string) => sdkSetupRows(sdkExampleSetup(configured, language, 'merge'), labels);
+		expect(rowsFor('ts')[0]).toEqual({ kind: 'published', label: 'Published package 0.14.0', url: installations.ts.url, code: installations.ts.command });
+		expect(rowsFor('python')[0]).toEqual({ kind: 'source', label: 'Released source 0.12.2', url: installations.python.url });
+		expect(rowsFor('php')[0]).toEqual({ kind: 'local', label: 'Local build 0.11.1' });
+		expect(rowsFor('java')[0]).toEqual({ kind: 'archive', label: 'Verified archive 0.2.2', url: installations.java.url, code: `SHA-256 ${sha256}` });
+		expect(sdkExampleSetup(configured, 'web-js', 'render')).toMatchObject({
+			installation: null, prerequisites: ['bun run preview (local HTTP host)'], needsWorker: false, needsBrowser: true,
+		});
+		expect(sdkExampleSetup(configured, 'c', 'inspect').installation).toBeNull();
 	});
 
 	test('collates the same front and back scans from each server SDK', () => {

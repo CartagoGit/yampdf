@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { PackageInstallation } from "../../../../libs/package-downloads/downloads.model.ts";
+import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 
 function findRepositoryRoot(): string {
   const starts = [process.cwd(), dirname(fileURLToPath(import.meta.url))];
@@ -20,39 +22,6 @@ function findRepositoryRoot(): string {
 const root = findRepositoryRoot();
 const read = <T>(file: string): T =>
   JSON.parse(readFileSync(join(root, file), "utf8")) as T;
-
-type Registry = {
-  components: Record<
-    string,
-    { title: string; registry: string | null; publishable: boolean }
-  >;
-};
-type State = {
-  versions: Record<string, string>;
-  published: Record<string, string>;
-  components: Record<
-    string,
-    {
-      releasedVersion: string;
-      releasedCommit: string;
-      publishedVersion: string | null;
-    }
-  >;
-  publicationReceipts?: Record<string, { version?: string; channelObservation?: { version?: string; latest?: string } }>;
-};
-type Compatibility = {
-  components: Record<
-    string,
-    {
-      version: string;
-      coreVersion: string | null;
-      coreVersionRange: string | null;
-    }
-  >;
-};
-type DistributionCatalog = {
-  candidateFormats: Record<string, { plannedRegistry?: string }>;
-};
 
 type RuntimeEvidence = {
   minimum: string;
@@ -91,6 +60,7 @@ export type DistributionRow = {
   publishedVersion: string | null;
   state: "published" | "verified" | "local";
   coreVersion: string | null;
+  installation: PackageInstallation;
 };
 
 export type DistributionModel = {
@@ -101,13 +71,10 @@ export type DistributionModel = {
 };
 
 export function loadDistribution(): DistributionModel {
-  const registry = read<Registry>("releases/components.json");
-  const state = read<State>("releases/state.json");
-  const compatibility = read<Compatibility>("releases/compatibility.json");
-  const { candidateFormats } = read<DistributionCatalog>("releases/distribution.json");
   const support = read<Support>("docs/planning/support-matrix.json");
-  const rows = Object.entries(registry.components)
-    .map(([id, component]) => {
+  const rows = resolvePackageDistributions(root)
+    .map(({ identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion, verifiedPublishedVersion, installation }) => {
+      const { componentId: id, title, releasedVersion } = identity;
       const runtimes = (supportRuntimeIds[id] ?? [id]).flatMap((runtimeId) => {
         const profile = support.runtimeVersions[runtimeId];
         if (!profile || typeof profile === "string") return [];
@@ -118,31 +85,23 @@ export function loadDistribution(): DistributionModel {
           legacyMinimum: profile.legacyMinimum === true,
         }];
       });
-      const version =
-        compatibility.components[id]?.version ?? state.versions[id] ?? "0.0.0";
-      const record = state.components[id];
-      // The component pointer is the current published projection. Immutable
-      // version receipts are historical evidence and never select a newer Git
-      // release or regress this pointer.
-      const publishedVersion =
-        record?.publishedVersion ?? state.published[id] ?? state.publicationReceipts?.[id]?.version ?? null;
-      const releasedVersion = record?.releasedVersion ?? null;
-      const stateValue = publishedVersion
+      const stateValue = verifiedPublishedVersion
         ? "published"
         : releasedVersion
           ? "verified"
           : "local";
       return {
         id,
-        title: component.title,
-        registry: component.registry,
-        plannedRegistry: candidateFormats[id]?.plannedRegistry ?? null,
+        title,
+        registry: configuredRegistry,
+        plannedRegistry,
         runtimes,
-        version,
+        version: carriedVersion ?? "0.0.0",
         releasedVersion,
-        publishedVersion,
+        publishedVersion: verifiedPublishedVersion,
         state: stateValue,
-        coreVersion: compatibility.components[id]?.coreVersion ?? null,
+        coreVersion,
+        installation,
       } satisfies DistributionRow;
     })
     .sort((a, b) => a.title.localeCompare(b.title));

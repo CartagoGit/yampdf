@@ -18,6 +18,7 @@ import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
 import { playgroundOutputKey, playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
+import { resolvePackageDistributions } from "../../../../libs/package-downloads/downloads.registry.ts";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
 import corpus from "../../../../fixtures/image-corpus/manifest.json";
@@ -163,7 +164,10 @@ export async function buildDocs(
 ): Promise<void> {
   const base = docsBasePath(docsBase);
   const repositoryRoot = resolve(appRoot, "../..");
-  const catalog = await compileCapabilityCatalog(repositoryRoot);
+  const installations = Object.fromEntries(
+    resolvePackageDistributions(repositoryRoot).map(({ identity, installation }) => [identity.componentId, installation]),
+  );
+  const catalog = await compileCapabilityCatalog(repositoryRoot, { installations });
   const playgroundRevision = process.env.DOCS_PLAYGROUND_REVISION;
   const playgroundOutputs = playgroundRevision
     ? await verifyPlaygroundOutputs(

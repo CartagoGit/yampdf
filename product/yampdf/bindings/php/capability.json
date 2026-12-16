@@ -12,9 +12,7 @@
       "entrypoint": "index.php",
       "fileExtension": "php",
       "transport": "server",
-      "setup": [
-        "composer require yampdf/yampdf"
-      ],
+      "setup": [],
       "sdkExecution": {
         "runtime": "php",
         "neutralEntrypoint": "renderJob",

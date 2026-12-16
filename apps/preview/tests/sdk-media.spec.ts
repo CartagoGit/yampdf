@@ -185,10 +185,10 @@ describe('SDK source sets', () => {
 		expect(c).not.toContain('\\x0000');
 	});
 
-	test('PHP source sets state Composer setup before the vendor autoload path', () => {
+	test('PHP source sets keep the Composer autoload path without claiming a public install', () => {
 		for (const mode of ['inline', 'files'] as const) {
 			const set = entrypoint('php', mode);
-			expect(set.setup).toContain('composer require yampdf/yampdf');
+			expect(set.setup).toEqual([]);
 			const main = set.files.find((file) => file.path === set.entrypoint)!;
 			expect(main.content).toContain("getenv('YAMPDF_PHP_AUTOLOAD')");
 			expect(main.content).toContain("?: __DIR__ . '/vendor/autoload.php'");
