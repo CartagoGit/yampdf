@@ -2,12 +2,14 @@
 id: x-539e2c3d
 title: "Verify packaged Preview JUnit counts against executed test cases"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-16
 delendai-version: 0.4.27
 createdAt: 2026-12-16T01:12:57.579Z
+shipped-in:
+  - "a64fdcf98258"
 ---
 
 # x-539e2c3d — Verify packaged Preview JUnit counts against executed test cases
@@ -30,7 +32,7 @@ Release audit P2-11 confirmed that the recorder subtracts aggregate failures and
 - global_gate: none
 
 ### S1 — Parse and reconcile the bounded Bun JUnit once before recording evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/package/preview-sdk-proof.script.ts`, `tools/scripts/package/preview-sdk-proof-gate.service.ts`, `new:tools/scripts/package/preview_junit_helper.py`, `tools/scripts/package/preview-sdk-proof-gate.spec.ts`, `tools/scripts/package/preview-sdk-proof-receipt.spec.ts`, `tools/scripts/ci/preview-sdk-workflow.spec.ts`
 - **Gate**: type
 - **Decisions**: Keep the owner-facing Bun and TypeScript recorder and invoke the existing host/toolbox Python 3 standard library only for recording, via a fixed-argument child process with bounded XML stdin, time and result output. Document the PROJECT-POLICY §3.1 necessity in the Python header: ElementTree provides XML well-formedness, duplicate-attribute rejection and a parser-level DTD guard without adding a package or maintaining an XML parser; Bun has no suitable built-in, and locked transitive SAX strict mode still needs defensive root and duplicate-attribute handling. Use one parse for summary and .NET cases. Require one unnamespaced testsuites document with valid suite/case edges, recursively verify each suite and aggregate counter against actual outcomes, count each testcase once, and treat omitted errors as zero only when no errors are observed. Reject malformed, conflicting or missing required counters and all failures or errors before writing a receipt in local and hosted modes. Preserve the existing separate skipped count and refusal to record a skipped run. Check each required named .NET testcase exactly once and passed from that same parse, only when .NET is part of the proof. Keep hosted Ubuntu workflow production unchanged and extend its existing shell-step test without dispatching.
@@ -43,11 +45,19 @@ Release audit P2-11 confirmed that the recorder subtracts aggregate failures and
 - criterion-evidence: 3 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @e002b23
 - ledger: {"activeMs":318010,"agent":"gpt-6-luna","at":"2026-12-16T01:22:57.010Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-539e2c3d-S1/verify-packaged-preview-junit-counts-against","wallMs":318010}
 - shipped-in: `a64fdcf98258`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @e002b23
 - criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @e002b23
 - criterion-evidence: 3 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @e002b23
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @e002b23
+- criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @e002b23
+- criterion-evidence: 3 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @e002b23
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @e002b23
+- criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @e002b23
+- criterion-evidence: 3 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @e002b23
+- review-log: approved by gpt-5.6-luna — verified at a64fdcf98258, validate exit 0 and tests 39/39 claimed, no recorded run cited; acceptance 3/3: (1) preview-sdk-proof-gate.spec passed 20/20 with 47 expectations, covering nested accounting, hidden errors, malformed XML, duplicate attributes, DTD, unsafe coun… (2) preview-sdk-proof-receipt.spec passed 14/14 with 58 expectations, covering invalid refusal, local/hosted separation, provenance, archive/worker checks, and req… (3) preview-sdk-workflow.spec passed 5/5 with 18 expectations; typecheck and bun run validate passed — Genuine Luna review on canonical delivery d5019e71d03fea178dc35dbd7e59590802cee532; clean owned worktree and exact implementation a64fdcf98258.
 
 ## acceptance
 
