@@ -29,25 +29,23 @@ Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d
 
 - global_gate: none
 
-### S1 — Record the protected v0.34.0 release and verified pre-alpha npm receipt
+### S1 — Reconcile the verified Git release while preserving npm receipts
 - **Status**: pending
 - **Files**: `releases/state.json`
 - **Gate**: type
-- **Decisions**: Join exact validated main in the owned unit and use the Release Engine for Git and npm receipts. Retain all historical releases, and verify latest and prealpha select 0.14.1 from the successful matching OIDC attempt.
+- **Decisions**: Join exact protected main from the owned unit and use the Release Engine recorder. Preserve npm published state and all receipt history, and verify the actual lifecycle tags independently.
 - acceptance:
-  - "Run `bun run release:plan --json` and verify the exact public v0.34.0 tag points to the protected main merge and supplies its certified component baseline."
-  - "Run `bun tools/scripts/release/engine/record.script.ts --revision=$(git rev-parse "refs/tags/v0.34.0^{commit}") --tag=v0.34.0` twice, comparing ledger bytes. Preserve earlier publications and verify every component Git version, including the language-specific prerelease tags and unchanged app versions."
-  - "Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests."
-  - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.34.0 ts/v0.14.1 <certified-run> <attempt>` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence. Verify the latest and prealpha tags select 0.14.1 and retain the prior alpha receipt."
-  - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+  - "Run `git rev-parse "refs/tags/v0.34.0^{commit}"` and confirm exact protected promotion #62 and the annotated pre-alpha component releases."
+  - "Run `bun tools/scripts/release/engine/record.script.ts --revision=708294a913d71109396d6e19841032686a51b717 --tag=v0.34.0` twice, confirming byte idempotence and the matching component versions without changes to version manifests."
+  - "Run `npm view yampdf dist-tags --json` and confirm the ledger preserves the latest known public npm pre-alpha 0.14.0, complete receipt history, and actual opt-in alpha tag."
+  - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` against the ledger-only content."
 
 ## acceptance
 
-- Run `bun run release:plan --json` and verify the exact public v0.34.0 tag points to the protected main merge and supplies its certified component baseline.
-- Run `bun tools/scripts/release/engine/record.script.ts --revision=$(git rev-parse "refs/tags/v0.34.0^{commit}") --tag=v0.34.0` twice, comparing ledger bytes. Preserve earlier publications and verify every component Git version, including the language-specific prerelease tags and unchanged app versions.
-- Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests.
-- Run `bun tools/scripts/release/engine/record-npm.script.ts v0.34.0 ts/v0.14.1 <certified-run> <attempt>` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence. Verify the latest and prealpha tags select 0.14.1 and retain the prior alpha receipt.
-- Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt.
+- Run `git rev-parse "refs/tags/v0.34.0^{commit}"` and confirm exact protected promotion #62 and the annotated pre-alpha component releases.
+- Run `bun tools/scripts/release/engine/record.script.ts --revision=708294a913d71109396d6e19841032686a51b717 --tag=v0.34.0` twice, confirming byte idempotence and the matching component versions without changes to version manifests.
+- Run `npm view yampdf dist-tags --json` and confirm the ledger preserves the latest known public npm pre-alpha 0.14.0, complete receipt history, and actual opt-in alpha tag.
+- Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` against the ledger-only content.
 
 ## Ledger
 
