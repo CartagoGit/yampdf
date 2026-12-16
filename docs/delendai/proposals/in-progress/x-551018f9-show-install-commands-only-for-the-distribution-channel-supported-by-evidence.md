@@ -36,6 +36,7 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
 - acceptance:
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/distribution.spec.ts --bail`. Verify exact matching npm evidence enables its public command and link. Missing or mismatched receipts, source-only Git tags, differing local versions and unverified builds retain truthful source or local guidance. A synthetic exact archive receipt enables only the corresponding archive route."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
 
 ### S2 — Render the same verified setup in Preview and Docs examples
 - **Status**: pending
