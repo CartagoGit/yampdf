@@ -2,7 +2,7 @@
 id: x-551018f9
 title: "Show install commands only for the distribution channel supported by evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-16
