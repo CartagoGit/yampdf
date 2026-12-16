@@ -1,0 +1,243 @@
+import { beforeAll, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { h } from "preact";
+import { render } from "preact-render-to-string";
+import { compileCapabilityCatalog } from "../../../libs/capabilities/capability-compiler.service.ts";
+import { createPreviewLinkQuery, parsePreviewLinkQuery } from "../../../libs/capabilities/preview-link.model.ts";
+import { resolvePackageDistributions } from "../../../libs/package-downloads/downloads.registry.ts";
+import { buildSdkOperationExample } from "../../../libs/capabilities/sdk-operation-examples.service.ts";
+import { PlaygroundPage, type PlaygroundExample } from "../src/components/playground-page.component";
+import { buildDocs } from "../src/server/build.script";
+import { ensureTestChrome } from "../../../libs/native/chrome-toolchain.helper.ts";
+import { openOwnedPreviewBrowser } from "../../preview/tests/devtools-browser.helper.ts";
+
+const root = resolve(import.meta.dir, "../../..");
+const catalog = await compileCapabilityCatalog(root);
+const dist = resolve(import.meta.dir, "../dist");
+
+beforeAll(async () => {
+  await buildDocs("/yampdf");
+});
+
+test("generated SDK samples and deep links are limited to catalog identifiers", () => {
+  const operation = catalog.operations.find((candidate) => candidate.id === "merge")!;
+  const example = operation.examples[0]!;
+  const selection = {
+    locale: "es" as const,
+    operation: operation.id,
+    language: "ts",
+    theme: "dark" as const,
+    example: example.id,
+  };
+  const query = createPreviewLinkQuery(selection, catalog);
+  expect(query).toBeTruthy();
+  expect(parsePreviewLinkQuery(query!, catalog)).toEqual(selection);
+  expect(parsePreviewLinkQuery(`${query}&operation=evil`, catalog)).toBeNull();
+  expect(parsePreviewLinkQuery(`${query}&callback=javascript%3Aalert(1)`, catalog)).toBeNull();
+  expect(createPreviewLinkQuery({ ...selection, operation: "unknown" }, catalog)).toBeNull();
+  expect(createPreviewLinkQuery({ ...selection, example: "../../private" }, catalog)).toBeNull();
+  expect(createPreviewLinkQuery({ ...selection, language: "c" }, catalog)).toBeNull();
+
+  const generated = buildSdkOperationExample(catalog, "ts", "merge");
+  expect(generated?.source).toContain("merge(");
+  expect(generated?.source).toContain("writeFile");
+});
+
+test("every available generated example has a catalog-valid link and appears in both locales", () => {
+  const pages = [readFileSync(resolve(dist, "playground/index.html"), "utf8"),
+    readFileSync(resolve(dist, "es/playground/index.html"), "utf8")];
+  const operations = new Set<string>();
+  for (const operation of catalog.operations) {
+    if (operation.available === false) continue;
+    for (const language of catalog.languages) {
+      if (!buildSdkOperationExample(catalog, language.id, operation.id)) continue;
+      for (const example of operation.examples) {
+        const selection = {
+          locale: "es" as const, theme: "brand" as const,
+          operation: operation.id, language: language.id, example: example.id,
+        };
+        const query = createPreviewLinkQuery(selection, catalog);
+        expect(query).not.toBeNull();
+        expect(parsePreviewLinkQuery(query!, catalog)).toEqual(selection);
+        for (const html of pages) {
+          expect(html).toContain(`data-operation="${operation.id}" data-language="${language.id}" data-example="${example.id}"`);
+        }
+        operations.add(operation.id);
+      }
+    }
+  }
+  expect(operations.has("mergeFiles")).toBe(true);
+  expect(operations.has("arrangePages")).toBe(true);
+});
+
+test("the optional execution target is independent from the displayed SDK example", () => {
+  const operation = catalog.operations.find(({ id }) => id === "render")!;
+  const selection = {
+    locale: "es" as const, theme: "dark" as const,
+    operation: operation.id, language: "js", example: operation.examples[0]!.id,
+    execution: "python",
+  };
+  const query = createPreviewLinkQuery(selection, catalog)!;
+  expect(parsePreviewLinkQuery(query, catalog)).toEqual(selection);
+  expect(parsePreviewLinkQuery(query.replace("&execution=python", ""), catalog)).not.toHaveProperty("execution");
+  expect(parsePreviewLinkQuery(`${query}&execution=php`, catalog)).toBeNull();
+  for (const unavailable of ["", "c", "go", "web-js", "../python", "Python"]) {
+    expect(createPreviewLinkQuery({ ...selection, execution: unavailable }, catalog)).toBeNull();
+    expect(parsePreviewLinkQuery(query.replace("execution=python", `execution=${encodeURIComponent(unavailable)}`), catalog)).toBeNull();
+  }
+  const merge = catalog.operations.find(({ id }) => id === "merge")!;
+  expect(createPreviewLinkQuery({ ...selection, operation: merge.id, example: merge.examples[0]!.id }, catalog)).toBeNull();
+});
+
+test("static playground routes carry generated samples and link only to local Preview", () => {
+  for (const route of ["playground", "es/playground"]) {
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    expect(html).toContain("data-playground-record");
+    expect(html).toContain("http://127.0.0.1:4780/");
+    expect(html).toContain("/yampdf/assets/site.css");
+    expect(html).toContain("data-playground-execution");
+    expect(html).toContain('data-execution-targets="');
+    expect(html).not.toContain("&amp;execution=");
+    expect(html).not.toContain("fetch(\"http://127.0.0.1");
+  }
+  const english = readFileSync(resolve(dist, "playground/index.html"), "utf8");
+  const spanish = readFileSync(resolve(dist, "es/playground/index.html"), "utf8");
+  expect(english).toContain("Explore the SDK examples.");
+  expect(spanish).toContain("Explora los ejemplos del SDK.");
+  expect(english).toContain("Verified results come from running these examples");
+  expect(spanish).toContain("Los resultados verificados se obtienen");
+  expect(english).toContain("This example has no saved output yet.");
+  expect(spanish).toContain("Este ejemplo todavía no tiene un resultado guardado.");
+  expect(spanish).toContain("Inspeccionar la estructura del PDF");
+  expect(spanish).toContain("Etiqueta imprimible");
+  expect(spanish).toContain("Generar un PDF por lotes");
+  expect(spanish).toContain("Consultar las medidas de página");
+  expect(english).toContain("/yampdf/playground/");
+  expect(spanish).toContain('lang="es"');
+});
+
+
+test("localized example records expose the verified install or source channel", () => {
+  const channels = new Map(resolvePackageDistributions(root).map(({ identity, installation }) => [identity.componentId, installation]));
+  for (const [locale, route] of [["en", "playground"], ["es", "es/playground"]] as const) {
+    const html = readFileSync(resolve(dist, route, "index.html"), "utf8");
+    for (const id of ["ts", "python", "php"] as const) {
+      const match = html.match(new RegExp(`<template[^>]*data-operation="merge" data-language="${id}"[^>]*>(.*?)</template>`, "s"));
+      const recipe = match?.[1]?.match(/<div data-playground-record-setup="true">(.*?)<\/div>/s)?.[1];
+      const channel = channels.get(id)!;
+      expect(recipe).toBeDefined();
+      expect(recipe).toContain(`data-sdk-setup="${channel.kind}"`);
+      if ("url" in channel) expect(recipe).toContain(`href="${channel.url}"`);
+      if (channel.kind === "published") {
+        expect(recipe).toContain(locale === "en" ? "Published package" : "Paquete publicado");
+        expect(recipe).toContain(`<code>${channel.command}</code>`);
+      }
+      if (channel.kind === "source") expect(recipe).toContain(locale === "en" ? "Released source code" : "Código fuente de la release");
+      expect(recipe).not.toContain("pip install");
+      expect(recipe).not.toContain("composer require");
+      expect(recipe).not.toContain("Chromium");
+    }
+    const renderRecord = html.match(/<template[^>]*data-operation="render" data-language="ts"[^>]*>(.*?)<\/template>/s)?.[1];
+    expect(renderRecord).toContain('data-sdk-setup="browser"');
+  }
+});
+
+test("switching SDK examples replaces the live setup, links and copied code", async () => {
+  const base = "/yampdf/";
+  const server = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(request) {
+      const path = new URL(request.url).pathname;
+      if (!path.startsWith(base)) return new Response(null, { status: 404 });
+      const file = Bun.file(resolve(dist, path.slice(base.length), path.endsWith("/") ? "index.html" : ""));
+      return await file.exists() ? new Response(file) : new Response(null, { status: 404 });
+    },
+  });
+  try {
+    const browser = await openOwnedPreviewBrowser({
+      root, enginePath: ensureTestChrome(root), url: new URL(base + "es/playground/", server.url).href,
+      profilePrefix: "docs-playground-setup-", width: 900, height: 900, noSandbox: process.platform === "linux",
+      defaultEvaluateTimeoutMs: 5_000,
+      evaluateTimeoutMessage: () => "Docs Playground setup evaluation timed out",
+      startupStderr: "capture",
+      startupError: (error, width, height, diagnostics) => `Docs Playground at ${width}x${height}: ${error} ${diagnostics}`,
+      readyExpression: 'document.querySelector("[data-playground-copy]")?.hidden === false',
+    });
+    try {
+      const observations = await browser.client.evaluate(`(async () => {
+        let copied = '';
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (source) => { copied = source; } } });
+        const change = (selector, value) => {
+          const field = document.querySelector(selector);
+          field.value = value;
+          field.dispatchEvent(new Event('change', { bubbles: true }));
+        };
+        change('[data-playground-operation]', 'render');
+        const result = [];
+        for (const language of ['ts', 'python', 'ts']) {
+          change('[data-playground-language]', language);
+          document.querySelector('[data-playground-copy]').click();
+          await Promise.resolve();
+          const source = document.querySelector('[data-playground-code]').textContent;
+          const row = document.querySelector('[data-playground-setup] [data-sdk-setup]');
+          const link = row?.querySelector('a');
+          result.push({
+            language: new URL(document.querySelector('[data-playground-preview]').href).searchParams.get('language'),
+            setup: row?.dataset.sdkSetup,
+            href: link?.getAttribute('href') ?? null,
+            copied: copied === source && source.length > 0,
+          });
+        }
+        return result;
+      })()`) as { language: string; setup: string; href: string | null; copied: boolean }[];
+      const channels = new Map(resolvePackageDistributions(root).map(({ identity, installation }) => [identity.componentId, installation]));
+      for (const [index, language] of (["ts", "python", "ts"] as const).entries()) {
+        const channel = channels.get(language)!;
+        expect(observations[index]).toMatchObject({
+          language, setup: channel.kind, copied: true,
+          href: "url" in channel ? channel.url : null,
+        });
+      }
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    server.stop();
+  }
+}, 20_000);
+
+test("maps verified result fragments, source and local handoff to the same selection", () => {
+  const pdf = "/yampdf/assets/playground-output/ts-merge-merge-documents.pdf";
+  const merge: PlaygroundExample = {
+    operation: "merge", operationTitle: "Merge PDFs", language: "ts", languageTitle: "TypeScript",
+    example: "merge-documents", exampleTitle: "Combine ordered PDFs", entrypoint: "yampdf",
+    setup: { installation: { kind: "archive", version: "1.2.3", url: "https://example.com/yampdf.zip", sha256: "a".repeat(64) },
+      prerequisites: [], needsWorker: false, needsBrowser: false }, source: "merge(['first.pdf', 'second.pdf']);",
+    previewQuery: "?operation=merge&language=ts&example=merge-documents&theme=brand",
+    executionTargets: [],
+    result: { kind: "pdf", sdkVersion: "1.2.3", runtime: "Bun 1.4.3", pdf, thumbnail: pdf.replace(/\.pdf$/, ".png") },
+  };
+  const inspect: PlaygroundExample = {
+    ...merge,
+    operation: "inspect", operationTitle: "Inspect structure", language: "php", languageTitle: "PHP",
+    example: "inspect-pages", exampleTitle: "Read page geometry", source: "inspect('source.pdf');",
+    setup: { ...merge.setup, installation: { kind: "source", version: "1.2.3", url: "https://example.com/yampdf-source" } },
+    previewQuery: "?operation=inspect&language=php&example=inspect-pages&theme=brand",
+    result: { kind: "json", sdkVersion: "1.2.3", runtime: "PHP 8.2.36", report: '{"pages":1}' },
+  };
+  const html = render(h(PlaygroundPage, { locale: "es", base: "/yampdf/", routePath: "es/playground", examples: [merge, inspect] }));
+  expect(html).toContain("Resultado del ejemplo");
+  expect(html).toContain('<a href="https://example.com/yampdf.zip">Archivo de release verificado 1.2.3</a>');
+  expect(html).toContain(`SHA-256 ${"a".repeat(64)}`);
+  expect(html).toContain(`href="${pdf}"`);
+  expect(html).not.toContain(`src="${pdf}"`);
+  expect(html).toContain('loading="lazy"');
+  expect(html).toContain("TypeScript SDK 1.2.3 · Bun 1.4.3");
+  expect(html).toContain("PHP SDK 1.2.3 · PHP 8.2.36");
+  expect(html).toContain("data-playground-report");
+  expect(html).toContain("data-playground-record-source");
+  expect(html).toContain("data-example=\"inspect-pages\"");
+  expect(html).toContain("operation=merge&amp;language=ts&amp;example=merge-documents&amp;theme=brand&amp;locale=es");
+});
