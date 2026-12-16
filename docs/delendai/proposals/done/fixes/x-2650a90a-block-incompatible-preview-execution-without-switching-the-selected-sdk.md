@@ -2,12 +2,14 @@
 id: x-2650a90a
 title: "Block incompatible Preview execution without switching the selected SDK"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-16
 delendai-version: 0.4.27
 createdAt: 2026-12-16T02:32:16.248Z
+shipped-in:
+  - "76da85116b12"
 ---
 
 # x-2650a90a — Block incompatible Preview execution without switching the selected SDK
@@ -30,7 +32,7 @@ On develop d5019e71, Studio disables a selected .NET option when switching from 
 - global_gate: none
 
 ### S1 — Use the same execution eligibility for the option, status and final action
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse Studio's derived document operation and existing capability lookup, native-file decision, configuration state and localized reason keys. Compute a single reason per execution choice for the option, Summary status and selected final action. Resynchronize on document state, locale, catalog/deep-link resolution and health installation changes without clearing the selected ID. Remove the startup/change path's independent unconditional unblock. Ensure the final command checks the synchronized decision before canceling work and rechecks after asynchronous preparation before issuing a final render or materialization request; the click handler also handles the browser's native keyboard activation. Keep the existing final publication and its download usable and keep Native available as an explicit choice.
@@ -42,10 +44,16 @@ On develop d5019e71, Studio disables a selected .NET option when switching from 
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1a2e183
 - ledger: {"activeMs":384203,"agent":"gpt-6-luna","at":"2026-12-16T02:43:23.203Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-2650a90a-S1/block-incompatible-preview-execution-without","wallMs":384203}
 - shipped-in: `76da85116b12`
-- review-state: in_review
-- review-implementer: gpt-6-luna
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @1a2e183
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1a2e183
+- review-state: done
+- review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @1a2e183
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1a2e183
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @1a2e183
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1a2e183
+- review-log: approved by gpt-5.6-luna — verified at 76da85116b12, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 3/3: (1) independent managed-browser replay passed 4/4 with 68 expectations: incompatible selected SDK preserves prior native PDF/hash/download, blocks final render/pro… (2) same exact replay covered Python delayed/failing catalog, recovery and unresolved deep-link behavior; retained owner hydrated evidence is 40 pass/2 optional in… (3) bun run typecheck and bun run validate passed — Genuine Luna review on canonical bd489fc8d7a4b59ac5171aa12a0935806ca92e9e; independent exact browser replay green after engine hydration, prior failure stamps reconciled by current evidence.
 
 ## acceptance
 
