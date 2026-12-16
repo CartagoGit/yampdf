@@ -36,6 +36,7 @@ Hosted run 49681233454 could accept the ready state of the old document and then
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern="2000-page viewer mounts" --bail` verifies the bounded real 2000-page PDF viewer and the identical clipboard and ZIP exports after a new browser navigation generation."
   - "`bun run validate` passes."
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @6391c2e
 
 ## acceptance
 
