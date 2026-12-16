@@ -1,0 +1,87 @@
+/** @jsx h */
+import { h } from 'preact';
+import type { ComponentChildren } from 'preact';
+import type { PreviewLinkLocale } from '../capabilities/preview-link.model.ts';
+import { brandAssetHref } from './brand-assets.constant.ts';
+import type { AppNavigationItem } from './navigation.service.ts';
+import { PREFERENCE_TRANSLATIONS } from './preferences.service.ts';
+
+interface AppHeaderProps {
+  className: string;
+  identity: ComponentChildren;
+  controls: ComponentChildren;
+  navigation?: {
+    label: string;
+    className: string;
+    items: readonly AppNavigationItem[];
+  };
+}
+
+export function AppHeader({ className, identity, controls, navigation }: AppHeaderProps) {
+  return (
+    <header className={className}>
+      {identity}
+      {navigation && (
+        <nav className={navigation.className} aria-label={navigation.label}>
+          {navigation.items.map(({ href, label, current }) => (
+            <a key={href} href={href} aria-current={current}>{label}</a>
+          ))}
+        </nav>
+      )}
+      {controls}
+    </header>
+  );
+}
+
+interface AppIdentityProps {
+  assetBase?: string;
+  locale?: PreviewLinkLocale;
+  name: string;
+  description?: string;
+  label?: string;
+  href?: string;
+  heading?: boolean;
+  translations?: { label?: string; name?: string; description?: string };
+}
+
+export function AppBrandBanner({ assetBase = '/' }: { assetBase?: string }) {
+  return <img className="app-shell__banner-image" src={brandAssetHref(assetBase, 'banner')}
+    width={1672} height={698} alt="YamPdf" loading="lazy" decoding="async" />;
+}
+
+export function AppIdentity({
+  assetBase = '/', locale = 'en', name, description, label, href, heading, translations,
+}: AppIdentityProps) {
+  const Title = heading ? 'h1' : 'span';
+  const bannerLabel = PREFERENCE_TRANSLATIONS.brandBanner[locale];
+  const bannerTranslation = translations ? 'brandBanner' : undefined;
+  const logoSrc = brandAssetHref(assetBase, 'logo');
+  const identity = (
+    <div className="brandtext app-shell__brand-copy">
+      <Title className="app-shell__name" data-i18n-aria-label={translations?.label} aria-label={heading ? label : undefined}>
+        <span className="brand-wordmark">Yam<strong>Pdf</strong></span>
+        <span className="brand-mode" data-i18n={translations?.name}>{name}</span>
+      </Title>
+      {description && <span className="sub" data-i18n={translations?.description}>{description}</span>}
+    </div>
+  );
+  return (
+    <div className="header-identity app-shell__identity">
+      <div className="brandline app-shell__brand">
+        <details className="app-shell__banner-disclosure">
+          <summary className="brand-mark app-shell__mark" aria-label={bannerLabel} title={bannerLabel}
+            data-i18n-aria-label={bannerTranslation} data-i18n-title={bannerTranslation}>
+            <img className="app-logo app-shell__logo" src={logoSrc} alt="" width={52} height={52} decoding="async" />
+          </summary>
+          <div className="app-shell__banner-preview"><AppBrandBanner assetBase={assetBase} /></div>
+        </details>
+        {href ? <a className="app-shell__home" href={href} aria-label={label}>{identity}</a> : identity}
+      </div>
+    </div>
+  );
+}
+
+export function AppFooter({ id, className, children }: { id?: string; className?: string; children?: ComponentChildren }) {
+  const classes = className ? 'app-footer app-shell__footer ' + className : 'app-footer app-shell__footer';
+  return <footer id={id} className={classes}>{children}</footer>;
+}
