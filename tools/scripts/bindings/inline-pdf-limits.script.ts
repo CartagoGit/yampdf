@@ -35,6 +35,11 @@ if ([...settings, ...fileMergeSettings, ...signatureSettings].some(([, value]) =
 	throw new Error('Invalid inline PDF limits in the neutral job schema');
 }
 
+const maxInlineRepeatCount = schema.definitions.defaultRepeatCount.maximum;
+if (!Number.isSafeInteger(maxInlineRepeatCount) || maxInlineRepeatCount <= 0) {
+	throw new Error('Invalid default repeat count limit in the neutral job schema');
+}
+
 const contractVersion = schema.properties.contractVersion.const;
 if (!Number.isSafeInteger(contractVersion) || contractVersion < 0) {
 	throw new Error('Invalid contract version in the neutral job schema');
@@ -73,6 +78,7 @@ const outputs: Array<readonly [string, string]> = [
 	[join(product.bindings.python, 'src/yampdf/inline_pdf_limits_constant.py'),
 		`"""Necessity: standalone Python SDK limits. ${source}"""\n\n`
 		+ [...settings, ...fileMergeSettings, ...signatureSettings].map(([key, value]) => `${key} = ${value}\n`).join('')
+		+ `MAX_INLINE_REPEAT_COUNT = ${maxInlineRepeatCount}\n`
 		+ `RENDER_OPERATIONS = (${serializedRenderOperations},)\n`],
 	[join(product.bindings.php, 'src/InlinePdfLimitsConstant.php'),
 		`<?php\ndeclare(strict_types=1);\n\nnamespace YamPdf;\n\n`
