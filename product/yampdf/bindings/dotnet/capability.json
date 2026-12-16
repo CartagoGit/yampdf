@@ -1,0 +1,28 @@
+{
+  "format": "yampdf-binding-capabilities",
+  "bindingVersion": 1,
+  "bindingId": "dotnet",
+  "exportSyntax": "C#",
+  "exportPattern": "public\\s+Task<ReadOnlyMemory<byte>>\\s+{{export}}\\s*\\(",
+  "exportSource": "src/YamPdfClient.cs",
+  "languages": [
+    {
+      "id": "dotnet",
+      "title": ".NET SDK example",
+      "entrypoint": "Program.cs",
+      "fileExtension": "cs",
+      "transport": "local-worker",
+      "purpose": "code-example",
+      "packageRef": "YamPdf",
+      "sdkExecution": {
+        "runtime": "dotnet",
+        "neutralEntrypoint": "RenderAsync",
+        "operations": ["render"]
+      },
+      "setup": []
+    }
+  ],
+  "operations": {
+    "merge": "MergeBytesAsync"
+  }
+}
