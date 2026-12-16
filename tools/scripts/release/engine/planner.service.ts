@@ -22,8 +22,8 @@ import { contractHash, dependenciesHash, implementationHash, packageHash, stripV
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 import { adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
 
-const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
-export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
+import { LIFECYCLE_STAGES, stageFrom, type LifecycleStage } from './lifecycle.helper.ts';
+export type { LifecycleStage } from './lifecycle.helper.ts';
 
 export interface PublishedState {
 	/** Published version per component. */
@@ -91,12 +91,6 @@ export interface PolicyOptions {
 	propagateBreakingToDependents: boolean;
 	lifecycleStage?: LifecycleStage;
 	projectMinorForFeatures?: boolean;
-}
-
-function stageFrom(value: unknown): LifecycleStage {
-	if (value === undefined) return 'pre-alpha';
-	if (!LIFECYCLE_STAGES.includes(value as LifecycleStage)) throw new Error(`Invalid release stage: ${value}`);
-	return value as LifecycleStage;
 }
 
 export function loadReleasePolicy(root: Root = ROOT): PolicyOptions {

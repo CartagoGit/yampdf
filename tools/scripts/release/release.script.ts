@@ -2,6 +2,7 @@
 // Guarded Git release flow. A separate main-only workflow owns npm publication.
 // Promotion and rehydration use the configured Delendai routes; tags are
 // pushed only after the exact promotion and certification have been verified.
+import { assertLiveReleaseStage, lifecycleStageFromPolicy } from './engine/lifecycle.helper.ts';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, dirname } from 'node:path';
@@ -281,8 +282,11 @@ function open(runner: CommandRunner, requestedVersion?: string, prerelease?: 'al
 	if (requestedVersion && requestedVersion !== plan.version) {
 		throw new Error(`Requested v${requestedVersion} disagrees with Release Engine v${plan.version}`);
 	}
-	const manifest = parseJson<{ version?: string }>(readFileSync(join(ROOT, 'package.json'), 'utf8'), 'package.json');
-	if (manifest.version !== plan.version) throw new Error(`package.json must be mechanically prepared for v${plan.version}`);
+	const stage = lifecycleStageFromPolicy(invoke(runner, 'git', ['show', `${candidateSha}:releases/policy.json`]));
+	assertLiveReleaseStage(plan.version, stage);
+	if (componentVersionAt(runner, candidateSha) !== plan.version) {
+		throw new Error(`package.json must be mechanically prepared for v${plan.version}`);
+	}
 	verifyHostedCertification(runner, candidateSha);
 	openPromotion(runner, candidateSha, plan.version);
 }

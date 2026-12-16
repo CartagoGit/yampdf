@@ -10,7 +10,7 @@ import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, releasePlan, runRelease } from '../../release.script.ts';
-import { resolveTag } from '../tag.script.ts';
+import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
 import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
@@ -557,9 +557,33 @@ test('a dispatch failure surfaces and a retry reruns the idempotent tag step bef
 	expect(scenario.calls.filter((call) => call.startsWith('gh workflow run publish-npm.yml'))).toHaveLength(2);
 });
 
-test.each([true, false])('opens the exact candidate with a configured Delendai route (%s)', (configured) => {
+test('tag writer refuses a supplied alpha version against the exact pre-alpha revision policy', async () => {
+	const revision = 'a'.repeat(40);
+	const candidate = 'b'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${revision}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'pre-alpha' } }), stderr: '' };
+		}
+		throw new Error('Tag writer passed the lifecycle boundary');
+	};
+	await expect(runTag([`--revision=${revision}`, `--candidate=${candidate}`, '--pr=42', '--version=0.33.0-alpha.1'], fake))
+		.rejects.toThrow('configured pre-alpha lifecycle stage');
+	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
+});
+
+test.each([
+	[true, '0.33.0', 'pre-alpha', true],
+	[false, '0.33.0', 'pre-alpha', true],
+	[true, '0.33.0-alpha.1', 'alpha', true],
+	[true, '0.33.0-beta.1', 'beta', true],
+	[true, '1.0.0', 'production', true],
+	[true, '0.33.0-alpha.1', 'pre-alpha', false],
+	[true, '0.33.0-beta.1', 'alpha', false],
+] as const)('opens only the exact stage-matched candidate (%s, %s, %s)', (configured, packageVersion, stage, allowed) => {
 	const candidate = 'a'.repeat(40);
-	const packageVersion = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
 	const calls: string[] = [];
 	let listCalls = 0;
 	const fake: CommandRunner = (command, args): CommandResult => {
@@ -567,6 +591,12 @@ test.each([true, false])('opens the exact candidate with a configured Delendai r
 		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: candidate, stderr: '' };
 		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
 		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: stage } }), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: packageVersion }), stderr: '' };
+		}
 		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
 		if (command === 'delendai' && args[0] === 'release' && !configured) {
 			return {
@@ -599,7 +629,15 @@ test.each([true, false])('opens the exact candidate with a configured Delendai r
 		}
 		return { status: 0, stdout: '', stderr: '' };
 	};
-	runRelease(['open'], fake);
+	const options = packageVersion.includes('-alpha') ? ['--prerelease=alpha']
+		: packageVersion.includes('-beta') ? ['--prerelease=beta'] : [];
+	if (!allowed) {
+		expect(() => runRelease(['open', ...options], fake)).toThrow(`configured ${stage} lifecycle stage`);
+		expect(calls.some((call) => call.startsWith('gh run '))).toBe(false);
+		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
+		return;
+	}
+	runRelease(['open', ...options], fake);
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
 	expect(calls.some((call) => call.startsWith('gh run download 99'))).toBe(true);
