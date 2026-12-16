@@ -2,7 +2,7 @@
 id: x-539e2c3d
 title: "Verify packaged Preview JUnit counts against executed test cases"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-16
