@@ -512,8 +512,15 @@ export async function mergeEncodedWithInspectionAsync(
 	return validateMergeFrames(await callWorkerAsync([mergeRequest(inputsBase64, measure)], opts, 2), measure);
 }
 
+export function pdfResult(result: unknown, operation: string): Buffer {
+	if (!Buffer.isBuffer(result) || result.length === 0) {
+		throw new YamPdfBindingError({ code: 'IO_ERROR', operation, message: 'worker returned a non-PDF result' });
+	}
+	return result;
+}
+
 /** split emits one pdf frame per range; collect them all. */
 export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}, workingDirectory?: string): Buffer[] {
 	const output = synchronousWorker(JSON.stringify(job), opts, 'split', workingDirectory, false);
-	return parseFrames(output, ranges) as Buffer[];
+	return parseFrames(output, ranges).map((result) => pdfResult(result, 'split'));
 }

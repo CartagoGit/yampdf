@@ -18,6 +18,7 @@ import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callSplit, callWorker, YamPdfBindingError } from '../src/client.service.ts';
+import { arrangePages, compose, inspect, merge, mergeBytes, render, signPdf, signPdfBytes, split } from '../src/index.ts';
 
 /**
  * The worker binary is resolved from YAMPDF_WORKER (the binding never
@@ -134,6 +135,76 @@ describe('TS binding: the diagnostic is never lost', () => {
 		}
 		throw new Error('the call did not fail');
 	}, 30000);
+});
+
+function workerFrame(header: object, payload: Buffer = Buffer.alloc(0)): Buffer {
+	const encoded = Buffer.from(JSON.stringify({ ...header, payloadLength: payload.length }));
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(encoded.length);
+	return Buffer.concat([length, encoded, payload]);
+}
+
+test('PDF-only operations enforce their worker result contract', () => {
+	const dir = mkdtempSync(join(tmpdir(), 'yampdf-result-kind-'));
+	try {
+		const worker = join(dir, 'worker');
+		writeFileSync(worker, '#!/bin/sh\ncat >/dev/null\ncat "$0.response"\n', { mode: 0o700 });
+		const pdf = readFileSync(join(import.meta.dir, '../../../core/tests/fixtures/signatures/certification.pdf'));
+		const inspection = { pages: 1, boxesMm: [{ w: 148, h: 210 }], encrypted: false };
+		const jsonFrame = workerFrame({ ok: true, kind: 'json' }, Buffer.from(JSON.stringify(inspection)));
+		const pdfFrame = workerFrame({ ok: true, kind: 'pdf' }, pdf);
+		const emptyPdfFrame = workerFrame({ ok: true, kind: 'pdf' });
+		const respond = (...frames: Buffer[]) => writeFileSync(`${worker}.response`, Buffer.concat(frames));
+		const calls = [
+			['render', () => render({ html: '<p>Example</p>' })],
+			['merge', () => merge(['one.pdf'])],
+			['merge', () => mergeBytes([pdf])],
+			['arrangePages', () => arrangePages(['one.pdf'], [{ sourceIndex: 1, from: 1 }])],
+			['compose', () => compose(['one.pdf'], 'A4')],
+			['signPdf', () => signPdf('one.pdf', 'test')],
+			['signPdf', () => signPdfBytes(pdf, 'test')],
+		] as const;
+		const expectDiagnostic = (call: () => unknown, code: string, operation: string, message?: string) => {
+			try {
+				call();
+			} catch (error) {
+				expect(error).toBeInstanceOf(YamPdfBindingError);
+				expect((error as YamPdfBindingError).diagnostic).toMatchObject({
+					code, operation, ...(message === undefined ? {} : { message }),
+				});
+				return;
+			}
+			throw new Error(`${operation} unexpectedly returned a successful result`);
+		};
+
+		withWorker(worker, () => {
+			for (const [operation, call] of calls) {
+				for (const frame of [jsonFrame, emptyPdfFrame]) {
+					respond(frame);
+					expectDiagnostic(call, 'IO_ERROR', operation);
+				}
+				respond(pdfFrame);
+				expect(call()).toEqual(pdf);
+			}
+
+			const splitTwo = () => split('one.pdf', ['1', '2']);
+			for (const frame of [jsonFrame, emptyPdfFrame]) {
+				respond(pdfFrame, frame);
+				expectDiagnostic(splitTwo, 'IO_ERROR', 'split');
+			}
+			respond(pdfFrame, pdfFrame);
+			expect(splitTwo()).toEqual([pdf, pdf]);
+			respond(pdfFrame);
+			expectDiagnostic(splitTwo, 'IO_ERROR', 'worker');
+			respond(jsonFrame);
+			expect(inspect('one.pdf')).toEqual(inspection);
+			const diagnostic = { code: 'PDF_INVALID', operation: 'merge', message: 'Fixture diagnostic' };
+			respond(workerFrame({ ok: false, ...diagnostic }));
+			expectDiagnostic(() => merge(['one.pdf']), diagnostic.code, diagnostic.operation, diagnostic.message);
+		});
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 });
 
 const nativeWorker = join(import.meta.dir, '../../../core/target/release/yampdf-worker');

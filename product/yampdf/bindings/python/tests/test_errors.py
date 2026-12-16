@@ -17,6 +17,7 @@ import json
 import os
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import tempfile
@@ -115,6 +116,61 @@ sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
 
         self.assertEqual(yampdf.inspect("legacy.pdf"), inspection)
         self.assertNotIn("includeCatalog", json.loads(request.read_bytes()))
+
+    def test_pdf_only_operations_enforce_the_worker_result_contract(self) -> None:
+        worker = _worker(os.path.join(self._dir, "worker"),
+                         '#!/bin/sh\ncat >/dev/null\ncat "$0.response"\n')
+        os.environ["YAMPDF_WORKER"] = worker
+        response = Path(worker + ".response")
+        pdf = (ROOT / "core/tests/fixtures/signatures/certification.pdf").read_bytes()
+        inspection = {"pages": 1, "boxesMm": [{"w": 148, "h": 210}], "encrypted": False}
+
+        def frame(payload=b"", **header):
+            encoded = json.dumps({**header, "payloadLength": len(payload)}).encode()
+            return struct.pack(">I", len(encoded)) + encoded + payload
+
+        pdf_frame = frame(pdf, ok=True, kind="pdf")
+        json_frame = frame(json.dumps(inspection).encode(), ok=True, kind="json")
+        empty_pdf_frame = frame(ok=True, kind="pdf")
+        calls = (
+            ("render", lambda: yampdf.render(JOB)),
+            ("merge", lambda: yampdf.merge(["one.pdf"])),
+            ("merge", lambda: yampdf.merge_bytes([pdf])),
+            ("arrangePages", lambda: yampdf.arrange_pages(["one.pdf"], [{"sourceIndex": 1, "from": 1}])),
+            ("compose", lambda: yampdf.compose(["one.pdf"], "A4")),
+            ("signPdf", lambda: yampdf.sign_pdf("one.pdf", "test")),
+            ("signPdf", lambda: yampdf.sign_pdf_bytes(pdf, "test")),
+        )
+        for case, (operation, call) in enumerate(calls):
+            with self.subTest(operation=operation, case=case):
+                for invalid_frame in (json_frame, empty_pdf_frame):
+                    response.write_bytes(invalid_frame)
+                    with self.assertRaises(YamPdfError) as error:
+                        call()
+                    self.assertEqual((error.exception.code, error.exception.operation), ("IO_ERROR", operation))
+                response.write_bytes(pdf_frame)
+                self.assertEqual(call(), pdf)
+
+        for invalid_frame in (json_frame, empty_pdf_frame):
+            response.write_bytes(pdf_frame + invalid_frame)
+            with self.assertRaises(YamPdfError) as error:
+                yampdf.split("one.pdf", ["1", "2"])
+            self.assertEqual((error.exception.code, error.exception.operation), ("IO_ERROR", "split"))
+
+        response.write_bytes(pdf_frame + pdf_frame)
+        self.assertEqual(yampdf.split("one.pdf", ["1", "2"]), [pdf, pdf])
+        response.write_bytes(pdf_frame)
+        with self.assertRaises(YamPdfError) as error:
+            yampdf.split("one.pdf", ["1", "2"])
+        self.assertEqual((error.exception.code, error.exception.operation), ("IO_ERROR", "worker"))
+        response.write_bytes(json_frame)
+        self.assertEqual(yampdf.inspect("one.pdf"), inspection)
+        diagnostic = {"code": "PDF_INVALID", "operation": "merge", "message": "Fixture diagnostic"}
+        response.write_bytes(frame(ok=False, **diagnostic))
+        with self.assertRaises(YamPdfError) as error:
+            yampdf.merge(["one.pdf"])
+        self.assertEqual((error.exception.code, error.exception.operation, error.exception.message),
+                         (diagnostic["code"], diagnostic["operation"], diagnostic["message"]))
 
     def test_a_permission_error_is_never_a_raw_exception(self) -> None:
         # Before the fix a PermissionError escaped as a native Python

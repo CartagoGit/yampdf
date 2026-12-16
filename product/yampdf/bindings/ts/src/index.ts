@@ -2,7 +2,7 @@
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and convenience callbacks are expanded before crossing the worker transport.
-import { callWorker, callWorkerAsync, callSplit, YamPdfBindingError } from './client.service.ts';
+import { callWorker, callWorkerAsync, callSplit, pdfResult, YamPdfBindingError } from './client.service.ts';
 import type { ClientOptions, Diagnostic } from './client.service.ts';
 import { types } from 'node:util';
 import { resolve } from 'node:path';
@@ -52,13 +52,6 @@ function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): NeutralRenderJob['op
 		}
 	}
 	return operation;
-}
-
-function pdfResult(result: unknown, operation: string): Buffer {
-	if (!Buffer.isBuffer(result)) {
-		throw new YamPdfBindingError({ code: 'IO_ERROR', operation, message: 'worker returned a non-PDF result' });
-	}
-	return result;
 }
 
 /** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
@@ -129,7 +122,7 @@ export function repeat(
 
 /** Concatenate PDF files (explicit paths) in order. */
 export function merge(inputs: string[], opts?: ClientOptions): Buffer {
-	return callWorker([{ contractVersion: 0, operation: 'merge', inputs }], opts, 1, '.')[0] as Buffer;
+	return pdfResult(callWorker([{ contractVersion: 0, operation: 'merge', inputs }], opts, 1, '.')[0], 'merge');
 }
 
 export interface FileMergeOptions extends ClientOptions {
@@ -189,7 +182,7 @@ export function mergeBytes(inputs: readonly PdfBytes[], opts?: ClientOptions): B
 		views.push(view);
 	}
 	const inputsBase64 = views.map((view) => Buffer.from(view).toString('base64'));
-	return callWorker([{ contractVersion: 0, operation: 'merge', inputsBase64 }], opts)[0] as Buffer;
+	return pdfResult(callWorker([{ contractVersion: 0, operation: 'merge', inputsBase64 }], opts)[0], 'merge');
 }
 
 /** Split a PDF by 1-based ranges; one Buffer per range. */
@@ -219,14 +212,14 @@ export function arrangePages(
 	opts: PageArrangementOptions = {},
 ): Buffer {
 	const { discardTaggedStructure = false, selectionOrder, ...client } = opts;
-	return callWorker([{
+	return pdfResult(callWorker([{
 		contractVersion: jobSchema.properties.contractVersion.const,
 		operation: 'arrangePages',
 		inputs,
 		selections,
 		discardTaggedStructure,
 		...(selectionOrder === undefined ? {} : { selectionOrder }),
-	}], client, 1, '.')[0] as Buffer;
+	}], client, 1, '.')[0], 'arrangePages');
 }
 
 export interface CatalogInspection {
@@ -314,10 +307,10 @@ export function signPdf(pdfPath: string, signerAlias: string, opts?: SignatureSi
 	if (typeof pdfPath !== 'string' || pdfPath.length === 0 || Buffer.byteLength(pdfPath, 'utf8') > maxPath) {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message: `inputs[0] must be a non-empty path no longer than ${maxPath} bytes` });
 	}
-	return callWorker([{
+	return pdfResult(callWorker([{
 		contractVersion: 0, operation: 'signPdf', inputs: [pdfPath], signatureKind, signerAlias,
 		...(certifierAlias !== undefined ? { certifierAlias } : {}), ...(outputPath !== undefined ? { outputPath, overwrite } : {}),
-	}], client, 1, '.')[0] as Buffer;
+	}], client, 1, '.')[0], 'signPdf');
 }
 
 /** Sign in-memory PDF bytes; optional publication remains an atomic core save. */
@@ -328,11 +321,11 @@ export function signPdfBytes(pdf: PdfBytes, signerAlias: string, opts?: Signatur
 	if (!view) throw invalid('bytesBase64 requires non-empty Buffer, Uint8Array or ArrayBuffer');
 	const maxBytes = jobSchema['x-yampdf-inline-pdf-limits'].decodedPdfBytes;
 	if (view.byteLength > maxBytes) throw invalid(`PDF exceeds decodedPdfBytes (${maxBytes})`);
-	return callWorker([{
+	return pdfResult(callWorker([{
 		contractVersion: 0, operation: 'signPdf', bytesBase64: Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('base64'),
 		signatureKind, signerAlias, ...(certifierAlias !== undefined ? { certifierAlias } : {}),
 		...(outputPath !== undefined ? { outputPath, overwrite } : {}),
-	}], client, 1, '.')[0] as Buffer;
+	}], client, 1, '.')[0], 'signPdf');
 }
 
 function signatureRoots(roots: readonly string[] | undefined): string[] {
@@ -381,7 +374,7 @@ export function verifySignaturesBytes(pdf: PdfBytes, opts?: SignatureVerificatio
 /** Impose PDF pages onto physical sheets; no implicit scaling, OVERFLOW explicit. */
 export function compose(inputs: string[], sheet: string | [string, string], opts?: ClientOptions & { margin?: string; gap?: string }): Buffer {
 	const { margin, gap, ...client } = opts ?? {};
-	return callWorker([{ contractVersion: 0, operation: 'compose', inputs, sheet, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}) }], client, 1, '.')[0] as Buffer;
+	return pdfResult(callWorker([{ contractVersion: 0, operation: 'compose', inputs, sheet, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}) }], client, 1, '.')[0], 'compose');
 }
 
 /** Explicit atomic write; refuses overwrite unless opts.overwrite. */
