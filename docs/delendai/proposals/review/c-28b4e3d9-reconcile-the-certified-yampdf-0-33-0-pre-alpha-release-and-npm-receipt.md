@@ -2,7 +2,7 @@
 id: c-28b4e3d9
 title: "Reconcile the certified YamPdf 0.33.0 pre-alpha release and npm receipt"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -30,7 +30,7 @@ Protected promotion #61 merged the reviewed candidate c97ea047 into main at f316
 - global_gate: none
 
 ### S1 — Record the protected v0.33.0 release and restored pre-alpha npm default
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Join the exact validated main commit in the owned unit and write the ledger through the established Release Engine. Preserve every registry receipt already present on develop, including the historical alpha. Verify the OIDC receipt after recording Git, with latest and prealpha on numeric 0.14.0 and alpha retaining its historical version.
@@ -40,6 +40,11 @@ Protected promotion #61 merged the reviewed candidate c97ea047 into main at f316
   - "Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.33.0 ts/v0.14.0 49702327689 1` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence. Verify the latest and prealpha tags select 0.14.0 and retain the prior alpha receipt."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @c3bf942
+- ledger: {"activeMs":465273,"agent":"gpt-6.2-sol","at":"2026-12-16T03:00:59.273Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-28b4e3d9-S1/reconcile-the-certified-yampdf-0-33-0-pre-alpha","wallMs":1845273}
+- shipped-in: `a8909ed0a3db`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @c3bf942
 
 ## acceptance
