@@ -41,6 +41,7 @@ The Git release ledger follows the protected main merge. A public package is rec
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` against the ledger-only content."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 4 pass tools/scripts/release/engine/tests/record-npm.spec.ts @42d7406
 
 ## acceptance
 
