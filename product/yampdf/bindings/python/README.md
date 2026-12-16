@@ -17,6 +17,12 @@ offline installation returns `ENGINE_UNAVAILABLE`. You can also set
 `YAMPDF_WORKER` to an explicitly approved local executable, including for a
 source installation that has no release manifest.
 
+An operation's `timeout` is measured in seconds and covers communication with
+the worker while it performs the PDF operation. The SDK locates and verifies
+the worker before that timeout starts. A cold installation can also download
+the worker within a separate time budget. Warm the verified cache in advance
+or set `YAMPDF_WORKER` to avoid first-operation download latency.
+
 Merging and inspecting PDFs work without a browser. HTML rendering requires
 a separately provisioned browser. Use a verified YamPdf browser cache or set
 `YAMPDF_ENGINE` to an approved headless browser. Python does not install it
