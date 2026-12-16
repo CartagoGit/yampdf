@@ -2,7 +2,7 @@
 id: x-bf692c19
 title: "Close Python worker pipes after a timed-out render"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-16
