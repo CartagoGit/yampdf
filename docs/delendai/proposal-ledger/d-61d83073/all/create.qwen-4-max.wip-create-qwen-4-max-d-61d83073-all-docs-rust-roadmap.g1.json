@@ -1,0 +1,15 @@
+{
+	"proposalId": "d-61d83073",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/d-61d83073-all/docs-rust-roadmap",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T13:00:28.666Z"
+}
