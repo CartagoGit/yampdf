@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-b88b817a",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-b88b817a-all/component-independence",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T05:15:27.099Z"
+}
