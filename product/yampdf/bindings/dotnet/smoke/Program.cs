@@ -74,8 +74,60 @@ var client = new YamPdfClient(worker);
 var directory = Directory.CreateTempSubdirectory("yampdf-dotnet-offline-");
 try
 {
-    var a = await client.RenderAsync(new JsonObject { ["html"] = "<p>First</p>", ["size"] = "A5" });
-    var b = await client.RenderAsync(new JsonObject { ["html"] = "<p>Second</p>", ["size"] = "A4" });
+    var absent = new JsonObject { ["html"] = "<p>First</p>", ["size"] = "A5" };
+    var explicitFalse = new JsonObject { ["html"] = "<p>Second</p>", ["size"] = "A4", ["includeImageEvidence"] = false };
+    var caller = new JsonArray(absent, explicitFalse);
+    var original = caller.ToJsonString();
+    var a = await client.RenderAsync(absent);
+    var b = await client.RenderAsync(explicitFalse);
+    if (!a.Span.StartsWith("%PDF-"u8) || !b.Span.StartsWith("%PDF-"u8) || caller.ToJsonString() != original)
+        throw new Exception("Render changed caller-owned JSON or returned a non-PDF result");
+    var malformed = new JsonObject { ["html"] = "<p>Wrong evidence type</p>", ["includeImageEvidence"] = "true" };
+    try
+    {
+        await client.RenderAsync(malformed);
+        throw new Exception("Non-boolean image evidence was accepted");
+    }
+    catch (YamPdfException error) when (error.Code == "INVALID_INPUT" && error.Operation == "render"
+        && error.Message.Contains("includeImageEvidence must be a boolean", StringComparison.Ordinal)) { }
+
+    var markerClient = client;
+    string? marker = null;
+    if (!OperatingSystem.IsWindows())
+    {
+        var recordingWorker = Path.Join(directory.FullName, "recording-worker");
+        marker = recordingWorker + ".started";
+        await File.WriteAllTextAsync(recordingWorker, "#!/bin/sh\nprintf launched > \"$0.started\"\n/bin/cat >/dev/null\nexit 19\n");
+        File.SetUnixFileMode(recordingWorker, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        markerClient = new YamPdfClient(recordingWorker);
+        try { await markerClient.RenderAsync(absent); }
+        catch (YamPdfException error) when (error.Code == "IO_ERROR" && error.Operation == "render") { }
+        if (!File.Exists(marker)) throw new Exception("Recording worker did not record an ordinary launch");
+        File.Delete(marker);
+    }
+    var optIn = new JsonObject { ["html"] = "<p>Image evidence</p>", ["includeImageEvidence"] = true };
+    try
+    {
+        await markerClient.RenderAsync(optIn);
+        throw new Exception("Image evidence was accepted by the PDF-only render");
+    }
+    catch (YamPdfException error) when (error.Code == "INVALID_INPUT" && error.Operation == "render") { }
+    finally
+    {
+        if (marker is not null && File.Exists(marker)) throw new Exception("Image evidence started the worker");
+    }
+    using var cancelled = new CancellationTokenSource();
+    cancelled.Cancel();
+    try
+    {
+        await markerClient.RenderAsync(optIn, cancelled.Token);
+        throw new Exception("Pre-cancelled render was accepted");
+    }
+    catch (OperationCanceledException error) when (error.CancellationToken == cancelled.Token) { }
+    if ((marker is not null && File.Exists(marker)) || optIn["includeImageEvidence"]?.GetValue<bool>() != true)
+        throw new Exception("Cancelled render launched the worker or changed the caller input");
+    Console.WriteLine(".NET PDF-only render: PDF controls, JSON ownership, typed malformed input and cancellation passed");
+    if (marker is not null) Console.WriteLine(".NET recording worker: ordinary launch present, image evidence and cancellation launches absent");
     string[] paths = [Path.Join(directory.FullName, "a.pdf"), Path.Join(directory.FullName, "b.pdf")];
     await File.WriteAllBytesAsync(paths[0], a.ToArray());
     await File.WriteAllBytesAsync(paths[1], b.ToArray());
