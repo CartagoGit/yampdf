@@ -214,38 +214,16 @@ pub fn engine_available() -> bool {
 /// binary's digest must match the one recorded at activation. An
 /// unverifiable managed engine is an ERROR, never a render with an unchecked
 /// binary.
-pub(crate) fn ensure_engine_with_source(policy: &str) -> Result<ApprovedEngine, YamPdfError> {
-    // An explicit operator override stays an explicit approval.
-    for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
-        if let Ok(env) = std::env::var(var) {
-            let p = PathBuf::from(env);
-            if !p.exists() {
-                return Err(YamPdfError::new(
-                    ENGINE_UNAVAILABLE,
-                    "render",
-                    format!("{var} points at a path that does not exist: {}", p.display()),
-                ));
-            }
-            return Ok(ApprovedEngine::explicitly_approved(p));
-        }
-    }
-    let managed = resolve_engine().ok_or_else(|| {
-        YamPdfError::new(
+pub(crate) fn ensure_engine_with_source(_policy: &str) -> Result<ApprovedEngine, YamPdfError> {
+    match worker_engine() {
+        WorkerEngine::Ready(engine) => Ok(engine),
+        WorkerEngine::Unproven(error) => Err(error),
+        WorkerEngine::Missing => Err(YamPdfError::new(
             ENGINE_UNAVAILABLE,
             "render",
-            format!(
-                "No Chromium engine is configured (policy={policy}). Set YAMPDF_ENGINE to the absolute path of a compatible Chromium executable. See https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md"
-            ),
-        )
-    })?;
-    crate::engine::engine_manager_service::verify_managed_engine(&managed).map_err(|e| {
-        YamPdfError::new(
-            e.code,
-            "render",
-            format!("engine not verified (policy={policy}): {}", e.message),
-        )
-    })?;
-    Ok(ApprovedEngine { path: managed, source: EngineSource::VerifiedCache })
+            "No Chromium engine is configured. Set YAMPDF_ENGINE to the absolute path of a compatible Chromium executable. See https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md",
+        )),
+    }
 }
 
 /// Sandbox exception identical to the TS session: container, root, or
