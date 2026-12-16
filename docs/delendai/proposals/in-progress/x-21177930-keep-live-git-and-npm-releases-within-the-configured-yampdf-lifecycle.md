@@ -2,7 +2,7 @@
 id: x-21177930
 title: "Keep live Git and npm releases within the configured YamPdf lifecycle"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-16
