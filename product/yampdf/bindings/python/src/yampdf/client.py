@@ -11,6 +11,7 @@ from .inline_pdf_limits_constant import (
     MAX_AGGREGATE_DECODED_BYTES,
     MAX_DECODED_PDF_BYTES,
     MAX_INPUTS,
+    MAX_INLINE_REPEAT_COUNT,
     MAX_SIGNATURE_TRUST_ANCHORS,
     MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES,
     MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES,
@@ -39,7 +40,7 @@ import sys
 import tempfile
 from contextlib import suppress
 from pathlib import Path
-from typing import Any, Callable, Iterable, Literal, Optional, Sequence, TypedDict, Union
+from typing import Any, Callable, Iterable, Literal, Mapping, Optional, Sequence, TypedDict, Union
 
 
 class _ImageOptimizationRequired(TypedDict):
@@ -392,30 +393,54 @@ def render_batch(documents: Iterable[dict], *, engine_path: Optional[str] = None
     return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "renderBatch")
 
 
-def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
-           data: Optional[Sequence[Any]] = None,
-           template: Optional[Callable[[Any, int], dict]] = None,
+def repeat(*, count: Optional[int] = None, source: Optional[Mapping[str, Any]] = None,
+           data: Optional[Iterable[Any]] = None,
+           template: Optional[Callable[[Any, int], Mapping[str, Any]]] = None,
            engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
-    """count + identical source, OR data + HOST callback (runs here, never in
-    the engine). A callback error cancels with CANCELLED."""
-    if (count is None) == (data is None):
-        raise YamPdfError("INVALID_INPUT", "repeat", "exactly one of count / data+template")
+    """Repeat an identical source, or render ordered data with a host callback.
+
+    Invalid repeat arguments raise INVALID_INPUT. A callback failure raises
+    CANCELLED with the original exception as its cause.
+    """
+    if ((count is None) == (data is None)
+            or (count is not None and template is not None)
+            or (data is not None and source is not None)):
+        raise YamPdfError("INVALID_INPUT", "repeat", "exactly one of count with source or data with template")
+
     if count is not None:
-        if not source:
-            raise YamPdfError("INVALID_INPUT", "repeat", "count requires an identical source")
-        job = {**source, "contractVersion": 0, "operation": "repeat",
-               "repeat": {"count": count}}
+        if isinstance(count, bool) or not isinstance(count, int) or count < 1:
+            raise YamPdfError("INVALID_INPUT", "repeat", "repeat count must be a positive integer")
+        if count > MAX_INLINE_REPEAT_COUNT:
+            raise YamPdfError("INVALID_INPUT", "repeat",
+                              f"repeat count exceeds {MAX_INLINE_REPEAT_COUNT}; "
+                              "use repeat.allowLargeOutput:true with outputPath for file-backed repeat")
+        if not isinstance(source, Mapping) or not source:
+            raise YamPdfError("INVALID_INPUT", "repeat", "count requires an identical source mapping")
+        job = {**source, "contractVersion": 0, "operation": "repeat", "repeat": {"count": count}}
         _reject_pdf_only_worker_options(job)
         return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "repeat")
-    if template is None:
+
+    if not callable(template):
         raise YamPdfError("INVALID_INPUT", "repeat", "data requires a template callback")
+    if isinstance(data, (str, bytes, bytearray, memoryview, Mapping)):
+        raise YamPdfError("INVALID_INPUT", "repeat", "repeat data must be an iterable of items")
+    try:
+        items = enumerate(data)
+    except TypeError as error:
+        raise YamPdfError("INVALID_INPUT", "repeat", "repeat data must be an iterable of items") from error
+
     docs = []
-    for i, item in enumerate(data):
+    for i, item in items:
         try:
-            docs.append(template(item, i))
-        except Exception as e:  # host callback failure -> CANCELLED
+            document = template(item, i)
+        except Exception as error:
             raise YamPdfError("CANCELLED", "repeat",
-                              f"host callback failed at item {i}: {str(e)[:200]}") from e
+                              f"host callback failed at item {i}: {str(error)[:200]}") from error
+        if not isinstance(document, Mapping):
+            raise YamPdfError("INVALID_INPUT", "repeat", f"template must return a render mapping at item {i}")
+        docs.append(document)
+    if not docs:
+        raise YamPdfError("INVALID_INPUT", "repeat", "repeat data must contain at least one item")
     return render_batch(docs, engine_path=engine_path, timeout=timeout)
 
 
