@@ -40,6 +40,7 @@ Protected YamPdf v0.34.1 carries TS v0.14.2. The Git release has its own verifie
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail`, `bun run typecheck` and `bun run validate` before independent review."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 3 pass tools/scripts/release/engine/tests/record-npm.spec.ts @7169321
 
 ## acceptance
 
