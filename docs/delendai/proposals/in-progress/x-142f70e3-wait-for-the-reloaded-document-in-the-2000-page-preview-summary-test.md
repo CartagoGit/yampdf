@@ -2,7 +2,7 @@
 id: x-142f70e3
 title: "Wait for the reloaded document in the 2000-page Preview Summary test"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-16
