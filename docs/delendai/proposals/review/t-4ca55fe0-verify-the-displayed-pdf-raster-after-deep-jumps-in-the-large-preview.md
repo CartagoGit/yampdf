@@ -2,7 +2,7 @@
 id: t-4ca55fe0
 title: "Verify the displayed PDF raster after deep jumps in the large Preview"
 kind: test
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-16
@@ -39,6 +39,8 @@ The existing test confirms that a canvas mounts for three page numbers, but a st
 - review-state: in_review
 - review-implementer: gpt-6-luna
 - criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @83faf8e
+- ledger: {"activeMs":525260,"agent":"gpt-6-luna","at":"2026-12-16T06:36:54.260Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/t-4ca55fe0-S1/verify-the-displayed-pdf-raster-after-deep-jumps","wallMs":525260}
+- shipped-in: `2cc710084928`
 
 ## acceptance
 
