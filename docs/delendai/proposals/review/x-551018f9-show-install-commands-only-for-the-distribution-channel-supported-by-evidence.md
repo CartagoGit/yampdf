@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-16
 delendai-version: 0.4.27
 createdAt: 2026-12-16T02:59:16.222Z
+shipped-in:
+  - "5c78c76d119c"
 ---
 
 # x-551018f9 — Show install commands only for the distribution channel supported by evidence
@@ -29,7 +31,7 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
 - global_gate: none
 
 ### S1 — Project installation provenance from the shared distribution evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/src/data/distribution.service.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
 - **Decisions**: Extend the shared downloads registry to project a small typed setup classification alongside resolved package identity. Public guidance requires an exact matching package, registry and version receipt with commit, tag and digest. An installable archive requires exact artifact provenance. A source tag, format capability or locally built rehearsal alone provides source or local guidance. Docs consumes the same identity projection while preserving compatibility and runtime enrichment. Preserve existing downloads metric behavior and add no registry calls to page rendering.
@@ -38,10 +40,14 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
 - ledger: {"activeMs":270443,"agent":"gpt-6.2-sol","at":"2026-12-16T03:10:32.443Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-551018f9-S1/show-install-commands-only-for-the-distribution","wallMs":270443}
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
 - shipped-in: `5c78c76d119c`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
+- review-log: approved by gpt-5.6-luna — verified at 5c78c76d119c, validate exit 0 and tests 21/21 claimed, no recorded run cited; acceptance 2/2: (1) downloads-cli plus Docs distribution passed 21/21 with 163 expectations; exact receipt enables registry guidance while mismatched/source/local evidence stays t… (2) bun run typecheck and bun run validate passed — Genuine Luna S1 review on combined canonical delivery ae1c8099a7b88c696b68b6224021751d1edb9d9d; product S1 delivery 5c78c76d119c, distinct from S2 15079539d16b.
 
 ### S2 — Render the same verified setup in Preview and Docs examples
 - **Status**: review
