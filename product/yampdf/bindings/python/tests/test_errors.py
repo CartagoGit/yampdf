@@ -23,12 +23,15 @@ import sys
 import tempfile
 import time
 import unittest
+from collections import UserDict
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(os.path.abspath(__file__)).parents[3]
 sys.path.insert(0, str(ROOT / "bindings" / "python" / "src"))
 import yampdf  # noqa: E402
 from yampdf.client import _NATIVE_WORKER, _ROOT, YamPdfError  # noqa: E402
+from yampdf.inline_pdf_limits_constant import MAX_INLINE_REPEAT_COUNT  # noqa: E402
 
 JOB = {"html": "<p>x</p>", "size": "A5"}
 
@@ -100,7 +103,9 @@ class SharedErrorTable(unittest.TestCase):
 import json
 import struct
 import sys
+from collections import UserDict
 from pathlib import Path
+from unittest.mock import patch
 
 Path({str(request)!r}).write_bytes(sys.stdin.buffer.read())
 payload = json.dumps({inspection!r}).encode()
@@ -171,6 +176,94 @@ sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
             yampdf.merge(["one.pdf"])
         self.assertEqual((error.exception.code, error.exception.operation, error.exception.message),
                          (diagnostic["code"], diagnostic["operation"], diagnostic["message"]))
+
+    def test_repeat_rejects_invalid_modes_and_shapes_before_worker_resolution(self) -> None:
+        def template(item, index):
+            return JOB
+
+        cases = {
+            "missing mode": {},
+            "both modes": {"count": 1, "source": JOB, "data": [1], "template": template},
+            "count plus template": {"count": 1, "source": JOB, "template": template},
+            "data plus source": {"data": [1], "template": template, "source": JOB},
+            "missing source": {"count": 1},
+            "empty source": {"count": 1, "source": {}},
+            "source shape": {"count": 1, "source": ["one"]},
+            "zero count": {"count": 0, "source": JOB},
+            "negative count": {"count": -1, "source": JOB},
+            "boolean count": {"count": True, "source": JOB},
+            "string count": {"count": "1", "source": JOB},
+            "fractional count": {"count": 1.5, "source": JOB},
+            "missing callback": {"data": [1]},
+            "non-callable template": {"data": [1], "template": "not callable"},
+            "non-iterable data": {"data": 1, "template": template},
+            "scalar text": {"data": "one", "template": template},
+            "scalar bytes": {"data": b"one", "template": template},
+            "byte view": {"data": memoryview(b"one"), "template": template},
+            "mapping data": {"data": UserDict(item=1), "template": template},
+            "empty data": {"data": iter(()), "template": template},
+            "invalid callback result": {"data": [1], "template": lambda item, index: None},
+        }
+        with patch("yampdf.client._run") as run:
+            for label, kwargs in cases.items():
+                with self.subTest(case=label):
+                    with self.assertRaises(YamPdfError) as error:
+                        yampdf.repeat(**kwargs)
+                    self.assertEqual((error.exception.code, error.exception.operation), ("INVALID_INPUT", "repeat"))
+            with self.assertRaises(YamPdfError) as error:
+                yampdf.repeat(count=MAX_INLINE_REPEAT_COUNT + 1, source=JOB)
+            self.assertEqual((error.exception.code, error.exception.operation), ("INVALID_INPUT", "repeat"))
+            self.assertIn("repeat.allowLargeOutput:true with outputPath", error.exception.message)
+            run.assert_not_called()
+
+    def test_repeat_preserves_the_callback_failure_and_stops_before_transport(self) -> None:
+        failure = TypeError("callback failed")
+        visited = []
+
+        def template(item, index):
+            visited.append((item, index))
+            if index == 1:
+                raise failure
+            return JOB
+
+        with patch("yampdf.client._run") as run:
+            with self.assertRaises(YamPdfError) as error:
+                yampdf.repeat(data=iter(["first", "second", "third"]), template=template)
+            run.assert_not_called()
+        self.assertEqual(visited, [("first", 0), ("second", 1)])
+        self.assertEqual((error.exception.code, error.exception.operation), ("CANCELLED", "repeat"))
+        self.assertIs(error.exception.__cause__, failure)
+        self.assertIn("item 1", error.exception.message)
+
+    def test_repeat_sends_the_exact_count_and_preserves_ordered_callback_documents(self) -> None:
+        worker = _worker(os.path.join(self._dir, "repeat-worker"),
+                         '#!/bin/sh\ncat >"$0.request"\ncat "$0.response"\n')
+        os.environ["YAMPDF_WORKER"] = worker
+        request = Path(worker + ".request")
+        pdf = (ROOT / "core/tests/fixtures/signatures/certification.pdf").read_bytes()
+        header = json.dumps({"ok": True, "kind": "pdf", "payloadLength": len(pdf)}).encode()
+        Path(worker + ".response").write_bytes(struct.pack(">I", len(header)) + header + pdf)
+
+        for count in (1, MAX_INLINE_REPEAT_COUNT):
+            with self.subTest(count=count):
+                self.assertEqual(yampdf.repeat(count=count, source=UserDict(JOB)), pdf)
+                self.assertEqual(json.loads(request.read_bytes()), {
+                    **JOB, "contractVersion": 0, "operation": "repeat", "repeat": {"count": count},
+                })
+
+        def template(item, index):
+            return UserDict(html=f"<p>{index}:{item}</p>", size="A5")
+
+        for data in (["third", "first", "second"], (label for label in ["third", "first", "second"])):
+            self.assertEqual(yampdf.repeat(data=data, template=template), pdf)
+            self.assertEqual(json.loads(request.read_bytes()), {
+                "contractVersion": 0,
+                "operation": "renderBatch",
+                "documents": [
+                    {"contractVersion": 0, "operation": "render", "html": f"<p>{index}:{item}</p>", "size": "A5"}
+                    for index, item in enumerate(["third", "first", "second"])
+                ],
+            })
 
     def test_a_permission_error_is_never_a_raw_exception(self) -> None:
         # Before the fix a PermissionError escaped as a native Python
@@ -243,7 +336,9 @@ sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
         report = Path(self._dir) / "owned.json"
         worker = _worker(os.path.join(self._dir, "owned"), f"""#!{sys.executable}
 import json, os, subprocess, sys, time
+from collections import UserDict
 from pathlib import Path
+from unittest.mock import patch
 child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(8)"])
 records = []
 for pid in (os.getpid(), child.pid):
