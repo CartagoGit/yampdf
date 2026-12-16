@@ -2,7 +2,7 @@
 id: x-2650a90a
 title: "Block incompatible Preview execution without switching the selected SDK"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-16
