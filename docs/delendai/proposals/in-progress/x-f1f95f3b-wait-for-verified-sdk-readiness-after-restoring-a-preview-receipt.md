@@ -39,6 +39,7 @@ Protected pre-alpha v0.34.0 workflow 49721751386 attempt 1 failed the 390px repl
   - "Run `bun run typecheck` and `bun run validate`. Verify the diff is test-only and the production and publication gates are unchanged."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/browser.spec.ts @6848a01
 
 ## acceptance
 
