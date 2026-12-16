@@ -279,7 +279,11 @@ test('400000-page file-backed preview', async () => {
 			set('livePreview', false, 'change');
 			set('size', 'css', 'change');
 			set('html', '<main>First source page</main><main>Second source page</main>');
-			set('css', '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}main+main{break-before:page}');
+			set('css', '@page{size:20mm 12mm;margin:0}body{margin:0}'
+				+ 'main{position:relative;font:7pt sans-serif}'
+				+ 'main::after{content:"";position:absolute;left:3mm;top:3mm;width:5mm;height:4mm;'
+				+ 'background:#d02020;print-color-adjust:exact}'
+				+ 'main+main{break-before:page}main+main::after{background:#2030d0}');
 			set('repeatData', '[]');
 			set('repeatTemplate', '');
 			set('repeatEnabled', true, 'change');
@@ -339,21 +343,32 @@ test('400000-page file-backed preview', async () => {
 			sourceGeometry: { sourceBoxesComplete?: boolean; sourceBoxesMm?: { w: number; h: number; pages: number }[] } | null;
 			status: string;
 		};
+		const jumpPages = [1, 2, 200000, 200001, 400000];
 		const paintedPages = await browser.client.evaluate(`(async () => {
 			const pageJump = document.getElementById('pageJump');
+			const countCanvases = () => document.querySelectorAll('#pages canvas').length;
 			const painted = [];
-			for (const page of [1, 200000, 400000]) {
+			for (const page of ${JSON.stringify(jumpPages)}) {
 				pageJump.value = String(page);
 				pageJump.dispatchEvent(new Event('input', { bubbles: true }));
 				pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+				const sheetCanvas = '.pdf-sheet[data-page="' + page + '"] canvas';
 				const deadline = Date.now() + 30000;
-				while (Date.now() < deadline && !document.querySelector('.pdf-sheet[data-page="' + page + '"] canvas')) {
+				let canvas = document.querySelector(sheetCanvas);
+				let peakCanvases = countCanvases();
+				while (Date.now() < deadline && !canvas) {
 					await new Promise(resolve => setTimeout(resolve, 50));
+					canvas = document.querySelector(sheetCanvas);
+					peakCanvases = Math.max(peakCanvases, countCanvases());
 				}
-				painted.push({ page, canvas: Boolean(document.querySelector('.pdf-sheet[data-page="' + page + '"] canvas')) });
+				// Sample inside the 3–8 mm by 3–7 mm marker on the 20 × 12 mm sheet.
+				const pixels = canvas?.getContext('2d')?.getImageData(
+					Math.floor(canvas.width * 5.5 / 20), Math.floor(canvas.height * 5 / 12), 1, 1,
+				).data;
+				painted.push({ page, rgba: pixels ? [...pixels] : null, peakCanvases });
 			}
 			return painted;
-		})()`) as Array<{ page: number; canvas: boolean }>;
+		})()`) as Array<{ page: number; rgba: number[] | null; peakCanvases: number }>;
 		expect(result.pages, result.status).toBe(400000);
 		expect(result.sourceGeometry).toMatchObject({
 			sourceBoxesComplete: true,
@@ -363,11 +378,14 @@ test('400000-page file-backed preview', async () => {
 			&& row.includes('20.07 × 12.02 mm') && row.includes('400,000 output pages'))).toBe(true);
 		expect(result.canvases, result.status).toBeGreaterThan(0);
 		expect(result.canvases).toBeLessThanOrEqual(9);
-		expect(paintedPages).toEqual([
-			{ page: 1, canvas: true },
-			{ page: 200000, canvas: true },
-			{ page: 400000, canvas: true },
-		]);
+		expect(paintedPages.map(({ page }) => page)).toEqual(jumpPages);
+		for (const { page, rgba, peakCanvases } of paintedPages) {
+			expect(peakCanvases, `page ${page}`).toBeLessThanOrEqual(9);
+			const marker = page % 2 === 1 ? [208, 32, 32] : [32, 48, 208];
+			expect(rgba?.[3], `page ${page} opacity`).toBe(255);
+			expect(rgba?.slice(0, 3).every((channel, index) => Math.abs(channel - marker[index]!) <= 8),
+				`page ${page} marker: expected ${marker.join(',')}; sampled ${rgba?.join(',') ?? 'no canvas'}`).toBe(true);
+		}
 		expect(result.ranges.length).toBeGreaterThan(0);
 		expect(result.open).toContain('/api/pdf?publicationId=');
 		expect(result.download).toContain('download=1');
@@ -397,6 +415,13 @@ test('400000-page file-backed preview', async () => {
 		expect(download.bytes).toBe(result.byteLength);
 		expect(open.digest).toBe(result.expected);
 		expect(download.digest).toBe(result.expected);
+		console.log('File-backed Preview fidelity:', JSON.stringify({
+			pages: result.pages,
+			paintedPages,
+			startupRanges: { count: result.ranges.length, bytes: rangeBytes },
+			open,
+			download,
+		}));
 		const originalSummary = await captureProjectSummary(browser);
 		expect(await browser.client.evaluate("document.getElementById('summaryState').textContent")).toBe('Exact final revision');
 		expect(Object.keys(originalSummary.files).length).toBeGreaterThan(1);
