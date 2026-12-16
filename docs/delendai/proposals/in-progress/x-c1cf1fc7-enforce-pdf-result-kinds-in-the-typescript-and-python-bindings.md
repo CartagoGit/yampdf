@@ -38,6 +38,7 @@ A local deterministic worker fixture returned a well-formed JSON inspection fram
   - "Run `bun test product/yampdf/bindings/ts/test/errors.spec.ts --bail` for JSON where a single PDF is expected and within a split result, empty PDF, correct PDF bytes and frame count mismatch; preserve successful JSON inspection and the worker diagnostic."
   - "Run `python3 product/yampdf/bindings/python/tests/test_errors.py` for the same public SDK outcome matrix, preserving successful JSON inspection and owned worker cleanup."
   - "Run `bun run typecheck` and `bun run validate`, and replay real pinned-worker SDK merge and compose for valid PDFs."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/errors.spec.ts @ad858ea
 
 ## acceptance
 
