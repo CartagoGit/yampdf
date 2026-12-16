@@ -1,0 +1,172 @@
+[
+  {
+    "name": "constructor:YamPdf.YamPdfClient(System.String, System.TimeSpan?)",
+    "signature": "public YamPdf.YamPdfClient(System.String? workerPath = null, System.TimeSpan? timeout = default)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf.YamPdfClient.Bookmark(System.String, System.Int32?)",
+    "signature": "public YamPdf.YamPdfClient.Bookmark(System.String Title, System.Int32? Page)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf.YamPdfClient.CatalogInspection(System.Collections.Generic.Dictionary\u003CSystem.String, System.String\u003E, System.String[], System.Boolean, System.String[], YamPdf.YamPdfClient.Bookmark[], System.String[])",
+    "signature": "public YamPdf.YamPdfClient.CatalogInspection(System.Collections.Generic.Dictionary\u003CSystem.String, System.String\u003E Metadata, System.String[] FormNames, System.Boolean FormNamesTruncated, System.String[] PageLabels, YamPdf.YamPdfClient.Bookmark[] Bookmarks, System.String[] Attachments)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf.YamPdfClient.InspectOptions(System.Boolean)",
+    "signature": "public YamPdf.YamPdfClient.InspectOptions(System.Boolean IncludeCatalog = false)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf.YamPdfClient.InspectResult(System.Int32, System.Collections.Generic.Dictionary\u003CSystem.String, System.Double\u003E[], System.Boolean, YamPdf.YamPdfClient.CatalogInspection)",
+    "signature": "public YamPdf.YamPdfClient.InspectResult(System.Int32 Pages, System.Collections.Generic.Dictionary\u003CSystem.String, System.Double\u003E[] BoxesMm, System.Boolean Encrypted, YamPdf.YamPdfClient.CatalogInspection? Catalog = null)",
+    "deprecated": false
+  },
+  {
+    "name": "constructor:YamPdf.YamPdfException(System.String, System.String, System.String, System.Exception)",
+    "signature": "public YamPdf.YamPdfException(System.String code, System.String operation, System.String message, System.Exception? inner = null)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.InspectAsync(System.String, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.Text.Json.JsonDocument\u003E InspectAsync(System.String path, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.InspectDetailedAsync(System.String, YamPdf.YamPdfClient.InspectOptions, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CYamPdf.YamPdfClient.InspectResult\u003E InspectDetailedAsync(System.String path, YamPdf.YamPdfClient.InspectOptions? options = null, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.MergeAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E MergeAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E paths, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.MergeBytesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E MergeBytesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E inputs, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.MergeFilesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E, System.String, System.Boolean, System.Int32, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.String\u003E MergeFilesAsync(System.Collections.Generic.IReadOnlyList\u003CSystem.String\u003E paths, System.String outputPath, System.Boolean overwrite = false, System.Int32 deadlineMs = 600000, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.RenderAsync(System.Text.Json.Nodes.JsonObject, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.ReadOnlyMemory\u003CSystem.Byte\u003E\u003E RenderAsync(System.Text.Json.Nodes.JsonObject fields, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "method:YamPdf.YamPdfClient.SaveAsync(System.ReadOnlyMemory\u003CSystem.Byte\u003E, System.String, System.Boolean, System.Threading.CancellationToken)",
+    "signature": "public System.Threading.Tasks.Task\u003CSystem.Text.Json.JsonDocument\u003E SaveAsync(System.ReadOnlyMemory\u003CSystem.Byte\u003E pdf, System.String path, System.Boolean overwrite = false, System.Threading.CancellationToken cancellationToken = default)",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.Bookmark.Page()",
+    "signature": "Page { public get System.Int32?; public init System.Int32?; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.Bookmark.Title()",
+    "signature": "Title { public get System.String; public init System.String; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.CatalogInspection.Attachments()",
+    "signature": "Attachments { public get System.String[]; public init System.String[]; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.CatalogInspection.Bookmarks()",
+    "signature": "Bookmarks { public get YamPdf.YamPdfClient.Bookmark[]; public init YamPdf.YamPdfClient.Bookmark[]; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.CatalogInspection.FormNames()",
+    "signature": "FormNames { public get System.String[]; public init System.String[]; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.CatalogInspection.FormNamesTruncated()",
+    "signature": "FormNamesTruncated { public get System.Boolean; public init System.Boolean; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.CatalogInspection.Metadata()",
+    "signature": "Metadata { public get System.Collections.Generic.Dictionary\u003CSystem.String, System.String\u003E; public init System.Collections.Generic.Dictionary\u003CSystem.String, System.String\u003E; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.CatalogInspection.PageLabels()",
+    "signature": "PageLabels { public get System.String[]; public init System.String[]; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.InspectOptions.IncludeCatalog()",
+    "signature": "IncludeCatalog { public get System.Boolean; public init System.Boolean; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.InspectResult.BoxesMm()",
+    "signature": "BoxesMm { public get System.Collections.Generic.Dictionary\u003CSystem.String, System.Double\u003E[]; public init System.Collections.Generic.Dictionary\u003CSystem.String, System.Double\u003E[]; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.InspectResult.Catalog()",
+    "signature": "Catalog { public get YamPdf.YamPdfClient.CatalogInspection?; public init YamPdf.YamPdfClient.CatalogInspection?; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.InspectResult.Encrypted()",
+    "signature": "Encrypted { public get System.Boolean; public init System.Boolean; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfClient.InspectResult.Pages()",
+    "signature": "Pages { public get System.Int32; public init System.Int32; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfException.Code()",
+    "signature": "Code { public get System.String; }",
+    "deprecated": false
+  },
+  {
+    "name": "property:YamPdf.YamPdfException.Operation()",
+    "signature": "Operation { public get System.String; }",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfClient",
+    "signature": "sealed class YamPdf.YamPdfClient",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfClient.Bookmark",
+    "signature": "sealed class YamPdf.YamPdfClient.Bookmark : System.IEquatable\u003CYamPdf.YamPdfClient.Bookmark\u003E",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfClient.CatalogInspection",
+    "signature": "sealed class YamPdf.YamPdfClient.CatalogInspection : System.IEquatable\u003CYamPdf.YamPdfClient.CatalogInspection\u003E",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfClient.InspectOptions",
+    "signature": "sealed class YamPdf.YamPdfClient.InspectOptions : System.IEquatable\u003CYamPdf.YamPdfClient.InspectOptions\u003E",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfClient.InspectResult",
+    "signature": "sealed class YamPdf.YamPdfClient.InspectResult : System.IEquatable\u003CYamPdf.YamPdfClient.InspectResult\u003E",
+    "deprecated": false
+  },
+  {
+    "name": "type:YamPdf.YamPdfException",
+    "signature": "sealed class YamPdf.YamPdfException : System.Exception, System.Runtime.Serialization.ISerializable",
+    "deprecated": false
+  }
+]
