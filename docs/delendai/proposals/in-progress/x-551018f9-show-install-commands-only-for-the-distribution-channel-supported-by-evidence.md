@@ -37,6 +37,7 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
   - "Run `bun test libs/package-downloads/tests/downloads-cli.spec.ts apps/docs/tests/distribution.spec.ts --bail`. Verify exact matching npm evidence enables its public command and link. Missing or mismatched receipts, source-only Git tags, differing local versions and unverified builds retain truthful source or local guidance. A synthetic exact archive receipt enables only the corresponding archive route."
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
+- ledger: {"activeMs":270443,"agent":"gpt-6.2-sol","at":"2026-12-16T03:10:32.443Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-551018f9-S1/show-install-commands-only-for-the-distribution","wallMs":270443}
 
 ### S2 — Render the same verified setup in Preview and Docs examples
 - **Status**: pending
