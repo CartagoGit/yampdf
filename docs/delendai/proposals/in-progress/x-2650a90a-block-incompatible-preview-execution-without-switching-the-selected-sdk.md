@@ -38,6 +38,8 @@ On develop d5019e71, Studio disables a selected .NET option when switching from 
   - "Run `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'Preview keeps an incompatible SDK selection|SDK deep link' --bail` with the managed browser. Use the genuine catalog and controlled local SDK health response. Publish a small native baseline PDF and record its hash, publication ID and usable download. Select .NET for ordinary single render (repeat off). Counted repeat, data-backed batch and sequential native-file repeat retain .NET and the baseline PDF, show the matching English and Spanish reasons, disable the final action and send no final request, including from pointer activation, native Enter on the final action, and a dispatched click that exercises the command guard. Monitor both final endpoints, /api/render and final /api/projection (payload final === true)."
   - "In `apps/preview/tests/browser.spec.ts` restore ordinary render to re-enable and submit the selected .NET request even after a blocked attempt, and explicitly select Native in repeat to verify its supported action and native payload. Cover asynchronous loss and recovery of the selected installation through local health and preserve unresolved deep-link behavior; a compatible but unconfigured SDK must stay selected and send no final request. Give the delayed Python deep-link test a configured health response to exercise its compatible request. Keep the separate installed .NET runtime proof intact."
   - "Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @1a2e183
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @1a2e183
 
 ## acceptance
 
