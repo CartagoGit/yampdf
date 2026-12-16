@@ -2,7 +2,7 @@
 id: c-944282c7
 title: "Refresh alpha release notes for the verified render fixes"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-16
