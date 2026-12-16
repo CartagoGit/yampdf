@@ -2,7 +2,7 @@
 id: c-86141b21
 title: "Reconcile the certified YamPdf 0.33.0-alpha.1 release and public npm receipt"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-16
