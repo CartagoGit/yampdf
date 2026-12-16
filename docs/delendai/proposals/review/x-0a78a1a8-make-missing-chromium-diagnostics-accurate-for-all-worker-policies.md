@@ -2,7 +2,7 @@
 id: x-0a78a1a8
 title: "Make missing Chromium diagnostics accurate for all worker policies"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-16
@@ -30,13 +30,17 @@ The audited v0.33.0 worker reproduces the same policy=pinned result for both eng
 - global_gate: none
 
 ### S1 — Use actionable diagnostics describing the failed lookup, with verified-context preserved
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: Remove the policy label from the missing or unverified Chromium message because no policy is used in the lookup. Preserve the stable code, exact explicit override guidance, managed verification failure and documentation link. Keep the existing API parameter for compatibility. Use scratch cache and a copied worker fixture so the test cannot find the user's managed installation or unpackaged local assets.
 - acceptance:
   - "Run `cargo test --manifest-path product/yampdf/core/Cargo.toml --test worker_engine_trust_spec`. Require ENGINE_UNAVAILABLE for pinned and offline in an isolated missing-engine environment, the same actionable guidance and no misleading policy label. Existing invalid override, managed trust and merge-without-engine behavior stays covered."
   - "Run `bun run validate` and confirm no engine installation or network permission changes in the patch."
+- ledger: {"activeMs":76313,"agent":"gpt-6.2-sol","at":"2026-12-16T04:59:45.313Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-0a78a1a8-S1/make-missing-chromium-diagnostics-accurate-for","wallMs":76313}
+- shipped-in: `8632ac438bae`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
