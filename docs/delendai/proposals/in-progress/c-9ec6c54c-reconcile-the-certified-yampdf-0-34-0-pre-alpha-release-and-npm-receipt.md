@@ -41,6 +41,7 @@ Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` against the ledger-only content."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- criterion-evidence: 4 pass tools/scripts/release/engine/tests/record-npm.spec.ts @c024672
 
 ## acceptance
 
