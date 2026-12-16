@@ -2,7 +2,7 @@
 id: x-f5e0d44b
 title: "Align the neutral JSON transport schema with batch and count-repeat validation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-16
