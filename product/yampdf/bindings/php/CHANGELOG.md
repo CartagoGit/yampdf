@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.11.2 - 2026-12-16
+
+### Changed
+
+- Declare installed SDK rendering operations
+
+### Fixed
+
+- Reject unsupported neutral render operations
+
 ## 0.11.2-alpha.1 - 2026-12-15
 
 ### Changed

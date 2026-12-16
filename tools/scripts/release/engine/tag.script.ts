@@ -2,6 +2,7 @@
 // Release Engine tag writer. It accepts only the exact main merge commit of
 // the certified develop-to-main PR and atomically pushes all release tags.
 // Registry and binary publication are deliberately absent.
+import { assertLiveReleaseStage, lifecycleStageFromPolicy } from './lifecycle.helper.ts';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -41,23 +42,23 @@ export function resolveTag(existingSha: string | null, remoteSha: string | null,
 	return existingSha === targetSha ? 'push' : 'create';
 }
 
-function verifyReleasePr(prNumber: number, candidateSha: string, targetSha: string): Promotion {
+function verifyReleasePr(prNumber: number, candidateSha: string, targetSha: string, runCommand: CommandRunner): Promotion {
 	const pr = readJson<Promotion>(execute('gh', ['pr', 'view', String(prNumber), '--json',
-		'number,state,baseRefName,headRefName,headRefOid,mergeCommit']), `PR #${prNumber}`);
+		'number,state,baseRefName,headRefName,headRefOid,mergeCommit'], runCommand), `PR #${prNumber}`);
 	assertMergedPromotion(pr, candidateSha, targetSha);
-	verifyPrChecks(runner, pr);
+	verifyPrChecks(runCommand, pr);
 	return pr;
 }
 
-function validateTarget(target: string, candidate: string, prNumber: number): void {
+function validateTarget(target: string, candidate: string, prNumber: number, runCommand: CommandRunner): void {
 	if (!SHA.test(target) || !SHA.test(candidate) || !Number.isSafeInteger(prNumber)) throw new Error('Invalid release certification inputs');
-	const main = execute('git', ['rev-parse', 'origin/main']);
+	const main = execute('git', ['rev-parse', 'origin/main'], runCommand);
 	if (main !== target) throw new Error(`Release target ${target} is not exact origin/main ${main}`);
-	verifyReleasePr(prNumber, candidate, target);
-	const candidateTree = execute('git', ['rev-parse', `${candidate}^{tree}`]);
-	const targetTree = execute('git', ['rev-parse', `${target}^{tree}`]);
+	verifyReleasePr(prNumber, candidate, target, runCommand);
+	const candidateTree = execute('git', ['rev-parse', `${candidate}^{tree}`], runCommand);
+	const targetTree = execute('git', ['rev-parse', `${target}^{tree}`], runCommand);
 	assertSameTree(candidateTree, targetTree);
-	verifyHostedCertification(runner, candidate);
+	verifyHostedCertification(runCommand, candidate);
 }
 
 function remoteTag(tag: string, runCommand: CommandRunner): string | null {
@@ -164,17 +165,19 @@ export function writeVerifiedTags(actions: readonly TagAction[], revision: strin
 	console.log(pending.length === 0 ? 'All release tags already point at the validated main merge.' : `Atomically pushed ${pending.length} release tag(s).`);
 }
 
-async function run(args: readonly string[]): Promise<void> {
+export async function runTag(args: readonly string[], runCommand = runner): Promise<void> {
 	const { revision, candidate, prNumber, expectedVersion, dryRun } = parseTagArguments(args);
-	execute('git', ['fetch', 'origin', '--tags']);
-	validateTarget(revision, candidate, prNumber);
+	execute('git', ['fetch', 'origin', '--tags'], runCommand);
+	const stage = lifecycleStageFromPolicy(execute('git', ['show', `${revision}:releases/policy.json`], runCommand));
+	assertLiveReleaseStage(expectedVersion, stage);
+	validateTarget(revision, candidate, prNumber, runCommand);
 
 	const registry = loadTargetRegistry(revision, ROOT);
 	const ledger = readJson<{
 		versions: Record<string, string>;
 		lastRelease?: { versions?: Record<string, string> };
-	}>(execute('git', ['show', `${revision}:releases/state.json`]), 'Release ledger at main merge');
-	const projectManifest = readJson<{ version?: string }>(execute('git', ['show', `${revision}:package.json`]), 'Project manifest at main merge');
+	}>(execute('git', ['show', `${revision}:releases/state.json`], runCommand), 'Release ledger at main merge');
+	const projectManifest = readJson<{ version?: string }>(execute('git', ['show', `${revision}:package.json`], runCommand), 'Project manifest at main merge');
 	const componentVersions: Record<string, string> = {};
 	for (const [id, definition] of Object.entries(registry.components)) {
 		if (!definition.tagPrefix) continue;
@@ -188,7 +191,7 @@ async function run(args: readonly string[]): Promise<void> {
 	const notes = buildReleaseNotes({
 		root: ROOT,
 		revision,
-		repositoryUrl: `https://github.com/${githubRepository(execute('git', ['remote', 'get-url', 'origin']))}`,
+		repositoryUrl: `https://github.com/${githubRepository(execute('git', ['remote', 'get-url', 'origin'], runCommand))}`,
 		projectTag: `v${projectManifest.version}`,
 	});
 	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry, { revision, root: ROOT })
@@ -197,19 +200,19 @@ async function run(args: readonly string[]): Promise<void> {
 			if (body === undefined) throw new Error(`No deterministic release notes were generated for ${tag}`);
 			return { tag, message: `${message}\n\n${body}` };
 		});
-	const actions = verifyPlannedTags(tags, revision, runner);
+	const actions = verifyPlannedTags(tags, revision, runCommand);
 
 	if (dryRun) {
 		for (const { tag, action } of actions) console.log(`would ${action} ${tag} at ${revision}`);
 		return;
 	}
 
-	writeVerifiedTags(actions, revision, runner);
-	await publishExistingTags([`--revision=${revision}`, `--version=${expectedVersion}`, '--apply'], ROOT, runner);
+	writeVerifiedTags(actions, revision, runCommand);
+	await publishExistingTags([`--revision=${revision}`, `--version=${expectedVersion}`, '--apply'], ROOT, runCommand);
 }
 
 if (import.meta.main) {
-	try { await run(process.argv.slice(2)); }
+	try { await runTag(process.argv.slice(2)); }
 	catch (error) {
 		console.error(`TAG REFUSED: ${error instanceof Error ? error.message : String(error)}`);
 		process.exitCode = 1;

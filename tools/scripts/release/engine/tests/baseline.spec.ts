@@ -594,6 +594,65 @@ test('alpha Git history uses reachable numeric counters and replay ignores untag
 	}
 }, 30_000);
 
+test('pre-alpha prepare recovers only from the exact published annotated alpha ancestor', () => {
+	const fixture = createFixture();
+	const { root } = fixture;
+	try {
+		const enginePath = 'tools/scripts/release/engine';
+		for (const path of [enginePath, 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
+			cpSync(join(ROOT, path), join(root, path), { recursive: true });
+		}
+		const write = (file: string, value: unknown) => writeFileSync(join(root, file), JSON.stringify(value));
+		const coreOnly = { ...fixture.registry, components: { core: fixture.registry.components.core } };
+		write('releases/components.json', coreOnly);
+		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
+		write('releases/policy.json', fixturePolicy);
+		write('package.json', { version: '0.1.0-alpha.1' });
+		git(['add', 'package.json', 'releases/policy.json', 'releases/components.json'], root);
+		git(['commit', '-qm', 'test: prepare the historical rehearsal'], root);
+		const alphaSource = git(['rev-parse', 'HEAD'], root).trim();
+		const tag = 'v0.1.0-alpha.1';
+		const ledger = (revision: string) => write('releases/state.json', {
+			versions: { core: '0.1.0' }, published: {},
+			lastRelease: { tag, revision, versions: { core: '0.1.0' } },
+		});
+		const prepare = () => Bun.spawnSync([process.execPath, join(root, enginePath, 'prepare.script.ts'), '--dry-run', '--json'], { cwd: root });
+		const expectRejected = () => {
+			const result = prepare();
+			expect(result.exitCode).toBe(1);
+			expect(result.stderr.toString()).toContain('package.json carries 0.1.0-alpha.1');
+		};
+		ledger(alphaSource);
+		expectRejected();
+		git(['tag', tag, alphaSource], root);
+		expectRejected();
+		git(['tag', '-d', tag], root);
+		git(['tag', '-a', tag, fixture.baseline, '-m', 'wrong tagged version'], root);
+		ledger(fixture.baseline);
+		expectRejected();
+		git(['tag', '-d', tag], root);
+		const unrelated = git(['commit-tree', `${alphaSource}^{tree}`, '-p', fixture.baseline, '-m', 'unrelated alpha'], root).trim();
+		git(['tag', '-a', tag, unrelated, '-m', 'unrelated alpha'], root);
+		ledger(unrelated);
+		expectRejected();
+		git(['tag', '-d', tag], root);
+		git(['tag', '-a', tag, alphaSource, '-m', 'published alpha'], root);
+		ledger(alphaSource);
+		git(['add', 'releases/state.json'], root);
+		git(['commit', '-qm', 'test: record the historical release'], root);
+		const before = git(['status', '--porcelain', '--untracked-files=no'], root);
+		const result = prepare();
+		expect(result.exitCode, result.stderr.toString() || result.stdout.toString()).toBe(0);
+		expect(JSON.parse(result.stdout.toString())).toMatchObject({
+			dryRun: true, project: { currentVersion: '0.0.1', nextVersion: '0.1.0', stage: 'pre-alpha' },
+		});
+		expect(git(['status', '--porcelain', '--untracked-files=no'], root)).toBe(before);
+	} finally {
+		fixture.cleanup();
+	}
+}, 30_000);
+
 test('only an explicit plan CLI option previews alpha or beta and projects to Python', () => {
 	const fixture = createFixture();
 	try {

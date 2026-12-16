@@ -21,8 +21,11 @@ const archive = 'synthetic certified SDK bytes';
 const artifactHash = createHash('sha256').update(archive).digest('hex');
 const integrity = `sha512-${createHash('sha512').update(archive).digest('base64')}`;
 
-function fixture(initialRequest = request) {
+function fixture(initialRequest = request, lifecycleStage = 'production') {
 	const request = initialRequest;
+	const version = request.tsTag.slice('ts/v'.length);
+	const name = `yampdf-${version}.tgz`;
+	const tarball = `${registry}/yampdf/-/${name}`;
 	const root = mkdtempSync(join(tmpdir(), 'record-npm-spec-'));
 	roots.push(root);
 	const git = (...args: string[]) => execFileSync('git', ['-c', 'user.name=Release Fixture', '-c', 'user.email=fixture@example.invalid', ...args], { cwd: root, encoding: 'utf8' }).trim();
@@ -30,7 +33,8 @@ function fixture(initialRequest = request) {
 	mkdirSync(join(root, 'releases'));
 	const statePath = join(root, 'releases/state.json');
 	writeFileSync(statePath, JSON.stringify({ versions: { ts: version } }));
-	git('add', 'releases/state.json');
+	writeFileSync(join(root, 'releases/policy.json'), JSON.stringify({ versioning: { lifecycleStage } }));
+	git('add', 'releases/state.json', 'releases/policy.json');
 	git('commit', '-qm', 'Fixture source');
 	const commit = git('rev-parse', 'HEAD');
 	git('update-ref', 'refs/remotes/origin/main', commit);
@@ -260,20 +264,62 @@ test('records a delayed older receipt without regressing the current pointer', a
 	expect(setup.state()).not.toBe(before);
 });
 
+test('updates the certified pre-alpha default while preserving the previous alpha receipt', async () => {
+	const setup = fixture(request, 'pre-alpha');
+	const alphaVersion = '0.14.0-alpha.1';
+	const previous = { version: alphaVersion, commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'alpha' };
+	setup.ledger.published.ts = alphaVersion;
+	setup.ledger.components.ts.publishedVersion = alphaVersion;
+	setup.ledger.publicationReceipts.ts = { ...previous, versions: { [alphaVersion]: previous } };
+	setup.save();
+	setup.tags.alpha = alphaVersion;
+	setup.tags.latest = alphaVersion;
+	await rejectsWithoutWriting(setup, 'latest tag');
+	setup.tags.latest = version;
+	expect(await setup.record()).toBe(true);
+	const recorded = JSON.parse(setup.state());
+	expect(recorded.published.ts).toBe(version);
+	expect(recorded.publicationReceipts.ts).toMatchObject({
+		version, latest: version, versions: { [alphaVersion]: previous, [version]: { version } },
+	});
+	expect(await setup.record()).toBe(false);
+});
+
+test('revalidates an exact historical alpha receipt without selecting it as the default', async () => {
+	const alpha = '0.1.3-alpha.1';
+	const previous = { version, commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'prealpha' };
+	const setup = fixture({ ...request, projectTag: 'v0.2.0-alpha.1', tsTag: `ts/v${alpha}` }, 'pre-alpha');
+	setup.tags.alpha = alpha;
+	setup.tags.prealpha = version;
+	setup.tags.latest = version;
+	setup.ledger.published.ts = version;
+	setup.ledger.components.ts.publishedVersion = version;
+	setup.ledger.publicationReceipts.ts = previous;
+	setup.save();
+
+	expect(await setup.record()).toBe(true);
+	const recorded = JSON.parse(setup.state());
+	expect(recorded.published.ts).toBe(version);
+	expect(recorded.publicationReceipts.ts).toMatchObject({
+		...previous, versions: { [alpha]: { version: alpha, channel: 'alpha', latest: version } },
+	});
+	expect(await setup.record()).toBe(false);
+});
+
 test('uses lifecycle priority over numeric version and advances cross-channel observations', async () => {
 	const setup = fixture();
 	setup.ledger.publicationReceipts.ts = {
-		version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable',
-		channelVersion: '0.1.2', latest: '0.1.2', channelObservation: { channel: 'stable', version: '0.1.2', latest: '0.1.2', observedAt: 'old' },
+		version: '1.0.0', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable',
+		channelVersion: '1.0.0', latest: '1.0.0', channelObservation: { channel: 'stable', version: '1.0.0', latest: '1.0.0', observedAt: 'old' },
 		versions: {
-			'0.1.2': { version: '0.1.2', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable' },
+			'1.0.0': { version: '1.0.0', commit: 'a'.repeat(40), sha256: 'c'.repeat(64), channel: 'stable' },
 			'9.0.0-beta.1': { version: '9.0.0-beta.1', commit: 'b'.repeat(40), sha256: 'd'.repeat(64), channel: 'beta' },
 		},
 	};
 	setup.save();
 	await setup.record();
 	const ledger = JSON.parse(setup.state());
-	expect(ledger.publicationReceipts.ts.version).toBe('0.1.2');
+	expect(ledger.publicationReceipts.ts.version).toBe('1.0.0');
 	expect(ledger.publicationReceipts.ts.channelObservation.channel).toBe('prealpha');
 });
 

@@ -91,3 +91,61 @@ for (const dotnet of [false, true]) {
 		}
 	});
 }
+
+const runProof = steps.find(({ name }) => name === 'Run selected SDK Preview and browser proofs')?.run;
+const fakeBun = `#!/usr/bin/env bash
+set -eu
+if [[ "$1" == test ]]; then
+  [[ -z "\${GH_TOKEN+x}" ]]
+  for argument; do
+    case "$argument" in
+      --reporter-outfile=*) printf '%s\\n' sample-junit > "\${argument#*=}" ;;
+    esac
+  done
+  printf '%s\\n' test-output
+  exit "$TEST_STATUS"
+fi
+shift
+while (( $# )); do
+  if [[ "$1" == --record-junit ]]; then
+    [[ -z "\${GH_TOKEN+x}" ]]
+    [[ -f "$2" ]]
+    printf '%s\\n' "$2" > "$RUNNER_TEMP/recorded-junit-path"
+    exit 0
+  fi
+  shift
+done
+`;
+
+test.each([0, 7])('the packaged step forwards JUnit only after bun test exits zero (status %i)', (status) => {
+	expect(runProof).toBeDefined();
+	const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview junit '));
+	try {
+		const fakeBin = join(scratch, 'bin');
+		mkdirSync(fakeBin);
+		writeFileSync(join(fakeBin, 'bun'), fakeBun, { mode: 0o755 });
+		const result = Bun.spawnSync(['bash', '--noprofile', '--norc', '-eo', 'pipefail', '-c', runProof!], {
+			cwd: scratch,
+			env: {
+				PATH: `${fakeBin}:${process.env.PATH}`,
+				GITHUB_WORKSPACE: scratch,
+				RUNNER_TEMP: scratch,
+				PROJECT_COMMIT: 'synthetic-revision',
+				PROJECT_TAG: 'v0.33.0-alpha.1',
+				PROMOTION_PR: '42',
+				GH_TOKEN: 'synthetic',
+				TEST_STATUS: String(status),
+			},
+		});
+		expect(result.exitCode, result.stderr.toString()).toBe(status);
+		expect(readFileSync(join(scratch, 'preview-sdk-test.log'), 'utf8')).toBe('test-output\n');
+		const recorded = join(scratch, 'recorded-junit-path');
+		if (status === 0) {
+			expect(readFileSync(recorded, 'utf8').trim()).toBe(join(scratch, 'preview-sdk-junit.xml'));
+		} else {
+			expect(() => readFileSync(recorded)).toThrow();
+		}
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
+});

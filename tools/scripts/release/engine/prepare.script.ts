@@ -14,11 +14,11 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
-import { tagRevision } from './git.helper.ts';
+import { git, readFile, tagRevision } from './git.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
-import { applyBump, formatManifestVersion, formatPep440Version, formatVersion, parseVersion } from './version.helper.ts';
+import { applyBump, compareVersions, formatManifestVersion, formatPep440Version, formatVersion, parseVersion, tryParseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
 import { phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
@@ -107,7 +107,21 @@ const projectManifestPath = join(ROOT, 'package.json');
 const projectManifestBefore = readFileSync(projectManifestPath, 'utf8');
 const projectManifest = JSON.parse(projectManifestBefore) as { version: string };
 const { currentVersion, nextVersion, stage } = plan.project;
-if (projectManifest.version !== currentVersion && projectManifest.version !== nextVersion) {
+function isPublishedPrereleaseRecovery(version: string): boolean {
+	if (plan.project.prerelease || stage !== 'pre-alpha' || tryParseVersion(version)?.prerelease?.channel !== 'alpha') return false;
+	if (compareVersions(version, nextVersion) >= 0 || ledger.lastRelease?.tag !== `v${version}`) return false;
+	const ref = `refs/tags/v${version}`;
+	const revision = tagRevision(ref, ROOT);
+	if (!revision || revision !== ledger.lastRelease.revision) return false;
+	if (git(['cat-file', '-t', ref], ROOT).trim() !== 'tag') return false;
+	try { git(['merge-base', '--is-ancestor', revision, target], ROOT); }
+	catch { return false; }
+	const manifest = readFile(revision, 'package.json', ROOT);
+	return manifest !== null && JSON.parse(manifest).version === version;
+}
+
+if (projectManifest.version !== currentVersion && projectManifest.version !== nextVersion
+	&& !isPublishedPrereleaseRecovery(projectManifest.version)) {
 	throw new Error(`package.json carries ${projectManifest.version}; expected ${currentVersion} or ${nextVersion}`);
 }
 const projectManifestAfter = projectManifestBefore.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${nextVersion}$2`);
