@@ -30,7 +30,7 @@ On develop a2ad391e62d85277ab8fafa2b903e8e7abbb700e, .NET 8.0.423 and the pinned
 - global_gate: none
 
 ### S1 — Validate image-evidence opt-in at the .NET PDF-only entry point
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/dotnet/smoke/Program.cs`
 - **Gate**: type
 - **Decisions**: Reject JSON boolean true with YamPdfException INVALID_INPUT/render before serialization and process launch. Preserve cancellation precedence, caller JsonObject ownership, absent and false options, and the worker's typed diagnostic for non-boolean values. Use the existing consumer smoke and a local recording worker for the pre-launch check. Keep ParseFrame exact and use the pinned real worker for ordinary render controls.
@@ -38,6 +38,8 @@ On develop a2ad391e62d85277ab8fafa2b903e8e7abbb700e, .NET 8.0.423 and the pinned
   - "Run `dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj --no-restore` into a scratch feed and restore the existing consumer with `dotnet restore product/yampdf/bindings/dotnet/smoke/Consumer.csproj --source "$YAMPDF_TEST_FEED" -p:YamPdfReleaseVersion="$YAMPDF_TEST_VERSION"`."
   - "Run `dotnet run --no-restore --project product/yampdf/bindings/dotnet/smoke/Consumer.csproj -p:YamPdfReleaseVersion="$YAMPDF_TEST_VERSION"` with the verified offline worker to cover absent and false evidence, preserved inputs and malformed fields. With an explicit marker worker, true returns INVALID_INPUT/render before process launch and pre-cancellation retains precedence."
   - "Run `bun run validate` and verify the existing public API snapshot is unchanged."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
