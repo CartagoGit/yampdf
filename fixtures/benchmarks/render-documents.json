@@ -1,0 +1,55 @@
+{
+	"version": 1,
+	"documents": {
+		"invoice": {
+			"language": "en",
+			"direction": "ltr",
+			"title": "Invoice",
+			"items": ["Field notebook", "Linen folder", "Archive labels", "Postal sleeve"],
+			"style": "table",
+			"widthMm": 210,
+			"heightMm": 297,
+			"rows": 12
+		},
+		"label": {
+			"language": "es",
+			"direction": "ltr",
+			"title": "Etiqueta de envío",
+			"items": ["Madrid", "Zaragoza", "Sevilla", "Valencia"],
+			"style": "grid",
+			"widthMm": 100,
+			"heightMm": 60,
+			"rows": 4
+		},
+		"report": {
+			"language": "en",
+			"direction": "ltr",
+			"title": "Quarterly operations report",
+			"items": ["Planning", "Capacity", "Fulfilment", "Returns"],
+			"style": "paged",
+			"widthMm": 210,
+			"heightMm": 297,
+			"rows": 90
+		},
+		"multilingual": {
+			"language": "ar",
+			"direction": "rtl",
+			"title": "التقرير الدولي",
+			"items": ["مرحبا بالعالم", "Información", "日本語", "Résumé"],
+			"style": "grid",
+			"widthMm": 210,
+			"heightMm": 297,
+			"rows": 8
+		},
+		"media": {
+			"language": "en",
+			"direction": "ltr",
+			"title": "Media inventory",
+			"items": ["Vector chart", "Raster swatch", "Text sample", "Grid"],
+			"style": "media",
+			"widthMm": 210,
+			"heightMm": 297,
+			"rows": 16
+		}
+	}
+}
