@@ -40,6 +40,9 @@ The release helper allowed a next-stage planning preview to open a live alpha pr
   - "Run `bun test tools/scripts/release/engine/tests/baseline.spec.ts --bail` for pre-alpha preparation after an already published alpha. The exact annotated ancestor may be normalized to the new plan. Unrelated or untagged project versions are rejected. The default plan remains pre-alpha and dry-run leaves the tree unchanged."
   - "Run `bun test tools/scripts/package/npm-release.spec.ts tools/scripts/release/engine/tests/record-npm.spec.ts --bail`. Test a public alpha marker plus alpha latest while pinned pre-alpha, a new certified pre-alpha selecting its version for latest, and independent initial/existing release records. Verify historic alpha remains in receipt history while the default becomes pre-alpha. Cover eligible beta and stable preferences, stale default/refusal and failed workflow/provenance checks."
   - "Run `bun run typecheck` and `bun run validate`. Keep current release orchestration OIDC-only and preserve the single npm tarball and eight certified native assets."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/release_gates.spec.ts @bb0a042
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/baseline.spec.ts @bb0a042
+- criterion-evidence: 3 pass tools/scripts/package/npm-release.spec.ts @bb0a042
 
 ## acceptance
 
