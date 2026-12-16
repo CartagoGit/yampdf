@@ -39,6 +39,8 @@ Lifecycle stage: pre-alpha.
 - Reject unsupported neutral render operations
 - Explain Chromium setup to installed SDK consumers
 - Validate PDF inspection worker results
+- Preserve template margins when setting page size
+- Enforce offline policy and recycle intervals across render batches
 
 ## [0.32.0] - 2026-12-15
 
