@@ -2,15 +2,15 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records verified public registry versions; `publicationReceipts` records the supporting registry and workflow evidence; `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.13.0",
-    "ts": "0.14.1",
-    "python": "0.13.0",
+    "core": "0.13.1",
+    "ts": "0.14.2",
+    "python": "0.13.1",
     "php": "0.11.3",
-    "go": "0.2.4",
-    "dotnet": "0.2.4",
-    "preview": "0.6.4",
-    "java": "0.2.4",
-    "runner": "0.1.15",
+    "go": "0.2.5",
+    "dotnet": "0.2.5",
+    "preview": "0.6.5",
+    "java": "0.2.5",
+    "runner": "0.1.16",
     "downloads": "0.1.6",
     "benchmarks": "0.1.6"
   },
@@ -18,20 +18,20 @@
     "ts": "0.14.0"
   },
   "lastRelease": {
-    "tag": "v0.33.0",
-    "revision": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+    "tag": "v0.34.0",
+    "revision": "708294a913d71109396d6e19841032686a51b717",
     "versions": {
       "core": "0.13.0",
-      "ts": "0.14.0",
-      "python": "0.12.3",
-      "php": "0.11.2",
-      "go": "0.2.3",
-      "dotnet": "0.2.3",
-      "java": "0.2.3",
-      "preview": "0.6.3",
-      "runner": "0.1.14",
+      "ts": "0.14.1",
+      "python": "0.13.0",
+      "php": "0.11.3",
+      "go": "0.2.4",
+      "dotnet": "0.2.4",
+      "java": "0.2.4",
+      "preview": "0.6.4",
+      "runner": "0.1.15",
       "benchmarks": "0.1.6",
-      "downloads": "0.1.5"
+      "downloads": "0.1.6"
     }
   },
   "publishedAt": "",
@@ -43,56 +43,56 @@
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.14.0",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.14.1",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": "0.14.0",
       "adoptedCoreVersion": "0.13.0",
-      "lastPublishedVersion": "0.14.0-alpha.1"
+      "lastPublishedVersion": "0.14.0"
     },
     "python": {
-      "releasedVersion": "0.12.3",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.13.0",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.13.0"
     },
     "php": {
-      "releasedVersion": "0.11.2",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.11.3",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.11.2"
     },
     "go": {
-      "releasedVersion": "0.2.3",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.2.4",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.13.0"
     },
     "dotnet": {
-      "releasedVersion": "0.2.3",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.2.4",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.13.0"
     },
     "preview": {
-      "releasedVersion": "0.6.3",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.6.4",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.13.0"
     },
     "java": {
-      "releasedVersion": "0.2.3",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.2.4",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.13.0"
     },
     "runner": {
-      "releasedVersion": "0.1.14",
-      "releasedCommit": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+      "releasedVersion": "0.1.15",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.5",
-      "releasedCommit": "7625c5644d2afde7f5c50c26ba534e22e486f39f",
+      "releasedVersion": "0.1.6",
+      "releasedCommit": "708294a913d71109396d6e19841032686a51b717",
       "publishedVersion": null
     },
     "benchmarks": {
