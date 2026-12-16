@@ -192,7 +192,7 @@ def _reject_pdf_only_worker_options(job: dict) -> str:
 
 
 def _pdf_result(result: object, operation: str) -> bytes:
-    if not isinstance(result, bytes):
+    if not isinstance(result, bytes) or not result:
         raise YamPdfError("IO_ERROR", operation, "worker returned a non-PDF result")
     return result
 
@@ -420,8 +420,8 @@ def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
 
 
 def merge(inputs: Sequence[str], *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
-    return _run([{"contractVersion": 0, "operation": "merge", "inputs": list(inputs)}],
-                engine_path, timeout, working_directory=".")[0]
+    job = {"contractVersion": 0, "operation": "merge", "inputs": list(inputs)}
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "merge")
 
 
 def merge_files(file_paths: Sequence[str], output_path: str, *, overwrite: bool = False,
@@ -470,14 +470,14 @@ def merge_bytes(inputs: Sequence[Union[bytes, bytearray]], *,
 
     job = {"contractVersion": CONTRACT_VERSION, "operation": "merge",
            "inputsBase64": [base64.b64encode(value).decode("ascii") for value in owned]}
-    return _run([job], engine_path, timeout)[0]
+    return _pdf_result(_run([job], engine_path, timeout)[0], "merge")
 
 
 def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = None,
           timeout: float = 120.0) -> list:
-    return _run([{"contractVersion": 0, "operation": "split",
-                  "inputs": [pdf_path], "ranges": list(ranges)}],
-                engine_path, timeout, expected=len(ranges), working_directory=".")
+    job = {"contractVersion": 0, "operation": "split", "inputs": [pdf_path], "ranges": list(ranges)}
+    results = _run([job], engine_path, timeout, expected=len(ranges), working_directory=".")
+    return [_pdf_result(result, "split") for result in results]
 
 
 def arrange_pages(inputs: Sequence[str], selections: Sequence[PageSelection], *,
@@ -495,7 +495,7 @@ def arrange_pages(inputs: Sequence[str], selections: Sequence[PageSelection], *,
     }
     if selection_order is not None:
         job["selectionOrder"] = selection_order
-    return _run([job], engine_path, timeout, working_directory=".")[0]
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "arrangePages")
 
 
 class CatalogInspection(TypedDict):
@@ -640,7 +640,7 @@ def sign_pdf(pdf_path: str, signer_alias: str, *, signature_kind: str = "certifi
         raise YamPdfError("INVALID_INPUT", "signPdf", f"inputs[0] must be a non-empty path no longer than {MAX_SIGNATURE_PATH_BYTES} bytes")
     job = {"contractVersion": CONTRACT_VERSION, "operation": "signPdf", "inputs": [pdf_path]}
     job.update(_signing_options("signPdf", signer_alias, signature_kind, certifier_alias, output_path, overwrite))
-    return _run([job], engine_path, timeout, working_directory=".")[0]
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "signPdf")
 
 
 def sign_pdf_bytes(pdf: Union[bytes, bytearray], signer_alias: str, *, signature_kind: str = "certification",
@@ -656,7 +656,7 @@ def sign_pdf_bytes(pdf: Union[bytes, bytearray], signer_alias: str, *, signature
     job = {"contractVersion": CONTRACT_VERSION, "operation": "signPdf",
            "bytesBase64": base64.b64encode(owned).decode("ascii")}
     job.update(_signing_options("signPdf", signer_alias, signature_kind, certifier_alias, output_path, overwrite))
-    return _run([job], engine_path, timeout, working_directory=".")[0]
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "signPdf")
 
 
 def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
@@ -668,7 +668,7 @@ def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
         job["margin"] = margin
     if gap is not None:
         job["gap"] = gap
-    return _run([job], engine_path, timeout, working_directory=".")[0]
+    return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], "compose")
 
 
 def save(pdf: bytes, path: str, *, overwrite: bool = False) -> str:
