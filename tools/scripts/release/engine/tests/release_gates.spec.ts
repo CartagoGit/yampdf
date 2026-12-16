@@ -1,0 +1,657 @@
+#!/usr/bin/env bun
+// Release Engine — release gate tests. The per-component changelogs and
+// the per-component tags are the last pieces of "each component publishes
+// on its own": these tests prove the gates really catch a missing or stale
+// changelog, and that the tag plan is what the registry declares.
+//
+// Usage: bun test tools/scripts/release/engine/tests/
+import { test, expect } from 'bun:test';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, releasePlan, runRelease } from '../../release.script.ts';
+import { resolveTag, runTag } from '../tag.script.ts';
+import type { CommandResult, CommandRunner } from '../../release.script.ts';
+import { SURFACES } from '../../../ci/certification.script.ts';
+import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
+import { checkChangelogs, changelogPath, renderChangelog, writeComponentChangelogs } from '../changelog_files.service.ts';
+import { extractSurface, sdkSnapshotSymbols } from '../surface.analyzer.ts';
+
+const registry = loadRegistry(ROOT);
+const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
+
+test('every released component has a changelog next to it', () => {
+	for (const [id, def] of Object.entries(registry.components)) {
+		if (!releasesFromGit(def) || !ledger.versions[id]) continue;
+		const path = changelogPath(def.path);
+		expect(existsSync(join(ROOT, path)), `${id} → ${path}`).toBe(true);
+	}
+});
+
+test('Go, .NET and Java stay Git-only and preserve their product release prefixes', () => {
+	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
+		const component = registry.components[id]!;
+		expect(component.tagPrefix).toBe(prefix);
+		expect(component.registry).toBeNull();
+		expect(component.manifest).toBeNull();
+		expect(component.publishable).toBe(false);
+		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
+	}
+});
+
+test('only the Go SDK opts into a nested module tag', () => {
+	const go = registry.components.go!;
+	expect(Object.entries(registry.components).filter(([, component]) => component.goModuleRepository).map(([id]) => id)).toEqual(['go']);
+	const module = readFileSync(join(ROOT, go.path, 'go.mod'), 'utf8').match(/^module\s+(\S+)/mu)?.[1];
+	expect(module).toBe(`${go.goModuleRepository}/${go.path}`);
+});
+
+test('Git-only SDKs have nonempty checked public API snapshots', () => {
+	for (const id of ['go', 'dotnet', 'java']) {
+		const component = registry.components[id]!;
+		const [snapshotPath] = component.publicApi;
+		expect(snapshotPath).toBe(`${component.path}/api.snapshot.json`);
+		const symbols = sdkSnapshotSymbols(readFileSync(join(ROOT, snapshotPath!), 'utf8'), snapshotPath!);
+		expect(symbols.length, `${id} public API snapshot is empty`).toBeGreaterThan(0);
+	}
+});
+
+test('every component changelog documents the version the ledger records', () => {
+	const problems = checkChangelogs(registry, ledger.versions, ROOT);
+	expect(problems.map((p) => `${p.component}: ${p.problem}`)).toEqual([]);
+});
+
+test('a stale changelog is detected and named (the check is not vacuous)', () => {
+	// A ledger version the changelog does not mention must be reported.
+	const problems = checkChangelogs(registry, { ...ledger.versions, ts: '9.9.9' }, ROOT);
+	expect(problems.length).toBeGreaterThan(0);
+	expect(problems.some((p) => p.component === 'ts')).toBe(true);
+});
+
+test('a Git-only component changelog must match its recorded version', () => {
+	const problems = checkChangelogs(registry, { ...ledger.versions, preview: '99.0.0' }, ROOT);
+	expect(problems.some((p) => p.component === 'preview')).toBe(true);
+	const javaProblems = checkChangelogs(registry, { ...ledger.versions, java: '99.0.0' }, ROOT);
+	expect(javaProblems.some((p) => p.component === 'java')).toBe(true);
+});
+
+test('the changelog entry describes the consumer view, not the internals', () => {
+	const text = renderChangelog(null, {
+		nextVersion: '0.3.0',
+		reason: 'implementation changed',
+		apiChange: { added: ['bindings/ts/src/index.ts::function:render'], changed: [], deprecated: [], removed: [] },
+	}, 'YamPdf TypeScript/JavaScript binding', 'npm', '0.1.1');
+	expect(text).toContain('## 0.3.0');
+	expect(text).toContain('Updated YamPdf Core to 0.1.1.');
+	expect(text).toContain('render');
+	expect(text).toContain('nothing here is typed by hand');
+});
+
+test('the core changelog does not claim to adopt a core', () => {
+	const text = renderChangelog(null, {
+		nextVersion: '0.1.2',
+		reason: 'implementation changed',
+		apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+	}, 'YamPdf Rust core', 'crates.io', null);
+	expect(text).not.toContain('Updated YamPdf Core to');
+});
+
+test('every registry package and Preview declare a component Git tag prefix', () => {
+	const required = Object.entries(registry.components).filter(([id, def]) => def.publishable || id === 'preview');
+	for (const [id, def] of required) expect(def.tagPrefix, id).toBe(`${id}/v`);
+});
+
+test('Git release prefixes are unique', () => {
+	const prefixes = Object.values(registry.components).filter(releasesFromGit).map((definition) => definition.tagPrefix);
+	expect(new Set(prefixes).size).toBe(prefixes.length);
+	expect(prefixes.every((prefix) => prefix?.endsWith('/v'))).toBe(true);
+});
+
+// --- regressions found by the independent review -----------------------------
+
+test('the first component changelog is byte-identical after refreshing the same release', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-first-changelog-'));
+	try {
+		const component = registry.components.ts!;
+		mkdirSync(join(root, component.path), { recursive: true });
+		const relativePath = changelogPath(component.path);
+		const path = join(root, relativePath);
+		writeFileSync(path, '# TypeScript changelog\n');
+		const plan = {
+			baseline: 'HEAD',
+			target: 'HEAD',
+			components: [{
+				component: 'ts',
+				reason: 'First component release',
+				apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+			}],
+		};
+		const versions = { ts: '0.1.0' };
+		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([relativePath]);
+		const first = readFileSync(path, 'utf8');
+		expect(first).toContain('## 0.1.0 - ');
+		expect(first.endsWith('\n\n')).toBe(false);
+		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([]);
+		expect(readFileSync(path, 'utf8')).toBe(first);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
+
+test('a second release does NOT duplicate the changelog preamble', () => {
+	// Reviewer finding: the old header block was kept, so the second entry
+	// repeated the whole preamble — an invalid Keep a Changelog document.
+	const first = renderChangelog(null, {
+		nextVersion: '0.2.0',
+		reason: 'x',
+		apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+	}, 'YamPdf TS binding', 'npm', '0.1.1');
+	const second = renderChangelog(first, {
+		nextVersion: '0.2.1',
+		reason: 'y',
+		apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+	}, 'YamPdf TS binding', 'npm', '0.1.1');
+	expect(second.match(/nothing here is typed by hand/g)?.length ?? 0).toBe(1);
+	expect(second.match(/^## /gm)?.length ?? 0).toBe(2);
+	expect(second).toContain('## 0.2.0');
+	expect(second).toContain('## 0.2.1');
+});
+
+test('the public surface of every binding is NOT empty', () => {
+	// Reviewer finding: the PHP binding's surface was almost empty (only
+	// the client class), so a breaking change in its functional API would
+	// have gone UNDETECTED and the engine would publish a patch.
+	for (const [id, def] of Object.entries(registry.components)) {
+		if (!def.publishable) continue;
+		const surface = extractSurface('HEAD', id, def.kind, def.publicApi);
+		expect(surface.symbols.length, `${id} public surface is empty`).toBeGreaterThan(0);
+	}
+});
+
+test('every binding publishes its version() in its surface', () => {
+	for (const id of ['ts', 'python', 'php']) {
+		const def = registry.components[id]!;
+		const surface = extractSurface('HEAD', id, def.kind, def.publicApi);
+		const names = surface.symbols.map((s) => s.name.split('::').pop() ?? '');
+		expect(names.some((n) => n.endsWith(':version')), `${id} does not publish version()`).toBe(true);
+	}
+});
+
+test('a symbol is counted ONCE even when it is re-exported', () => {
+	// A re-export and its declaration are the same published symbol: two
+	// entries would make every plan report a false "added".
+	const def = registry.components.ts!;
+	const surface = extractSurface('HEAD', 'ts', def.kind, def.publicApi);
+	const bare = surface.symbols.map((s) => (s.name.split('::').pop() ?? '').split(':').pop() ?? '');
+	expect(new Set(bare).size).toBe(bare.length);
+});
+
+test('an unchanged re-export is NOT reported as changed', () => {
+	// A false "changed" would make the engine publish a BREAKING version.
+	const def = registry.components.ts!;
+	const surface = extractSurface('HEAD', 'ts', def.kind, def.publicApi);
+	const reExported = surface.symbols.filter((s) => s.reExport);
+	for (const s of reExported) {
+		expect(s.signature, s.name).not.toContain('export function');
+		expect(s.signature.length, s.name).toBeLessThan(160);
+	}
+});
+
+test('release certification requires the exact candidate and every recorded surface', () => {
+	const candidate = 'a'.repeat(40);
+	const valid = JSON.stringify({
+		candidateSha: candidate,
+		covered: true,
+		surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+	});
+	expect(assertCertification(valid, candidate).covered).toBe(true);
+	expect(() => assertCertification(valid, 'b'.repeat(40))).toThrow('exact candidate');
+	expect(() => assertCertification(JSON.stringify({
+		candidateSha: candidate, covered: true,
+		surfaces: SURFACES.filter(({ name }) => name !== 'docs').map(({ name }) => ({ name, covered: true })),
+	}), candidate)).toThrow('exact candidate');
+	expect(() => assertCertification(JSON.stringify({
+		candidateSha: candidate, covered: true,
+		surfaces: SURFACES.map(({ name }) => ({ name, covered: name !== 'preview' })),
+	}), candidate)).toThrow('exact candidate');
+});
+
+test('release checks recognize skipped certification surfaces by their actual workflow names', () => {
+	const required = [{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'SUCCESS' }];
+	assertGreenChecks([
+		...required,
+		{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'success' },
+		{ name: 'bindings-tier1', state: 'SKIPPED' },
+		{ name: 'core-suite', state: 'SKIPPED' },
+		{ name: 'preview-suite', state: 'SKIPPED' },
+		{ name: 'docs-suite', state: 'SKIPPED' },
+		{ name: 'mcp-suite', state: 'SKIPPED' },
+		{ name: 'Offline PDF-only worker (${{ matrix.platform }})', state: 'SKIPPED' },
+		{ name: 'Offline PDF-only worker (windows-x64)', state: 'SKIPPING' },
+	]);
+	for (const name of ['changes', 'unrelated', 'Offline PDF-only worker (unknown-platform)']) {
+		expect(() => assertGreenChecks([...required, { name, state: 'SKIPPED' }])).toThrow(`${name} is SKIPPED`);
+	}
+	for (const state of ['FAILURE', 'CANCELLED', 'IN_PROGRESS', 'PENDING']) {
+		expect(() => assertGreenChecks([...required, { name: 'mcp-suite', state }])).toThrow(`mcp-suite is ${state}`);
+	}
+	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'SKIPPED' }])).toThrow('gate');
+	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }])).toThrow('gate');
+});
+
+test('promotion must match exact develop candidate and exact main merge commit', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const promotion = { number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop', headRefOid: candidate, mergeCommit: { oid: main } };
+	assertMergedPromotion(promotion, candidate, main);
+	expect(() => assertMergedPromotion({ ...promotion, headRefOid: 'c'.repeat(40) }, candidate, main)).toThrow('exact merged');
+	expect(() => assertMergedPromotion(promotion, candidate, 'd'.repeat(40))).toThrow('exact merged');
+	assertSameTree('e'.repeat(40), 'e'.repeat(40));
+	expect(() => assertSameTree('e'.repeat(40), 'f'.repeat(40))).toThrow('tree differs');
+});
+
+test('PR workflow evidence must come from the exact successful pull_request run for its head SHA', () => {
+	const candidate = 'a'.repeat(40);
+	const pr = { number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop', headRefOid: candidate };
+	const runs = [
+		{ databaseId: 2, attempt: 1, workflowName: 'pr', event: 'pull_request', headBranch: 'develop', headSha: candidate, status: 'completed', conclusion: 'success' },
+		{ databaseId: 3, attempt: 1, workflowName: 'pr', event: 'push', headBranch: 'develop', headSha: candidate, status: 'completed', conclusion: 'success' },
+		{ databaseId: 4, attempt: 1, workflowName: 'pr', event: 'pull_request', headBranch: 'develop', headSha: 'b'.repeat(40), status: 'completed', conclusion: 'success' },
+	];
+	expect(assertExactPullRequestRun(runs, pr).databaseId).toBe(2);
+	expect(() => assertExactPullRequestRun([{ ...runs[0]!, conclusion: 'failure' }], pr)).toThrow('No successful pr.yml');
+});
+
+test('existing project and component tags are idempotent only at their exact target', () => {
+	const target = 'a'.repeat(40);
+	expect(resolveTag(null, null, target)).toBe('create');
+	expect(resolveTag(target, null, target)).toBe('push');
+	expect(resolveTag(target, target, target)).toBe('skip');
+	expect(() => resolveTag('b'.repeat(40), null, target)).toThrow('expected');
+	expect(() => resolveTag(null, 'b'.repeat(40), target)).toThrow('expected');
+});
+
+test('open refuses missing exact-hosted certification before asking Delendai to promote', () => {
+	const candidate = 'a'.repeat(40);
+	const rootVersion = '0.33.0';
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: args[1] === 'HEAD' || args[1] === 'origin/develop' ? candidate : '', stderr: '' };
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'pre-alpha' } }), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: rootVersion }), stderr: '' };
+		}
+		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
+			return { status: 0, stdout: JSON.stringify({ target: candidate, blockers: [], project: { nextVersion: rootVersion } }), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') return { status: 0, stdout: '[]', stderr: '' };
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	expect(() => runRelease(['open'], fake)).toThrow('No successful develop CI run');
+	expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
+	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(false);
+});
+
+test('release tool never writes develop directly or invokes registry commands', () => {
+	const source = readFileSync(join(ROOT, 'tools/scripts/release/release.script.ts'), 'utf8');
+	const tagSource = readFileSync(join(ROOT, 'tools/scripts/release/engine/tag.script.ts'), 'utf8');
+	expect(source).toContain("['release', 'promote', 'main']");
+	expect(source).toContain('No certified release-follow route is configured');
+	expect(source).not.toContain("['push', 'origin', 'develop']");
+	expect(source).not.toContain("['merge', 'origin/main'");
+	expect(tagSource).toContain("['push', '--atomic', 'origin', ...refs]");
+	expect(tagSource).toContain("['ls-remote', '--tags', 'origin'");
+});
+
+test('release plan forwards explicit prerelease selection to the canonical planner', () => {
+	const candidate = 'a'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		return { status: 0, stdout: JSON.stringify({
+			target: candidate, blockers: [], project: { nextVersion: '0.19.0-alpha.1' },
+		}), stderr: '' };
+	};
+	expect(releasePlan(fake, candidate, 'alpha')).toEqual({ version: '0.19.0-alpha.1', blockers: [] });
+	expect(calls).toEqual(['bun tools/scripts/release/engine/plan.script.ts --json --prerelease=alpha']);
+});
+
+test('open forwards an explicit prerelease request and refuses an unprepared candidate before forge access', () => {
+	const candidate = 'a'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: candidate, stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: '0.19.0' }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
+			return { status: 0, stdout: JSON.stringify({
+				target: candidate, blockers: [], project: { nextVersion: '0.19.0-alpha.1' },
+			}), stderr: '' };
+		}
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	expect(() => runRelease(['open', '--prerelease=alpha'], fake)).toThrow('package.json must be mechanically prepared');
+	expect(calls).toContain('bun tools/scripts/release/engine/plan.script.ts --json --prerelease=alpha');
+	expect(calls.some((call) => call.startsWith('gh '))).toBe(false);
+});
+
+interface FinishScenario {
+	readonly projectVersion: string;
+	readonly candidate: string;
+	readonly main: string;
+	readonly tsVersion: string;
+	readonly previousTsVersion?: string;
+	readonly workflowExists: boolean;
+	readonly tsTagTarget?: string;
+	readonly dispatchStatuses?: readonly number[];
+}
+
+function finishRunner(scenario: FinishScenario): { readonly calls: string[]; readonly runner: CommandRunner } {
+	const calls: string[] = [];
+	let dispatchAttempts = 0;
+	const runner: CommandRunner = (command, args): CommandResult => {
+		const call = `${command} ${args.join(' ')}`;
+		calls.push(call);
+		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+			return { status: 0, stdout: JSON.stringify([{
+				number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop',
+				headRefOid: scenario.candidate, mergeCommit: { oid: scenario.main },
+			}]), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${scenario.candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: scenario.projectVersion }), stderr: '' };
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/tag.script.ts') {
+			return { status: 0, stdout: '', stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'ls-tree') {
+			return { status: 0, stdout: scenario.workflowExists ? '.github/workflows/publish-npm.yml\n' : '', stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${scenario.main}:releases/state.json`) {
+			return { status: 0, stdout: JSON.stringify({
+				versions: { ts: scenario.tsVersion },
+				lastRelease: { versions: scenario.previousTsVersion ? { ts: scenario.previousTsVersion } : {} },
+			}), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') {
+			return { status: 0, stdout: `${scenario.main}\trefs/heads/main`, stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') {
+			const tag = `ts/v${scenario.tsVersion}`;
+			const tagObject = 'c'.repeat(40);
+			const peeled = scenario.tsTagTarget ?? scenario.main;
+			return { status: 0, stdout: `${tagObject}\trefs/tags/${tag}\n${peeled}\trefs/tags/${tag}^{}\n`, stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'workflow' && args[1] === 'run') {
+			const status = scenario.dispatchStatuses?.[dispatchAttempts++] ?? 0;
+			return { status, stdout: status === 0 ? 'workflow run queued' : '', stderr: status === 0 ? '' : 'dispatch unavailable' };
+		}
+		return { status: 1, stdout: '', stderr: `unexpected fake command: ${call}` };
+	};
+	return { calls, runner };
+}
+
+const trackingRefRace = `error: cannot lock ref 'refs/remotes/origin/main': is at ${'b'.repeat(40)} but expected ${'a'.repeat(40)}\nFrom example\n`;
+
+test('finish retries a concurrent tracking-ref advance before executing the release once', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const version = '0.24.0';
+	const { calls, runner } = finishRunner({
+		projectVersion: version, candidate, main, tsVersion: '0.11.7', workflowExists: false,
+	});
+	let fetches = 0;
+	const raced: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'fetch' && ++fetches === 1) return { status: 1, stdout: '', stderr: trackingRefRace };
+		return runner(command, args);
+	};
+	runRelease(['finish', version], raced);
+	expect(fetches).toBe(2);
+	expect(calls.filter((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'))).toEqual([
+		`bun tools/scripts/release/engine/tag.script.ts --revision=${main} --candidate=${candidate} --pr=42 --version=${version}`,
+	]);
+});
+
+test.each([
+	['a second tracking-ref race', trackingRefRace, 2],
+	['an unrelated fetch error', 'fatal: Authentication failed', 1],
+] as const)('finish refuses %s before touching tags', (_case, stderr, expectedFetches) => {
+	const calls: string[] = [];
+	const failing: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		return { status: 1, stdout: '', stderr };
+	};
+	expect(() => runRelease(['finish', '0.24.0'], failing)).toThrow(stderr.trim());
+	expect(calls).toEqual(Array.from({ length: expectedFetches }, () => 'git fetch origin --tags'));
+});
+
+test('open rechecks the clean candidate against origin after retrying a concurrent fetch', () => {
+	let fetches = 0;
+	const runner: CommandRunner = (command, args) => {
+		if (command === 'git' && args[0] === 'fetch') {
+			return ++fetches === 1 ? { status: 1, stdout: '', stderr: trackingRefRace } : { status: 0, stdout: '', stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: (args[1] === 'HEAD' ? 'a' : 'b').repeat(40), stderr: '' };
+		throw new Error(`unexpected command ${command} ${args.join(' ')}`);
+	};
+	expect(() => runRelease(['open', '0.24.0'], runner)).toThrow('Local develop must equal exact origin/develop');
+	expect(fetches).toBe(2);
+});
+
+test('finish accepts the canonical prerelease only for its exact merged promotion and skips its historical workflow absence', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const version = '0.19.0-alpha.1';
+	const { calls, runner } = finishRunner({
+		projectVersion: version, candidate, main, tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: false,
+	});
+	runRelease(['finish', version], runner);
+	expect(calls).toContain(`bun tools/scripts/release/engine/tag.script.ts --revision=${main} --candidate=${candidate} --pr=42 --version=${version}`);
+	expect(calls.some((call) => call.startsWith('git ls-tree --name-only'))).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('finish dispatches the exact new TypeScript release only from the tagged main promotion', () => {
+	const scenario = finishRunner({
+		projectVersion: '0.20.2-alpha.1', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3-alpha.1', previousTsVersion: '0.11.2', workflowExists: true,
+	});
+	runRelease(['finish', '0.20.2-alpha.1'], scenario.runner);
+	const tagStep = scenario.calls.findIndex((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'));
+	const workflowStep = scenario.calls.findIndex((call) => call === 'gh workflow run publish-npm.yml --ref main -f project_tag=v0.20.2-alpha.1 -f ts_tag=ts/v0.11.3-alpha.1 -f promotion=42');
+	expect(tagStep).toBeGreaterThanOrEqual(0);
+	expect(workflowStep).toBeGreaterThan(tagStep);
+	expect(scenario.calls).toContain(`git ls-remote --tags origin refs/tags/ts/v0.11.3-alpha.1 refs/tags/ts/v0.11.3-alpha.1^{}`);
+});
+
+test('finish skips npm dispatch when the TypeScript version did not change', () => {
+	const { calls, runner } = finishRunner({
+		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.2', previousTsVersion: '0.11.2', workflowExists: false,
+	});
+	runRelease(['finish', '0.20.2'], runner);
+	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+	expect(calls.some((call) => call.startsWith('git ls-remote --tags'))).toBe(false);
+});
+
+function previewDispatchRunner(options: { readonly changed?: boolean; readonly prior?: string; readonly retained?: boolean; readonly historical?: boolean } = {}) {
+	const calls: string[] = [];
+	const main = 'b'.repeat(40);
+	const prior = options.prior ?? 'c'.repeat(40);
+	const success = (stdout = ''): CommandResult => ({ status: 0, stdout, stderr: '' });
+	const runner: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'show' && args[1]?.endsWith('preview-sdk-proof.yml')) {
+			return success(options.historical ? 'on: {workflow_dispatch: {}}'
+				: 'on: {workflow_dispatch: {inputs: {build_worker_proof: {type: boolean}}}}');
+		}
+		if (command === 'git' && args[0] === 'show') return success(JSON.stringify({ lastRelease: { revision: prior } }));
+		if (command === 'bun' && args[1]?.startsWith('--fingerprint-commit=')) {
+			return success(`sha256:${(options.changed && args[1].endsWith(main) ? 'b' : 'a').repeat(64)}`);
+		}
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') return success(`${main}\trefs/heads/main\n`);
+		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') {
+			return success(`a\trefs/tags/v0.20.2\n${main}\trefs/tags/v0.20.2^{}\n`);
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') {
+			return success(JSON.stringify(options.retained ? [{ databaseId: 59, attempt: 1, headSha: prior }] : []));
+		}
+		if (command === 'git' && args[0] === 'merge-base') return success();
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
+			const directory = args[args.indexOf('--dir') + 1]!;
+			writeFileSync(join(directory, 'proof-receipt.json'), '{}');
+			writeFileSync(join(directory, 'project-rehearsal.json'), '{}');
+			return success();
+		}
+		if (command === 'bun' && args[1]?.startsWith('--check-evidence=') && options.retained) return success('59');
+		if (command === 'gh' && args[0] === 'workflow') return success('queued');
+		return { status: 1, stdout: '', stderr: `unexpected ${command} ${args.join(' ')}` };
+	};
+	return { main, calls, runner };
+}
+
+test.each([
+	['the proof inputs changed', { changed: true }],
+	['an established baseline cannot be resolved', { prior: 'not-a-sha' }],
+	['the input fingerprint is unchanged but no verified evidence exists', {}],
+] as const)('Preview-only release dispatches evidence when %s', (_why, options) => {
+	const { main, calls, runner } = previewDispatchRunner(options);
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(true);
+	expect(calls.at(-1)).toBe('gh workflow run preview-sdk-proof.yml --ref main -f project_tag=v0.20.2 -f promotion=42 -f build_worker_proof=true');
+});
+
+test('Preview-only docs release retains exact evidence for the same proof fingerprint', () => {
+	const { main, calls, runner } = previewDispatchRunner({ retained: true });
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(false);
+	expect(calls.some((call) => call.startsWith('gh run download 59'))).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh workflow run'))).toBe(false);
+});
+
+test('historical Preview proof without the project rehearsal input is not dispatched', () => {
+	const { main, calls, runner } = previewDispatchRunner({ historical: true });
+	expect(dispatchPreviewProof(runner, main, '0.20.2', 42)).toBe(false);
+	expect(calls).toHaveLength(1);
+});
+
+test('finish refuses npm dispatch when the new TypeScript tag does not point at exact main', () => {
+	const { calls, runner } = finishRunner({
+		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3', previousTsVersion: '0.11.2', workflowExists: true, tsTagTarget: 'd'.repeat(40),
+	});
+	expect(() => runRelease(['finish', '0.20.2'], runner)).toThrow('annotated tag whose peeled target');
+	expect(calls.some((call) => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('a dispatch failure surfaces and a retry reruns the idempotent tag step before dispatch', () => {
+	const scenario = finishRunner({
+		projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+		tsVersion: '0.11.3', previousTsVersion: '0.11.2', workflowExists: true, dispatchStatuses: [1, 0],
+	});
+	expect(() => runRelease(['finish', '0.20.2'], scenario.runner)).toThrow('dispatch unavailable');
+	runRelease(['finish', '0.20.2'], scenario.runner);
+	expect(scenario.calls.filter((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'))).toHaveLength(2);
+	expect(scenario.calls.filter((call) => call.startsWith('gh workflow run publish-npm.yml'))).toHaveLength(2);
+});
+
+test('tag writer refuses a supplied alpha version against the exact pre-alpha revision policy', async () => {
+	const revision = 'a'.repeat(40);
+	const candidate = 'b'.repeat(40);
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args) => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'fetch') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${revision}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'pre-alpha' } }), stderr: '' };
+		}
+		throw new Error('Tag writer passed the lifecycle boundary');
+	};
+	await expect(runTag([`--revision=${revision}`, `--candidate=${candidate}`, '--pr=42', '--version=0.33.0-alpha.1'], fake))
+		.rejects.toThrow('configured pre-alpha lifecycle stage');
+	expect(calls).toEqual(['git fetch origin --tags', `git show ${revision}:releases/policy.json`]);
+});
+
+test.each([
+	[true, '0.33.0', 'pre-alpha', true],
+	[false, '0.33.0', 'pre-alpha', true],
+	[true, '0.33.0-alpha.1', 'alpha', true],
+	[true, '0.33.0-beta.1', 'beta', true],
+	[true, '1.0.0', 'production', true],
+	[true, '0.33.0-alpha.1', 'pre-alpha', false],
+	[true, '0.33.0-beta.1', 'alpha', false],
+] as const)('opens only the exact stage-matched candidate (%s, %s, %s)', (configured, packageVersion, stage, allowed) => {
+	const candidate = 'a'.repeat(40);
+	const calls: string[] = [];
+	let listCalls = 0;
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: candidate, stderr: '' };
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: stage } }), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: packageVersion }), stderr: '' };
+		}
+		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'delendai' && args[0] === 'release' && !configured) {
+			return {
+				status: 4, stderr: '',
+				stdout: 'promote main <- : failed — `main` declares no `promotedFrom` in `development.branches.rules`.',
+			};
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
+			return { status: 0, stdout: JSON.stringify({ target: candidate, blockers: [], project: { nextVersion: packageVersion } }), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') {
+			return { status: 0, stdout: JSON.stringify([{ databaseId: 99, attempt: 1, headSha: candidate, event: 'push', status: 'completed', conclusion: 'success', workflowName: 'pr' }]), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'view') {
+			return { status: 0, stdout: JSON.stringify({ headSha: candidate, event: 'push', status: 'completed', conclusion: 'success', jobs: [
+				{ name: 'ci', conclusion: 'success' }, { name: 'gate', conclusion: 'success' },
+			] }), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
+			const directory = args[args.indexOf('--dir') + 1]!;
+			writeFileSync(join(directory, 'yampdf-certification.json'), JSON.stringify({
+				candidateSha: candidate, covered: true, surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+			}));
+			return { status: 0, stdout: '', stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+			listCalls++;
+			const prs = listCalls === 1 ? [] : [{ number: 42, state: 'OPEN', baseRefName: 'main', headRefName: 'develop', headRefOid: candidate }];
+			return { status: 0, stdout: JSON.stringify(prs), stderr: '' };
+		}
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	const options = packageVersion.includes('-alpha') ? ['--prerelease=alpha']
+		: packageVersion.includes('-beta') ? ['--prerelease=beta'] : [];
+	if (!allowed) {
+		expect(() => runRelease(['open', ...options], fake)).toThrow(`configured ${stage} lifecycle stage`);
+		expect(calls.some((call) => call.startsWith('gh run '))).toBe(false);
+		expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
+		return;
+	}
+	runRelease(['open', ...options], fake);
+	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
+	expect(calls.some((call) => call.startsWith('gh run download 99'))).toBe(true);
+	expect(calls.some((call) => call === 'git push origin develop')).toBe(false);
+});
