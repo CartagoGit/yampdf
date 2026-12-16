@@ -2,7 +2,7 @@
 id: x-f1f95f3b
 title: "Wait for verified SDK readiness after restoring a Preview receipt"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-16
