@@ -765,10 +765,15 @@ impl RenderSession {
                 None
             };
             let mut params = json!({"printBackground": true, "transferMode": "ReturnAsBase64"});
-            // The margin the job declares is the margin the document gets:
-            // a contract field that is validated and then thrown away would be
-            // a silent lie to the caller.
-            let margin_in = opts.margin_mm.unwrap_or(0.0) / 25.4;
+            // With an API size, keep zero as the browser's fallback margin.
+            // A margin declared by @page takes precedence over that fallback.
+            if opts.size_mm.is_some() {
+                let margin_in = opts.margin_mm.unwrap_or(0.0) / 25.4;
+                params["marginTop"] = json!(margin_in);
+                params["marginBottom"] = json!(margin_in);
+                params["marginLeft"] = json!(margin_in);
+                params["marginRight"] = json!(margin_in);
+            }
             if opts.prefer_css_page_size {
                 params["preferCSSPageSize"] = json!(true);
             } else if let Some([w, h]) = opts.size_mm {
@@ -781,10 +786,6 @@ impl RenderSession {
                 params["landscape"] = json!(landscape);
                 params["paperWidth"] = json!(w / 25.4);
                 params["paperHeight"] = json!(h / 25.4);
-                params["marginTop"] = json!(margin_in);
-                params["marginBottom"] = json!(margin_in);
-                params["marginLeft"] = json!(margin_in);
-                params["marginRight"] = json!(margin_in);
             }
             let r = self.send("Page.printToPDF", params, Some(&session_id))?;
             let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
@@ -961,10 +962,7 @@ fn inject_last_style(src: &str, css: &str) -> String {
 
 fn page_size_rule(job: &RenderJob) -> Result<Option<String>, YamPdfError> {
     let Some([width, height]) = size_mm(job)? else { return Ok(None) };
-    let margin = margin_mm(job)?.unwrap_or(0.0);
-    Ok(Some(format!(
-        "@page{{size:{width:.6}mm {height:.6}mm; margin:{margin:.6}mm;}}"
-    )))
+    Ok(Some(format!("@page{{size:{width:.6}mm {height:.6}mm;}}")))
 }
 
 /// The base URL of the staged document: the directory the document CAME

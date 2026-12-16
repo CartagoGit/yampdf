@@ -15,8 +15,8 @@ import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/versio
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
-import { npmCoreVersionAt, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
-import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
+import { npmCoreVersionAt, verifyNpmWorkerFile, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
+import { parseWorkerAssetManifest, verifyWorkerBuildReceipts, type WorkerAsset } from '../../../libs/native/worker-assets.service.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
@@ -39,6 +39,14 @@ interface ConsumerReceipt {
 	readonly runtimes?: readonly string[];
 	readonly archives: readonly string[];
 	readonly runtimeArchives?: readonly RuntimeArchiveProof[];
+	readonly pythonWorker?: PythonWorkerProof;
+}
+
+interface PythonWorkerProof {
+	readonly manifestSha256: string;
+	readonly workerSha256: string;
+	readonly workerBytes: number;
+	readonly pythonVersion: string;
 }
 
 interface RuntimeArchiveProof {
@@ -152,6 +160,18 @@ async function readGoModuleInfo(path: string) {
 	return { content, version: stringField(content, 'Version'), time, sha256: createHash('sha256').update(bytes).digest('hex') };
 }
 
+function parsePythonWorkerProof(value: unknown): PythonWorkerProof {
+	const proof = record(value);
+	const manifestSha256 = stringField(proof, 'manifestSha256');
+	const workerSha256 = stringField(proof, 'workerSha256');
+	const workerBytes = proof.workerBytes;
+	const pythonVersion = stringField(proof, 'pythonVersion');
+	if (!sha256Pattern.test(manifestSha256) || !sha256Pattern.test(workerSha256)
+		|| typeof workerBytes !== 'number' || !Number.isSafeInteger(workerBytes) || workerBytes < 1
+		|| !/^3\.[0-9]+\.[0-9]+$/u.test(pythonVersion)) throw new Error('Invalid Python worker consumer evidence');
+	return { manifestSha256, workerSha256, workerBytes, pythonVersion };
+}
+
 function parseReceipt(value: unknown): CandidateReceipt {
 	const receipt = record(value);
 	if (receipt.schemaVersion !== 1) throw new Error('Unsupported registry receipt version');
@@ -185,7 +205,10 @@ function parseReceipt(value: unknown): CandidateReceipt {
 					...(measurement.goModuleInfo === undefined ? {} : { goModuleInfo: parseGoModuleInfoProof(measurement.goModuleInfo) }),
 				};
 			});
-			return { platform, archives, ...(runtimes && { runtimes }), ...(runtimeArchives && { runtimeArchives }) };
+			return {
+				platform, archives, ...(runtimes && { runtimes }), ...(runtimeArchives && { runtimeArchives }),
+				...(consumer.pythonWorker === undefined ? {} : { pythonWorker: parsePythonWorkerProof(consumer.pythonWorker) }),
+			};
 		}),
 	};
 }
@@ -280,6 +303,7 @@ export async function verifyRegistryReceipt(
 	}
 	if (coveredArchives.size !== consumerArtifacts.size) throw new Error('Missing consumer proof for one or more registry archives');
 	if (expected.component === 'java') await verifyMavenBundle(root, expected.version, receipt.artifacts);
+	if (receipt.consumers.some(({ pythonWorker }) => pythonWorker)) await verifyPythonWorkerReceipt(root, receipt);
 	return receipt;
 }
 
@@ -369,6 +393,9 @@ async function verifyNativeNpmReceipt(directory: string, receipt: CandidateRecei
 async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
 	const receipt = await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
 	if (identity.component === 'ts') await verifyNativeNpmReceipt(directory, receipt);
+	if (identity.component === 'python' && !receipt.consumers[0]?.pythonWorker) {
+		throw new Error('The prepared Python candidate has no verified worker consumer evidence');
+	}
 	return receipt;
 }
 
@@ -415,28 +442,87 @@ export async function planRegistryReleaseAssets(
 	return { commit, certifiedCandidate, assets, status: 'awaiting-registry-verification' as const };
 }
 
+const pythonWorkerManifest = 'worker-assets.json';
+
+async function verifyPythonWorkerReceipt(root: string, receipt: CandidateReceipt): Promise<void> {
+	const [consumer] = receipt.consumers;
+	if (receipt.component !== 'python' || receipt.consumers.length !== 1 || !consumer?.pythonWorker) {
+		throw new Error('Expected evidence from one Python registry consumer');
+	}
+	const wheel = receipt.artifacts.find(({ file }) => file.endsWith('-py3-none-any.whl'));
+	const sdist = receipt.artifacts.find(({ file }) => file.endsWith('.tar.gz'));
+	if (!wheel || !sdist || receipt.artifacts.length !== 2) throw new Error('Expected a portable wheel and a source distribution');
+	const wheelPath = await archivePath(root, wheel.file);
+	const sdistPath = await archivePath(root, sdist.file);
+	const data = execFileSync('unzip', ['-p', wheelPath, `yampdf/${pythonWorkerManifest}`], { maxBuffer: receiptByteLimit });
+	const sourceData = execFileSync('tar', ['--wildcards', '-xOf', sdistPath, `*/src/yampdf/${pythonWorkerManifest}`], { maxBuffer: receiptByteLimit });
+	const manifest = parseWorkerAssetManifest(JSON.parse(data.toString('utf8')));
+	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, npmCoreVersionAt(receipt.commit));
+	const asset = manifest.assets.find(({ target }) => target === consumer.platform);
+	const proof = consumer.pythonWorker;
+	if (!data.equals(sourceData) || proof.manifestSha256 !== createHash('sha256').update(data).digest('hex')
+		|| asset?.bytes !== proof.workerBytes || asset.sha256 !== proof.workerSha256) {
+		throw new Error('The Python worker manifest, platform asset and consumer evidence disagree');
+	}
+}
+
 const pythonConsumer = `
 from importlib.metadata import distribution
 from pathlib import Path
+import hashlib
+import json
+import os
+import platform
+import shutil
 import sys
 import tarfile
 import zipfile
-from yampdf import inspect, merge_bytes
 
-version, fixture, root_license, wheel, sdist = sys.argv[1:]
+version, fixture, root_license, wheel, sdist, official_manifest, official_worker, native_target, worker_cache = sys.argv[1:]
+cache = Path(worker_cache)
+assert 'YAMPDF_WORKER' not in os.environ and os.environ['PATH'] == ''
+assert not cache.exists()
+from yampdf import YamPdfError, inspect, merge_bytes
+assert 'yampdf.worker_assets' not in sys.modules, 'import loaded worker provisioning'
+assert not cache.exists(), 'import touched the worker cache'
 package = distribution('yampdf')
-assert package.version == version
+assert package.version == version and not package.requires
 license_bytes = Path(root_license).read_bytes()
 with zipfile.ZipFile(wheel) as archive:
     (license_name,) = [name for name in archive.namelist() if name.endswith('/LICENSE')]
     assert archive.read(license_name) == license_bytes
+    assert all(not Path(name).name.startswith('yampdf-worker') for name in archive.namelist())
 with tarfile.open(sdist) as archive:
     (license_file,) = [entry for entry in archive.getmembers() if entry.name.endswith('/LICENSE')]
     assert archive.extractfile(license_file).read() == license_bytes
+manifest = Path(official_manifest).read_bytes()
+assert package.locate_file('yampdf/worker-assets.json').read_bytes() == manifest
+try:
+    inspect(fixture)
+except YamPdfError as error:
+    assert error.code == 'ENGINE_UNAVAILABLE' and 'offline cache' in error.message
+else:
+    raise AssertionError('cold offline wheel unexpectedly found a worker')
+assert not cache.exists()
+worker = Path(official_worker)
+release = json.loads(manifest)
+(asset,) = [entry for entry in release['assets'] if entry['target'] == native_target]
+assert worker.name == asset['filename']
 source = Path(fixture).read_bytes()
+provisioned = cache / release['releaseTag'] / asset['sha256'] / asset['filename']
+provisioned.parent.mkdir(parents=True)
+shutil.copyfile(worker, provisioned)
+provisioned.chmod(0o755)
 result = Path('consumer.pdf')
 result.write_bytes(merge_bytes([source, source]))
 assert inspect(str(result))['pages'] == 2 * inspect(fixture)['pages']
+assert [entry for entry in cache.rglob('*') if entry.is_file()] == [provisioned]
+print(json.dumps({
+    'manifestSha256': hashlib.sha256(manifest).hexdigest(),
+    'workerSha256': hashlib.sha256(provisioned.read_bytes()).hexdigest(),
+    'workerBytes': provisioned.stat().st_size,
+    'pythonVersion': platform.python_version(),
+}))
 `;
 
 function runCandidateCommand(command: string, args: string[], cwd: string, env = process.env): Buffer {
@@ -528,6 +614,7 @@ type SourceCandidate = {
 type SourceRehearsal = {
 	readonly files: readonly string[];
 	readonly runtimeArchives?: readonly RuntimeArchiveProof[];
+	readonly pythonWorker?: PythonWorkerProof;
 };
 
 function buildCandidateWorker(core: string): string {
@@ -546,7 +633,7 @@ async function prepareSourceReceipt(
 	const destination = join(base, component);
 	const receiptPath = join(destination, 'receipt.json');
 	if (await Bun.file(receiptPath).exists()) {
-		return verifyRegistryReceipt(destination, identity, await readRegistryReceipt(receiptPath));
+		return readVerifiedReceipt(destination, identity);
 	}
 	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare registry archives from a clean source revision');
 	const platform = nativeTargetForCurrentRuntime();
@@ -567,7 +654,7 @@ async function prepareSourceReceipt(
 		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(sourceRoot.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
-		const { files: archiveNames, runtimeArchives } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
+		const { files: archiveNames, runtimeArchives, pythonWorker } = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
 		const artifacts = await Promise.all(archiveNames.map(async (file) => {
 			const path = join(staged, file);
 			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
@@ -583,6 +670,7 @@ async function prepareSourceReceipt(
 				platform: platform.id,
 				archives: consumerArtifacts.map(({ sha256 }) => sha256),
 				...(runtimeArchives && { runtimeArchives, runtimes: runtimeArchives.map(({ runtime }) => runtime) }),
+				...(pythonWorker && { pythonWorker }),
 			}],
 		});
 		await writeFile(join(staged, 'receipt.json'), `${JSON.stringify(receipt, null, 2)}\n`);
@@ -595,7 +683,35 @@ async function prepareSourceReceipt(
 
 const pythonSources = ['src', 'pyproject.toml', 'README.md'];
 
-async function rehearsePython({ source, staged, scratch, license, core }: SourceCandidate, version: string): Promise<SourceRehearsal> {
+async function pythonWorkerInput(commit: string): Promise<{
+	data: Buffer; asset: WorkerAsset; worker: string;
+}> {
+	const directory = process.env.YAMPDF_RELEASE_WORKER_DIR;
+	if (!directory) throw new Error('Set YAMPDF_RELEASE_WORKER_DIR to the protected release worker assets for the Python candidate');
+	const manifestPath = join(directory, pythonWorkerManifest);
+	const info = await lstat(manifestPath);
+	if (!info.isFile() || info.size < 1 || info.size > receiptByteLimit) throw new Error('Invalid Python release worker manifest file');
+	const data = await readFile(manifestPath);
+	if (data.byteLength !== info.size) throw new Error('Python release worker manifest changed during verification');
+	const manifest = parseWorkerAssetManifest(JSON.parse(data.toString('utf8')));
+	verifyNpmWorkerManifestIdentity(manifest, commit, npmCoreVersionAt(commit));
+	const buildReceipts = join(directory, 'worker-builds.json');
+	const buildInfo = await lstat(buildReceipts);
+	if (!buildInfo.isFile() || buildInfo.size < 1 || buildInfo.size > receiptByteLimit) {
+		throw new Error('Invalid Python release worker build receipts');
+	}
+	verifyWorkerBuildReceipts(JSON.parse(await readFile(buildReceipts, 'utf8')), manifest);
+	const target = nativeTargetForCurrentRuntime()?.id;
+	const asset = manifest.assets.find((entry) => entry.target === target);
+	if (!asset) throw new Error('No certified worker asset for the Python rehearsal platform');
+	const worker = await verifyNpmWorkerFile(directory, asset);
+	return { data, asset, worker };
+}
+
+export async function rehearsePython({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<SourceRehearsal> {
+	const { data, asset, worker } = await pythonWorkerInput(identity.commit);
+	const manifestPath = join(source, 'src/yampdf', pythonWorkerManifest);
+	await writeFile(manifestPath, data);
 	runCandidateCommand('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
 	const files = (await readdir(staged)).sort();
 	const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
@@ -607,11 +723,25 @@ async function rehearsePython({ source, staged, scratch, license, core }: Source
 	const python = join(consumer, 'bin/python');
 	runCandidateCommand(python, ['-m', 'pip', '--disable-pip-version-check', '--no-cache-dir', 'install', '--no-index', '--no-deps', join(staged, wheel)], scratch);
 	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
-	const installedVersion = formatManifestVersion(parseVersion(version), 'python');
-	runCandidateCommand(python, ['-IB', '-c', pythonConsumer, installedVersion, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
-		...process.env, YAMPDF_WORKER: buildCandidateWorker(core),
-	});
-	return { files };
+	const installedVersion = formatManifestVersion(parseVersion(identity.version), 'python');
+	const home = join(scratch, 'home');
+	const cache = join(home, 'workers');
+	await mkdir(home);
+	const result = runCandidateCommand(python, [
+		'-IB', '-c', pythonConsumer, installedVersion, fixture, license, join(staged, wheel), join(staged, sdist),
+		manifestPath, worker, asset.target, cache,
+	], scratch, { HOME: home, PATH: '', YAMPDF_OFFLINE: '1', YAMPDF_WORKER_CACHE: cache });
+	const proof = parsePythonWorkerProof(JSON.parse(result.toString('utf8')));
+	if (proof.workerBytes !== asset.bytes || proof.workerSha256 !== asset.sha256
+		|| proof.manifestSha256 !== createHash('sha256').update(data).digest('hex')) {
+		throw new Error('The installed Python wheel did not use the protected release worker');
+	}
+	const pdf = join(scratch, 'consumer.pdf');
+	if (runCandidateCommand('qpdf', ['--show-npages', pdf], scratch).toString().trim() !== '2') {
+		throw new Error('The installed Python wheel did not create an independently verifiable two-page document');
+	}
+	runCandidateCommand('qpdf', ['--check', pdf], scratch);
+	return { files, pythonWorker: proof };
 }
 
 const composerSources = ['src', 'composer.json', 'README.md', 'CHANGELOG.md'];
@@ -918,7 +1048,7 @@ const preparers = new Map<string, { component: string; prepare: CandidatePrepare
 	['--prepare-crate', { component: 'core', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'core', [], rehearseCrate) }],
 	['--prepare-python', { component: 'python', prepare: (base, identity) =>
-		prepareSourceReceipt(base, identity, 'python', pythonSources, rehearsePython) }],
+		prepareSourceReceipt(base, identity, 'python', pythonSources, (candidate) => rehearsePython(candidate, identity)) }],
 	['--prepare-composer', { component: 'php', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'php', composerSources, rehearseComposer) }],
 ]);

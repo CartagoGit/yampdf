@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { requireArchiveReleaseVersion } from './release-metadata.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const IMAGE = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
@@ -27,7 +28,7 @@ function docker(cwd: string, args: string[], timeout = 180_000, worker?: string)
 	return run('/usr/bin/docker', [
 		'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
 		'-v', `${tmp}:${tmp}`, '-v', `${ROOT}:${ROOT}:ro`, '-w', cwd,
-		'-e', `HOME=${tmp}`, '-e', `TMPDIR=${tmp}`,
+		'-e', `HOME=${tmp}`, '-e', `TMPDIR=${tmp}`, '-e', 'YAMPDF_OFFLINE=1',
 		...(worker ? ['-e', `YAMPDF_WORKER=${worker}`] : []),
 		'yampdf-toolbox', ...args,
 	], ROOT, timeout);
@@ -69,9 +70,10 @@ try {
 		components: Record<string, { version: string; registry: string | null }>;
 	};
 	const javaComponent = compatibility.components.java;
-	if (!javaComponent || javaComponent.registry !== null || !/^\d+\.\d+\.\d+$/.test(javaComponent.version)) {
+	if (!javaComponent || javaComponent.registry !== null) {
 		throw new Error('Java archive version must be a manifestless Release Engine version with no external registry');
 	}
+	const archiveVersion = requireArchiveReleaseVersion(javaComponent.version, 'Java archive');
 	const javaPom = readFileSync(join(javaRoot, 'pom.xml'), 'utf8');
 	const javaVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
 	if (javaVersion !== '0.1.0-SNAPSHOT') throw new Error(`Java source archive must remain an explicit SNAPSHOT; got ${javaVersion ?? 'missing version'}`);
@@ -111,7 +113,7 @@ try {
 	}
 	docker(packageRoot, ['qpdf', '--check', join(consumer, 'merged.pdf')]);
 	const manifest = docker(packageRoot, ['unzip', '-p', jar, 'META-INF/MANIFEST.MF']);
-	if (!manifest.includes(`Implementation-Version: ${javaComponent.version}`)) throw new Error('Java JAR version does not match the shared Release Engine compatibility manifest');
+	if (!manifest.split(/\r?\n/u).includes(`Implementation-Version: ${archiveVersion}`)) throw new Error('Java JAR version does not match the shared Release Engine compatibility manifest');
 	console.log(`Java archive smoke: external Java 17 consumer used the extracted JAR, Jackson ${jacksonVersion}, exact packaged worker, offline toolchain, and ordered PDF oracle: PASS`);
 } finally {
 	rmSync(tmp, { recursive: true, force: true });

@@ -22,6 +22,7 @@ export const PROJECTION_SERVER_RUNTIMES = Object.freeze([
 ] as const);
 
 export type ProjectionServerRuntime = (typeof PROJECTION_SERVER_RUNTIMES)[number];
+export type ProjectionContainerRuntime = ProjectionServerRuntime | 'installed-dotnet';
 
 export interface ProjectionNetworkPolicy {
 	readonly mode: string;
@@ -45,14 +46,14 @@ export type ProjectionBoundaryValidation =
 export type ProjectionRuntimeLocationResult =
 	| {
 		readonly ok: true;
-		readonly runtime: ProjectionServerRuntime;
+		readonly runtime: ProjectionContainerRuntime;
 		readonly location: 'toolbox-container';
 		readonly hostFallback: 'denied';
 	}
 	| {
 		readonly ok: false;
 		readonly code: 'RUNTIME_UNAVAILABLE';
-		readonly runtime: ProjectionServerRuntime;
+		readonly runtime: ProjectionContainerRuntime;
 		readonly location: 'unavailable';
 		readonly hostFallback: 'denied';
 		readonly message: string;
@@ -187,7 +188,7 @@ export interface ProjectionResolvedPath {
 
 export interface ProjectionMountPlanInput {
 	readonly toolboxAvailable: boolean;
-	readonly runtime: ProjectionServerRuntime;
+	readonly runtime: ProjectionContainerRuntime;
 	readonly engineRequired: boolean;
 	readonly engineBundle?: boolean;
 	readonly canonicalRepositoryPath: string;
@@ -204,7 +205,7 @@ export interface ProjectionMountDescriptor {
 }
 
 export interface ProjectionMountPlan {
-	readonly runtime: Readonly<{ selection: ProjectionServerRuntime; origin: 'toolbox-image'; hostMount: false }>;
+	readonly runtime: Readonly<{ selection: ProjectionContainerRuntime; origin: 'toolbox-image'; hostMount: false }>;
 	readonly mounts: readonly ProjectionMountDescriptor[];
 }
 
@@ -241,7 +242,7 @@ export function buildProjectionMountPlan(input: ProjectionMountPlanInput): Proje
 	if (!input || input.toolboxAvailable !== true) {
 		return policyFailure('RUNTIME_UNAVAILABLE', 'toolbox', 'YamPdf toolbox image is unavailable');
 	}
-	if (!PROJECTION_SERVER_RUNTIMES.includes(input.runtime)) {
+	if (input.runtime !== 'installed-dotnet' && !PROJECTION_SERVER_RUNTIMES.includes(input.runtime)) {
 		return policyFailure('INVALID_INPUT', 'runtime', 'Projection runtime is unsupported');
 	}
 	if (typeof input.engineRequired !== 'boolean') {
@@ -266,9 +267,9 @@ export function buildProjectionMountPlan(input: ProjectionMountPlanInput): Proje
 		if (roles.has(role)) return policyFailure('INVALID_INPUT', 'mounts', `Projection mount role is duplicated: ${role}`);
 		roles.add(role);
 		const policy = PROJECTION_MOUNT_POLICY[role];
-		if (role === 'engine' && !input.engineRequired) {
+		if ((role === 'engine' && !input.engineRequired) || (role === 'source' && input.runtime === 'installed-dotnet')) {
 			if (path.availability !== 'not-required' || path.canonicalHostPath !== undefined) {
-				return policyFailure('INVALID_INPUT', 'engine', 'Unneeded projection engine must have explicit not-required state');
+				return policyFailure('INVALID_INPUT', role, `Unneeded projection ${role} must have explicit not-required state`);
 			}
 			continue;
 		}
@@ -349,7 +350,7 @@ export function createProjectionEnvironment(
 }
 
 export function resolveProjectionRuntimeLocation(
-	runtime: ProjectionServerRuntime,
+	runtime: ProjectionContainerRuntime,
 	availability?: ProjectionRuntimeAvailability,
 ): ProjectionRuntimeLocationResult {
 	if (availability?.toolboxAvailable !== true) {

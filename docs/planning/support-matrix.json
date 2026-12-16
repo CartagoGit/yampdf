@@ -145,11 +145,11 @@
       "notes": "worker transport needs no bun; bun:ffi native client is an optional accelerator"
     },
     "rust": {
-      "minimum": "edition 2021",
+      "minimum": "Rust 1.89 or newer required by locked dependencies",
       "tested": [
-        "stable (cargo build --release)"
+        "Rust 1.99.0 (extracted crate, Linux x64 glibc)"
       ],
-      "notes": "the core itself; C ABI header for any native consumer"
+      "notes": "The core uses edition 2021. The compiler tested with a clean consumer is listed separately. C ABI consumers can link the prebuilt native archive."
     },
     "java": {
       "minimum": "Java 17 bytecode target",

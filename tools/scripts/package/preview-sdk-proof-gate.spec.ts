@@ -1,3 +1,4 @@
+import { dotnetSdkProofTests } from '../../../apps/preview/tests/sdk-proof.helper.ts';
 import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
 import {
 	canRetainPreviewSdkProof,
+	provesDotnetSdkRun,
 	fingerprintPreviewSdkProof,
 	type PreviewSdkProofIdentity,
 	type PreviewSdkProofReceipt,
@@ -104,4 +106,15 @@ test('retains only successful, unexpired evidence for the same worker and SDK ar
 	expect(canRetainPreviewSdkProof(current, { ...verified, workerDigest: 'f'.repeat(64) }, 1000)).toBe(false);
 	expect(canRetainPreviewSdkProof(current, { ...verified, archives: { ...verified.archives, php: 'f'.repeat(64) } }, 1000)).toBe(false);
 	expect(canRetainPreviewSdkProof(current, { ...verified, inputDigest: `sha256:${'f'.repeat(64)}` }, 1000)).toBe(false);
+});
+
+test('requires both executed .NET proof cases and refuses missing or repeated evidence', () => {
+	const worker = `<testcase name="${dotnetSdkProofTests.worker}"/>`;
+	const browser = `<testcase name="${dotnetSdkProofTests.browser}"></testcase>`;
+	const report = (cases: string) => `<testsuites><testsuite>${cases}</testsuite></testsuites>`;
+	expect(provesDotnetSdkRun(report(worker + browser))).toBe(true);
+	expect(provesDotnetSdkRun(report(worker))).toBe(false);
+	expect(provesDotnetSdkRun(report(worker + browser + browser))).toBe(false);
+	expect(provesDotnetSdkRun(report(worker + `<testcase name="${dotnetSdkProofTests.browser}"><skipped/></testcase>`))).toBe(false);
+	expect(provesDotnetSdkRun(report(worker + `<testcase name="${dotnetSdkProofTests.browser}"><failure/></testcase>`))).toBe(false);
 });

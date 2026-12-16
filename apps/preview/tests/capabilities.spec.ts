@@ -1,15 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { existsSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { SDK_RENDER_OPERATIONS } from '../../../libs/capabilities/capability.model.ts';
+import { PREVIEW_LINK_THEMES } from '../../../libs/capabilities/preview-link.model.ts';
+import { selectSdkExecution } from '../../../libs/capabilities/sdk-execution.model.ts';
+import bindingSchema from '../../../product/yampdf/bindings/capability.schema.json';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { prepareNativeWorker } from '../../../libs/native/native.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 let server: PreviewServer | null = null;
 
 // Prepare the native fixture before Bun enters the five-second beforeAll hook.
@@ -18,20 +21,57 @@ let server: PreviewServer | null = null;
 // browser assertion runs. Warm worktrees pay no cost here.
 prepareNativeWorker();
 
+// Shared by the diagnostic and the real pointer fixture.
+const controlGeometry = String.raw`
+	const frame = () => new Promise(requestAnimationFrame);
+	const focusAndScrollToControl = async (element) => {
+		element.focus({ preventScroll: true });
+		element.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+		await frame();
+		await frame();
+	};
+	const measureControlClipping = (element) => {
+		const rect = element.getBoundingClientRect();
+		const target = { id: element.id, rect: rect.toJSON() };
+		const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
+		const physicalPixelTolerance = 1 / Math.max(1, devicePixelRatio);
+		const exceeds = (value, limit) => value - limit > physicalPixelTolerance;
+		if (rect.width <= 0 || rect.height <= 0 || rect.left < -physicalPixelTolerance || rect.top < -physicalPixelTolerance
+			|| exceeds(rect.right, innerWidth) || exceeds(rect.bottom, innerHeight)) {
+			return { kind: 'viewport', target, viewport };
+		}
+		for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
+			const { overflowX, overflowY } = getComputedStyle(ancestor);
+			if (![overflowX, overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
+			const clip = ancestor.getBoundingClientRect();
+			const left = clip.left + ancestor.clientLeft;
+			const top = clip.top + ancestor.clientTop;
+			const right = left + ancestor.clientWidth;
+			const bottom = top + ancestor.clientHeight;
+			if (rect.left < left - physicalPixelTolerance || rect.top < top - physicalPixelTolerance
+				|| exceeds(rect.right, right) || exceeds(rect.bottom, bottom)) {
+				const constraint = {
+					id: ancestor.id, className: ancestor.className, overflowX, overflowY,
+					left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
+					scrollWidth: ancestor.scrollWidth, scrollHeight: ancestor.scrollHeight,
+				};
+				return { kind: 'ancestor', target, viewport, constraint };
+			}
+		}
+		return null;
+	};
+`;
+
 async function evaluateCapabilityUi(
 	url: string,
 	width: number,
 	height: number,
 	expected: Awaited<ReturnType<typeof compileCapabilityCatalog>>,
 ): Promise<Record<string, unknown>> {
-	if (!existsSync(ENGINE)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
 	const availableOperations = operationOptionRecords(expected);
 	const browser = await openOwnedPreviewBrowser({
 		root: ROOT,
-		enginePath: ENGINE,
+		enginePath: ensureTestChrome(ROOT),
 		url,
 		profilePrefix: 'capability-browser-',
 		width,
@@ -63,39 +103,24 @@ async function evaluateCapabilityUi(
 				const rect = element.getBoundingClientRect();
 				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth;
 			});
+			${controlGeometry}
 			const scrollToAndMeasureClipping = async (element) => {
-				element.focus({ preventScroll: true });
-				element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-				await new Promise(requestAnimationFrame);
-				await new Promise(requestAnimationFrame);
-				const rect = element.getBoundingClientRect();
-				const target = { id: element.id, rect: rect.toJSON() };
-				const viewport = { width: innerWidth, height: innerHeight, devicePixelRatio, scrollX, scrollY };
-				if (rect.width <= 0 || rect.height <= 0 || rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) {
-					return { kind: 'viewport', target, viewport };
-				}
-				for (let ancestor = element.parentElement; ancestor; ancestor = ancestor.parentElement) {
-					const { overflowX, overflowY } = getComputedStyle(ancestor);
-					if (![overflowX, overflowY].some((overflow) => ['auto', 'clip', 'hidden', 'scroll'].includes(overflow))) continue;
-					const clip = ancestor.getBoundingClientRect();
-					const left = clip.left + ancestor.clientLeft;
-					const top = clip.top + ancestor.clientTop;
-					const right = left + ancestor.clientWidth;
-					const bottom = top + ancestor.clientHeight;
-					if (rect.left < left || rect.top < top || rect.right > right || rect.bottom > bottom) {
-						const constraint = {
-							id: ancestor.id, className: ancestor.className, overflowX, overflowY,
-							left, top, right, bottom, scrollLeft: ancestor.scrollLeft, scrollTop: ancestor.scrollTop,
-							scrollWidth: ancestor.scrollWidth, scrollHeight: ancestor.scrollHeight,
-						};
-						return { kind: 'ancestor', target, viewport, constraint };
-					}
-				}
-				return null;
+				await focusAndScrollToControl(element);
+				return measureControlClipping(element);
 			};
+		const clippedFixture = document.createElement('div');
+		clippedFixture.id = 'capabilities-real-clipping';
+		clippedFixture.style.cssText = 'position:fixed;left:8px;top:8px;width:10px;height:10px;overflow:clip;opacity:0';
+		const clippedSyntheticControl = document.createElement('button');
+		clippedSyntheticControl.id = 'capabilities-clipped-control';
+		clippedSyntheticControl.style.cssText = 'display:block;width:24px;height:24px;padding:0';
+		clippedFixture.append(clippedSyntheticControl);
+		document.body.append(clippedFixture);
+		const clippedSyntheticResult = await scrollToAndMeasureClipping(clippedSyntheticControl);
+		clippedFixture.remove();
 			const themeGeometry = {};
 			const mergeActionClipping = {};
-			for (const themeName of ['brand', 'light', 'dark']) {
+			for (const themeName of ${JSON.stringify(PREVIEW_LINK_THEMES)}) {
 				const themeSelect = byId('theme');
 				themeSelect.value = themeName;
 				themeSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -140,6 +165,13 @@ async function evaluateCapabilityUi(
 				const mergeAction = byId('templateOpenMergeDialog');
 				const mergeActionFailure = await scrollToAndMeasureClipping(mergeAction);
 				if (mergeActionFailure) mergeActionClipping[themeName] = { operation: 'merge', ...mergeActionFailure };
+				mergeAction.focus();
+				const mergeActionFocused = document.activeElement === mergeAction;
+				mergeAction.click();
+				await new Promise(requestAnimationFrame);
+				const mergeDialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+				const mergeActionOpened = Boolean(mergeDialog?.open);
+				mergeDialog?.close();
 				themeGeometry[themeName] = {
 					themeApplied: document.documentElement.dataset.theme === themeName,
 					headerControlsDoNotOverlap: rectsDoNotOverlap(header),
@@ -156,6 +188,8 @@ async function evaluateCapabilityUi(
 					operationTransportDoNotOverlap: rectsDoNotOverlap(transportControls),
 					operationTransportFitsViewport: fitsHorizontally(transportControls),
 					mergeActionReachable: mergeActionFailure === null,
+					mergeActionFocused,
+					mergeActionOpened,
 					operationGroupFocusReachedControl: focusOnOperationGroup,
 				};
 				byId('templateOperationGroups').querySelector('[data-operation-id="render"]').click();
@@ -310,7 +344,7 @@ async function evaluateCapabilityUi(
 				restoredFocus,
 				cSuppressesCallbacks,
 				selectedOperation: initialOperation,
-				mergeActionClipping, clippedControl,
+				mergeActionClipping, clippedControl, clippedSyntheticResult,
 				noOverlap, themeGeometry, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
@@ -328,6 +362,140 @@ beforeAll(async () => {
 afterAll(() => {
 	server?.stop();
 	server = null;
+});
+
+type PreviewBrowser = Awaited<ReturnType<typeof openOwnedPreviewBrowser>>;
+
+interface ControlMeasurement {
+	x: number;
+	y: number;
+	width: number;
+	height: number;
+	dpr: number;
+	overflow: number;
+	focused: boolean;
+	hit: boolean;
+	clipping: unknown;
+}
+
+const measureTrustedTarget = String.raw`${controlGeometry}
+	const measureTrustedTarget = async (control) => {
+		control.addEventListener('pointerdown', (event) => {
+			control.dataset.trustedPointer = String(event.isTrusted && event.target === control);
+		}, { capture: true, once: true });
+		control.addEventListener('click', (event) => {
+			control.dataset.trustedClick = String(event.isTrusted && event.target === control);
+			control.dataset.focusedAtClick = String(document.activeElement === control);
+		}, { capture: true, once: true });
+		await focusAndScrollToControl(control);
+		const rect = control.getBoundingClientRect();
+		const x = rect.left + rect.width / 2;
+		const y = rect.top + rect.height / 2;
+		return {
+			x, y, width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+			overflow: rect.bottom - innerHeight,
+			focused: document.activeElement === control,
+			hit: document.elementFromPoint(x, y) === control,
+			clipping: measureControlClipping(control),
+		};
+	};
+`;
+
+async function clickMeasuredControl(browser: PreviewBrowser, id: string, measurement: ControlMeasurement): Promise<void> {
+	expect(measurement.focused).toBe(true);
+	expect(measurement.hit).toBe(true);
+	const { x, y } = measurement;
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 });
+	await browser.client.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 });
+	const evidence = await browser.client.evaluate(`(() => {
+		const control = document.getElementById(${JSON.stringify(id)});
+		return control && {
+			pointer: control.dataset.trustedPointer,
+			click: control.dataset.trustedClick,
+			focus: control.dataset.focusedAtClick,
+		};
+	})()`);
+	expect(evidence).toEqual({ pointer: 'true', click: 'true', focus: 'true' });
+}
+
+test('small physical viewport overflow keeps controls within reach and Merge opens in every theme', async () => {
+	const runningServer = server;
+	if (!runningServer) throw new Error('Preview capability test server did not start');
+	const viewport = { width: 390, height: 844 };
+	const browser = await openOwnedPreviewBrowser({
+		root: ROOT, enginePath: ensureTestChrome(ROOT), url: runningServer.url,
+		profilePrefix: 'capability-trusted-', ...viewport, defaultEvaluateTimeoutMs: 30_000,
+		evaluateTimeoutMessage: () => 'Capability pointer evaluation timed out',
+		startupStderr: 'capture',
+		startupError: (error, width, height, diagnostic) => `Capability pointer at ${width}x${height}: ${String(error)} ${diagnostic}`,
+		readyTimeoutMs: 60_000, readyEvaluationTimeoutMs: 2_000,
+		readyExpression: "Boolean(document.getElementById('operationType'))",
+	});
+	const setScale = (deviceScaleFactor: number) => browser.client.send('Emulation.setDeviceMetricsOverride', {
+		...viewport, deviceScaleFactor, mobile: false,
+	});
+	try {
+		for (const fixture of [{ dpr: 1, overflow: 0.07 }, { dpr: 1.5, overflow: 0.5 }]) {
+			await setScale(fixture.dpr);
+			const id = `trusted-viewport-edge-${fixture.dpr}`;
+			const measurement = await browser.client.evaluate(`(async () => {
+				${measureTrustedTarget}
+				const button = document.createElement('button');
+				button.id = ${JSON.stringify(id)};
+				button.type = 'button';
+				button.textContent = 'Edge';
+				Object.assign(button.style, {
+					position: 'fixed', inset: 'auto', top: (innerHeight - 36) + 'px', left: '8px',
+					width: '44px', height: '${36 + fixture.overflow}px', minHeight: '0',
+					padding: '0', margin: '0', border: '0', boxSizing: 'border-box', zIndex: '2147483647',
+				});
+				document.body.append(button);
+				return await measureTrustedTarget(button);
+			})()`) as ControlMeasurement;
+			expect(measurement).toMatchObject({ ...viewport, dpr: fixture.dpr, clipping: null });
+			expect(Math.abs(measurement.overflow - fixture.overflow)).toBeLessThan(0.02);
+			const physicalOverflow = measurement.overflow * measurement.dpr;
+			expect(physicalOverflow).toBeGreaterThan(0);
+			expect(physicalOverflow).toBeLessThan(1);
+			await clickMeasuredControl(browser, id, measurement);
+			await browser.client.evaluate(`document.getElementById(${JSON.stringify(id)}).remove()`);
+		}
+		await setScale(1);
+		const id = 'templateOpenMergeDialog';
+		for (const theme of PREVIEW_LINK_THEMES) {
+			const measurement = await browser.client.evaluate(`(async () => {
+				${measureTrustedTarget}
+				const theme = document.getElementById('theme');
+				theme.value = ${JSON.stringify(theme)};
+				theme.dispatchEvent(new Event('change', { bubbles: true }));
+				await frame();
+				await frame();
+				document.getElementById('editorTabTemplates').click();
+				await frame();
+				const group = document.querySelector('[data-operation-id="merge"]');
+				if (!group) throw new Error('Merge group missing');
+				await focusAndScrollToControl(group);
+				group.click();
+				await frame();
+				const control = document.getElementById(${JSON.stringify(id)});
+				if (!control || control.hidden) throw new Error('Merge control missing');
+				return { ...await measureTrustedTarget(control), theme: document.documentElement.dataset.theme };
+			})()`) as ControlMeasurement & { theme: string };
+			expect(measurement).toMatchObject({ ...viewport, theme, clipping: null });
+			await clickMeasuredControl(browser, id, measurement);
+			const opened = await browser.client.evaluate(`(async () => {
+				const dialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+				for (let attempt = 0; attempt < 10 && !dialog?.open; attempt++) await new Promise(requestAnimationFrame);
+				if (!dialog?.open) return false;
+				dialog.close();
+				return true;
+			})()`);
+			expect(opened).toBe(true);
+		}
+	} finally {
+		await browser.close();
+	}
 });
 
 test('the preview serves the exact compiled library capability catalog without an engine call', async () => {
@@ -370,6 +538,47 @@ test('operation and language records are catalog-derived and a synthetic operati
 	});
 });
 
+test('installed SDK execution declares its own valid operations independently of examples', async () => {
+	const cache = join(ROOT, '.cache/yampdf');
+	await mkdir(cache, { recursive: true });
+	const bindingsDirectory = await mkdtemp(join(cache, 'execution-capabilities-'));
+	try {
+		const binding = join(bindingsDirectory, 'fixture');
+		await mkdir(binding);
+		await writeFile(join(binding, 'index.ts'), 'export function renderJob() {}\nexport function repeat() {}\nexport function renderBatch() {}\n');
+		const writeDescriptor = (operations: unknown) => writeFile(join(binding, 'capability.json'), JSON.stringify({
+			format: 'yampdf-binding-capabilities',
+			bindingVersion: 1,
+			bindingId: 'fixture',
+			exportSyntax: 'typescript',
+			exportPattern: 'export function {{export}}',
+			exportSource: 'index.ts',
+			languages: [{ id: 'fixture', title: 'Installed fixture', entrypoint: 'index.ts', fileExtension: 'ts', transport: 'server',
+				setup: [], sdkExecution: { runtime: 'node', neutralEntrypoint: 'renderJob', operations } }],
+			operations: { repeat: 'repeat', renderBatch: 'renderBatch' },
+		}));
+		const compile = () => compileCapabilityCatalog(ROOT, { bindingsDirectory });
+		await writeDescriptor(['render']);
+		const catalog = await compile();
+		expect(catalog.languages[0]?.operations).toEqual({ repeat: 'repeat', renderBatch: 'renderBatch' });
+		expect(selectSdkExecution(catalog, 'fixture', 'render')).toMatchObject({ ok: true, target: { operations: ['render'] } });
+		for (const operation of ['repeat', 'renderBatch']) {
+			expect(selectSdkExecution(catalog, 'fixture', operation)).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_OPERATION' });
+		}
+		const unavailable = { ...catalog, operations: catalog.operations.map((operation) =>
+			operation.id === 'render' ? { ...operation, available: false } : operation) };
+		expect(selectSdkExecution(unavailable, 'fixture', 'render')).toEqual({ ok: false, code: 'UNSUPPORTED_SDK_OPERATION' });
+
+		for (const operations of [undefined, [], ['render', 'render'], ['merge']]) {
+			await writeDescriptor(operations);
+			await expect(compile()).rejects.toThrow('fixture.languages[0].sdkExecution.operations');
+		}
+		expect(bindingSchema.properties.languages.items.properties.sdkExecution.properties.operations.items.enum).toEqual([...SDK_RENDER_OPERATIONS]);
+	} finally {
+		await rm(bindingsDirectory, { recursive: true, force: true });
+	}
+});
+
 test('SDK-only worker languages stay out of executable projection runtime choices', async () => {
 	const catalog = await compileCapabilityCatalog(ROOT);
 	expect(projectionLanguageRecords(catalog).map(({ id }) => id).sort()).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
@@ -395,9 +604,9 @@ for (const viewport of viewportCases) {
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
 		const themeGeometry = result.themeGeometry as Record<string, Record<string, boolean>>;
-		expect(Object.keys(themeGeometry).sort()).toEqual(['brand', 'dark', 'light']);
+		expect(Object.keys(themeGeometry).sort()).toEqual([...PREVIEW_LINK_THEMES].sort());
 		const mergeActionClipping = result.mergeActionClipping as Record<string, unknown>;
-		for (const theme of ['brand', 'light', 'dark']) {
+		for (const theme of PREVIEW_LINK_THEMES) {
 			const layout = `${viewport.width}x${viewport.height} ${theme} layout`;
 			const clipping = mergeActionClipping[theme];
 			expect(themeGeometry[theme], clipping ? `${layout}: ${JSON.stringify(clipping)}` : layout).toEqual({
@@ -416,9 +625,16 @@ for (const viewport of viewportCases) {
 				operationTransportDoNotOverlap: true,
 				operationTransportFitsViewport: true,
 				mergeActionReachable: true,
+				mergeActionFocused: true,
+				mergeActionOpened: true,
 				operationGroupFocusReachedControl: true,
 			});
 		}
+		expect(result.clippedSyntheticResult).toMatchObject({
+			kind: 'ancestor',
+			target: { id: 'capabilities-clipped-control' },
+			constraint: { id: 'capabilities-real-clipping', overflowX: 'clip', overflowY: 'clip' },
+		});
 		expect(result.clippedControl).toMatchObject({
 			kind: 'ancestor',
 			target: { id: 'capabilities-clipped-control' },

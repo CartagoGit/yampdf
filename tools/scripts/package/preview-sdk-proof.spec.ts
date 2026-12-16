@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { workerAssetFilename } from '../../../libs/native/worker-assets.service.ts';
+import { DOTNET_SDK_LAUNCHER } from '../../../apps/preview/src/server/projection-resource.service.ts';
+import { DOTNET_SDK_FILES } from '../../../apps/preview/src/server/sdk-execution.service.ts';
 import { previewSdkExecution } from '../../../apps/preview/src/server/sdk-execution-config.service.ts';
 import { buildSdkProof, type SdkProofServices } from './preview-sdk-proof.service.ts';
 
@@ -19,6 +21,8 @@ const coreVersion = (JSON.parse(await readFile(join(root, 'releases/compatibilit
 const target = nativeTargetForCurrentRuntime();
 if (!target) throw new Error('Tests require a supported native target');
 const fixtureTarget = target;
+const dotnetImage = `sha256:${'d'.repeat(64)}`;
+const dotnetRuntime = { runtimeVersion: '10.0.16', architecture: 'x64', system: 'linux' };
 
 let fixtureRoot = '';
 let receipts = '';
@@ -85,7 +89,14 @@ beforeEach(async () => {
 	const phpArchive = join(receipts, 'php/yampdf-0.1.0.zip');
 	await mkdir(join(receipts, 'php'), { recursive: true });
 	await writeZip(phpRoot, phpArchive, ['composer.json', 'src']);
-	for (const [component, path] of [['ts', tsArchive], ['python', pyArchive], ['php', phpArchive]] as const) {
+	const dotnetRoot = join(work, 'dotnet');
+	await mkdir(join(dotnetRoot, 'lib/net8.0'), { recursive: true });
+	await writeFile(join(dotnetRoot, 'YamPdf.nuspec'), '<package><metadata><id>YamPdf</id><version>0.1.0</version></metadata></package>');
+	await writeFile(join(dotnetRoot, 'lib/net8.0/YamPdf.dll'), 'synthetic NuGet assembly');
+	const dotnetArchive = join(receipts, 'dotnet/YamPdf.0.1.0.nupkg');
+	await mkdir(join(receipts, 'dotnet'));
+	await writeZip(dotnetRoot, dotnetArchive, ['YamPdf.nuspec', 'lib']);
+	for (const [component, path] of [['ts', tsArchive], ['python', pyArchive], ['php', phpArchive], ['dotnet', dotnetArchive]] as const) {
 		const item = await artifact(path, await readFile(path));
 		await writeFile(join(receipts, component, 'receipt.json'), JSON.stringify({ schemaVersion: 1, component, commit, version: '0.1.0',
 			artifacts: [item], consumers: [{ platform: fixtureTarget.id, archives: [item.sha256] }], }));
@@ -116,6 +127,20 @@ function syntheticServices(): SdkProofServices {
 			if (bytes.length !== current.bytes || hash(bytes) !== current.sha256) throw new Error('Synthetic receipt digest mismatch');
 			return receipt as never;
 		},
+		installDotnet: async (archive, version, destination, revision) => {
+			expect(revision).toBe(commit);
+			expect(version).toBe('0.1.0');
+			await mkdir(destination);
+			const assembly = execFileSync('unzip', ['-p', archive, 'lib/net8.0/YamPdf.dll']);
+			for (const name of DOTNET_SDK_FILES) {
+				await writeFile(join(destination, name), name === 'YamPdf.dll' ? assembly : `synthetic ${name}`);
+			}
+			return {
+				provenance: { archivePath: archive, archiveSha256: hash(await readFile(archive)),
+					launcherSha256: hash(await readFile(join(destination, DOTNET_SDK_LAUNCHER))), toolboxImageId: dotnetImage },
+				runtime: dotnetRuntime,
+			};
+		},
 		verifyTaggedProvenance: () => undefined,
 		verifyManifestIdentity: (manifest, revision) => {
 			if (manifest.revision !== revision || manifest.coreVersion !== coreVersion) throw new Error('Synthetic worker manifest identity mismatch');
@@ -141,6 +166,15 @@ test('builds package and Preview proof manifests from one verified, mutually con
 	expect(savedPlan.worker).toEqual(savedPreview.worker);
 	expect(savedPlan.engine).toEqual(savedPreview.engine);
 	expect(savedPlan.observedRuntimes).toEqual(savedPreview.observedRuntimes);
+	const installedDotnet = savedPlan.installations.dotnet!;
+	expect(installedDotnet.dotnet).toMatchObject({
+		archivePath: installedDotnet.archive.path,
+		archiveSha256: installedDotnet.archive.sha256,
+		launcherSha256: hash(await readFile(join(installedDotnet.directory, DOTNET_SDK_LAUNCHER))),
+		toolboxImageId: dotnetImage,
+	});
+	expect(await readFile(join(installedDotnet.directory, 'YamPdf.dll'), 'utf8')).toBe('synthetic NuGet assembly');
+	expect(savedPreview.observedRuntimes.dotnet).toEqual(dotnetRuntime);
 	expect(savedPlan.installations.ts.directory).toBe(savedPreview.installations.ts.directory);
 	const stagedArchive = savedPlan.installations.ts.archive.path;
 	expect(hash(await readFile(stagedArchive))).toBe(savedPlan.installations.ts.archive.sha256);
@@ -197,6 +231,19 @@ test('rejects package version, worker architecture, digest and missing evidence 
 	await writeFile(receiptPath, previousReceipt);
 });
 
+test('requires a valid .NET receipt when the candidate declares installed .NET', async () => {
+	const services = syntheticServices();
+	const receiptPath = join(receipts, 'dotnet/receipt.json');
+	const original = await readFile(receiptPath, 'utf8');
+	await rm(receiptPath);
+	await expect(buildSdkProof(input(), services)).rejects.toThrow('Invalid or missing dotnet receipt');
+	expect(await Bun.file(join(output, 'plan.json')).exists()).toBe(false);
+	const mismatch = { ...JSON.parse(original), version: '0.1.1' };
+	await writeFile(receiptPath, JSON.stringify(mismatch));
+	await expect(buildSdkProof(input(), services)).rejects.toThrow('dotnet registry receipt differs from its certified candidate provenance');
+	expect(await Bun.file(join(output, 'plan.json')).exists()).toBe(false);
+});
+
 test('refuses idempotent overwrite and stale or partial output directories', async () => {
 	await buildSdkProof(input(), syntheticServices());
 	await expect(buildSdkProof(input(), syntheticServices())).rejects.toThrow('Proof output or a stale partial output already exists');
@@ -226,6 +273,8 @@ test('stages a project rehearsal without registry-publishing provenance', async 
 	const evidence = await readFile(join(output, 'project-rehearsal.json'), 'utf8').then(JSON.parse);
 	expect(evidence.kind).toBe('preview-project-rehearsal');
 	expect(evidence.installations).toEqual(result.plan.installations);
+	expect(evidence.installations.dotnet).toBeUndefined();
+	expect(result.preview.observedRuntimes.dotnet).toBeUndefined();
 	expect(evidence.worker).toEqual(result.plan.worker);
 	expect(await Bun.file(join(output, 'rehearsal-receipts/php/receipt.json')).exists()).toBe(true);
 	expect(await Bun.file(join(output, 'provenance/php/provenance.json')).exists()).toBe(false);

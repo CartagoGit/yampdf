@@ -20,7 +20,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
-import { planRelease, resolveBaseline, compareVersions, loadPublishedState, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions, type ReleasePlan } from '../planner.service.ts';
+import { planRelease, resolveBaseline, compareVersions, loadPublishedState, manifestVersion, readManifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions, type ReleasePlan } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
 import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
@@ -490,19 +490,10 @@ test('the engine reports the per-component baselines it used', () => {
 	}
 });
 
-test('a manifest that already carries the version is not an error', () => {
-	// A second prepare() before the change is committed finds the version
-	// already on disk. The writer must treat that as a clean no-op, not as
-	// a failed write (the reviewer's finding: runs 2 and 3 exited 1 with
-	// 'could not write the version').
-	const def = registry.components.core!;
-	const before = readFileSync(join(ROOT, def.manifest!), 'utf8');
-	const version = /^version\s*=\s*"([^"]+)"/m.exec(before)?.[1] ?? '';
-	expect(version).toMatch(/^\d+\.\d+\.\d+$/);
-	// Writing the version it already carries leaves the content untouched,
-	// so the caller can skip it instead of throwing.
-	const after = before.replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`);
-	expect(after).toBe(before);
+test.each(['0.13.0', '0.13.0-alpha.1', '0.13.0-beta.2'])('reads the complete Cargo version %s', (version) => {
+	const manifest = `[package]\nname = "core"\nversion = "${version}"\n`;
+	const publishedVersion = readManifestVersion(manifest, registry.components.core!);
+	expect(publishedVersion).toBe(version);
 });
 
 test('the suite is HERMETIC: it reads the fixture, not this project', () => {

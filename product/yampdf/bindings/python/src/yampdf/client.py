@@ -15,6 +15,7 @@ from .inline_pdf_limits_constant import (
     MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES,
     MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES,
     MAX_SIGNATURE_PATH_BYTES,
+    RENDER_OPERATIONS,
 )
 from .version_constant import (
     ABI_VERSION,
@@ -78,7 +79,13 @@ HEADER_CAP = 64 * 1024
 # Workspace layout: product/yampdf/bindings/python/src/yampdf/client.py -> product root.
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
 # path must stay valid inside the container too.
-_ROOT = Path(os.path.abspath(__file__)).parents[4]
+_PACKAGE_DIRECTORY = Path(os.path.abspath(__file__)).parent
+_SOURCE_LAYOUT = (
+    _PACKAGE_DIRECTORY.parent.name == "src"
+    and _PACKAGE_DIRECTORY.parent.parent.name == "python"
+    and _PACKAGE_DIRECTORY.parent.parent.parent.name == "bindings"
+)
+_ROOT = _PACKAGE_DIRECTORY.parents[3] if _SOURCE_LAYOUT else _PACKAGE_DIRECTORY
 _WORKING_DIRECTORY = (
     _ROOT.parents[1]
     if _ROOT.name == "yampdf"
@@ -139,6 +146,14 @@ def _worker_cmd() -> list:
             "ENGINE_UNAVAILABLE", "worker",
             "the configured YAMPDF_WORKER is not a regular file; correct it or unset the override",
         )
+    if not _SOURCE_LAYOUT:
+        from .worker_assets import WorkerAssetError, provision_worker
+
+        try:
+            return [str(provision_worker(CORE_VERSION))]
+        except (WorkerAssetError, OSError) as error:
+            message = str(error) if isinstance(error, WorkerAssetError) else "Could not access the verified YamPdf worker cache"
+            raise YamPdfError("ENGINE_UNAVAILABLE", "worker", message) from error
     if _COMPILED_WORKER.is_file():
         return [str(_COMPILED_WORKER)]
     if _NATIVE_WORKER.is_file():
@@ -160,16 +175,19 @@ class YamPdfError(Exception):
         self.message = message
 
 
-def _reject_pdf_only_worker_options(job: dict) -> None:
+def _reject_pdf_only_worker_options(job: dict) -> str:
     if not isinstance(job, dict):
         raise YamPdfError("INVALID_INPUT", "renderJob", "neutral render job must be an object")
-    operation = job.get("operation") if isinstance(job.get("operation"), str) else "renderJob"
+    operation = job.get("operation")
+    if not isinstance(operation, str) or operation not in RENDER_OPERATIONS:
+        raise YamPdfError("INVALID_INPUT", "renderJob", "neutral render job requires a supported operation")
     if job.get("includeImageEvidence") is True:
         raise YamPdfError("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence")
     repeat = job.get("repeat")
     if operation == "repeat" and isinstance(repeat, dict):
         if repeat.get("allowLargeOutput") is True:
             raise YamPdfError("INVALID_INPUT", operation, "PDF-only repeat helpers do not return file receipts")
+    return operation
 
 
 def _pdf_result(result: object, operation: str) -> bytes:
@@ -222,14 +240,15 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
     if any(job.get("operation") == SIGNING_OPERATION for job in jobs):
         keys += (SIGNING_KEY,)
     env = {key: os.environ[key] for key in keys if key in os.environ}
+    default_directory = _WORKING_DIRECTORY if _SOURCE_LAYOUT else Path.cwd()
     if working_directory == "." and "YAMPDF_HOME" not in env:
-        env["YAMPDF_HOME"] = str(_WORKING_DIRECTORY)
+        env["YAMPDF_HOME"] = str(default_directory)
     if engine_path:
         env["YAMPDF_CHROME"] = engine_path
     payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
     try:
         r = _execute_worker(_worker_cmd(), payload,
-                            working_directory or str(_WORKING_DIRECTORY), timeout, env)
+                            working_directory or str(default_directory), timeout, env)
     except subprocess.TimeoutExpired as e:
         # A worker that ran out of time is a TIMEOUT, not a broken transport:
         # the core has always classified it that way
@@ -362,8 +381,7 @@ def render(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120
 
 def render_job(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Send an already-formed neutral render job without normalizing its fields."""
-    _reject_pdf_only_worker_options(job)
-    operation = job.get("operation") if isinstance(job.get("operation"), str) else "renderJob"
+    operation = _reject_pdf_only_worker_options(job)
     return _pdf_result(_run([job], engine_path, timeout, working_directory=".")[0], operation)
 
 
@@ -496,6 +514,46 @@ class InspectResult(TypedDict, total=False):
     catalog: CatalogInspection
 
 
+def _inspection_strings(value: object) -> bool:
+    return isinstance(value, list) and all(isinstance(item, str) for item in value)
+
+
+def _valid_inspection_catalog(value: object, pages: int) -> bool:
+    if not isinstance(value, dict):
+        return False
+    metadata = value.get("metadata")
+    bookmarks = value.get("bookmarks")
+    return (
+        isinstance(metadata, dict) and all(isinstance(item, str) for item in metadata.values())
+        and isinstance(value.get("formNamesTruncated"), bool)
+        and all(_inspection_strings(value.get(key)) for key in ("formNames", "pageLabels", "attachments"))
+        and isinstance(bookmarks, list) and all(
+            isinstance(bookmark, dict) and isinstance(bookmark.get("title"), str) and "page" in bookmark
+            and (bookmark["page"] is None or (type(bookmark["page"]) is int and 1 <= bookmark["page"] <= pages))
+            for bookmark in bookmarks
+        )
+    )
+
+
+def _valid_inspection_result(value: object) -> bool:
+    if not isinstance(value, dict):
+        return False
+    pages = value.get("pages")
+    boxes = value.get("boxesMm")
+    return (
+        type(pages) is int and pages >= 0 and isinstance(value.get("encrypted"), bool)
+        and isinstance(boxes, list) and len(boxes) == pages
+        and all(
+            isinstance(box, dict) and all(
+                type(side) in (int, float) and 0 <= side <= sys.float_info.max
+                for side in (box.get("w"), box.get("h"))
+            )
+            for box in boxes
+        )
+        and ("catalog" not in value or _valid_inspection_catalog(value["catalog"], pages))
+    )
+
+
 def inspect(pdf_path: str, *, include_catalog: bool = False,
             engine_path: Optional[str] = None, timeout: float = 120.0) -> InspectResult:
     if not isinstance(include_catalog, bool):
@@ -504,7 +562,9 @@ def inspect(pdf_path: str, *, include_catalog: bool = False,
     if include_catalog:
         job["includeCatalog"] = True
     result = _run([job], engine_path, timeout, working_directory=".")[0]
-    if include_catalog and not isinstance(result.get("catalog"), dict):
+    if not _valid_inspection_result(result):
+        raise YamPdfError("IO_ERROR", "inspect", "worker returned an invalid inspection result")
+    if include_catalog and "catalog" not in result:
         raise YamPdfError("UNSUPPORTED_CAPABILITY", "inspect", "the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection")
     return result
 

@@ -25,13 +25,18 @@ export interface CoreCapabilityCatalog {
 	operations: CoreOperationCapability[];
 }
 
-export const SDK_EXECUTION_RUNTIMES = ['node', 'python', 'php'] as const;
+export const SDK_EXECUTION_RUNTIMES = ['node', 'python', 'php', 'dotnet'] as const;
 export type SdkExecutionRuntime = (typeof SDK_EXECUTION_RUNTIMES)[number];
+
+export const SDK_RENDER_OPERATIONS = ['render', 'repeat', 'renderBatch'] as const;
+export type SdkRenderOperation = (typeof SDK_RENDER_OPERATIONS)[number];
 
 export interface SdkExecutionCapability {
 	/** The runtime that can invoke the public packaged neutral-job entrypoint. */
 	runtime: SdkExecutionRuntime;
 	neutralEntrypoint: string;
+	/** The neutral rendering operations the installed SDK can run. */
+	operations: readonly SdkRenderOperation[];
 }
 
 export interface BindingLanguageCapability {

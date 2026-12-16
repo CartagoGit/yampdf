@@ -360,6 +360,21 @@ fn parse_image_optimization(j: &Value, operation: &str) -> Result<ImageOptimizat
     }
 }
 
+fn parse_engine_policy(job: &Value, operation: &str) -> Result<&'static str, YamPdfError> {
+    let Some(value) = job.get("enginePolicy") else { return Ok("pinned") };
+    match value.as_str() {
+        Some("pinned") => Ok("pinned"),
+        Some("offline") => Ok("offline"),
+        _ => Err(fail(operation, "enginePolicy must be pinned/offline")),
+    }
+}
+
+fn parse_recycle_every(job: &Value, operation: &str) -> Result<Option<u64>, YamPdfError> {
+    let Some(value) = job.get("recycleEvery") else { return Ok(None) };
+    value.as_u64().filter(|count| *count > 0).map(Some)
+        .ok_or_else(|| fail(operation, "recycleEvery must be a positive integer"))
+}
+
 fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     // The types of the fields that carry a meaning are checked BEFORE the
     // job is read, so a field of the wrong type is refused and named.
@@ -372,8 +387,6 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     typed_field(j, "styles", operation, |v| v.is_array())?;
     typed_field(j, "size", operation, |v| v.is_array() || v.is_string())?;
     typed_field(j, "margin", operation, |v| v.is_string())?;
-    typed_field(j, "recycleEvery", operation, |v| v.is_u64())?;
-    typed_field(j, "enginePolicy", operation, |v| v.is_string())?;
     let has_html = j.get("html").map(|v| v.is_string()).unwrap_or(false);
     let has_file = j.get("htmlFile").map(|v| v.is_string()).unwrap_or(false);
     if has_html == has_file {
@@ -428,15 +441,6 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     if let Some(n) = j.get("network") {
         if !n.is_boolean() { return Err(fail(operation, "network must be boolean")); }
     }
-    if let Some(r) = j.get("recycleEvery") {
-        let ok = r.as_u64().map(|n| n >= 1).unwrap_or(false);
-        if !ok { return Err(fail(operation, "recycleEvery must be a positive integer")); }
-    }
-    if let Some(p) = j.get("enginePolicy") {
-        if !matches!(p.as_str(), Some("pinned" | "offline")) {
-            return Err(fail(operation, "enginePolicy must be pinned/offline"));
-        }
-    }
     let image_optimization = parse_image_optimization(j, operation)?;
     Ok(RenderJob {
         html: html.map(String::from),
@@ -449,8 +453,8 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
         network: j.get("network").and_then(|v| v.as_bool()).unwrap_or(false),
         wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
         image_optimization,
-        engine_policy: j.get("enginePolicy").and_then(|v| v.as_str()).unwrap_or("pinned").to_string(),
-        recycle_every: j.get("recycleEvery").and_then(|v| v.as_u64()),
+        engine_policy: parse_engine_policy(j, operation)?.to_string(),
+        recycle_every: parse_recycle_every(j, operation)?,
     })
 }
 
@@ -467,6 +471,8 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
         Some("render") => Ok(Job::Render(parse_render(input, "render")?)),
         Some("renderBatch") => {
             typed_field(input, "repeatOrder", "renderBatch", |v| matches!(v.as_str(), Some("sequential" | "interleaved")))?;
+            let require_offline = parse_engine_policy(input, "renderBatch")? == "offline";
+            parse_recycle_every(input, "renderBatch")?;
             let docs = input.get("documents").and_then(|v| v.as_array())
                 .ok_or_else(|| fail("renderBatch", "renderBatch requires a non-empty documents array"))?;
             if docs.is_empty() {
@@ -487,7 +493,11 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
                 let mut d = d.clone();
                 d["contractVersion"] = serde_json::json!(CONTRACT_VERSION);
                 d["operation"] = serde_json::json!("render");
-                out.push(parse_render(&d, "renderBatch")?);
+                let mut document = parse_render(&d, "renderBatch")?;
+                if require_offline {
+                    document.engine_policy = "offline".into();
+                }
+                out.push(document);
             }
             Ok(Job::Batch(out))
         }

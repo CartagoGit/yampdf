@@ -1,4 +1,6 @@
+import { dotnetSdkProofTests } from '../../../apps/preview/tests/sdk-proof.helper.ts';
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
@@ -157,6 +159,87 @@ test('refuses to record a receipt without a positive actual workflow run ID', ()
 		const result = cliCall(['--output', output, '--record-junit', junit], { GITHUB_RUN_ID: '0' });
 		expect(result.status).not.toBe(0);
 		expect(() => readFileSync(join(output, 'proof-receipt.json'))).toThrow();
+	} finally {
+		rmSync(value.directory, { recursive: true, force: true });
+	}
+});
+
+test('requires exact .NET execution evidence before recording the packaged receipt', () => {
+	const value = fixture();
+	try {
+		const output = join(value.directory, 'dotnet-proof');
+		mkdirSync(output);
+		const dotnet = { archiveSha256: 'a'.repeat(64), launcherSha256: 'b'.repeat(64), toolboxImageId: `sha256:${'c'.repeat(64)}` };
+		const rehearsalRecord = { ...rehearsal, versions: { ...rehearsal.versions, dotnet: '0.2.2' },
+			engine: { sha256: 'e'.repeat(64) },
+			installations: { ...rehearsal.installations, dotnet: { dotnet, archive: { sha256: dotnet.archiveSha256 } } },
+		};
+		writeFileSync(join(output, 'project-rehearsal.json'), JSON.stringify(rehearsalRecord));
+		const report = join(value.directory, 'junit.xml');
+		const run = () => cliCall(['--output', output, '--record-junit', report], { GITHUB_RUN_ID: '59' });
+		expect(run().stderr).toContain('Expected executed .NET worker and browser evidence');
+		const names = Object.values(dotnetSdkProofTests).map((name) => `<testcase name="${name}"/>`).join('');
+		writeFileSync(report, `<testsuites tests="75" failures="0" skipped="0"><testsuite>${names}</testsuite></testsuites>`);
+		const execution = { ...dotnet, binding: 'dotnet', sdkVersion: '0.2.2', sdkRevision: commit, runtimeVersion: '10.0.16',
+			worker: rehearsal.worker, engine: rehearsalRecord.engine, jobSha256: 'f'.repeat(64), pdfSha256: '0'.repeat(64) };
+		const observation = join(output, 'dotnet-execution.json');
+		writeFileSync(observation, JSON.stringify({ ...execution, launcherSha256: '8'.repeat(64) }));
+		expect(run().stderr).toContain('Expected exact installed .NET render provenance');
+		writeFileSync(observation, JSON.stringify(execution));
+		const verified = run();
+		expect(verified.stderr).toBe('');
+		expect(verified.status).toBe(0);
+		const receipt = JSON.parse(readFileSync(join(output, 'proof-receipt.json'), 'utf8')) as PreviewSdkProofReceipt;
+		expect(receipt.archives.dotnet).toBe(dotnet.archiveSha256);
+	} finally {
+		rmSync(value.directory, { recursive: true, force: true });
+	}
+});
+
+test('records local .NET results with their tested source and keeps them outside hosted certification', () => {
+	const value = fixture();
+	try {
+		const output = join(value.directory, 'local');
+		mkdirSync(output);
+		const dotnet = { archiveSha256: 'a'.repeat(64), launcherSha256: 'b'.repeat(64), toolboxImageId: `sha256:${'c'.repeat(64)}` };
+		const local = { ...rehearsal, versions: { ...rehearsal.versions, dotnet: '0.2.2' },
+			engine: { sha256: 'e'.repeat(64) }, evidenceScope: 'local-package-rehearsal-no-hosted-run',
+			previewSource: commit, installations: { ...rehearsal.installations, dotnet: { dotnet, archive: { sha256: dotnet.archiveSha256 } } },
+		};
+		const descriptor = join(output, 'project-rehearsal.json');
+		writeFileSync(descriptor, JSON.stringify(local));
+		const report = join(value.directory, 'local-junit.xml');
+		const names = Object.values(dotnetSdkProofTests).map((name) => `<testcase name="${name}"/>`).join('');
+		const junit = `<testsuites tests="2" failures="0" skipped="0"><testsuite>${names}</testsuite></testsuites>`;
+		writeFileSync(report, junit);
+		const record = ['--output', output, '--record-junit', report];
+		const recordLocal = () => cliCall([...record, '--local-evidence'], { GITHUB_RUN_ID: '0' });
+		expect(recordLocal().stderr).toContain('Expected executed .NET worker and browser evidence');
+		const execution = JSON.stringify({ ...dotnet, binding: 'dotnet', sdkVersion: '0.2.2', sdkRevision: commit,
+			runtimeVersion: '10.0.16', worker: rehearsal.worker, engine: local.engine,
+			jobSha256: 'f'.repeat(64), pdfSha256: '0'.repeat(64),
+		});
+		writeFileSync(join(output, 'dotnet-execution.json'), execution);
+		writeFileSync(descriptor, JSON.stringify({ ...local, previewSource: 'invalid' }));
+		expect(recordLocal().stderr).toContain('requires the exact tested Preview commit');
+		writeFileSync(descriptor, JSON.stringify(local));
+		expect(cliCall(record, { GITHUB_RUN_ID: '59' }).stderr).toContain('evidence scope does not match');
+		expect(recordLocal().status).toBe(0);
+		const localPath = join(output, 'local-proof-evidence.json');
+		const result = JSON.parse(readFileSync(localPath, 'utf8'));
+		expect(result).toMatchObject({
+			kind: 'local-preview-sdk-rehearsal', previewCommit: commit, commit,
+			previewInputDigest: fingerprintPreviewSdkProof({ commit, versions: local.versions }, root),
+			archives: { dotnet: dotnet.archiveSha256 }, tests: { passed: 2, failed: 0, skipped: 0 },
+			junitSha256: createHash('sha256').update(junit).digest('hex'),
+			dotnetExecutionSha256: createHash('sha256').update(execution).digest('hex'),
+		});
+		expect(result.workflowRunId).toBeUndefined();
+		expect(result.expiresAt).toBeUndefined();
+		expect(() => readFileSync(join(output, 'proof-receipt.json'))).toThrow();
+		const check = cliCall(['--check-evidence', localPath, '--expected-digest', result.inputDigest,
+			'--expected-commit', commit, '--expected-run', '59', '--expected-rehearsal', descriptor]);
+		expect(check.stderr).toContain('The previous workflow receipt cannot certify');
 	} finally {
 		rmSync(value.directory, { recursive: true, force: true });
 	}

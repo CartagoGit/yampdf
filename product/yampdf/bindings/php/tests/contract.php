@@ -602,8 +602,10 @@ check($v['binding'] === 'php', 'version(): binding is php');
 check($v['contractVersion'] === 0, 'version(): contract version is 0');
 check($v['workerProtocolVersion'] === 0, 'version(): worker protocol version is 0');
 check($v['abiVersion'] === 0, 'version(): abi version is 0');
-check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['bindingVersion']), 'version(): binding version is semver');
-check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core version is semver');
+$compatibility = json_decode(file_get_contents($repoRoot . '/releases/compatibility.json'), true, 512, JSON_THROW_ON_ERROR);
+$expectedVersion = $compatibility['components']['php'];
+check($v['bindingVersion'] === $expectedVersion['version'], 'version(): binding version matches the compatibility manifest');
+check($v['coreVersion'] === $expectedVersion['coreVersion'], 'version(): adopted core matches the compatibility manifest');
 check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
 check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
 

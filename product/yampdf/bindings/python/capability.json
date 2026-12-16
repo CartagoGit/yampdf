@@ -17,7 +17,8 @@
       ],
       "sdkExecution": {
         "runtime": "python",
-        "neutralEntrypoint": "render_job"
+        "neutralEntrypoint": "render_job",
+        "operations": ["render", "repeat", "renderBatch"]
       }
     }
   ],

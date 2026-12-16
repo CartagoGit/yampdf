@@ -22,7 +22,8 @@ import {
 	boundPdfRasterScales,
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
-import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { openOwnedPreviewBrowser, PreviewCdpClient, type CdpReply, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { findDevToolsBrowser } from './devtools-target.helper.ts';
 import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 import { BRAND_ASSET_DIRECTORY, BRAND_ASSETS, BRAND_LOGO_MAX_BYTES, BRAND_LOGO_VARIANTS, BRAND_LOGO_WIDTH } from '../../../libs/app-shell/brand-assets.constant.ts';
@@ -199,7 +200,8 @@ test('late capability startup preserves an accepted file-backed render', async (
 
 test('400000-page file-backed preview', async () => {
 	server = await createPreviewServer({ port: 0 });
-	const browser = await openPerformanceBrowser(server.url, 1440, 900);
+	const { url } = server;
+	const browser = await openPerformanceBrowser(url, 1440, 900);
 	try {
 		const controls = await browser.client.evaluate(`(async () => {
 			const count = document.getElementById('repeatCount');
@@ -409,15 +411,15 @@ test('400000-page file-backed preview', async () => {
 				return response;
 			};
 		}` });
-		await browser.client.send('Page.navigate', { url: server.url });
-		const restoredMeasurements = await waitFor(async () => await browser.client.evaluate(`(() => {
+		const { navigation: restoredNavigation, state: restoredMeasurements } = await readAfterNavigation<{ rows: string[]; canvases: number }>(
+			browser.client, () => browser.client.send('Page.navigate', { url }), `(() => {
 			const rows = [...document.querySelectorAll('#measures tr')].map(row => row.textContent || '');
 			const pageCount = document.getElementById('pageJumpTotal')?.textContent;
 			const canvases = document.querySelectorAll('#pages canvas').length;
 			return rows.some(row => row.includes('Source pages 1-2 of 2, repeated 200,000 times')
 				&& row.includes('400,000 output pages')) && pageCount === '400000' && canvases > 0
 				? { rows, canvases } : null;
-		})()`) as { rows: string[]; canvases: number } | null, 60_000);
+		})()`, 60_000);
 		expect(restoredMeasurements.rows.some((row: string) => row.includes('Source pages 1-2 of 2, repeated 200,000 times'))).toBe(true);
 		expect(restoredMeasurements.canvases).toBeLessThanOrEqual(9);
 		expect(await captureProjectSummary(browser)).toEqual(originalSummary);
@@ -427,6 +429,7 @@ test('400000-page file-backed preview', async () => {
 		const restoredPdfResponses = await browser.client.evaluate('window.restoredPdfResponses') as number[];
 		expect(restoredPdfResponses.length).toBeGreaterThan(0);
 		expect(restoredPdfResponses.every((status) => status === 206)).toBe(true);
+		expect(browser.client.navigation.isReady(restoredNavigation)).toBe(true);
 	} finally {
 		await browser.close();
 	}
@@ -461,6 +464,26 @@ async function waitFor<T>(
 		await new Promise((resolve) => setTimeout(resolve, 25));
 	}
 	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
+}
+
+async function readAfterNavigation<T>(
+	client: PreviewCdpClient,
+	navigate: () => Promise<unknown>,
+	expression: string,
+	timeout: number,
+) {
+	const previous = client.navigation.snapshot();
+	if (!previous) throw new Error('Owned page navigation was not initialized');
+	await navigate();
+	return waitFor(async () => {
+		// The outgoing document can still satisfy the restoration predicate until the new loader commits.
+		const navigation = client.navigation.snapshot();
+		if (!navigation || navigation.generation <= previous.generation || navigation.loaderId === previous.loaderId) return null;
+		const state = await client.evaluateAtCurrentReadyDocument(expression, 2_000) as T | null;
+		return state != null && client.navigation.isReady(navigation) ? { navigation, state } : null;
+	}, timeout, () => {
+		if (!client.navigation.isAttached) throw new Error('Owned page detached while restoring the Preview');
+	});
 }
 
 async function openPerformanceBrowser(
@@ -566,6 +589,55 @@ async function captureProjectSummary(browser: PerformanceBrowser) {
 	const entries = unzipSync(Uint8Array.from(result.archive));
 	const decoder = new TextDecoder();
 	return { copied: result.copied, files: Object.fromEntries(Object.entries(entries).map(([name, data]) => [name, decoder.decode(data)])) };
+}
+
+async function clickPublishedPdfDownload(browser: PerformanceBrowser): Promise<Buffer> {
+	const socket = await findDevToolsBrowser(browser.profile);
+	if (!socket) throw new Error('Owned profile has no browser-level CDP socket');
+	const directory = mkdtempSync(join(browser.profile, 'pdf-download-'));
+	const control = new PreviewCdpClient(new WebSocket(socket), 'browser', {
+		defaultEvaluateTimeoutMs: 5_000,
+		evaluateTimeoutMessage: (_expression, timeoutMs) => `Download CDP evaluation timed out after ${timeoutMs} ms`,
+	});
+	try {
+		await control.ready();
+		const link = await waitFor(async () => await browser.client.evaluate(`(() => {
+			const link = document.getElementById('downloadPdf');
+			if (!link?.href || link.getAttribute('aria-disabled') !== 'false') return null;
+			const bounds = link.getBoundingClientRect();
+			const x = bounds.left + bounds.width / 2;
+			const y = bounds.top + bounds.height / 2;
+			return document.elementFromPoint(x, y)?.closest('#downloadPdf') ? { x, y, href: link.href } : null;
+		})()`) as { x: number; y: number; href: string } | null, 15_000);
+		const downloads = new Map<string, { filename: unknown; state?: string }>();
+		control.socket.addEventListener('message', ({ data }) => {
+			const { method, params } = JSON.parse(String(data)) as CdpReply;
+			if (!params || typeof params.guid !== 'string') return;
+			if (method === 'Browser.downloadWillBegin' && params.url === link.href) {
+				downloads.set(params.guid, { filename: params.suggestedFilename });
+			} else if (method === 'Browser.downloadProgress' && typeof params.state === 'string') {
+				const download = downloads.get(params.guid);
+				if (download) download.state = params.state;
+			}
+		});
+		await control.send('Browser.setDownloadBehavior', { behavior: 'allowAndName', downloadPath: directory, eventsEnabled: true });
+		const mouse = { x: link.x, y: link.y, button: 'left', clickCount: 1 };
+		await browser.client.send('Input.dispatchMouseEvent', { ...mouse, type: 'mousePressed', buttons: 1 });
+		await browser.client.send('Input.dispatchMouseEvent', { ...mouse, type: 'mouseReleased', buttons: 0 });
+		const completed = await waitFor(async () => {
+			for (const [guid, { filename, state }] of downloads) {
+				if (state === 'completed' || state === 'canceled') return { guid, filename, state };
+			}
+			return null;
+		}, 15_000);
+		expect(completed.state).toBe('completed');
+		expect(completed.filename).toBe('yampdf-preview.pdf');
+		const path = join(directory, completed.guid);
+		return await waitFor(async () => existsSync(path) ? readFileSync(path) : null, 5_000);
+	} finally {
+		control.close();
+		rmSync(directory, { recursive: true, force: true });
+	}
 }
 
 async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
@@ -2101,6 +2173,13 @@ describe('2000-page preview performance truth', () => {
 			expect(download.headers.get('content-disposition')).toContain('attachment');
 			expect(download.bytes.equals(inline.bytes)).toBe(true);
 			expect(inspectPreviewPdf(download.bytes).pages).toBe(4002);
+			const browserDownload = await clickPublishedPdfDownload(browser);
+			const browserDownloadSha256 = createHash('sha256').update(browserDownload).digest('hex');
+			expect(browserDownload.byteLength).toBe(download.bytes.byteLength);
+			expect(download.headers.get('x-yampdf-pdf-sha256')).toBe(browserDownloadSha256);
+			const browserDownloadPages = inspectPreviewPdf(browserDownload).pages;
+			expect(browserDownloadPages).toBe(4002);
+			console.info(`preview-browser-pdf-download ${JSON.stringify({ pages: browserDownloadPages, byteLength: browserDownload.byteLength, sha256: browserDownloadSha256 })}`);
 
 			// A count outside the neutral bound must never reach the worker.
 			// A count inside it can still exceed the bound when expanded by the source.
@@ -2350,13 +2429,13 @@ describe('2000-page preview performance truth', () => {
 			expect(Number(resolved.rasterPixels)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
 			expect(resolved.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
 			const originalSummary = await captureProjectSummary(browser);
-			await browser.client.evaluate('location.reload(); true');
-			const restored = await waitFor(async () => {
-				const state = await browser!.client.evaluate(`(async () => {
-					if (document.readyState !== 'complete' || document.getElementById('pageJumpTotal').textContent !== '2000'
+			const { client } = browser;
+			const { navigation: restoredNavigation, state: restored } = await readAfterNavigation<Record<string, unknown>>(
+				client, () => client.send('Page.reload'), `(async () => {
+					if (document.readyState !== 'complete' || document.getElementById('pageJumpTotal')?.textContent !== '2000'
 						|| document.querySelectorAll('#pages canvas').length === 0
-						|| document.getElementById('summaryFiles').children.length !== 4
-						|| !document.getElementById('status').textContent.includes(' · ')) return null;
+						|| document.getElementById('summaryFiles')?.children.length !== 4
+						|| !document.getElementById('status')?.textContent.includes(' · ')) return null;
 					const session = await fetch('/api/session').then((response) => response.json());
 					return {
 						pages: document.getElementById('pageJumpTotal').textContent,
@@ -2366,14 +2445,13 @@ describe('2000-page preview performance truth', () => {
 						generation: session.generation,
 						transport: session.pdfTransport,
 					};
-				})()`);
-				return state && typeof state === 'object' ? state : null;
-			}, 30_000) as Record<string, unknown>;
+				})()`, 30_000);
 			expect(restored).toMatchObject({ pages: '2000', files: 4, transport: 'bytes' });
 			expect(Number(restored.canvases)).toBeLessThanOrEqual(9);
 			expect(String(restored.status)).toMatch(/\s·\s/);
 			expect(restored.generation).toEqual(resolved.generation);
 			expect(await captureProjectSummary(browser)).toEqual(originalSummary);
+			expect(client.navigation.isReady(restoredNavigation)).toBe(true);
 		} finally {
 			await browser?.close();
 		}

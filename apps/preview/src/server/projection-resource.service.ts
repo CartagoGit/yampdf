@@ -15,7 +15,7 @@ import {
 	validateProjectionResources,
 	validateProjectionWallTimeMs,
 } from './projection-boundary.model.ts';
-import type { ProjectionDeadline, ProjectionEnvironmentKey, ProjectionMountRole, ProjectionResolvedPath, ProjectionServerRuntime } from './projection-boundary.model.ts';
+import type { ProjectionContainerRuntime, ProjectionDeadline, ProjectionEnvironmentKey, ProjectionMountRole, ProjectionResolvedPath, ProjectionServerRuntime } from './projection-boundary.model.ts';
 
 const DOCKER = '/usr/bin/docker';
 const SETSID = '/usr/bin/setsid';
@@ -26,6 +26,7 @@ const PROJECTION_MAX_CLEANUP_MS = 1_000;
 const PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS = 100;
 export const CONTAINER_PROJECTION_INPUT = PROJECTION_MOUNT_POLICY.data.containerPath;
 export const CONTAINER_SDK_PACKAGE = '/runtime/yampdf-sdk';
+export const DOTNET_SDK_LAUNCHER = 'PreviewDotnetRender.dll';
 
 export interface ProjectionRuntimeDiagnostic {
 	code: string;
@@ -43,21 +44,24 @@ export function projectionError(code: string, message: string): ProjectionRuntim
 	return new ProjectionRuntimeError({ code, operation: 'projection', message: boundedDiagnostic(message) });
 }
 
-export interface ProjectionContainerPlanInput {
-	readonly runtime: ProjectionServerRuntime;
+interface ProjectionContainerPaths {
 	readonly repositoryPath: string;
 	readonly workerPath: string;
 	readonly enginePath?: string;
 	readonly engineBundle?: boolean;
 	readonly runDirectory: string;
-	readonly scriptPath: string;
-	/** Mount only the SDK staged by the server into this owned run directory. */
-	readonly stagedSdk?: true;
+}
+
+type ProjectionContainerExecution =
+	| { readonly runtime: ProjectionServerRuntime; readonly scriptPath: string; readonly stagedSdk?: true }
+	| { readonly runtime: 'installed-dotnet'; readonly scriptPath?: never; readonly stagedSdk: true; readonly imageId: string };
+
+export type ProjectionContainerPlanInput = ProjectionContainerPaths & ProjectionContainerExecution & {
 	readonly containerName: string;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly uid: number;
 	readonly gid: number;
-}
+};
 
 export interface ProjectionContainerPlan {
 	readonly command: string;
@@ -67,9 +71,9 @@ export interface ProjectionContainerPlan {
 	readonly image: string;
 }
 
-export interface ProjectionContainerRunInput extends Omit<ProjectionContainerPlanInput, 'containerName' | 'environment' | 'uid' | 'gid'> {
+export type ProjectionContainerRunInput = ProjectionContainerPaths & ProjectionContainerExecution & {
 	readonly environment?: Readonly<Record<string, string | undefined>>;
-}
+};
 
 export interface ProjectionContainerRunOptions {
 	readonly deadline?: ProjectionDeadline;
@@ -129,12 +133,13 @@ function boundedDiagnostic(value: unknown): string {
 	return bytes.toString('utf8').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu, '').trim();
 }
 
-function runtimeCommand(runtime: ProjectionServerRuntime): string[] {
-	if (runtime === 'server-python') return ['/usr/bin/python3'];
-	if (runtime === 'server-php') return ['/usr/bin/php'];
-	return ['/usr/local/bin/node'];
-}
-
+const runtimeCommands: Readonly<Record<ProjectionContainerRuntime, readonly string[]>> = {
+	'server-ts': ['/usr/local/bin/node'],
+	'server-js': ['/usr/local/bin/node'],
+	'server-python': ['/usr/bin/python3'],
+	'server-php': ['/usr/bin/php'],
+	'installed-dotnet': ['/usr/local/bin/dotnet', 'exec', `${CONTAINER_SDK_PACKAGE}/${DOTNET_SDK_LAUNCHER}`, CONTAINER_PROJECTION_INPUT],
+};
 
 function pathContains(root: string, candidate: string): boolean {
 	const offset = relative(root, candidate);
@@ -276,6 +281,9 @@ function resolveMount(role: ProjectionMountRole, candidate: string): ProjectionR
 export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput): ProjectionContainerPlan {
 	const canonicalRepository = canonicalDirectory(input.repositoryPath, 'Projection repository path is unavailable');
 	const canonicalRun = canonicalDirectory(input.runDirectory, 'Projection run directory is unavailable');
+	if (input.runtime === 'installed-dotnet' && (input.stagedSdk !== true || input.scriptPath !== undefined)) {
+		throw projectionError('INVALID_INPUT', 'Installed .NET execution requires the staged SDK and no projection source');
+	}
 	const result = buildProjectionMountPlan({
 		toolboxAvailable: existsSync(DOCKER),
 		runtime: input.runtime,
@@ -286,7 +294,7 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 		paths: [
 			resolveMount('worker', input.workerPath),
 			input.enginePath ? resolveMount('engine', input.enginePath) : { role: 'engine', availability: 'not-required' },
-			resolveMount('source', input.scriptPath),
+			input.runtime === 'installed-dotnet' ? { role: 'source', availability: 'not-required' } : resolveMount('source', input.scriptPath),
 			resolveMount('data', join(canonicalRun, HOST_INPUT_FILE)),
 		],
 	});
@@ -294,7 +302,10 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 	const paths = Object.fromEntries(result.plan.mounts.map((mount) => [mount.role, mount.containerPath]));
 	const scratch = PROJECTION_BOUNDARY_POLICY.filesystem.scratch;
 	const inherited = createProjectionEnvironment(input.environment);
-	const image = inherited.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+	const image = input.runtime === 'installed-dotnet' ? input.imageId : inherited.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+	if (input.runtime === 'installed-dotnet' && !/^sha256:[a-f0-9]{64}$/u.test(image)) {
+		throw projectionError('RUNTIME_UNAVAILABLE', 'The installed .NET SDK requires a verified toolbox image');
+	}
 	const environment = Object.freeze(Object.assign({}, inherited, {
 		YAMPDF_WORKER: paths.worker!,
 		YAMPDF_CHROME: paths.engine
@@ -349,9 +360,9 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 		'--workdir',
 		scratch.containerPath,
 		image,
-		...runtimeCommand(input.runtime),
-		paths.source!,
+		...runtimeCommands[input.runtime],
 	);
+	if (paths.source !== undefined) runArgs.push(paths.source);
 	return {
 		command: DOCKER,
 		args: runArgs,

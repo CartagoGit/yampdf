@@ -32,11 +32,14 @@ export type NeutralRenderJob = {
 	[key: string]: unknown;
 };
 
-function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): void {
+function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): NeutralRenderJob['operation'] {
 	if (job === null || typeof job !== 'object' || Array.isArray(job)) {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'renderJob', message: 'neutral render job must be an object' });
 	}
-	const operation = typeof job.operation === 'string' ? job.operation : 'renderJob';
+	const { operation } = job;
+	if (typeof operation !== 'string' || !jobSchema.definitions.renderOperation.enum.includes(operation)) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'renderJob', message: 'neutral render job requires a supported operation' });
+	}
 	if (job.includeImageEvidence === true) {
 		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message: 'PDF-only render helpers do not return image evidence' });
 	}
@@ -48,6 +51,7 @@ function rejectPdfOnlyWorkerOptions(job: NeutralRenderJob): void {
 			throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message: 'PDF-only repeat helpers do not return file receipts' });
 		}
 	}
+	return operation;
 }
 
 function pdfResult(result: unknown, operation: string): Buffer {
@@ -59,8 +63,7 @@ function pdfResult(result: unknown, operation: string): Buffer {
 
 /** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
 export function renderJob(job: NeutralRenderJob, opts?: ClientOptions): Buffer {
-	rejectPdfOnlyWorkerOptions(job);
-	const operation = typeof job.operation === 'string' ? job.operation : 'renderJob';
+	const operation = rejectPdfOnlyWorkerOptions(job);
 	return pdfResult(callWorker([job], opts, 1, '.')[0], operation);
 }
 
@@ -235,13 +238,44 @@ export interface CatalogInspection {
 	attachments: string[];
 }
 export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean; catalog?: CatalogInspection }
+function inspectionRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function inspectionStrings(value: unknown): boolean {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function validCatalog(value: unknown, pages: number): boolean {
+	if (!inspectionRecord(value)) return false;
+	const { metadata, formNames, formNamesTruncated, pageLabels, bookmarks, attachments } = value;
+	return inspectionRecord(metadata) && Object.values(metadata).every((item) => typeof item === 'string')
+		&& inspectionStrings(formNames) && typeof formNamesTruncated === 'boolean'
+		&& inspectionStrings(pageLabels) && inspectionStrings(attachments)
+		&& Array.isArray(bookmarks) && bookmarks.every((bookmark) => inspectionRecord(bookmark)
+			&& typeof bookmark.title === 'string'
+			&& (bookmark.page === null || (typeof bookmark.page === 'number' && Number.isSafeInteger(bookmark.page)
+				&& bookmark.page >= 1 && bookmark.page <= pages)));
+}
+
+function validInspectResult(value: unknown): value is InspectResult {
+	if (!inspectionRecord(value)) return false;
+	const { pages, boxesMm, encrypted, catalog } = value;
+	const dimension = (item: unknown) => typeof item === 'number' && Number.isFinite(item) && item >= 0;
+	return typeof pages === 'number' && Number.isSafeInteger(pages) && pages >= 0 && typeof encrypted === 'boolean'
+		&& Array.isArray(boxesMm) && boxesMm.length === pages
+		&& boxesMm.every((box) => inspectionRecord(box) && dimension(box.w) && dimension(box.h))
+		&& (!Object.hasOwn(value, 'catalog') || validCatalog(catalog, pages));
+}
+
 export interface InspectOptions extends ClientOptions { includeCatalog?: boolean }
 /** Inspect page count, mm dimensions and encryption. */
 export function inspect(pdfPath: string, opts?: InspectOptions): InspectResult {
 	const { includeCatalog = false, ...client } = opts ?? {};
 	if (typeof includeCatalog !== 'boolean') throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'inspect', message: 'includeCatalog must be a boolean' });
-	const result = callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0] as InspectResult;
-	if (includeCatalog && !result.catalog) throw new YamPdfBindingError({ code: 'UNSUPPORTED_CAPABILITY', operation: 'inspect', message: 'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection' });
+	const result = callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath], ...(includeCatalog ? { includeCatalog: true } : {}) }], client, 1, '.')[0];
+	if (!validInspectResult(result)) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'inspect', message: 'worker returned an invalid inspection result' });
+	if (includeCatalog && !Object.hasOwn(result, 'catalog')) throw new YamPdfBindingError({ code: 'UNSUPPORTED_CAPABILITY', operation: 'inspect', message: 'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection' });
 	return result;
 }
 

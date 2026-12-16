@@ -221,15 +221,8 @@ class ContractTests(unittest.TestCase):
             else:
                 os.environ["YAMPDF_WORKER"] = previous_worker
 
-        payload = b"{}"
-        header = json.dumps({"ok": True, "kind": "json", "payloadLength": len(payload)}).encode()
-        frame_path = Path(self.dir.name) / "json-frame.bin"
-        worker_path = Path(self.dir.name) / "json-frame-worker"
-        frame_path.write_bytes(struct.pack(">I", len(header)) + header + payload)
-        worker_path.write_text("#!/bin/sh\ncat " + shlex.quote(str(frame_path)) + "\n")
-        worker_path.chmod(0o755)
-        os.environ["YAMPDF_WORKER"] = str(worker_path)
         try:
+            self.mock_json_worker()({})
             with self.assertRaises(yampdf.YamPdfError) as non_pdf:
                 yampdf.render_job({"contractVersion": 0, "operation": "render", "html": "<p>x</p>"}, **OPTS)
             self.assertEqual(non_pdf.exception.code, "IO_ERROR")
@@ -238,6 +231,51 @@ class ContractTests(unittest.TestCase):
                 os.environ.pop("YAMPDF_WORKER", None)
             else:
                 os.environ["YAMPDF_WORKER"] = previous_worker
+
+    def mock_json_worker(self):
+        frame_path = Path(self.dir.name) / "json-frame.bin"
+        worker_path = Path(self.dir.name) / "json-frame-worker"
+        worker_path.write_text("#!/bin/sh\ncat " + shlex.quote(str(frame_path)) + "\n")
+        worker_path.chmod(0o755)
+        os.environ["YAMPDF_WORKER"] = str(worker_path)
+
+        def reply(value):
+            payload = json.dumps(value).encode()
+            header = json.dumps({"ok": True, "kind": "json", "payloadLength": len(payload)}).encode()
+            frame_path.write_bytes(struct.pack(">I", len(header)) + header + payload)
+
+        return reply
+
+    def test_inspect_validates_worker_result_shape_and_keeps_legacy_opt_in(self):
+        base = {"pages": 1, "boxesMm": [{"w": 0, "h": 0}], "encrypted": False}
+        catalog = {"metadata": {}, "formNames": [], "formNamesTruncated": True, "pageLabels": [],
+                   "bookmarks": [{"title": "Unresolved", "page": None}], "attachments": []}
+        previous = os.environ.get("YAMPDF_WORKER")
+        try:
+            reply = self.mock_json_worker()
+            for bad in (None, [], {**base, "catalog": []}, {**base, "catalog": None}, {**base, "catalog": {}},
+                        {**base, "catalog": {**catalog, "attachments": [17]}},
+                        {**base, "catalog": {**catalog, "bookmarks": [{"title": "Missing page"}]}},
+                        {**base, "boxesMm": [{"w": "148", "h": 210}]}, {**base, "pages": 2},
+                        {**base, "pages": True}, {**base, "boxesMm": [{"w": False, "h": 0}]}):
+                reply(bad)
+                for requested in (True, False):
+                    with self.subTest(value=bad, include_catalog=requested):
+                        with self.assertRaises(yampdf.YamPdfError) as error:
+                            yampdf.inspect("synthetic-only.pdf", include_catalog=requested, **OPTS)
+                        self.assertEqual(error.exception.code, "IO_ERROR")
+            reply({**base, "catalog": catalog})
+            self.assertEqual(yampdf.inspect("synthetic-only.pdf", include_catalog=True, **OPTS), {**base, "catalog": catalog})
+            reply(base)
+            self.assertEqual(yampdf.inspect("synthetic-only.pdf", **OPTS), base)
+            with self.assertRaises(yampdf.YamPdfError) as legacy:
+                yampdf.inspect("synthetic-only.pdf", include_catalog=True, **OPTS)
+            self.assertEqual(legacy.exception.code, "UNSUPPORTED_CAPABILITY")
+        finally:
+            if previous is None:
+                os.environ.pop("YAMPDF_WORKER", None)
+            else:
+                os.environ["YAMPDF_WORKER"] = previous
 
     def test_inspect_catalog_is_opt_in(self):
         pdf = yampdf.render({"html": "<p>catalog</p>", "size": "A5"}, **OPTS)
@@ -639,8 +677,10 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(v["contractVersion"], 0)
         self.assertEqual(v["workerProtocolVersion"], 0)
         self.assertEqual(v["abiVersion"], 0)
-        self.assertRegex(v["bindingVersion"], r"^\d+\.\d+\.\d+$")
-        self.assertRegex(v["coreVersion"], r"^\d+\.\d+\.\d+$")
+        manifest = PRODUCT_ROOT.parents[1] / "releases" / "compatibility.json"
+        expected = json.loads(manifest.read_text(encoding="utf-8"))["components"]["python"]
+        self.assertEqual(v["bindingVersion"], expected["version"])
+        self.assertEqual(v["coreVersion"], expected["coreVersion"])
         self.assertTrue(v["coreVersionRange"])
         self.assertRegex(v["platform"], r"^[a-z]+-[a-z0-9]+$")
 

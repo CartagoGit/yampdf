@@ -234,7 +234,7 @@ pub(crate) fn ensure_engine_with_source(policy: &str) -> Result<ApprovedEngine, 
             ENGINE_UNAVAILABLE,
             "render",
             format!(
-                "engine not provisioned (policy={policy}); run tools/scripts/engine/fetch-engine.script.ts or set YAMPDF_ENGINE"
+                "No Chromium engine is configured (policy={policy}). Set YAMPDF_ENGINE to the absolute path of a compatible Chromium executable. See https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md"
             ),
         )
     })?;

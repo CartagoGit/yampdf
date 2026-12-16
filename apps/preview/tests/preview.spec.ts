@@ -16,6 +16,7 @@ import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
+import { DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
 import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
@@ -214,6 +215,12 @@ describe('preview server (localhost only, real core)', () => {
 		const php = join(testConfig, 'php');
 		cpSync(sdkArtifacts.installations.php!.directory, php, { recursive: true });
 		sdkArtifacts.installations.php!.directory = php;
+		const dotnet = sdkArtifacts.installations.dotnet;
+		if (dotnet) {
+			const directory = join(testConfig, 'dotnet');
+			cpSync(dotnet.directory, directory, { recursive: true });
+			dotnet.directory = directory;
+		}
 		const config = join(testConfig, 'manifest.json');
 		writeFileSync(config, JSON.stringify(sdkArtifacts));
 		const configured = await createPreviewServer({ port: 0, sdkManifestPath: config });
@@ -235,9 +242,11 @@ describe('preview server (localhost only, real core)', () => {
 				generation: SessionGeneration;
 			};
 			let lastGeneration: SessionGeneration | undefined;
-			for (const [language, binding, runtime] of [
+			const installed: [string, 'ts' | 'python' | 'php' | 'dotnet', 'node' | 'python' | 'php' | 'dotnet'][] = [
 				['ts', 'ts', 'node'], ['js', 'ts', 'node'], ['python', 'python', 'python'], ['php', 'php', 'php'],
-			] as const) {
+			];
+			if (dotnet) installed.push(['dotnet', 'dotnet', 'dotnet']);
+			for (const [language, binding, runtime] of installed) {
 				const stage = await post('/api/render?staged=1&imageEvidence=1', { job, sdkExecution: language });
 				expect(stage.status).toBe(200);
 				const pdf = Buffer.from(await stage.arrayBuffer());
@@ -286,6 +295,20 @@ describe('preview server (localhost only, real core)', () => {
 				lastGeneration = generation;
 			}
 			if (!lastGeneration) throw new Error('SDK proof did not produce any final PDFs');
+			if (dotnet) {
+				const projection = await post('/api/projection', {
+					sdkExecution: 'dotnet', runtime: 'server-js', code: 'return { html: "<p>Projected</p>" };',
+					data: [{}], baseDocument: job, final: true, stageFinal: true,
+				});
+				expect(projection.status).toBe(400);
+				expect(await projection.json()).toMatchObject({ code: 'UNSUPPORTED_SDK_OPERATION' });
+				const launcher = join(dotnet.directory, DOTNET_SDK_LAUNCHER);
+				writeFileSync(launcher, Buffer.concat([readFileSync(launcher), Buffer.from([0])]));
+				const tampered = await post('/api/render?staged=1', { job, sdkExecution: 'dotnet' });
+				expect(tampered.status).toBe(503);
+				expect(await tampered.json()).toMatchObject({ code: 'RUNTIME_UNAVAILABLE', message: 'The installed .NET launcher did not match its provenance' });
+				expect((await session()).generation).toEqual(lastGeneration);
+			}
 			const earlier = await post('/api/render?staged=1', { job, sdkExecution: 'js' });
 			expect(earlier.status).toBe(200);
 			const earlierToken = earlier.headers.get('x-yampdf-staged-token');

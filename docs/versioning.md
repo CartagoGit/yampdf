@@ -59,7 +59,12 @@ Notes:
   feature are one minor.
 - **While a component is pre-1.0, a breaking change is published as the next
   minor** (0.x semantics), and it is recorded as breaking.
-- **A component reaches 1.0.0 independently** of the others.
+- **The first production release aligns the project and every component
+  with a Git release tag prefix at 1.0.0.** Component versions are calculated
+  individually for the other releases. The [release policy](../releases/policy.json)
+  and its [planner](../tools/scripts/release/engine/planner.service.ts) define
+  the transition. Registry publication follows each component's configured
+  [distribution policy and authorization](distribution.md).
 
 ## 3. Propagation through the dependency graph
 
