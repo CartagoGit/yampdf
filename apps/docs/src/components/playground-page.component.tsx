@@ -1,0 +1,167 @@
+/** @jsx h */
+/** @jsxFrag Fragment */
+import { sdkSetupRows, type SdkExampleSetup } from "../../../../libs/capabilities/sdk-source.registry.ts";
+import { AppSelect } from "../../../../libs/app-shell/app-select.component.tsx";
+import { AppActionButton, AppActionLink } from "../../../../libs/app-shell/app-action.component.tsx";
+import { Fragment, h } from "preact";
+import { SiteLayout } from "./site-layout.component";
+import { copy, playgroundTitlesEs, type Locale } from "../i18n/site.constant";
+import { localPreviewHref } from "../../../../libs/app-shell/navigation.service.ts";
+
+export type PlaygroundResult = {
+  sdkVersion: string;
+  runtime: string;
+} & (
+  { kind: "pdf"; pdf: string; thumbnail: string }
+  | { kind: "json"; report: string }
+);
+
+export interface PlaygroundExample {
+  operation: string;
+  operationTitle: string;
+  language: string;
+  languageTitle: string;
+  example: string;
+  exampleTitle?: string;
+  entrypoint: string;
+  setup: SdkExampleSetup;
+  source: string;
+  previewQuery: string;
+  executionTargets: readonly { id: string; title: string }[];
+  result?: PlaygroundResult;
+}
+
+function PlaygroundExampleSetup({ setup, locale }: { setup: SdkExampleSetup; locale: Locale }) {
+  const rows = sdkSetupRows(setup, copy[locale].playgroundSetupLabels);
+  if (!rows.length) return <span>—</span>;
+  return <ol>{rows.map((row) => <li key={`${row.kind}:${row.label}`} data-sdk-setup={row.kind}>
+    {row.url ? <a href={row.url}>{row.label}</a> : row.label}
+    {row.code && <> <code>{row.code}</code></>}
+  </li>)}</ol>;
+}
+
+function PlaygroundExampleOutput({ example, locale }: { example: PlaygroundExample; locale: Locale }) {
+  const t = copy[locale];
+  const result = example.result;
+  if (!result) return <p class="playground__empty">{t.playgroundNoResult}</p>;
+
+  return (
+    <div class="playground__verified" data-playground-verified>
+      <p class="playground__provenance">{example.languageTitle} SDK {result.sdkVersion} · {result.runtime}</p>
+      {result.kind === "pdf" ? (
+        <>
+          <figure class="playground__thumbnail">
+            <img src={result.thumbnail} alt={t.playgroundThumbnail} loading="lazy" decoding="async" data-playground-thumbnail />
+          </figure>
+          <div class="playground__result-actions">
+            <AppActionLink className="button" href={result.pdf} data-playground-open-pdf target="_blank" rel="noreferrer">{t.playgroundOpenPdf}</AppActionLink>
+            <a class="playground__download" href={result.pdf} download>{t.playgroundDownloadPdf}</a>
+          </div>
+        </>
+      ) : <pre><code data-playground-report>{result.report}</code></pre>}
+    </div>
+  );
+}
+
+export function PlaygroundPage({
+  locale,
+  base,
+  routePath,
+  examples,
+}: {
+  locale: Locale;
+  base: string;
+  routePath: string;
+  examples: readonly PlaygroundExample[];
+}) {
+  const t = copy[locale];
+  const initial = examples[0];
+  if (!initial) throw new Error("The SDK catalog has no generated playground examples");
+  const title = (id: string, fallback: string) => locale === "es" ? playgroundTitlesEs[id] ?? fallback : fallback;
+  const initialQuery = new URLSearchParams(initial.previewQuery);
+  initialQuery.set("locale", locale);
+  const operations = [...new Map(examples.map((example) => [example.operation, title(example.operation, example.operationTitle)])).entries()];
+  const languages = [...new Map(examples.map((example) => [example.language, example.languageTitle])).entries()];
+  const executionTitles = [...new Map(examples.flatMap(({ executionTargets }) => executionTargets.map(({ id, title }) => [id, title] as const))).entries()];
+  const selectedExamples = examples.filter((example) => example.operation === initial.operation && example.language === initial.language);
+
+  return (
+    <SiteLayout locale={locale} base={base} routePath={routePath} title={`YamPdf · ${t.navPlayground}`}>
+      <section class="page-heading">
+        <p class="eyebrow">{t.playgroundEyebrow}</p>
+        <h1>{t.playgroundTitle}</h1>
+        <p class="lede">{t.playgroundIntro}</p>
+      </section>
+      <section class="playground" data-playground>
+        <div class="playground__controls">
+          <label>
+            <span>{t.playgroundOperation}</span>
+            <AppSelect data-playground-operation>
+              {operations.map(([id, title]) => <option value={id} selected={id === initial.operation}>{title}</option>)}
+            </AppSelect>
+          </label>
+          <label>
+            <span>{t.playgroundLanguage}</span>
+            <AppSelect data-playground-language>
+              {languages.map(([id, title]) => <option value={id} selected={id === initial.language}>{title}</option>)}
+            </AppSelect>
+          </label>
+          <label>
+            <span>{t.playgroundExample}</span>
+            <AppSelect data-playground-example>
+              {selectedExamples.map((example) => <option value={example.example}>{title(example.example, example.exampleTitle ?? example.example)}</option>)}
+            </AppSelect>
+          </label>
+        </div>
+        <div class="playground__panels">
+          <section class="playground__source" aria-labelledby="playground-source-title">
+            <div class="playground__panel-heading">
+              <h2 id="playground-source-title">{t.playgroundSource}</h2>
+              <AppActionButton type="button" className="playground__copy" data-playground-copy data-copied={t.playgroundCopied} data-copy-failed={t.playgroundCopyFailed} hidden>{t.playgroundCopy}</AppActionButton>
+            </div>
+            <p><strong>{t.playgroundEntrypoint}:</strong> <code data-playground-entrypoint>{initial.entrypoint}</code></p>
+            <div><strong>{t.playgroundSetup}</strong>
+              <div data-playground-setup><PlaygroundExampleSetup setup={initial.setup} locale={locale} /></div>
+            </div>
+            <pre><code data-playground-code>{initial.source}</code></pre>
+            <p class="sr-only" role="status" data-playground-copy-status />
+          </section>
+          <section class="playground__result" aria-labelledby="playground-result-title">
+            <h2 id="playground-result-title">{t.playgroundResult}</h2>
+            <div data-playground-output aria-live="polite">
+              <PlaygroundExampleOutput example={initial} locale={locale} />
+            </div>
+          </section>
+        </div>
+        {examples.map((example) => (
+          <template
+            data-playground-record
+            data-operation={example.operation}
+            data-language={example.language}
+            data-example={example.example}
+            data-example-title={title(example.example, example.exampleTitle ?? example.example)}
+            data-entrypoint={example.entrypoint}
+            data-preview-query={example.previewQuery}
+            data-execution-targets={example.executionTargets.map(({ id }) => id).join(" ")}
+          >
+            <code data-playground-record-source>{example.source}</code>
+            <div data-playground-record-setup><PlaygroundExampleSetup setup={example.setup} locale={locale} /></div>
+            <div data-playground-record-output><PlaygroundExampleOutput example={example} locale={locale} /></div>
+          </template>
+        ))}
+        <p class="playground__truth">{t.playgroundNotExecuted}</p>
+        <div class="playground__handoff">
+          <label hidden data-playground-execution-field>
+            <span>{t.playgroundExecution}</span>
+            <AppSelect data-playground-execution aria-describedby="playgroundPreviewHint">
+              <option value="">{t.playgroundExecutionDefault}</option>
+              {executionTitles.map(([id, title]) => <option value={id}>{title}</option>)}
+            </AppSelect>
+          </label>
+          <AppActionLink className="button" data-playground-preview href={localPreviewHref(initialQuery)} target="_blank" rel="noreferrer">{t.playgroundOpenPreview}</AppActionLink>
+        </div>
+        <p class="playground__hint" id="playgroundPreviewHint">{t.playgroundPreviewHint}</p>
+      </section>
+    </SiteLayout>
+  );
+}
