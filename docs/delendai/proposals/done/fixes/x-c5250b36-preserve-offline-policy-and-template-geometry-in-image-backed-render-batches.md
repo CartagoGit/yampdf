@@ -2,7 +2,7 @@
 id: x-c5250b36
 title: "Preserve offline policy and template geometry in image-backed render batches"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-15
@@ -10,6 +10,7 @@ delendai-version: 0.4.27
 createdAt: 2026-12-15T23:40:44.133Z
 shipped-in:
   - "df7371ef2315"
+  - "06d6b9759cb8"
 ---
 
 # x-c5250b36 — Preserve offline policy and template geometry in image-backed render batches
@@ -47,7 +48,7 @@ The exact alpha worker in a container without networking avoided Sass provisioni
 - review-log: approved by gpt-5.6-luna — verified at df7371ef2315, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 2/2: (1) Exact job_contract_spec passed 13/13, covering offline inheritance, pinned/omitted child behavior, invalid policies, and recycleEvery validation. (2) Retained isolated batch evidence shows four distinct offline cases uniformly refuse with offline Sass/compiler diagnostics, matching single-job refusal; valida… — Independent Luna review of canonical S1 df7371ef2315.
 
 ### S2 — Preserve the authored margin for an explicit size without a margin override
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_margin_spec.rs`
 - **Gate**: none
 - **Decisions**: A size-only API option emits only a size declaration. Honor existing CSS margins and explicit zero or nonzero API margins. Check both the no-CSS default and physical measurement behavior across pages and batch jobs.
@@ -56,8 +57,10 @@ The exact alpha worker in a container without networking avoided Sass provisioni
   - "Verify repeat page geometry and batch behavior where this size rule is shared, and run `bun run validate`."
 - ledger: {"activeMs":184689,"agent":"gpt-6.2-sol","at":"2026-12-15T23:52:10.689Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c5250b36-S2/preserve-template-page-margin","wallMs":184689}
 - shipped-in: `06d6b9759cb8`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 06d6b9759cb8, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) Exact release render_margin_spec passed 10/10 in optimized locked mode; 12 mm authored size measured with omitted, zero and 5 mm margins across pages within th… (2) Tests passed for repeat geometry, batch margins, CSS-derived size and no-CSS zero-margin behavior; validate passed. — Independent Luna review of canonical S2 06d6b9759cb8; physical PDF assertions and batch/repeat coverage verified.
 
 ## acceptance
 
