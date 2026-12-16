@@ -1,0 +1,31 @@
+// Shared, selector-free panel and action rules. Applications keep their own
+// layout selectors and opt into these declarations inside those selectors.
+@mixin panel-surface(
+	$background: var(--panel),
+	$border: 1px solid var(--line),
+	$radius: var(--radius-lg),
+	$shadow: 0 8px 24px var(--shadow)
+) {
+	background: $background;
+	border: $border;
+	border-radius: $radius;
+	box-shadow: $shadow;
+}
+
+@mixin action-control {
+	font: inherit;
+	font-size: .84rem;
+	font-weight: 700;
+	min-height: 36px;
+	padding: 8px 14px;
+	border-radius: var(--radius-md);
+	border: 1px solid transparent;
+	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+	color: var(--accent-ink);
+	cursor: pointer;
+	transition: transform var(--speed-fast) var(--motion-standard),
+		box-shadow var(--speed) var(--motion-standard),
+		background-color var(--speed-theme) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		opacity var(--speed) var(--motion-standard);
+}
