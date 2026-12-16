@@ -2,7 +2,7 @@
 id: x-a9e4214f
 title: "Validate Python repeat requests before worker resolution"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-16
