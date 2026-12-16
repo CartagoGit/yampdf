@@ -2,7 +2,7 @@
 id: c-d8f84316
 title: "Refresh the pending 0.34.0 release notes after the MCP correction"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-16
