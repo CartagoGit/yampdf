@@ -2,7 +2,7 @@
 id: x-b571c0fd
 title: "Reject frame-incompatible image evidence before starting the .NET render worker"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-16
@@ -40,6 +40,8 @@ On develop a2ad391e62d85277ab8fafa2b903e8e7abbb700e, .NET 8.0.423 and the pinned
   - "Run `bun run validate` and verify the existing public API snapshot is unchanged."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- ledger: {"activeMs":335517,"agent":"gpt-6-luna","at":"2026-12-16T03:47:15.517Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-b571c0fd-S1/reject-frame-incompatible-image-evidence-before","wallMs":335517}
+- shipped-in: `0029701f4518`
 
 ## acceptance
 
