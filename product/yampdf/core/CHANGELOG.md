@@ -10,6 +10,8 @@ nothing here is typed by hand.
 
 - Reject unsupported neutral render operations
 - Explain Chromium setup to installed SDK consumers
+- Preserve template margins when setting page size
+- Enforce offline policy and recycle intervals across render batches
 
 ## 0.12.2 - 2026-12-15
 
