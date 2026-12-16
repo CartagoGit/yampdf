@@ -30,13 +30,15 @@ After the shared installation catalog replaced speculative package instructions,
 - global_gate: none
 
 ### S1 — Apply the common SDK installation projection with distinct archive-local prerequisites
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/external-mcp/src/catalog.service.ts`, `apps/external-mcp/tests/archive-smoke.helper.ts`, `apps/external-mcp/tests/mcp.spec.ts`, `tools/scripts/package/build-package.script.ts`
 - **Gate**: type
 - **Decisions**: Compile installed and packaged catalogs through the existing shared evidence resolver. Preserve resource URIs and setup arrays, with the same setup on the descriptor and its example. Describe local archive paths only when their required packaged files are present, including Java dependencies. An incomplete optional SDK falls back to general truthful guidance. Keep worker verification and the distinction between browser-requiring HTML and browser-free PDF examples. Use the existing worker and standard stdio MCP client for regression evidence.
 - acceptance:
   - "Run `bun test apps/external-mcp/tests/ --timeout 60000` with the verified native worker. Check exact shared installation evidence and consistent setup in standalone resources, archive-only setup when the matching local Go, .NET and Java files are present, clean fallback if incomplete and unchanged worker/stdin behavior."
   - "Run `bun run typecheck` and `bun run validate`. Exercise the packaged MCP consumer with the existing archive smoke path or verify the compiled archive entrypoint in the stdio regression using only local resources and no registry publication."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
