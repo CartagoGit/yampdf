@@ -2,7 +2,7 @@
 id: x-7300db3b
 title: "Restore evidence-backed SDK setup in the MCP catalog and archives"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-16
