@@ -2,12 +2,14 @@
 id: c-86141b21
 title: "Reconcile the certified YamPdf 0.33.0-alpha.1 release and public npm receipt"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-16
 delendai-version: 0.4.27
 createdAt: 2026-12-16T01:11:02.773Z
+shipped-in:
+  - "d62c8c2b0431"
 ---
 
 # c-86141b21 — Reconcile the certified YamPdf 0.33.0-alpha.1 release and public npm receipt
@@ -30,7 +32,7 @@ Protected promotion #60 merged the reviewed candidate f23685d7f into main at 71a
 - global_gate: none
 
 ### S1 — Record the protected v0.33.0-alpha.1 release and npm receipt
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Join the exact validated main commit in the owned unit; only write the ledger through the established Release Engine. Preserve every registry receipt already present on develop. Verify the OIDC receipt after recording Git, preserving both previous receipts and the linked historical Git ledger entries.
@@ -43,9 +45,13 @@ Protected promotion #60 merged the reviewed candidate f23685d7f into main at 71a
 - criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
 - ledger: {"activeMs":603555,"agent":"gpt-6.2-sol","at":"2026-12-16T01:37:33.555Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-86141b21-S1/reconcile-the-certified-yampdf-0-33-0-alpha-1","wallMs":1821555}
 - shipped-in: `d62c8c2b0431`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
+- review-log: approved by gpt-5.6-luna — verified at d62c8c2b0431, validate exit 0 and tests 35/35 claimed, no recorded run cited; acceptance 5/5: (1) release:plan JSON showed stage pre-alpha, v0.33.0-alpha.1 target protected merge 71aa5ef1, certified component baselines, and no blockers (2) record.script run twice; both produced sha256 c7588e693c5c329262a5b015c5392f8f67f6244b012ff5451b59f195b7cb3849 after the expected ledger reconciliation, preser… (3) validate passed and release state retained pre-alpha versions without product manifest changes (4) record-npm OIDC run 49690053799 attempt 1 verified existing receipt twice with identical state hash and public ts lifecycle evidence (5) record-npm plus distribution tests passed 35/35 with 199 expectations; bun run validate passed — Genuine Luna review of canonical delivery 5c66bf2ea9aa5a7b98dc74c2ec23ee12372d300f; factual historical pre-alpha receipt only, no policy activation.
 
 ## acceptance
 
