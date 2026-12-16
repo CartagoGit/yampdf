@@ -1,0 +1,15 @@
+{
+	"name": "yampdf/yampdf",
+	"description": "YamPdf PHP binding distributed from the YamPdf monorepo root.",
+	"type": "library",
+	"license": "BSD-3-Clause",
+	"require": {
+		"php": ">=8.0"
+	},
+	"autoload": {
+		"psr-4": {
+			"YamPdf\\": "product/yampdf/bindings/php/src/"
+		},
+		"files": ["product/yampdf/bindings/php/src/functions.php"]
+	}
+}
