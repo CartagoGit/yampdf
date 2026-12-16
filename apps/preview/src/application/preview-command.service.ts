@@ -68,7 +68,8 @@ interface CommittedStagedPdf {
 }
 
 type RepeatDocument = ProjectionDocument;
-type ExecutionSelectionBlock = 'sdkExecutionChecking' | 'sdkExecutionLinkUnresolved';
+export type ExecutionSelectionBlock = 'sdkExecutionChecking' | 'sdkExecutionLinkUnresolved'
+	| 'sdkExecutionUnavailable' | 'sdkExecutionUnsupported' | 'sdkExecutionNativeFile';
 
 export function canUseLargeRepeat(state: Readonly<DocumentState>, mode = repeatModeForState(state)): boolean {
 	return mode === 'count' && state.repeatOrder === 'sequential';
@@ -126,6 +127,7 @@ export class PreviewCommandService {
 	}
 
 	setExecutionSelectionBlock(reason: ExecutionSelectionBlock | null): void {
+		if (this.executionSelectionBlock === reason) return;
 		this.executionSelectionBlock = reason;
 		this.syncRenderControl();
 	}
@@ -152,12 +154,20 @@ export class PreviewCommandService {
 		this.syncRenderControl();
 	}
 
+	private reportExecutionBlock(): boolean {
+		const reason = this.executionSelectionBlock;
+		if (reason === null) return false;
+		this.dependencies.setStatus(reason, '');
+		this.dependencies.setCodeState(reason, 'idle');
+		return true;
+	}
+
 	async renderFinalDocument(): Promise<void> {
+		this.dependencies.syncDocumentState();
 		if (this.executionSelectionBlock !== null) return;
 		this.dependencies.cancelAutoPreview();
 		this.cancelPending();
 		this.dependencies.cancelProjectionValidation();
-		this.dependencies.syncDocumentState();
 		const token = this.dependencies.documentState.capture();
 		const publicationIdentity = this.dependencies.expectedPublicationIdentity();
 		this.dependencies.setCodeState('previewUpdating', 'busy');
@@ -166,7 +176,7 @@ export class PreviewCommandService {
 		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
 		const serverFinal = this.dependencies.currentRepeatMode() === 'data' && isServerProjection(runtime);
 		const job = serverFinal ? null : await this.buildRepeatJob();
-		if (!this.dependencies.documentState.isCurrent(token)) return;
+		if (!this.dependencies.documentState.isCurrent(token) || this.reportExecutionBlock()) return;
 		if (!serverFinal && !job) {
 			this.dependencies.setCodeState('previewBlocked', 'error');
 			return;
@@ -176,7 +186,8 @@ export class PreviewCommandService {
 		this.dependencies.setStatus('rendering', 'busy');
 		try {
 			const payload = serverFinal ? await this.serverProjectionPayload(true) : null;
-			if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+			if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)
+				|| this.reportExecutionBlock()) return;
 			if (serverFinal && (!payload || !this.dependencies.useProjectionConsent(payload.runtime, payload.code))) {
 				this.dependencies.setCodeState('previewBlocked', 'error');
 				return;
@@ -302,7 +313,7 @@ export class PreviewCommandService {
 			const viewerPreparationMs = performance.now() - viewerStarted;
 
 			const sourceSha256 = await editorSourceSha256(token);
-			if (!isCurrent()) return;
+			if (!isCurrent() || this.reportExecutionBlock()) return;
 			const committed = await this.commitStagedPdf(stagedToken, publicationIdentity, sourceSha256, controller.signal);
 			if ((committed.generation.execution?.language ?? null) !== state.sdkExecution) {
 				throw new Error(t('previewBlocked', this.dependencies.language()));
