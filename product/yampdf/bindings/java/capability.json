@@ -1,0 +1,23 @@
+{
+  "format": "yampdf-binding-capabilities",
+  "bindingVersion": 1,
+  "bindingId": "java",
+  "exportSyntax": "Java",
+  "exportPattern": "public\\s+byte\\[\\]\\s+{{export}}\\s*\\(",
+  "exportSource": "src/main/java/io/yampdf/YamPdfClient.java",
+  "languages": [
+    {
+      "id": "java",
+      "title": "Java SDK example",
+      "entrypoint": "Example.java",
+      "fileExtension": "java",
+      "transport": "local-worker",
+      "purpose": "code-example",
+      "packageRef": "io.yampdf",
+      "setup": ["Jackson Core (version: pom.xml)"]
+    }
+  ],
+  "operations": {
+    "merge": "mergeBytes"
+  }
+}
