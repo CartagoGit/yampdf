@@ -32,6 +32,7 @@ Lifecycle stage: pre-alpha.
 - Enforce nonempty PDF worker results
 - Validate repeat inputs before worker resolution
 - Reject image evidence in PDF-only rendering before launch
+- Restore evidence-backed SDK setup in repository and archive guides
 
 ## [0.33.0] - 2026-12-16
 
