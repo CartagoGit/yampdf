@@ -29,13 +29,15 @@ The existing test confirms that a canvas mounts for three page numbers, but a st
 - global_gate: none
 
 ### S1 — Check both source-sheet raster markers before and after deep jumps
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/performance.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the real 400,000-page file-backed case. Print two visually distinct deterministic markers, sample a stable interior point after paint, verify both parities at the start and at deep jumps, and keep the existing download digests, Range budgets and restored session assertions. Sample the bounded live canvas count at each jump.
 - acceptance:
   - "Run `bun test apps/preview/tests/performance.spec.ts --test-name-pattern "400000-page file-backed preview" --bail` with the pinned browser and worker. Retain the odd/even raster observations for pages 1, 200000, 200001 and 400000, the nine-canvas maximum and the exact Open/Download digest assertions."
   - "Run `bun run typecheck` and `bun run validate` and confirm only the declared test file changed."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
