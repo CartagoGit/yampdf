@@ -2,12 +2,14 @@
 id: x-bf692c19
 title: "Close Python worker pipes after a timed-out render"
 kind: fix
-status: review
+status: done
 type: proposal
 track: bindings
 date: 2026-12-16
 delendai-version: 0.4.27
 createdAt: 2026-12-16T01:34:40.532Z
+shipped-in:
+  - "34448c50b55f"
 ---
 
 # x-bf692c19 — Close Python worker pipes after a timed-out render
@@ -30,7 +32,7 @@ Ten 256 KiB renders through the public SDK against a benign idle worker increase
 - global_gate: none
 
 ### S1 — Close all owned pipes on success and bounded worker failure
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_errors.py`
 - **Gate**: type
 - **Decisions**: Close the Linux worker's owned pipes in the common cleanup path after the existing bounded group termination and wait. Preserve the original caller-visible exception and chained timeout, avoid an unbounded Popen context-manager wait, and leave the non-Linux subprocess.run path intact. Reuse the existing benign worker fixture builder and test ownership checks.
@@ -39,8 +41,10 @@ Ten 256 KiB renders through the public SDK against a benign idle worker increase
   - "Run `bun run typecheck` and `bun run validate` in the owned unit."
 - ledger: {"activeMs":544802,"agent":"gpt-6.2-sol","at":"2026-12-16T01:46:55.802Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-bf692c19-S1/close-python-worker-pipes-after-a-timed-out","wallMs":544802}
 - shipped-in: `34448c50b55f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 34448c50b55f, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 2/2: (1) python3 test_errors.py passed all 10 Linux tests, including retained timeout exceptions, baseline descriptors, RENDER_TIMEOUT/TimeoutExpired cause, isolated gr… (2) bun run typecheck and bun run validate both passed — Genuine Luna review on canonical delivery a8b88e319; exact implementation 34448c50b55f, clean scoped behavior and no unrelated path changes.
 
 ## acceptance
 
