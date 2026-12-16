@@ -1,0 +1,192 @@
+[
+  {
+    "name": "Bookmark",
+    "signature": "type Bookmark struct",
+    "deprecated": false
+  },
+  {
+    "name": "Bookmark.Page",
+    "signature": "Page *int \"json:\\\"page\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Bookmark.Title",
+    "signature": "Title string \"json:\\\"title\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection",
+    "signature": "type CatalogInspection struct",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.Attachments",
+    "signature": "Attachments []string \"json:\\\"attachments\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.Bookmarks",
+    "signature": "Bookmarks []Bookmark \"json:\\\"bookmarks\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.FormNames",
+    "signature": "FormNames []string \"json:\\\"formNames\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.FormNamesTruncated",
+    "signature": "FormNamesTruncated bool \"json:\\\"formNamesTruncated\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.Metadata",
+    "signature": "Metadata map[string]string \"json:\\\"metadata\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "CatalogInspection.PageLabels",
+    "signature": "PageLabels []string \"json:\\\"pageLabels\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Client",
+    "signature": "type Client struct",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Inspect",
+    "signature": "method *Client func(context.Context, string) (encoding/json.RawMessage, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.InspectWithOptions",
+    "signature": "method *Client func(context.Context, string, InspectOptions) (InspectResult, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Merge",
+    "signature": "method *Client func(context.Context, []string) ([]byte, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.MergeBytes",
+    "signature": "method *Client func(context.Context, [][]byte) ([]byte, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.MergeFiles",
+    "signature": "method *Client func(context.Context, []string, string, FileMergeOptions) (string, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Render",
+    "signature": "method *Client func(context.Context, Job) ([]byte, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Client.Save",
+    "signature": "method *Client func(context.Context, []byte, string, bool) (encoding/json.RawMessage, error)",
+    "deprecated": false
+  },
+  {
+    "name": "Config",
+    "signature": "type Config struct",
+    "deprecated": false
+  },
+  {
+    "name": "Config.Timeout",
+    "signature": "Timeout time.Duration",
+    "deprecated": false
+  },
+  {
+    "name": "Config.WorkerPath",
+    "signature": "WorkerPath string",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic",
+    "signature": "type Diagnostic struct",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Code",
+    "signature": "Code string \"json:\\\"code\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Error",
+    "signature": "method *Diagnostic func() string",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Message",
+    "signature": "Message string \"json:\\\"message\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Diagnostic.Operation",
+    "signature": "Operation string \"json:\\\"operation\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "FileMergeOptions",
+    "signature": "type FileMergeOptions struct",
+    "deprecated": false
+  },
+  {
+    "name": "FileMergeOptions.DeadlineMS",
+    "signature": "DeadlineMS int",
+    "deprecated": false
+  },
+  {
+    "name": "FileMergeOptions.Overwrite",
+    "signature": "Overwrite bool",
+    "deprecated": false
+  },
+  {
+    "name": "InspectOptions",
+    "signature": "type InspectOptions struct",
+    "deprecated": false
+  },
+  {
+    "name": "InspectOptions.IncludeCatalog",
+    "signature": "IncludeCatalog bool",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult",
+    "signature": "type InspectResult struct",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.BoxesMM",
+    "signature": "BoxesMM []map[string]any \"json:\\\"boxesMm\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.Catalog",
+    "signature": "Catalog *CatalogInspection \"json:\\\"catalog,omitempty\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.Encrypted",
+    "signature": "Encrypted bool \"json:\\\"encrypted\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "InspectResult.Pages",
+    "signature": "Pages int \"json:\\\"pages\\\"\"",
+    "deprecated": false
+  },
+  {
+    "name": "Job",
+    "signature": "type Job map[string]any",
+    "deprecated": false
+  },
+  {
+    "name": "New",
+    "signature": "func New func(Config) (*Client, error)",
+    "deprecated": false
+  }
+]
