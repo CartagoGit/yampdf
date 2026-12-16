@@ -2,7 +2,7 @@
 id: c-944282c7
 title: "Refresh alpha release notes for the verified render fixes"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -29,7 +29,7 @@ The alpha candidate already carries the 0.33.0-alpha.1 project and component ver
 - global_gate: none
 
 ### S1 — Generate exact alpha changelogs for reviewed render behavior
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [x-c5250b36 S1, x-c5250b36 S2]
 - **Files**: `CHANGELOG.md`, `product/yampdf/core/CHANGELOG.md`
 - **Gate**: none
@@ -37,6 +37,10 @@ The alpha candidate already carries the 0.33.0-alpha.1 project and component ver
 - acceptance:
   - "Run `bun tools/scripts/release/engine/prepare.script.ts --prerelease=alpha --json` and verify the Git diff contains the two renderer corrections in project and core notes, keeps the rest of the version ledger stable, and leaves no unscoped edits."
   - "Run `bun run validate`, `bun test tools/scripts/release/engine/tests --bail`, and repeat the preparation after the generated commit to require a clean Git tree."
+- ledger: {"activeMs":115135,"agent":"gpt-6.2-sol","at":"2026-12-16T00:05:38.135Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-944282c7-S1/refresh-alpha-release-notes-for-the-verified","wallMs":115135}
+- shipped-in: `de890e84f149`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
