@@ -29,7 +29,7 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
 - global_gate: none
 
 ### S1 — Project installation provenance from the shared distribution evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.model.ts`, `libs/package-downloads/tests/downloads-cli.spec.ts`, `apps/docs/src/data/distribution.service.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
 - **Decisions**: Extend the shared downloads registry to project a small typed setup classification alongside resolved package identity. Public guidance requires an exact matching package, registry and version receipt with commit, tag and digest. An installable archive requires exact artifact provenance. A source tag, format capability or locally built rehearsal alone provides source or local guidance. Docs consumes the same identity projection while preserving compatibility and runtime enrichment. Preserve existing downloads metric behavior and add no registry calls to page rendering.
@@ -38,6 +38,9 @@ Read-only builds reproduced unverified PyPI and Packagist install commands in Pr
   - "Run `bun run typecheck` and `bun run validate`."
 - criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
 - ledger: {"activeMs":270443,"agent":"gpt-6.2-sol","at":"2026-12-16T03:10:32.443Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-551018f9-S1/show-install-commands-only-for-the-distribution","wallMs":270443}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass libs/package-downloads/tests/downloads-cli.spec.ts @ad23783
 
 ### S2 — Render the same verified setup in Preview and Docs examples
 - **Status**: pending
