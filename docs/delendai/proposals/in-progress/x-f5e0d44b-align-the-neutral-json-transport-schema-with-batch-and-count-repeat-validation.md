@@ -38,6 +38,7 @@ The exact alpha worker rejected four synthetic jobs accepted by Draft 7: an empt
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec` covers the source and mode constraints and the native rejection categories. Independently validate the published schema with Draft 7 against the worker for the four audited shapes and representative accepted inline, file, batch and repeat inputs."
   - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts product/yampdf/bindings/ts/test/repeat-validation.spec.ts` verifies the host callback path."
   - "`bun run validate` passes with the existing schema projections."
+- criterion-evidence: 2 pass product/yampdf/bindings/ts/test/async-repeat.spec.ts @32684e7
 
 ## acceptance
 
