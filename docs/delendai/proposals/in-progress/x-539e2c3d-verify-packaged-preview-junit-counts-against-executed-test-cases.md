@@ -38,6 +38,9 @@ Release audit P2-11 confirmed that the recorder subtracts aggregate failures and
   - "Run `bun test tools/scripts/package/preview-sdk-proof-gate.spec.ts --bail` for faithful Bun reports containing nested suites, escaped names, ordinary duplicate parametrized names and omitted errors. Verify per-suite and aggregate accounting, separate skipped cases, and refusal of unrelated testcase errors hidden by clean counters, declared errors, mismatched nested or aggregate counts, nonpositive evidence, invalid or unsafe counts, malformed XML, duplicate attributes, extra roots and DTD declarations. Diagnostic XML-like text must not count as an outcome."
   - "Run `bun test tools/scripts/package/preview-sdk-proof-receipt.spec.ts --bail` using real testcase elements for every positive fixture. Verify both recorder modes produce no output on invalid JUnit; enforce missing, duplicate, skipped or failed required .NET cases and exact existing .NET execution provenance. Verify valid local and hosted evidence retain their current identities, archive and worker checks, and existing separation."
   - "Run `bun test tools/scripts/ci/preview-sdk-workflow.spec.ts --bail` to exercise the actual existing test and record step with isolated stubs: a failing Bun test piped through tee must stop before recording, and a passing run must forward the exact reporter XML path. Keep the existing workflow syntax and offline worker mount tests green. Run `bun run typecheck` and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/package/preview-sdk-proof-gate.spec.ts @e002b23
+- criterion-evidence: 2 pass tools/scripts/package/preview-sdk-proof-receipt.spec.ts @e002b23
+- criterion-evidence: 3 pass tools/scripts/ci/preview-sdk-workflow.spec.ts @e002b23
 
 ## acceptance
 
