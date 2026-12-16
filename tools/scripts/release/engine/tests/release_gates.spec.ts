@@ -273,13 +273,19 @@ test('existing project and component tags are idempotent only at their exact tar
 
 test('open refuses missing exact-hosted certification before asking Delendai to promote', () => {
 	const candidate = 'a'.repeat(40);
-	const rootVersion = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
+	const rootVersion = '0.33.0';
 	const calls: string[] = [];
 	const fake: CommandRunner = (command, args): CommandResult => {
 		calls.push(`${command} ${args.join(' ')}`);
 		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: args[1] === 'HEAD' || args[1] === 'origin/develop' ? candidate : '', stderr: '' };
 		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
 		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'pre-alpha' } }), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: rootVersion }), stderr: '' };
+		}
 		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
 		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
 			return { status: 0, stdout: JSON.stringify({ target: candidate, blockers: [], project: { nextVersion: rootVersion } }), stderr: '' };
@@ -324,6 +330,12 @@ test('open forwards an explicit prerelease request and refuses an unprepared can
 		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
 		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: candidate, stderr: '' };
 		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:releases/policy.json`) {
+			return { status: 0, stdout: JSON.stringify({ versioning: { lifecycleStage: 'alpha' } }), stderr: '' };
+		}
+		if (command === 'git' && args[0] === 'show' && args[1] === `${candidate}:package.json`) {
+			return { status: 0, stdout: JSON.stringify({ version: '0.19.0' }), stderr: '' };
+		}
 		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
 			return { status: 0, stdout: JSON.stringify({
 				target: candidate, blockers: [], project: { nextVersion: '0.19.0-alpha.1' },

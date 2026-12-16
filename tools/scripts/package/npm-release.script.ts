@@ -59,7 +59,9 @@ async function npmLatestUpdate(version: string, channel: string, commit: string)
 	const certifiedChannel = npmChannels.find((entry) => entry === channel);
 	if (!certifiedChannel || !githubReleaseRevisionPattern.test(commit)) throw new Error('Expected the certified npm lifecycle channel and commit');
 	const stage = lifecycleStageAt(commit, ROOT);
-	if (channelForStage(stage) !== certifiedChannel) throw new Error('npm channel does not match the configured lifecycle');
+	if (channelForStage(stage) !== certifiedChannel || npmChannel(`v${version}`) !== certifiedChannel) {
+		throw new Error('npm channel does not match the certified version and configured lifecycle');
+	}
 	const response = await fetch(`${registry}/-/package/yampdf/dist-tags`, {
 		cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000),
 	});
@@ -207,6 +209,7 @@ async function planNpmPublish(tsTag: string, commit: string, directory: string) 
 	verifyNpmWorkerManifestIdentity(manifest, commit, npmCoreVersionAt(commit));
 	assertLiveReleaseStage(manifest.releaseTag.slice(1), lifecycleStageAt(commit, ROOT));
 	const channel = npmChannel(manifest.releaseTag);
+	if (npmChannel(`v${version}`) !== channel) throw new Error('The TypeScript version disagrees with the certified project lifecycle');
 	const action = await npmRegistryAction(version, integrity);
 	return { action, filename, channel, version, integrity };
 }

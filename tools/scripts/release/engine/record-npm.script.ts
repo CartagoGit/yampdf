@@ -345,11 +345,14 @@ function updateLedger(path: string, receipt: PublicationReceipt, stage: Lifecycl
 	}
 	const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
 	const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
-		if (value.channel && ['prealpha', 'alpha', 'beta', 'stable'].includes(value.channel)) return value.channel as Parameters<typeof npmLatest>[2];
+		if (!tryParseVersion(value.version)) return undefined;
+		const channel = npmChannel(`v${value.version}`);
+		if (value.channel && value.channel !== channel) return undefined;
 		if (typeof value.projectTag === 'string') {
-			try { return npmChannel(value.projectTag); } catch { return undefined; }
+			try { if (npmChannel(value.projectTag) !== channel) return undefined; }
+			catch { return undefined; }
 		}
-		return undefined;
+		return channel;
 	};
 	const verifiedByChannel = new Map<string, PublicationReceipt>();
 	for (const candidate of Object.values(versions)) {

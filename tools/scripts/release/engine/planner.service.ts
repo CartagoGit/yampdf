@@ -21,7 +21,6 @@ import {
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 import { adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
-
 import { LIFECYCLE_STAGES, stageFrom, type LifecycleStage } from './lifecycle.helper.ts';
 export type { LifecycleStage } from './lifecycle.helper.ts';
 
