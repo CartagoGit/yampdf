@@ -6,6 +6,23 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.34.1] - 2026-12-16
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.13.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.14.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.13.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.5. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.5. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.2.5. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.6.5. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.16. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Fixed
+
+- Report missing Chromium without a policy label
+
 ## [0.34.0] - 2026-12-16
 
 Lifecycle stage: pre-alpha.

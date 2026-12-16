@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.13.1 - 2026-12-16
+
+### Fixed
+
+- Report missing Chromium without a policy label
+
 ## 0.13.0 - 2026-12-16
 
 ### Fixed
