@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import components from '../../releases/components.json';
 import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
@@ -13,6 +14,7 @@ const COMMIT = /^[a-f0-9]{40}$/u;
 const SHA256 = /^[a-f0-9]{64}$/u;
 const ARCHIVE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._+-]*\.(?:crate|tgz|zip|whl|tar\.gz|nupkg)$/u;
 const RELEASES_URL = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases`;
+const REPOSITORY_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 function manifestName(value: unknown): string | null {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -161,7 +163,7 @@ function installationForRelease(
 	return { kind: 'source', version: carriedVersion, url: `${RELEASES_URL}/tag/${encodeURIComponent(componentTag)}` };
 }
 
-export function resolvePackageDistributions(root = process.cwd(), inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
+export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
 	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components);
 	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
 	const releaseTag = projectReleaseIdentity(inputs.state);
@@ -213,7 +215,7 @@ export function resolvePackageDistributions(root = process.cwd(), inputs = readD
 	});
 }
 
-export function resolvePackageIdentities(root = process.cwd(), inputs?: DistributionInputs): readonly PackageIdentity[] {
+export function resolvePackageIdentities(root = REPOSITORY_ROOT, inputs?: DistributionInputs): readonly PackageIdentity[] {
 	return resolvePackageDistributions(root, inputs).map(({ identity }) => identity);
 }
 

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from '../downloads.model.ts';
 import { parseDownloadSnapshot, runDownloadsCommand } from '../downloads-cli.service.ts';
 import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../downloads.service.ts';
-import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, resolvePackageDistributions, type DistributionInputs } from '../downloads.registry.ts';
+import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, resolvePackageDistributions, resolvePackageIdentities, type DistributionInputs } from '../downloads.registry.ts';
 import { selectPackageDownloads } from '../downloads-query.service.ts';
 import components from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
@@ -44,6 +44,15 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 
 const installDistribution = (component: string, inputs = installationInputs()) =>
 	resolvePackageDistributions('/fixture', inputs).find(({ identity }) => identity.componentId === component)!;
+
+test('default package identities agree with an explicit repository root when invoked from Docs', () => {
+	const root = resolve(import.meta.dir, '../../..');
+	const registryModule = join(root, 'libs/package-downloads/downloads.registry.ts');
+	const result = spawnSync(process.execPath, ['-e', `import { resolvePackageIdentities } from ${JSON.stringify(registryModule)};
+		console.log(JSON.stringify(resolvePackageIdentities()));`], { cwd: join(root, 'apps/docs'), encoding: 'utf8' });
+	expect(result.status, result.stderr).toBe(0);
+	expect(JSON.parse(result.stdout)).toEqual(resolvePackageIdentities(root));
+});
 
 test('installation uses the exact public package receipt and pins its command', () => {
 	expect(installDistribution('ts').installation).toEqual({
