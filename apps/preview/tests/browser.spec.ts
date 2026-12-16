@@ -338,10 +338,40 @@ for (const width of [1440, 390]) {
 					...expected, status: `${currentLabel} · Python`, sourceChanged: false,
 				});
 			}
+			// A restored publication and its exports can be ready before installed SDK health arrives.
+			if (width === 390) {
+				await client.send('Page.addScriptToEvaluateOnNewDocument', { source: `(() => {
+					const fetchFromBrowser = window.fetch;
+					window.selectedSdkHealthRequests = 0;
+					window.selectedSdkFinalRequests = [];
+					const pendingHealth = new Promise((resolve) => { window.releaseSelectedSdkHealth = resolve; });
+					window.fetch = async (...args) => {
+						const path = new URL(String(args[0]), location.href).pathname;
+						if (path === '/api/health') {
+							window.selectedSdkHealthRequests += 1;
+							await pendingHealth;
+						}
+						if (path === '/api/render' && typeof args[1]?.body === 'string') {
+							window.selectedSdkFinalRequests.push(JSON.parse(args[1].body).sdkExecution);
+						}
+						return fetchFromBrowser(...args);
+					};
+				})()` });
+			}
 			expect(await readRestored(() => client.send('Page.reload'))).toEqual({
 				...expected, status: `${previousLabel} · Python`, sourceChanged: true,
 			});
 			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
+			if (width === 390) {
+				await evaluateEventually(client, `window.selectedSdkHealthRequests > 0`);
+				expect(await client.evaluate(`document.querySelector('#sdkExecution option[value="js"]')?.disabled`)).toBe(true);
+				expect(await client.evaluate(`window.selectedSdkFinalRequests`)).toEqual([]);
+				await client.evaluate(`window.releaseSelectedSdkHealth()`);
+			}
+			await evaluateEventually(client, `(() => {
+				const execution = document.getElementById('sdkExecution');
+				return !execution.disabled && execution.querySelector('option[value="js"]')?.disabled === false;
+			})()`);
 			await browser.client.evaluate(`(() => {
 				const byId = (id) => document.getElementById(id);
 				byId('livePreview').checked = false;
@@ -354,8 +384,25 @@ for (const width of [1440, 390]) {
 			})()`);
 			expect(await browser.client.evaluate(`document.getElementById('finalExecutionStatus').textContent`)).toBe(`${previousLabel} · Python`);
 			expect(await fetch(new URL('/api/session', server.url)).then((response) => response.json())).toEqual(first);
-			await browser.client.evaluate(`document.getElementById('render').click()`);
+			await evaluateEventually(client, `(() => {
+				const selection = document.getElementById('sdkExecution');
+				return selection.value === 'js' && selection.selectedOptions[0]?.disabled === false
+					&& !document.getElementById('render').disabled;
+			})()`);
+			const renderTarget = await client.evaluate(`(() => {
+				const button = document.getElementById('render');
+				button.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+				const { x, y, width, height } = button.getBoundingClientRect();
+				const centerX = x + width / 2;
+				const centerY = y + height / 2;
+				return { x: centerX, y: centerY, hit: !button.disabled && button.contains(document.elementFromPoint(centerX, centerY)) };
+			})()`) as { x: number; y: number; hit: boolean };
+			expect(renderTarget.hit).toBe(true);
+			for (const type of ['mousePressed', 'mouseReleased']) {
+				await client.send('Input.dispatchMouseEvent', { type, x: renderTarget.x, y: renderTarget.y, button: 'left', clickCount: 1 });
+			}
 			await evaluateEventually(browser.client, `document.getElementById('finalExecutionStatus').textContent.includes('JavaScript')`, 55_000);
+			if (width === 390) expect(await client.evaluate(`window.selectedSdkFinalRequests`)).toEqual(['js']);
 			const second = await fetch(new URL('/api/session', server.url)).then((response) => response.json());
 			expect(second.generation.execution.language).toBe('js');
 			expect(second.generation.publicationId).not.toBe(first.generation.publicationId);
