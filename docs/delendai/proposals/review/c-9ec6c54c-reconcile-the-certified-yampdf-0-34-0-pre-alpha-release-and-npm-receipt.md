@@ -2,7 +2,7 @@
 id: c-9ec6c54c
 title: "Reconcile the certified YamPdf 0.34.0 pre-alpha release and npm receipt"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -42,6 +42,8 @@ Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 4 pass tools/scripts/release/engine/tests/record-npm.spec.ts @c024672
+- ledger: {"activeMs":994823,"agent":"gpt-6.2-sol","at":"2026-12-16T05:42:17.823Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-9ec6c54c-S1/reconcile-the-certified-yampdf-0-34-0-pre-alpha","wallMs":3095823}
+- shipped-in: `0dfc33f7b3c6`
 
 ## acceptance
 
