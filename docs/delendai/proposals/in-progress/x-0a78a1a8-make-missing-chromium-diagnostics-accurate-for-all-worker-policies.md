@@ -2,7 +2,7 @@
 id: x-0a78a1a8
 title: "Make missing Chromium diagnostics accurate for all worker policies"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-16
