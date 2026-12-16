@@ -40,6 +40,7 @@ Protected promotion #60 merged the reviewed candidate f23685d7f into main at 71a
   - "Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.33.0-alpha.1 ts/v0.14.0-alpha.1 49690053799 1` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
 
 ## acceptance
 
