@@ -1,0 +1,227 @@
+name: Verified benchmark refresh
+
+on:
+  schedule:
+    - cron: '41 4 * * *'
+  workflow_dispatch:
+  push:
+    branches: [develop, main]
+    paths:
+      - '.github/workflows/benchmarks.yml'
+      - 'docker/toolbox/Dockerfile'
+      - 'releases/components.json'
+      - 'releases/state.json'
+      - 'libs/benchmark-contract/**'
+      - 'fixtures/benchmarks/**'
+      - 'tools/scripts/benchmark/**'
+      - 'tools/scripts/benchmark-artifacts/**'
+      - 'product/yampdf/bindings/python/**'
+  workflow_run:
+    workflows:
+      - 'Publish certified npm SDK'
+      - 'Native worker artifacts'
+      - 'Registry candidate'
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: benchmark-refresh-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+      BENCHMARK_BRANCH: ${{ github.event_name == 'workflow_run' && startsWith(github.event.workflow_run.head_branch, 'v') && 'main' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch || github.ref_name) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - name: Install locked workspace
+        run: bun install --frozen-lockfile
+      - name: Build the cumulative benchmark toolbox
+        run: bun run toolbox build
+      - name: Define benchmark artifact paths
+        id: paths
+        run: |
+          echo "evidence=$RUNNER_TEMP/benchmark-evidence" >> "$GITHUB_OUTPUT"
+          echo "previous=$RUNNER_TEMP/benchmark-previous" >> "$GITHUB_OUTPUT"
+          echo "javascript=$RUNNER_TEMP/benchmark-javascript" >> "$GITHUB_OUTPUT"
+          echo "python=$RUNNER_TEMP/benchmark-python" >> "$GITHUB_OUTPUT"
+          echo "python-inputs=$RUNNER_TEMP/benchmark-python-inputs" >> "$GITHUB_OUTPUT"
+      - name: Restore the latest successful verified snapshot
+        id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BENCHMARK_PREVIOUS: ${{ steps.paths.outputs.previous }}
+        run: |
+          previous_run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow benchmarks.yml --branch "$BENCHMARK_BRANCH" --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          if [ -z "$previous_run" ]; then
+            echo 'available=false' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          mkdir -p "$BENCHMARK_PREVIOUS"
+          gh run download "$previous_run" --repo "$GITHUB_REPOSITORY" --name benchmark-evidence --dir "$BENCHMARK_PREVIOUS"
+          echo 'available=true' >> "$GITHUB_OUTPUT"
+      - name: Refresh the JavaScript comparison lane
+        id: javascript
+        run: |
+          mkdir -p "$BENCHMARK_JAVASCRIPT"
+          set +e
+          if [ "$PREVIOUS_AVAILABLE" = true ]; then
+            bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output="$BENCHMARK_JAVASCRIPT" --previous="$BENCHMARK_PREVIOUS"
+          else
+            bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --output="$BENCHMARK_JAVASCRIPT"
+          fi
+          result=$?
+          set -e
+          bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.BENCHMARK_JAVASCRIPT, "javascript", process.env.BENCHMARK_JAVASCRIPT)'
+          echo "exit=$result" >> "$GITHUB_OUTPUT"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_ACTIONS: 'true'
+          PREVIOUS_AVAILABLE: ${{ steps.previous.outputs.available }}
+          BENCHMARK_JAVASCRIPT: ${{ steps.paths.outputs.javascript }}
+          BENCHMARK_PREVIOUS: ${{ steps.paths.outputs.previous }}
+      - name: Stage the exact certified Python candidate and matching released worker
+        id: python-candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BENCHMARK_PYTHON_INPUTS: ${{ steps.paths.outputs.python-inputs }}
+          BENCHMARK_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$BENCHMARK_PYTHON_INPUTS"
+          available=false
+          reason='No unexpired successful Python registry-candidate artifact was found.'
+          candidate_version=''
+          candidate_tag=''
+          candidate_root=''
+          while read -r run_id attempt; do
+            [ -n "$run_id" ] || continue
+            staged="$RUNNER_TEMP/registry-candidate-$run_id-$attempt"
+            rm -rf "$staged"
+            if ! gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name "registry-candidate-$run_id-$attempt" --dir "$staged" 2>/dev/null; then continue; fi
+            if [ "$(jq -r '.component // empty' "$staged/provenance.json" 2>/dev/null || true)" != python ]; then continue; fi
+            if ! (cd "$staged" && sha256sum --check SHA256SUMS); then reason='Python candidate artifact failed its SHA256SUMS check.'; continue; fi
+            commit=$(jq -er '.commit' "$staged/provenance.json")
+            version=$(jq -er '.version' "$staged/provenance.json")
+            if ! jq -e --arg commit "$commit" --arg version "$version" '.schemaVersion == 1 and .component == "python" and .commit == $commit and .version == $version and (.certifiedCandidate | type == "string" and test("^[a-f0-9]{40}$"))' "$staged/provenance.json" >/dev/null; then reason='Python registry-candidate provenance is malformed.'; continue; fi
+            if ! jq -e --arg commit "$commit" --arg version "$version" '.schemaVersion == 1 and .component == "python" and .commit == $commit and .version == $version' "$staged/receipt.json" >/dev/null; then reason='Python receipt does not match the candidate provenance.'; continue; fi
+            tag=''
+            project_tags=()
+            while read -r release_tag; do
+              [ -n "$release_tag" ] || continue
+              [[ "$release_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$ ]] || continue
+              [ "$(git cat-file -t "refs/tags/$release_tag" 2>/dev/null || true)" = tag ] || continue
+              [ "$(git rev-parse "refs/tags/$release_tag^{}" 2>/dev/null || true)" = "$commit" ] || continue
+              project_tags+=("$release_tag")
+            done < <(git tag --points-at "$commit" --list 'v[0-9]*')
+            if [ "${#project_tags[@]}" -ne 1 ]; then reason='No unique locally annotated project tag points at the exact Python candidate commit.'; continue; fi
+            tag="${project_tags[0]}"
+            if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq '.isDraft' 2>/dev/null | grep -Fx false >/dev/null; then reason='The unique exact project tag has no publicly visible non-draft release.'; continue; fi
+            worker_dir="$BENCHMARK_PYTHON_INPUTS/worker-release"
+            rm -rf "$worker_dir"
+            mkdir -p "$worker_dir"
+            if ! gh release download "$tag" --repo "$GITHUB_REPOSITORY" --dir "$worker_dir" --pattern worker-assets.json --pattern SHA256SUMS --pattern yampdf-worker-linux-x64-glibc; then reason='The matching published release is missing its Linux worker assets or SHA256SUMS.'; continue; fi
+            if ! worker_name=$(jq -er '.assets[] | select(.target == "linux-x64-glibc") | .filename' "$worker_dir/worker-assets.json"); then reason='The matching worker asset manifest is invalid.'; continue; fi
+            worker_path="$worker_dir/$worker_name"
+            if ! wheel_name=$(jq -er '.artifacts[] | select(.file | endswith(".whl")) | .file' "$staged/receipt.json"); then reason='Python candidate receipt has no wheel archive.'; continue; fi
+            case "$worker_name" in yampdf-worker-linux-x64-glibc) ;; *) reason='Worker release manifest has an unexpected target filename.'; continue ;; esac
+            case "$wheel_name" in yampdf-*.whl) ;; *) reason='Python receipt has an unexpected wheel filename.'; continue ;; esac
+            case "$wheel_name" in */*) reason='Python receipt wheel filename is not a plain archive name.'; continue ;; esac
+            if ! jq -e --arg tag "$tag" --arg commit "$commit" '.schemaVersion == 1 and .releaseTag == $tag and .revision == $commit' "$worker_dir/worker-assets.json" >/dev/null; then reason='The worker manifest does not match the exact selected project release tag and candidate commit.'; continue; fi
+            if ! grep -Eq '^[0-9a-f]{64}  worker-assets\.json$' "$worker_dir/SHA256SUMS" \
+              || ! grep -Eq "^[0-9a-f]{64}  $worker_name\$" "$worker_dir/SHA256SUMS" \
+              || ! (cd "$worker_dir" && sha256sum --ignore-missing --check SHA256SUMS); then reason='Selected worker release assets failed their SHA256SUMS check.'; continue; fi
+            if ! cp -- "$staged/$wheel_name" "$BENCHMARK_PYTHON_INPUTS/" \
+              || ! cp -- "$staged/receipt.json" "$BENCHMARK_PYTHON_INPUTS/" \
+              || ! cp -- "$staged/provenance.json" "$BENCHMARK_PYTHON_INPUTS/" \
+              || ! cp -- "$worker_dir/worker-assets.json" "$BENCHMARK_PYTHON_INPUTS/" \
+              || ! cp -- "$worker_path" "$BENCHMARK_PYTHON_INPUTS/"; then reason='Exact staged Python candidate files could not be copied safely.'; continue; fi
+            available=true
+            candidate_version="$version"
+            candidate_tag="$tag"
+            candidate_root="$BENCHMARK_PYTHON_INPUTS"
+            reason=''
+            break
+          done < <(gh run list --repo "$GITHUB_REPOSITORY" --workflow registry-candidate.yml --branch "$BENCHMARK_DEFAULT_BRANCH" --status success --limit 30 --json databaseId,attempt --jq '.[] | "\(.databaseId) \(.attempt)"')
+          echo "available=$available" >> "$GITHUB_OUTPUT"
+          echo "version=$candidate_version" >> "$GITHUB_OUTPUT"
+          echo "tag=$candidate_tag" >> "$GITHUB_OUTPUT"
+          echo "reason=$reason" >> "$GITHUB_OUTPUT"
+          echo "root=$candidate_root" >> "$GITHUB_OUTPUT"
+      - name: Refresh the Python comparison lane when exact candidate inputs exist
+        id: python
+        env:
+          PYTHON_AVAILABLE: ${{ steps.python-candidate.outputs.available }}
+          PYTHON_ROOT: ${{ steps.python-candidate.outputs.root }}
+          PYTHON_TAG: ${{ steps.python-candidate.outputs.tag }}
+          PYTHON_OUTPUT: ${{ steps.paths.outputs.python }}
+          JAVASCRIPT_OUTPUT: ${{ steps.paths.outputs.javascript }}
+        run: |
+          if [ "$PYTHON_AVAILABLE" = true ]; then
+            set +e
+            bun tools/scripts/benchmark-artifacts/refresh.script.ts --profile=smoke --language=python \
+              --output="$PYTHON_OUTPUT" --previous="$JAVASCRIPT_OUTPUT" \
+              --worker-tag="$PYTHON_TAG" \
+              --wheel="$(find "$PYTHON_ROOT" -maxdepth 1 -type f -name 'yampdf-*.whl' -print -quit)" \
+              --wheel-receipt="$PYTHON_ROOT/receipt.json" \
+              --worker="$(find "$PYTHON_ROOT" -maxdepth 1 -type f -name 'yampdf-worker-linux-x64-glibc' -print -quit)" \
+              --worker-manifest="$PYTHON_ROOT/worker-assets.json"
+            result=$?
+            set -e
+            bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.PYTHON_OUTPUT, "python", process.env.PYTHON_OUTPUT)'
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "exit=$result" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Assemble independent lane receipts and final evidence
+        id: assemble
+        env:
+          PYTHON_AVAILABLE: ${{ steps.python-candidate.outputs.available }}
+          PYTHON_VERSION: ${{ steps.python-candidate.outputs.version }}
+          PYTHON_REASON: ${{ steps.python-candidate.outputs.reason }}
+          PYTHON_OUTPUT: ${{ steps.paths.outputs.python }}
+          JAVASCRIPT_OUTPUT: ${{ steps.paths.outputs.javascript }}
+        run: |
+          if [ "$PYTHON_AVAILABLE" = true ]; then final="$PYTHON_OUTPUT"; else final="$JAVASCRIPT_OUTPUT"; fi
+          export BENCHMARK_OUTPUT="$final"
+          if [ "$PYTHON_AVAILABLE" != true ]; then
+            bun -e 'import { recordUnavailableLane } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordUnavailableLane(process.env.BENCHMARK_OUTPUT, "python", process.env.PYTHON_REASON || "Exact Python candidate inputs are unavailable.", process.env.PYTHON_VERSION || null)'
+          fi
+          bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.BENCHMARK_OUTPUT, "javascript", process.env.JAVASCRIPT_OUTPUT)'
+          if [ "$PYTHON_AVAILABLE" = true ]; then bun -e 'import { recordLaneRefresh } from "./tools/scripts/benchmark-artifacts/refresh.script.ts"; await recordLaneRefresh(process.env.BENCHMARK_OUTPUT, "python", process.env.PYTHON_OUTPUT)'; fi
+          echo "path=$final" >> "$GITHUB_OUTPUT"
+      - name: Verify the selected evidence offline
+        if: always() && steps.assemble.outcome == 'success'
+        env:
+          BENCHMARK_OUTPUT: ${{ steps.assemble.outputs.path }}
+        run: bun tools/scripts/benchmark-artifacts/verify.script.ts --profile=smoke --artifact="$BENCHMARK_OUTPUT"
+      - name: Retain current verified manifest and raw receipts
+        if: always() && steps.assemble.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-evidence
+          path: ${{ steps.assemble.outputs.path }}
+          if-no-files-found: error
+          retention-days: 90
+      - name: Retain a failed or awaiting-verification refresh marker
+        if: always() && steps.assemble.outcome != 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-attempt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.paths.outputs.javascript }}/attempt.json
+          if-no-files-found: warn
+          retention-days: 90
