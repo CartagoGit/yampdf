@@ -2,7 +2,7 @@
 id: x-7300db3b
 title: "Restore evidence-backed SDK setup in the MCP catalog and archives"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-16
@@ -39,6 +39,8 @@ After the shared installation catalog replaced speculative package instructions,
   - "Run `bun run typecheck` and `bun run validate`. Exercise the packaged MCP consumer with the existing archive smoke path or verify the compiled archive entrypoint in the stdio regression using only local resources and no registry publication."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- ledger: {"activeMs":96798,"agent":"gpt-6-luna","at":"2026-12-16T04:30:05.798Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/x-7300db3b-S1/restore-evidence-backed-sdk-setup-in-the-mcp","wallMs":96798}
+- shipped-in: `80bddb7d4de5`
 
 ## acceptance
 
