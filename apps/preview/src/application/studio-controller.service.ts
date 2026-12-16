@@ -37,7 +37,7 @@ import { imageOptimizationOptionMetadata } from '../client/capability-options.ui
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
 import { DEFAULT_DOCUMENT_STATE, DocumentStateStore, MAX_PREVIEW_REPEAT_COUNT, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
-import { canUseLargeRepeat, PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
+import { canUseLargeRepeat, PreviewCommandService, type ExecutionSelectionBlock, type PdfSessionInfo } from './preview-command.service.ts';
 import { AppShellContent } from '../client/components/app-shell.component.tsx';
 import { DataPresetDialog } from '../client/components/data-workspace.component.tsx';
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
@@ -96,7 +96,7 @@ const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
 let sdkExecutionLanguage = '';
-let sdkExecutionLinkUnresolved = false;
+let sdkExecutionLinkBlock: 'sdkExecutionChecking' | 'sdkExecutionLinkUnresolved' | null = null;
 let configuredSdkExecution: ReadonlySet<string> | null = null;
 let sdkExecutionOptionSignature = '';
 let imageOptimizationOperationIds: readonly string[] = [];
@@ -251,16 +251,16 @@ function renderSdkExecutionChoices(): void {
 	const operation = mode === 'count' ? 'repeat' : mode === 'data' ? 'renderBatch' : 'render';
 	const needsNativeFile = state.allowLargeOutput && canUseLargeRepeat(state, mode);
 	const choices = [{ value: '', label: t('sdkExecutionNative', lang), disabled: false }];
-	let status = sdkExecutionLinkUnresolved ? t('sdkExecutionLinkUnresolved', lang) : '';
+	let selectedStatus: ExecutionSelectionBlock | 'sdkExecutionConfigured' | null = sdkExecutionLanguage ? 'sdkExecutionUnavailable' : null;
 	for (const language of catalog?.languages ?? []) {
 		if (!language.sdkExecution || !catalog) continue;
-		const supported = !needsNativeFile && selectSdkExecution(catalog, language.id, operation).ok;
+		const supported = selectSdkExecution(catalog, language.id, operation).ok;
 		const configured = configuredSdkExecution?.has(language.id);
-		const availability = t(needsNativeFile ? 'sdkExecutionNativeFile' : !supported ? 'sdkExecutionUnsupported'
+		const status = needsNativeFile ? 'sdkExecutionNativeFile' : !supported ? 'sdkExecutionUnsupported'
 			: configured === undefined ? 'sdkExecutionChecking'
-				: configured ? 'sdkExecutionConfigured' : 'sdkExecutionUnavailable', lang);
-		choices.push({ value: language.id, label: [language.title, availability].join(' · '), disabled: !supported || configured !== true });
-		if (language.id === sdkExecutionLanguage) status = availability;
+				: configured ? 'sdkExecutionConfigured' : 'sdkExecutionUnavailable';
+		choices.push({ value: language.id, label: `${language.title} · ${t(status, lang)}`, disabled: status !== 'sdkExecutionConfigured' });
+		if (language.id === sdkExecutionLanguage) selectedStatus = status;
 	}
 	const signature = JSON.stringify(choices);
 	if (signature !== sdkExecutionOptionSignature) {
@@ -271,9 +271,13 @@ function renderSdkExecutionChoices(): void {
 			return option;
 		}));
 	}
-	if (sdkExecutionLinkUnresolved) sdkExecutionSelect.selectedIndex = -1;
+	sdkExecutionSelect.disabled = sdkExecutionLinkBlock === 'sdkExecutionChecking';
+	if (sdkExecutionLinkBlock === 'sdkExecutionLinkUnresolved') sdkExecutionSelect.selectedIndex = -1;
 	else sdkExecutionSelect.value = sdkExecutionLanguage;
-	if (sdkExecutionStatus.textContent !== status) sdkExecutionStatus.textContent = status;
+	const status = sdkExecutionLinkBlock ?? selectedStatus;
+	const message = status ? t(status, lang) : '';
+	if (sdkExecutionStatus.textContent !== message) sdkExecutionStatus.textContent = message;
+	previewCommand.setExecutionSelectionBlock(status === 'sdkExecutionConfigured' ? null : status);
 }
 
 function capabilityLanguageIcon(languageId: string): string | null {
@@ -1373,10 +1377,7 @@ preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 sdkExecutionSelect.addEventListener('change', () => {
 	if (sdkExecutionSelect.disabled || sdkExecutionSelect.selectedIndex < 0) return;
-	if (sdkExecutionLinkUnresolved) {
-		sdkExecutionLinkUnresolved = false;
-		previewCommand.setExecutionSelectionBlock(null);
-	}
+	sdkExecutionLinkBlock = null;
 	sdkExecutionLanguage = sdkExecutionSelect.value;
 	clearProjectionConsent();
 	cancelAutoPreview();
@@ -1385,11 +1386,11 @@ sdkExecutionSelect.addEventListener('change', () => {
 });
 const executionInLink = linkParams.has('execution');
 if (executionInLink) {
-	sdkExecutionSelect.disabled = true;
-	previewCommand.setExecutionSelectionBlock('sdkExecutionChecking');
+	sdkExecutionLinkBlock = 'sdkExecutionChecking';
+	renderSdkExecutionChoices();
 }
 const resolvedExecutionLink = await installPreviewCapabilities();
-sdkExecutionLinkUnresolved = executionInLink && !resolvedExecutionLink;
+sdkExecutionLinkBlock = executionInLink && !resolvedExecutionLink ? 'sdkExecutionLinkUnresolved' : null;
 for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
 	const runtimeOptions = $<HTMLElement>(id);
 	const updateVisibility = () => {
@@ -1427,10 +1428,6 @@ syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
-if (executionInLink) {
-	sdkExecutionSelect.disabled = false;
-	previewCommand.setExecutionSelectionBlock(sdkExecutionLinkUnresolved ? 'sdkExecutionLinkUnresolved' : null);
-}
 wirePreviewHotReload();
 scheduleProjectionValidation(false, { cancelPending: false, preserveFinalRenderState: true });
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
