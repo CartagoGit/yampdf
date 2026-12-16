@@ -13,7 +13,7 @@ import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renam
 import { basename, join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
-import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { compileMcpCapabilityCatalog } from '../../../apps/external-mcp/src/catalog.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeToolchain } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
@@ -195,7 +195,7 @@ try {
 } finally {
 	rmSync(mcpMeta, { force: true });
 }
-const mcpCatalog = await compileCapabilityCatalog(ROOT);
+const mcpCatalog = await compileMcpCapabilityCatalog(ROOT);
 writeFileSync(join(mcpRoot, 'catalog.json'), `${JSON.stringify(mcpCatalog, null, 2)}\n`);
 copyFileSync(join(ROOT, 'apps/external-mcp/README.md'), join(mcpRoot, 'README.md'));
 
