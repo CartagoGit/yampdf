@@ -1,0 +1,62 @@
+{
+  "platform": [
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "LOCALAPPDATA",
+    "SystemRoot",
+    "TMPDIR",
+    "TMP",
+    "TEMP",
+    "LANG",
+    "LC_ALL",
+    "LC_CTYPE",
+    "TZ"
+  ],
+  "provisioner": [
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+    "no_proxy",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "NODE_USE_ENV_PROXY",
+    "NODE_USE_SYSTEM_CA",
+    "YAMPDF_WORKER_CACHE",
+    "YAMPDF_OFFLINE"
+  ],
+  "worker": [
+    "XDG_CACHE_HOME",
+    "YAMPDF_HOME",
+    "YAMPDF_ENGINE",
+    "YAMPDF_CHROME",
+    "YAMPDF_NO_SANDBOX",
+    "YAMPDF_SASS_COMPILER",
+    "YAMPDF_SASS_TIMEOUT_MS",
+    "YAMPDF_ENGINE_URL",
+    "YAMPDF_ENGINE_SHA256",
+    "YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS",
+    "YAMPDF_ENGINE_VERIFY_TIMEOUT_MS",
+    "YAMPDF_ENGINE_DIGEST_TIMEOUT_MS",
+    "YAMPDF_OFFLINE"
+  ],
+  "temporaryOverrides": [
+    "TMPDIR",
+    "TMP",
+    "TEMP"
+  ],
+  "development": [
+    "YAMPDF_TEST_ENGINE_SCOPE",
+    "YAMPDF_TEST_ENGINE_LIFECYCLE_DIR",
+    "YAMPDF_TEST_REVOKE_ENGINE_PIN"
+  ],
+  "signing": {
+    "operation": "signPdf",
+    "key": "YAMPDF_SIGNER_CONFIG"
+  }
+}
