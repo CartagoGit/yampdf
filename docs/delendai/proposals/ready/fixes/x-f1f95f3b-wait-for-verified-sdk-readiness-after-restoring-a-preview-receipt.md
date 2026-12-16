@@ -30,13 +30,15 @@ Protected pre-alpha v0.34.0 workflow 49721751386 attempt 1 failed the 390px repl
 - global_gate: none
 
 ### S1 — Synchronize the checked browser interaction with the SDK readiness it requires
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/browser.spec.ts`
 - **Gate**: type
 - **Decisions**: Hold the post-reload health request in the narrow installed-SDK proof and verify the previous receipt remains intact and no final render starts while the control is blocked. Release the real response, await the correct selected SDK and the actual enabled Render control, invoke the explicit user action, then verify the JavaScript execution and changed PDF publication. Reuse existing CDP and timeout helpers, with finally cleanup.
 - acceptance:
   - "Run `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'selected SDK preserves the previous receipt' --bail` with a pinned real worker, Chromium and installed Python/JavaScript SDKs. Both 1440px and 390px must pass, the deliberate delayed health case must preserve the Python receipt and require an explicit JavaScript render."
   - "Run `bun run typecheck` and `bun run validate`. Verify the diff is test-only and the production and publication gates are unchanged."
+- review-state: in_review
+- review-implementer: gpt-6-luna
 
 ## acceptance
 
