@@ -2,7 +2,7 @@
 id: x-c1cf1fc7
 title: "Enforce PDF result kinds in the TypeScript and Python bindings"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: bindings
 date: 2026-12-16
@@ -30,7 +30,7 @@ A local deterministic worker fixture returned a well-formed JSON inspection fram
 - global_gate: none
 
 ### S1 — Apply the established PDF result check to all PDF-only return paths
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/errors.spec.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_errors.py`
 - **Gate**: type
 - **Decisions**: Reuse the existing PDF result guards for merge by path, merge bytes, arrangement, composition, signing and each split element, also rejecting an empty returned PDF. The frame reader continues enforcing its global result count and formatting; declared JSON and file receipts remain unchanged. Preserve exact nonempty bytes and original worker diagnostics. Use deterministic local worker responses for mismatch checks and existing real consumer tests for successful PDF output.
@@ -38,6 +38,12 @@ A local deterministic worker fixture returned a well-formed JSON inspection fram
   - "Run `bun test product/yampdf/bindings/ts/test/errors.spec.ts --bail` for JSON where a single PDF is expected and within a split result, empty PDF, correct PDF bytes and frame count mismatch; preserve successful JSON inspection and the worker diagnostic."
   - "Run `python3 product/yampdf/bindings/python/tests/test_errors.py` for the same public SDK outcome matrix, preserving successful JSON inspection and owned worker cleanup."
   - "Run `bun run typecheck` and `bun run validate`, and replay real pinned-worker SDK merge and compose for valid PDFs."
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/errors.spec.ts @ad858ea
+- ledger: {"activeMs":89677,"agent":"gpt-6.2-sol","at":"2026-12-16T03:22:03.677Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c1cf1fc7-S1/enforce-pdf-result-kinds-in-the-typescript-and","wallMs":89677}
+- shipped-in: `9e31ef0d8b75`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass product/yampdf/bindings/ts/test/errors.spec.ts @ad858ea
 
 ## acceptance
 
