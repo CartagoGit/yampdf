@@ -2,7 +2,7 @@
 id: c-8cad92d7
 title: "Prepare the YamPdf 0.34.1 pre-alpha release candidate"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -30,7 +30,7 @@ The release engine derives the next patch from the public 0.34.0 tags. The prior
 - global_gate: none
 
 ### S1 — Regenerate version manifests and changelogs for reviewed fixes
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use the normal release engine without a prerelease flag. Pin the verified 0.34.0 Git baseline and the reviewed develop candidate. Preserve the actual public npm 0.14.0 receipt. Use only declared release outputs and hand off the candidate for fresh certification.
@@ -38,6 +38,10 @@ The release engine derives the next patch from the public 0.34.0 tags. The prior
   - "Run `bun run release:plan --json` on canonical develop and verify baseline v0.34.0, pre-alpha, project 0.34.1, and npm candidate 0.14.2 without blockers."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts` twice, comparing the entire generated diff and verifying the recorded Git and npm receipts remain byte-identical."
   - "Run `bun run validate`, `bun run typecheck` and `bun test tools/scripts/release/engine/tests --bail` for the exact generated candidate."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- ledger: {"activeMs":100614,"agent":"gpt-6.2-sol","at":"2026-12-16T05:54:30.614Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-8cad92d7-S1/prepare-the-yampdf-0-34-1-pre-alpha-release","wallMs":100614}
+- shipped-in: `f5cb651f1cac`
 
 ## acceptance
 
