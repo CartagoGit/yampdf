@@ -3,13 +3,16 @@ import { join } from 'node:path';
 import components from '../../releases/components.json';
 import distribution from '../../releases/distribution.json';
 import state from '../../releases/state.json';
-import type { PackageIdentity, PackageRegistry } from './downloads.model.ts';
+import type { InstallArchiveReceipt, PackageDistribution, PackageIdentity, PackageInstallation, PackageRegistry } from './downloads.model.ts';
 
 type ComponentId = keyof typeof components.components;
 type Manifest = Record<string, unknown>;
 export const CANONICAL_RELEASE_REPOSITORY = 'CartagoGit/yampdf';
 const PROJECT_TAG = /^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta)\.(?:0|[1-9]\d*))?$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
+const SHA256 = /^[a-f0-9]{64}$/u;
+const ARCHIVE_NAME = /^[a-zA-Z0-9][a-zA-Z0-9._+-]*\.(?:crate|tgz|zip|whl|tar\.gz|nupkg)$/u;
+const RELEASES_URL = `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases`;
 
 function manifestName(value: unknown): string | null {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
@@ -43,7 +46,9 @@ export interface DistributionInputs {
 	readonly components: typeof components;
 	readonly state: typeof state;
 	readonly distribution: typeof distribution;
-	readonly manifests: Readonly<Record<string, unknown>>;
+	readonly manifests?: Readonly<Record<string, unknown>>;
+	readonly compatibility?: { readonly components: Readonly<Record<string, { readonly version: string; readonly coreVersion?: string | null }>> };
+	readonly archiveReceipts?: Readonly<Partial<Record<string, InstallArchiveReceipt>>>;
 }
 
 function parseManifestText(path: string, text: string): unknown {
@@ -60,9 +65,9 @@ function parseManifestText(path: string, text: string): unknown {
 	return null;
 }
 
-export function loadPackageManifests(root: string): Readonly<Record<string, unknown>> {
+export function loadPackageManifests(root: string, registry = components): Readonly<Record<string, unknown>> {
 	const manifests: Record<string, unknown> = {};
-	for (const definition of Object.values(components.components)) {
+	for (const definition of Object.values(registry.components)) {
 		if (!definition.manifest) continue;
 		const path = definition.manifest;
 		manifests[path] = parseManifestText(path, readFileSync(join(root, path), 'utf8'));
@@ -91,16 +96,26 @@ export interface ProjectReleaseIdentity {
 	readonly source: 'verified-npm-publication' | 'latest-git-release';
 }
 
+function npmReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null) {
+	return packageName && version && receipt?.registry === 'npm' && receipt.package === packageName
+		&& receipt.version === version && typeof receipt.sha256 === 'string' && SHA256.test(receipt.sha256)
+		? receipt : null;
+}
+
+function npmPublicationIdentity(receipt: Record<string, unknown> | null) {
+	if (receipt && typeof receipt.version === 'string' && PROJECT_TAG.test(`v${receipt.version}`)
+		&& receipt.componentTag === `ts/v${receipt.version}` && typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
+		&& typeof receipt.commit === 'string' && COMMIT.test(receipt.commit)) {
+		return { version: receipt.version, tag: receipt.projectTag, commit: receipt.commit };
+	}
+	return null;
+}
+
 function projectReleaseIdentity(releaseState: typeof state): ProjectReleaseIdentity | null {
 	const receipt = releaseState.publicationReceipts?.ts as Record<string, unknown> | undefined;
 	const publishedVersion = releaseState.components.ts?.publishedVersion ?? releaseState.published.ts ?? null;
-	if (receipt?.registry === 'npm' && receipt.package === 'yampdf' && typeof receipt.version === 'string'
-		&& receipt.version === publishedVersion && receipt.componentTag === `ts/v${receipt.version}`
-		&& typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
-		&& typeof receipt.commit === 'string' && COMMIT.test(receipt.commit)
-		&& typeof receipt.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(receipt.sha256)) {
-		return { tag: receipt.projectTag, commit: receipt.commit, source: 'verified-npm-publication' };
-	}
+	const publication = npmPublicationIdentity(npmReceipt(receipt, 'yampdf', publishedVersion));
+	if (publication) return { tag: publication.tag, commit: publication.commit, source: 'verified-npm-publication' };
 	const tag = releaseState.lastRelease.tag;
 	const commit = releaseState.lastRelease.revision;
 	return typeof tag === 'string' && PROJECT_TAG.test(tag) && typeof commit === 'string' && COMMIT.test(commit)
@@ -112,33 +127,62 @@ export function approvedProjectReleaseIdentity(): ProjectReleaseIdentity | null 
 	return projectReleaseIdentity(state);
 }
 
-export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<DistributionInputs, 'manifests'> & { readonly manifests?: Readonly<Record<string, unknown>> } = {
-	components,
-	state,
-	distribution,
-}): readonly PackageIdentity[] {
-	const manifests = inputs.manifests ?? loadPackageManifests(root);
+function readDistributionInputs(root: string): DistributionInputs {
+	const read = <T>(file: string): T => JSON.parse(readFileSync(join(root, 'releases', file), 'utf8')) as T;
+	return {
+		components: read('components.json'),
+		state: read('state.json'),
+		distribution: read('distribution.json'),
+		compatibility: read('compatibility.json'),
+	};
+}
+
+function installationForRelease(
+	identity: PackageIdentity,
+	carriedVersion: string | null,
+	tagPrefix: string,
+	releasedCommit: string | undefined,
+	publication: ReturnType<typeof npmPublicationIdentity>,
+	archive?: InstallArchiveReceipt,
+): PackageInstallation {
+	if (!carriedVersion || carriedVersion !== identity.releasedVersion || !PROJECT_TAG.test(`v${carriedVersion}`)
+		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
+	const componentTag = `${tagPrefix}${carriedVersion}`;
+	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
+		return {
+			kind: 'published', version: carriedVersion,
+			url: `${identity.registryUrl}/v/${carriedVersion}`, command: `npm install ${identity.packageName}@${carriedVersion}`,
+		};
+	}
+	if (archive?.component === identity.componentId && archive.version === carriedVersion && archive.commit === releasedCommit
+		&& archive.componentTag === componentTag && ARCHIVE_NAME.test(archive.name) && SHA256.test(archive.sha256)) {
+		return { kind: 'archive', version: carriedVersion, sha256: archive.sha256, url: `${RELEASES_URL}/download/${encodeURIComponent(componentTag)}/${encodeURIComponent(archive.name)}` };
+	}
+	return { kind: 'source', version: carriedVersion, url: `${RELEASES_URL}/tag/${encodeURIComponent(componentTag)}` };
+}
+
+export function resolvePackageDistributions(root = process.cwd(), inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
+	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components);
 	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
+	const releaseTag = projectReleaseIdentity(inputs.state);
 	return Object.entries(inputs.components.components).map(([id, definition]) => {
 		const componentId = id as ComponentId;
 		const candidate = inputs.distribution.candidateFormats[componentId as keyof typeof inputs.distribution.candidateFormats];
-		const registry = packageRegistry(definition.registry)
-			?? packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
+		const configuredRegistry = packageRegistry(definition.registry);
+		const plannedRegistry = packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
+		const registry = configuredRegistry ?? plannedRegistry;
 		const manifest = manifests[definition.manifest ?? ''];
 		const packageName = manifestName(manifest);
 		const componentState = releasedComponents[componentId];
 		const publishedVersion = componentState?.publishedVersion ?? inputs.state.published[componentId as keyof typeof inputs.state.published] ?? null;
 		const receipt = inputs.state.publicationReceipts?.[componentId as keyof typeof inputs.state.publicationReceipts] as Record<string, unknown> | undefined;
-		const verifiedPublication = registry === 'npm'
-			? componentId === 'ts' && receipt?.registry === 'npm' && receipt.package === packageName
-				&& receipt.version === publishedVersion && typeof receipt.sha256 === 'string' && /^[a-f0-9]{64}$/u.test(receipt.sha256)
-			: Boolean(publishedVersion);
-		const published = Boolean(candidate && registry && packageName && publishedVersion && verifiedPublication);
-		const releaseTag = projectReleaseIdentity(inputs.state);
+		const matchedNpmReceipt = registry === 'npm' && componentId === 'ts' ? npmReceipt(receipt, packageName, publishedVersion) : null;
+		const published = Boolean(candidate && registry && packageName && publishedVersion
+			&& (registry === 'npm' ? matchedNpmReceipt : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
-		return {
+		const identity: PackageIdentity = {
 			componentId,
 			title: definition.title,
 			registry,
@@ -151,9 +195,26 @@ export function resolvePackageIdentities(root = process.cwd(), inputs: Omit<Dist
 			projectReleaseTag: releaseTag?.tag ?? null,
 			projectReleaseCommit: releaseTag?.commit ?? null,
 			projectReleaseIdentitySource: releaseTag?.source ?? null,
-			releaseUrl: releaseTag ? `https://github.com/${CANONICAL_RELEASE_REPOSITORY}/releases/tag/${releaseTag.tag}` : null,
+			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
+		};
+		const compatibility = inputs.compatibility?.components[id];
+		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
+		const publication = npmPublicationIdentity(matchedNpmReceipt);
+		const lastRelease = inputs.state.lastRelease;
+		const exactPublication = publication
+			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
+			&& (publication.commit !== lastRelease.revision || publication.tag === lastRelease.tag)
+			? publication : null;
+		return {
+			identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
+			verifiedPublishedVersion: exactPublication?.version ?? null,
+			installation: installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]),
 		};
 	});
+}
+
+export function resolvePackageIdentities(root = process.cwd(), inputs?: DistributionInputs): readonly PackageIdentity[] {
+	return resolvePackageDistributions(root, inputs).map(({ identity }) => identity);
 }
 
 export function npmRangeUrl(packageName: string, start: string, end: string): string {

@@ -29,6 +29,32 @@ export interface PackageIdentity {
 	readonly releaseUrl: string | null;
 }
 
+export type PackageInstallation =
+	| { readonly kind: 'published'; readonly version: string; readonly url: string; readonly command: string }
+	| { readonly kind: 'archive'; readonly version: string; readonly url: string; readonly sha256: string }
+	| { readonly kind: 'source'; readonly version: string; readonly url: string }
+	| { readonly kind: 'local'; readonly version: string | null };
+
+export interface PackageDistribution {
+	readonly identity: PackageIdentity;
+	readonly configuredRegistry: PackageRegistry | null;
+	readonly plannedRegistry: PackageRegistry | null;
+	readonly carriedVersion: string | null;
+	readonly coreVersion: string | null;
+	readonly verifiedPublishedVersion: string | null;
+	readonly installation: PackageInstallation;
+}
+
+/** Evidence supplied by a caller that has verified an attached release archive. */
+export interface InstallArchiveReceipt {
+	readonly component: string;
+	readonly version: string;
+	readonly componentTag: string;
+	readonly commit: string;
+	readonly name: string;
+	readonly sha256: string;
+}
+
 export interface DownloadProvenance {
 	readonly source: DownloadRegistry;
 	readonly url: string;
