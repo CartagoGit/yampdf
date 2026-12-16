@@ -30,7 +30,7 @@ Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d
 - global_gate: none
 
 ### S1 — Reconcile the verified Git release while preserving npm receipts
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Join exact protected main from the owned unit and use the Release Engine recorder. Preserve npm published state and all receipt history, and verify the actual lifecycle tags independently.
@@ -39,6 +39,8 @@ Protected promotion #62 merged exact reviewed candidate e421d5c46 at 708294a913d
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=708294a913d71109396d6e19841032686a51b717 --tag=v0.34.0` twice, confirming byte idempotence and the matching component versions without changes to version manifests."
   - "Run `npm view yampdf dist-tags --json` and confirm the ledger preserves the latest known public npm pre-alpha 0.14.0, complete receipt history, and actual opt-in alpha tag."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` against the ledger-only content."
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
