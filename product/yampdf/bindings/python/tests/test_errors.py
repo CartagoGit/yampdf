@@ -149,6 +149,27 @@ sys.stdout.buffer.write(struct.pack(">I", len(header)) + header + payload)
         self.assertEqual(caught.exception.operation, "worker")
         self.assertTrue(caught.exception.message)
 
+    @unittest.skipUnless(sys.platform == "linux", "descriptor counting uses Linux procfs")
+    def test_retained_timeouts_do_not_keep_worker_pipes_open(self) -> None:
+        os.environ["YAMPDF_WORKER"] = _worker(
+            os.path.join(self._dir, "idle-worker"), "#!/bin/sh\nexec sleep 30\n",
+        )
+        job = {**JOB, "html": "<p>" + "x" * (256 * 1024) + "</p>"}
+        timeout = 0.2
+        baseline = len(os.listdir("/proc/self/fd"))
+        errors = []
+        for _ in range(10):
+            try:
+                yampdf.render(job, timeout=timeout)
+            except YamPdfError as error:
+                self.assertEqual((error.code, error.operation), ("RENDER_TIMEOUT", "worker"))
+                self.assertIsInstance(error.__cause__, subprocess.TimeoutExpired)
+                self.assertEqual(error.__cause__.timeout, timeout)
+                errors.append(error)
+            else:
+                self.fail("an idle worker must hit the render deadline")
+        self.assertEqual(len(errors), 10)
+        self.assertEqual(len(os.listdir("/proc/self/fd")), baseline)
 
     @unittest.skipUnless(sys.platform == "linux", "ordinary worker ownership is qualified on Linux")
     def test_timeout_terminates_only_the_owned_worker_group(self) -> None:
@@ -182,8 +203,10 @@ time.sleep(8)
         records = []
         try:
             os.environ["YAMPDF_WORKER"] = worker
+            started = time.monotonic()
             with self.assertRaises(YamPdfError) as caught:
                 yampdf.render({**JOB, "html": "<p>" + "x" * (256 * 1024) + "</p>"}, timeout=0.6)
+            self.assertLess(time.monotonic() - started, 3.0)
             self.assertEqual((caught.exception.code, caught.exception.operation), ("RENDER_TIMEOUT", "worker"))
             self.assertIsInstance(caught.exception.__cause__, subprocess.TimeoutExpired)
             records = json.loads(report.read_text())

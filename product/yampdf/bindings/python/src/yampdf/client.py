@@ -37,6 +37,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from contextlib import suppress
 from pathlib import Path
 from typing import Any, Callable, Iterable, Literal, Optional, Sequence, TypedDict, Union
 
@@ -212,25 +213,24 @@ def _execute_worker(command: list, payload: bytes, cwd: str, timeout: float,
         # The private leader has not been reaped on a communicate timeout.
         # Signal the owned group before waiting so its PGID cannot be reused.
         if worker.returncode is None:
-            try:
+            with suppress(OSError):
                 # A host that already reaped the leader no longer owns its PID.
                 os.waitid(os.P_PID, worker.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
                 os.killpg(worker.pid, signal.SIGKILL)
-            except (ChildProcessError, ProcessLookupError):
-                pass
-            try:
+            with suppress(subprocess.TimeoutExpired, OSError, ValueError):
+                # Detached descendants may keep the pipes open. Keep this drain bounded.
                 worker.communicate(timeout=0.05)
-            except (subprocess.TimeoutExpired, ValueError):
-                # Detached descendants may keep the pipes open. Never extend
-                # the original deadline to wait for those pipes.
-                for pipe in (worker.stdin, worker.stdout, worker.stderr):
-                    if pipe is not None:
-                        pipe.close()
-                try:
-                    worker.wait(timeout=0)
-                except subprocess.TimeoutExpired:
-                    pass
         raise
+    finally:
+        # A completed drain after a write timeout can still leave stdin open.
+        # The caller may retain the exception and its reference to the worker.
+        for pipe in (worker.stdin, worker.stdout, worker.stderr):
+            if pipe is not None:
+                with suppress(OSError):
+                    pipe.close()
+        if worker.returncode is None:
+            with suppress(subprocess.TimeoutExpired, OSError):
+                worker.wait(timeout=0)
     return subprocess.CompletedProcess(command, worker.returncode, stdout, stderr)
 
 
