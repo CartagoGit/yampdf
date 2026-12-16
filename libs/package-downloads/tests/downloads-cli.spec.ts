@@ -6,10 +6,95 @@ import { spawnSync } from 'node:child_process';
 import type { DownloadObservation, DownloadSnapshot, PackageIdentity } from '../downloads.model.ts';
 import { parseDownloadSnapshot, runDownloadsCommand } from '../downloads-cli.service.ts';
 import { collectDownloadSnapshot, mergeDownloadSnapshots } from '../downloads.service.ts';
-import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl } from '../downloads.registry.ts';
+import { githubReleaseAssetsUrl, githubReleaseUrl, npmRangeUrl, npmVersionsUrl, resolvePackageDistributions, resolvePackageIdentities, type DistributionInputs } from '../downloads.registry.ts';
 import { selectPackageDownloads } from '../downloads-query.service.ts';
+import components from '../../../releases/components.json';
+import distribution from '../../../releases/distribution.json';
 
 const generatedAt = '2026-03-04T12:00:00.000Z';
+const releaseCommit = 'a'.repeat(40);
+const packageDigest = 'b'.repeat(64);
+const npmPublication = {
+	registry: 'npm', package: 'yampdf', version: '0.14.0', componentTag: 'ts/v0.14.0',
+	projectTag: 'v0.33.0', commit: releaseCommit, sha256: packageDigest,
+};
+
+function installationInputs(receipt: Record<string, unknown> | null = npmPublication, tsVersion = '0.14.0'): DistributionInputs {
+	return {
+		components,
+		distribution,
+		state: {
+			published: { ts: '0.14.0' },
+			components: {
+				ts: { releasedVersion: '0.14.0', releasedCommit: releaseCommit, publishedVersion: '0.14.0' },
+				python: { releasedVersion: '0.12.3', releasedCommit: releaseCommit, publishedVersion: null },
+				php: { releasedVersion: '0.11.2', releasedCommit: releaseCommit, publishedVersion: null },
+			},
+			lastRelease: { tag: 'v0.33.0', revision: releaseCommit },
+			publicationReceipts: receipt ? { ts: receipt } : {},
+		} as DistributionInputs['state'],
+		compatibility: { components: { ts: { version: tsVersion }, python: { version: '0.12.3' }, php: { version: '0.11.2' } } },
+		manifests: {
+			[components.components.ts.manifest]: { name: 'yampdf', repository: 'https://github.com/CartagoGit/yampdf' },
+			[components.components.python.manifest]: { project: { name: 'yampdf' } },
+			[components.components.php.manifest]: { name: 'yampdf/yampdf' },
+		},
+	};
+}
+
+const installDistribution = (component: string, inputs = installationInputs()) =>
+	resolvePackageDistributions('/fixture', inputs).find(({ identity }) => identity.componentId === component)!;
+
+test('default package identities agree with an explicit repository root when invoked from Docs', () => {
+	const root = resolve(import.meta.dir, '../../..');
+	const registryModule = join(root, 'libs/package-downloads/downloads.registry.ts');
+	const result = spawnSync(process.execPath, ['-e', `import { resolvePackageIdentities } from ${JSON.stringify(registryModule)};
+		console.log(JSON.stringify(resolvePackageIdentities()));`], { cwd: join(root, 'apps/docs'), encoding: 'utf8' });
+	expect(result.status, result.stderr).toBe(0);
+	expect(JSON.parse(result.stdout)).toEqual(resolvePackageIdentities(root));
+});
+
+test('installation uses the exact public package receipt and pins its command', () => {
+	expect(installDistribution('ts').installation).toEqual({
+		kind: 'published', version: '0.14.0', command: 'npm install yampdf@0.14.0', url: 'https://www.npmjs.com/package/yampdf/v/0.14.0',
+	});
+	expect(installDistribution('ts', installationInputs(npmPublication, '0.15.0'))).toMatchObject({
+		verifiedPublishedVersion: '0.14.0', installation: { kind: 'local', version: '0.15.0' },
+	});
+});
+
+test('a bare published pointer or a mismatched receipt cannot provide a registry command', () => {
+	for (const receipt of [null, ...[
+		{ package: 'other' }, { registry: 'pypi' }, { version: '0.13.1' }, { componentTag: 'ts/v0.13.1' },
+		{ commit: 'c'.repeat(40) }, { projectTag: 'latest' }, { projectTag: 'v0.32.0' }, { sha256: 'bad-digest' },
+	].map((fields) => ({ ...npmPublication, ...fields }))]) {
+		const result = installDistribution('ts', installationInputs(receipt));
+		expect(result.verifiedPublishedVersion).toBeNull();
+		expect(result.installation).toEqual({ kind: 'source', version: '0.14.0', url: 'https://github.com/CartagoGit/yampdf/releases/tag/ts%2Fv0.14.0' });
+	}
+	for (const component of ['python', 'php']) {
+		expect(installDistribution(component).installation.kind).toBe('source');
+		expect(installDistribution(component, { ...installationInputs(), archiveReceipts: {} }).installation).not.toHaveProperty('command');
+	}
+});
+
+test('installation offers only an attached archive matching the exact component release', () => {
+	const archive = {
+		component: 'python', version: '0.12.3', componentTag: 'python/v0.12.3',
+		commit: releaseCommit, name: 'yampdf-0.12.3-py3-none-any.whl', sha256: packageDigest,
+	};
+	const receipts = { ...installationInputs(), archiveReceipts: { python: archive } };
+	expect(installDistribution('python', receipts).installation).toEqual({
+		kind: 'archive', version: '0.12.3', sha256: packageDigest,
+		url: 'https://github.com/CartagoGit/yampdf/releases/download/python%2Fv0.12.3/yampdf-0.12.3-py3-none-any.whl',
+	});
+	expect(installDistribution('php', receipts).installation.kind).toBe('source');
+	for (const fields of [{ version: '0.12.2' }, { component: 'php' }, { commit: 'c'.repeat(40) }, { componentTag: 'v0.33.0' },
+		{ name: '../archive.zip' }, { name: 'archive.zip.sha256' }, { sha256: 'unknown' }]) {
+		expect(installDistribution('python', { ...receipts, archiveReceipts: { python: { ...archive, ...fields } } }).installation.kind).toBe('source');
+	}
+});
+
 const packageIdentity: PackageIdentity = {
 	componentId: 'ts', title: 'YamPdf TypeScript/JavaScript binding', registry: 'npm', packageName: 'yampdf',
 	currentVersion: '1.2.3', releasedVersion: '1.2.3', knownVersions: ['1.2.3'], published: true,
