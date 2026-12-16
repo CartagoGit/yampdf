@@ -7,7 +7,7 @@ import { git, readFile as readRevisionFile } from '../release/engine/git.helper.
 import { tryParseVersion } from '../release/engine/version.helper.ts';
 import { previewSdkComponentsAt } from './preview-project-rehearsal.service.ts';
 import {
-	canRetainPreviewSdkProof, fingerprintPreviewSdkProof, isSuccessfulPreviewSdkProof, provesDotnetSdkRun,
+	canRetainPreviewSdkProof, fingerprintPreviewSdkProof, isSuccessfulPreviewSdkProof, maxPreviewJUnitBytes, parsePreviewJUnit,
 	type PreviewSdkProofInputs, type PreviewSdkProofReceipt, type PreviewSdkProofResult,
 } from './preview-sdk-proof-gate.service.ts';
 import { buildSdkProof } from './preview-sdk-proof.service.ts';
@@ -48,19 +48,14 @@ async function recordRun(output: string, report: string, localEvidence: boolean)
 		throw new Error('The rehearsal evidence scope does not match the requested recorder mode');
 	}
 	const junit = Bun.file(report);
-	if (!junit.size || junit.size > 2 * 1024 * 1024) throw new Error('Expected the bounded Bun JUnit report');
-	const junitBytes = Buffer.from(await junit.arrayBuffer());
-	const xml = junitBytes.toString('utf8');
-	const summary = /<testsuites\s+([^>]+)>/u.exec(xml)?.[1] ?? '';
-	const total = (key: string) => Number(new RegExp(`(?:^|\\s)${key}="([0-9]+)"`, 'u').exec(summary)?.[1]);
-	const failed = total('failures');
-	const skipped = total('skipped');
-	const passed = total('tests') - failed - skipped;
+	if (!junit.size || junit.size > maxPreviewJUnitBytes) throw new Error('Expected the bounded Bun JUnit report');
+	const junitBytes = Buffer.from(await junit.slice(0, maxPreviewJUnitBytes + 1).arrayBuffer());
+	const { tests, requiredCasesPassed } = parsePreviewJUnit(junitBytes, Boolean(proof.versions.dotnet));
 	let dotnetExecutionSha256: string | undefined;
 	if (proof.versions.dotnet) {
 		const installation = proof.installations.dotnet;
 		const verified = Bun.file(resolve(directory, 'dotnet-execution.json'));
-		if (!provesDotnetSdkRun(xml) || !installation?.dotnet || !verified.size || verified.size > 64 * 1024) {
+		if (!requiredCasesPassed || !installation?.dotnet || !verified.size || verified.size > 64 * 1024) {
 			throw new Error('Expected executed .NET worker and browser evidence');
 		}
 		const executionBytes = Buffer.from(await verified.arrayBuffer());
@@ -86,7 +81,7 @@ async function recordRun(output: string, report: string, localEvidence: boolean)
 			php: proof.installations.php!.archive.sha256,
 			...(proof.versions.dotnet ? { dotnet: proof.installations.dotnet!.archive.sha256 } : {}),
 		},
-		tests: { passed, failed, skipped },
+		tests,
 	};
 	if (!isSuccessfulPreviewSdkProof(result)) {
 		throw new Error('Expected successful package-specific JUnit evidence and certified archive identities');

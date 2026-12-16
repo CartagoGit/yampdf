@@ -1,3 +1,5 @@
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { dotnetSdkProofTests } from '../../../apps/preview/tests/sdk-proof.helper.ts';
 import { contractPaths, matchesProductionInput } from '../release/engine/fingerprint.service.ts';
 import { git, readFile } from '../release/engine/git.helper.ts';
@@ -121,11 +123,17 @@ export function canRetainPreviewSdkProof(
 		&& previewSdkComponents.every((component) => current.archives[component] === verified.archives[component]);
 }
 
-export function provesDotnetSdkRun(xml: string): boolean {
-	const passed = new Map<string, number>();
-	for (const match of xml.matchAll(/<testcase\b([^>]*?)(?:\/>|>([\s\S]*?)<\/testcase>)/gu)) {
-		const name = /(?:^|\s)name="([^"]+)"/u.exec(match[1]!)?.[1];
-		if (name && !/<(?:skipped|failure|error)\b/u.test(match[2] ?? '')) passed.set(name, (passed.get(name) ?? 0) + 1);
-	}
-	return Object.values(dotnetSdkProofTests).every((name) => passed.get(name) === 1);
+export const maxPreviewJUnitBytes = 2 * 1024 * 1024;
+
+export function parsePreviewJUnit(bytes: Uint8Array, requireDotnet = false): {
+	tests: PreviewSdkProofResult['tests'];
+	requiredCasesPassed: boolean;
+} {
+	if (!bytes.byteLength || bytes.byteLength > maxPreviewJUnitBytes) throw new Error('Expected the bounded Bun JUnit report');
+	const parser = fileURLToPath(new URL('./preview_junit_helper.py', import.meta.url));
+	const names = requireDotnet ? Object.values(dotnetSdkProofTests) : [];
+	const output = execFileSync('python3', ['-I', parser, ...names], {
+		input: bytes, encoding: 'utf8', timeout: 5000, maxBuffer: 8 * 1024, stdio: ['pipe', 'pipe', 'pipe'],
+	});
+	return JSON.parse(output) as ReturnType<typeof parsePreviewJUnit>;
 }

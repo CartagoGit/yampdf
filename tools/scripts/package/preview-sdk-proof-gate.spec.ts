@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path';
 import { git } from '../release/engine/git.helper.ts';
 import {
 	canRetainPreviewSdkProof,
-	provesDotnetSdkRun,
+	parsePreviewJUnit,
 	fingerprintPreviewSdkProof,
 	type PreviewSdkProofIdentity,
 	type PreviewSdkProofReceipt,
@@ -108,13 +108,57 @@ test('retains only successful, unexpired evidence for the same worker and SDK ar
 	expect(canRetainPreviewSdkProof(current, { ...verified, inputDigest: `sha256:${'f'.repeat(64)}` }, 1000)).toBe(false);
 });
 
-test('requires both executed .NET proof cases and refuses missing or repeated evidence', () => {
+const counts = (tests: number, skipped = 0) => `tests="${tests}" failures="0" skipped="${skipped}"`;
+const junit = (cases: string, tests: number, skipped = 0) =>
+	`<testsuites ${counts(tests, skipped)}><testsuite ${counts(tests, skipped)}>${cases}</testsuite></testsuites>`;
+const parse = (xml: string, requireDotnet = false) => parsePreviewJUnit(Buffer.from(xml), requireDotnet);
+
+test('counts actual Bun cases through nested suites with omitted errors and separate skips', () => {
+	const xml = `<?xml version="1.0" encoding="UTF-8"?>
+		<testsuites ${counts(4, 1)}>
+			<testsuite ${counts(4, 1)}>
+				<testcase name="direct with &amp; and &quot;"/>
+				<testsuite ${counts(3, 1)}>
+					<testcase name="parametrized %s"><system-out><![CDATA[<failure/>]]></system-out></testcase>
+					<testcase name="parametrized %s" />
+					<testcase name="optional"><skipped/></testcase>
+				</testsuite>
+			</testsuite>
+		</testsuites>`;
+	expect(parse(xml)).toEqual({ tests: { passed: 3, failed: 0, skipped: 1 }, requiredCasesPassed: true });
+});
+
+const passing = '<testcase name="valid"/>';
+const erroneous = '<testcase name="unrelated"><error/></testcase>';
+test.each([
+	['hidden unrelated error', junit(passing + erroneous, 2)],
+	['declared error', junit(passing, 1).replace('<testsuite ', '<testsuite errors="1" ')],
+	['consistent nonzero errors', junit(passing + erroneous, 2).replaceAll('tests="2"', 'tests="2" errors="1"')],
+	['hidden unrelated failure', junit(passing + '<testcase name="unrelated"><failure/></testcase>', 2)],
+	['inconsistent nested counts', junit(`<testsuite ${counts(2)}>${passing}</testsuite>`, 1)],
+	['inconsistent aggregate counts', junit(passing, 1).replace('<testsuites tests="1"', '<testsuites tests="2"')],
+	['empty suite', junit('', 0)],
+	['missing cases', junit('', 1)],
+	['unsafe total', junit(passing, 1).replace('tests="1"', 'tests="9007199254740992"')],
+	['negative total', junit(passing, 1).replace('tests="1"', 'tests="-1"')],
+	['missing counter', junit(passing, 1).replace(' skipped="0"', '')],
+	['duplicate counter', junit(passing, 1).replace('tests="1"', 'tests="1" tests="1"')],
+	['unclosed suite', junit(passing, 1).replace('</testsuite>', '')],
+	['second root', junit(passing, 1) + '<testsuites/>'],
+	['DTD declaration', '<!DOCTYPE testsuites [<!ENTITY alias "valid">]>' + junit(passing, 1)],
+	['case hidden under an unexpected container', junit(`<wrapper>${passing}</wrapper>`, 1)],
+] as const)('rejects %s in the packaged Bun report', (_problem, xml) => {
+	expect(() => parse(xml)).toThrow();
+});
+
+test('requires each .NET proof name exactly once and only when .NET is part of the proof', () => {
 	const worker = `<testcase name="${dotnetSdkProofTests.worker}"/>`;
-	const browser = `<testcase name="${dotnetSdkProofTests.browser}"></testcase>`;
-	const report = (cases: string) => `<testsuites><testsuite>${cases}</testsuite></testsuites>`;
-	expect(provesDotnetSdkRun(report(worker + browser))).toBe(true);
-	expect(provesDotnetSdkRun(report(worker))).toBe(false);
-	expect(provesDotnetSdkRun(report(worker + browser + browser))).toBe(false);
-	expect(provesDotnetSdkRun(report(worker + `<testcase name="${dotnetSdkProofTests.browser}"><skipped/></testcase>`))).toBe(false);
-	expect(provesDotnetSdkRun(report(worker + `<testcase name="${dotnetSdkProofTests.browser}"><failure/></testcase>`))).toBe(false);
+	const browser = `<testcase name="${dotnetSdkProofTests.browser}"/>`;
+	const skipped = `<testcase name="${dotnetSdkProofTests.browser}"><skipped/></testcase>`;
+	expect(parse(junit(worker + browser, 2), true).requiredCasesPassed).toBe(true);
+	expect(parse(junit(worker, 1), true).requiredCasesPassed).toBe(false);
+	expect(parse(junit(worker, 1)).requiredCasesPassed).toBe(true);
+	expect(parse(junit(worker + browser + browser, 3), true).requiredCasesPassed).toBe(false);
+	expect(parse(junit(worker + skipped, 2, 1), true).requiredCasesPassed).toBe(false);
+	expect(() => parse(junit(worker + browser.replace('/>', '><error/></testcase>'), 2), true)).toThrow();
 });
