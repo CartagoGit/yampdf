@@ -2,7 +2,7 @@
 id: c-c8133263
 title: "Reconcile the protected YamPdf 0.34.1 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -42,6 +42,8 @@ The Git release ledger follows the protected main merge. A public package is rec
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 4 pass tools/scripts/release/engine/tests/record-npm.spec.ts @42d7406
+- ledger: {"activeMs":467892,"agent":"gpt-6.2-sol","at":"2026-12-16T06:25:40.892Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-c8133263-S1/reconcile-the-protected-yampdf-0-34-1-git","wallMs":467892}
+- shipped-in: `f4cebde5f79a`
 
 ## acceptance
 
