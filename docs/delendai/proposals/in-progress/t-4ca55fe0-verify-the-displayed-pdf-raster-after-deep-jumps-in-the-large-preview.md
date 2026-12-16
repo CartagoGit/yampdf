@@ -38,6 +38,7 @@ The existing test confirms that a canvas mounts for three page numbers, but a st
   - "Run `bun run typecheck` and `bun run validate` and confirm only the declared test file changed."
 - review-state: in_review
 - review-implementer: gpt-6-luna
+- criterion-evidence: 1 pass apps/preview/tests/performance.spec.ts @83faf8e
 
 ## acceptance
 
