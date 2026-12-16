@@ -2,7 +2,7 @@
 id: c-86141b21
 title: "Reconcile the certified YamPdf 0.33.0-alpha.1 release and public npm receipt"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -30,7 +30,7 @@ Protected promotion #60 merged the reviewed candidate f23685d7f into main at 71a
 - global_gate: none
 
 ### S1 — Record the protected v0.33.0-alpha.1 release and npm receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Join the exact validated main commit in the owned unit; only write the ledger through the established Release Engine. Preserve every registry receipt already present on develop. Verify the OIDC receipt after recording Git, preserving both previous receipts and the linked historical Git ledger entries.
@@ -40,6 +40,12 @@ Protected promotion #60 merged the reviewed candidate f23685d7f into main at 71a
   - "Run `bun run validate` and exercise rehydration from the exact validated main commit without changing product version manifests."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.33.0-alpha.1 ts/v0.14.0-alpha.1 49690053799 1` using the exact successful current OIDC run to confirm digest, public lifecycle tags and corresponding release archive. Repeat to prove byte-idempotence."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail` and `bun run validate` before handing off the immutable receipt."
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
+- ledger: {"activeMs":603555,"agent":"gpt-6.2-sol","at":"2026-12-16T01:37:33.555Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-86141b21-S1/reconcile-the-certified-yampdf-0-33-0-alpha-1","wallMs":1821555}
+- shipped-in: `d62c8c2b0431`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 5 pass tools/scripts/release/engine/tests/record-npm.spec.ts @373d2ac
 
 ## acceptance
 
