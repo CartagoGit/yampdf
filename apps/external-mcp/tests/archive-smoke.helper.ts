@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import project from '../../../package.json';
-import type { CompiledCapabilityCatalog } from '../../../libs/capabilities/capability.model.ts';
+import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../../../libs/capabilities/capability.model.ts';
 import type { SdkMergeBytesExample, SdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -60,15 +60,16 @@ try {
 		for (const language of catalog.languages) {
 			if (language.transport === 'local-http') continue;
 			if (language.purpose === 'code-example') {
-				const guide = await jsonResource(client, `yampdf://sdk/${encodeURIComponent(language.id)}`) as { example?: SdkMergeBytesExample; setup?: string[] };
+				const guide = await jsonResource(client, `yampdf://sdk/${encodeURIComponent(language.id)}`) as CompiledLanguageCapability & { example?: SdkMergeBytesExample };
 				const { example } = guide;
 				const mergeExport = language.operations.merge;
 				if (!mergeExport || !example || example.entrypoint !== language.entrypoint || !example.source.includes(mergeExport)) {
 					throw new Error(`Missing packaged local-worker code example ${language.id}`);
 				}
-				const setup = guide.setup?.join(' ') ?? '';
-				if (!setup.includes('extracted YamPdf archive') || /dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf/.test(setup)) {
-					throw new Error(`Packaged setup for ${language.id} assumes an unpublished package instead of the archive`);
+				const setup = guide.setup.join(' ');
+				if (!guide.setup.includes('Set YAMPDF_WORKER to yampdf-worker from this archive.')
+					|| !setup.includes(`bindings/${language.id}`) || guide.installation?.kind === 'published') {
+					throw new Error(`Packaged setup for ${language.id} lacks the bundled worker or binding path`);
 				}
 				console.log(`MCP archive resource ${language.id}: packaged local-worker MergeBytes example`);
 				continue;

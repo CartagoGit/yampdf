@@ -1,14 +1,17 @@
 import { expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
-import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../../../libs/capabilities/capability.model.ts';
+import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES } from '../../../libs/capabilities/sdk-source.registry.ts';
-import { installedCapabilityCatalog, SDK_EXAMPLE_JOB } from '../src/catalog.service.ts';
+import { compileMcpCapabilityCatalog, installedCapabilityCatalog, SDK_EXAMPLE_JOB } from '../src/catalog.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const SERVER = join(import.meta.dir, '../src/server.script.ts');
@@ -27,7 +30,17 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 	try {
 		await client.connect(transport);
 		const catalog = await installedCapabilityCatalog(ROOT, { worker: WORKER });
-		expect(catalog.languages).toEqual((await compileCapabilityCatalog(ROOT)).languages);
+		const distributions = Object.fromEntries(
+			resolvePackageDistributions(ROOT).map(({ identity, installation }) => [identity.componentId, installation]),
+		);
+		expect(catalog.languages.map(({ id }) => id)).toEqual((await compileMcpCapabilityCatalog(ROOT)).languages.map(({ id }) => id));
+		for (const language of catalog.languages) {
+			if (language.transport === 'local-http' || language.transport === 'c-abi') {
+				expect(language).not.toHaveProperty('installation');
+			} else {
+				expect(language.installation).toEqual(distributions[language.bindingId]);
+			}
+		}
 		const listed = (await client.listResources()).resources.map(({ uri }) => uri).sort();
 		expect(listed).toEqual(['yampdf://capabilities', ...catalog.languages.map(({ id }) => `yampdf://sdk/${encodeURIComponent(id)}`)].sort());
 		expect(JSON.parse(resourceText(await client.readResource({ uri: 'yampdf://capabilities' })))).toEqual(catalog);
@@ -35,16 +48,18 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 			const result = await client.readResource({ uri: `yampdf://sdk/${encodeURIComponent(language.id)}` });
 			const id = SDK_LANGUAGES.find((candidate) => candidate === language.id);
 			const workerExampleId = SDK_EXAMPLE_ONLY_LANGUAGES.find((candidate) => candidate === language.id);
+			const example = workerExampleId ? buildMergeBytesExample(workerExampleId) : id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null;
 			expect(JSON.parse(resourceText(result))).toEqual({
 				...language,
-				example: workerExampleId ? buildMergeBytesExample(workerExampleId) : id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null,
+				example: example && { ...example, setup: language.setup },
 			});
 			if (workerExampleId) {
 				const guide = JSON.parse(resourceText(result)) as { example: { entrypoint: string; source: string } | null };
 				expect(language.purpose).toBe('code-example');
 				expect(language.transport).toBe('local-worker');
-				expect(language.setup.join(' ')).toContain('extracted YamPdf archive');
-				expect(language.setup.join(' ')).not.toMatch(/dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf|mvn .*dependency:get/);
+				expect(language.setup).toContain('Set YAMPDF_WORKER to the compatible worker executable.');
+				expect(language.setup.join(' ')).not.toMatch(/archive|Chromium|dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf|mvn .*dependency:get/);
+				expect(language.installation).not.toHaveProperty('command');
 				expect(guide.example?.entrypoint).toBe(language.entrypoint);
 				expect(guide.example?.source).toContain(workerExampleId === 'go' ? 'MergeBytes(context.Background(), inputs)' : workerExampleId === 'dotnet' ? 'MergeBytesAsync(inputs)' : 'mergeBytes(inputs)');
 			}
@@ -53,6 +68,89 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 		await expect(client.readResource({ uri: 'file:///etc/hosts' })).rejects.toThrow();
 	} finally {
 		await client.close();
+	}
+});
+
+test('bundled MCP exposes local archive paths only while their SDK files are present', async () => {
+	const folder = mkdtempSync(join(tmpdir(), 'yampdf-mcp-archive-guide-'));
+	try {
+		const mcp = join(folder, 'mcp');
+		mkdirSync(mcp);
+		copyFileSync(WORKER, join(folder, 'yampdf-worker'));
+		writeFileSync(join(mcp, 'catalog.json'), JSON.stringify(await compileMcpCapabilityCatalog(ROOT)));
+		const result = await Bun.build({ entrypoints: [SERVER], outdir: mcp, target: 'node', naming: 'server.mjs' });
+		if (!result.success) throw new Error(result.logs.map(String).join('\n'));
+
+		const sourcePom = readFileSync(join(ROOT, 'product/yampdf/bindings/java/pom.xml'), 'utf8');
+		const { jacksonCoreVersion, jacksonCoreSha256 } = parseJavaToolchainPin(sourcePom);
+		const sha256 = (bytes: Buffer | string) => createHash('sha256').update(bytes).digest('hex');
+		const jackson = `bindings/java/lib/jackson-core-${jacksonCoreVersion}.jar`;
+		const jar = 'Jackson Core archive fixture';
+		const pom = 'bindings/java/pom.xml';
+		const paths = {
+			go: 'bindings/go/go.mod',
+			dotnet: 'bindings/dotnet/src/YamPdf.csproj',
+			java: 'bindings/java/lib/yampdf-java.jar',
+		};
+		const files = {
+			[paths.go]: 'Go module fixture',
+			[paths.dotnet]: '.NET project fixture',
+			[paths.java]: 'Java client archive fixture',
+			[pom]: sourcePom.replace(jacksonCoreSha256, sha256(jar)),
+			[jackson]: jar,
+		};
+		for (const [member, contents] of Object.entries(files)) {
+			mkdirSync(dirname(join(folder, member)), { recursive: true });
+			writeFileSync(join(folder, member), contents);
+		}
+		const writeChecksums = () => {
+			const members = ['yampdf-worker', ...Object.keys(files)];
+			const sums = members.map((member) => `${sha256(readFileSync(join(folder, member)))}  ${member}`);
+			writeFileSync(join(folder, 'SHA256SUMS'), sums.join('\n') + '\n');
+		};
+		writeChecksums();
+		const readGuides = async (check: (id: keyof typeof paths, guide: CompiledLanguageCapability) => void) => {
+			const client = new Client({ name: 'YamPdf bundled setup test', version: '1.0.0' });
+			const transport = new StdioClientTransport({ command: process.execPath, args: [join(mcp, 'server.mjs')], env: { ...ENV, YAMPDF_WORKER: join(folder, 'yampdf-worker') } });
+			try {
+				await client.connect(transport);
+				const catalog = JSON.parse(resourceText(await client.readResource({ uri: 'yampdf://capabilities' }))) as CompiledCapabilityCatalog;
+				for (const id of SDK_EXAMPLE_ONLY_LANGUAGES) {
+					const guide = JSON.parse(resourceText(await client.readResource({ uri: `yampdf://sdk/${id}` })));
+					expect(guide.setup).toEqual(catalog.languages.find((language) => language.id === id)?.setup);
+					expect(guide.example.setup).toEqual(guide.setup);
+					expect(guide.installation).not.toHaveProperty('command');
+					check(id, guide);
+				}
+			} finally {
+				await client.close();
+			}
+		};
+		await readGuides((id, guide) => {
+			expect(guide.setup).toContain('Set YAMPDF_WORKER to yampdf-worker from this archive.');
+			expect(guide.setup.join(' ')).toContain(id === 'go' ? 'bindings/go' : paths[id]);
+			if (guide.id === 'java') expect(guide.setup.join(' ')).toContain(jackson);
+		});
+		const checkMissingJavaArchive = async () => readGuides((id, guide) => {
+			if (id === 'java') {
+				expect(guide.setup).toContain('Set YAMPDF_WORKER to the compatible worker executable.');
+				expect(guide.setup.join(' ')).not.toContain('archive');
+			} else {
+				expect(guide.setup).toContain('Set YAMPDF_WORKER to yampdf-worker from this archive.');
+			}
+		});
+		writeFileSync(join(folder, jackson), 'Damaged Jackson archive');
+		await checkMissingJavaArchive();
+		writeFileSync(join(folder, jackson), jar);
+		writeFileSync(join(folder, pom), 'An invalid POM can have a matching archive checksum.');
+		writeChecksums();
+		await checkMissingJavaArchive();
+		writeFileSync(join(folder, pom), files[pom]!);
+		writeChecksums();
+		rmSync(join(folder, paths.java));
+		await checkMissingJavaArchive();
+	} finally {
+		rmSync(folder, { recursive: true, force: true });
 	}
 });
 
