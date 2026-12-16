@@ -4,6 +4,27 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: pypi);
 nothing here is typed by hand.
 
+## 0.12.3 - 2026-12-16
+
+### Compatibility
+- Updated YamPdf Core to 0.13.0.
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Provision the pinned platform worker on demand
+
+### Changed
+
+- Declare installed SDK rendering operations
+- Defer worker provisioning modules until use
+
+### Fixed
+
+- Reject unsupported neutral render operations
+- Validate PDF inspection worker results
+- Close worker pipes on every Linux exit path
+
 ## 0.12.3-alpha.1 - 2026-12-15
 
 ### Compatibility
