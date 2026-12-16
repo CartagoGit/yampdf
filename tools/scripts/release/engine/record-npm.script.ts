@@ -4,6 +4,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { closeSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { lifecycleStageAt, type LifecycleStage } from './lifecycle.helper.ts';
 import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
 import { verifyRegistryReceipt } from '../../package/registry-candidate.script.ts';
 import { git, ROOT } from './git.helper.ts';
@@ -239,7 +240,7 @@ async function readRegistry(url: string, request: RegistryRead): Promise<Respons
 	return request(url, { method: 'GET', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(20_000) });
 }
 
-async function publicPublication(release: ReturnType<typeof taggedRelease>, candidate: Awaited<ReturnType<typeof certifiedCandidate>>, request: RegistryRead) {
+async function publicPublication(release: ReturnType<typeof taggedRelease>, candidate: Awaited<ReturnType<typeof certifiedCandidate>>, request: RegistryRead, stage: LifecycleStage) {
 	const { version, channel } = release;
 	const tarball = `${registry}/yampdf/-/${candidate.artifact.file}`;
 	const record = await readRegistry(`${registry}/yampdf/${encodeURIComponent(version)}`, request);
@@ -277,11 +278,11 @@ async function publicPublication(release: ReturnType<typeof taggedRelease>, cand
 	const tags = await tagsResponse.json() as Record<string, unknown>;
 	const channelVersion = tags[channel];
 	if (typeof channelVersion !== 'string' || !tryParseVersion(channelVersion)
-		|| compareVersions(channelVersion, version) < 0) {
+		|| npmChannel(`v${channelVersion}`) !== channel || compareVersions(channelVersion, version) < 0) {
 		throw new Error(`Public npm ${channel} tag does not point at or beyond the certified SDK`);
 	}
 	const { latest } = tags;
-	if (typeof latest !== 'string' || latest !== npmLatest(tags, channelVersion, channel)) {
+	if (typeof latest !== 'string' || latest !== npmLatest(tags, channelVersion, channel, stage)) {
 		throw new Error('Public npm latest tag disagrees with the verified lifecycle channels');
 	}
 	return { tarball, channel, channelVersion, latest };
@@ -306,7 +307,7 @@ interface PublicationReceipt {
 	[key: string]: unknown;
 }
 
-function recordReceipt(root: string, receipt: PublicationReceipt): boolean {
+function recordReceipt(root: string, receipt: PublicationReceipt, stage: LifecycleStage): boolean {
 	const lockDirectory = join(root, '.cache', 'yampdf', 'locks');
 	mkdirSync(lockDirectory, { recursive: true });
 	const lockPath = join(lockDirectory, 'record-npm.lock');
@@ -321,14 +322,14 @@ function recordReceipt(root: string, receipt: PublicationReceipt): boolean {
 	}
 	try {
 		writeFileSync(fd, `${process.pid}\n`);
-		return updateLedger(join(root, 'releases/state.json'), receipt);
+		return updateLedger(join(root, 'releases/state.json'), receipt, stage);
 	} finally {
 		closeSync(fd);
 		rmSync(lockPath);
 	}
 }
 
-function updateLedger(path: string, receipt: PublicationReceipt): boolean {
+function updateLedger(path: string, receipt: PublicationReceipt, stage: LifecycleStage): boolean {
 	const before = readFileSync(path, 'utf8');
 	const ledger = JSON.parse(before) as Ledger;
 	const component = ledger.components.ts;
@@ -344,11 +345,14 @@ function updateLedger(path: string, receipt: PublicationReceipt): boolean {
 	}
 	const versions = { ...existingVersions, [receipt.version]: established ?? receipt };
 	const channelOf = (value: PublicationReceipt): Parameters<typeof npmLatest>[2] | undefined => {
-		if (value.channel && ['prealpha', 'alpha', 'beta', 'stable'].includes(value.channel)) return value.channel as Parameters<typeof npmLatest>[2];
+		if (!tryParseVersion(value.version)) return undefined;
+		const channel = npmChannel(`v${value.version}`);
+		if (value.channel && value.channel !== channel) return undefined;
 		if (typeof value.projectTag === 'string') {
-			try { return npmChannel(value.projectTag); } catch { return undefined; }
+			try { if (npmChannel(value.projectTag) !== channel) return undefined; }
+			catch { return undefined; }
 		}
-		return undefined;
+		return channel;
 	};
 	const verifiedByChannel = new Map<string, PublicationReceipt>();
 	for (const candidate of Object.values(versions)) {
@@ -360,9 +364,9 @@ function updateLedger(path: string, receipt: PublicationReceipt): boolean {
 	const observedTags: Record<string, unknown> = {};
 	for (const [channel, candidate] of verifiedByChannel) observedTags[channel] = candidate.version;
 	const seed = [...verifiedByChannel.values()][0] ?? receipt;
-	const selectedVersion = npmLatest(observedTags, seed.version, channelOf(seed) ?? 'prealpha');
-	const nextCurrent = [...verifiedByChannel.values()].find((candidate) => candidate.version === selectedVersion)
-		?? established ?? receipt;
+	const selectedVersion = npmLatest(observedTags, seed.version, channelOf(seed) ?? 'prealpha', stage);
+	const nextCurrent = [...verifiedByChannel.values()].find((candidate) => candidate.version === selectedVersion);
+	if (!nextCurrent) throw new Error('No verified npm publication is eligible for the configured lifecycle');
 	const priorObservation = previous?.channelObservation;
 	const observedVersion = receipt.channelVersion ?? receipt.version;
 	const observation = priorObservation && priorObservation.channel === (receipt.channel ?? 'unknown')
@@ -398,7 +402,8 @@ export async function recordNpmPublication(
 	const release = taggedRelease(request, root);
 	const workflow = certifiedWorkflow(request, release.commit, read);
 	const candidate = await certifiedCandidate(workflow.zip, release, request);
-	const published = await publicPublication(release, candidate, fetchRegistry);
+	const stage = lifecycleStageAt('HEAD', root);
+	const published = await publicPublication(release, candidate, fetchRegistry, stage);
 	return recordReceipt(root, {
 		registry: 'npm', package: 'yampdf', version: release.version, commit: release.commit,
 		projectTag: request.projectTag, componentTag: request.tsTag, pullRequest: candidate.pullRequest,
@@ -409,7 +414,7 @@ export async function recordNpmPublication(
 			artifactId: workflow.artifactId, artifactDigest: workflow.artifactDigest,
 			...(workflow.attachmentAttempt === undefined ? {} : { attachmentAttempt: workflow.attachmentAttempt }),
 		},
-	});
+	}, stage);
 }
 
 if (import.meta.main) {

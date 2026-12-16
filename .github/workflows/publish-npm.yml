@@ -222,8 +222,9 @@ jobs:
         env:
           PUBLISH_VERSION: ${{ needs.plan-npm-release.outputs.version }}
           PUBLISH_CHANNEL: ${{ needs.plan-npm-release.outputs.channel }}
+          CERTIFIED_COMMIT: ${{ needs.build-worker-artifacts.outputs.certified_commit }}
         run: |
-          next=$(bun tools/scripts/package/npm-release.script.ts latest "$PUBLISH_VERSION" "$PUBLISH_CHANNEL")
+          next=$(bun tools/scripts/package/npm-release.script.ts latest "$PUBLISH_VERSION" "$PUBLISH_CHANNEL" "$CERTIFIED_COMMIT")
           if [[ -n "$next" ]]; then
             npm dist-tag add "yampdf@$next" latest
           fi
