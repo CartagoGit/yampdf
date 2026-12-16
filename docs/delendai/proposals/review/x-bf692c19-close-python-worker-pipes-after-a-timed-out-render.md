@@ -2,7 +2,7 @@
 id: x-bf692c19
 title: "Close Python worker pipes after a timed-out render"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-16
@@ -30,13 +30,17 @@ Ten 256 KiB renders through the public SDK against a benign idle worker increase
 - global_gate: none
 
 ### S1 — Close all owned pipes on success and bounded worker failure
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_errors.py`
 - **Gate**: type
 - **Decisions**: Close the Linux worker's owned pipes in the common cleanup path after the existing bounded group termination and wait. Preserve the original caller-visible exception and chained timeout, avoid an unbounded Popen context-manager wait, and leave the non-Linux subprocess.run path intact. Reuse the existing benign worker fixture builder and test ownership checks.
 - acceptance:
   - "Run `python3 product/yampdf/bindings/python/tests/test_errors.py` on Linux. Retain all timeout exceptions from repeated writes to an idle worker; the descriptor count remains at baseline, error code stays RENDER_TIMEOUT, cause stays TimeoutExpired, and the isolated worker group exits while its unrelated control child stays live. Existing successful frame handling still works."
   - "Run `bun run typecheck` and `bun run validate` in the owned unit."
+- ledger: {"activeMs":544802,"agent":"gpt-6.2-sol","at":"2026-12-16T01:46:55.802Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-bf692c19-S1/close-python-worker-pipes-after-a-timed-out","wallMs":544802}
+- shipped-in: `34448c50b55f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
