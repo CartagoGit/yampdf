@@ -2,7 +2,7 @@
 id: c-8cad92d7
 title: "Prepare the YamPdf 0.34.1 pre-alpha release candidate"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-16
@@ -40,6 +40,8 @@ The release engine derives the next patch from the public 0.34.0 tags. The prior
   - "Run `bun run validate`, `bun run typecheck` and `bun test tools/scripts/release/engine/tests --bail` for the exact generated candidate."
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- ledger: {"activeMs":100614,"agent":"gpt-6.2-sol","at":"2026-12-16T05:54:30.614Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-8cad92d7-S1/prepare-the-yampdf-0-34-1-pre-alpha-release","wallMs":100614}
+- shipped-in: `f5cb651f1cac`
 
 ## acceptance
 
