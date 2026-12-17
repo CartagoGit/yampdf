@@ -104,12 +104,12 @@ jobs:
               --pattern worker-assets.json --pattern worker-builds.json --pattern worker-notices.tar.gz \
               --pattern SHA256SUMS --pattern 'yampdf-worker-*'
           fi
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         if: needs.prepare-workers.outputs.artifact_name != ''
         with:
           name: ${{ needs.prepare-workers.outputs.artifact_name }}
           path: ${{ runner.temp }}/yampdf-proof-workers
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         if: inputs.npm_candidate_artifact != ''
         with:
           name: ${{ inputs.npm_candidate_artifact }}
