@@ -81,7 +81,7 @@ jobs:
         with:
           node-version-file: .github/.node-lts-version
           package-manager-cache: false
-      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: dtolnay/rust-toolchain@1.120.0
       - name: Fetch certified project evidence
         id: project
         env:
