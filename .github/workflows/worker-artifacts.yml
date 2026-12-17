@@ -136,7 +136,7 @@ jobs:
           node-version: 26.5.1
           architecture: ${{ matrix.cpu }}
           package-manager-cache: false
-      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: ${{ matrix.triple }}
       - name: Install Linux musl linker
@@ -199,7 +199,7 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - uses: dtolnay/rust-toolchain@1.99.0
+      - uses: dtolnay/rust-toolchain@1.120.0
       - name: Fetch the locked graph for license reconciliation
         run: cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
       - uses: actions/download-artifact@v7
