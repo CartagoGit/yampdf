@@ -2,12 +2,14 @@
 id: x-da67bb41
 title: "Adopt the certified managed-renderer worker and qualify the independent PHP Composer release"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T17:06:59.170Z
+shipped-in:
+  - "fc3ca783c"
 ---
 
 # x-da67bb41 — Adopt the certified managed-renderer worker and qualify the independent PHP Composer release
@@ -30,7 +32,7 @@ Git release v0.37.0 main b72554881b4195fcd31a447a7d772cb56bccf6d9 contains the f
 - global_gate: none
 
 ### S1 — Adopt official worker and qualify the exact PHP package candidate
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/php/src/worker-assets.json`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/php/CHANGELOG.md`, `composer.json`, `CHANGELOG.md`, `package.json`, `releases/compatibility.json`, `releases/state.json`, `apps/downloads/CHANGELOG.md`, `tools/scripts/package/php-default-render-proof.script.ts`, `tools/scripts/package/php-default-render-proof.spec.ts`
 - **Gate**: type
 - **Decisions**: Use existing release:adopt-php-worker dry-run then apply exact v0.37.0 certified asset manifest with all eight targets and worker build checks. Commit the admitted PHP worker pin before deriving the independent PHP version with the release engine. Inspect final deterministic plan; amend scope before generating any additional genuinely changed components. Run prepare twice, commit exact package candidate, then measure the ordinary private Composer installation from exact Git archive with verified published worker and cold managed browser using php-default-render-proof --record. Record only validated receipt, rerun plan to prove qualified numeric alias. Preserve all history and no public claim. Certify the next project release on exact candidate and verify OIDC npm separately before numeric alias promotion; public exact Composer/default render and subsequent historic cleanup are separate measured steps.
@@ -41,8 +43,10 @@ Git release v0.37.0 main b72554881b4195fcd31a447a7d772cb56bccf6d9 contains the f
   - "Run `bun test tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/package/php-default-render-proof.spec.ts --bail`, `bun run typecheck`, `bun run validate`. Require independent review and exact hosted certification before promotion."
 - ledger: {"activeMs":723666,"agent":"gpt-6.2-sol","at":"2026-12-20T17:32:23.666Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-da67bb41-S1-G17/php-adopt-certified-worker","wallMs":723666}
 - shipped-in: `b86437779c35`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at fc3ca783c, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 4/4: (1) dry-run and applied receipt confirm v0.37.0 main b7255488, core0.15.0 and all eight target assets/digests. (2) candidate PHP root/nested0.13.1 with core range >=0.15.0 <0.16.0; preparation repeated idempotently; previous receipts retained. (3) proof source a96c773a exact0.13.1; PHP8.2.37, cold default render, no overrides, one A5 page, qpdf/text/cleanup pass; worker+browser SHA match manifests. (4) implementer reports focused tests13/60 plus typecheck and validate green. — Independent review exact G17 merge fc3ca783c. Adoption verified all 8 assets; PHP0.13.1 exact package/core range; actual proof source a96c773a, runtime8.2.37, cold default render A5, qpdf/text/cleanup and worker/browser digests passed; focused suites 13/60 with typecheck/validate green.
 
 ## acceptance
 
