@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
+import { composerTagAt, goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
 import { githubRepository, readRemoteMainRevision } from './release-publication.service.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
@@ -96,6 +96,11 @@ export function planTags(
 		if (!definition.tagPrefix || !version || version === previousVersions[id]) return [];
 		if (!tryParseVersion(version)) throw new Error(`Invalid ${id} version ${version}`);
 		const primary = { tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` };
+		if (definition.composerVersionAlias) {
+			if (!target) throw new Error('Composer alias tags require the certified release revision');
+			const alias = composerTagAt(definition, version, target.revision, target.root);
+			return alias ? [primary, { tag: alias, message: `YamPdf Composer PHP ${version} (BSD-3-Clause)` }] : [primary];
+		}
 		if (!definition.goModuleRepository) return [primary];
 		if (!target) throw new Error('Go release tags require the certified release revision');
 		const tag = goModuleTagAt(definition, version, target.revision, target.root);

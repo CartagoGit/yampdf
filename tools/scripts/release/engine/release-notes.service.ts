@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, posix } from 'node:path';
-import { canonicalRepositoryPath, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
+import { canonicalRepositoryPath, composerTagAt, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { readReleaseSectionBody } from './changelog-section.service.ts';
 import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
@@ -251,14 +251,14 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const sourceLink = componentSection !== null
 				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`
 				: projectSection !== null ? projectChangelog : null;
-			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : goModuleTagAt(definition, version, revision, root);
-			const moduleLink = moduleTag ? `Go module release: [${moduleTag}](${tagUrl(repositoryUrl, moduleTag)}).` : null;
+			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : (goModuleTagAt(definition, version, revision, root) ?? composerTagAt(definition, version, revision, root));
+			const moduleLink = moduleTag ? `${definition.composerVersionAlias ? 'Composer PHP' : 'Go module'} release: [${moduleTag}](${tagUrl(repositoryUrl, moduleTag)}).` : null;
 			const body = [text, backlink, moduleLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
 			components.push({ tag, title: definition.title, version, component: id, body });
 			if (moduleTag) {
 				const componentLink = `Component release: [${tag}](${tagUrl(repositoryUrl, tag)}).`;
 				moduleTags.push({
-					tag: moduleTag, title: 'YamPdf Go module', version, component: id, componentTag: tag,
+					tag: moduleTag, title: definition.composerVersionAlias ? 'YamPdf Composer PHP' : 'YamPdf Go module', version, component: id, componentTag: tag,
 					body: [text, backlink, componentLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n'),
 				});
 			}

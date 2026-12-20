@@ -107,7 +107,8 @@
       ],
       "contract": [
         "product/yampdf/core/src/transport"
-      ]
+      ],
+      "composerVersionAlias": true
     },
     "go": {
       "title": "YamPdf Go SDK (source distribution candidate)",

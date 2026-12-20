@@ -177,3 +177,28 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ## Add a distribution target
 
 Add its release identity and path to the component catalog, then declare its archive format and registry in the distribution catalog. Pin the packaging tool in the cumulative toolbox. Add an exact artifact consumer proof before describing a platform as supported. Update the generated distribution surface from the catalog and ledger fields. An unverified package stays in rehearsal until the public install evidence can be recorded.
+
+## Independent PHP versions in the same repository
+
+For corrected future PHP releases the root `composer.json` version is generated
+from the PHP component by the Release Engine. Consumers use the ordinary
+`yampdf/yampdf` package; no additional repository or branch is required.
+The canonical `php/vVERSION` tag and plain numeric `VERSION` Composer alias must
+point to the same certified main commit. The project keeps its independent
+`vPROJECT_VERSION` tag. Composer ignores a project tag whose numeric version
+disagrees with the explicit root PHP version. Release notes link all identities
+reciprocally; recording verifies the alias and preserves historical releases.
+
+The alias route is enabled by component registry metadata. Historical releases
+without that capability retain their original unversioned root metadata and tag
+behavior. A historical numeric tag without a root Composer manifest did not
+index this package. A package-bearing historical tag reserves its numeric
+identity and is rejected as a normalized collision; existing raw tags are never
+repointed. Prior public stable versions remain immutable even after maintainer
+soft-deletion. Public collision/deletion observations must remain separate from
+local Composer fixtures and must be reconciled before public correction.
+
+This change does not publish a corrected package or mutate the currently indexed
+Packagist versions. The owner can soft-delete incorrect historical Packagist
+listings after a corrected certified alias is available, preserving public Git
+history. Cold first-render provisioning has its own acceptance gates.
