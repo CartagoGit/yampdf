@@ -1,6 +1,7 @@
 //! A failed DevTools startup must stop its own engine and remove its profile.
 
 const OBSERVER: &str = "YAMPDF_STARTUP_TEST_OBSERVER";
+const MODE: &str = "YAMPDF_STARTUP_TEST_MODE";
 
 // Compiling this test source without the test harness produces a native fake
 // browser. It accepts Chromium's arguments and keeps its socket open for its
@@ -10,6 +11,22 @@ fn main() -> std::io::Result<()> {
     use std::io::{Read, Write};
     use std::net::TcpStream;
     use std::time::Duration;
+
+    match std::env::var(MODE).as_deref() {
+        Ok("exit") => {
+            eprintln!("{}", "private-startup-fixture".repeat(1024));
+            return Ok(());
+        }
+        Ok("delayed-devtools") | Ok("devtools") => {
+            if std::env::var(MODE).as_deref() == Ok("delayed-devtools") {
+                std::thread::sleep(Duration::from_millis(1200));
+            }
+            eprintln!("DevTools listening on ws://{}/devtools/browser/fixture", std::env::var(OBSERVER).unwrap());
+            std::thread::sleep(Duration::from_secs(30));
+            return Ok(());
+        }
+        _ => {}
+    }
 
     let profile = std::env::args()
         .find_map(|arg| arg.strip_prefix("--user-data-dir=").map(str::to_owned))
@@ -31,9 +48,24 @@ fn a_failed_startup_leaves_no_engine_and_no_profile() {
     proof::run();
 }
 
+#[test]
+fn a_pre_devtools_exit_is_unavailable_without_leaking_stderr() {
+    proof::run_immediate_exit();
+}
+
+#[test]
+fn startup_deadline_covers_delayed_devtools_and_handshake() {
+    proof::run_handshake(false);
+}
+
+#[test]
+fn a_synthetic_devtools_startup_remains_successful() {
+    proof::run_handshake(true);
+}
+
 #[cfg(test)]
 mod proof {
-    use super::OBSERVER;
+    use super::{MODE, OBSERVER};
     use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
     use std::net::{Ipv4Addr, TcpListener, TcpStream};
     use std::path::{Path, PathBuf};
@@ -134,6 +166,90 @@ mod proof {
         stream.read_exact(&mut byte).unwrap();
         assert_eq!(&byte, b"x");
         eprintln!("forced-nonblocking fixture stream honored the read deadline after {elapsed:?}");
+    }
+
+    fn wait_for_host(host: &mut Child, deadline: Instant) {
+        loop {
+            if let Some(status) = host.try_wait().unwrap() {
+                assert!(status.success(), "startup fixture host failed: {status}");
+                return;
+            }
+            assert!(Instant::now() < deadline, "startup fixture host exceeded its deadline");
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn fixture_host(case: &str, mode: &str, scratch: &Path, observer: Option<std::net::SocketAddr>) -> StartupHost {
+        let profiles = scratch.join("profiles");
+        std::fs::create_dir(&profiles).unwrap();
+        let mut command = Command::new(std::env::current_exe().unwrap());
+        command.args(["--exact", case, "--nocapture"])
+            .env(ENGINE, build_fixture(scratch))
+            .env(MODE, mode)
+            .env("TMPDIR", &profiles)
+            .env("TMP", &profiles)
+            .env("TEMP", &profiles);
+        if let Some(observer) = observer { command.env(OBSERVER, observer.to_string()); }
+        StartupHost(command.spawn().expect("start isolated startup fixture"))
+    }
+
+    pub(super) fn run_immediate_exit() {
+        if let Some(binary) = std::env::var_os(ENGINE) {
+            let started = Instant::now();
+            let engine = ApprovedEngine::explicitly_approved(binary.into());
+            let error = RenderSession::start(Some(&engine), 3_000).err().expect("engine exits before DevTools");
+            assert_eq!(error.code, "ENGINE_UNAVAILABLE");
+            assert!(error.message.contains("before announcing DevTools"));
+            assert!(!error.message.contains("private-startup-fixture"));
+            assert!(error.message.len() < 256);
+            assert!(started.elapsed() < Duration::from_secs(2));
+            return;
+        }
+        let scratch = TempDir::create(&std::env::temp_dir(), "yampdf-startup-exit-").unwrap();
+        let mut host = fixture_host("a_pre_devtools_exit_is_unavailable_without_leaking_stderr", "exit", scratch.path(), None);
+        wait_for_host(&mut host.0, Instant::now() + Duration::from_secs(5));
+        assert_eq!(std::fs::read_dir(scratch.path().join("profiles")).unwrap().count(), 0);
+    }
+
+    pub(super) fn run_handshake(success: bool) {
+        if let Some(binary) = std::env::var_os(ENGINE) {
+            let engine = ApprovedEngine::explicitly_approved(binary.into());
+            let started = Instant::now();
+            let session = RenderSession::start(Some(&engine), 2_000);
+            if success {
+                assert!(session.is_ok(), "valid synthetic DevTools handshake must succeed");
+            } else {
+                let error = session.err().expect("delayed handshake must time out");
+                assert_eq!(error.code, "RENDER_TIMEOUT", "{}", error.message);
+                assert!(error.message.contains("handshake"));
+                assert!(started.elapsed() < Duration::from_millis(2_800), "startup deadlines accumulated: {:?}", started.elapsed());
+            }
+            return;
+        }
+        let scratch = TempDir::create(&std::env::temp_dir(), "yampdf-startup-handshake-").unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        listener.set_nonblocking(true).unwrap();
+        let case = if success { "a_synthetic_devtools_startup_remains_successful" } else { "startup_deadline_covers_delayed_devtools_and_handshake" };
+        let mode = if success { "devtools" } else { "delayed-devtools" };
+        let mut host = fixture_host(case, mode, scratch.path(), Some(listener.local_addr().unwrap()));
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let stream = wait_for_fixture(&listener, &mut host.0, deadline);
+        stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        stream.set_write_timeout(Some(Duration::from_secs(2))).unwrap();
+        if success {
+            let mut socket = tungstenite::accept(stream).expect("synthetic DevTools handshake");
+            let request = socket.read().expect("Browser.getVersion request").into_text().unwrap();
+            let json: serde_json::Value = serde_json::from_str(&request).unwrap();
+            assert_eq!(json["method"], "Browser.getVersion");
+            socket.send(tungstenite::Message::Text(serde_json::json!({"id": json["id"], "result": {"product":"fixture"}}).to_string().into())).unwrap();
+            wait_for_host(&mut host.0, deadline);
+        } else {
+            // Deliberately leave the accepted TCP socket open without sending
+            // a websocket response. It must not get a fresh full timeout.
+            wait_for_host(&mut host.0, deadline);
+            drop(stream);
+        }
+        assert_eq!(std::fs::read_dir(scratch.path().join("profiles")).unwrap().count(), 0);
     }
 
     pub(super) fn run() {

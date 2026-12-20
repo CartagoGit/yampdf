@@ -420,6 +420,101 @@ impl Drop for EngineGuard {
     }
 }
 
+const DEVTOOLS_LINE_LIMIT: usize = 4096;
+
+fn devtools_url(line: &[u8]) -> Option<String> {
+    let line = std::str::from_utf8(line).ok()?;
+    let (_, url) = line.split_once("DevTools listening on ")?;
+    Some(url.trim().to_owned())
+}
+
+/// The startup pipe may close, stay silent, or contain arbitrarily long lines.
+/// Keep only a bounded line and never expose its diagnostic contents.
+fn read_devtools_url(stderr: impl Read) -> Result<String, &'static str> {
+    let mut reader = BufReader::new(stderr);
+    let mut line = Vec::with_capacity(256);
+    let mut oversized = false;
+    loop {
+        let bytes = reader.fill_buf().map_err(|_| "Chromium stderr read failed before announcing DevTools")?;
+        if bytes.is_empty() {
+            return if !oversized {
+                devtools_url(&line).ok_or("Chromium stderr closed before announcing DevTools")
+            } else {
+                Err("Chromium stderr closed before announcing DevTools")
+            };
+        }
+        let newline = bytes.iter().position(|byte| *byte == b'\n');
+        let end = newline.unwrap_or(bytes.len());
+        if !oversized && line.len() + end <= DEVTOOLS_LINE_LIMIT {
+            line.extend_from_slice(&bytes[..end]);
+        } else {
+            oversized = true;
+        }
+        reader.consume(end + usize::from(newline.is_some()));
+        if newline.is_some() {
+            if !oversized {
+                if let Some(url) = devtools_url(&line) { return Ok(url); }
+            }
+            line.clear();
+            oversized = false;
+        }
+    }
+}
+
+fn remaining_time(deadline: Instant, label: &str) -> Result<Duration, YamPdfError> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        Err(YamPdfError::new(RENDER_TIMEOUT, "render", label))
+    } else {
+        Ok(remaining)
+    }
+}
+
+fn startup_socket_error(error: io::Error, deadline: Instant, label: &str) -> YamPdfError {
+    let code = if error.kind() == ErrorKind::TimedOut || Instant::now() >= deadline {
+        RENDER_TIMEOUT
+    } else {
+        ENGINE_UNAVAILABLE
+    };
+    YamPdfError::new(code, "render", label)
+}
+
+fn connect_devtools(url: &str, deadline: Instant) -> Result<Ws, YamPdfError> {
+    let rest = url.strip_prefix("ws://").ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
+    let (hostport, _) = rest.split_once('/').ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
+    let socket = hostport.parse::<std::net::SocketAddr>()
+        .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "invalid cdp address"))?;
+    if !socket.ip().is_loopback() {
+        return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp address is not loopback"));
+    }
+    let stream = std::net::TcpStream::connect_timeout(&socket, remaining_time(deadline, "cdp connect deadline")?)
+        .map_err(|error| startup_socket_error(error, deadline, "cdp connect"))?;
+    stream.set_nonblocking(true).map_err(|error| startup_socket_error(error, deadline, "cdp socket mode"))?;
+    // A nonblocking handshake yields whenever it cannot progress. Resume it
+    // against the same deadline, including partial responses from the engine.
+    remaining_time(deadline, "cdp handshake deadline")?;
+    let mut handshake = tungstenite::client(url, stream);
+    loop {
+        match handshake {
+            Ok((mut ws, _)) => {
+                remaining_time(deadline, "cdp handshake deadline")?;
+                ws.get_mut().set_nonblocking(false)
+                    .map_err(|error| startup_socket_error(error, deadline, "cdp socket mode"))?;
+                return Ok(ws);
+            }
+            Err(tungstenite::HandshakeError::Interrupted(pending)) => {
+                std::thread::sleep(remaining_time(deadline, "cdp handshake deadline")?.min(Duration::from_millis(5)));
+                remaining_time(deadline, "cdp handshake deadline")?;
+                handshake = pending.handshake();
+            }
+            Err(tungstenite::HandshakeError::Failure(_)) => {
+                remaining_time(deadline, "cdp handshake deadline")?;
+                return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp handshake failed"));
+            }
+        }
+    }
+}
+
 impl RenderSession {
     /// Start the pinned engine and attach to its browser-level CDP socket.
     pub fn start(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64) -> Result<Self, YamPdfError> {
@@ -431,6 +526,7 @@ impl RenderSession {
             return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("{} (run fetch-engine)", chrome.display())));
         }
         let timeout = Duration::from_millis(timeout_ms.max(1000));
+        let deadline = Instant::now() + timeout;
         let profile_dir = temp_dir("yampdf-rs-session-")?;
         let mut args: Vec<String> = vec![
             "--headless".into(),
@@ -468,39 +564,15 @@ impl RenderSession {
         // Read "DevTools listening on ws://…" from stderr with a deadline.
         let proc = guard.proc.as_mut().expect("the guard holds the engine");
         let stderr = proc.stderr.take().unwrap();
-        let (tx, rx) = mpsc::channel::<String>();
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stderr);
-            let mut line = String::new();
-            loop {
-                line.clear();
-                match reader.read_line(&mut line) {
-                    Ok(0) | Err(_) => break,
-                    Ok(_) => {
-                        if let Some(idx) = line.find("DevTools listening on ") {
-                            let url = line[idx + "DevTools listening on ".len()..].trim().to_string();
-                            let _ = tx.send(url);
-                            break;
-                        }
-                    }
-                }
-            }
-        });
-        let ws_url = rx.recv_timeout(timeout).map_err(|_| {
-            YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")
-        })?;
-
-        // ws://127.0.0.1:PORT/devtools/browser/UUID → plain TCP + handshake.
-        let rest = ws_url.strip_prefix("ws://").ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
-        let (hostport, path) = rest.split_once('/').unwrap_or((rest, ""));
-        let addr = hostport.to_string();
-        let stream = std::net::TcpStream::connect(&addr)
-            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp connect: {e}")))?;
-        stream.set_read_timeout(Some(timeout)).ok();
-        stream.set_write_timeout(Some(timeout)).ok();
-        let url = format!("ws://{hostport}/{path}");
-        let (ws, _resp) = tungstenite::client(url, stream)
-            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || { let _ = tx.send(read_devtools_url(stderr)); });
+        let ws_url = match rx.recv_timeout(remaining_time(deadline, "devtools url")?) {
+            Ok(Ok(url)) => url,
+            Ok(Err(detail)) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", detail)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", "Chromium startup channel disconnected")),
+            Err(mpsc::RecvTimeoutError::Timeout) => return Err(YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")),
+        };
+        let ws = connect_devtools(&ws_url, deadline)?;
 
         let mut s = Self {
             engine: guard,
@@ -512,10 +584,17 @@ impl RenderSession {
             stylesheet_fetch: None,
             engine_version: String::new(),
         };
-        // Browser version via /json/version is optional; Target.getVersion works over CDP.
-        if let Ok(v) = s.send("Browser.getVersion", json!({}), None) {
-            s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
+        // Browser version is optional and receives only the remaining startup budget.
+        if let Ok(remaining) = remaining_time(deadline, "cdp version deadline") {
+            s.ws.get_mut().set_write_timeout(Some(remaining))
+                .map_err(|error| startup_socket_error(error, deadline, "cdp socket deadline"))?;
+            if let Ok(v) = s.send_until("Browser.getVersion", json!({}), None, deadline) {
+                s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
+            }
         }
+        s.ws.get_mut().set_read_timeout(Some(timeout))
+            .and_then(|_| s.ws.get_mut().set_write_timeout(Some(timeout)))
+            .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp socket deadline"))?;
         Ok(s)
     }
 
@@ -529,9 +608,9 @@ impl RenderSession {
     /// RENDER_TIMEOUT.
     fn read_message(&mut self, deadline: Instant, label: &str) -> Result<Message, YamPdfError> {
         loop {
-            if Instant::now() > deadline {
-                return Err(YamPdfError::new(RENDER_TIMEOUT, "render", label));
-            }
+            let remaining = remaining_time(deadline, label)?;
+            self.ws.get_mut().set_read_timeout(Some(remaining))
+                .map_err(|_| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "cdp socket deadline"))?;
             match self.ws.read() {
                 Ok(message) => return Ok(message),
                 Err(tungstenite::Error::Io(ref e))
@@ -598,8 +677,11 @@ impl RenderSession {
 
     /// Send a CDP command and wait for its id-matched result.
     fn send(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<Value, YamPdfError> {
+        self.send_until(method, params, session_id, Instant::now() + self.timeout)
+    }
+
+    fn send_until(&mut self, method: &str, params: Value, session_id: Option<&str>, deadline: Instant) -> Result<Value, YamPdfError> {
         let id = self.write_command(method, params, session_id)?;
-        let deadline = Instant::now() + self.timeout;
         loop {
             if Instant::now() > deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", method));
