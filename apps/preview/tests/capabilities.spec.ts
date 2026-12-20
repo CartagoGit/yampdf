@@ -274,8 +274,8 @@ async function evaluateCapabilityUi(
 			groups.querySelector('[data-operation-id="save"]').click();
 			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
 			const saveUsesSupportedExamples = !example.hidden
-				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php'].includes(value))
-				&& exampleLanguage.options.length === 4;
+				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php', 'go', 'dotnet'].includes(value))
+				&& exampleLanguage.options.length === 6;
 
 			groups.querySelector('[data-operation-id="arrangePages"]').click();
 			exampleLanguage.value = 'python';
@@ -290,7 +290,10 @@ async function evaluateCapabilityUi(
 				&& clipboardSource === arrangementExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
 
 			groups.querySelector('[data-operation-id="render"]').click();
-			const templateRoundTrip = !sources.hidden && transport.hidden
+			exampleLanguage.value = 'java';
+			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+			const javaRenderExample = byId('operationSdkExampleSource').dataset.copySource;
+			const templateRoundTrip = !example.hidden && javaRenderExample?.includes('client.render(') && !sources.hidden && transport.hidden
 				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
 				&& initialTemplates === 18;
 			const sourcePreserved = html.value === initialHtml

@@ -10,6 +10,7 @@ import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../.
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { buildSdkOperationExample } from '../../../libs/capabilities/sdk-operation-examples.service.ts';
 import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { compileMcpCapabilityCatalog, installedCapabilityCatalog, SDK_EXAMPLE_JOB } from '../src/catalog.service.ts';
 
@@ -52,6 +53,7 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 			expect(JSON.parse(resourceText(result))).toEqual({
 				...language,
 				example: example && { ...example, setup: language.setup },
+				...(workerExampleId ? { examples: Object.keys(language.operations).map((operation) => buildSdkOperationExample(catalog, language.id, operation)).filter(Boolean) } : {}),
 			});
 			if (workerExampleId) {
 				const guide = JSON.parse(resourceText(result)) as { example: { entrypoint: string; source: string } | null };

@@ -3,7 +3,7 @@
   "bindingVersion": 1,
   "bindingId": "dotnet",
   "exportSyntax": "C#",
-  "exportPattern": "public\\s+Task<ReadOnlyMemory<byte>>\\s+{{export}}\\s*\\(",
+  "exportPattern": "public\\s+(?:async\\s+)?Task<(?:ReadOnlyMemory<byte>|string|JsonDocument)>\\s+{{export}}\\s*\\(",
   "exportSource": "src/YamPdfClient.cs",
   "languages": [
     {
@@ -17,12 +17,18 @@
       "sdkExecution": {
         "runtime": "dotnet",
         "neutralEntrypoint": "RenderAsync",
-        "operations": ["render"]
+        "operations": [
+          "render"
+        ]
       },
       "setup": []
     }
   ],
   "operations": {
-    "merge": "MergeBytesAsync"
+    "merge": "MergeBytesAsync",
+    "render": "RenderAsync",
+    "mergeFiles": "MergeFilesAsync",
+    "inspect": "InspectAsync",
+    "save": "SaveAsync"
   }
 }

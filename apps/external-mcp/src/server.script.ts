@@ -25,7 +25,7 @@ async function main() {
 	};
 	register('YamPdf capability catalog', 'yampdf://capabilities', catalog);
 	for (const language of catalog.languages) {
-		register(`YamPdf SDK for ${language.title}`, `yampdf://sdk/${encodeURIComponent(language.id)}`, sdkGuide(language));
+		register(`YamPdf SDK for ${language.title}`, `yampdf://sdk/${encodeURIComponent(language.id)}`, sdkGuide(language, catalog));
 	}
 	await server.connect(new StdioServerTransport(process.stdin, process.stdout, { maxBufferSize: REQUEST_BYTES }));
 }
