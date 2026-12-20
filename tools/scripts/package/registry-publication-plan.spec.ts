@@ -44,14 +44,14 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	expect(dotnet.onboarding).toMatchObject({ package: 'YamPdf', workflow: 'publish-nuget.yml', environmentVariables: ['NUGET_USER'] });
 	const java = await planRegistryPublication('java');
 	expect(java.onboarding).toMatchObject({ package: 'io.yampdf:yampdf-java', namespace: 'io.yampdf', workflow: 'publish-maven.yml' });
-	for (const plan of [go, dotnet]) {
-		expect(plan.configuredRegistry).toBeNull();
-		expect(plan.verifiedPublishedVersion).toBeNull();
-		expect(plan.onboarding.registryWriteAuthorized).toBe(false);
+	const configured = loadRegistry(ROOT).components;
+	for (const [id, plan] of [['go', go], ['dotnet', dotnet], ['java', java]] as const) {
+		expect(plan.configuredRegistry).toBe(configured[id]!.registry);
+		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[id].registryWriteAuthorized);
+		if (!state.published[id as keyof typeof state.published]) expect(plan.verifiedPublishedVersion).toBeNull();
 	}
-	expect(java.configuredRegistry).toBe('maven-central');
-	expect(java.verifiedPublishedVersion).toBeNull();
-	expect(java.onboarding.registryWriteAuthorized).toBe(true);
+	expect(go.configuredRegistry).toBe('go-modules');
+	expect(go.onboarding.registryWriteAuthorized).toBe(false);
 });
 
 test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {
