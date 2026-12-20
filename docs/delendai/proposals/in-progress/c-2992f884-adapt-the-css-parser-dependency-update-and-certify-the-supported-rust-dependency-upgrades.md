@@ -2,7 +2,7 @@
 id: c-2992f884
 title: "Adapt the CSS parser dependency update and certify the supported Rust dependency upgrades"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
