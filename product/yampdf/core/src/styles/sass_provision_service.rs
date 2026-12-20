@@ -9,7 +9,7 @@ use sha2::{Digest, Sha256};
 
 use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, IO_ERROR, SECURITY_POLICY, UNSUPPORTED_PLATFORM};
 use crate::styles::sass_toolchain::{host_target_key, manifest, target, SassTarget};
-use crate::io::user_cache_service::{ensure_private_directory, secure_existing_private_directory, user_cache_base, valid_member_path};
+use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, secure_existing_private_directory, user_cache_base, valid_member_path};
 #[cfg(all(test, unix, not(target_os = "macos")))]
 use crate::io::user_cache_service::unix_cache_base;
 
@@ -43,11 +43,11 @@ fn target_files(pin: &SassTarget) -> [(&str, u64, &str); 3] {
 }
 
 fn hash_file(path: &Path, expected_size: u64, expected_hash: &str) -> io::Result<()> {
-    let meta = fs::symlink_metadata(path)?;
-    if !meta.is_file() || meta.len() != expected_size || meta.len() > MAX_EXPANDED_BYTES {
+    let mut file = open_owned_regular_file(path)?;
+    let meta = file.metadata()?;
+    if meta.len() != expected_size || meta.len() > MAX_EXPANDED_BYTES {
         return Err(io::Error::other("Sass cache member has an unexpected type or size"));
     }
-    let mut file = File::open(path)?;
     let mut hash = Sha256::new();
     let mut count = 0u64;
     let mut buf = [0; 65536];
@@ -86,20 +86,7 @@ fn activation_size(metadata: &fs::Metadata) -> io::Result<usize> {
 }
 
 fn open_activation(path: &Path) -> io::Result<(File, usize)> {
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
-        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
-    }
-    let file = options.open(path)?;
+    let file = open_owned_regular_file(path)?;
     let size = activation_size(&file.metadata()?)?;
     Ok((file, size))
 }

@@ -1,7 +1,7 @@
 //! Platform-independent path and ownership rules for user-owned runtime caches.
 
-use std::fs;
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
 use crate::io::process_guard::TempDir;
@@ -60,6 +60,72 @@ pub(crate) fn valid_member_path(name: &str) -> bool {
                 matches!(suffix, "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³")
             }))
     })
+}
+
+/// Read-only check used before trusting cache paths, including an ancestor
+/// that might have been replaced by a symlink after activation.
+fn validate_directory_chain(path: &Path) -> io::Result<()> {
+    if !regular_directory(&fs::symlink_metadata(path)?) {
+        return Err(io::Error::other("path contains a symlink or non-directory component"));
+    }
+    if let Some(parent) = path.parent().filter(|parent| *parent != path) {
+        validate_directory_chain(parent)?;
+    }
+    Ok(())
+}
+
+fn owned_regular_file(metadata: &fs::Metadata) -> bool {
+    let regular = metadata.is_file() && !metadata.file_type().is_symlink();
+    #[cfg(unix)]
+    let regular = {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        regular && metadata.uid() == unsafe { libc::geteuid() } && metadata.permissions().mode() & 0o022 == 0
+    };
+    #[cfg(windows)]
+    let regular = {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0000_0400;
+        regular && metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT == 0
+    };
+    regular
+}
+
+/// Refuse symlinks, non-regular objects and cache files writable by other
+/// Unix users, checking the opened handle as well as the pathname.
+pub(crate) fn open_owned_regular_file(path: &Path) -> io::Result<File> {
+    let parent = path.parent().ok_or_else(|| io::Error::other("cache file has no parent"))?;
+    validate_directory_chain(parent)?;
+    if !owned_regular_file(&fs::symlink_metadata(path)?) {
+        return Err(io::Error::other("cache member has an unexpected type or ownership"));
+    }
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
+    if !owned_regular_file(&file.metadata()?) {
+        return Err(io::Error::other("cache member has an unexpected type or ownership"));
+    }
+    Ok(file)
+}
+
+pub(crate) fn read_bounded_record(path: &Path, max_bytes: u64) -> io::Result<Vec<u8>> {
+    let file = open_owned_regular_file(path)?;
+    let size = file.metadata()?.len();
+    if size > max_bytes { return Err(io::Error::other("cache activation record exceeds its byte limit")); }
+    let mut bytes = Vec::with_capacity(size as usize);
+    file.take(max_bytes + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > max_bytes { return Err(io::Error::other("cache activation record exceeds its byte limit")); }
+    Ok(bytes)
 }
 
 pub(crate) fn ensure_directory_chain(path: &Path) -> io::Result<()> {

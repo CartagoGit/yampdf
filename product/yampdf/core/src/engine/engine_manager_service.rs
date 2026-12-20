@@ -22,10 +22,10 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::io::process_guard::capture_pipe;
-use crate::io::user_cache_service::{ensure_private_directory, offline_requested, valid_member_path};
+use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, offline_requested, read_bounded_record, user_cache_base, valid_member_path};
 #[cfg(test)]
 use crate::io::process_guard::CapturedPipe;
-use crate::engine::engine_service::{cache_dir, package_home};
+use crate::engine::engine_service::package_home;
 use crate::engine::engine_toolchain::{archive_relative_path, host_target, manifest, Target};
 pub use crate::engine::engine_toolchain::{ENGINE_ARCHIVE_ROOT, ENGINE_EXECUTABLE, ENGINE_MAX_BYTES, ENGINE_SHA256, ENGINE_TARGET_SUPPORTED, ENGINE_URL, ENGINE_REVOKED, ENGINE_VERSION};
 use crate::contract::errors_constant::{
@@ -125,12 +125,33 @@ impl EngineStatus {
     }
 }
 
-fn engine_root() -> PathBuf { cache_dir().join("engine") }
-fn bin_path() -> PathBuf {
-    let relative = host_target().map(archive_relative_path).unwrap_or_else(|| "unsupported/no-managed-engine".to_string());
-    engine_root().join(relative)
+#[derive(Debug)]
+struct EnginePaths {
+    root: PathBuf,
+    bin: PathBuf,
+    record: PathBuf,
+    legacy: bool,
 }
-fn version_file() -> PathBuf { engine_root().join("engine.lock.json") }
+
+fn engine_paths() -> Result<EnginePaths, YamPdfError> {
+    let pin = require_host_target()?;
+    let home = package_home();
+    let recognized = home.join("core").is_dir() || home.join("product/yampdf/core").is_dir();
+    let explicit = std::env::var_os("YAMPDF_HOME").is_some_and(|path| Path::new(&path) == home);
+    let source_checkout = home.join(".git").exists() && home.join("product/yampdf/core/Cargo.toml").is_file();
+    let legacy = (recognized && explicit) || source_checkout;
+    let root = if legacy {
+        home.join(".cache/yampdf/engine")
+    } else {
+        let key = manifest().targets.iter().find_map(|(key, target)| std::ptr::eq(target, pin).then_some(key))
+            .expect("host pin belongs to the checked-in manifest");
+        user_cache_base().ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "cannot locate an absolute per-user engine cache directory"))?
+            .join("engine").join(engine_version()).join(key)
+    };
+    let bin = root.join(archive_relative_path(pin));
+    let record = root.join("engine.lock.json");
+    Ok(EnginePaths { root, bin, record, legacy })
+}
 
 static TEST_LIFECYCLE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static AUXILIARY_OWNER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -138,7 +159,7 @@ static AUXILIARY_OWNER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 /// Private integration-test observer. It can delay an already-refused cache
 /// and record lifecycle evidence, but it cannot select bytes, approve a pin,
 /// skip a digest comparison, or change a trust decision.
-fn record_test_lifecycle(event: &str) -> Result<Option<PathBuf>, YamPdfError> {
+fn record_test_lifecycle(event: &str, engine_root: &Path) -> Result<Option<PathBuf>, YamPdfError> {
     let Some(root) = std::env::var_os("YAMPDF_TEST_ENGINE_LIFECYCLE_DIR") else {
         return Ok(None);
     };
@@ -150,7 +171,7 @@ fn record_test_lifecycle(event: &str) -> Result<Option<PathBuf>, YamPdfError> {
     let marker = root.join(format!("{event}-{sequence:04}.json"));
     let evidence = json!({
         "event": event,
-        "provisioningLockPresent": provision_lock_service::legacy_marker(&engine_root()).exists(),
+        "provisioningLockPresent": provision_lock_service::legacy_marker(engine_root).exists(),
     });
     fs::write(&marker, serde_json::to_vec(&evidence).unwrap()).map_err(|e| {
         YamPdfError::new(IO_ERROR, "engine", format!("test lifecycle marker: {e}"))
@@ -160,8 +181,8 @@ fn record_test_lifecycle(event: &str) -> Result<Option<PathBuf>, YamPdfError> {
 
 /// Hold two concurrent callers after both observe the same invalid cache, so
 /// the test deterministically exercises the lock before either can repair it.
-fn wait_at_test_invalid_cache_barrier() -> Result<(), YamPdfError> {
-    let Some(root) = record_test_lifecycle("invalid-cache")? else {
+fn wait_at_test_invalid_cache_barrier(engine_root: &Path) -> Result<(), YamPdfError> {
+    let Some(root) = record_test_lifecycle("invalid-cache", engine_root)? else {
         return Ok(());
     };
     let release = root.join("release-invalid-cache");
@@ -187,8 +208,8 @@ fn wait_at_test_invalid_cache_barrier() -> Result<(), YamPdfError> {
 /// The version comes from the RECORD; the state comes from comparing the
 /// record with the bytes on disk.
 pub fn engine_status(policy: &str) -> EngineStatus {
-    let bin = bin_path();
-    if !bin.exists() {
+    let paths = engine_paths().ok();
+    let Some(paths) = paths.filter(|paths| paths.bin.exists()) else {
         return EngineStatus {
             available: false,
             path: None,
@@ -196,10 +217,10 @@ pub fn engine_status(policy: &str) -> EngineStatus {
             policy: policy.to_string(),
             state: EngineState::Missing,
         };
-    }
-    let lock = fs::read_to_string(version_file())
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok());
+    };
+    let lock = read_lockfile(&paths.record);
+    let bin = paths.bin;
+    let expected_archive = if paths.legacy { expected_digest() } else { ENGINE_SHA256.to_string() };
     let version = lock
         .as_ref()
         .and_then(|v| v.get("version"))
@@ -212,7 +233,7 @@ pub fn engine_status(policy: &str) -> EngineStatus {
             let recorded_archive = v.get("sha256").and_then(|x| x.as_str()).unwrap_or("");
             if pin_is_revoked(recorded_version) {
                 EngineState::Revoked
-            } else if recorded_version != engine_version() || recorded_archive != expected_digest() {
+            } else if recorded_version != engine_version() || recorded_archive != expected_archive {
                 EngineState::Corrupted
             } else {
                 // The record carries the digest of the binary that was
@@ -694,8 +715,10 @@ fn file_digest(path: &Path) -> Result<String, YamPdfError> {
         ENGINE_DIGEST_TIMEOUT_MS,
     );
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
-    let metadata = fs::metadata(path)
+    let mut file = open_owned_regular_file(path)
         .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest open: {e}")))?;
+    let metadata = file.metadata()
+        .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest metadata: {e}")))?;
     if !metadata.is_file() {
         return Err(YamPdfError::new(
             IO_ERROR,
@@ -703,8 +726,6 @@ fn file_digest(path: &Path) -> Result<String, YamPdfError> {
             "engine digest requires a regular file",
         ));
     }
-    let mut file = fs::File::open(path)
-        .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest open: {e}")))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 65536];
     loop {
@@ -735,9 +756,7 @@ fn file_digest(path: &Path) -> Result<String, YamPdfError> {
 
 /// The activation record of the installed engine, if it is readable.
 fn read_lockfile(path: &Path) -> Option<Value> {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+    read_bounded_record(path, 4096).ok().and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
 }
 
 /// Verify an ALREADY-INSTALLED engine against the pin.
@@ -764,7 +783,7 @@ fn read_lockfile(path: &Path) -> Option<Value> {
 /// would have caught it would never run. The engine is 216 MB and the
 /// comparison takes about a second: that second is the price of the
 /// guarantee, and the guarantee is not optional.
-fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> {
+fn verify_installed_at(bin: &Path, lock_path: &Path, expected_zip: &str) -> Result<(), YamPdfError> {
     let lock = read_lockfile(lock_path).ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -773,7 +792,6 @@ fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> 
         )
     })?;
     let recorded_zip = lock.get("sha256").and_then(|v| v.as_str()).unwrap_or("");
-    let expected_zip = expected_digest();
     if recorded_zip != expected_zip {
         return Err(YamPdfError::new(
             ENGINE_VERSION_MISMATCH,
@@ -847,11 +865,6 @@ fn verify_engine_version(bin: &Path, operation: &str, state: &str) -> Result<(),
     Ok(())
 }
 
-/// Verify the installed engine in the managed cache.
-fn verify_installed(bin: &Path) -> Result<(), YamPdfError> {
-    verify_installed_at(bin, &version_file())
-}
-
 /// The activation record that belongs to THIS binary.
 ///
 /// The record and the binary are always in the same tree: the binary is
@@ -894,7 +907,8 @@ pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
             ),
         ));
     }
-    verify_installed_at(bin, &lock)
+    // The automatic renderer can never inherit a CLI mirror or digest override.
+    verify_installed_at(bin, &lock, ENGINE_SHA256)
 }
 
 /// Download within a request budget and compute the archive hash before extraction.
@@ -921,15 +935,18 @@ fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
 /// path; stable YamPdfError on any failure. Atomic activation + engine.prev.
 pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
     let offline = offline_requested(policy == "offline", std::env::var("YAMPDF_OFFLINE").ok().as_deref());
-    let _pin = require_host_target()?;
+    let pin = require_host_target()?;
+    let paths = engine_paths()?;
+    let expected = if paths.legacy { expected_digest() } else { ENGINE_SHA256.to_string() };
+    let url = if paths.legacy { std::env::var("YAMPDF_ENGINE_URL").unwrap_or_else(|_| pin.url.clone()) } else { pin.url.clone() };
     // The status is NOT read here: it compares the digest of the installed
     // binary, and the verification below compares it again. The status is a
     // REPORT for a human; this path needs the PROOF, and it takes it once.
-    if bin_path().exists() {
+    if paths.bin.exists() {
         // An engine that is ALREADY installed is VERIFIED before it is
         // trusted: the download proves the archive, this proves the tree.
-        match verify_installed(&bin_path()) {
-            Ok(()) => return Ok(bin_path()),
+        match verify_installed_at(&paths.bin, &paths.record, &expected) {
+            Ok(()) => return Ok(paths.bin.clone()),
             Err(e) => {
                 if offline {
                     // offline never downloads: the honest answer is the error.
@@ -939,7 +956,7 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
                 // re-provisioned from the verified archive. The purge happens
                 // UNDER the provisioning lock (below), never here: two
                 // processes must not race on the same cache.
-                wait_at_test_invalid_cache_barrier()?;
+                wait_at_test_invalid_cache_barrier(&paths.root)?;
             }
         }
     }
@@ -949,29 +966,27 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
     if pin_is_revoked(engine_version()) {
         return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("pinned version {} is revoked", engine_version())));
     }
-    let root = engine_root();
-    let _lock = provision_lock_service::acquire(&root, Duration::from_secs(120))
+    let root = &paths.root;
+    ensure_private_directory(root).map_err(|e| YamPdfError::new(SECURITY_POLICY, "engine", format!("unsafe engine cache directory: {e}")))?;
+    let _lock = provision_lock_service::acquire(root, Duration::from_secs(120))
         .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("provisioning lock: {error}")))?;
     let tmp = root.join(format!(".tmp-{}", std::process::id()));
     let result = (|| -> Result<PathBuf, YamPdfError> {
         // re-check under the lock: another process may have activated already
-        if bin_path().exists() {
-            if verify_installed(&bin_path()).is_ok() {
-                return Ok(bin_path());
+        if paths.bin.exists() {
+            if verify_installed_at(&paths.bin, &paths.record, &expected).is_ok() {
+                return Ok(paths.bin.clone());
             }
             // The cache is invalid. Purging it happens HERE, under the lock:
             // a concurrent process cannot purge a cache another one is
             // repairing.
-            record_test_lifecycle("purge")?;
+            record_test_lifecycle("purge", root)?;
             if let Some(pin) = host_target() { let _ = fs::remove_dir_all(root.join(&pin.archive_root)); }
-            let _ = fs::remove_file(version_file());
+            let _ = fs::remove_file(&paths.record);
         }
         fs::create_dir_all(&tmp).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp dir: {e}")))?;
         let zip_path = tmp.join("engine.zip");
-        let pin = require_host_target()?;
-        let url = std::env::var("YAMPDF_ENGINE_URL").unwrap_or_else(|_| pin.url.clone());
         let digest = download_verified(&url, &zip_path)?;
-        let expected = expected_digest();
         if digest != expected {
             return Err(YamPdfError::new(ENGINE_VERSION_MISMATCH, "engine", format!("checksum mismatch: expected {expected}, got {digest} — nothing activated")));
         }
@@ -995,16 +1010,16 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
             .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("activation rename: {e}")))?;
         // The digest of the ACTIVATED binary closes the loop: every later run
         // compares the tree on disk with the bytes that were verified.
-        let binary_digest = file_digest(&bin_path())?;
+        let binary_digest = file_digest(&paths.bin)?;
         let lockfile = json!({
             "version": engine_version(),
             "sha256": digest,
             "binarySha256": binary_digest,
             "activatedAt": chrono_lite_now(),
         });
-        fs::write(version_file(), serde_json::to_string_pretty(&lockfile).unwrap())
+        fs::write(&paths.record, serde_json::to_string_pretty(&lockfile).unwrap())
             .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("lockfile write: {e}")))?;
-        Ok(bin_path())
+        Ok(paths.bin.clone())
     })();
     let _ = fs::remove_dir_all(&tmp);
     result
@@ -1052,13 +1067,17 @@ pub fn cli(args: &[String]) -> i32 {
                 1
             }
         }
-        "verify" => match verify_installed(&bin_path()) {
-            Ok(()) => {
-                println!("{}", json!({"ok":true,"version":engine_version(),"sha256":expected_digest(),"path":bin_path().to_string_lossy()}));
+        "verify" => match engine_paths().and_then(|paths| {
+            let expected = if paths.legacy { expected_digest() } else { ENGINE_SHA256.to_string() };
+            verify_installed_at(&paths.bin, &paths.record, &expected)?;
+            Ok((paths.bin, expected))
+        }) {
+            Ok((path, expected)) => {
+                println!("{}", json!({"ok":true,"version":engine_version(),"sha256":expected,"path":path.to_string_lossy()}));
                 0
             }
             Err(e) => { eprintln!("{}", e.to_json()); 1 }
-        }
+        },
         _ => { eprintln!("usage: yampdf-engine <status|ensure|pin|verify> [policy]"); 2 }
     }
 }
@@ -1245,7 +1264,7 @@ mod tests {
                 "binarySha256": file_digest(&bin).unwrap(),
             }),
         );
-        assert!(verify_installed_at(&bin, &lock).is_ok());
+        assert!(verify_installed_at(&bin, &lock, ENGINE_SHA256).is_ok());
 
         // A binary that reports another version is refused. It is a DIFFERENT
         // file with its own digest, so the refusal is about the version it
@@ -1261,7 +1280,7 @@ mod tests {
                 "binarySha256": file_digest(&other).unwrap(),
             }),
         );
-        let e = verify_installed_at(&other, &other_lock).unwrap_err();
+        let e = verify_installed_at(&other, &other_lock, ENGINE_SHA256).unwrap_err();
         assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1274,7 +1293,7 @@ mod tests {
             &dir,
             json!({"version": engine_version(), "sha256": "0".repeat(64)}),
         );
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
+        let e = verify_installed_at(&bin, &lock, ENGINE_SHA256).unwrap_err();
         assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1291,7 +1310,7 @@ mod tests {
                 "binarySha256": "0".repeat(64),
             }),
         );
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
+        let e = verify_installed_at(&bin, &lock, ENGINE_SHA256).unwrap_err();
         assert_eq!(e.code, SECURITY_POLICY);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1307,7 +1326,7 @@ mod tests {
             &dir,
             json!({"version": engine_version(), "sha256": ENGINE_SHA256}),
         );
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
+        let e = verify_installed_at(&bin, &lock, ENGINE_SHA256).unwrap_err();
         assert_eq!(e.code, SECURITY_POLICY);
         assert!(
             e.message.contains("no recorded binary digest"),
@@ -1336,14 +1355,14 @@ mod tests {
             }),
         );
         // First run: the verified engine passes.
-        assert!(verify_installed_at(&bin, &lock).is_ok());
+        assert!(verify_installed_at(&bin, &lock, ENGINE_SHA256).is_ok());
         // A replaced engine is refused: the recorded digest still holds.
         fs::write(
             &bin,
             format!("#!/bin/sh\necho \"Chrome Headless Shell {}\" # tampered\n", engine_version()),
         )
         .unwrap();
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
+        let e = verify_installed_at(&bin, &lock, ENGINE_SHA256).unwrap_err();
         assert_eq!(e.code, SECURITY_POLICY);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -1353,7 +1372,7 @@ mod tests {
         let dir = temp_dir("nolock");
         let bin = fake_engine(&dir, engine_version());
         let lock = dir.join("engine.lock.json");
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
+        let e = verify_installed_at(&bin, &lock, ENGINE_SHA256).unwrap_err();
         assert_eq!(e.code, ENGINE_UNAVAILABLE);
         let _ = fs::remove_dir_all(&dir);
     }

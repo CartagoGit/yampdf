@@ -541,6 +541,26 @@ fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
 }
 
 #[test]
+fn a_legacy_cli_digest_override_does_not_authorize_an_automatic_render() {
+    let _environment = lock_test_environment();
+    let cache = ManagedCache::new("legacy-cli-digest", yampdf::engine_manager_service::ENGINE_VERSION);
+    let foreign_archive = "a".repeat(64);
+    cache.write_record(Some(&cache.digest_of()), &foreign_archive);
+    with_home(&cache, || {
+        let _override = EnvironmentGuard::set("YAMPDF_ENGINE_SHA256", &foreign_archive);
+        let _engine = EnvironmentGuard::remove("YAMPDF_ENGINE");
+        let _chrome = EnvironmentGuard::remove("YAMPDF_CHROME");
+        assert_eq!(ensure_engine_managed("offline").unwrap(), cache.bin);
+        assert!(cache.marker().exists(), "an explicit legacy invocation may use its own verified mirror");
+        fs::remove_file(cache.marker()).unwrap();
+        let error = ensure_engine("pinned").unwrap_err();
+        assert_eq!(error.code, "ENGINE_VERSION_MISMATCH");
+        assert!(!cache.marker().exists(), "automatic rendering must not execute a foreign pin");
+    });
+    cache.cleanup();
+}
+
+#[test]
 fn an_operator_override_stays_an_explicit_approval() {
     let _environment = lock_test_environment();
     // The operator named this binary: an explicit approval, not a managed
