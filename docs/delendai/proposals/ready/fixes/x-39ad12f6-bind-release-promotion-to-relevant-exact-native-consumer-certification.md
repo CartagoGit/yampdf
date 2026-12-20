@@ -32,7 +32,7 @@ At 4ea67abe the standalone native-consumer workflow 50596851798 was the only exe
 
 ### S1 — Preserve exact native consumer evidence and source fingerprint
 - **Status**: pending
-- **Files**: `.github/workflows/native-consumer.yml`, `new:tools/scripts/ci/native-consumer-certification.service.ts`, `new:tools/scripts/ci/native-consumer-certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
+- **Files**: `.github/workflows/native-consumer.yml`, `new:tools/scripts/ci/native-consumer-certification.service.ts`, `new:tools/scripts/ci/native-consumer-certification.script.ts`, `new:tools/scripts/ci/native-consumer-certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Define the platform jobs and relevant runtime/worker/SDK/toolbox/proof source paths from one checked contract, deriving registry inputs rather than keeping drifting subsets. Keep native-consumer workflow path trigger coverage mechanically checked; preserve separate installed vs environment Java receipts. Produce an immutable machine-readable per-platform receipt tied to exact source SHA, run/attempt, platform, relevant fingerprint, executed key checks and job output identity. Reject missing/skipped/cancelled/mutated/wrong-platform artifacts and windows_only dispatch as five-platform evidence. Preserve current workflow jobs and use existing artifact upload, with historical receipts explicitly recognized as insufficient for newly enabled gate rather than forged or backfilled. Use one toolbox and existing free CI capacity.
 - acceptance:
