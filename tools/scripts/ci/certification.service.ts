@@ -1,4 +1,196 @@
+import { createHash } from 'node:crypto';
 import { matchesProductionInput } from '../release/engine/fingerprint.service.ts';
+
+export interface ICertificationAudit {
+	readonly [key: string]: unknown;
+	readonly candidateSha: string;
+	readonly sourceRun?: string;
+	readonly advancedRecords: readonly unknown[];
+	readonly surfaces?: readonly unknown[];
+}
+
+const AUDIT_V2_VERSION = 2;
+const MAX_AUDIT_V2_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_AUDIT_V2_UNIQUE_BYTES = 1024 * 1024;
+const MAX_AUDIT_V1_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_AUDIT_V2_RECONSTRUCTED_BYTES = 64 * 1024 * 1024;
+const MAX_AUDIT_V2_DICTIONARY_ENTRIES = 128;
+const MAX_AUDIT_V2_REFERENCES = 100_000;
+const MIN_INTERNED_ARRAY_BYTES = 512;
+const ARRAY_REFERENCE_MARKER = '$yampdf-array-v2';
+
+interface IAuditArrayEntry {
+	readonly sha256: string;
+	readonly byteLength: number;
+	readonly values: readonly string[];
+}
+
+interface IAuditV2Envelope {
+	readonly version: 2;
+	readonly arrays: readonly IAuditArrayEntry[];
+	readonly payload: unknown;
+}
+
+function auditJsonBytes(value: unknown): number {
+	const json = JSON.stringify(value);
+	if (json === undefined) throw new Error('Certification audit contains a non-JSON value');
+	return new TextEncoder().encode(json).byteLength;
+}
+
+function arrayDigest(values: readonly string[]): { readonly json: string; readonly bytes: number; readonly sha256: string } {
+	const json = JSON.stringify(values);
+	const bytes = new TextEncoder().encode(json);
+	return { json, bytes: bytes.byteLength, sha256: createHash('sha256').update(bytes).digest('hex') };
+}
+
+/** Encode the unchanged semantic audit as bounded v2 JSON with interned string arrays. */
+export function encodeCertificationAudit(audit: ICertificationAudit): string {
+	if (auditJsonBytes(audit) > MAX_AUDIT_V2_RECONSTRUCTED_BYTES) {
+		throw new Error('Certification audit reconstructed output exceeds its size limit');
+	}
+	const entries = new Map<string, IAuditArrayEntry>();
+	const intern = (value: unknown): unknown => {
+		if (Array.isArray(value)) {
+			if (value.every((item) => typeof item === 'string')) {
+				const values = value as string[];
+				const digest = arrayDigest(values);
+				if (digest.bytes < MIN_INTERNED_ARRAY_BYTES && values[0] !== ARRAY_REFERENCE_MARKER) return value;
+				const previous = entries.get(digest.sha256);
+				if (previous && (previous.byteLength !== digest.bytes || JSON.stringify(previous.values) !== digest.json)) {
+					throw new Error('Certification audit array hash collision');
+				}
+				if (!previous) entries.set(digest.sha256, { sha256: digest.sha256, byteLength: digest.bytes, values: [...values] });
+				return [ARRAY_REFERENCE_MARKER, digest.sha256];
+			}
+			return value.map(intern);
+		}
+		if (typeof value === 'object' && value !== null) {
+			return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, intern(child)]));
+		}
+		return value;
+	};
+	const payload = intern(audit);
+	const arrays = [...entries.values()].sort((left, right) => left.sha256.localeCompare(right.sha256));
+	if (arrays.length > MAX_AUDIT_V2_DICTIONARY_ENTRIES
+		|| arrays.reduce((total, entry) => total + entry.byteLength, 0) > MAX_AUDIT_V2_UNIQUE_BYTES) {
+		throw new Error('Certification audit compact dictionary exceeds its size limit');
+	}
+	const envelope: IAuditV2Envelope = { version: AUDIT_V2_VERSION, arrays, payload };
+	const encoded = JSON.stringify(envelope);
+	if (new TextEncoder().encode(encoded).byteLength > MAX_AUDIT_V2_JSON_BYTES) {
+		throw new Error('Certification audit compact output exceeds its size limit');
+	}
+	return encoded;
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isAuditStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function validAudit(value: unknown): value is ICertificationAudit {
+	return isObject(value) && typeof value.candidateSha === 'string'
+		&& (value.sourceRun === undefined || typeof value.sourceRun === 'string')
+		&& Array.isArray(value.advancedRecords)
+		&& (value.surfaces === undefined || Array.isArray(value.surfaces));
+}
+
+/** Decode v1 expanded history or strict bounded v2 wire data into the v1 semantic audit shape. */
+export function decodeCertificationAudit(value: unknown): ICertificationAudit {
+	if (isObject(value) && value.version === undefined) {
+		if (!validAudit(value)) throw new Error('Malformed certification audit artifact');
+		return value;
+	}
+	if (!isObject(value) || value.version !== AUDIT_V2_VERSION
+		|| Object.keys(value).sort().join(',') !== 'arrays,payload,version'
+		|| !Array.isArray(value.arrays)) throw new Error('Unsupported or malformed certification audit artifact');
+	const envelope = value as unknown as IAuditV2Envelope;
+	if (envelope.arrays.length > MAX_AUDIT_V2_DICTIONARY_ENTRIES) {
+		throw new Error('Certification audit compact dictionary exceeds its entry limit');
+	}
+	const dictionary = new Map<string, { readonly values: readonly string[]; readonly jsonBytes: number; readonly tokenBytes: number }>();
+	let uniqueBytes = 0;
+	for (const raw of envelope.arrays) {
+		if (!isObject(raw) || Object.keys(raw).sort().join(',') !== 'byteLength,sha256,values'
+			|| typeof raw.sha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(raw.sha256)
+			|| !Number.isSafeInteger(raw.byteLength) || !isAuditStringArray(raw.values) || dictionary.has(raw.sha256)) {
+			throw new Error('Malformed certification audit compact dictionary entry');
+		}
+		const digest = arrayDigest(raw.values);
+		if (digest.sha256 !== raw.sha256 || digest.bytes !== raw.byteLength) {
+			throw new Error('Certification audit compact dictionary hash or length mismatch');
+		}
+		uniqueBytes += digest.bytes;
+		if (uniqueBytes > MAX_AUDIT_V2_UNIQUE_BYTES) throw new Error('Certification audit compact dictionary exceeds its size limit');
+		dictionary.set(raw.sha256, {
+			values: raw.values,
+			jsonBytes: digest.bytes,
+			tokenBytes: auditJsonBytes([ARRAY_REFERENCE_MARKER, raw.sha256]),
+		});
+	}
+	const references = new Map<string, number>();
+	let expandedBytes = auditJsonBytes(envelope.payload);
+	const countReferences = (current: unknown): void => {
+		if (Array.isArray(current)) {
+			if (current[0] === ARRAY_REFERENCE_MARKER) {
+				if (current.length !== 2 || typeof current[1] !== 'string') throw new Error('Malformed certification audit compact reference');
+				const entry = dictionary.get(current[1]);
+				if (!entry) throw new Error('Certification audit compact reference is missing');
+				const count = (references.get(current[1]) ?? 0) + 1;
+				if (count > MAX_AUDIT_V2_REFERENCES) throw new Error('Certification audit compact reference count exceeds its limit');
+				references.set(current[1], count);
+				expandedBytes += entry.jsonBytes - auditJsonBytes(current);
+				if (expandedBytes > MAX_AUDIT_V2_RECONSTRUCTED_BYTES) {
+					throw new Error('Certification audit reconstructed output exceeds its size limit');
+				}
+				return;
+			}
+			if (isAuditStringArray(current)) {
+				if (auditJsonBytes(current) >= MIN_INTERNED_ARRAY_BYTES) {
+					throw new Error('Uninterned string array in compact certification audit');
+				}
+				return;
+			}
+			for (const child of current) countReferences(child);
+		} else if (isObject(current)) {
+			for (const child of Object.values(current)) countReferences(child);
+		}
+	};
+	countReferences(envelope.payload);
+	if (references.size !== dictionary.size) throw new Error('Certification audit compact dictionary contains unused arrays');
+	const expand = (current: unknown): unknown => {
+		if (Array.isArray(current)) {
+			if (current[0] === ARRAY_REFERENCE_MARKER) return [...dictionary.get(current[1] as string)!.values];
+			return current.map(expand);
+		}
+		if (isObject(current)) return Object.fromEntries(Object.entries(current).map(([key, child]) => [key, expand(child)]));
+		return current;
+	};
+	const decoded = expand(envelope.payload);
+	if (!validAudit(decoded) || auditJsonBytes(decoded) !== expandedBytes) throw new Error('Malformed reconstructed certification audit');
+	return decoded;
+}
+
+export function decodeCertificationAuditJson(json: string): ICertificationAudit {
+	const inputBytes = new TextEncoder().encode(json).byteLength;
+	const startsWithV2 = /^\s*\{\s*"version"\s*:\s*2(?:\s*[,}])/u.test(json);
+	if (startsWithV2 && inputBytes > MAX_AUDIT_V2_JSON_BYTES) {
+		throw new Error('Certification audit compact input exceeds its size limit');
+	}
+	if (!startsWithV2 && inputBytes > MAX_AUDIT_V1_JSON_BYTES) {
+		throw new Error('Certification audit artifact exceeds its decoded size limit');
+	}
+	let value: unknown;
+	try { value = JSON.parse(json) as unknown; }
+	catch { throw new Error('Malformed certification audit artifact'); }
+	if (isObject(value) && value.version === AUDIT_V2_VERSION && inputBytes > MAX_AUDIT_V2_JSON_BYTES) {
+		throw new Error('Certification audit compact input exceeds its size limit');
+	}
+	return decodeCertificationAudit(value);
+}
 
 export type CertificationJobResult = 'success' | 'failure' | 'cancelled' | 'skipped';
 

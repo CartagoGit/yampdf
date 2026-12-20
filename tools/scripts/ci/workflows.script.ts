@@ -14,7 +14,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 import { SURFACES } from './certification.script';
-import { evaluateCumulativeCertification } from './certification.service';
+import { decodeCertificationAuditJson, evaluateCumulativeCertification } from './certification.service';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const WF = join(ROOT, '.github/workflows');
@@ -92,14 +92,19 @@ function scenario(name: Scenario, runnerResult: 'success' | 'skipped' = 'success
 				YAMPDF_JOB_RESULTS: JSON.stringify({ ...jobs, changes: { result: 'success' }, gate: { result: gate } }),
 			},
 		});
-		const evidence = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : null;
+		const evidence = existsSync(report)
+			? decodeCertificationAuditJson(readFileSync(report, 'utf8')) as {
+				candidateSha?: string;
+				surfaces?: { evidence?: { candidateSha: string; certifiedSha: string } }[];
+			}
+			: null;
 		const outputs = existsSync(outputFile) ? readFileSync(outputFile, 'utf8') : '';
 		return {
 			code: result.exitCode,
 			output: result.stdout.toString() + result.stderr.toString(),
 			auditUpload: outputs.includes('audit_upload=true'),
 			audit: evidence,
-			exactCandidate: evidence?.candidateSha === candidate && evidence.surfaces.every(
+			exactCandidate: evidence?.candidateSha === candidate && evidence.surfaces !== undefined && evidence.surfaces.every(
 				(surface: { evidence?: { candidateSha: string; certifiedSha: string } }) =>
 					surface.evidence?.candidateSha === candidate && surface.evidence.certifiedSha === certified,
 			),
@@ -188,13 +193,13 @@ if (pr) {
 		'actions: read', 'fetch-depth: 0', 'if: always()',
 		'node tools/scripts/bindings/node-smoke.script.mjs',
 		'bun tools/scripts/ci/certification.script.ts select', 'bun tools/scripts/ci/certification.script.ts finish',
-		'yampdf-certification-v1-', 'YAMPDF_BASES:', 'if-no-files-found: error',
+		'yampdf-certification-v2-', 'YAMPDF_BASES:', 'if-no-files-found: error',
 		"steps.certification.outputs.audit_upload == 'true'",
 	]) {
 		if (!pr.includes(required)) fail(`pr.yml: missing certification requirement ${required}`);
 	}
 	const certificationSource = readFileSync(join(ROOT, 'tools/scripts/ci/certification.script.ts'), 'utf8');
-	for (const required of ['writeFileSync(outputPath', 'audit_upload=true', 'downloadAuditArtifact', 'reusableSurfaceBases']) {
+	for (const required of ['writeFileSync(outputPath', 'audit_upload=true', 'downloadAuditArtifact', 'reusableSurfaceBases', 'yampdf-certification-v1-']) {
 		if (!certificationSource.includes(required)) fail(`certification.script.ts: missing partial-audit requirement ${required}`);
 	}
 	const workflow = Bun.YAML.parse(pr) as {
