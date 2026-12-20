@@ -4,6 +4,27 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.7.1 - 2026-12-20
+
+### Compatibility
+- Updated YamPdf Core to 0.14.1.
+
+### Added
+
+- Stream bounded multi-request PDF merge sessions
+- Expose verified compiled language operation examples
+- Consent to bounded large file merge uploads
+
+### Changed
+
+- Yield during large file merge body assembly
+- Bound concurrent staging of small merge inputs
+- Share ordered file staging and aggregate manifest validation
+
+### Fixed
+
+- Use supported explicit A6 document dimensions
+
 ## 0.7.0 - 2026-12-20
 
 ### Compatibility

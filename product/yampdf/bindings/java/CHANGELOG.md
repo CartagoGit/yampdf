@@ -4,6 +4,22 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.3.0 - 2026-12-20
+
+### Compatibility
+- Updated YamPdf Core to 0.14.1.
+- Added: bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.mergeFiles(java.util.List,java.nio.file.Path), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.mergeFiles(java.util.List,java.nio.file.Path,boolean,int), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.render(java.lang.String), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.renderBatch(java.lang.String), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.renderNeutral(java.lang.String), bindings/java/api.snapshot.json::method:io.yampdf.YamPdfClient.repeat(java.lang.String).
+
+### Added
+
+- Add destination-backed file merge
+- Expose bounded neutral render, batch and repeat APIs
+- Expose verified compiled language operation examples
+
+### Fixed
+
+- Resolve native Windows destination receipt paths
+
 ## 0.2.6 - 2026-12-20
 
 ### Compatibility
