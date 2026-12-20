@@ -80,7 +80,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - review-log: approved by gpt-5.6-luna — verified at ec1ee97ad, validate exit 0 and tests 41/43 claimed, no recorded run cited; acceptance 2/2: (1) Exact canonical 47ddeba5 run with release worker SHA a59f0a2e9ddf81ba3ae3bf72d24c64cad7b56749dcb3c9c5eac2742674561290, YAMPDF_HOME pinned and YAMPDF_ENGINE/YAM… (2) Exact S3 worktree ec1ee97ad: bun run typecheck passed and bun run validate passed. Owner/independent exact nine-file diff matches canonical delivery 47ddeba5. — Independent Luna review of exact S3 delivery ec1ee97ad and canonical 47ddeba5. Managed profile: pinned YAMPDF_HOME, release worker SHA a59f0a2e9ddf81ba3ae3bf72d24c64cad7b56749dcb3c9c5eac2742674561290, both engine overrides unset. Browser 41/43 with 2 declared skips and 261 assertions; model 6/6 with 35 assertions; typecheck and validate PASS. Controlled A/B showed the earlier debug-managed timeout was readiness-only: both baseline and candidate failed that slow profile, while release-managed and explicit-engine profiles passed. No S4 transition.
 
 ### S4 — Measure and certify a realistic large local Preview merge
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S3, S2]
 - **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `new:libs/benchmark-contract/pdf-corpus.service.ts`, `new:libs/benchmark-contract/toolbox-evidence.service.ts`
 - **Gate**: e2e
@@ -90,6 +90,8 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log."
   - "Run `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail`; confirm the shared file fixture and framed 150,000-input corpus digest are unchanged by the extraction and existing tool exports remain usable."
 - ledger: {"activeMs":421863,"agent":"gpt-6.2-sol","at":"2026-12-20T04:37:25.863Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S4-G2/merge-large-local-pdf-batches-in-preview-using","wallMs":421863}
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
