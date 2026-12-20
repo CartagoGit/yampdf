@@ -1,5 +1,5 @@
 import type { CompiledCapabilityCatalog } from './capability.model.ts';
-import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, SDK_SOURCE_REGISTRY, sdkExampleSetup, type NeutralJob, type SdkExampleSetup, type SdkLanguage } from './sdk-source.registry.ts';
+import { buildMergeBytesExample, buildSdkSourceSet, portableSdkStringLiteral, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, SDK_SOURCE_REGISTRY, sdkExampleSetup, type NeutralJob, type SdkExampleSetup, type SdkLanguage } from './sdk-source.registry.ts';
 import { selectSdkExecution } from './sdk-execution.model.ts';
 
 export interface SdkOperationExample {
@@ -44,10 +44,47 @@ const phpSelection = pageSelection.map((selection) =>
 	`[${Object.entries(selection).map(([field, value]) => `'${field}' => ${value}`).join(', ')}]`,
 ).join(', ');
 
+type LocalExampleLanguage = typeof SDK_EXAMPLE_ONLY_LANGUAGES[number];
+
+/** Standalone consumers of compiled SDKs; these do not add projection runtimes. */
+function localExampleSource(language: LocalExampleLanguage, operation: string, method: string): string | undefined {
+	if (operation === 'merge') return buildMergeBytesExample(language).source;
+	const render = Object.hasOwn(renderExamples, operation) ? renderExamples[operation as NeutralJob['operation']] : undefined;
+	const job = render && portableSdkStringLiteral(JSON.stringify(render));
+	const metadata = SDK_SOURCE_REGISTRY[language];
+	if (language === 'go') {
+		const bodies: Record<string, string> = {
+			render: `var fields yampdf.Job\n\tif err := json.Unmarshal([]byte(${job}), &fields); err != nil { panic(err) }\n\tpdf, err := client.${method}(context.Background(), fields)\n\tif err != nil { panic(err) }\n\tif err := os.WriteFile("output.pdf", pdf, 0o600); err != nil { panic(err) }`,
+			mergeFiles: `path, err := client.${method}(context.Background(), []string{"first.pdf", "second.pdf"}, "merged.pdf", yampdf.FileMergeOptions{})\n\tif err != nil { panic(err) }\n\tfmt.Println(path)`,
+			inspect: `details, err := client.${method}(context.Background(), "source.pdf")\n\tif err != nil { panic(err) }\n\tfmt.Println(string(details))`,
+			save: `pdf, err := os.ReadFile("source.pdf")\n\tif err != nil { panic(err) }\n\tresult, err := client.${method}(context.Background(), pdf, "saved.pdf", false)\n\tif err != nil { panic(err) }\n\tfmt.Println(string(result))`,
+		};
+		const body = bodies[operation];
+		if (!body) return undefined;
+		const imports = operation === 'render' ? '\t"encoding/json"\n\t"os"\n'
+			: operation === 'save' ? '\t"fmt"\n\t"os"\n' : '\t"fmt"\n';
+		return `package main\n\nimport (\n\t"context"\n${imports}\tyampdf ${JSON.stringify(metadata.packageRef)}\n)\n\nfunc main() {\n\tclient, err := yampdf.New(yampdf.Config{})\n\tif err != nil { panic(err) }\n\t${body}\n}\n`;
+	}
+	if (language === 'dotnet') {
+		const bodies: Record<string, string> = {
+			render: `var fields = JsonNode.Parse(${job})!.AsObject();\nvar pdf = await client.${method}(fields);\nawait File.WriteAllBytesAsync("output.pdf", pdf.ToArray());`,
+			mergeFiles: `var path = await client.${method}(new[] { "first.pdf", "second.pdf" }, "merged.pdf");\nConsole.WriteLine(path);`,
+			inspect: `using var details = await client.${method}("source.pdf");\nConsole.WriteLine(details.RootElement.GetRawText());`,
+			save: `var pdf = await File.ReadAllBytesAsync("source.pdf");\nusing var result = await client.${method}(pdf, "saved.pdf");\nConsole.WriteLine(result.RootElement.GetRawText());`,
+		};
+		return bodies[operation] === undefined ? undefined : `using System;\nusing System.IO;\nusing System.Text.Json.Nodes;\nusing ${metadata.packageRef};\n\nvar client = new YamPdfClient();\n${bodies[operation]}\n`;
+	}
+	const bodies: Record<string, string> = {
+		mergeFiles: `Path path = client.${method}(List.of(Path.of("first.pdf"), Path.of("second.pdf")), Path.of("merged.pdf"));\n        System.out.println(path);`,
+		inspect: `String details = client.${method}(Path.of("source.pdf"));\n        System.out.println(details);`,
+	};
+	const body = job ? `byte[] pdf = client.${method}(${job});\n        Files.write(Path.of("output.pdf"), pdf);` : bodies[operation];
+	return body === undefined ? undefined : `import io.yampdf.YamPdfClient;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.List;\n\npublic final class Example {\n    public static void main(String[] args) throws Exception {\n        YamPdfClient client = new YamPdfClient();\n        ${body}\n    }\n}\n`;
+}
+
 function operationExampleSource(language: string, operationId: string, method: string): string | undefined {
 	if (language === 'go' || language === 'dotnet' || language === 'java') {
-		if (operationId !== 'merge') return undefined;
-		return buildMergeBytesExample(language, ['first.pdf', 'second.pdf']).source;
+		return localExampleSource(language, operationId, method);
 	}
 	if (language === 'ts' || language === 'js') {
 		const imports = `import { ${method} } from 'yampdf';`;
@@ -106,9 +143,10 @@ export function buildSdkOperationExample(
 	const method = descriptor?.operations[operationId];
 	if (!operation || operation.available === false || !descriptor || !method
 		|| capability?.operations[operationId] !== method) return null;
-	if (operation.resultKind === 'pdf' && Object.hasOwn(renderExamples, operationId)) return renderExample(catalog, language, operationId);
+	if (operation.resultKind === 'pdf' && Object.hasOwn(renderExamples, operationId)
+		&& !SDK_EXAMPLE_ONLY_LANGUAGES.some((candidate) => candidate === language)) return renderExample(catalog, language, operationId);
 	const expectedKinds: Record<string, SdkOperationExample['resultKind']> = {
-		merge: 'pdf', mergeFiles: 'json', split: 'pdf-list', arrangePages: 'pdf', inspect: 'json', compose: 'pdf', save: 'json',
+		render: 'pdf', repeat: 'pdf', renderBatch: 'pdf', merge: 'pdf', mergeFiles: 'json', split: 'pdf-list', arrangePages: 'pdf', inspect: 'json', compose: 'pdf', save: 'json',
 	};
 	if (expectedKinds[operationId] !== operation.resultKind) return null;
 	const source = operationExampleSource(language, operationId, method);

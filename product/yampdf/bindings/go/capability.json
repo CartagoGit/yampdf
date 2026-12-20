@@ -18,6 +18,10 @@
     }
   ],
   "operations": {
-    "merge": "MergeBytes"
+    "merge": "MergeBytes",
+    "render": "Render",
+    "mergeFiles": "MergeFiles",
+    "inspect": "Inspect",
+    "save": "Save"
   }
 }

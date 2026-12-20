@@ -3,7 +3,7 @@
   "bindingVersion": 1,
   "bindingId": "java",
   "exportSyntax": "Java",
-  "exportPattern": "public\\s+byte\\[\\]\\s+{{export}}\\s*\\(",
+  "exportPattern": "public\\s+(?:byte\\[\\]|Path|String)\\s+{{export}}\\s*\\(",
   "exportSource": "src/main/java/io/yampdf/YamPdfClient.java",
   "languages": [
     {
@@ -14,10 +14,17 @@
       "transport": "local-worker",
       "purpose": "code-example",
       "packageRef": "io.yampdf",
-      "setup": ["Jackson Core (version: pom.xml)"]
+      "setup": [
+        "Jackson Core (version: pom.xml)"
+      ]
     }
   ],
   "operations": {
-    "merge": "mergeBytes"
+    "merge": "mergeBytes",
+    "render": "render",
+    "renderBatch": "renderBatch",
+    "repeat": "repeat",
+    "mergeFiles": "mergeFiles",
+    "inspect": "inspect"
   }
 }

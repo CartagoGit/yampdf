@@ -179,14 +179,18 @@ export const SDK_SOURCE_REGISTRY = sdkSourceRegistry;
 
 const MAX_MERGE_INPUTS = jobSchema.properties.inputsBase64.maxItems;
 
+/** Portable quoted string literal for the Go, C# and Java example sources. */
+export function portableSdkStringLiteral(value: string): string {
+	return JSON.stringify(value).replace(/[\u0085\u2028\u2029\uFEFF]/gu, (character) =>
+		`\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`);
+}
+
 function quotedPaths(paths: readonly string[]): string {
 	if (paths.length === 0 || paths.length > MAX_MERGE_INPUTS
 		|| paths.some((path) => typeof path !== 'string' || path.length === 0 || /[\0\uD800-\uDFFF]/u.test(path))) {
 		throw new Error(`MergeBytes examples need 1 to ${MAX_MERGE_INPUTS} valid Unicode PDF paths`);
 	}
-	// Regular C# literals forbid Unicode line separators, and Go source may reject a bare BOM.
-	return paths.map((path) => JSON.stringify(path).replace(/[\u0085\u2028\u2029\uFEFF]/gu, (character) =>
-		`\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)).join(', ');
+	return paths.map(portableSdkStringLiteral).join(', ');
 }
 
 /** Generate worker-backed MergeBytes samples for SDKs that are not Preview projection runtimes. */

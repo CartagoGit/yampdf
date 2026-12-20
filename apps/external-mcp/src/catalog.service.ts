@@ -5,6 +5,7 @@ import { dirname, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { compileCapabilityCatalog, parseCoreCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../../../libs/capabilities/capability.model.ts';
+import { buildSdkOperationExample } from '../../../libs/capabilities/sdk-operation-examples.service.ts';
 import { buildMergeBytesExample, buildSdkSourceSet, sdkExampleSetup, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, type NeutralJob } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
@@ -141,11 +142,12 @@ export const SDK_EXAMPLE_JOB = {
 	size: 'A5',
 } satisfies NeutralJob;
 
-export function sdkGuide(language: CompiledLanguageCapability) {
+export function sdkGuide(language: CompiledLanguageCapability, catalog: CompiledCapabilityCatalog) {
 	if (language.purpose === 'code-example') {
 		const id = SDK_EXAMPLE_ONLY_LANGUAGES.find((candidate) => candidate === language.id);
 		const example = id && language.transport === 'local-worker' ? buildMergeBytesExample(id) : null;
-		return { ...language, example: example && { ...example, setup: language.setup } };
+		const examples = Object.keys(language.operations).map((operation) => buildSdkOperationExample(catalog, language.id, operation)).filter((candidate) => candidate !== null);
+		return { ...language, example: example && { ...example, setup: language.setup }, examples };
 	}
 	const id = SDK_LANGUAGES.find((candidate) => candidate === language.id);
 	const example = id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null;
