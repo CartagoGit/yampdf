@@ -265,6 +265,57 @@
       "validations": [
         "docs"
       ]
+    },
+    "docs": {
+      "title": "YamPdf Documentation dashboard",
+      "path": "apps/docs",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": "apps/docs/package.json",
+      "versionField": null,
+      "tagPrefix": "docs/v",
+      "dependsOn": [
+        "preview",
+        "benchmarks",
+        "downloads"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "apps/docs/src",
+        "libs/app-shell",
+        "libs/benchmark-contract",
+        "libs/capabilities",
+        "libs/package-downloads",
+        "apps/benchmarks/src",
+        "apps/downloads/src"
+      ],
+      "validations": [
+        "docs-suite"
+      ]
+    },
+    "external-mcp": {
+      "title": "YamPdf external MCP server",
+      "path": "apps/external-mcp",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": "apps/external-mcp/package.json",
+      "versionField": null,
+      "tagPrefix": "external-mcp/v",
+      "dependsOn": [
+        "ts",
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "productionInputs": [
+        "apps/external-mcp/src",
+        "libs/capabilities",
+        "product/yampdf/bindings/ts/src"
+      ],
+      "validations": [
+        "mcp-suite"
+      ]
     }
   }
 }

@@ -1,5 +1,5 @@
 {
-	"name": "@yampdf/local-runner",
+	"name": "@yampdf/runner",
 	"private": true,
 	"type": "module",
 	"scripts": {

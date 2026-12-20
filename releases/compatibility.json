@@ -40,6 +40,24 @@
         0
       ]
     },
+    "docs": {
+      "component": "docs",
+      "title": "YamPdf Documentation dashboard",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "apps/docs",
+      "coreVersion": "0.14.1",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "dotnet": {
       "component": "dotnet",
       "title": "YamPdf .NET SDK (source distribution candidate)",
@@ -64,6 +82,24 @@
       "version": "0.1.6",
       "registry": null,
       "path": "apps/downloads",
+      "coreVersion": "0.14.1",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "external-mcp": {
+      "component": "external-mcp",
+      "title": "YamPdf external MCP server",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "apps/external-mcp",
       "coreVersion": "0.14.1",
       "coreVersionRange": null,
       "contractVersions": [
