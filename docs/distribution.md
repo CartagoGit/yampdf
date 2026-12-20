@@ -82,7 +82,7 @@ The [distribution catalog](../releases/distribution.json) defines the prospectiv
 bun run release:publisher-plan --component=python
 ```
 
-The result identifies the package, exact recorded release, workflow filename, environment, whether the workflow exists, and whether registry writes are authorized. Only npm currently has registry write authorization. A planned workflow name is an onboarding configuration value and is ready to configure when `workflowPresent` is true. To verify a prepared candidate against its exact merged promotion, pass its component tag, promotion number and artifact directory:
+The result identifies the package, exact recorded release, workflow filename, environment, whether the workflow exists, and whether registry writes are authorized. Only npm currently has registry write authorization. A planned workflow name is an onboarding configuration value. `workflowPresent` reports presence in the current checkout; configure the provider only after the named workflow is present on the released `main` branch. To verify a prepared candidate against its exact merged promotion, pass its component tag, promotion number and artifact directory:
 
 ```sh
 bun run release:publisher-plan --component=python --tag=python/vVERSION --promotion=PR_NUMBER --candidate=/path/to/verified-candidate
