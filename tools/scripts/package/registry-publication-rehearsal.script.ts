@@ -93,6 +93,7 @@ export const rehearsalWorkflowComponents = {
 export const rehearsalWorkflowNames = [...Object.keys(rehearsalWorkflowComponents), 'registry-publication-common.yml'];
 
 interface WorkflowStep {
+	name?: string;
 	id?: string;
 	env?: Record<string, unknown>;
 	uses?: string;
@@ -102,6 +103,7 @@ interface WorkflowStep {
 	'continue-on-error'?: boolean;
 }
 interface WorkflowJob {
+	outputs?: Record<string, string>;
 	env?: Record<string, unknown>;
 	if?: string;
 	uses?: string;
@@ -119,7 +121,7 @@ interface RehearsalWorkflow {
 	jobs?: Record<string, WorkflowJob>;
 }
 
-/** Shared by the CI audit and mutation tests: these workflows cannot acquire registry write authority. */
+/** Shared by CI and mutation tests: only approved publish jobs may acquire registry authority. */
 export function auditRegistryRehearsalWorkflows(sources: Record<string, string>): string[] {
 	const failures: string[] = [];
 	for (const name of rehearsalWorkflowNames) {
@@ -162,6 +164,90 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 						&& (job !== jobs.publish || (index !== bootstrap && index !== oidc))))) throw new Error('crates credential outside publish step');
 				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
 				for (const required of ['cargo generate-lockfile', 'cargo run --locked --offline', '--network none', 'qpdf --check', 'pdftotext', 'Cargo.lock']) if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				continue;
+			}
+			if (name === 'publish-nuget.yml' && workflow.jobs?.publish) {
+				const jobs = workflow.jobs;
+				if (Object.keys(jobs).sort().join(',') !== 'candidate,public-consumer,publish,qualify') throw new Error('unexpected NuGet jobs');
+				for (const job of Object.values(jobs)) {
+					if (!job.if?.includes("github.repository == 'CartagoGit/yampdf'") || !job.if?.includes("github.ref == 'refs/heads/main'") || job.secrets) throw new Error('missing NuGet main repository guard');
+					if (job !== jobs.publish && (job.environment || Object.values(job.permissions ?? {}).some(grant => grant !== 'read'))) throw new Error('NuGet registry authority outside publish job');
+				}
+				const candidate = jobs.candidate!;
+				if (candidate.uses !== './.github/workflows/registry-candidate.yml' || candidate.with?.component !== 'dotnet'
+					|| candidate.with?.tag !== '${{ inputs.tag }}' || candidate.with?.promotion !== '${{ inputs.promotion }}' || candidate.with?.release_orchestrated !== true) throw new Error('NuGet candidate identity wiring');
+				const publish = jobs.publish!;
+				if (distribution.publishers.dotnet.registryWriteAuthorized !== true || publish.environment !== 'publish-nuget' || publish.permissions?.['id-token'] !== 'write'
+					|| Object.entries(publish.permissions).some(([key, grant]) => key !== 'id-token' && grant !== 'read')
+					|| !publish.if?.includes("inputs.mode == 'publish'") || !publish.if?.includes("needs.qualify.outputs.authorized == 'true'")
+					|| publish.needs?.join(',') !== 'candidate,qualify' || jobs.qualify!.needs?.join(',') !== 'candidate' || jobs['public-consumer']!.needs?.join(',') !== 'candidate,qualify,publish') throw new Error('NuGet publish authorization differs');
+				for (const job of [jobs.qualify!, publish, jobs['public-consumer']!]) {
+					const steps = job.steps ?? [];
+					if (steps.some(step => step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) throw new Error('optional or cross-run NuGet evidence');
+					if (!steps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === '${{ needs.candidate.outputs.artifact_name }}')) throw new Error('NuGet candidate must be same-run artifact');
+				}
+				const steps = publish.steps ?? [];
+				const preflight = steps.findIndex(step => step.id === 'preflight' && step.run?.includes('nuget-publication.script.ts') && step.run.includes('registryWriteAuthorized == true') && !step.run.includes('--apply'));
+				const login = steps.findIndex(step => step.uses === 'NuGet/login@8d196754b4036150537f80ac539e15c2f1028841' && step.id === 'nuget-login');
+				const apply = steps.findIndex(step => step.run?.includes('nuget-publication.script.ts') && step.run.includes('--apply'));
+				if (preflight < 0 || login <= preflight || apply <= login || steps[login]?.if !== "steps.preflight.outputs.needs_write == 'true'"
+					|| steps[login]?.with?.user !== '${{ vars.NUGET_USER }}' || steps[apply]?.env?.NUGET_API_KEY !== '${{ steps.nuget-login.outputs.NUGET_API_KEY }}') throw new Error('NuGet exact credential handoff differs');
+				if (workflow.env?.NUGET_API_KEY !== undefined || Object.values(jobs).some(job => job.env?.NUGET_API_KEY !== undefined
+					|| (job.steps ?? []).some((step, index) => step.env?.NUGET_API_KEY !== undefined && (job !== publish || index !== apply)))) throw new Error('NuGet credential outside exact publisher step');
+				const qualification = jobs.qualify!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
+				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
+				for (const required of ['sha256sum --strict --check SHA256SUMS', 'checkout --detach', 'dotnet-default-proof.script.ts --live', '--candidate=$directory/YamPdf.$version.nupkg', 'nuget-publication.script.ts', 'registryAuthorized']) if (!qualification.includes(required)) throw new Error('missing exact NuGet private qualification');
+				for (const required of ['checkout --detach', 'dotnet-default-proof.script.ts --live', '--public-proof', '--publication-proof', 'nuget-publication.script.ts']) if (!consumer.includes(required)) throw new Error('missing ordinary public NuGet evidence');
+				const privateName = 'nuget-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}';
+				const publicationName = 'nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}';
+				const publicName = 'nuget-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}';
+				if (!jobs.qualify!.steps?.some(step => step.uses === 'actions/upload-artifact@v7' && step.with?.name === privateName)
+					|| !steps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === privateName)
+					|| !steps.some(step => step.uses === 'actions/upload-artifact@v7' && step.with?.name === publicationName)
+					|| !jobs['public-consumer']!.steps?.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === publicationName)
+					|| !jobs['public-consumer']!.steps?.some(step => step.uses === 'actions/upload-artifact@v7' && step.with?.name === publicName)) throw new Error('NuGet proof requires exact run and attempt');
+				continue;
+			}
+			if (name === 'publish-maven.yml') {
+				const jobs = workflow.jobs;
+				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,public-consumer,publish,qualify') throw new Error('unexpected Maven jobs');
+				const publish = jobs.publish!, qualify = jobs.qualify!;
+				for (const job of Object.values(jobs)) {
+					if (!job.if?.includes("github.repository == 'CartagoGit/yampdf'") || !job.if?.includes("github.ref == 'refs/heads/main'")) throw new Error('missing Maven main guard');
+					if (job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read') || job !== publish && job.environment)
+						throw new Error('Maven registry authority outside guarded publish job');
+				}
+				const policy = distribution.publishers.java;
+				if (policy.registryWriteAuthorized !== true || policy.signingKeyVerified !== true || !policy.verifiedNamespace || !/^[A-F0-9]{40}$/u.test(policy.signingFingerprint)
+					|| publish.environment !== 'publish-maven' || publish.needs?.join(',') !== 'candidate,qualify'
+					|| !publish.if?.includes("needs.qualify.outputs.authorized == 'true'") || !publish.if?.includes("inputs.mode == 'publish'")
+					|| qualify.outputs?.authorized !== '${{ steps.admission.outputs.authorized }}') throw new Error('Maven owner authorization or qualification differs');
+				if (jobs.candidate!.uses !== './.github/workflows/registry-candidate.yml' || jobs.candidate!.with?.component !== 'java'
+					|| jobs.candidate!.with?.tag !== '${{ inputs.tag }}' || jobs.candidate!.with?.promotion !== '${{ inputs.promotion }}'
+					|| jobs.candidate!.with?.release_orchestrated !== true || jobs['public-consumer']!.needs?.join(',') !== 'candidate,publish')
+					throw new Error('Maven candidate or public proof identity');
+				for (const job of [qualify, publish, jobs['public-consumer']!]) {
+					const steps = job.steps ?? [];
+					if (!steps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === '${{ needs.candidate.outputs.artifact_name }}')
+						|| steps.some(step => step['continue-on-error'] || step.with?.['run-id'] || step.with?.['github-token'])) throw new Error('Maven same-run artifact admission differs');
+					for (const step of steps) {
+						if (JSON.stringify(step).includes('secrets.') && (job !== publish || step.name !== 'Publish Maven artifacts')) throw new Error('Maven secret outside publication');
+						if (step.if && !(job === publish && step.uses === 'actions/upload-artifact@v7' && step.if === 'always()' && String(step.with?.name).startsWith('maven-deployment-'))) throw new Error('optional Maven qualification or publication');
+					}
+				}
+				const steps = publish.steps ?? [];
+				const admission = steps.findIndex(step => step.run?.includes('sha256sum --strict --check SHA256SUMS') && step.run.includes('--recover-journal') && !step.run.includes('--publish'));
+				const upload = steps.findIndex(step => step.name === 'Publish Maven artifacts' && step.run?.includes('--publish'));
+				if (admission < 0 || upload <= admission || steps[admission]?.env?.MAVEN_GPG_FINGERPRINT !== '${{ vars.MAVEN_GPG_FINGERPRINT }}' || !steps.some(step => step.uses === 'actions/download-artifact@v8'
+					&& step.with?.name === 'maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}')) throw new Error('Maven credential ordering or private proof differs');
+				const credentials = steps[upload]!.env ?? {};
+				if (policy.environmentSecrets.some(secret => credentials[secret] !== '$' + '{{ secrets.' + secret + ' }}')
+					|| credentials.MAVEN_GPG_FINGERPRINT !== '${{ vars.MAVEN_GPG_FINGERPRINT }}') throw new Error('Maven credential identity differs');
+				const qualifyCommands = qualify.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
+				const publicCommands = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
+				if (!qualifyCommands.includes('--origin=candidate --allow-downloads') || !qualifyCommands.includes('maven-publication.script.ts')
+					|| !publicCommands.includes('--origin=public --allow-downloads') || !source.includes('cancel-in-progress: false'))
+					throw new Error('missing Maven proof or serialized publication');
 				continue;
 			}
 			if (name === 'publish-pypi.yml') {
