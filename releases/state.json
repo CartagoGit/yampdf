@@ -18,18 +18,18 @@
     "ts": "0.15.1"
   },
   "lastRelease": {
-    "tag": "v0.36.0",
-    "revision": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+    "tag": "v0.37.0",
+    "revision": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
     "versions": {
-      "core": "0.14.1",
-      "ts": "0.15.1",
-      "python": "0.14.1",
-      "php": "0.12.0",
-      "go": "0.2.7",
-      "dotnet": "0.2.7",
-      "java": "0.3.0",
-      "preview": "0.7.1",
-      "runner": "0.1.18",
+      "core": "0.15.0",
+      "ts": "0.16.0",
+      "python": "0.15.0",
+      "php": "0.13.0",
+      "go": "0.2.8",
+      "dotnet": "0.2.8",
+      "java": "0.3.1",
+      "preview": "0.8.0",
+      "runner": "0.1.19",
       "benchmarks": "0.1.7",
       "downloads": "0.1.6"
     }
@@ -38,56 +38,63 @@
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.14.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.15.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.15.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.16.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": "0.15.1",
-      "adoptedCoreVersion": "0.14.1",
-      "lastPublishedVersion": "0.15.0"
+      "adoptedCoreVersion": "0.15.0",
+      "lastPublishedVersion": "0.15.1"
     },
     "python": {
-      "releasedVersion": "0.14.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.15.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "php": {
-      "releasedVersion": "0.12.0",
-      "releasedCommit": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+      "composerAlias": {
+        "status": "deferred",
+        "reason": "No exact installed default-render proof for the adopted published worker",
+        "workerReleaseTag": "v0.27.0",
+        "workerRevision": "52749228fe0a12b0c3b67c461e74ae1e8b159efd",
+        "coreVersion": "0.11.2"
+      },
+      "releasedVersion": "0.13.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.11.2"
     },
     "go": {
-      "releasedVersion": "0.2.7",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.2.8",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "dotnet": {
-      "releasedVersion": "0.2.7",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.2.8",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "preview": {
-      "releasedVersion": "0.7.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.8.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "java": {
-      "releasedVersion": "0.3.0",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.3.1",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "runner": {
-      "releasedVersion": "0.1.18",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.1.19",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null
     },
     "downloads": {
