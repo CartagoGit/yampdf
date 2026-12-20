@@ -76,3 +76,12 @@ requires the same receipt and publication identity and rechecks every remaining
 archive digest. A malformed receipt, changed digest, unsafe path or unavailable
 lock preserves the data. Other platforms preserve candidate output until a safe
 shared lock implementation is available.
+
+The npm recorder invokes compaction after the verified publication record is
+written, including programmatic callers. Regression fixtures exercise normal
+candidate preparation, Git release recording, and the npm recorder with
+synthetic historical evidence in isolated repositories. They observe acquisition
+of the kernel lock before checking contention and preserve current and pending
+candidates. Actual offline PHP candidate preparation and verification also
+confirmed that the owned marker is inactive when preparation finishes, including
+on a failed attempt. These lifecycle checks do not publish registry packages.
