@@ -2,7 +2,7 @@
 id: x-4623778c
 title: "Verify a real private engine cache before packaged Preview qualification"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
