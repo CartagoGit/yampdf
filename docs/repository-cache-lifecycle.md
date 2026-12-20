@@ -29,9 +29,23 @@ On Linux, stable kernel lock files live outside deletable entries under
 `.cache/yampdf/repository-cache-locks`. Cargo checks hold an exclusive lock for
 the entire command; pruning takes the same lock nonblocking and rechecks the
 policy under it. A busy target is preserved even if its owner record looks dead.
-An independent bounded scan of same-user Linux process arguments also protects
-a target still used by an orphaned Cargo/compiler process. Unavailable process
-proof preserves the target. The small lock files remain to avoid replacing an inode still held by a caller.
+One bounded Linux process snapshot per inventory protects targets used by
+orphaned Cargo/compiler processes through either arguments or `CARGO_TARGET_DIR`,
+including relative environment paths resolved against that process’s working
+directory. The under-lock policy check takes a fresh snapshot. Only relevant
+cache identities are retained; environments, other keys and secret values are
+never included in inventory, diagnostics or evidence. Unreadable or oversized
+same-user compiler records preserve targets rather than implying inactivity.
+Known noncompiler services denying environment access do not veto every cache;
+zombie processes are ignored. Unknown command identity remains conservative.
+
+Prunable marked entry directories must remain private (`0700`) and owned by
+the invoking UID. Broader permissions or mixed ownership preserve the entry.
+Process UID is read from bounded process status, including nondumpable processes
+whose procfs directory ownership can differ. Other users’ environments are not
+inspected. This is a single-owner repository cache policy: it does not claim to
+coordinate privileged processes running as another UID. Shared multi-user trees
+are ineligible for automatic pruning. The small lock files remain to avoid replacing an inode still held by a caller.
 A clean tracked Rust input fingerprint shares its target; dirty inputs, unavailable
 locks, and legacy unmarked targets use owned disposable fixture directories.
 These are removed in `finally` on normal completion, with abandoned directories

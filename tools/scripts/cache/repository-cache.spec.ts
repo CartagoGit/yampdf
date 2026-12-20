@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, pruneRepositoryCaches } from './repository-cache.service.ts';
@@ -102,3 +102,42 @@ linuxTest('orphaned compiler-like process arguments protect a target independent
   expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
  } finally { if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; } rmSync(root, { recursive: true, force: true }); }
 });
+
+
+linuxTest('env-only Cargo target protects an orphan without exposing its environment', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-env-orphan-'));
+ let child: ReturnType<typeof Bun.spawn> | undefined;
+ try {
+  for (const n of [1, 2, 3]) markRepositoryCache(root, 'all-targets', key(n), false, n);
+  const target = join(cacheRoot(root, 'all-targets'), key(1));
+  const cargo = join(root, 'cargo');
+  symlinkSync(process.execPath, cargo);
+  for (const cargoTarget of [target, `.cache/yampdf/all-targets/${key(1)}`]) {
+   child = Bun.spawn([cargo, '-e', "console.log('ready'); await Bun.sleep(30000)"], {
+    cwd: root,
+    env: { ...process.env, CARGO_TARGET_DIR: cargoTarget, YAMPDF_SYNTHETIC_SECRET: 'never-record-this-fixture-value' },
+    stdout: 'pipe', detached: true,
+   });
+   if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected process witness');
+   const reader = child.stdout.getReader(); await reader.read(); reader.releaseLock();
+   const inventory = inventoryRepositoryCaches(root);
+   expect(inventory.find(entry => entry.key === key(1))?.state).toBe('active');
+   expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
+   expect(JSON.stringify(inventory)).not.toContain('never-record-this-fixture-value');
+   expect(JSON.stringify(inventory)).not.toContain('YAMPDF_SYNTHETIC_SECRET');
+   process.kill(-child.pid, 'SIGKILL'); await child.exited; child = undefined;
+   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+  }
+ } finally {
+  if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; }
+  rmSync(root, { recursive: true, force: true });
+ }
+});
+
+linuxTest('a marked target made accessible to other users becomes unknown and is preserved', () => fixture(root => {
+ const target = markRepositoryCache(root, 'all-targets', key(1), false, 1);
+ chmodSync(target, 0o755);
+ const entry = inventoryRepositoryCaches(root).find(entry => entry.key === key(1));
+ expect(entry?.state).toBe('unknown');
+ expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
+}));
