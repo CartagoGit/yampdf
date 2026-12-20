@@ -32,6 +32,7 @@ async function main() {
 		throw new Error('Crate publication requires the owner-authorized canonical main workflow');
 	const workflowCommit = process.env.GITHUB_SHA ?? '';
 	const authority = verifyRegistryWorkflowSource(workflowCommit, 'core', 'publish-crates.yml', 'publish-crates');
+	if (!authority.authorized) throw new Error('Certified crates publication is unauthorized');
 	git(['merge-base', '--is-ancestor', admitted.commit, authority.commit], ROOT);
 	const result = await publishCertifiedCrate(archive, admitted.version, artifact.sha256, mode, process.env.CARGO_REGISTRY_TOKEN ?? '');
 	console.log(JSON.stringify({ ...result, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',

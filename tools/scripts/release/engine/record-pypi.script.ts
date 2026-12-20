@@ -1,8 +1,7 @@
 /** Read protected publisher evidence and exact public installed Python receipt. No registry writes. */
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
@@ -12,27 +11,10 @@ import { admitPythonCandidate, pythonProducerInputsSha256 } from '../../package/
 import { pythonDefaultProofDependencies } from '../../package/python-default-proof.script.ts';
 import { readPublicConsumerReceipt, validatePythonConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
+import { readRegistryGithub as readGithub, readRegistryWorkflowArtifact as readArtifact } from './registry-workflow-artifact.service.ts';
 const repository = 'CartagoGit/yampdf';
 const sha = (bytes: Uint8Array | string) => createHash('sha256').update(bytes).digest('hex');
 function ensure(value: unknown, detail: string): asserts value { if (!value) throw new Error(detail); }
-function readGithub(path: string) { return execFileSync('gh', ['api','--method','GET',`repos/${repository}/${path}`], { timeout:30_000,maxBuffer:16*1024*1024,stdio:['ignore','pipe','pipe'] }); }
-function readArtifact(run: number, attempt: number, prefix: string, file: string, commit: string): Buffer {
- const name = `${prefix}-${run}-${attempt}`;
- const list = JSON.parse(readGithub(`actions/runs/${run}/artifacts?per_page=100`).toString());
- ensure(list.total_count <= 100 && Array.isArray(list.artifacts), 'Unbounded artifact list');
- const matches = list.artifacts.filter((item: any) => item.name === name);
- ensure(matches.length === 1, 'Expected one exact Python workflow artifact');
- const item = matches[0];
- ensure(!item.expired && Number.isSafeInteger(item.id) && item.id > 0 && item.workflow_run?.id === run && item.workflow_run.head_sha === commit, 'Artifact source differs');
- const zip = readGithub(`actions/artifacts/${item.id}/zip`);
- ensure(item.digest === `sha256:${sha(zip)}`, 'Artifact digest differs');
- const dir = mkdtempSync(join(tmpdir(),'yampdf-pypi-record-'));
- try {
-  const path = join(dir,'artifact.zip'); writeFileSync(path,zip,{mode:0o600});
-  ensure(execFileSync('unzip',['-Z1',path],{encoding:'utf8'}).trim() === file,'Unexpected publisher artifact inventory');
-  return execFileSync('unzip',['-p',path,file],{timeout:10_000,maxBuffer:1024*1024});
- } finally { rmSync(dir,{recursive:true,force:true}); }
-}
 export function assertSameRunPublicProof(artifact: Uint8Array, local: Uint8Array): void {
  ensure(artifact.length > 0 && artifact.length <= 64 * 1024 && sha(artifact) === sha(local), 'Public proof differs from same-run artifact');
 }

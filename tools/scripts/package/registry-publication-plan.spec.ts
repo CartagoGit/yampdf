@@ -18,7 +18,7 @@ test('publisher catalog describes every candidate without enabling another regis
 		expect(plan.action).toBe('read-only-registry-publication-plan');
 		expect(plan.onboarding.owner).toBe('CartagoGit');
 		expect(plan.onboarding.repository).toBe('yampdf');
-		expect(plan.onboarding.registryWriteAuthorized).toBe(['ts', 'python'].includes(component));
+		expect(plan.onboarding.registryWriteAuthorized).toBe(['ts', 'python', 'core'].includes(component));
 		expect(plan.verifiedCandidate).toBeNull();
 		const { workflow, environment } = plan.onboarding;
 		if (workflow && environment) {
