@@ -46,7 +46,7 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	expect(java.onboarding).toMatchObject({ package: 'io.yampdf:yampdf-java', namespace: 'io.yampdf', workflow: 'publish-maven.yml' });
 	const configured = loadRegistry(ROOT).components;
 	for (const [id, plan] of [['go', go], ['dotnet', dotnet], ['java', java]] as const) {
-		expect(plan.configuredRegistry).toBe(configured[id]!.registry);
+		expect<string | null>(plan.configuredRegistry).toBe(configured[id]!.registry);
 		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[id].registryWriteAuthorized);
 		if (!state.published[id as keyof typeof state.published]) expect(plan.verifiedPublishedVersion).toBeNull();
 	}
