@@ -373,7 +373,7 @@ export function dispatchNpmRelease(
 	mainSha: string,
 	projectVersion: string,
 	promotionNumber: number,
-	retry = false,
+	retry?: readonly NpmWorkflowRun[],
 ): boolean {
 	assertVersion(projectVersion);
 	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
@@ -408,9 +408,10 @@ export function dispatchNpmRelease(
 		console.log(`Existing exact npm dispatch for ts/v${tsVersion}: ${existing.map(run => `${run.databaseId} (${run.status})`).join(', ')}. Use release npm-status to observe it.`);
 		return true;
 	}
-	if (retry && (!existing.length || existing.some(run => run.status !== 'completed'
-		|| !['failure', 'cancelled', 'timed_out', 'startup_failure', 'stale'].includes(run.conclusion ?? '')))) {
-		throw new Error('An exact npm workflow is active or has succeeded; inspect its receipt before retrying');
+	if (retry && (!existing.length || existing.length !== retry.length || existing.some(run =>
+		!retry.some(observed => observed.databaseId === run.databaseId && observed.attempt === run.attempt
+			&& observed.status === run.status && observed.conclusion === run.conclusion)))) {
+		throw new Error('The exact npm dispatch history changed; inspect it again before retrying');
 	}
 	const output = invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`,
 		'-f', `ts_tag=ts/v${tsVersion}`, '-f', `promotion=${promotionNumber}`]);
@@ -464,7 +465,7 @@ export async function inspectNpmPublication(runner: CommandRunner, projectVersio
 		return { ...run, status: snapshot.status, conclusion: snapshot.conclusion, jobs: snapshot.jobs.length,
 			consistent: snapshot.status === run.status && snapshot.conclusion === run.conclusion };
 	});
-	const registry = await observeNpmVersion(tsVersion, read);
+	const registry = await observeNpmVersion(tsVersion, read).catch(() => ({ status: 'unavailable' } as const));
 	const current = parseJson<{ publicationReceipts?: { ts?: { versions?: Record<string, { commit?: string; integrity?: string }> } } }>(invoke(runner, 'git', ['show', 'HEAD:releases/state.json']), 'Current release ledger');
 	const receipt = current.publicationReceipts?.ts?.versions?.[tsVersion];
 	const verified = registry.status === 'present' && receipt?.commit === mainSha && receipt.integrity === registry.integrity
@@ -479,7 +480,7 @@ async function retryNpmPublication(runner: CommandRunner, projectVersion: string
 		throw new Error('Safe npm retry requires consistent terminal failures and a currently absent public version');
 	}
 	// Repeat the exact main/tag and workflow-state checks immediately before dispatch.
-	dispatchNpmRelease(runner, observed.mainSha, projectVersion, observed.promotion, true);
+	dispatchNpmRelease(runner, observed.mainSha, projectVersion, observed.promotion, observed.runs);
 }
 
 function previewProofFingerprint(runner: CommandRunner, commit: string): string | undefined {

@@ -635,6 +635,26 @@ test('an absent public version without an observed exact prior dispatch cannot a
 	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
 });
 
+test('registry unavailability preserves the observable workflow state and cannot authorize a retry', async () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'failure', jobs: 3 }] });
+	const unavailable = async () => new Response(null, { status: 503 });
+	expect(await inspectNpmPublication(scenario.runner, '0.20.2', unavailable)).toMatchObject({ registry: { status: 'unavailable' }, verified: false,
+		runs: [{ databaseId: 99, status: 'completed', conclusion: 'failure' }] });
+	await expect(runRelease(['npm-retry', '0.20.2'], scenario.runner, unavailable)).rejects.toThrow('currently absent public version');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('retry refuses a dispatch history that changes after the terminal observation', async () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'failure', jobs: 3 }] });
+	let lists = 0;
+	const changing: CommandRunner = (command, args) => {
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list' && ++lists === 2) return { status: 0, stdout: '[]', stderr: '' };
+		return scenario.runner(command, args);
+	};
+	await expect(runRelease(['npm-retry', '0.20.2'], changing, absentNpmVersion)).rejects.toThrow('dispatch history changed');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
 test('a present public version requires matching recorded integrity and commit before it is verified', async () => {
 	const read = async () => new Response(JSON.stringify({ name: 'yampdf', version: '0.11.3', gitHead: npmObservationScenario.main, dist: { integrity: 'sha512-fixture' } }));
 	const observed = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'success', jobs: 4 }] });
