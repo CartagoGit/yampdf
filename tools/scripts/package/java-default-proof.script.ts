@@ -8,6 +8,7 @@ import { git, ROOT } from '../release/engine/git.helper.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
 import { npmCoreVersionAt, verifyNpmWorkerManifestIdentity } from './npm-worker-input.service.ts';
 import { assertOneA5Page, assertRenderedText } from './php-default-render-proof.script.ts';
+import { onePagePdf } from '../../../apps/preview/tests/synthetic-pdf.helper.ts';
 
 const digest = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 const platform = 'linux-x64-glibc';
@@ -21,6 +22,12 @@ public class Consumer {
         if (args[0].equals("inert")) {
             if (Files.exists(Path.of("/proof/runtime-cache/yampdf/workers"))) throw new AssertionError("Construction is not inert");
             return;
+        }
+        if (args[0].equals("cold")) {
+            var fixture = Path.of("source.pdf");
+            if (!client.inspect(fixture).contains("\\\"pages\\\":1")) throw new AssertionError("PDF-only first inspection failed");
+            client.mergeFiles(List.of(fixture, fixture), Path.of("pdf-only-merged.pdf"));
+            if (Files.exists(Path.of("/proof/runtime-cache/yampdf/engine"))) throw new AssertionError("PDF-only operation activated the browser");
         }
         var pdf = Path.of(args[0] + ".pdf");
         Files.write(pdf, client.render("{\\\"html\\\":\\\"<h1>${sentinel}</h1>\\\",\\\"size\\\":\\\"A5\\\",\\\"network\\\":false}"));
@@ -78,6 +85,7 @@ export function proveJavaDefault(root = ROOT, allowDownloads = false) {
 		if (!compiler) throw new Error('Missing compiler pin');
 		writeFileSync(join(scratch, 'consumer/pom.xml'), `<project xmlns="http://maven.apache.org/POM/4.0.0"><modelVersion>4.0.0</modelVersion><groupId>proof</groupId><artifactId>consumer</artifactId><version>1</version><dependencies><dependency><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId><version>${version}</version></dependency></dependencies><build><plugins><plugin><groupId>org.apache.maven.plugins</groupId><artifactId>maven-compiler-plugin</artifactId><version>${compiler}</version><configuration><release>17</release></configuration></plugin></plugins></build></project>`);
 		writeFileSync(join(scratch, 'consumer/src/main/java/Consumer.java'), consumerSource);
+		writeFileSync(join(scratch, 'consumer/source.pdf'), Buffer.from(onePagePdf(420), 'base64'));
 		const run = (command: string[], network = false) => runJavaProofToolbox(scratch, command, network);
 		const maven = ['mvn', '--batch-mode', '--strict-checksums', '--no-transfer-progress', '-Dmaven.repo.local=/proof/repo', '-DskipTests'];
 		run([...maven, '--file', '/proof/source/pom.xml', 'install'], true);
@@ -102,7 +110,9 @@ export function proveJavaDefault(root = ROOT, allowDownloads = false) {
 			return { sha256: digest(bytes), bytes: bytes.length, pages: 1, size: 'A5', mergedPages: 2, noRuntimeProcessRemained: true };
 		};
 		run([...java, 'cold'], true);
-		proof.cold = oracle('cold');
+		run(['qpdf', '--check', 'pdf-only-merged.pdf']);
+		if (run(['qpdf', '--show-npages', 'pdf-only-merged.pdf']).toString().trim() !== '2') throw new Error('PDF-only merged pages differ');
+		proof.cold = { ...oracle('cold'), pdfOnlyBeforeBrowser: true };
 		const worker = join(scratch, 'runtime-cache/yampdf/workers', manifest.releaseTag, asset.sha256, asset.filename);
 		if (statSync(worker).size !== asset.bytes || digest(readFileSync(worker)) !== asset.sha256) throw new Error('Worker digest differs');
 		const engineRoot = join(scratch, 'runtime-cache/yampdf/engine', engine.version, platform);

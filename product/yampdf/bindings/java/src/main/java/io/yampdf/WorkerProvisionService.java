@@ -201,6 +201,7 @@ final class WorkerProvisionService {
     private static void directDirectory(Path directory, boolean create, boolean windows) throws IOException {
         Path current = directory.getRoot();
         UserPrincipal owner = currentUser(directory);
+        verifyAncestor(current, owner, windows);
         for (Path segment : directory) {
             current = current.resolve(segment);
             if (create && !Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
@@ -209,18 +210,22 @@ final class WorkerProvisionService {
                     else Files.createDirectory(current, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rwx------")));
                 } catch (FileAlreadyExistsException ignored) { /* Another valid adopter may have created it. */ }
             }
-            BasicFileAttributes info = Files.readAttributes(current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
-            if (!info.isDirectory() || info.isSymbolicLink() || !current.toRealPath().equals(current.toAbsolutePath()))
-                throw new IOException("Unsafe worker cache directory");
-            if (windows) {
-                secureWindowsObject(current, owner, true);
-            } else {
-                UserPrincipal ancestorOwner = Files.getOwner(current, LinkOption.NOFOLLOW_LINKS);
-                int mode = (Integer) Files.getAttribute(current, "unix:mode", LinkOption.NOFOLLOW_LINKS);
-                if ((!ancestorOwner.equals(owner) && !ancestorOwner.getName().equals("root"))
-                    || ((mode & 0022) != 0 && (mode & 01000) == 0)) {
-                    throw new IOException("Worker cache ancestor can be replaced by another user");
-                }
+            verifyAncestor(current, owner, windows);
+        }
+    }
+
+    private static void verifyAncestor(Path path, UserPrincipal owner, boolean windows) throws IOException {
+        BasicFileAttributes info = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!info.isDirectory() || info.isSymbolicLink() || !path.toRealPath().equals(path.toAbsolutePath()))
+            throw new IOException("Unsafe worker cache directory");
+        if (windows) {
+            secureWindowsObject(path, owner, true);
+        } else {
+            UserPrincipal ancestorOwner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+            int mode = (Integer) Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS);
+            if ((!ancestorOwner.equals(owner) && !ancestorOwner.getName().equals("root"))
+                || ((mode & 0022) != 0 && (mode & 01000) == 0)) {
+                throw new IOException("Worker cache ancestor can be replaced by another user");
             }
         }
     }
