@@ -43,7 +43,8 @@ import { renderLocalRepeatToFile, type LocalRepeatPublication } from './local-re
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { reportOwnedPublicationCleanup, type LocalPdfPublication } from './local-pdf-publication.service.ts';
 import { mergeLocalFiles, type LocalFileMergePublication, type LocalMergeMetrics } from './local-file-merge.service.ts';
-import { FILE_MERGE_CONTENT_TYPE } from '../domain/file-merge-upload.model.ts';
+import { LocalFileMergeSessions, type LocalFileMergeSessionLimits } from './local-file-merge-session.service.ts';
+import { FILE_MERGE_CONTENT_TYPE, FILE_MERGE_UPLOAD_PATH, FILE_MERGE_UPLOAD_COMMIT_PATH } from '../domain/file-merge-upload.model.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
 import { PreviewChrome } from '../../../../libs/app-shell/preview-chrome.component.tsx';
@@ -220,6 +221,8 @@ export function publishImageEvidence(evidence: NativeProjectionEvidence | null, 
  */
 const STATE_CHANGING_ROUTES = new Map<string, string>([
 	['/api/merge', 'merge'],
+	[FILE_MERGE_UPLOAD_PATH, 'merge'],
+	[FILE_MERGE_UPLOAD_COMMIT_PATH, 'merge'],
 	['/api/render', 'render'],
 	['/api/preview', 'preview'],
 	['/api/session/commit', 'session.commit'],
@@ -386,6 +389,7 @@ export async function createPreviewServer(opts: {
 	port?: number;
 	onMergeMetrics?: (metrics: MergeWork) => void;
 	onLocalMergeMetrics?: (metrics: LocalMergeMetrics) => void;
+	localMergeUploadLimits?: LocalFileMergeSessionLimits;
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
 	clientSourceRoot?: string;
@@ -403,6 +407,7 @@ export async function createPreviewServer(opts: {
 	function replaceFinalSession(snapshot: FinalSessionSnapshot): void {
 		retireFinalSession();
 		finalSession = snapshot;
+		void localMergeSessions.invalidateRevision().catch(reportOwnedPublicationCleanup);
 	}
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
 	const healthLifetime = new AbortController();
@@ -424,6 +429,8 @@ export async function createPreviewServer(opts: {
 	let latestStagedToken: string | null = null;
 	let pendingFinal: AbortController | null = null;
 	const ROOT = join(HERE, '../../../..');
+	const localMergeSessions = new LocalFileMergeSessions(join(ROOT, '.cache/yampdf'), () => finalSession?.revision ?? 0, opts.localMergeUploadLimits);
+	let localMergeCleanup: Promise<void> | undefined;
 	const sdkExecution = await previewSdkExecution(ROOT, opts.sdkManifestPath);
 	const APP_ROOT = join(HERE, '../..');
 	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
@@ -562,7 +569,8 @@ export async function createPreviewServer(opts: {
 		if (e instanceof NativeError) return json({ ...e.diagnostic }, e.diagnostic.code === 'RUNTIME_TIMEOUT' ? 504 : 400);
 		if (e instanceof YamPdfBindingError) {
 			const status = e.diagnostic.code === 'ENGINE_UNAVAILABLE' ? 503
-				: e.diagnostic.code === 'RENDER_TIMEOUT' || e.diagnostic.code === 'RUNTIME_TIMEOUT' ? 504 : e.diagnostic.code === 'IO_ERROR' ? 500 : 400;
+				: e.diagnostic.code === 'RENDER_TIMEOUT' || e.diagnostic.code === 'RUNTIME_TIMEOUT' ? 504
+					: e.diagnostic.code === 'STALE_RENDER' || e.diagnostic.code === 'RUNTIME_CANCELLED' ? 409 : e.diagnostic.code === 'IO_ERROR' ? 500 : 400;
 			return json({ ok: false, ...e.diagnostic }, status);
 		}
 		if (e instanceof PreviewRequestError) {
@@ -756,7 +764,7 @@ export async function createPreviewServer(opts: {
 		if (expectedRevision !== (finalSession?.revision ?? 0)) {
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed before the merge' }, 409);
 		}
-		if (mergeUploading) {
+		if (mergeUploading || localMergeSessions.active) {
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'another PDF upload is already in progress' }, 409);
 		}
 		mergeUploading = true;
@@ -785,17 +793,26 @@ export async function createPreviewServer(opts: {
 
 	async function commitFileMerge(request: Request, expectedRevision: number): Promise<Response> {
 		const signal = AbortSignal.any([request.signal, healthLifetime.signal]);
-		const started = performance.now();
-		let file: LocalFileMergePublication | undefined;
-		let published = false;
-		try {
-			file = await mergeLocalFiles(request, signal, join(ROOT, '.cache/yampdf'), () => {
+		const startedAt = performance.now();
+		return publishLocalFileMerge(signal, async () => ({
+			file: await mergeLocalFiles(request, signal, join(ROOT, '.cache/yampdf'), () => {
 				signal.throwIfAborted();
 				if (expectedRevision !== (finalSession?.revision ?? 0)) throw new PreviewRequestError({
 					code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed before the merge was published',
 				});
-			});
-			const guard = mergePublicationGuard(expectedRevision, signal);
+			}), startedAt, expectedRevision,
+		}));
+	}
+
+	async function publishLocalFileMerge(signal: AbortSignal,
+		finish: () => Promise<{ file: LocalFileMergePublication; startedAt: number; expectedRevision: number }>,
+	): Promise<Response> {
+		let file: LocalFileMergePublication | undefined;
+		let published = false;
+		try {
+			const completed = await finish();
+			file = completed.file;
+			const guard = mergePublicationGuard(completed.expectedRevision, signal);
 			if (guard) return guard;
 			opts.onLocalMergeMetrics?.(file.metrics);
 			const revision = (finalSession?.revision ?? 0) + 1;
@@ -806,8 +823,9 @@ export async function createPreviewServer(opts: {
 			const source = { kind: 'merge' as const, inputCount: file.inputCount, inputBytes: file.inputBytes, sourceSha256: file.sourceSha256 };
 			const info: SessionInfo = { pages: file.pages, boxesMm: [], encrypted: false };
 			const generation = Object.freeze({
-				...sessionGeneration(file, source, info, Math.max(0, Math.round(performance.now() - started)), publication, null),
+				...sessionGeneration(file, source, info, Math.max(0, Math.round(performance.now() - completed.startedAt)), publication, null),
 				workerSha256: file.workerSha256,
+				mergeTimings: Object.freeze({ uploadAndStagingMs: file.metrics.uploadAndStagingMs, workerCallMs: file.metrics.workerCallMs }),
 			});
 			const snapshot: FinalSessionSnapshot = Object.freeze({
 				revision, pdf: file, info, sourceKind: 'merge', job: null, publication, generation, imageEvidence: null,
@@ -1052,6 +1070,20 @@ export async function createPreviewServer(opts: {
 				assertTrustedRequest(req, hosts, operation ?? 'preview', changesState);
 				if (url.pathname === '/api/merge' && req.method === 'POST') {
 					return await commitMerge(req);
+				}
+				if (url.pathname === FILE_MERGE_UPLOAD_PATH) {
+					if (req.method === 'POST') {
+						if (mergeUploading) return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'another PDF upload is already in progress' }, 409);
+						return json({ ok: true, upload: await localMergeSessions.begin(req) });
+					}
+					if (req.method === 'PUT') return json({ ok: true, upload: await localMergeSessions.append(req) });
+					if (req.method === 'DELETE') {
+						await localMergeSessions.cancel(req);
+						return json({ ok: true });
+					}
+				}
+				if (url.pathname === FILE_MERGE_UPLOAD_COMMIT_PATH && req.method === 'POST') {
+					return await publishLocalFileMerge(AbortSignal.any([req.signal, healthLifetime.signal]), () => localMergeSessions.commit(req));
 				}
 				if (url.pathname === '/' || url.pathname === '/index.html') {
 					const html = await Bun.file(join(HERE, '../../public/index.html')).text();
@@ -1462,6 +1494,7 @@ export async function createPreviewServer(opts: {
 		if (stopped) return;
 		stopped = true;
 		healthLifetime.abort();
+		localMergeCleanup = localMergeSessions.stop().catch(reportOwnedPublicationCleanup);
 		supersedePendingFinal();
 		retireFinalSession();
 		drafts.close();
@@ -1481,7 +1514,7 @@ export async function createPreviewServer(opts: {
 		stop,
 		async stopAndWaitForClientBuild() {
 			stop();
-			await reload.waitForIdle();
+			await Promise.all([reload.waitForIdle(), localMergeCleanup]);
 		},
 	};
 }

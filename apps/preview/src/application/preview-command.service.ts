@@ -23,7 +23,12 @@ import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../c
 import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { MergeSelection } from '../client/pdf-merge.model.ts';
-import { FILE_MERGE_CONTENT_TYPE, fileMergeManifest } from '../domain/file-merge-upload.model.ts';
+import {
+	FILE_MERGE_CONTENT_TYPE, FILE_MERGE_REQUEST_BYTES, FILE_MERGE_UPLOAD_PATH, FILE_MERGE_UPLOAD_COMMIT_PATH,
+	FILE_MERGE_UPLOAD_ID_HEADER, FILE_MERGE_UPLOAD_INDEX_HEADER, FILE_MERGE_UPLOAD_COUNT_HEADER, FILE_MERGE_UPLOAD_TIMEOUT_MS,
+	assembleFileMergeBlob, fileMergeManifest, fileMergeFramedBytes, isFileMergeUploadId, nextFileMergeUploadGroup,
+	verifyFileMergeUploadProgress, type FileMergeProgress, type FileMergeUploadProgress,
+} from '../domain/file-merge-upload.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
 import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
@@ -46,7 +51,7 @@ export interface PreviewCommandDependencies {
 	readonly dataFeature: DataFeatureService;
 	readonly language: () => Lang;
 	readonly syncDocumentState: () => void;
-	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
+	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string | ((lang: Lang) => string)) => void;
 	readonly setCodeState: (key: StringKey, kind: 'idle' | 'busy' | 'ok' | 'error') => void;
 	readonly renderViewerProgress: () => void;
 	readonly setStyleDiagnostic: (diagnostic: StyleSourceDiagnostic | null) => void;
@@ -410,21 +415,76 @@ export class PreviewCommandService {
 		await this.restorePublishedSession();
 	}
 
-	async mergePdfs(selection: MergeSelection, signal: AbortSignal): Promise<void> {
+	private async uploadLargeMerge(files: readonly File[], inputBytes: number, revision: number, signal: AbortSignal,
+		reportProgress: (progress: FileMergeProgress) => void): Promise<Response> {
+		const headers = { 'content-type': FILE_MERGE_CONTENT_TYPE, 'x-yampdf-expected-revision': String(revision) };
+		let uploadId: string | undefined;
+		let committed = false;
+		const requestSignal = () => AbortSignal.any([signal, AbortSignal.timeout(FILE_MERGE_UPLOAD_TIMEOUT_MS)]);
+		try {
+			const begin = await fetch(FILE_MERGE_UPLOAD_PATH, {
+				method: 'POST', headers, body: new Blob([fileMergeManifest(files, true)]), signal: requestSignal(),
+			});
+			if (!begin.ok) throw new Error('Local PDF upload could not be started');
+			const started = await begin.json() as { ok?: boolean; upload?: Partial<FileMergeUploadProgress> };
+			if (isFileMergeUploadId(started.upload?.uploadId)) uploadId = started.upload.uploadId;
+			if (started.ok !== true) throw new Error('Local PDF upload could not be verified');
+			let progress = verifyFileMergeUploadProgress(started.upload, { nextIndex: 0, receivedBytes: 0, inputCount: files.length, inputBytes });
+			const ownerHeaders = { ...headers, [FILE_MERGE_UPLOAD_ID_HEADER]: progress.uploadId };
+			reportProgress({ phase: 'uploading', upload: progress });
+			while (progress.nextIndex < files.length) {
+				signal.throwIfAborted();
+				const start = progress.nextIndex;
+				const group = nextFileMergeUploadGroup(files, start, progress.requestBytes);
+				const body = await assembleFileMergeBlob(files.slice(start, group.end), signal, false);
+				if (body.size !== group.bytes) throw new Error('Local PDF upload group size mismatch');
+				const response = await fetch(FILE_MERGE_UPLOAD_PATH, {
+					method: 'PUT', headers: { ...ownerHeaders, [FILE_MERGE_UPLOAD_INDEX_HEADER]: String(start),
+						[FILE_MERGE_UPLOAD_COUNT_HEADER]: String(group.end - start) }, body, signal: requestSignal(),
+				});
+				if (!response.ok) throw new Error('Local PDF upload group failed');
+				const acknowledged = await response.json() as { ok?: boolean; upload?: unknown };
+				if (acknowledged.ok !== true) throw new Error('Local PDF upload group could not be verified');
+				progress = verifyFileMergeUploadProgress(acknowledged.upload, { ...progress, nextIndex: group.end, receivedBytes: progress.receivedBytes + group.bytes });
+				reportProgress({ phase: 'uploading', upload: progress });
+			}
+			signal.throwIfAborted();
+			reportProgress({ phase: 'generating' });
+			const response = await fetch(FILE_MERGE_UPLOAD_COMMIT_PATH, { method: 'POST', headers: ownerHeaders, signal });
+			if (!response.ok) throw new Error('Local PDF upload commit failed');
+			committed = true;
+			return response;
+		} finally {
+			if (uploadId && !committed) {
+				// The owner's cancellation signal is already aborted; cleanup must have its own finite lifetime.
+				await fetch(FILE_MERGE_UPLOAD_PATH, { method: 'DELETE', headers: { [FILE_MERGE_UPLOAD_ID_HEADER]: uploadId },
+					signal: AbortSignal.timeout(5_000) }).catch(() => undefined);
+			}
+		}
+	}
+
+	async mergePdfs(selection: MergeSelection, signal: AbortSignal, reportProgress: (progress: FileMergeProgress) => void = () => undefined): Promise<void> {
+		if (this.mergePending) throw new Error('Another merge is already in progress');
 		this.mergePending = true;
 		try {
 			const revision = this.displayedRevision;
 			const local = selection.mode === 'local';
-			const files = selection.mode === 'local' ? selection.entries.map(({ file }) => file) : null;
-			const body = files
-				? new Blob([fileMergeManifest(files), ...files])
-				: JSON.stringify({ inputsBase64: selection.mode === 'inline' ? selection.entries.map((entry) => toBase64(entry.bytes.copy())) : [] });
-			const response = await fetch('/api/merge', {
-				method: 'POST',
-				headers: { 'content-type': local ? FILE_MERGE_CONTENT_TYPE : 'application/json', 'x-yampdf-expected-revision': String(revision) },
-				body, signal,
-			});
+			const files = local ? selection.entries.map(({ file }) => file) : null;
+			let response: Response;
+			if (files && fileMergeFramedBytes(files.length, selection.inputByteLength) > FILE_MERGE_REQUEST_BYTES) {
+				if (selection.mode !== 'local' || !selection.largeBatchConsent) throw new Error('Large local PDF batch requires explicit consent');
+				response = await this.uploadLargeMerge(files, selection.inputByteLength, revision, signal, reportProgress);
+			} else {
+				const body = files ? await assembleFileMergeBlob(files, signal)
+					: JSON.stringify({ inputsBase64: selection.mode === 'inline' ? selection.entries.map((entry) => toBase64(entry.bytes.copy())) : [] });
+				reportProgress({ phase: 'generating' });
+				response = await fetch('/api/merge', {
+					method: 'POST', headers: { 'content-type': local ? FILE_MERGE_CONTENT_TYPE : 'application/json', 'x-yampdf-expected-revision': String(revision) },
+					body, signal,
+				});
+			}
 			if (!response.ok) throw new Error('Merge publication could not be verified');
+			reportProgress({ phase: 'viewer' });
 			if (local) {
 				const receipt = await response.json() as LocalMergeReceipt;
 				if (receipt.ok !== true || receipt.final !== true || receipt.sourceKind !== 'merge' || receipt.pdfTransport !== 'range'
@@ -442,6 +502,14 @@ export class PreviewCommandService {
 
 	async refreshMergedSession(): Promise<void> {
 		if (!this.mergePending) await this.restorePublishedSession({});
+	}
+
+	private reportMerged(generation: SessionGeneration, viewerDurationMs: number): void {
+		const phases = generation.mergeTimings;
+		this.dependencies.setStatus('mergePdfReady', 'ok', (lang) => {
+			const upload = phases ? ` · ${t('mergePdfUploadTiming', lang)} ${formatRenderDuration(phases.uploadAndStagingMs)}` : '';
+			return ` (${formatByteSize(generation.byteLength)}${upload} · ${t('generationTiming', lang)} ${formatRenderDuration(phases?.workerCallMs ?? generation.renderDurationMs)} · ${t('viewerTiming', lang)} ${formatRenderDuration(viewerDurationMs)})`;
+		});
 	}
 
 	private async restorePublishedSession(mergeOnly?: { response?: Response; receipt?: LocalMergeReceipt; signal?: AbortSignal }): Promise<boolean> {
@@ -515,6 +583,7 @@ export class PreviewCommandService {
 				const measurementInfo = session.info.repeatGeometry || !generation.repeat
 					? session.info
 					: { ...session.info, repeatGeometry: generation.repeat };
+				const viewerStarted = performance.now();
 				if (merged) {
 					const viewer = await this.prepareFinalViewer({
 						pdf: source, info: measurementInfo, publicationId: generation.publicationId, verifiedPdfSha256: generation.pdfSha256,
@@ -538,7 +607,7 @@ export class PreviewCommandService {
 					}, null);
 				}
 				if (merged) {
-					this.dependencies.setStatus('mergePdfReady', 'ok', ` (${formatByteSize(generation.byteLength)} · ${formatRenderDuration(generation.renderDurationMs)})`);
+					this.reportMerged(generation, performance.now() - viewerStarted);
 				} else this.dependencies.markMeasurementsPrevious();
 				return true;
 			}
@@ -567,6 +636,7 @@ export class PreviewCommandService {
 				|| JSON.stringify(imageEvidence) !== JSON.stringify(imageEvidenceForPublication(confirmed.imageEvidence, generation.publicationId))
 				|| !isCurrent()
 				|| session.revision < this.displayedRevision) return false;
+			const viewerStarted = performance.now();
 			if (merged) {
 				const viewer = await this.prepareFinalViewer({
 					pdf,
@@ -602,8 +672,9 @@ export class PreviewCommandService {
 			}
 			const byteLength = session.generation.byteLength;
 			const duration = session.generation.renderDurationMs;
-			this.dependencies.setStatus(
-				merged ? 'mergePdfReady' : restoredCurrent ? 'rendered' : 'measurementsPreviousFinal',
+			if (merged) this.reportMerged(generation, performance.now() - viewerStarted);
+			else this.dependencies.setStatus(
+				restoredCurrent ? 'rendered' : 'measurementsPreviousFinal',
 				'ok',
 				` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`,
 			);

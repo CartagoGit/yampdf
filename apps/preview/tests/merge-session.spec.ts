@@ -1,9 +1,15 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { fileMergeManifest, FILE_MERGE_CONTENT_TYPE } from '../src/domain/file-merge-upload.model.ts';
+import {
+	fileMergeManifest, parseFileMergeManifest, FILE_MERGE_CONTENT_TYPE, FILE_MERGE_REQUEST_BYTES,
+	FILE_MERGE_MAX_FILES, FILE_MERGE_MAX_FILE_BYTES, FILE_MERGE_MAX_INPUT_BYTES,
+	FILE_MERGE_UPLOAD_PATH, FILE_MERGE_UPLOAD_COMMIT_PATH, FILE_MERGE_UPLOAD_ID_HEADER,
+	FILE_MERGE_UPLOAD_INDEX_HEADER, FILE_MERGE_UPLOAD_COUNT_HEADER,
+} from '../src/domain/file-merge-upload.model.ts';
 import { callWorkerAsync } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { mergeLocalFiles } from '../src/server/local-file-merge.service.ts';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { LocalFileMergeSessions } from '../src/server/local-file-merge-session.service.ts';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statfsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expectedMergeRevision, readMergeRequest } from '../src/server/pdf-merge.service.ts';
@@ -185,7 +191,7 @@ test('merge publishes one viewer-only generation and refusals preserve it', asyn
 	}
 }, 60_000);
 
-for (const mode of ['inline', 'file'] as const) test(`cancelling an active merge worker preserves the previously published PDF (${mode})`, async () => {
+for (const mode of ['inline', 'file', 'session'] as const) test(`cancelling an active merge worker preserves the previously published PDF (${mode})`, async () => {
 	const preview = await createPreviewServer({ port: 0 });
 	const previousWorker = process.env.YAMPDF_WORKER;
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-cancel-'));
@@ -229,12 +235,27 @@ process.stdin.resume();
 		const cache = join(import.meta.dir, '../../../.cache/yampdf');
 		const owned = () => existsSync(cache) ? readdirSync(cache).filter((entry) => entry.startsWith('yampdf-preview-merge-')).sort() : [];
 		const before = owned();
-		pending = fetch(`${preview.url}/api/merge`, {
-			method: 'POST',
-			headers: { origin: preview.url, 'content-type': mode === 'file' ? FILE_MERGE_CONTENT_TYPE : 'application/json', 'x-yampdf-expected-revision': '1' },
-			body: mode === 'file' ? new Blob([fileMergeManifest([file]), file]) : JSON.stringify({ inputsBase64: [input] }),
-			signal: controller.signal,
-		});
+		if (mode === 'session') {
+			const opened = await fetch(`${preview.url}${FILE_MERGE_UPLOAD_PATH}`, {
+				method: 'POST', headers: uploadHeaders(1, undefined, undefined, undefined, preview.url), body: new Blob([fileMergeManifest([file], true)]),
+			});
+			expect(opened.status).toBe(200);
+			const token = (await opened.json()).upload.uploadId as string;
+			const appended = await fetch(`${preview.url}${FILE_MERGE_UPLOAD_PATH}`, {
+				method: 'PUT', headers: uploadHeaders(1, token, 0, 1, preview.url), body: file,
+			});
+			expect(appended.status).toBe(200);
+			pending = fetch(`${preview.url}${FILE_MERGE_UPLOAD_COMMIT_PATH}`, {
+				method: 'POST', headers: uploadHeaders(1, token, undefined, undefined, preview.url), signal: controller.signal,
+			});
+		} else {
+			pending = fetch(`${preview.url}/api/merge`, {
+				method: 'POST',
+				headers: { origin: preview.url, 'content-type': mode === 'file' ? FILE_MERGE_CONTENT_TYPE : 'application/json', 'x-yampdf-expected-revision': '1' },
+				body: mode === 'file' ? new Blob([fileMergeManifest([file]), file]) : JSON.stringify({ inputsBase64: [input] }),
+				signal: controller.signal,
+			});
+		}
 		requestSettled = pending.then(
 			(response) => { requestOutcome = { kind: 'response', response }; },
 			(error: unknown) => { requestOutcome = { kind: 'error', error }; },
@@ -353,6 +374,87 @@ test('interrupted local file staging releases private files on every attempt', a
 	} finally { rmSync(root, { recursive: true, force: true }); }
 }, 30_000);
 
+test('mixed-size local staging drains bounded writes in order before worker admission', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-mixed-'));
+	try {
+		const inputs = Array.from({ length: 70 }, (_, index) => Buffer.alloc(index === 34 ? 256 * 1024 : 173, index));
+		const manifest = fileMergeManifest(inputs.map((data) => ({ size: data.length })));
+		const framed = Buffer.concat([manifest, ...inputs]);
+		let offset = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(out) {
+				if (offset === framed.length) { out.close(); return; }
+				const end = Math.min(offset + 701, framed.length);
+				out.enqueue(framed.subarray(offset, end));
+				offset = end;
+			},
+		});
+		const staged = new Error('test stops after checking staged bytes');
+		await expect(mergeLocalFiles(new Request('http://127.0.0.1/api/merge', { method: 'POST', body: stream }),
+			new AbortController().signal, root, () => {
+				const directory = join(root, readdirSync(root)[0]!, 'inputs');
+				expect(readdirSync(directory)).toHaveLength(inputs.length);
+				for (const [index, bytes] of inputs.entries()) expect(readFileSync(join(directory, `${index}.pdf`))).toEqual(bytes);
+				throw staged;
+			})).rejects.toBe(staged);
+		expect(readdirSync(root)).toEqual([]);
+	} finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('exclusive small-file staging failure cancels a stalled upload and drains writes before cleanup', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-write-failure-'));
+	try {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const inputs = Array.from({ length: 48 }, (_, index) => Buffer.alloc(173, index));
+			let cancelled = false;
+			let pulls = 0;
+			const stream = new ReadableStream<Uint8Array>({
+				pull(out) {
+					if (pulls++ === 0) {
+						out.enqueue(fileMergeManifest(inputs.map((data) => ({ size: data.length }))));
+					} else if (pulls === 2) {
+						const directory = join(root, readdirSync(root)[0]!, 'inputs');
+						writeFileSync(join(directory, '9.pdf'), 'exclusive-write collision');
+						out.enqueue(Buffer.concat(inputs.slice(0, 20)));
+					}
+				},
+				cancel() { cancelled = true; },
+			}, { highWaterMark: 0 });
+			await expect(mergeLocalFiles(new Request('http://127.0.0.1/api/merge', { method: 'POST', body: stream }),
+				AbortSignal.timeout(3000), root, () => { throw new Error('failed upload reached worker'); }))
+				.rejects.toMatchObject({ code: 'EEXIST' });
+			expect(cancelled).toBe(true);
+			expect(readdirSync(root)).toEqual([]);
+		}
+	} finally { rmSync(root, { recursive: true, force: true }); }
+}, 15_000);
+
+test('cancellation while small-file writes are pending releases the entire staging lease', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-pending-abort-'));
+	try {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const controller = new AbortController();
+			const inputs = Array.from({ length: 48 }, (_, index) => Buffer.alloc(173, index));
+			let pulls = 0;
+			const stream = new ReadableStream<Uint8Array>({
+				pull(out) {
+					if (pulls++ === 0) {
+						out.enqueue(fileMergeManifest(inputs.map((data) => ({ size: data.length }))));
+					} else if (pulls === 2) {
+						out.enqueue(Buffer.concat(inputs.slice(0, 20)));
+					} else {
+						controller.abort(new Error('cancel during small-file staging'));
+					}
+				},
+			}, { highWaterMark: 0 });
+			await expect(mergeLocalFiles(new Request('http://127.0.0.1/api/merge', { method: 'POST', body: stream }),
+				controller.signal, root, () => { throw new Error('cancelled upload reached worker'); }))
+				.rejects.toThrow('cancel during small-file staging');
+			expect(readdirSync(root)).toEqual([]);
+		}
+	} finally { rmSync(root, { recursive: true, force: true }); }
+}, 15_000);
+
 test('stale revision immediately after staging never invokes the native worker and deletes inputs', async () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-stale-'));
 	try {
@@ -396,4 +498,249 @@ test('stopping Preview cancels an uncompleted file upload and removes its stagin
 		preview.stop();
 		await pending;
 	}
+}, 15_000);
+
+function uploadHeaders(revision: number, token?: string, index?: number, count?: number, origin = 'http://127.0.0.1'): Headers {
+	const headers = new Headers({ origin, 'content-type': FILE_MERGE_CONTENT_TYPE, 'x-yampdf-expected-revision': String(revision) });
+	if (token !== undefined) headers.set(FILE_MERGE_UPLOAD_ID_HEADER, token);
+	if (index !== undefined) headers.set(FILE_MERGE_UPLOAD_INDEX_HEADER, String(index));
+	if (count !== undefined) headers.set(FILE_MERGE_UPLOAD_COUNT_HEADER, String(count));
+	return headers;
+}
+
+function localUploadRequest(method: string, revision: number, body?: BodyInit, token?: string, index?: number, count?: number, signal?: AbortSignal): Request {
+	return new Request(`http://127.0.0.1${FILE_MERGE_UPLOAD_PATH}`, {
+		method, headers: uploadHeaders(revision, token, index, count), ...(body !== undefined ? { body } : {}), ...(signal ? { signal } : {}),
+	});
+}
+
+async function waitForUploadCleanup(predicate: () => boolean): Promise<void> {
+	const deadline = performance.now() + 5000;
+	while (!predicate() && performance.now() < deadline) await Bun.sleep(10);
+	expect(predicate()).toBe(true);
+}
+
+test('aggregate manifest permits explicit multi-request sizes without weakening native or normal request limits', () => {
+	const files = Array.from({ length: 4 }, () => ({ size: FILE_MERGE_MAX_FILE_BYTES }));
+	expect(() => fileMergeManifest(files)).toThrow('request limit');
+	const header = fileMergeManifest(files, true);
+	expect(() => parseFileMergeManifest(header)).toThrow('request limit');
+	const parsed = parseFileMergeManifest(header, true);
+	expect(parsed.inputBytes).toBe(4 * FILE_MERGE_MAX_FILE_BYTES);
+	expect(parsed.inputBytes).toBeGreaterThan(FILE_MERGE_REQUEST_BYTES);
+	expect(parsed.lengths).toEqual(files.map(({ size }) => size));
+	expect(() => parseFileMergeManifest(header.subarray(0, header.length - 1), true)).toThrow('manifest length');
+	expect(() => fileMergeManifest([{ size: FILE_MERGE_MAX_FILE_BYTES + 1 }], true)).toThrow('size');
+	expect(() => fileMergeManifest(Array.from({ length: FILE_MERGE_MAX_INPUT_BYTES / FILE_MERGE_MAX_FILE_BYTES + 1 }, () => ({ size: FILE_MERGE_MAX_FILE_BYTES })), true)).toThrow('native aggregate byte limit');
+	expect(() => fileMergeManifest(Array.from({ length: FILE_MERGE_MAX_FILES + 1 }, () => ({ size: 1 })), true)).toThrow('count');
+});
+
+test('bounded upload sessions preserve ordered source digest and exact full publication across multiple requests', async () => {
+	const files = [400, 612, 400, 612, 400].map((width) => new Blob([Buffer.from(onePagePdf(width), 'base64')]));
+	const groupLimit = files[0]!.size + files[1]!.size;
+	const preview = await createPreviewServer({ port: 0, localMergeUploadLimits: { requestBytes: groupLimit } });
+	const root = join(import.meta.dir, '../../../.cache/yampdf');
+	const baseline = pdfFilesUnder(root);
+	const header = fileMergeManifest(files, true);
+	const sourceDigest = createHash('sha256').update(header);
+	for (const file of files) sourceDigest.update(new Uint8Array(await file.arrayBuffer()));
+	const expectedSource = sourceDigest.digest('hex');
+	const request = (path: string, method: string, revision: number, token?: string, index?: number, count?: number, body?: BodyInit, origin = preview.url) =>
+		fetch(`${preview.url}${path}`, { method, headers: uploadHeaders(revision, token, index, count, origin), ...(body !== undefined ? { body } : {}) });
+	const session = () => fetch(`${preview.url}/api/session`).then((response) => response.json());
+	try {
+		const single = await request('/api/merge', 'POST', 0, undefined, undefined, undefined, new Blob([header, ...files]));
+		expect(single.status).toBe(200);
+		const first = await single.json();
+		const before = await session();
+		const firstBytes = Buffer.from(await (await fetch(new URL(first.pdfUrl, preview.url))).arrayBuffer());
+		expect(first.generation.sourceSha256).toBe(expectedSource);
+		expect(first.generation.sourceByteLength).toBe(files.reduce((sum, file) => sum + file.size, 0));
+		const foreign = await request(FILE_MERGE_UPLOAD_PATH, 'POST', 1, undefined, undefined, undefined, new Blob([header]), 'https://example.invalid');
+		expect(foreign.status).toBe(403);
+		const opened = await request(FILE_MERGE_UPLOAD_PATH, 'POST', 1, undefined, undefined, undefined, new Blob([header]));
+		expect(opened.status).toBe(200);
+		const { upload } = await opened.json();
+		expect(upload).toMatchObject({ nextIndex: 0, inputCount: 5, inputBytes: files.reduce((sum, file) => sum + file.size, 0), receivedBytes: 0, requestBytes: groupLimit });
+		expect(upload.uploadId).toMatch(/^[a-f0-9-]{36}$/u);
+		const token = upload.uploadId as string;
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'POST', 1, undefined, undefined, undefined, new Blob([header]))).status).toBe(409);
+		expect((await request('/api/merge', 'POST', 1, undefined, undefined, undefined, new Blob([header, ...files]))).status).toBe(409);
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, 'wrong-token', 0, 1, files[0]!)).status).toBe(409);
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, 0, 1, files[0]!, 'https://example.invalid')).status).toBe(403);
+		expect((await request(FILE_MERGE_UPLOAD_COMMIT_PATH, 'POST', 1, token, undefined, undefined, undefined, 'https://example.invalid')).status).toBe(403);
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'DELETE', 1, token, undefined, undefined, undefined, 'https://example.invalid')).status).toBe(403);
+		let received = 0;
+		for (const [index, count] of [[0, 2], [2, 2], [4, 1]] as const) {
+			const chunk = new Blob(files.slice(index, index + count));
+			expect(chunk.size).toBeLessThanOrEqual(groupLimit);
+			const appended = await request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, index, count, chunk);
+			expect(appended.status).toBe(200);
+			received += chunk.size;
+			expect(await appended.json()).toMatchObject({ upload: { uploadId: token, nextIndex: index + count, receivedBytes: received } });
+			expect(await session()).toEqual(before);
+		}
+		const committed = await request(FILE_MERGE_UPLOAD_COMMIT_PATH, 'POST', 1, token);
+		expect(committed.status).toBe(200);
+		const result = await committed.json();
+		expect(result).toMatchObject({ revision: 2, sourceKind: 'merge', pdfTransport: 'range', info: { pages: 5 },
+			generation: { sourceSha256: expectedSource, pdfSha256: first.generation.pdfSha256, mergeInputCount: 5, byteLength: firstBytes.length } });
+		const url = new URL(result.pdfUrl, preview.url);
+		const bytes = Buffer.from(await (await fetch(url)).arrayBuffer());
+		expect(bytes).toEqual(firstBytes);
+		const range = await fetch(url, { headers: { range: 'bytes=10-23' } });
+		expect(range.status).toBe(206);
+		expect(Buffer.from(await range.arrayBuffer())).toEqual(bytes.subarray(10, 24));
+		url.searchParams.set('download', '1');
+		const download = await fetch(url);
+		expect(download.headers.get('content-disposition')).toContain('attachment');
+		expect(Buffer.from(await download.arrayBuffer())).toEqual(bytes);
+		expect((await session()).generation).toEqual(result.generation);
+		expect((await request(FILE_MERGE_UPLOAD_COMMIT_PATH, 'POST', 2, token)).status).toBe(409);
+		await waitForUploadCleanup(() => pdfFilesUnder(root).length === baseline.length + 1);
+	} finally { await preview.stopAndWaitForClientBuild(); }
+	await waitForUploadCleanup(() => pdfFilesUnder(root).length === baseline.length);
+}, 60_000);
+
+test('bad session chunks, stale owners and incomplete commits preserve the previous publication and allow a fresh upload', async () => {
+	const file = new Blob([Buffer.from(onePagePdf(400), 'base64')]);
+	const header = fileMergeManifest([file, file], true);
+	const preview = await createPreviewServer({ port: 0, localMergeUploadLimits: { requestBytes: file.size } });
+	const root = join(import.meta.dir, '../../../.cache/yampdf');
+	const baseline = pdfFilesUnder(root);
+	const request = (path: string, method: string, revision: number, token?: string, index?: number, count?: number, body?: BodyInit) =>
+		fetch(`${preview.url}${path}`, { method, headers: uploadHeaders(revision, token, index, count, preview.url), ...(body !== undefined ? { body } : {}) });
+	const session = () => fetch(`${preview.url}/api/session`).then((response) => response.json());
+	const begin = async () => {
+		const response = await request(FILE_MERGE_UPLOAD_PATH, 'POST', 1, undefined, undefined, undefined, new Blob([header]));
+		expect(response.status).toBe(200);
+		return (await response.json()).upload.uploadId as string;
+	};
+	try {
+		const baselineResponse = await request('/api/merge', 'POST', 0, undefined, undefined, undefined, new Blob([fileMergeManifest([file]), file]));
+		expect(baselineResponse.status).toBe(200);
+		const before = await session();
+		for (const failure of [
+			(token: string) => request(FILE_MERGE_UPLOAD_COMMIT_PATH, 'POST', 1, token),
+			(token: string) => request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, 1, 1, file),
+			(token: string) => request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, 0, 2, new Blob([file, file])),
+			(token: string) => request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, 0, 1, file.slice(0, file.size - 1)),
+			(token: string) => request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, 0, 1, new Blob([file, 'x'])),
+			(token: string) => request(FILE_MERGE_UPLOAD_PATH, 'PUT', 0, token, 0, 1, file),
+		]) {
+			const token = await begin();
+			expect((await failure(token)).ok).toBe(false);
+			expect((await request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, token, 0, 1, file)).status).toBe(409);
+			expect(await session()).toEqual(before);
+			await waitForUploadCleanup(() => pdfFilesUnder(root).length === baseline.length + 1);
+		}
+		const duplicate = await begin();
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, duplicate, 0, 1, file)).status).toBe(200);
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'PUT', 1, duplicate, 0, 1, file)).ok).toBe(false);
+		expect(await session()).toEqual(before);
+		const cancelled = await begin();
+		expect((await request(FILE_MERGE_UPLOAD_PATH, 'DELETE', 1, cancelled)).status).toBe(200);
+		expect((await request(FILE_MERGE_UPLOAD_COMMIT_PATH, 'POST', 1, cancelled)).status).toBe(409);
+		expect(await session()).toEqual(before);
+		await waitForUploadCleanup(() => pdfFilesUnder(root).length === baseline.length + 1);
+	} finally { await preview.stopAndWaitForClientBuild(); }
+	await waitForUploadCleanup(() => pdfFilesUnder(root).length === baseline.length);
+}, 60_000);
+
+test('multi-request owner cancellation, timeout, idle expiry, stale revision and stop drain the same private staging stream', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-multi-merge-lifetime-'));
+	const header = new Blob([fileMergeManifest([{ size: 100_000 }], true)]);
+	let revision = 0;
+	const service = new LocalFileMergeSessions(root, () => revision, { requestBytes: 100_000, requestTimeoutMs: 100, idleMs: 200 });
+	const begin = () => service.begin(localUploadRequest('POST', revision, header));
+	const stalled = () => new ReadableStream<Uint8Array>({ start(out) { out.enqueue(new Uint8Array(32)); } });
+	try {
+		const timed = await begin();
+		await expect(service.append(localUploadRequest('PUT', revision, stalled(), timed.uploadId, 0, 1)))
+			.rejects.toMatchObject({ diagnostic: { code: 'RENDER_TIMEOUT' } });
+		expect(readdirSync(root)).toEqual([]);
+		const expired = await begin();
+		await waitForUploadCleanup(() => !service.active);
+		expect(readdirSync(root)).toEqual([]);
+		await expect(service.commit(localUploadRequest('POST', revision, undefined, expired.uploadId))).rejects.toMatchObject({ diagnostic: { code: 'STALE_RENDER' } });
+		const staleOwner = await begin();
+		revision++;
+		await service.invalidateRevision();
+		await expect(service.commit(localUploadRequest('POST', revision, undefined, staleOwner.uploadId))).rejects.toMatchObject({ diagnostic: { code: 'STALE_RENDER' } });
+		expect(readdirSync(root)).toEqual([]);
+		const cancelled = await begin();
+		const controller = new AbortController();
+		const pending = service.append(localUploadRequest('PUT', revision, stalled(), cancelled.uploadId, 0, 1, controller.signal)).then(() => null, (error: unknown) => error);
+		await Bun.sleep(10);
+		await expect(service.append(localUploadRequest('PUT', revision, stalled(), cancelled.uploadId, 0, 1)))
+			.rejects.toMatchObject({ diagnostic: { code: 'STALE_RENDER' } });
+		controller.abort();
+		expect(await pending).toMatchObject({ diagnostic: { code: 'RUNTIME_CANCELLED' } });
+		expect(readdirSync(root)).toEqual([]);
+		const stopped = await begin();
+		const stopping = service.append(localUploadRequest('PUT', revision, stalled(), stopped.uploadId, 0, 1)).then(() => null, (error: unknown) => error);
+		await Bun.sleep(10);
+		await service.stop();
+		expect(await stopping).toMatchObject({ diagnostic: { code: 'RUNTIME_CANCELLED' } });
+		expect(readdirSync(root)).toEqual([]);
+		expect(service.active).toBe(false);
+	} finally {
+		await service.stop();
+		rmSync(root, { recursive: true, force: true });
+	}
+}, 15_000);
+
+test('multi-request manifest preflight refuses actual aggregate native path budget before staging files', async () => {
+	const parent = mkdtempSync(join(tmpdir(), 'yampdf-multi-path-limit-'));
+	const root = join(parent, 'a'.repeat(150), 'b'.repeat(150), 'c'.repeat(150));
+	mkdirSync(root, { recursive: true });
+	const service = new LocalFileMergeSessions(root, () => 0);
+	try {
+		const header = new Blob([fileMergeManifest(Array.from({ length: FILE_MERGE_MAX_FILES }, () => ({ size: 1 })), true)]);
+		await expect(service.begin(localUploadRequest('POST', 0, header))).rejects.toThrow('native path limits');
+		expect(service.active).toBe(false);
+		expect(readdirSync(root)).toEqual([]);
+	} finally { await service.stop(); rmSync(parent, { recursive: true, force: true }); }
+}, 15_000);
+
+function limitedScratchCapacity(): number | null {
+	try {
+		const disk = statfsSync('/dev/shm', { bigint: true });
+		const bytes = disk.blocks * disk.bsize;
+		return bytes < BigInt(FILE_MERGE_MAX_INPUT_BYTES) ? Number(bytes) : null;
+	} catch { return null; }
+}
+
+test.skipIf(limitedScratchCapacity() === null)('multi-request manifest preflight rejects a real filesystem with insufficient aggregate space', async () => {
+	const root = mkdtempSync('/dev/shm/yampdf-upload-space-');
+	const service = new LocalFileMergeSessions(root, () => 0);
+	try {
+		const disk = statfsSync(root, { bigint: true });
+		let remaining = Number(disk.blocks * disk.bsize) + 1;
+		const files: { size: number }[] = [];
+		while (remaining > 0) {
+			const size = Math.min(remaining, FILE_MERGE_MAX_FILE_BYTES);
+			files.push({ size });
+			remaining -= size;
+		}
+		await expect(service.begin(localUploadRequest('POST', 0, new Blob([fileMergeManifest(files, true)])))).rejects.toThrow('Insufficient disk space');
+		expect(service.active).toBe(false);
+		expect(readdirSync(root)).toEqual([]);
+	} finally { await service.stop(); rmSync(root, { recursive: true, force: true }); }
+});
+
+test('stopping Preview during a live upload session awaits private writer and scratch cleanup', async () => {
+	const preview = await createPreviewServer({ port: 0 });
+	const root = join(import.meta.dir, '../../../.cache/yampdf');
+	const owned = () => existsSync(root) ? readdirSync(root).filter((entry) => entry.startsWith('yampdf-preview-merge-')).sort() : [];
+	const baseline = owned();
+	try {
+		const opened = await fetch(`${preview.url}${FILE_MERGE_UPLOAD_PATH}`, {
+			method: 'POST', headers: uploadHeaders(0, undefined, undefined, undefined, preview.url), body: new Blob([fileMergeManifest([{ size: 100_000 }], true)]),
+		});
+		expect(opened.status).toBe(200);
+		expect(owned()).toHaveLength(baseline.length + 1);
+		await preview.stopAndWaitForClientBuild();
+		expect(owned()).toEqual(baseline);
+	} finally { await preview.stopAndWaitForClientBuild(); }
 }, 15_000);

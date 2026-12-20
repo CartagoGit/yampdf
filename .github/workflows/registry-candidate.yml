@@ -72,6 +72,31 @@ jobs:
             "$CANDIDATE_COMPONENT" "$CANDIDATE_TAG" "$CANDIDATE_PR" \
             > "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
           echo "commit=$(jq -er '.commit' "$RUNNER_TEMP/yampdf-registry-artifact/provenance.json")" >> "$GITHUB_OUTPUT"
+      - name: Require build entry points at the certified commit
+        id: tooling
+        run: |
+          provenance="$RUNNER_TEMP/yampdf-registry-artifact/provenance.json"
+          commit=$(jq -er '.commit' "$provenance")
+          component=$(jq -er '.component' "$provenance")
+          required=(package.json tools/scripts/package/registry-candidate.script.ts)
+          python_worker_release=false
+          if [[ "$component" == python ]] && git cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py" 2>/dev/null; then
+            python_worker_release=true
+          fi
+          if [[ "$python_worker_release" != true ]]; then
+            required+=(product/yampdf/core/Cargo.toml)
+          fi
+          case "$component" in
+            ts) required+=(tools/scripts/package/prepare-npm-candidate.script.ts) ;;
+            java) required+=(product/yampdf/bindings/java/pom.xml) ;;
+          esac
+          for path in "${required[@]}"; do
+            if ! git cat-file -e "$commit:$path" 2>/dev/null || [[ "$(git cat-file -t "$commit:$path")" != blob ]]; then
+              echo "Certified candidate $commit lacks required build entry point: $path" >&2
+              exit 1
+            fi
+          done
+          echo "python_worker_release=$python_worker_release" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         if: inputs.component == 'ts'
         with:
@@ -82,6 +107,7 @@ jobs:
       - name: Build and verify the exact registry candidate
         env:
           GH_TOKEN: ${{ github.token }}
+          PYTHON_WORKER_RELEASE: ${{ steps.tooling.outputs.python_worker_release }}
         run: |
           staged="$RUNNER_TEMP/yampdf-registry-artifact"
           commit=$(jq -er '.commit' "$staged/provenance.json")
@@ -93,10 +119,7 @@ jobs:
           git clone --no-hardlinks --no-checkout . "$candidate"
           git -C "$candidate" checkout --detach "$commit"
           (cd "$candidate" && bun run toolbox build)
-          python_worker_release=false
-          if [[ "$component" == python ]] && git -C "$candidate" cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py"; then
-            python_worker_release=true
-          fi
+          python_worker_release="$PYTHON_WORKER_RELEASE"
 
           docker_args=(--rm --user "$(id -u):$(id -g)" -e HOME=/tmp
             -e CARGO_HOME=/dependency-seed/cargo -e YAMPDF_MAVEN_LOCAL_REPOSITORY=/dependency-seed/maven

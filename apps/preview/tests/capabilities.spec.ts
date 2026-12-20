@@ -274,8 +274,8 @@ async function evaluateCapabilityUi(
 			groups.querySelector('[data-operation-id="save"]').click();
 			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
 			const saveUsesSupportedExamples = !example.hidden
-				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php'].includes(value))
-				&& exampleLanguage.options.length === 4;
+				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php', 'go', 'dotnet'].includes(value))
+				&& exampleLanguage.options.length === 6;
 
 			groups.querySelector('[data-operation-id="arrangePages"]').click();
 			exampleLanguage.value = 'python';
@@ -290,7 +290,10 @@ async function evaluateCapabilityUi(
 				&& clipboardSource === arrangementExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
 
 			groups.querySelector('[data-operation-id="render"]').click();
-			const templateRoundTrip = !sources.hidden && transport.hidden
+			exampleLanguage.value = 'java';
+			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+			const javaRenderExample = byId('operationSdkExampleSource').dataset.copySource;
+			const templateRoundTrip = !example.hidden && javaRenderExample?.includes('client.render(') && !sources.hidden && transport.hidden
 				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
 				&& initialTemplates === 18;
 			const sourcePreserved = html.value === initialHtml
@@ -450,6 +453,7 @@ test('small physical viewport overflow keeps controls within reach and Merge ope
 					position: 'fixed', inset: 'auto', top: (innerHeight - 36) + 'px', left: '8px',
 					width: '44px', height: '${36 + fixture.overflow}px', minHeight: '0',
 					padding: '0', margin: '0', border: '0', boxSizing: 'border-box', zIndex: '2147483647',
+					transform: 'none',
 				});
 				document.body.append(button);
 				return await measureTrustedTarget(button);

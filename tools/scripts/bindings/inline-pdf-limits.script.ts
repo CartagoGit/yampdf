@@ -59,12 +59,18 @@ const workerSettings = [
 	['fileMergeTransportGraceMs', 'FileMergeTransportGraceMs', fileMergeSettings[1][1]],
 ] as const;
 
+const maxFileMergeInputs = schema.properties.filePaths.maxItems;
+if (!Number.isSafeInteger(maxFileMergeInputs) || maxFileMergeInputs <= 0) {
+	throw new Error('Invalid file merge path count in the neutral job schema');
+}
 const javaSettings = [
 	['CONTRACT_VERSION', contractVersion],
 	['MAX_INPUTS', maxInputs],
 	['MAX_PDF_BYTES', maxPdfBytes],
 	['MAX_AGGREGATE_BYTES', maxAggregateBytes],
 	['MAX_REQUEST_BYTES', maxRequestBytes],
+	['MAX_FILE_MERGE_INPUTS', maxFileMergeInputs],
+	...fileMergeSettings,
 ] as const;
 
 const goNameWidth = Math.max(...workerSettings.map(([name]) => name.length));

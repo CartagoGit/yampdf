@@ -26,8 +26,16 @@ jobs:
           startsWith(github.event.workflow_run.head_branch, 'v')))) &&
        github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-latest
+    env:
+      DOCS_REVISION: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ env.DOCS_REVISION }}
           persist-credentials: false
+      - name: Require exact-revision Docs action support
+        shell: bash
+        run: grep -q '^  revision:' .github/actions/build-docs/action.yml
       - uses: ./.github/actions/build-docs
+        with:
+          revision: ${{ env.DOCS_REVISION }}

@@ -538,10 +538,15 @@ export async function loadRangedPdfDocument(
 async function createRangedTask(source: ReturnType<typeof createPdfRangeSource>, signal?: AbortSignal): Promise<PDFDocumentLoadingTask> {
 	const pdfjs = await loadPdfJs();
 	assertNotAborted(signal);
+	// A bounded pair of marks lets the browser benchmark distinguish PDF.js document open from page raster work.
+	performance.clearMarks('preview-range-document-start');
+	performance.clearMarks('preview-range-document-open');
+	performance.mark('preview-range-document-start');
 	const transport = new pdfjs.PDFDataRangeTransport(source.byteLength, new Uint8Array(), false);
 	let task: PDFDocumentLoadingTask | null = null;
 	transport.requestDataRange = (begin, end) => { void source.fetchRange(begin, end, signal).then((bytes) => transport.onDataRange(begin, bytes)).catch(() => { void task?.destroy(); }); };
 	task = pdfjs.getDocument({ range: transport, disableStream: true, disableAutoFetch: true, rangeChunkSize: PDF_RANGE_CHUNK_SIZE, ...PDFJS_RESOURCES });
+	void task.promise.then(() => performance.mark('preview-range-document-open'), () => undefined);
 	return task;
 }
 

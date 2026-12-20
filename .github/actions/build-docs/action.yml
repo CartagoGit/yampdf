@@ -1,8 +1,19 @@
 name: Build and verify YamPdf Docs
 description: Check the Docs browser behavior, verify offline Playground results, and build the static Pages artifact.
+inputs:
+  revision:
+    description: Exact checked-out commit for the Docs and Playground build.
+    default: ${{ github.sha }}
 runs:
   using: composite
   steps:
+    - name: Verify the exact Docs source revision
+      shell: bash
+      env:
+        DOCS_PLAYGROUND_REVISION: ${{ inputs.revision }}
+      run: |
+        test "$(git rev-parse HEAD)" = "$DOCS_PLAYGROUND_REVISION"
+        echo "Verified Docs source revision: $DOCS_PLAYGROUND_REVISION"
     - uses: oven-sh/setup-bun@v2
       with:
         bun-version: 1.4.3
@@ -76,7 +87,9 @@ runs:
       run: bun run toolbox build
     - name: Verify the exact revision's SDK playground examples offline
       shell: bash
-      run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"
+      env:
+        DOCS_PLAYGROUND_REVISION: ${{ inputs.revision }}
+      run: bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"
     - name: Restore a successful package download snapshot
       env:
         GH_TOKEN: ${{ github.token }}
@@ -101,7 +114,7 @@ runs:
       run: bun run docs:build
       env:
         DOCS_BASE: /yampdf/
-        DOCS_PLAYGROUND_REVISION: ${{ github.sha }}
+        DOCS_PLAYGROUND_REVISION: ${{ inputs.revision }}
     - name: Validate repository documentation and workflow
       shell: bash
       run: bun run validate

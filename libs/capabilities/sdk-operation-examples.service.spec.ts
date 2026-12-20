@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { resolve } from 'node:path';
 import { compileCapabilityCatalog } from './capability-compiler.service.ts';
 import { buildSdkOperationExample } from './sdk-operation-examples.service.ts';
+import { selectSdkExecution } from './sdk-execution.model.ts';
 import { sdkExampleSetup, sdkSetupRows } from './sdk-source.registry.ts';
 import type { PackageInstallation } from '../package-downloads/downloads.model.ts';
 
@@ -21,6 +22,35 @@ describe('shared SDK operation examples', () => {
 		expect(buildSdkOperationExample(catalog, 'go', 'merge')?.source).toContain('.MergeBytes(');
 		expect(buildSdkOperationExample(catalog, 'dotnet', 'merge')?.source).toContain('.MergeBytesAsync(');
 		expect(buildSdkOperationExample(catalog, 'java', 'merge')?.source).toContain('.mergeBytes(');
+	});
+
+	test('exposes actual compiled SDK methods separately from installed execution', () => {
+		const methods = {
+			go: { render: 'Render', mergeFiles: 'MergeFiles', inspect: 'Inspect', save: 'Save' },
+			dotnet: { render: 'RenderAsync', mergeFiles: 'MergeFilesAsync', inspect: 'InspectAsync', save: 'SaveAsync' },
+			java: { render: 'render', renderBatch: 'renderBatch', repeat: 'repeat', mergeFiles: 'mergeFiles', inspect: 'inspect' },
+		};
+		for (const [language, operations] of Object.entries(methods)) {
+			for (const [operation, method] of Object.entries(operations)) {
+				const example = buildSdkOperationExample(catalog, language, operation);
+				expect(example?.source).toContain(`.${method}(`);
+				expect(example?.setup.needsWorker).toBe(true);
+				expect(example?.setup.needsBrowser).toEqual(['render', 'renderBatch', 'repeat'].includes(operation));
+				expect(example?.resultKind).toEqual(['render', 'renderBatch', 'repeat'].includes(operation) ? 'pdf' : 'json');
+			}
+		}
+		expect(selectSdkExecution(catalog, 'go', 'render').ok).toBe(false);
+		expect(selectSdkExecution(catalog, 'java', 'render').ok).toBe(false);
+		expect(selectSdkExecution(catalog, 'dotnet', 'render').ok).toBe(true);
+		expect(buildSdkOperationExample(catalog, 'go', 'repeat')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'dotnet', 'renderBatch')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'java', 'save')).toBeNull();
+		const unavailable = structuredClone(catalog);
+		unavailable.operations.find(({ id }) => id === 'render')!.available = false;
+		expect(buildSdkOperationExample(unavailable, 'go', 'render')).toBeNull();
+		const mismatched = structuredClone(catalog);
+		mismatched.languages.find(({ id }) => id === 'java')!.operations.mergeFiles = 'mergeBytes';
+		expect(buildSdkOperationExample(mismatched, 'java', 'mergeFiles')).toBeNull();
 	});
 
 	test('uses exact descriptor exports and idiomatic binding signatures', () => {

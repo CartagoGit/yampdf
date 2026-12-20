@@ -32,6 +32,35 @@ def obj_ref(obj):
     return obj.idnum, obj.generation
 
 
+def ordered_pages(page_ref, parent_ref, visited, stats, depth=0):
+    """Independently verify and traverse the PDF tree, including legacy flat roots."""
+    identity = obj_ref(page_ref)
+    require(identity not in visited, "page tree contains a cycle or duplicate reference")
+    require(depth <= 64, "page tree exceeds the oracle depth limit")
+    visited.add(identity)
+    node = page_ref.get_object()
+    if parent_ref is None:
+        require("/Parent" not in node, "root page tree has a parent")
+    else:
+        require(obj_ref(node.raw_get("/Parent")) == obj_ref(parent_ref), "page tree parent backlink differs")
+    stats["depth"] = max(stats["depth"], depth)
+    if node["/Type"] == "/Page":
+        require(parent_ref is not None, "page tree root is a leaf")
+        yield page_ref
+        return
+    require(node["/Type"] == "/Pages", "page tree contains an invalid node type")
+    kids = node["/Kids"]
+    require(len(kids) > 0, "page tree has an empty branch")
+    stats["maxFanout"] = max(stats["maxFanout"], len(kids))
+    stats["internalNodes"] += 1
+    actual_count = 0
+    for child in kids:
+        for page in ordered_pages(child, page_ref, visited, stats, depth + 1):
+            actual_count += 1
+            yield page
+    require(actual_count == int(node["/Count"]), "page tree subtree Count differs")
+
+
 def page_text(stream):
     remaining = b""
     while chunk := stream.read(64 * 1024):
@@ -128,28 +157,31 @@ def inspect(path, expectation_path, count):
     qpdf_ms = (time.monotonic() - started) * 1_000
     qpdf_peak_rss = resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss
 
-    # The native writer emits flat Pages/Kids and AcroForm/Fields arrays.
-    # Increase only this parser limit to the exact declared large workload.
+    # Legacy flat Pages/Kids and the AcroForm/Fields array can contain every
+    # page. Increase only this parser limit to the exact declared workload.
     array_limit = max(get_configuration().array_maximum_element_count, count)
     overwrite_configuration(array_maximum_element_count=array_limit)
     with open(path, "rb") as source, open(expectation_path, encoding="utf-8") as expectations:
         # Passing a seekable file avoids reading the entire output as a bytes
-        # object. The index and both flat reference arrays are count-bounded.
+        # object. Traverse the tree in order and retain only references and
+        # the active branch while verifying its leaves.
         reader = PdfReader(source, strict=True)
         catalog = reader.root_object
-        page_tree = catalog["/Pages"]
-        pages = page_tree["/Kids"]
+        page_tree_ref = catalog.raw_get("/Pages")
+        page_tree = page_tree_ref.get_object()
+        tree_stats = {"depth": 0, "maxFanout": 0, "internalNodes": 0}
+        pages = ordered_pages(page_tree_ref, None, set(), tree_stats)
         require("/AcroForm" in catalog, "output has no registered AcroForm")
         form = catalog["/AcroForm"]
         fields = form["/Fields"]
-        require(count == int(page_tree["/Count"]) == len(pages) == len(fields), "page or field count differs")
+        require(count == int(page_tree["/Count"]) == len(fields), "page or field count differs")
         text_check = subprocess.Popen(
             ["pdftotext", "-layout", path, "-"], stdout=subprocess.PIPE
         ) if qpdf_mode == "--check" else nullcontext()
         with text_check as poppler:
             try:
                 texts = page_text(poppler.stdout) if poppler else None
-                for number, (page, field) in enumerate(zip(pages, fields), start=1):
+                for number, (page, field) in enumerate(zip(pages, fields, strict=True), start=1):
                     line = expectations.readline()
                     require(bool(line), "expectations ended before the measured page count")
                     expected = json.loads(line)
@@ -159,7 +191,7 @@ def inspect(path, expectation_path, count):
                         require(text is not None, f"page {number}: no text page from Poppler")
                     inspect_page(reader, page, field, form, expected, text)
                     if number % CACHE_INTERVAL == 0:
-                        # Keep the parsed xref and independent page/field lists.
+                        # Keep the parsed xref, tree references and field list.
                         # Parsed leaf objects are disposable after verification.
                         reader.resolved_objects.clear()
                 require(not expectations.readline(), "expectations exceed the measured page count")
@@ -187,6 +219,7 @@ def inspect(path, expectation_path, count):
         "verificationMs": (time.monotonic() - started) * 1_000,
         "verificationPeakCgroupBytes": cgroup_peak_bytes(),
         "pagesVerified": count,
+        "pageTree": tree_stats,
     }
 
 

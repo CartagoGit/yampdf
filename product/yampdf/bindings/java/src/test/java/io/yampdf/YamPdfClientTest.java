@@ -49,6 +49,13 @@ public final class YamPdfClientTest {
             System.out.println("Java legacy catalog capability guard: PASS");
             return;
         }
+        if (args.length == 2 && "--render".equals(args[0])) {
+            Path temp = Path.of(args[1]);
+            Files.createDirectories(temp);
+            verifyNeutralRendering(temp);
+            System.out.println("Java neutral render, ordered batch, repeat, malformed request and timeout/reap: PASS");
+            return;
+        }
         boolean installed = args.length == 2 && "--installed".equals(args[0]);
         boolean environmentOnly = args.length >= 2 && args.length <= 3 && "--environment".equals(args[0]);
         if (!installed && !environmentOnly && args.length != 1) throw new IllegalArgumentException("expected [--installed|--environment] and one temporary directory");
@@ -86,8 +93,10 @@ public final class YamPdfClientTest {
         Files.write(byteOutput, byBytes);
         assertBoxes(expected, boxes(client.inspect(byteOutput)), "ordered byte merge");
 
+        verifyWindowsReceiptPaths();
+        verifyDestinationMerge(client, temp, first, second, expected);
         if (installed) {
-            System.out.println("Java installed worker smoke: default lookup, ordered merge and inspection: PASS");
+            System.out.println("Java installed worker smoke: default lookup, ordered merge, destination publication and inspection: PASS");
             return;
         }
 
@@ -99,9 +108,227 @@ public final class YamPdfClientTest {
         verifyExplicitFrameStatus(temp, firstBytes);
         verifyStderrIsNotExposed(temp, firstBytes);
         verifyTimeoutAndReap(temp, firstBytes);
+        verifyFileMergeReceiptAndTimeout(temp, first, second);
         verifyMissingWorker(temp);
         if (java.io.File.separatorChar == '/') verifyWorkerEnvironmentLaunch(temp, null);
-        System.out.println("Java worker smoke: ordered merge bytes/paths, inspection, concurrency, limits, diagnostic, explicit frame status, timeout/reap, missing worker: PASS");
+        System.out.println("Java worker smoke: ordered merge bytes/paths/destination, overwrite, geometry, receipts, inspection, concurrency, limits, diagnostic, explicit frame status, timeout/reap, missing worker: PASS");
+    }
+
+    private static void verifyNeutralRendering(Path temp) throws Exception {
+        YamPdfClient client = new YamPdfClient();
+        String a5 = "{\"html\":\"<p>JAVA_RENDER_A5</p>\",\"size\":\"A5\",\"network\":false}";
+        String a4 = "{\"html\":\"<p>JAVA_BATCH_A4</p>\",\"size\":\"A4\",\"network\":false}";
+        Path single = temp.resolve("render.pdf");
+        Files.write(single, client.render(a5));
+        List<Box> a5Boxes = boxes(client.inspect(single));
+        assertPaper(a5Boxes, 148, 210, "A5 render");
+
+        Path neutral = temp.resolve("neutral.pdf");
+        Files.write(neutral, client.renderNeutral("{\"contractVersion\":0,\"operation\":\"render\"," + a5.substring(1)));
+        assertBoxes(a5Boxes, boxes(client.inspect(neutral)), "exact neutral render");
+
+        Path batch = temp.resolve("batch.pdf");
+        Files.write(batch, client.renderBatch("{\"documents\":[" + a5 + "," + a4 + "],\"repeatOrder\":\"sequential\"}"));
+        List<Box> batchBoxes = boxes(client.inspect(batch));
+        if (batchBoxes.size() != 2) throw new AssertionError("batch must render two ordered pages");
+        assertBoxes(a5Boxes, List.of(batchBoxes.get(0)), "first batch page");
+        assertPaper(List.of(batchBoxes.get(1)), 210, 297, "second batch page");
+
+        Path repeat = temp.resolve("repeat.pdf");
+        Files.write(repeat, client.repeat("{\"html\":\"<p>JAVA_REPEAT_PAGE</p>\",\"size\":\"A5\",\"network\":false,\"repeat\":{\"count\":3}}"));
+        assertBoxes(List.of(a5Boxes.get(0), a5Boxes.get(0), a5Boxes.get(0)), boxes(client.inspect(repeat)), "three repeated pages");
+        expectCode("INVALID_INPUT", () -> client.render("{\"html\":42}"));
+        expectCode("INVALID_INPUT", () -> client.renderBatch("{\"documents\":[42]}"));
+        expectCode("INVALID_INPUT", () -> client.repeat("{\"html\":\"<p>bad count</p>\",\"repeat\":{\"count\":0}}"));
+        verifyRenderPreflightAndTransport(temp);
+    }
+
+    private static void assertPaper(List<Box> boxes, double width, double height, String label) {
+        if (boxes.size() != 1 || Math.abs(boxes.get(0).width - width) > 1 || Math.abs(boxes.get(0).height - height) > 1) {
+            throw new AssertionError(label + " has incorrect page geometry: " + boxes);
+        }
+    }
+
+    private static void verifyRenderPreflightAndTransport(Path temp) throws Exception {
+        Path request = temp.resolve("captured-render.json");
+        Path frame = temp.resolve("render-diagnostic.bin");
+        Files.write(frame, errorFrame("INVALID_INPUT", "render", "captured render"));
+        Path worker = script(temp.resolve("render-capture-worker"),
+            "cat > " + shellQuote(request.toString()) + "\ncat " + shellQuote(frame.toString()) + "\n");
+        YamPdfClient capture = new YamPdfClient(worker);
+        for (String invalid : List.of("[]", "{", "{}{}", "{\"operation\":\"merge\"}", "{\"contractVersion\":1}",
+                "{\"contractVersion\":0,\"contractVersion\":0}", "{\"data\":{\"a\":1,\"a\":2}}")) {
+            expectCode("INVALID_INPUT", () -> capture.render(invalid));
+        }
+        expectCode("INVALID_INPUT", () -> capture.renderNeutral("{\"operation\":\"render\"}"));
+        expectCode("INVALID_INPUT", () -> capture.renderNeutral("{\"contractVersion\":0,\"operation\":\"merge\"}"));
+        YamPdfException large = expectCode("INVALID_INPUT", () -> capture.repeat("{\"repeat\":{\"count\":100000,\"allowLargeOutput\":true}}"));
+        if (!"repeat".equals(large.operation()) || !large.getMessage().contains("file receipt")) throw new AssertionError("missing large repeat diagnostic");
+        if (Files.exists(request)) throw new AssertionError("malformed render input launched the worker");
+
+        String decimal = "0.123456789012345678901234567890";
+        YamPdfException captured = expectCode("INVALID_INPUT", () -> capture.render("{\"operation\":\"render\",\"contractVersion\":0,\"html\":\"<p>capture</p>\",\"data\":{\"decimal\":" + decimal + "}}"));
+        if (!"render".equals(captured.operation()) || !captured.getMessage().contains("captured render")) throw new AssertionError("render diagnostic was lost");
+        try (JsonParser parser = WorkerTransportService.requestJsonFactory().createParser(ObjectReadContext.empty(), Files.readString(request))) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("captured request root is not an object");
+            Map<String, Object> fields = new LinkedHashMap<>();
+            boolean decimalSeen = false;
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String name = parser.currentName();
+                JsonToken value = parser.nextToken();
+                if ("data".equals(name)) {
+                    if (value != JsonToken.START_OBJECT || parser.nextToken() != JsonToken.PROPERTY_NAME || !"decimal".equals(parser.currentName())) throw new AssertionError("missing nested decimal");
+                    if (parser.nextToken() != JsonToken.VALUE_NUMBER_FLOAT || parser.getDecimalValue().compareTo(new java.math.BigDecimal(decimal)) != 0) throw new AssertionError("neutral number lost precision");
+                    if (parser.nextToken() != JsonToken.END_OBJECT) throw new AssertionError("invalid nested object");
+                    decimalSeen = true;
+                } else if (value == JsonToken.VALUE_STRING) fields.put(name, parser.getString());
+                else if (value == JsonToken.VALUE_NUMBER_INT) fields.put(name, parser.getIntValue());
+                else throw new AssertionError("unexpected request field: " + name);
+            }
+            if (!decimalSeen || !fields.equals(Map.of("contractVersion", 0, "operation", "render", "html", "<p>capture</p>")) || parser.nextToken() != null) {
+                throw new AssertionError("neutral render fields changed: " + fields);
+            }
+        }
+        Path pidFile = temp.resolve("render-timeout.pid");
+        Path sleeper = script(temp.resolve("render-timeout-worker"), "echo $$ > " + shellQuote(pidFile.toString()) + "\nexec sleep 30\n");
+        YamPdfException timeout = expectCode("RENDER_TIMEOUT", () -> new YamPdfClient(sleeper, Duration.ofMillis(200)).render("{\"html\":\"<p>timeout</p>\"}"));
+        if (!"render".equals(timeout.operation())) throw new AssertionError("render timeout lost operation");
+        long pid = Long.parseLong(Files.readString(pidFile).trim());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false) && System.nanoTime() < deadline) Thread.sleep(10);
+        if (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) throw new AssertionError("render worker was not reaped");
+    }
+
+    private static void verifyWindowsReceiptPaths() {
+        String drive = "C:\\work\\merged.pdf";
+        String unc = "\\\\server\\share\\merged.pdf";
+        String longPath = "C:\\" + ("directory-" + "x".repeat(95) + "\\").repeat(3) + "merged.pdf";
+        Map<String, String> paths = Map.of(
+            "\\\\?\\" + drive, drive,
+            "\\\\?\\UNC\\server\\share\\merged.pdf", unc,
+            "\\\\?\\unc\\server\\share\\merged.pdf", unc,
+            "\\\\?\\" + longPath, longPath,
+            drive, drive, unc, unc,
+            "/tmp/pdf/merged.pdf", "/tmp/pdf/merged.pdf",
+            "relative.pdf", "relative.pdf"
+        );
+        for (Map.Entry<String, String> entry : paths.entrySet()) {
+            if (!entry.getValue().equals(YamPdfClient.windowsReceiptPath(entry.getKey()))) {
+                throw new AssertionError("Windows receipt path changed identity or contents");
+            }
+        }
+        for (String invalid : List.of("\\\\?\\Volume{123}\\merged.pdf", "\\\\?\\GLOBALROOT\\Device\\merged.pdf",
+            "\\\\.\\C:\\merged.pdf", "\\\\?\\UNC\\server\\share", "\\\\?\\UNC\\\\share\\merged.pdf",
+            "\\\\?\\C:merged.pdf", "\\\\?\\1:\\merged.pdf", "\\\\?\\C:\\folder.\\merged.pdf",
+            "\\\\?\\C:\\folder \\merged.pdf", "\\\\?\\C:\\..\\merged.pdf", "\\\\?\\C:\\folder\\\\merged.pdf",
+            "\\\\?\\C:\\merged.pdf ", "\\\\?\\C:\\folder/merged.pdf")) {
+            try {
+                YamPdfClient.windowsReceiptPath(invalid);
+                throw new AssertionError("accepted an ambiguous Windows receipt path: " + invalid);
+            } catch (IllegalArgumentException expected) { /* Refused before NIO can reinterpret it. */ }
+        }
+    }
+
+    private static void verifyDestinationMerge(YamPdfClient client, Path temp, Path first, Path second, List<Box> expected) throws IOException {
+        Path output = temp.resolve("merged-destination.pdf");
+        List<Path> paths = List.of(first, second);
+        List<Path> reversed = List.of(second, first);
+        Path published = client.mergeFiles(new java.util.LinkedList<>(paths), output);
+        if (!Files.isSameFile(published, output)) throw new AssertionError("file merge did not return the published destination");
+        assertBoxes(expected, boxes(client.inspect(published)), "ordered destination merge");
+        if (java.io.File.separatorChar == '\\') {
+            Path longDirectory = temp;
+            for (int index = 0; index < 3; index++) longDirectory = longDirectory.resolve("directory-" + "x".repeat(95));
+            Files.createDirectories(longDirectory);
+            Path longOutput = longDirectory.resolve("merged-destination.pdf");
+            if (longOutput.toAbsolutePath().toString().length() <= 260) throw new AssertionError("long-path fixture is too short");
+            Path longPublished = client.mergeFiles(paths, longOutput);
+            if (!Files.isSameFile(longPublished, longOutput)) throw new AssertionError("long destination path identity changed");
+            assertBoxes(expected, boxes(client.inspect(longPublished)), "long destination merge");
+        }
+        byte[] original = Files.readAllBytes(output);
+        expectFileMergeCode("IO_ERROR", () -> client.mergeFiles(reversed, output));
+        if (!Arrays.equals(original, Files.readAllBytes(output))) throw new AssertionError("refused overwrite changed the destination");
+        if (!Files.isSameFile(client.mergeFiles(reversed, output, true, 60000), published)) {
+            throw new AssertionError("explicit overwrite did not return the published destination");
+        }
+        assertBoxes(List.of(expected.get(1), expected.get(0)), boxes(client.inspect(output)), "explicit overwrite order");
+        byte[] replacement = Files.readAllBytes(output);
+        expectFileMergeCode("IO_ERROR", () -> client.mergeFiles(List.of(first, temp.resolve("missing.pdf")), output, true, 60000));
+        if (!Arrays.equals(replacement, Files.readAllBytes(output))) throw new AssertionError("failed merge replaced the previous destination");
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(List.of(), output));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(null, output));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(
+            java.util.Collections.nCopies(InlinePdfLimitsConstant.MAX_FILE_MERGE_INPUTS + 1, first), output));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(Arrays.asList(first, null), output));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(List.of(Path.of("")), output));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(paths, Path.of("")));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(paths, null));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(paths, output, true, 0));
+        expectFileMergeCode("INVALID_INPUT", () -> client.mergeFiles(paths, output, true, InlinePdfLimitsConstant.FILE_MERGE_DEADLINE_MS + 1));
+        if (!Arrays.equals(replacement, Files.readAllBytes(output))) throw new AssertionError("invalid request changed the destination");
+    }
+
+    private static void verifyFileMergeReceiptAndTimeout(Path temp, Path first, Path second) throws Exception {
+        Path output = temp.resolve("synthetic-file-merge.pdf");
+        Path request = temp.resolve("file-merge-request.json");
+        Path frame = temp.resolve("file-merge-receipt.bin");
+        Path worker = script(temp.resolve("file-merge-receipt-worker"),
+            "cat > " + shellQuote(request.toString()) + "\ncat " + shellQuote(frame.toString()) + "\n");
+        YamPdfClient synthetic = new YamPdfClient(worker);
+        List<Path> inputs = List.of(first, second);
+        for (String invalid : List.of("{}", "{\"path\":null}", "{\"path\":3}", "{\"path\":\"\"}",
+                "{\"path\":\"one\",\"path\":\"two\"}", "{\"path\":\"one\"}{}", "[]", "{")) {
+            Files.write(frame, jsonFrame(invalid));
+            expectFileMergeCode("IO_ERROR", () -> synthetic.mergeFiles(inputs, output));
+        }
+        Files.write(frame, jsonFrame("{\"path\":\"published.pdf\"}"));
+        if (!synthetic.mergeFiles(inputs, output, true, 1).equals(Path.of("published.pdf"))) {
+            throw new AssertionError("file merge receipt did not return the worker path");
+        }
+        try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), Files.readString(request))) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("invalid file merge request");
+            Map<String, Object> fields = new LinkedHashMap<>();
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String field = parser.currentName();
+                JsonToken value = parser.nextToken();
+                if (value == JsonToken.START_ARRAY) {
+                    List<String> paths = new ArrayList<>();
+                    while (parser.nextToken() == JsonToken.VALUE_STRING) paths.add(parser.getString());
+                    fields.put(field, paths);
+                } else if (value == JsonToken.VALUE_STRING) fields.put(field, parser.getString());
+                else if (value == JsonToken.VALUE_NUMBER_INT) fields.put(field, parser.getIntValue());
+                else if (value == JsonToken.VALUE_TRUE || value == JsonToken.VALUE_FALSE) fields.put(field, value == JsonToken.VALUE_TRUE);
+                else throw new AssertionError("unexpected file merge request field " + field);
+            }
+            if (!fields.equals(Map.of("contractVersion", InlinePdfLimitsConstant.CONTRACT_VERSION, "operation", "mergeFiles",
+                    "filePaths", List.of(first.toString(), second.toString()), "outputPath", output.toString(), "overwrite", true, "deadlineMs", 1))) {
+                throw new AssertionError("file merge request did not preserve the neutral contract: " + fields);
+            }
+        }
+        Path sleeper = script(temp.resolve("file-merge-timeout-worker"), "cat >/dev/null\nexec sleep 30\n");
+        YamPdfException timeout = expectFileMergeCode("RENDER_TIMEOUT", () ->
+            new YamPdfClient(sleeper, Duration.ofMillis(200)).mergeFiles(inputs, output));
+        if (!timeout.getMessage().contains("cleanup reserve")) throw new AssertionError("file merge timeout lost reap status");
+        // A short native deadline still has the schema-derived transport grace when using the default client.
+        long started = System.nanoTime();
+        expectFileMergeCode("RENDER_TIMEOUT", () -> new YamPdfClient(sleeper).mergeFiles(inputs, output, false, 1));
+        long elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started);
+        if (elapsedMs < InlinePdfLimitsConstant.FILE_MERGE_TRANSPORT_GRACE_MS / 2 || elapsedMs > 15000) {
+            throw new AssertionError("default file merge transport did not apply native deadline plus grace: " + elapsedMs + "ms");
+        }
+    }
+
+    private static byte[] jsonFrame(String json) {
+        byte[] payload = json.getBytes(StandardCharsets.UTF_8);
+        byte[] header = headerFrame(("{\"ok\":true,\"kind\":\"json\",\"payloadLength\":" + payload.length + "}").getBytes(StandardCharsets.UTF_8));
+        return ByteBuffer.allocate(header.length + payload.length).put(header).put(payload).array();
+    }
+
+    private static YamPdfException expectFileMergeCode(String code, Runnable action) {
+        YamPdfException error = expectCode(code, action);
+        if (!"mergeFiles".equals(error.operation())) throw new AssertionError("file merge diagnostic lost operation", error);
+        return error;
     }
 
     private static void verifyConcurrentCalls(YamPdfClient client, byte[] first, byte[] second, List<Box> expected) throws Exception {

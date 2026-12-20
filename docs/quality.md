@@ -569,3 +569,379 @@ Each run retains `summary.json`, ordered expectations and the exact downloaded
 PDF under `.cache/yampdf/benchmarks/`. Set `YAMPDF_PREVIEW_MERGE_EVIDENCE_DIR`
 to preserve the evidence in a separate directory. Generated source files and
 server-owned publication staging are removed after the run.
+
+### Paired local Preview queue and Blob preparation measurement
+
+The synchronous preparation from `13dc52ebb` was compared with the queue
+validation and 2,048-file Blob assembly batches in proposal `v-c2c635eb` S2.
+The original queue validator and synchronous Blob path were restored for the
+baseline in the owned worktree, while both runs used the same updated
+measurement harness. Each used the same deterministic physical files, pinned
+Chromium 158.0.8127.107 (binary SHA-256
+`b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614`),
+Bun 1.4.5, WSL2 Linux x64 and identical pinned worker bytes SHA-256
+`45c2ff8d59778efcfed09d747fe9f297a8de82b8f5f0f38bc875592b440c25ed`.
+The checkout core manifest was 0.14.0. The worker predates the release version
+bump and does not expose an independently queryable package version; its exact
+binary digest is the identity for the paired comparison. The historical sample
+above uses a different worker digest.
+
+| Local Preview measurement (seconds) | 1,000 synchronous | 1,000 batched | 150,000 synchronous | 150,000 batched |
+| --- | ---: | ---: | ---: | ---: |
+| Physical intake including CDP | 0.820 | 0.733 | 123.019 | 115.258 |
+| CDP set-file-input command elapsed | 0.708 | 0.628 | 118.854 | 111.322 |
+| Browser change event to queue DOM ready | 0.301 | 0.317 | 65.912 | 63.754 |
+| Client preparation | 0.034 | 0.018 | 2.946 | 2.499 |
+| Largest UI heartbeat gap | 0.071 | 0.051 | 3.153 | 0.091 |
+| Upload and private staging | 0.295 | 0.407 | 71.926 | 79.043 |
+| Native worker call | 0.258 | 0.106 | 12.346 | 38.786 |
+| Request to response headers | 0.851 | 0.660 | 127.127 | 168.203 |
+| PDF.js document open | 0.350 | 0.146 | 10.423 | 9.069 |
+| Document open to first published canvas | 0.723 | 0.220 | 21.496 | 21.916 |
+| Headers to first published canvas | 1.194 | 0.402 | 31.928 | 30.993 |
+| Submit to first published canvas | 2.078 | 1.080 | 162.001 | 201.696 |
+
+The CDP command elapsed and browser change-to-DOM measurements overlap, and
+must not be added. The latter includes browser FileList conversion, model
+processing and DOM updates. Separate instrumentation of those phases would be
+needed to attribute the small observed intake difference. The batched Blob
+assembly lowered the large-case observed client preparation by 15.2% and the
+largest heartbeat gap by 97.1%. It preserves the same framed standard Blob and
+allows cancellation at browser task yields between chunks. The native worker
+call and server timing varied considerably on this shared host; these are
+single observations, with no demonstrated end-to-end speedup or first-canvas
+optimization.
+
+| 150,000-file browser process tree sampled peak RSS (bytes) | Synchronous | Batched |
+| --- | ---: | ---: |
+| Overall | 3,976,781,824 | 3,778,613,248 |
+| Intake | 2,052,149,248 | 2,069,049,344 |
+| Client preparation | 3,841,613,824 | 3,759,902,720 |
+| Upload and merge | 3,976,781,824 | 3,736,178,688 |
+| Range viewer | 3,780,464,640 | 3,778,613,248 |
+| Export | 3,648,696,320 | 3,678,420,992 |
+
+Phase tags follow browser state observed through CDP polling and therefore
+approximate the transitions. The 250 ms process-tree samples include shared
+resident pages and can miss shorter peaks. Overall sampled browser RSS was
+5.0% lower in the batched case. The receipts also retain sampled server and
+worker RSS and shared filesystem deltas.
+
+Both 150,000-file cases issued exactly 295 validated HTTP 206 responses,
+with Resource Timing recording 154,485,925 actual response body bytes and
+154,574,425 transfer bytes through first canvas; all response body bytes were
+already completed at document open. Both 1,000-file cases issued two ranges
+and 987,998 response body bytes. The browser continues to use strict range
+identity validation and disables PDF.js streaming and automatic prefetch.
+The 150,000-page demand pattern is explained by the retained PDF structure and
+pinned PDF.js 6.5.438 implementation. The PDF has one flat `/Pages` root with
+150,000 direct `/Kids` refs and catalog `/AcroForm /Fields` with 150,000 refs.
+PDF.js `Catalog.getPageDict` starts fetches for every direct top-level kid as
+`initDocument` checks the first and last pages; the page annotation parser also
+waits for the global `fieldObjects` collection, which walks the AcroForm fields.
+The document-open and raster phases therefore warrant independent native
+page-tree and form analysis. Chunk geometry and annotation behavior were
+retained to preserve exact identity and visible form appearance.
+
+All four independent oracles passed with complete ordered page, geometry,
+marker, link and editable field checks. Both 150,000-file inputs matched the
+historical SHA-256 ordered corpus and framed digest stated above; both exported
+exactly the historical PDF SHA-256 `85767c2ce15214b0667d58d61f2c5953e3f2d800de372115adef09335a8db718`.
+Both 1,000-file exports matched the historical 987,998-byte PDF SHA-256
+`d9cd3b48ca56de1e51961c07f7ffdd8e2a482742008024cf7643ce8d132e0cc7`.
+The four receipts, ordered expectations and exact downloaded PDFs are retained
+in `.cache/yampdf/checkpoints/v-c2c635eb-S2/{synchronous,chunked}/`, including
+individual request ranges, actual transfer sizes, document-open marks and
+phase-tagged RSS. The same normal and opt-in benchmark commands above generate
+comparable evidence.
+
+### Bounded small-file staging measurement
+
+Proposal `v-c2c635eb` S1 compared serial staging with bounded exclusive writes
+for files up to 64 KiB. The selected width is 32 writes (at most 2 MiB of
+owned small-file buffers); larger files retain the streaming path. The direct
+measurement passed one `Request` backed by the same locally materialized
+197,362,504-byte framed corpus to `mergeLocalFiles` in each run, exercising
+private input staging, worker execution, input cleanup and output hashing.
+It excluded Chromium selection, HTTP upload and viewer work. The frame file's
+SHA-256 was checked before every measurement and the output identity after
+worker completion. All nine runs used the pinned worker digest above and
+produced the exact 150,000-page, 154,485,925-byte PDF with the same framed and
+output SHA-256 values as the paired browser measurements. Baseline and width-32
+measurements were ordered A-B-B-A before additional width comparisons.
+
+| Direct staging width | Upload and staging observations (s) | Entire service call observations (s) | Sampled Bun process RSS (bytes) |
+| --- | --- | --- | --- |
+| Serial baseline | 47.881, 40.769 | 65.382, 108.087 | 185,548,800; 162,131,968 |
+| 8 | 10.138, 10.521 | 57.961, 28.346 | 191,954,944; 162,476,032 |
+| 16 | 7.654, 15.298 | 25.359, 56.421 | 190,476,288; 193,265,664 |
+| 32 | 7.065, 6.814, 9.010 | 51.188, 26.081, 51.489 | 180,457,472; 169,885,696; 167,559,168 |
+
+Across these samples width 32 produced consistently shorter staging than the
+serial baseline, with the highest width-32 staging time 9.010 s compared with
+40.769 s for the fastest serial sample. The lower widths also improved staging, with the two width-16 samples showing
+particularly large variation. The
+250 ms RSS samples here measure only the direct Bun service process, excluding
+the native worker; they are not comparable to the browser benchmark's
+process-tree peaks. Receipts capture host load, available memory, filesystem
+free space and dirty/cached pages at admission, upload completion and return.
+The host load and native worker duration varied substantially, so these
+observations establish the staging improvement without implying a general
+end-to-end acceleration.
+
+The full browser S1 qualification retained synchronous client preparation to
+isolate server staging. Its exact-worker 1,000-file baseline and candidate
+staging observations were 0.339 s and 0.172 s, respectively, and both
+independent oracles verified all 1,000 pages. Against the 150,000-file
+synchronous-client baseline above, observed staging fell from 71.926 s to
+57.907 s, but submit-to-first-canvas rose from 162.001 s to 184.184 s and the
+native worker call varied from 12.346 s to 56.625 s. The browser and Preview
+plus worker sampled tree RSS peaks were 4,034,379,776 bytes and 699,334,656 bytes
+in the S1 candidate. The complete independent oracle verified each of the
+150,000 output pages, including geometry, order, links and forms. The export
+hash was unchanged. These full browser observations do not establish an
+end-to-end improvement. The separate direct measurements support retaining the
+bounded staging implementation.
+
+The focused merge-session and PDF-range suite passed 16 tests (237 assertions),
+including interrupted, stale and failed writes with deterministic cleanup. The
+normal performance suite passed two tests (208 assertions) with the opt-in case
+skipped, and the separate 150,000-file browser stress passed (36 assertions).
+`bun run typecheck` and `bun run validate` both passed.
+
+The browser receipts, independent oracles, nine direct receipts, direct harness
+and host measurements are retained under
+`.cache/yampdf/checkpoints/release-0.35.0/s1-*`. The exact matched synchronous
+baseline receipts are also retained there as `s1-s2-comparable-baseline-*`.
+
+### Bounded Pages tree and actual reader locality
+
+Proposal `v-1ce5b491` S2 compared the original flat Pages tree worker with the
+bounded fanout-128 worker on the same Preview source (`8d7359352`), staged
+upload implementation and batched client preparation. Each variant submitted
+real physical files through the browser picker and exact range publication.
+The baseline worker digest was `45c2ff8d59778efcfed09d747fe9f297a8de82b8f5f0f38bc875592b440c25ed`;
+the bounded worker digest was `30bcf9925ca8afab607bd0dcec0abc3a6ba8cb990fc8505a84f94c7248641626`
+from native source `99113c31df294c853a7540e8424ebe60881ff3ac`. Both were local
+binaries, using the same pinned Chromium 158.0.8127.107, PDF.js 6.5.438, Bun
+1.4.5, WSL2 Linux x64 and independent toolbox described above. The observed
+browser resource timing separates completed response bytes before document open
+from cumulative bytes at first canvas and at a real viewer jump to page 900
+or 135,000. The receipt includes requested byte intervals and response header
+intervals, along with full canvas RGBA hashes measured after the respective
+canvas timing observation.
+
+| Reader measurement | 1,000 flat | 1,000 bounded | 150,000 flat | 150,000 bounded |
+| --- | ---: | ---: | ---: | ---: |
+| Output bytes | 987,998 | 991,456 | 154,485,925 | 155,349,069 |
+| Tree depth / maximum fanout | 1 / 1,000 | 3 / 128 | 1 / 150,000 | 3 / 128 |
+| Completed ranges at document open | 2 | 2 | 295 | 58 |
+| Response body bytes at document open | 987,998 | 991,456 | 154,485,925 | 30,044,237 |
+| Completed ranges at first canvas | 2 | 2 | 295 | 297 |
+| Response body bytes at first canvas | 987,998 | 991,456 | 154,485,925 | 155,349,069 |
+| Transfer bytes at first canvas | 988,598 | 992,056 | 154,574,425 | 155,438,169 |
+| Document open (s) | 0.392 | 0.204 | 8.558 | 1.100 |
+| Open to first canvas (s) | 0.545 | 0.551 | 19.529 | 39.423 |
+| Headers to first canvas (s) | 1.023 | 0.803 | 28.096 | 40.529 |
+| Submit to first canvas (s) | 1.564 | 1.278 | 164.476 | 217.142 |
+| Deep page jump to actual canvas (s) | 0.268 | 0.071 | 0.119 | 0.088 |
+| Additional response bytes during jump | 0 | 0 | 0 | 0 |
+| Mounted sheets / canvases at deep jump | 7 / 1 | 7 / 1 | 7 / 1 | 7 / 1 |
+| Upload and private staging (s) | 0.146 | 0.197 | 66.254 | 100.340 |
+| Native worker invocation (s) | 0.144 | 0.106 | 12.234 | 15.167 |
+
+The 150,000-page bounded tree reduced response body bytes before document open
+by 80.6% and the observed open time by 87.1%, with a 0.56% increase in output
+size. This establishes reader locality during document open. In both rich
+corpora PDF.js then needed the complete file through the first annotated
+canvas. In the 150,000-page bounded case 239 more ranges and 125,304,832 body
+bytes completed after document open. The pinned PDF.js annotation parser
+waits for its global AcroForm `fieldObjects` collection, which walks all
+150,000 registered fields. The bound on page-tree fanout limits the initial
+page traversal while the global form graph remains. Initial visible-canvas
+latency was higher in this bounded run. These single observations took place
+on a shared host with changing filesystem, CPU and memory load. During the
+bounded run, separately observed host load rose from 8.33 at physical picker
+to 33.70 during staging, with available memory falling to about 2.3 GiB; it
+recovered before export. The staging and native call durations also varied.
+The measurements support retaining the page tree for document-open locality,
+without an established first-canvas or end-to-end speedup. Any later page
+window projection must preserve the exported publication and the actual
+widget appearances and inherited resources, with evidence of visual fidelity.
+
+| 150,000-file sampled process-tree RSS (bytes) | Flat | Bounded |
+| --- | ---: | ---: |
+| Browser overall | 3,714,076,672 | 3,738,791,936 |
+| Browser intake | 1,991,868,416 | 2,058,792,960 |
+| Browser client preparation | 3,681,927,168 | 3,738,791,936 |
+| Browser upload and merge | 3,613,814,784 | 3,716,059,136 |
+| Browser range viewer | 3,714,076,672 | 3,086,077,952 |
+| Browser export | 3,603,619,840 | 3,104,448,512 |
+| Preview and worker overall | 399,347,712 | 400,855,040 |
+
+The measured range-viewer browser peak was 16.9% lower, while overall browser
+peak RSS was slightly higher. RSS is sampled every 250 ms, sums owned process
+resident pages including shared pages, and is tagged with the approximate
+observed phase. Neither large deep jump lasted long enough to obtain a separate
+250 ms RSS sample. The exact strict 206 responses and bounded visible canvas
+count were maintained. Both large output PDFs matched their independently
+verified native-worker SHA-256 values, flat
+`85767c2ce15214b0667d58d61f2c5953e3f2d800de372115adef09335a8db718` and bounded
+`b5ef1082ed7264a4323aa9a70a75a2871c6b66eabf89bcda196851ca191d612c`. The 1,000
+page output hashes were `d9cd3b48ca56de1e51961c07f7ffdd8e2a482742008024cf7643ce8d132e0cc7`
+and `42a1b65c9e8c4f312bee21568aae463f6bdc4d82eed7278ce879e2e1317b0f04`.
+The same ordered fixture/framing digests were preserved within each pair.
+All four independent oracles verified every ordered page, its geometry,
+rotation, content markers, links, registered field values and widget
+appearance streams, as well as recursive page-tree counts and parent links.
+The 1,000-page cases used qpdf `--check` and Poppler text extraction with pypdf.
+The 150,000-page cases used qpdf page count and complete pypdf content-stream
+and structural verification. The separate native S1 attempts at large full
+qpdf validation and Poppler rasterization failed within their resource caps
+(exit 137 and timeout, respectively); no such full large validation is claimed.
+
+Actual full RGBA browser canvas digests matched between flat and bounded
+output on page 1 in both corpora (136 × 293 pixels,
+`940d1fcb80772d9e3f2ad4614571f413c15c8640e97bceb20f6ff2878fdbc560`), page
+900 (242 × 154 pixels,
+`6b5360276bbc24b07ca4fe7579344b1e8b73f8fa7f02934d24977b5d61b8d3c9`), and page
+135,000 (242 × 154 pixels,
+`4811fcd88365981b383fe9ebe2808a8cd893fb5482bf366edfd08a6ae354076a`). These
+were nonblank canvases rendered from the actual range publications after
+operating the viewer's page-jump control. The complete receipts, exported PDFs,
+ordered expectations, oracle outputs and gate logs are retained in
+`.cache/yampdf/checkpoints/release-0.35.0/v-1ce5b491-S2/{flat,balanced}/`.
+
+### Explicit above-cap local Preview merge
+
+Proposal `f-aa63255c` S2 qualified the actual advanced upload path at the
+existing native maximum of 200,000 input files. The local queue retains ordered
+File references and accepts the shared native aggregate limits. A selection
+whose whole framed size exceeds the normal 192 MiB body limit requires an
+explicit per-dialog confirmation; smaller selections always use the existing
+single request. The advanced path submits the ordered size manifest once,
+then whole-file groups sequentially, bounded by 2,048 file handles and the
+server's advertised per-request byte limit. The progress control advances
+only after the server acknowledges the exact ordered file offset and bytes.
+After a failed or cancelled group the client issues a guarded DELETE with a
+separate finite cleanup signal; it does not retry an uncertain chunk. The
+worker runs only on explicit final commit and returns the same immutable
+publication identity contract. The status shows the measured upload/staging,
+native generation and viewer timings separately from the publication's
+existing total generation wall duration.
+
+The real browser measurement used product source commit `d9ac5c79b9cfb3ef3649f4ecb91bf762db3396f4`,
+measurement commit `9bf86083f63f4f0bea16b49bfcae1abba62ddabb`, the shared
+`merge-200000-distinct-file` rich corpus and bounded Pages tree worker SHA-256
+`30bcf9925ca8afab607bd0dcec0abc3a6ba8cb990fc8505a84f94c7248641626`.
+The pinned Chromium, Bun, WSL2 host and independent toolbox were those in the
+paired measurements above. The browser selected 200,000 distinct physical
+files in batches of at most 5,000, kept the queue paginated, explicitly enabled
+the advanced option, and performed no eager `File.arrayBuffer()` calls. The
+actual input digest, including ordered framing, was
+`288c0d6f316ac73a13c3aecb031dc2f4f48124656e82a9f7f4f808a07010c944`;
+the ordered corpus digest was
+`8a765a9af7746d48744177ba2740b91252db7c3946b9cbffe59a45c97ae40b8a`.
+
+| Actual 200,000-file upload | Observation |
+| --- | ---: |
+| Physical and logical input bytes | 262,350,000 |
+| Ordered manifest bytes | 800,004 |
+| Total framed/uploaded body bytes | 263,150,004 |
+| Normal request body limit | 201,326,592 |
+| Bytes above the normal limit | 61,823,412 |
+| HTTP requests (begin / PUT / commit) | 1 / 98 / 1 |
+| Largest whole-file group body | 2,686,464 bytes |
+| Exact server acknowledgements / displayed progress values | 99 / 99 |
+| Final acknowledged files / bytes | 200,000 / 262,350,000 |
+| Published PDF bytes / pages | 208,227,532 / 200,000 |
+| Physical browser intake including CDP | 164.811 s |
+| CDP set-file-input elapsed / browser change-to-DOM ready | 159.438 s / 85.929 s |
+| Submit to initial manifest request | 0.024 s |
+| Upload and private staging | 117.879 s |
+| Native worker invocation | 44.427 s |
+| Input cleanup / output digest | 3.688 s / 0.564 s |
+| Initial request to final response headers | 166.606 s |
+| PDF.js document open | 1.394 s |
+| Headers to first canvas | 49.295 s |
+| Submit to first canvas | 215.924 s |
+| Largest observed UI heartbeat gap | 0.089 s |
+| Requests / response bytes by document open | 77 / 39,931,084 |
+| Requests / response bytes by first canvas | 398 / 208,227,532 |
+| Transfer bytes by first canvas | 208,346,932 |
+| Deep page 180,000 jump to actual canvas | 0.082 s |
+| Additional response bytes on deep jump | 0 |
+| Mounted sheets / canvases at deep jump | 7 / 1 |
+
+The CDP command and browser change-to-DOM durations overlap. The initial
+manifest preparation timing excludes later grouped Blob preparation, which
+occurs within upload/staging. The sample used a shared host with changing
+CPU, memory and filesystem load, including an independently running TypeScript
+check and canonical integration gate during the selection/upload window.
+There was no simultaneous owned large browser benchmark. These are observed
+single-run costs and do not establish a general throughput or latency gain
+for arbitrary batches or hosts. Although document-open locality remained
+bounded, PDF.js global form processing demanded the entire output by first
+canvas. A visible-page projection with verified form appearance fidelity
+remains a separate measured investigation.
+
+| 200,000-file sampled process-tree RSS (bytes) | Peak |
+| --- | ---: |
+| Browser overall | 4,307,664,896 |
+| Browser intake | 2,532,798,464 |
+| Browser initial client preparation | 2,553,335,808 |
+| Browser upload and merge | 2,861,678,592 |
+| Browser range viewer | 4,281,782,272 |
+| Browser deep jump | 4,286,017,536 |
+| Browser export | 4,307,664,896 |
+| Preview and worker overall | 757,821,440 |
+| Preview and worker upload and merge | 475,271,168 |
+| Shared filesystem sampled usage delta | 1,025,544,192 |
+
+The 250 ms process-tree samples include shared pages and approximate phase
+boundaries. The browser interval includes the physical File handles, and the
+filesystem measurement covers the shared host filesystem; the bounded data
+transfer does not guarantee a small process-tree peak for every file count.
+The published and downloaded PDF SHA-256 was
+`759ffb873284787952e5ba1793caf655d5837c319aa80bff902e89304bf79eab`. The pinned
+independent oracle verified all 200,000 pages in order, page-tree counts and
+parent backlinks (depth 3, max fanout 128, 1,577 internal nodes), boxes,
+rotation, content markers, links, registered field values and appearance
+streams. It used qpdf `--show-npages` and complete pypdf content-stream and
+structural verification (180.613 s, peak cgroup 631,713,792 bytes). Full
+qpdf syntax checking and Poppler rasterization were not performed for this
+200,000-page case. The real browser produced nonblank full RGBA canvas hashes
+`940d1fcb80772d9e3f2ad4614571f413c15c8640e97bceb20f6ff2878fdbc560` for page 1
+and `b51b5dc5de2d8677dd51599ae73a60f75b36da86a43a01e3ab5bcc6d571cc756` for the
+actual deep jump to page 180,000. The full range and download identities
+matched the immutable publication receipt.
+
+The opt-in measurement passed 747 assertions in 634.08 s including setup and
+independent oracle. To reproduce it with the pinned worker, browser and
+existing toolbox, run:
+
+```bash
+YAMPDF_PREVIEW_MULTIREQUEST_STRESS=1 \
+  bun test apps/preview/tests/merge-performance.spec.ts --test-name-pattern "multi-request" --bail
+```
+
+The focused model/session/range suite passed 33 tests (414 assertions). The
+browser/model suite passed 51 tests (339 assertions) with two pre-existing
+conditional SDK skips. The normal performance suite passed two tests (224
+assertions) with both opt-in cases skipped. A shorter actual advanced browser
+case used four valid PDF files padded with PDF comments above the 192 MiB cap,
+with a test server request bound of 55 MiB. It validated default-off consent,
+acknowledged progress, cancellation during a second group with guarded cleanup,
+previous publication retention, retry with reversed page order, exact native
+geometry, download and reload, mobile layout, themes, and translated accessible
+progress. The final targeted browser test also checked localized timing labels
+after switching languages. `bun run typecheck` and `bun run validate` passed.
+The last test-only teardown refinement waits for the server's asynchronous
+owned upload cleanup on failures; it does not modify any measured product
+transport, UI or worker sources.
+
+The exact receipt, exported PDF, ordered expectations, browser/contract
+proof logs and test-gate logs are retained at
+`.cache/yampdf/checkpoints/release-0.35.0/f-aa63255c-S2/`. The large run removed
+its 200,000 generated inputs and its private staged publication directory;
+only the requested synthetic evidence is retained.

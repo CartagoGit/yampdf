@@ -20,6 +20,7 @@ import tools.jackson.core.JsonToken;
 import tools.jackson.core.ObjectReadContext;
 import tools.jackson.core.ObjectWriteContext;
 import tools.jackson.core.StreamReadConstraints;
+import tools.jackson.core.StreamReadFeature;
 
 /** One bounded, one-shot call to the installed worker. */
 final class WorkerTransportService {
@@ -43,6 +44,15 @@ final class WorkerTransportService {
             .build())
         .build();
 
+    private static final JsonFactory REQUEST_JSON = JsonFactory.builder()
+        .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
+        .streamReadConstraints(StreamReadConstraints.builder()
+            .maxNestingDepth(128)
+            .maxStringLength(InlinePdfLimitsConstant.MAX_REQUEST_BYTES)
+            .maxDocumentLength(InlinePdfLimitsConstant.MAX_REQUEST_BYTES)
+            .build())
+        .build();
+
     private final String worker;
 
     WorkerTransportService(String worker) {
@@ -50,6 +60,7 @@ final class WorkerTransportService {
     }
 
     static JsonFactory jsonFactory() { return PAYLOAD_JSON; }
+    static JsonFactory requestJsonFactory() { return REQUEST_JSON; }
 
     byte[] execute(String operation, String expectedKind, RequestWriter writer, Duration timeout) {
         long timeoutNanos = timeout.toNanos();

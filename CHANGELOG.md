@@ -6,6 +6,39 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.36.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.14.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.15.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.14.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.7. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.7. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.3.0. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.7.1. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.18. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Added
+
+- Add destination-backed file merge
+- Stream bounded multi-request PDF merge sessions
+- Expose bounded neutral render, batch and repeat APIs
+- Expose verified compiled language operation examples
+- Consent to bounded large file merge uploads
+
+### Changed
+
+- Yield during large file merge body assembly
+- Bound concurrent staging of small merge inputs
+- Bound streamed file merge page tree fanout
+- Share ordered file staging and aggregate manifest validation
+
+### Fixed
+
+- Resolve native Windows destination receipt paths
+- Use supported explicit A6 document dimensions
+
 ## [0.35.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.

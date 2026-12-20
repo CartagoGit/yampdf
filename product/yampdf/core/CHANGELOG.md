@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.14.1 - 2026-12-20
+
+### Changed
+
+- Bound streamed file merge page tree fanout
+
 ## 0.14.0 - 2026-12-20
 
 ### Compatibility
