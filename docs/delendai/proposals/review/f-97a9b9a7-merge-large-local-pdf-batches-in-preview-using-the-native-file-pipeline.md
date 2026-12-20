@@ -82,12 +82,13 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 ### S4 — Measure and certify a realistic large local Preview merge
 - **Status**: pending
 - **DependsOn**: [S3, S2]
-- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`
+- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `tools/scripts/benchmark/benchmark.service.ts`, `new:libs/benchmark-contract/pdf-corpus.service.ts`, `new:libs/benchmark-contract/toolbox-evidence.service.ts`
 - **Gate**: e2e
-- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload and staging together, worker provision and identity hashing, native merge call, output hashing and input cleanup, and first visible canvas separately using optional internal onLocalMergeMetrics benchmark observations, consistent with the existing onMergeMetrics seam. Preserve public APIs and range transport. Retain output bytes, sampled process RSS and disk peaks. Exercise an opt-in 150,000-entry stress using the existing native rich corpus, framed payload admission within the unchanged 192 MiB ceiling, and the same independent full ordering, editable-form and link oracle as the native stress. Use real disk File selections in bounded browser picker batches. Public support claims must match evidence, with independent native stress receipts linked separately.
+- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload and staging together, worker provision and identity hashing, native merge call, output hashing and input cleanup, and first visible canvas separately using optional internal onLocalMergeMetrics benchmark observations, consistent with the existing onMergeMetrics seam. Preserve public APIs and range transport. Retain output bytes, sampled process RSS and disk peaks. Exercise an opt-in 150,000-entry stress using the existing native rich corpus, framed payload admission within the unchanged 192 MiB ceiling, and the same independent full ordering, editable-form and link oracle as the native stress. Use real disk File selections in bounded browser picker batches. Public support claims must match evidence, with independent native stress receipts linked separately. Move the deterministic PDF corpus builder, native file stress profile and materializer, toolbox pins, resource arguments and cleanup evidence helpers into benchmark-contract libraries so the app test and tool runners share one source without cross-layer imports; retain existing tool exports and exact fixture bytes.
 - acceptance:
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts."
   - "Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log."
+  - "Run `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail`; confirm the shared file fixture and framed 150,000-input corpus digest are unchanged by the extraction and existing tool exports remain usable."
 
 ## acceptance
 
@@ -99,6 +100,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - Run `bun run typecheck` and `bun run validate` for the shared theme and navigation model.
 - Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts.
 - Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log.
+- Run `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail`; confirm the shared file fixture and framed 150,000-input corpus digest are unchanged by the extraction and existing tool exports remain usable.
 
 ## Ledger
 
