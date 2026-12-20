@@ -107,6 +107,9 @@
       ],
       "contract": [
         "product/yampdf/core/src/transport"
+      ],
+      "productionInputs": [
+        "composer.json"
       ]
     },
     "go": {

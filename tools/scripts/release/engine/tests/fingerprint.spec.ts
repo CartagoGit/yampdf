@@ -9,9 +9,9 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/fingerprint.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { git } from '../git.helper.ts';
+import { git, ROOT } from '../git.helper.ts';
 import { planRelease, type PolicyOptions } from '../planner.service.ts';
 import {
 	artifactFiles,
@@ -25,6 +25,7 @@ import {
 	sourceFiles,
 	stripVersion,
 } from '../fingerprint.service.ts';
+import type { ComponentDef } from '../registry.helper.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 
 let fx: Fixture;
@@ -345,6 +346,47 @@ test('Rust dependency versions and other workspace package records remain finger
 		const versionOne = withWorkspace;
 		const versionTwo = commit(fixture.root, { 'core/Cargo.lock': dependencyV2 }, 'test: update locked dependency to 1.0.1');
 		expect(dependenciesHash(versionTwo, core, fixture.root)).not.toBe(dependenciesHash(versionOne, core, fixture.root));
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+
+test('PHP fingerprints include the root Composer adapter but ignore unrelated root files', () => {
+	const fixture = createFixture();
+	try {
+		const registry = JSON.parse(readFileSync(join(ROOT, 'releases/components.json'), 'utf8')) as { components: Record<string, ComponentDef> };
+		const php = registry.components.php!;
+		expect(php.productionInputs).toContain('composer.json');
+		expect(php.manifest).toBe('product/yampdf/bindings/php/composer.json');
+		const adapter = { name: 'yampdf/yampdf', autoload: { 'psr-4': { 'YamPdf\\': 'product/yampdf/bindings/php/src/' } } };
+		const nestedManifest = JSON.stringify({ name: 'yampdf/yampdf', version: '0.12.0' });
+		const baseline = commit(fixture.root, {
+			'composer.json': JSON.stringify(adapter),
+			[php.manifest!]: nestedManifest,
+			[`${php.path}/src/Client.php`]: '<?php namespace YamPdf; final class Client {}\n',
+		}, 'fixture: root Composer production adapter');
+		const fingerprint = (revision: string) => ({
+			source: implementationHash(revision, php, fixture.root),
+			build: buildInputHash(revision, php, fixture.root),
+			artifact: packageHash(revision, php, fixture.root),
+		});
+		const initial = fingerprint(baseline);
+		expect(fingerprint(baseline)).toEqual(initial);
+		expect(sourceFiles(baseline, php, fixture.root)).toContain('composer.json');
+		const documentation = commit(fixture.root, { 'README.md': 'Unrelated root documentation.\n' }, 'docs: root readme');
+		expect(fingerprint(documentation)).toEqual(initial);
+		const unrelated = commit(fixture.root, { 'unrelated-root.txt': 'Not a PHP production input.\n' }, 'fixture: unrelated root input');
+		expect(fingerprint(unrelated)).toEqual(initial);
+		const changed = commit(fixture.root, {
+			'composer.json': JSON.stringify({ ...adapter, autoload: { 'psr-4': { 'YamPdf\\': 'product/yampdf/bindings/php/changed-source/' } } }),
+		}, 'fix: change the root Composer source adapter');
+		const after = fingerprint(changed);
+		expect(after.source).not.toBe(initial.source);
+		expect(after.build).not.toBe(initial.build);
+		expect(after.artifact).not.toBe(initial.artifact);
+		expect(dependenciesHash(changed, php, fixture.root)).toBe(dependenciesHash(baseline, php, fixture.root));
+		expect(git(['show', `${changed}:${php.manifest}`], fixture.root)).toBe(nestedManifest);
 	} finally {
 		fixture.cleanup();
 	}
