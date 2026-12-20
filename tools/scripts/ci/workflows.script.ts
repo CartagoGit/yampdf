@@ -168,7 +168,7 @@ if (pr) {
 				'fail-fast'?: boolean;
 				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
 			};
-			steps?: Array<{ name?: string; if?: string; run?: string; uses?: string; 'continue-on-error'?: boolean | string }>;
+			steps?: Array<{ name?: string; if?: string; run?: string; uses?: string; with?: Record<string, string | boolean>; 'continue-on-error'?: boolean | string }>;
 		}>;
 	};
 	const concurrency = workflow.concurrency;
@@ -215,27 +215,56 @@ if (pr) {
 	const docsJob = workflow.jobs['docs-suite'];
 	const docsAction = './.github/actions/build-docs';
 	const docsWorkflow = read('docs.yml');
+	type DocsStep = {
+		run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
+		with?: Record<string, string | boolean>; env?: Record<string, string>;
+	};
 	const docsBuild = Bun.YAML.parse(readFileSync(join(ROOT, docsAction, 'action.yml'), 'utf8')) as {
-		runs?: { using?: string; steps?: Array<{
-			run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
-			with?: { path?: string; 'if-no-files-found'?: string };
-		}> };
+		inputs?: Record<string, { default?: string }>;
+		runs?: { using?: string; steps?: DocsStep[] };
 	};
 	const docsSteps = docsBuild.runs?.steps ?? [];
+	const docsHeadCheck = 'test "$(git rev-parse HEAD)" = "$DOCS_PLAYGROUND_REVISION"\necho "Verified Docs source revision: $DOCS_PLAYGROUND_REVISION"';
+	const docsProofCommand = 'bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"';
 	const docsCommands = [
+		docsHeadCheck,
 		'bun install --frozen-lockfile',
 		'bun run fetch-engine',
 		'bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail',
 		'bun run toolbox build',
-		'bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"',
+		docsProofCommand,
 		'bun run docs:build',
 		'bun run validate',
 	];
 	const orderedDocsSteps = docsCommands.map((command) => docsSteps.findIndex((step) =>
-		step.run === command && step.shell === 'bash' && !step.if && !step['continue-on-error']));
+		step.run?.trim() === command && step.shell === 'bash' && !step.if && !step['continue-on-error']));
 	const docsCheckout = docsJob?.steps?.findIndex(({ uses }) => uses?.startsWith('actions/checkout@')) ?? -1;
 	const actionSteps = docsJob?.steps?.filter(({ uses }) => uses === docsAction) ?? [];
 	const docsActionIndex = docsJob?.steps?.findIndex(({ uses }) => uses === docsAction) ?? -1;
+	const docsRefresh = (docsWorkflow ? Bun.YAML.parse(docsWorkflow) : null) as {
+		jobs?: { build?: { env?: Record<string, string>; steps?: DocsStep[] } };
+	} | null;
+	const refreshJob = docsRefresh?.jobs?.build;
+	const refreshSteps = refreshJob?.steps ?? [];
+	const refreshCheckout = refreshSteps.findIndex(({ uses }) => uses?.startsWith('actions/checkout@'));
+	const refreshAction = refreshSteps.findIndex(({ uses }) => uses === docsAction);
+	const refreshPreflight = refreshSteps.findIndex(({ run }) => run === "grep -q '^  revision:' .github/actions/build-docs/action.yml");
+	const triggeringRevision = "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}";
+	const refreshRevision = '${{ env.DOCS_REVISION }}';
+	const proofRevision = '${{ inputs.revision }}';
+	if (refreshJob?.env?.DOCS_REVISION !== triggeringRevision || refreshCheckout < 0
+		|| refreshSteps[refreshCheckout]?.with?.ref !== refreshRevision
+		|| refreshSteps[refreshCheckout]?.with?.['persist-credentials'] !== false
+		|| refreshPreflight <= refreshCheckout || refreshAction <= refreshPreflight
+		|| refreshSteps[refreshPreflight]?.if || refreshSteps[refreshPreflight]?.['continue-on-error']
+		|| refreshSteps[refreshAction]?.with?.revision !== refreshRevision
+		|| refreshSteps[refreshAction]?.if || refreshSteps[refreshAction]?.['continue-on-error']
+		|| docsBuild.inputs?.revision?.default !== '${{ github.sha }}'
+		|| actionSteps[0]?.with?.revision !== undefined || docsJob?.steps?.[docsCheckout]?.with?.ref !== undefined
+		|| ![docsHeadCheck, docsProofCommand, 'bun run docs:build'].every((command) =>
+			docsSteps.find((step) => step.run?.trim() === command)?.env?.DOCS_PLAYGROUND_REVISION === proofRevision)) {
+		fail('Docs must use one triggering revision for its checkout, verified source, offline proof and static build, preserving the PR revision default');
+	} else ok('Docs binds refresh checkout, proof and static output to exactly one triggering revision');
 	if (docsJob?.name || docsJob?.needs !== 'changes' || docsJob?.['continue-on-error']
 		|| docsCheckout < 0 || actionSteps.length !== 1 || actionSteps[0]?.if || actionSteps[0]?.['continue-on-error']
 		|| docsActionIndex <= docsCheckout
@@ -275,9 +304,18 @@ if (pr) {
 	const requiresAllLegs = offline?.steps?.some((step) =>
 		step.if === '${{ strategy.job-total != 3 }}' && step.run?.trim() === 'exit 1');
 	if (!requiresAllLegs) fail('pr.yml: offline-platform-suite must fail when a native matrix leg is missing');
-	const offlineCommand = 'cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1';
-	if (!offline?.steps?.some((step) => step.run?.trim() === offlineCommand)) {
-		fail('pr.yml: offline-platform-suite must run the exact PDF-only worker contract test');
+	const nativeCache = offline?.steps?.filter(({ uses }) => uses?.startsWith('actions/cache@')) ?? [];
+	const cache = nativeCache[0];
+	const cachePrefix = 'cargo-offline-${{ runner.os }}-${{ runner.arch }}-stable-';
+	const restoreKeys = cache?.with?.['restore-keys'];
+	if (nativeCache.length !== 1 || cache?.if || cache?.['continue-on-error']
+		|| cache?.with?.key !== `${cachePrefix}\${{ hashFiles('product/yampdf/core/Cargo.lock') }}`
+		|| typeof restoreKeys !== 'string' || restoreKeys.trim() !== cachePrefix) {
+		fail('pr.yml: offline-platform-suite must hash the lockfile and restore only the matching OS/architecture/stable Cargo cache');
+	} else ok('pr.yml scopes offline native Cargo fallback to matching OS, architecture and stable channel');
+	const offlineCommand = 'cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1';
+	if (!offline?.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === offlineCommand)) {
+		fail('pr.yml: offline-platform-suite must run the exact locked PDF-only worker contract test');
 	}
 	const lockCommand = 'cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test managed_engine_lock_spec';
 	if (!offline?.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === lockCommand)) {
@@ -694,6 +732,38 @@ if (nativeConsumer) {
 const registryCandidate = read('registry-candidate.yml');
 if (registryCandidate) {
 	const stage = new Map(jobsOf(registryCandidate)).get('stage-candidate') ?? '';
+	const workflow = Bun.YAML.parse(registryCandidate) as {
+		jobs?: Record<string, { steps?: Array<{
+			id?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>;
+			'continue-on-error'?: boolean | string;
+		}> }>;
+	};
+	const steps = workflow.jobs?.['stage-candidate']?.steps ?? [];
+	const provenance = steps.findIndex(({ id }) => id === 'provenance');
+	const tooling = steps.findIndex(({ id }) => id === 'tooling');
+	const nativeSetup = steps.findIndex(({ uses }) => uses?.startsWith('actions/setup-node@'));
+	const rustSetup = steps.findIndex(({ uses }) => uses?.startsWith('dtolnay/rust-toolchain@'));
+	const build = steps.findIndex(({ run }) => run?.includes('bun run toolbox build'));
+	const preflight = steps[tooling];
+	const requiredPreflight = [
+		`commit=$(jq -er '.commit' "$provenance")`,
+		`component=$(jq -er '.component' "$provenance")`,
+		'required=(package.json tools/scripts/package/registry-candidate.script.ts)',
+		'if [[ "$component" == python ]] && git cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py"',
+		'if [[ "$python_worker_release" != true ]]; then\n  required+=(product/yampdf/core/Cargo.toml)',
+		'ts) required+=(tools/scripts/package/prepare-npm-candidate.script.ts) ;;',
+		'java) required+=(product/yampdf/bindings/java/pom.xml) ;;',
+		'for path in "${required[@]}"; do',
+		'if ! git cat-file -e "$commit:$path" 2>/dev/null || [[ "$(git cat-file -t "$commit:$path")" != blob ]]; then',
+		'echo "python_worker_release=$python_worker_release" >> "$GITHUB_OUTPUT"',
+	];
+	if (provenance < 0 || tooling <= provenance || nativeSetup <= tooling || rustSetup <= tooling || build <= tooling
+		|| preflight?.if || preflight?.['continue-on-error']
+		|| requiredPreflight.some((line) => !preflight?.run?.includes(line))
+		|| steps[build]?.env?.PYTHON_WORKER_RELEASE !== '${{ steps.tooling.outputs.python_worker_release }}'
+		|| !steps[build]?.run?.includes('python_worker_release="$PYTHON_WORKER_RELEASE"')) {
+		fail('registry-candidate.yml: check exact component build entry points at the verified commit before provisioning tools or dependencies');
+	} else ok('registry-candidate.yml preflights exact historical tooling and shares the selected Python build path');
 	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
 	const offlineVerification = /docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox[^\n]*\n\s*bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/.test(stage);
 	if (!nativePreparation || !offlineVerification) {
