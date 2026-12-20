@@ -35,9 +35,9 @@ C binding metadata and yampdf.h exist, and native archive packaging provides a L
 - **Gate**: type
 - **Decisions**: CMake exports one relocatable shared C ABI package and exact core version. Native source build fallback supports local recipe qualification. Preferred public path consumes immutable certified per-target native C ABI archives; CMake archive assembly verifies exact existing library file digest and Windows import-library digest at configure and install, consuming the same already compiled Rust core. Canonical additional channels inherit core tag and version. Community recipe submissions require accepted PRs and public consumer proof. No claims of unsupported targets.
 - acceptance:
-  - "Run `conan create` followed by a clean CMake C and C++ consumer installation, build and actual A5 PDF render, qpdf/text/ownership cleanup; run `vcpkg install yampdf` via the local overlay port and independent CMake consumer before submission."
-  - "After reviewed community PRs are accepted, run ordinary `conan install --requires=yampdf/VERSION` and `vcpkg install yampdf` in separate clean dedicated toolbox-derived containers, resolving actual public registry recipes and exact artifacts; compile C and C++ consumers, produce real PDFs and record integrity and cleanup. Keep proposal open until public registry proof passes."
-  - "Run `bun run validate` and document exact tested platforms and release identities."
+  - "Run `cmake --build` and `cmake --install` against a known native library with exact digest; reject wrong digest at configure and changed bytes at install. Relocate the installed CMake package, then compile C and C++ independent consumers and verify they link the installed native library."
+  - "Run both compiled consumers in the existing toolbox, verify one A5 PDF per consumer with qpdf and text oracle, and confirm the native runtime exits; record whether engine is explicit or managed."
+  - "Run `bun run validate` and `bun run typecheck`; validate candidate recipe syntax and canonical channel plans. Public and local package-manager installation are covered by S3."
 
 ### S2 — Assemble certified per-target C ABI release archives and mechanically link core versions
 - **Status**: pending
@@ -63,9 +63,9 @@ C binding metadata and yampdf.h exist, and native archive packaging provides a L
 
 ## acceptance
 
-- Run `conan create` followed by a clean CMake C and C++ consumer installation, build and actual A5 PDF render, qpdf/text/ownership cleanup; run `vcpkg install yampdf` via the local overlay port and independent CMake consumer before submission.
-- After reviewed community PRs are accepted, run ordinary `conan install --requires=yampdf/VERSION` and `vcpkg install yampdf` in separate clean dedicated toolbox-derived containers, resolving actual public registry recipes and exact artifacts; compile C and C++ consumers, produce real PDFs and record integrity and cleanup. Keep proposal open until public registry proof passes.
-- Run `bun run validate` and document exact tested platforms and release identities.
+- Run `cmake --build` and `cmake --install` against a known native library with exact digest; reject wrong digest at configure and changed bytes at install. Relocate the installed CMake package, then compile C and C++ independent consumers and verify they link the installed native library.
+- Run both compiled consumers in the existing toolbox, verify one A5 PDF per consumer with qpdf and text oracle, and confirm the native runtime exits; record whether engine is explicit or managed.
+- Run `bun run validate` and `bun run typecheck`; validate candidate recipe syntax and canonical channel plans. Public and local package-manager installation are covered by S3.
 - Run `bun test tools/scripts/package/c-abi-artifacts.spec.ts` with wrong target, incorrect digest/length, wrong core/project tag and immutable asset conflict fixtures; run `bun run validate`.
 - Run the hosted certified matrix in rehearsal mode, assemble and test C/C++ installed native archives with actual PDF geometry/text, qpdf and cleanup; retain exact receipts and no release uploads during rehearsal.
 - Run the release preparation tests and verify core version, generated vcpkg metadata and project/core tag linkage are mechanical and repeatable.
