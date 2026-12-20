@@ -27,7 +27,10 @@ git() { :; }
 cargo() { [[ "$1" == fetch ]]; }
 bun() {
 	if [[ "$1" == run && "$2" == fetch-engine && "$3" == verify ]]; then
-		printf '%s\n' "{\"ok\":true,\"path\":\"$GITHUB_WORKSPACE/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell\"}"
+		local cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
+		local engine="$cache/synthetic-browser/browser"
+		[[ ! -L "$cache" && -f "$cache/engine.lock.json" && -f "$engine" ]] || return 1
+		jq -cn --arg path "$engine" '{ok:true,path:$path}'
 		return 0
 	fi
 	case "$*" in
@@ -67,12 +70,14 @@ for (const dotnet of [false, true]) {
 		const scratch = mkdtempSync(join(tmpdir(), 'yampdf preview proof '));
 		try {
 			const workspace = join(scratch, 'workspace');
-			const sourceEngine = join(scratch, 'yampdf-proof-source/.cache/yampdf/engine/chrome-headless-shell-linux64');
+			const sourceCache = join(scratch, 'yampdf-proof-source/.cache/yampdf/engine');
+			const sourceEngine = join(sourceCache, 'synthetic-browser');
 			const capability = join(scratch, 'yampdf-proof-source/product/yampdf/bindings/dotnet');
 			mkdirSync(workspace);
 			mkdirSync(sourceEngine, { recursive: true });
-			writeFileSync(join(sourceEngine, 'chrome-headless-shell'), 'synthetic verified browser bytes\n');
-			writeFileSync(join(sourceEngine, 'engine.lock.json'), JSON.stringify({ version: 'synthetic', binarySha256: 'synthetic' }));
+			writeFileSync(join(sourceEngine, 'browser'), 'synthetic verified browser bytes\n');
+			const activation = JSON.stringify({ version: 'synthetic', binarySha256: 'synthetic' });
+			writeFileSync(join(sourceCache, 'engine.lock.json'), activation);
 			mkdirSync(capability, { recursive: true });
 			writeFileSync(join(capability, 'capability.json'), JSON.stringify({
 				languages: [{ sdkExecution: { runtime: dotnet ? 'dotnet' : 'unsupported' } }],
@@ -89,8 +94,10 @@ for (const dotnet of [false, true]) {
 				},
 			});
 			expect(result.exitCode, result.stderr.toString()).toBe(0);
-			const copiedEngine = join(workspace, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+			const copiedCache = join(workspace, '.cache/yampdf/engine');
+			const copiedEngine = join(copiedCache, 'synthetic-browser/browser');
 			expect(readFileSync(copiedEngine, 'utf8')).toBe('synthetic verified browser bytes\n');
+			expect(readFileSync(join(copiedCache, 'engine.lock.json'), 'utf8')).toBe(activation);
 			expect(readFileSync(join(scratch, 'github-env'), 'utf8')).toContain(`YAMPDF_PROOF_ENGINE=${copiedEngine}`);
 			const existing = Bun.spawnSync(['bash', '-euc', `${stubs}\n${prepare}`], {
 				cwd: workspace,
@@ -98,6 +105,7 @@ for (const dotnet of [false, true]) {
 					RUNNER_TEMP: scratch, GITHUB_ENV: join(scratch, 'github-env-existing'), NPM_CANDIDATE_ARTIFACT: '' },
 			});
 			expect(existing.exitCode).not.toBe(0);
+			expect(existing.stderr.toString()).toContain('Refusing to replace an existing Preview engine cache');
 			rmSync(join(workspace, '.cache/yampdf/engine'), { recursive: true, force: true });
 			symlinkSync(join(scratch, 'yampdf-proof-source/.cache/yampdf/engine'), join(workspace, '.cache/yampdf/engine'), 'dir');
 			const symlink = Bun.spawnSync(['bash', '-euc', `${stubs}\n${prepare}`], {
@@ -106,6 +114,7 @@ for (const dotnet of [false, true]) {
 					RUNNER_TEMP: scratch, GITHUB_ENV: join(scratch, 'github-env-symlink'), NPM_CANDIDATE_ARTIFACT: '' },
 			});
 			expect(symlink.exitCode).not.toBe(0);
+			expect(symlink.stderr.toString()).toContain('Refusing to replace an existing Preview engine cache');
 			expect(result.stdout.toString().trim().split('\n')).toEqual([
 				'--verify-component=ts',
 				'--prepare-component=python',
