@@ -304,9 +304,18 @@ if (pr) {
 	const requiresAllLegs = offline?.steps?.some((step) =>
 		step.if === '${{ strategy.job-total != 3 }}' && step.run?.trim() === 'exit 1');
 	if (!requiresAllLegs) fail('pr.yml: offline-platform-suite must fail when a native matrix leg is missing');
-	const offlineCommand = 'cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1';
-	if (!offline?.steps?.some((step) => step.run?.trim() === offlineCommand)) {
-		fail('pr.yml: offline-platform-suite must run the exact PDF-only worker contract test');
+	const nativeCache = offline?.steps?.filter(({ uses }) => uses?.startsWith('actions/cache@')) ?? [];
+	const cache = nativeCache[0];
+	const cachePrefix = 'cargo-offline-${{ runner.os }}-${{ runner.arch }}-stable-';
+	const restoreKeys = cache?.with?.['restore-keys'];
+	if (nativeCache.length !== 1 || cache?.if || cache?.['continue-on-error']
+		|| cache?.with?.key !== `${cachePrefix}\${{ hashFiles('product/yampdf/core/Cargo.lock') }}`
+		|| typeof restoreKeys !== 'string' || restoreKeys.trim() !== cachePrefix) {
+		fail('pr.yml: offline-platform-suite must hash the lockfile and restore only the matching OS/architecture/stable Cargo cache');
+	} else ok('pr.yml scopes offline native Cargo fallback to matching OS, architecture and stable channel');
+	const offlineCommand = 'cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1';
+	if (!offline?.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === offlineCommand)) {
+		fail('pr.yml: offline-platform-suite must run the exact locked PDF-only worker contract test');
 	}
 	const lockCommand = 'cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test managed_engine_lock_spec';
 	if (!offline?.steps?.some((step) => !step.if && !step['continue-on-error'] && step.run?.trim() === lockCommand)) {
