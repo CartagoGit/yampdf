@@ -2,7 +2,7 @@
 id: c09142
 title: "Recolor the editor chrome of this workspace with a dark burgundy palette"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
