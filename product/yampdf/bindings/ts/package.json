@@ -1,7 +1,7 @@
 {
 	"name": "yampdf",
 	"version": "0.16.0",
-	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; explicit engine provisioning.",
+	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; verified browser provisioning on first HTML render on managed targets.",
 	"license": "BSD-3-Clause",
 	"repository": {
 		"type": "git",
