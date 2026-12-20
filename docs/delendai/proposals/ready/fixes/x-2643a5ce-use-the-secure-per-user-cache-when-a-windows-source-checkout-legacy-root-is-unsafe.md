@@ -31,12 +31,14 @@ The exact hosted native-consumer Windows run 50638434391 at canonical 04bdeb3a b
 
 ### S1 — Resolve safe Windows source cache fallback
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/io/user_cache_service.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `libs/native/chrome-toolchain.helper.ts`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`
+- **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/io/user_cache_service.rs`, `libs/native/chrome-toolchain.helper.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Recognized source checkouts on Windows may use the per-user cache when the repository legacy cache ancestry cannot safely protect a new leaf; explicit non-source package homes retain fail-closed legacy behavior. Centralize the resolver so status, ensure and discovery agree. Do not change pinned/offline policy.
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test engine_status_spec -- --test-threads=1` and `cargo check --locked --offline --all-targets --manifest-path product/yampdf/core/Cargo.toml`."
   - "The TypeScript native helper must query the engine manager's resolved status path after ensure; it must never reconstruct a Windows legacy path after the native resolver selected a per-user fallback."
+  - "The native `path` query is read-only and cheap: it returns the resolver candidate without compiling, downloading or hashing; TypeScript queries it only on Windows when the native binary already exists."
+  - "ACL diagnostics identify the rejected path and relevant replacement/write rights mask; inherit-only ancestor ACEs are accepted only for child-creation validation, never for actual cache objects."
   - "Run `bun run validate`."
   - "Scenario: hosted native-consumer Windows x64 runs `bun run fetch-engine` from the normal source checkout without an alternate LOCALAPPDATA override, selects the secure per-user cache when legacy ancestry is unsafe, and reaches the existing native ACL refusal test."
 

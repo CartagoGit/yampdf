@@ -25,8 +25,11 @@ function explicitChrome(env: NodeJS.ProcessEnv): string | undefined {
  * the legacy workspace directory to the private per-user cache. */
 export function nativeManagedChromePath(root: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
 	if (explicitChrome(env) !== undefined) return undefined;
-	const result = spawnSync(process.execPath, [join(root, 'tools/scripts/engine/fetch-engine.script.ts'), 'status'], {
-		cwd: root, env, encoding: 'utf8', timeout: 300_000,
+	if (process.platform !== 'win32') return undefined;
+	const bin = join(root, 'product/yampdf/core/target/release/yampdf-engine.exe');
+	if (!existsSync(bin)) return undefined;
+	const result = spawnSync(bin, ['path', env.YAMPDF_ENGINE_POLICY === 'offline' ? 'offline' : 'pinned'], {
+		cwd: root, env, encoding: 'utf8', timeout: 10_000,
 	});
 	if (result.status !== 0 || !result.stdout) return undefined;
 	try {

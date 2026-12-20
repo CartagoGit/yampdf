@@ -172,8 +172,12 @@ struct EnginePaths {
 pub(crate) fn engine_cache_uses_legacy_home(home: &Path) -> bool {
     let recognized = home.join("core").is_dir() || home.join("product/yampdf/core").is_dir();
     let explicit = std::env::var_os("YAMPDF_HOME").is_some_and(|path| Path::new(&path) == home);
-    let source_checkout = home.join(".git").exists() && home.join("product/yampdf/core/Cargo.toml").is_file();
+    let source_checkout = is_source_checkout(home);
     (recognized && explicit) || source_checkout
+}
+
+fn is_source_checkout(home: &Path) -> bool {
+    home.join(".git").exists() && home.join("product/yampdf/core/Cargo.toml").is_file()
 }
 
 fn engine_paths() -> Result<EnginePaths, YamPdfError> {
@@ -187,7 +191,7 @@ fn engine_paths() -> Result<EnginePaths, YamPdfError> {
     // homes remain fail-closed in ensure_private_directory and never fall
     // back silently.
     let legacy = requested_legacy && (!cfg!(windows)
-        || !home.join(".git").exists()
+        || !is_source_checkout(&home)
         || cache_ancestors_are_safe(&home.join(".cache/yampdf/engine")));
     let root = if legacy {
         home.join(".cache/yampdf/engine")
@@ -1246,7 +1250,7 @@ fn chrono_lite_now() -> String {
 }
 
 /// CLI entry used by tools/scripts/engine/*.script.ts (thin Bun wrappers).
-/// args: status [policy] | ensure [policy]  → JSON on stdout, exit 0/1.
+/// args: status|path [policy] | ensure [policy]  → JSON on stdout, exit 0/1.
 pub fn cli(args: &[String]) -> i32 {
     let cmd = args.first().map(String::as_str).unwrap_or("status");
     let policy = args.get(1).map(String::as_str).unwrap_or("pinned");
@@ -1255,6 +1259,10 @@ pub fn cli(args: &[String]) -> i32 {
             println!("{}", engine_status(policy).to_json());
             0
         }
+        "path" => match engine_paths() {
+            Ok(paths) => { println!("{}", json!({"path":paths.bin.to_string_lossy()})); 0 }
+            Err(e) => { eprintln!("{}", e.to_json()); 1 }
+        },
         "ensure" => match ensure_engine_managed(policy) {
             Ok(p) => { println!("{}", json!({"ok":true,"path":p.to_string_lossy()})); 0 }
             Err(e) => { eprintln!("{}", e.to_json()); 1 }
@@ -1279,7 +1287,7 @@ pub fn cli(args: &[String]) -> i32 {
             }
             Err(e) => { eprintln!("{}", e.to_json()); 1 }
         },
-        _ => { eprintln!("usage: yampdf-engine <status|ensure|pin|verify> [policy]"); 2 }
+        _ => { eprintln!("usage: yampdf-engine <status|path|ensure|pin|verify> [policy]"); 2 }
     }
 }
 
@@ -1313,6 +1321,17 @@ mod tests {
         assert!(engine_cache_uses_legacy_home(&source));
         assert!(!engine_cache_uses_legacy_home(&installed));
         assert!(!installed.join(".cache").exists());
+    }
+
+    #[test]
+    fn source_classifier_requires_the_core_manifest() {
+        let temp = TempDir::create(&std::env::temp_dir(), "engine-source-classifier-").unwrap();
+        let candidate = temp.path().join("candidate");
+        fs::create_dir_all(candidate.join(".git")).unwrap();
+        fs::create_dir_all(candidate.join("product/yampdf/core")).unwrap();
+        assert!(!is_source_checkout(&candidate));
+        fs::write(candidate.join("product/yampdf/core/Cargo.toml"), b"[package]\n").unwrap();
+        assert!(is_source_checkout(&candidate));
     }
 
     #[test]
