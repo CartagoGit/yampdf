@@ -2,7 +2,7 @@
 id: v-1ce5b491
 title: "Bound large merged PDF page tree fanout and measure actual first-page range locality"
 kind: perf
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-20
@@ -10,6 +10,7 @@ delendai-version: 0.4.35
 createdAt: 2026-12-20T06:23:08.003Z
 shipped-in:
   - "cef7378ddad43ccb4c7c88c4625a6b399c4031bb"
+  - "d58e1552e279"
 ---
 
 # v-1ce5b491 — Bound large merged PDF page tree fanout and measure actual first-page range locality
@@ -49,7 +50,7 @@ Matched real 150,000 distinct-file browser baseline (same worker SHA 45c2ff8d...
 - shipped-in: `cef7378ddad4`
 
 ### S2 — Quantify reader locality and isolate remaining global form costs
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
@@ -59,8 +60,10 @@ Matched real 150,000 distinct-file browser baseline (same worker SHA 45c2ff8d...
   - "Run `bun run typecheck` and `bun run validate`; no claim that range support guarantees a partial fetch for all PDFs."
 - ledger: {"activeMs":236508,"agent":"gpt-6.2-sol","at":"2026-12-20T07:37:19.508Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-1ce5b491-S2/bound-large-merged-pdf-page-tree-fanout-and","wallMs":236508}
 - shipped-in: `d58e1552e279`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at d58e1552e279, validate exit 0 and tests 2/3 claimed, no recorded run cited; acceptance 2/2: (1) retained matched 1k/150k flat versus bounded receipts use exact corpus/workload/semantics identity; selected real raster/deep jump and full output independent … (2) typecheck and validate passed; docs distinguish flat/bounded worker identity and changed output bytes, disclose remaining global AcroForm costs, actual range r… — Independent review against exact S2 source d58e1552e279. Correct evidence is v-1ce5b491-S2 flat versus balanced (flat worker 45c2ff8d..., balanced 30bcf992...; output 154,485,925 vs 155,349,069 bytes), not earlier v-c2c635eb receipts. Retained matched 150k identities and pypdf all-page/qpdf count oracle, selected actual raster and deep-jump evidence reviewed; docs accurately disclose global AcroForm cost and lack of proven end-to-end/first-canvas acceleration. Full 150k qpdf --check and Poppler timeout limits remain explicitly noted; no claim those passed. Independently reran current default benchmark (2 pass, 1 opt-in 150k skip, 220 assertions), typecheck, validate. No product edits/publication.
 
 ## acceptance
 
