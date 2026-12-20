@@ -28,6 +28,6 @@ try {
   if (git.exitCode !== 0) throw new Error('Cannot identify the shared repository');
   const root = dirname(git.stdout.toString().trim());
   const current = rustTargetIdentity(root, productPaths(root).core) ?? undefined;
-  console.log(JSON.stringify({ root, current, policy: { targets: 'two most recent owned targets, with 24h minimum age', fixtures: 'owned inactive fixtures after 24h' }, entries: action === '--prune' ? pruneRepositoryCaches(root, script, current) : inventoryRepositoryCaches(root, current) }, null, 2));
+  console.log(JSON.stringify({ root, current, policy: { targets: 'current and one most recent owned target; other inactive targets are eligible immediately', fixtures: 'owned inactive fixtures after 24h' }, entries: action === '--prune' ? pruneRepositoryCaches(root, script, current) : inventoryRepositoryCaches(root, current) }, null, 2));
  }
 } catch (error) { console.error(String(error)); process.exitCode = 1; }
