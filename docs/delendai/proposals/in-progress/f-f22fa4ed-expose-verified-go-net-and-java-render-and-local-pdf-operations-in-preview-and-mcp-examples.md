@@ -2,7 +2,7 @@
 id: f-f22fa4ed
 title: "Expose verified Go, .NET and Java render and local PDF operations in Preview and MCP examples"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-20
