@@ -2,7 +2,7 @@
 id: x-1575eec4
 title: "Update the pinned Java Jackson Core patch and verified archive digest"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
