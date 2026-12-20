@@ -2,7 +2,7 @@
 id: x-71c90de2
 title: "Plan and explicitly soft-delete only verified historical wrong Packagist project versions"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
