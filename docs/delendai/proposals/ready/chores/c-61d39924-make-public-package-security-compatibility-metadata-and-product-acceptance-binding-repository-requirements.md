@@ -35,12 +35,12 @@ Owner explicitly requested 2026-12-21 that all public packages support the broad
 - **Decisions**: Add explicit product boundary: PDF generation, composition, inspection, signing, validation/security, resource/runtime engine lifecycle and protocol semantics derive from the shared Rust core/neutral contract. Idiomatic bindings handle transport/provisioning and expose host-appropriate API, owner-facing Preact and TypeScript/Bun apps/tools remain sanctioned and reuse shared core; audit and refactor duplicated product behavior rather than duplicate algorithms. Add release acceptance: independent versioned registry identity and metadata, canonical Pages and SDK source links, verified public install and actual PDF/render/export/CLI/Preview paths as applicable, certified oldest practical/current runtime and supported platform matrix, exact archive digests and provider or portable cryptographic provenance, signed dependency SBOM/worker manifest and verification guidance, negative cases and immutable evidence. Any missing failed or external provider-controlled field is explicit, never a false pass. Source of truth is canonical manifest/catalog and certified runtime/public receipts. Document legacy runtime interoperability separately from upstream support and preserve security. Existing owner authorization/approval boundaries preserved. Bootstrap only points to the canonical policy, no duplicated rule text.
 - acceptance:
   - "Run `bun run validate` and `git diff --check`; confirm there is one canonical requirement source referenced by agent bootstrap."
-  - "Run `delendai proposals list` and review canonical public-matrix, provenance, runtime-floor and registry-metadata proposal coverage; create or amend any missing proposal before declaring closure."
+  - "Run `delendai proposals board` and review canonical public-matrix, provenance, runtime-floor and registry-metadata proposal coverage; create or amend any missing proposal before declaring closure."
 
 ## acceptance
 
 - Run `bun run validate` and `git diff --check`; confirm there is one canonical requirement source referenced by agent bootstrap.
-- Run `delendai proposals list` and review canonical public-matrix, provenance, runtime-floor and registry-metadata proposal coverage; create or amend any missing proposal before declaring closure.
+- Run `delendai proposals board` and review canonical public-matrix, provenance, runtime-floor and registry-metadata proposal coverage; create or amend any missing proposal before declaring closure.
 
 ## Ledger
 
