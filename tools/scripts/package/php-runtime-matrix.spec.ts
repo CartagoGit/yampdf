@@ -11,6 +11,10 @@ test('PHP runtime matrix declares the empirical version and platform lanes', asy
 	}
 	for (const platform of ['ubuntu-24.04', 'macos-14', 'windows-2025']) expect(workflow).toContain(platform);
 	expect(workflow).toContain('shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f');
+	expect(workflow).toContain('fetch-depth: 0');
+	expect(workflow).toContain('fetch-tags: true');
+	expect(workflow).not.toContain('YAMPDF_EXPECTED_WORKER_TAG');
+	expect(workflow).not.toContain('YAMPDF_EXPECTED_CORE_VERSION');
 });
 
 test('PHP matrix proof installs the local Composer fixture and verifies default output', async () => {
@@ -29,6 +33,7 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 	]) expect(script).toContain(evidence);
 	expect(script).not.toContain('YAMPDF_EXPECTED_WORKER_TAG');
 	expect(script).not.toContain('YAMPDF_EXPECTED_CORE_VERSION');
+	expect(script).toContain('delete env.YAMPDF_NO_SANDBOX');
 	expect(script).toContain('--no-scripts');
 	expect(script).toContain('--no-plugins');
 	expect(script).toContain('delete env.YAMPDF_ENGINE');

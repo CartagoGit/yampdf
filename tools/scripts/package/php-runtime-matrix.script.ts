@@ -100,13 +100,13 @@ try {
 		...(process.platform === 'linux' ? { XDG_CACHE_HOME: cache } : {}),
 		...(process.platform === 'win32' ? { LOCALAPPDATA: cache } : {}),
 		COMPOSER_HOME: join(scratch, 'composer-home'),
-		YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX ?? '1',
 	};
 	delete env.YAMPDF_ENGINE;
 	delete env.YAMPDF_CHROME;
 	delete env.YAMPDF_WORKER;
 	delete env.YAMPDF_OFFLINE;
 	delete env.YAMPDF_HOME;
+	delete env.YAMPDF_NO_SANDBOX;
 	run(composerCommand, ['install', '--working-dir=' + consumer, '--no-interaction', '--no-scripts', '--no-plugins', '--no-cache'], scratch, env);
 	const lock = JSON.parse(readFileSync(join(consumer, 'composer.lock'), 'utf8')) as { packages: Array<{ name: string; source?: { reference?: string } }> };
 	const packageRow = lock.packages.find(({ name }) => name === 'yampdf/yampdf');

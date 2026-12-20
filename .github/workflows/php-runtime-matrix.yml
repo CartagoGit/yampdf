@@ -38,6 +38,8 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -50,8 +52,6 @@ jobs:
           coverage: none
       - name: Run Composer install and default render
         env:
-          YAMPDF_EXPECTED_WORKER_TAG: v0.37.0
-          YAMPDF_EXPECTED_CORE_VERSION: 0.15.0
           YAMPDF_RUNTIME_RECEIPT: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json
         run: bun tools/scripts/package/php-runtime-matrix.script.ts
       - uses: actions/upload-artifact@v7
