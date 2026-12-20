@@ -124,7 +124,7 @@ function boundedProcessRecord(path: string): Buffer {
 }
 
 /** Retain only cache identities, never process environments or unrelated arguments. */
-function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot {
+export function processSnapshot(root: string, includeFixtures = true, procRoot = '/proc'): ProcessSnapshot {
 	const snapshot: ProcessSnapshot = { activeTargets: new Set(), activeFixtures: new Set(), uncertain: false };
 	if (process.platform !== 'linux') {
 		snapshot.uncertain = true;
@@ -146,7 +146,7 @@ function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot 
 	};
 	let processes: string[];
 	try {
-		processes = readdirSync('/proc').filter(name => /^\d+$/.test(name));
+		processes = readdirSync(procRoot).filter(name => /^\d+$/.test(name));
 	} catch {
 		snapshot.uncertain = true;
 		return snapshot;
@@ -159,16 +159,17 @@ function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot 
 		try {
 			// Private owned entries cannot be shared with another unprivileged UID.
 			// Never inspect or expose another user's environment.
-			const status = boundedProcessRecord(`/proc/${pid}/status`).toString();
+			const processRoot = join(procRoot, pid);
+			const status = boundedProcessRecord(join(processRoot, 'status')).toString();
 			const userIds = /^Uid:\s+(\d+)\s+(\d+)\s+(\d+)\s+(\d+)/m.exec(status);
 			if (!userIds) throw new Error('Cannot determine process ownership');
 			if (/^State:\s+[ZX]\b/m.test(status)) continue;
 			if (!userIds.slice(1).some(value => Number(value) === uid())) continue;
-			const command = boundedProcessRecord(`/proc/${pid}/cmdline`);
+			const command = boundedProcessRecord(join(processRoot, 'cmdline'));
 			const arguments_ = command.toString().split('\0');
 			const resolveProcessTarget = (value: string) => {
 				if (!value) throw new Error('Empty compiler target argument');
-				return value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
+				return value.startsWith('/') ? value : resolve(readlinkSync(join(processRoot, 'cwd')), value);
 			};
 			for (let index = 0; index < arguments_.length; index++) {
 				const argument = arguments_[index]!;
@@ -185,7 +186,7 @@ function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot 
 			}
 			let environment: Buffer;
 			try {
-				environment = boundedProcessRecord(`/proc/${pid}/environ`);
+				environment = boundedProcessRecord(join(processRoot, 'environ'));
 			} catch (error) {
 				const executable = basename(command.toString().split('\0')[0] ?? '');
 				const compiler = /^(?:cargo(?:-[a-zA-Z0-9_-]+)?|rustc|rustdoc|clippy-driver|sccache)(?:\.exe)?$/.test(executable);
@@ -202,7 +203,7 @@ function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot 
 				if (record.subarray(0, key.length).equals(key)) {
 					const value = record.subarray(key.length).toString();
 					if (value) {
-						const target = value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
+						const target = value.startsWith('/') ? value : resolve(readlinkSync(join(processRoot, 'cwd')), value);
 						rememberTarget(target);
 					}
 					break;
@@ -214,7 +215,7 @@ function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot 
 			// Processes may disappear during inspection. Permission failures and any
 			// other unavailable proof are not evidence that a target is idle.
 			const code = (error as NodeJS.ErrnoException).code;
-			if (code !== 'ENOENT' && code !== 'ESRCH' && !includeFixtures) snapshot.uncertain = true;
+			if (code !== 'ENOENT' && code !== 'ESRCH') snapshot.uncertain = true;
 		}
 	}
 	return snapshot;

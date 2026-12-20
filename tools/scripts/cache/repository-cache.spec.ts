@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, pruneRepositoryCaches } from './repository-cache.service.ts';
+import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, processSnapshot, pruneRepositoryCaches } from './repository-cache.service.ts';
 const script = join(import.meta.dir, 'repository-cache.script.ts');
 const linuxTest = test.skipIf(process.platform !== 'linux');
 const key = (n: number) => n.toString(16).padStart(64, '0');
@@ -189,3 +189,30 @@ linuxTest('split and joined target-dir arguments resolve relative to the compile
   rmSync(root, { recursive: true, force: true });
  }
 });
+
+linuxTest('a live child user-data-dir protects an owned fixture', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-browser-child-'));
+ let child: ReturnType<typeof Bun.spawn> | undefined;
+ try {
+  const fixturePath = createRepositoryFixture(root);
+  child = Bun.spawn([process.execPath, '-e', "console.log('ready'); await Bun.sleep(30000)", `--user-data-dir=${fixturePath}`], { stdout: 'pipe', detached: true });
+  if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected process witness');
+  const reader = child.stdout.getReader(); await reader.read(); reader.releaseLock();
+  expect(inventoryRepositoryCaches(root).find(entry => entry.path === fixturePath)?.state).toBe('active');
+  expect(pruneRepositoryCaches(root, script).find(entry => entry.path === fixturePath)?.removed).toBe(false);
+ } finally { if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; } rmSync(root, { recursive: true, force: true }); }
+});
+
+linuxTest('process snapshot fails closed for unreadable status and malformed user-data-dir arguments', () => fixture(root => {
+ const procRoot = mkdtempSync(join(root, 'synthetic-proc-'));
+ try {
+  mkdirSync(join(procRoot, '123', 'status'), { recursive: true });
+  expect(processSnapshot(root, true, procRoot).uncertain).toBe(true);
+  rmSync(join(procRoot, '123'), { recursive: true, force: true });
+  mkdirSync(join(procRoot, '456'), { recursive: true });
+  const ids = process.getuid?.() ?? -1;
+  writeFileSync(join(procRoot, '456', 'status'), `Name:\ttest\nState:\tS\nUid:\t${ids}\t${ids}\t${ids}\t${ids}\n`);
+  writeFileSync(join(procRoot, '456', 'cmdline'), Buffer.from(`${process.execPath}\0--user-data-dir\0`));
+  expect(processSnapshot(root, true, procRoot).uncertain).toBe(true);
+ } finally { rmSync(procRoot, { recursive: true, force: true }); }
+}));
