@@ -2,7 +2,7 @@
 id: x-da67bb41
 title: "Adopt the certified managed-renderer worker and qualify the independent PHP Composer release"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
