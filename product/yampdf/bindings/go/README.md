@@ -1,19 +1,17 @@
 # YamPdf Go SDK
 
-Create a client with the path to the native worker from the YamPdf archive.
-The worker can also be selected with `YAMPDF_WORKER`. Importing the package
-has no effect on the process or filesystem.
+Create a client with `yampdf.Config{}`. Importing and creating a client are inert. The first valid HTML render downloads the single certified worker for the current supported platform. A user-local verified cache supports subsequent operations and offline use. Explicit WorkerPath, YAMPDF_WORKER and an adjacent worker retain priority.
 
 ```go
-client, err := yampdf.New(yampdf.Config{WorkerPath: "/opt/yampdf/yampdf-worker"})
+client, err := yampdf.New(yampdf.Config{})
 if err != nil {
     return err
 }
-merged, err := client.MergeBytes(ctx, [][]byte{first, second})
+rendered, err := client.Render(ctx, yampdf.Job{"html": "<p>Hello YamPdf</p>", "size": "A5"})
 if err != nil {
     return err
 }
-_, err = client.Save(ctx, merged, "/absolute/path/output.pdf", false)
+_, err = client.Save(ctx, rendered, "/absolute/path/output.pdf", false)
 return err
 ```
 
@@ -23,7 +21,7 @@ HTML render provisions the exact verified browser and reuses its cache.
 An explicit approved browser is optional. Offline use of the managed browser
 needs a warmed verified cache. Recognized source checkouts and older workers
 retain their own policy.
-The SDK still requires the local worker configured above.
+For other operations before the first render, provide an approved local worker or provision the verified cache with an online render.
 Use `errors.As` with `*yampdf.Diagnostic` for a stable error code.
 
 The current native distribution and cancellation checks target Linux x64.

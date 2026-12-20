@@ -34,7 +34,7 @@ func (d *Diagnostic) Error() string {
 	return fmt.Sprintf("[%s] %s: %s", d.Code, d.Operation, d.Message)
 }
 
-// Config selects an already installed native worker. A zero timeout uses the default.
+// Config optionally selects an approved local worker. A zero timeout uses the default.
 type Config struct {
 	WorkerPath string
 	Timeout    time.Duration
@@ -46,12 +46,13 @@ type Client struct {
 	timeout time.Duration
 }
 
-// New resolves a worker once, without starting it or downloading anything.
+// New resolves explicit or adjacent workers without starting or downloading anything.
 func New(config Config) (*Client, error) {
 	worker := config.WorkerPath
 	if worker == "" {
 		worker = os.Getenv("YAMPDF_WORKER")
 	}
+	explicit := worker != ""
 	if worker == "" {
 		executable, err := os.Executable()
 		if err != nil {
@@ -69,7 +70,10 @@ func New(config Config) (*Client, error) {
 	}
 	file, err := os.Stat(worker)
 	if err != nil || !file.Mode().IsRegular() {
-		return nil, &Diagnostic{"ENGINE_UNAVAILABLE", "worker", "native worker missing or not a regular file"}
+		if explicit || !os.IsNotExist(err) {
+			return nil, &Diagnostic{"ENGINE_UNAVAILABLE", "worker", "native worker missing or not a regular file"}
+		}
+		worker = ""
 	}
 	if config.Timeout < 0 {
 		return nil, &Diagnostic{"INVALID_INPUT", "worker", "timeout must be positive"}
@@ -216,7 +220,18 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, c.worker)
+	worker := c.worker
+	if worker == "" {
+		html, _ := fields["html"].(string)
+		if operation == "render" && strings.TrimSpace(html) == "" {
+			return nil, &Diagnostic{"INVALID_INPUT", operation, "render requires nonempty HTML"}
+		}
+		worker, err = managedWorker(ctx, operation == "render")
+		if err != nil {
+			return nil, &Diagnostic{"ENGINE_UNAVAILABLE", operation, err.Error()}
+		}
+	}
+	cmd := exec.CommandContext(ctx, worker)
 	cmd.Env = filteredWorkerEnvironment()
 	configureCancellation(cmd)
 	cmd.WaitDelay = time.Second
