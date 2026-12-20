@@ -6,6 +6,41 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.37.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.15.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.16.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.15.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.13.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.8. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.8. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.3.1. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.8.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.19. See [component changelog](apps/runner/CHANGELOG.md).
+
+### Added
+
+- Provision verified Chromium in private managed cache
+- Resolve contextual managed engine once after job validation
+
+### Changed
+
+- Prove installed omitted-policy npm and Composer first-use rendering
+- Derive installed engine receipt path from native platform cache rules
+- Query native engine resolver for platform-independent isolated receipt path
+
+### Fixed
+
+- Reject unusable repeat destinations before provisioning
+- Preserve installed engine cache defaults for relative jobs
+- Create managed cache leaves with private ACLs
+- Keep cache ACL checks object-specific
+- Bind cache DACL to current user SID
+- Fall back from unsafe Windows source cache
+- Harden native Windows path resolution
+
 ## [0.36.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.
