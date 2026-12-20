@@ -2,7 +2,7 @@
 id: x-70204232
 title: "Create a private Windows managed cache DACL under inherited user profile paths"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -31,7 +31,7 @@ The exact hosted Windows native-consumer run for f-2e452354 S1 fails before prov
 - global_gate: none
 
 ### S1 — Harden Windows cache-leaf creation and prove inherited-parent handling
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/io/user_cache_service.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/managed_engine_lock_spec.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `.github/workflows/pr.yml`
 - **Gate**: e2e
 - **Decisions**: On Windows, create the managed cache leaf with an explicit owner/SYSTEM DACL and disabled inheritance (or an equivalent narrowly scoped native security descriptor), then validate the opened leaf and all existing cache descendants. Treat ordinary inherited profile ancestors as path containers only when they cannot replace the already-private cache leaf; reject unsafe existing ancestors where replacement remains possible. Preserve the test that grants Everyone Modify to a file and directory and requires refusal/no child creation. Keep Unix behavior unchanged. The hosted Windows ACL leg must execute against the actual default product path, not a workflow-only alternate LOCALAPPDATA.
@@ -39,6 +39,10 @@ The exact hosted Windows native-consumer run for f-2e452354 S1 fails before prov
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib io::user_cache_service::tests -- --test-threads=1` and the S1 trust/download/status/lock suites on Linux with exit 0."
   - "Run `cargo check --locked --offline --all-targets --manifest-path product/yampdf/core/Cargo.toml` and `bun run validate` with exit 0."
   - "Scenario: the exact hosted Windows x64 offline-platform leg runs `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::user_cache_service::tests::native_windows_acl_refuses_other_user_write_access -- --exact --test-threads=1`; it uses the normal LOCALAPPDATA-derived product path, passes private cache creation, refuses Everyone Modify on existing file and directory, and proves no child is created after refusal."
+- ledger: {"activeMs":493893,"agent":"gpt-5.6-luna","at":"2026-12-20T14:35:24.893Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-70204232-S1/create-a-private-windows-managed-cache-dacl","wallMs":493893}
+- shipped-in: `95aa6b0dd77b`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 

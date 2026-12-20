@@ -6,6 +6,7 @@ import struct
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 PRODUCT = Path(os.path.abspath(__file__)).parents[3]
@@ -26,7 +27,7 @@ import json, os, struct, sys
 line = sys.stdin.readline()
 open(__CAPTURE__, "w").write(line)
 open(__CWD_CAPTURE__, "w").write(os.getcwd())
-keys = ("YAMPDF_TEST_UNRELATED_PARENT", "NODE_OPTIONS", "GITHUB_TOKEN", "PATH", "YAMPDF_SIGNER_CONFIG", "YAMPDF_OFFLINE")
+keys = ("YAMPDF_TEST_UNRELATED_PARENT", "NODE_OPTIONS", "GITHUB_TOKEN", "PATH", "YAMPDF_SIGNER_CONFIG", "YAMPDF_OFFLINE", "YAMPDF_HOME")
 open(__ENV_CAPTURE__, "w").write(json.dumps({key: key in os.environ for key in keys}))
 if json.loads(line).get("signerAlias") == "missing":
     header = {"ok": False, "code": "SECURITY_POLICY", "operation": "signPdf", "message": "signer alias is not authorized", "payloadLength": 0}
@@ -76,10 +77,20 @@ sys.stdout.buffer.write(struct.pack(">I", len(encoded)) + encoded + payload)
         yampdf.sign_pdf("source.pdf", "operator")
         self.assertEqual(json.loads(self.env_capture.read_text(encoding="utf-8")), {
             "YAMPDF_TEST_UNRELATED_PARENT": False, "NODE_OPTIONS": False, "GITHUB_TOKEN": False,
-            "PATH": True, "YAMPDF_SIGNER_CONFIG": True, "YAMPDF_OFFLINE": True,
+            "PATH": True, "YAMPDF_SIGNER_CONFIG": True, "YAMPDF_OFFLINE": True, "YAMPDF_HOME": True,
         })
         yampdf.render_job({"contractVersion": 0, "operation": "render", "content": {"operation": "signPdf"}})
         self.assertFalse(json.loads(self.env_capture.read_text(encoding="utf-8"))["YAMPDF_SIGNER_CONFIG"])
+
+    def test_installed_binding_does_not_synthesize_a_source_engine_home(self):
+        from yampdf import client
+        with patch.object(client, "_SOURCE_LAYOUT", False), patch.object(client, "_WORKING_DIRECTORY", client._ROOT), patch.dict(os.environ):
+            os.environ.pop("YAMPDF_HOME", None)
+            yampdf.render_job({"contractVersion": 0, "operation": "render", "html": "<p>installed</p>"})
+            self.assertFalse(json.loads(self.env_capture.read_text(encoding="utf-8"))["YAMPDF_HOME"])
+            os.environ["YAMPDF_HOME"] = "/explicit/legacy/home"
+            yampdf.render_job({"contractVersion": 0, "operation": "render", "html": "<p>explicit</p>"})
+            self.assertTrue(json.loads(self.env_capture.read_text(encoding="utf-8"))["YAMPDF_HOME"])
 
     def test_render_job_operations_are_validated_before_worker_transport(self):
         fixture = PRODUCT / "core/contract/fixtures/render-job-operations.json"
