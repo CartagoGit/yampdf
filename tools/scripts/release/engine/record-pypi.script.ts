@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
-import { ROOT, git } from './git.helper.ts';
+import { ROOT, git, treeRevision } from './git.helper.ts';
 import { observePypiVersion, readPypiArchive } from './pypi-metadata.service.ts';
 import { admitPythonCandidate, pythonProducerInputsSha256 } from '../../package/python-consumer-proof.service.ts';
 import { pythonDefaultProofDependencies } from '../../package/python-default-proof.script.ts';
@@ -49,7 +49,7 @@ async function main() {
  ensure(Number.isSafeInteger(evidence.workflowPromotion) && evidence.workflowPromotion>0,'Missing workflow promotion');
  const authority=JSON.parse(execFileSync('gh',['pr','view',String(evidence.workflowPromotion),'--json','number,state,baseRefName,headRefName,headRefOid,mergeCommit'],{cwd:ROOT,encoding:'utf8',timeout:30000,maxBuffer:1024*1024})) as Promotion;
  assertMergedPromotion(authority,authority.headRefOid,workflow.head_sha);
- assertSameTree(git(['rev-parse',`${authority.headRefOid}^{tree}`],ROOT),git(['rev-parse',`${workflow.head_sha}^{tree}`],ROOT));
+ assertSameTree(treeRevision(authority.headRefOid,ROOT),treeRevision(workflow.head_sha,ROOT));
  ensure(authority.headRefOid===evidence.workflowCertifiedCandidate,'Workflow certification differs');
  verifyPrChecks(authorityRunner,authority); verifyTaggedCandidateCertification(authorityRunner,authority.headRefOid);
 

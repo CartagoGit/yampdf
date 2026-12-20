@@ -2,7 +2,8 @@ import { expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { git, immutableGitReadDiagnostics, listFiles, readFile } from '../git.helper.ts';
+import { git, immutableGitReadDiagnostics, listFiles, readFile, treeRevision } from '../git.helper.ts';
+import { assertSameTree } from '../../release.script.ts';
 
 function fixture(run: (root: string) => void): void {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-git-reads-'));
@@ -70,3 +71,19 @@ test('cache is isolated by repository and evicts old reads at the byte bound', (
 	expect(immutableGitReadDiagnostics().misses - before.misses).toBe(3);
 	fixture(other => expect(readFile(sha, 'src/a.ts', other)).toBeNull());
 }), 30_000);
+
+
+test('registry promotion tree identifiers trim real Git command framing without relaxing strict equality', () => fixture(root => {
+	const first = git(['rev-parse', 'HEAD'], root).trim();
+	const raw = git(['rev-parse', `${first}^{tree}`], root);
+	expect(raw).toEndWith('\n');
+	const certifiedTree = treeRevision(first, root);
+	expect(certifiedTree).toMatch(/^[a-f0-9]{40}$/u);
+	expect(() => assertSameTree(raw, raw)).toThrow('tree differs');
+	git(['commit', '--allow-empty', '-qm', 'Promotion metadata only'], root);
+	expect(() => assertSameTree(certifiedTree, treeRevision('HEAD', root))).not.toThrow();
+	writeFileSync(join(root, 'src/z.ts'), 'export const z = 2;\n');
+	git(['add', '.'], root);
+	git(['commit', '-qm', 'Different source content'], root);
+	expect(() => assertSameTree(certifiedTree, treeRevision('HEAD', root))).toThrow('tree differs');
+}));
