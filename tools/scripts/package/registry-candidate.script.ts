@@ -21,6 +21,8 @@ import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { githubReleaseRevisionPattern, releaseAssetChecksum, releaseAssetSizeLimit } from './release-asset-plan.service.ts';
+import { cacheLockPath, isOwnedRepositoryCache, markRepositoryCache } from '../cache/repository-cache.service.ts';
+import { compactReleaseCandidates } from '../cache/release-candidate-cache.service.ts';
 
 interface CandidateIdentity {
 	readonly component: string;
@@ -172,7 +174,7 @@ function parsePythonWorkerProof(value: unknown): PythonWorkerProof {
 	return { manifestSha256, workerSha256, workerBytes, pythonVersion };
 }
 
-function parseReceipt(value: unknown): CandidateReceipt {
+export function parseReceipt(value: unknown): CandidateReceipt {
 	const receipt = record(value);
 	if (receipt.schemaVersion !== 1) throw new Error('Unsupported registry receipt version');
 	return {
@@ -390,7 +392,7 @@ async function verifyNativeNpmReceipt(directory: string, receipt: CandidateRecei
 	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, npmCoreVersionAt(receipt.commit));
 }
 
-async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
+export async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
 	const receipt = await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
 	if (identity.component === 'ts') await verifyNativeNpmReceipt(directory, receipt);
 	if (identity.component === 'python' && !receipt.consumers[0]?.pythonWorker) {
@@ -1053,17 +1055,14 @@ const preparers = new Map<string, { component: string; prepare: CandidatePrepare
 		prepareSourceReceipt(base, identity, 'php', composerSources, rehearseComposer) }],
 ]);
 
-async function run(): Promise<void> {
-	const mode = process.argv[2] ?? '';
+async function runCandidate(mode: string, commit: string): Promise<void> {
 	const selected = /^--(prepare|verify)-component=([a-z]+)$/u.exec(mode);
 	const componentEntry = selected ? [...preparers.values()].find(({ component }) => component === selected[2]) : undefined;
 	const preparer = preparers.get(mode) ?? (selected?.[1] === 'prepare' ? componentEntry : undefined);
 	const verification = selected?.[1] === 'verify' ? componentEntry : undefined;
-	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer && !verification)) {
+	if (mode !== '--rehearse' && !preparer && !verification) {
 		throw new Error(`Usage: bun tools/scripts/package/registry-candidate.script.ts ${['--rehearse', '--prepare-component=<id>', '--verify-component=<id>', ...preparers.keys()].join('|')}`);
 	}
-	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
-	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
 	const ledger = await Bun.file(resolve(ROOT, 'releases/state.json')).json() as { versions: Record<string, string> };
 	const components: Readonly<Record<string, { registry: string | null }>> = catalog.components;
 	const candidateFormats: Readonly<Record<string, CandidateFormat>> = distribution.candidateFormats;
@@ -1100,6 +1099,38 @@ async function run(): Promise<void> {
 	}));
 	process.stdout.write(`${JSON.stringify({ schemaVersion: 1, commit, scope: 'local-rehearsal', results }, null, 2)}\n`);
 	if (results.some(({ status }) => status !== 'rehearsed')) process.exitCode = 1;
+}
+
+
+async function run(): Promise<void> {
+	const [mode = '', internal, ...extra] = process.argv.slice(2);
+	if (extra.length || (internal !== undefined && internal !== '--locked-candidate')) throw new Error('Invalid registry candidate invocation');
+	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
+	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
+	if (process.platform !== 'linux') return runCandidate(mode, commit);
+	if (!internal) {
+		const lock = cacheLockPath(ROOT, 'registry-candidates', commit);
+		process.exitCode = Bun.spawnSync(['flock', '--exclusive', lock, process.execPath, import.meta.path, mode, '--locked-candidate'], {
+			stdout: 'inherit', stderr: 'inherit',
+		}).exitCode;
+		if (process.exitCode === 0 && mode.startsWith('--prepare')) compactReleaseCandidates(ROOT, commit);
+		return;
+	}
+	const base = resolve(ROOT, '.cache/yampdf/registry-candidates', commit);
+	const existing = await lstat(base).catch((error: NodeJS.ErrnoException) => {
+		if (error.code !== 'ENOENT') throw error;
+		return null;
+	});
+	if (existing && (!existing.isDirectory() || existing.isSymbolicLink() || await realpath(base) !== base)) throw new Error('Unsafe registry candidate directory');
+	const owned = isOwnedRepositoryCache(ROOT, 'registry-candidates', commit);
+	// Older unmarked output remains usable but is never admitted to automatic cleanup.
+	const mark = owned || (!existing && mode.startsWith('--prepare'));
+	if (mark) markRepositoryCache(ROOT, 'registry-candidates', commit, true);
+	try {
+		await runCandidate(mode, commit);
+	} finally {
+		if (mark) markRepositoryCache(ROOT, 'registry-candidates', commit, false);
+	}
 }
 
 if (import.meta.main) {

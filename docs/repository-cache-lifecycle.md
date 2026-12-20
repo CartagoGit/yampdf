@@ -63,3 +63,16 @@ service. Unsupported platforms preserve cache entries; shared Cargo locking is
 used only when Linux `flock` is available. Other platforms retain the existing
 OS temporary directory fallback and its immediate `finally` cleanup. This is repository maintenance, not a
 runtime SDK eviction policy.
+
+Registry candidate preparation and verification share a commit-scoped lock on
+Linux. New candidate roots use the same private repository ownership marker;
+legacy unmarked candidates remain outside automatic deletion. Successful candidate
+preparation and release recording sweep historical candidates under nonblocking
+locks. The current commit, latest released component source and candidates without
+an exact verified publication remain protected. For npm and Composer, compaction
+retains the original candidate receipt and an atomic publication witness before
+removing only the verified archive files. Resume after an interrupted deletion
+requires the same receipt and publication identity and rechecks every remaining
+archive digest. A malformed receipt, changed digest, unsafe path or unavailable
+lock preserves the data. Other platforms preserve candidate output until a safe
+shared lock implementation is available.
