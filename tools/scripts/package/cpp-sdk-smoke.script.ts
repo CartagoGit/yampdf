@@ -55,6 +55,8 @@ export async function smokeCppArchive(packageRoot: string, archive: string): Pro
   const cleanup = await observeScopedEngineExit(scope);
   assert.deepEqual(cleanup.finalPids, []);
   const receipt = { cleanup, status: 'passed', distribution: 'local-candidate', archive: resolve(archive), archiveSha256: hash(archive), headerSha256: hash(join(packageRoot, 'include/yampdf.h')), librarySha256: hash(library), sourceSha256: hash(join(consumer, 'main.cpp')), compiler, flags, loader, version, engine, pdfinfo: info };
+  mkdirSync(join(root, '.cache/tmp'), { recursive: true });
+  writeFileSync(join(root, '.cache/tmp/cpp-sdk-smoke-receipt.json'), JSON.stringify(receipt, null, 2));
   console.log(`C++17 extracted ABI receipt: ${JSON.stringify(receipt)}`);
  } finally { rmSync(consumer, { recursive: true, force: true }); }
 }
