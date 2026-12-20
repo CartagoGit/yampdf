@@ -2,7 +2,7 @@
 id: c-61d39924
 title: "Make public package security, compatibility, metadata and product acceptance binding repository requirements"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
