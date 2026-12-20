@@ -2,7 +2,7 @@
 id: x-e199e69b
 title: "Revalidate Chromium startup disconnect diagnostics and one bounded startup deadline"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -31,13 +31,17 @@ Current RenderSession::start uses a channel of String and maps stderr EOF or rea
 - global_gate: none
 
 ### S1 — Bound startup phases and classify confirmed engine exit
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/engine_startup_spec.rs`
 - **Gate**: type
 - **Decisions**: Carry a bounded sanitized reader result (success, EOF/exit, or read error) through the startup channel. Use ENGINE_UNAVAILABLE only for confirmed pre-DevTools process exit/read failure and preserve RENDER_TIMEOUT for a silent process. Compute one Instant deadline and pass only remaining time to URL wait, TCP connect and handshake.
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test engine_startup_spec -- --test-threads=1` proving immediate fixture exit returns ENGINE_UNAVAILABLE with bounded sanitized detail, silent process remains RENDER_TIMEOUT, normal synthetic startup works, and one monotonic startup deadline bounds all phases."
   - "Run `bun run validate` and verify successful render behavior with the pinned worker and engine."
+- ledger: {"activeMs":30620,"agent":"gpt-6.2-sol","at":"2026-12-20T04:42:59.620Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e199e69b-S1/revalidate-chromium-startup-disconnect","wallMs":1044620}
+- shipped-in: `4cebf804a1eb`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
