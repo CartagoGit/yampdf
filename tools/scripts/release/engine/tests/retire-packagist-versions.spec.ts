@@ -242,3 +242,19 @@ test('public receipts require actual oracle, worker and engine fields; stale and
 		expect(() => readPublicConsumerReceipt(path)).toThrow('fresh');
 	} finally { fixture.cleanup(); }
 }, 30_000);
+
+test('qualified public PHP cleanup does not wait for an unrelated pending npm publication', async () => {
+	const fixture = cleanupFixture();
+	try {
+		const withoutNpm: RegistryRead = async (url, options) => {
+			if (url.startsWith('https://registry.npmjs.org/')) throw new Error('Unrelated npm publication is pending');
+			return fixture.read(url, options);
+		};
+		const plan = await planRetirement(fixture.root, 'v0.2.0', fixture.phpProof, undefined, withoutNpm);
+		expect(plan.npm).toBeUndefined();
+		expect(plan.proofs.npm).toBeUndefined();
+		expect(fixture.calls.some(call => call.url.startsWith('https://registry.npmjs.org/'))).toBe(false);
+		expect(await applyRetirement(plan, withoutNpm, credentials)).toMatchObject({ status: 'completed', completed: [{ version: 'v9.0.0', status: 'removed' }] });
+		await expect(planRetirement(fixture.root, 'v0.2.0', { ...fixture.phpProof, result: 'failed' }, undefined, withoutNpm)).rejects.toThrow('Public consumer proof rejected');
+	} finally { fixture.cleanup(); }
+}, 30_000);

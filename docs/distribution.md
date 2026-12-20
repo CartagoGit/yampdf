@@ -248,11 +248,11 @@ required before proceeding to Python publication.
 The version-only helper defaults to a read-only plan:
 
 ```sh
-bun tools/scripts/release/engine/retire-packagist-versions.script.ts --tag=vPROJECT_VERSION --php-proof=PUBLIC_PHP_EXACT_RECEIPT --npm-proof=PUBLIC_NPM_DEFAULT_RECEIPT
+bun tools/scripts/release/engine/retire-packagist-versions.script.ts --tag=vPROJECT_VERSION --php-proof=PUBLIC_PHP_EXACT_RECEIPT
 ```
 
 This requires the committed x13 observation/reservation ledger, the exact
-qualified Composer numeric alias and PHP source, and successful receipts from
+qualified Composer numeric alias and PHP source, and a successful exact-version PHP receipt from
 the ordinary public consumer runner. Private candidate, inspect-only, failed or
 incomplete receipts do not qualify. The current runner measures inert import,
 cold default A5 HTML, qpdf/text oracles, disconnected warm reuse, official worker
@@ -260,7 +260,11 @@ and activated browser digests, process cleanup and removed scratch. Its receipt
 files must be bounded, owner-held, regular and recent. No package is installed
 by the cleanup helper. Land the held x13 observer correction and S3 ledger before
 using this helper; missing dependencies fail closed. PHP public exact-version
-and npm public default installation must already have passed.
+installation must already have passed. An unrelated pending npm publication
+does not block correction of the PHP listings. Optional `--npm-proof=FILE`
+validates an additional npm public-default receipt when supplied; it is not a
+cleanup prerequisite. Both PHP and npm public verification remain required
+before proceeding to Python publication.
 
 The plan selects only pre-observed wrong numeric project versions with exact
 historical source and current public references. It protects the corrected

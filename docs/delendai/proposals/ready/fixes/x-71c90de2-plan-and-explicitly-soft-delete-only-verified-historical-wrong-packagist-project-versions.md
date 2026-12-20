@@ -14,7 +14,7 @@ createdAt: 2026-12-20T16:18:44.637Z
 
 ## goal
 
-Safely retire only previously observed wrong numeric yampdf/yampdf listings after actual ordinary public PHP exact-version and npm default-render proofs, preserving immutable reservations and every Git identity.
+Safely retire only previously observed wrong numeric yampdf/yampdf listings after actual ordinary public PHP exact-version proof, preserving immutable reservations and every Git identity; optional npm proof does not delay PHP correction.
 
 ## why
 

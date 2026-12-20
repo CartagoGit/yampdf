@@ -20,10 +20,10 @@ interface Reservation extends VersionIdentity { firstObservedAt: string; firstBo
 export interface CleanupPlan {
 	reservationCommit: string;
 	php: PackagistExpectation;
-	npm: { version: string; commit: string };
+	npm?: { version: string; commit: string };
 	targets: Array<Reservation & { action: 'delete' | 'already-absent' }>;
 	ignored: string[];
-	proofs: { php: string; npm: string };
+	proofs: { php: string; npm?: string };
 	digest: string;
 }
 
@@ -159,7 +159,7 @@ function engineForWorker(worker: WorkerAssetManifest, root: string) {
 	return { version: pin.version as string, archiveSha256: target.sha256 as string };
 }
 
-export async function planRetirement(root: string, projectTag: string, phpProof: unknown, npmProof: unknown, read: RegistryRead = fetch): Promise<CleanupPlan> {
+export async function planRetirement(root: string, projectTag: string, phpProof: unknown, npmProof: unknown = undefined, read: RegistryRead = fetch): Promise<CleanupPlan> {
 	const php = packagistExpectation(projectTag, root);
 	const definition = loadRegistryAt(php.phpCommit, root)?.components.php;
 	if (!definition || composerAliasQualificationAt(definition, php.phpVersion, php.phpCommit, root).status !== 'qualified') throw new Error('Correct PHP alias lacks default-render qualification');
@@ -169,25 +169,29 @@ export async function planRetirement(root: string, projectTag: string, phpProof:
 	const reservations = reservationsAt(root, php, reservationCommit, ledgerBytes);
 	const live = await composerVersions(read);
 	verifyAlias(live, php);
-	const npm = consumerRecord(npmProof);
-	if (typeof npm.expectedVersion !== 'string' || !/^\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u.test(npm.expectedVersion)
-		|| typeof npm.expectedCommit !== 'string' || annotated(`ts/v${npm.expectedVersion}`, root) !== npm.expectedCommit) throw new Error('Certified public npm identity required');
-	const ts = loadRegistryAt(npm.expectedCommit, root)?.components.ts;
-	const tsManifest = JSON.parse(ts?.manifest ? revisionFile(npm.expectedCommit, ts.manifest, root) ?? '{}' : '{}');
-	if (tsManifest.name !== 'yampdf' || tsManifest.version !== npm.expectedVersion) throw new Error('npm identity differs from certified SDK manifest');
-	const metadata = await jsonResponse(`https://registry.npmjs.org/yampdf/${npm.expectedVersion}`, read, true);
-	const tags = await jsonResponse('https://registry.npmjs.org/-/package/yampdf/dist-tags', read, true);
-	if (metadata.name !== 'yampdf' || metadata.version !== npm.expectedVersion || tags.latest !== npm.expectedVersion
-		|| (metadata.gitHead !== undefined && metadata.gitHead !== npm.expectedCommit)) throw new Error('Current ordinary npm source/default differs');
 	const phpWorker = await workerForReceipt(phpProof, root, read);
 	const adopted = parseWorkerAssetManifest(JSON.parse(revisionFile(php.phpCommit, `${definition.path}/src/worker-assets.json`, root) ?? '{}'));
 	if (JSON.stringify(adopted) !== JSON.stringify(phpWorker)) throw new Error('PHP public receipt worker differs from exact adopted release');
-	const npmWorker = await workerForReceipt(npmProof, root, read);
-	if (npmWorker.revision !== npm.expectedCommit) throw new Error('npm worker differs from certified SDK release source');
-	const proofs = {
+	const proofs: CleanupPlan['proofs'] = {
 		php: validatePublicConsumerReceipt(phpProof, { kind: 'php', version: php.phpVersion, commit: php.phpCommit, worker: phpWorker, engine: engineForWorker(phpWorker, root) }).sha256,
-		npm: validatePublicConsumerReceipt(npmProof, { kind: 'npm', version: npm.expectedVersion, commit: npm.expectedCommit, worker: npmWorker, engine: engineForWorker(npmWorker, root), npmIntegrity: consumerRecord(metadata.dist).integrity as string }).sha256,
 	};
+	let npm: CleanupPlan['npm'];
+	if (npmProof !== undefined) {
+		const npmReceipt = consumerRecord(npmProof);
+		if (typeof npmReceipt.expectedVersion !== 'string' || !/^\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u.test(npmReceipt.expectedVersion)
+			|| typeof npmReceipt.expectedCommit !== 'string' || annotated(`ts/v${npmReceipt.expectedVersion}`, root) !== npmReceipt.expectedCommit) throw new Error('Certified public npm identity required');
+		const ts = loadRegistryAt(npmReceipt.expectedCommit, root)?.components.ts;
+		const tsManifest = JSON.parse(ts?.manifest ? revisionFile(npmReceipt.expectedCommit, ts.manifest, root) ?? '{}' : '{}');
+		if (tsManifest.name !== 'yampdf' || tsManifest.version !== npmReceipt.expectedVersion) throw new Error('npm identity differs from certified SDK manifest');
+		const metadata = await jsonResponse(`https://registry.npmjs.org/yampdf/${npmReceipt.expectedVersion}`, read, true);
+		const tags = await jsonResponse('https://registry.npmjs.org/-/package/yampdf/dist-tags', read, true);
+		if (metadata.name !== 'yampdf' || metadata.version !== npmReceipt.expectedVersion || tags.latest !== npmReceipt.expectedVersion
+			|| (metadata.gitHead !== undefined && metadata.gitHead !== npmReceipt.expectedCommit)) throw new Error('Current ordinary npm source/default differs');
+		const npmWorker = await workerForReceipt(npmProof, root, read);
+		if (npmWorker.revision !== npmReceipt.expectedCommit) throw new Error('npm worker differs from certified SDK release source');
+		proofs.npm = validatePublicConsumerReceipt(npmProof, { kind: 'npm', version: npmReceipt.expectedVersion, commit: npmReceipt.expectedCommit, worker: npmWorker, engine: engineForWorker(npmWorker, root), npmIntegrity: consumerRecord(metadata.dist).integrity as string }).sha256;
+		npm = { version: npmReceipt.expectedVersion, commit: npmReceipt.expectedCommit };
+	}
 	const targets = reservations.map(entry => {
 		const current = live.get(entry.normalized);
 		if (current && (current.version !== entry.version || current.sourceReference !== entry.sourceReference || current.distReference !== entry.distReference)) throw new Error('Wrong public version source changed since its known observation');
@@ -195,7 +199,7 @@ export async function planRetirement(root: string, projectTag: string, phpProof:
 	}).sort((a, b) => a.normalized.localeCompare(b.normalized));
 	const selected = new Set(targets.map(entry => entry.normalized));
 	if (sha(reservationLedger(root)) !== ledgerSha256 || git(['rev-parse', 'HEAD'], root).trim() !== reservationCommit) throw new Error('Reservation source changed during planning');
-	const content = { reservationCommit, php, npm: { version: npm.expectedVersion, commit: npm.expectedCommit }, targets,
+	const content = { reservationCommit, php, ...(npm ? { npm } : {}), targets,
 		ignored: [...live.values()].filter(entry => !selected.has(entry.normalized)).map(entry => entry.version).sort(), proofs };
 	const plan = { ...content, digest: sha(JSON.stringify(content)) };
 	verifiedPlans.set(plan, { root, ledgerSha256, createdAt: Date.now() });
@@ -245,8 +249,8 @@ if (import.meta.main) {
 	try {
 		const flags = new Map(process.argv.slice(2).map(argument => { const [key, ...value] = argument.split('='); return [key!, value.join('=')]; }));
 		if ([...flags.keys()].some(key => !['--tag', '--php-proof', '--npm-proof', '--apply', '--confirm'].includes(key))
-			|| !flags.get('--tag') || !flags.get('--php-proof') || !flags.get('--npm-proof') || (flags.has('--apply') && flags.get('--apply') !== '')) throw new Error('Use --tag=vVERSION --php-proof=FILE --npm-proof=FILE; default is read-only. Explicit --apply requires --confirm=PLAN_DIGEST');
-		const plan = await planRetirement(ROOT, flags.get('--tag')!, readPublicConsumerReceipt(flags.get('--php-proof')!), readPublicConsumerReceipt(flags.get('--npm-proof')!));
+			|| !flags.get('--tag') || !flags.get('--php-proof') || (flags.has('--npm-proof') && !flags.get('--npm-proof')) || (flags.has('--apply') && flags.get('--apply') !== '')) throw new Error('Use --tag=vVERSION --php-proof=FILE [--npm-proof=FILE]; default is read-only. Explicit --apply requires --confirm=PLAN_DIGEST');
+		const plan = await planRetirement(ROOT, flags.get('--tag')!, readPublicConsumerReceipt(flags.get('--php-proof')!), flags.has('--npm-proof') ? readPublicConsumerReceipt(flags.get('--npm-proof')!) : undefined);
 		if (!flags.has('--apply')) console.log(JSON.stringify({ mode: 'read-only', plan }, null, 2));
 		else {
 			if (flags.get('--confirm') !== plan.digest) throw new Error('Fresh exact plan digest confirmation required');
