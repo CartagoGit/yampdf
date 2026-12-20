@@ -18,10 +18,14 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 	for (const evidence of [
 		"composer, ['install'",
 		"packageRow?.source?.reference !== revision",
-		"digest(installedWorker) !== workerSha256",
+		"workerManifest.releaseTag !== expectedWorkerTag",
+		"digest(installedWorker) !== workerAsset.sha256",
 		"pdfBytes.subarray(0, 5)",
-		"workerTransport: 'installed-package-default'",
+		"workerTransport: 'managed-manifest-default'",
+		"warmOffline: true",
 	]) expect(script).toContain(evidence);
 	expect(script).toContain('--no-scripts');
 	expect(script).toContain('--no-plugins');
+	expect(script).toContain('delete env.YAMPDF_ENGINE');
+	expect(script).toContain('delete env.YAMPDF_WORKER');
 });

@@ -41,7 +41,6 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
-      - uses: dtolnay/rust-toolchain@stable
       - name: Set up the selected PHP runtime
         uses: shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f
         with:
@@ -49,20 +48,12 @@ jobs:
           extensions: json,mbstring,openssl
           tools: composer
           coverage: none
-      - run: bun install --frozen-lockfile
-      - name: Build the exact candidate worker
-        run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --bin yampdf-engine
-      - name: Provision the pinned browser
-        run: bun run fetch-engine
       - name: Run Composer install and default render
         env:
-          YAMPDF_NO_SANDBOX: '1'
+          YAMPDF_EXPECTED_WORKER_TAG: v0.37.0
+          YAMPDF_EXPECTED_CORE_VERSION: 0.15.0
           YAMPDF_RUNTIME_RECEIPT: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json
-        run: |
-          engine=$(realpath "$(find .cache/yampdf/engine -type f -name 'chrome-headless-shell*' | head -1)")
-          worker=$(realpath product/yampdf/core/target/release/yampdf-worker*)
-          test -n "$engine"
-          YAMPDF_ENGINE="$engine" YAMPDF_PHP_CANDIDATE_WORKER="$worker" bun tools/scripts/package/php-runtime-matrix.script.ts
+        run: bun tools/scripts/package/php-runtime-matrix.script.ts
       - uses: actions/upload-artifact@v7
         if: always()
         with:
