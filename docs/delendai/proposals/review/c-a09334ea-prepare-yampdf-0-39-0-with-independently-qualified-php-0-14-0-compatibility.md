@@ -2,7 +2,7 @@
 id: c-a09334ea
 title: "Prepare YamPdf 0.39.0 with independently qualified PHP 0.14.0 compatibility"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ Public Packagist currently advertises PHP0.13.1 with PHP>=8.0. Developer manifes
 - global_gate: none
 
 ### S1 — Regenerate exact version metadata and qualify the independent Composer package
-- **Status**: pending
+- **Status**: review
 - **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `composer.json`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/bindings/ts/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
 - **Decisions**: Read the exact committed target plan and use prepare.script.ts to generate all version and changelog changes. PHP worker manifest remains pinned to published v0.37.0 core0.15.0 unless mechanical plan identifies a required change. Commit prepared package metadata before running php-default-render-proof --allow-downloads --record; actual installed-default proof must match its root/nested Composer version and >=7.4 floor, actual worker/browser digests and A5/text oracle. Preserve existing receipts and require idempotent second prepare. Amend scope if mechanical plan includes other genuinely changed files. Exact hosted CI and runtime matrix evidence are required before promotion.
@@ -38,6 +38,9 @@ Public Packagist currently advertises PHP0.13.1 with PHP>=8.0. Developer manifes
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts`; verify independent PHP version and generated manifests, same lifecycle stage, historical receipts preserved."
   - "Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads --record` and mechanically re-plan; require qualified exact Composer alias, second prepare idempotent, actual default A5 and qpdf/text/digest/cleanup proof."
   - "Run `bun run typecheck` and `bun run validate`, relevant release and PHP suites, independent review and exact hosted certification before promotion. Require the PHP runtime matrix on the corrected source, record actual lane results and do not claim unsupported legacy runtimes."
+- shipped-in: `12a7aad2ed25`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -48,4 +51,4 @@ Public Packagist currently advertises PHP0.13.1 with PHP>=8.0. Developer manifes
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T20:12:29.599Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-a09334ea-all-G23/prepare-next-qualified-php-release"}
+- ledger: {"activeMs":1262000,"agent":"gpt-6.2-sol","at":"2026-12-20T20:12:29.599Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-a09334ea-all-G23/prepare-next-qualified-php-release","wallMs":2078000}
