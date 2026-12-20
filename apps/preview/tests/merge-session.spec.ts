@@ -353,6 +353,87 @@ test('interrupted local file staging releases private files on every attempt', a
 	} finally { rmSync(root, { recursive: true, force: true }); }
 }, 30_000);
 
+test('mixed-size local staging drains bounded writes in order before worker admission', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-mixed-'));
+	try {
+		const inputs = Array.from({ length: 70 }, (_, index) => Buffer.alloc(index === 34 ? 256 * 1024 : 173, index));
+		const manifest = fileMergeManifest(inputs.map((data) => ({ size: data.length })));
+		const framed = Buffer.concat([manifest, ...inputs]);
+		let offset = 0;
+		const stream = new ReadableStream<Uint8Array>({
+			pull(out) {
+				if (offset === framed.length) { out.close(); return; }
+				const end = Math.min(offset + 701, framed.length);
+				out.enqueue(framed.subarray(offset, end));
+				offset = end;
+			},
+		});
+		const staged = new Error('test stops after checking staged bytes');
+		await expect(mergeLocalFiles(new Request('http://127.0.0.1/api/merge', { method: 'POST', body: stream }),
+			new AbortController().signal, root, () => {
+				const directory = join(root, readdirSync(root)[0]!, 'inputs');
+				expect(readdirSync(directory)).toHaveLength(inputs.length);
+				for (const [index, bytes] of inputs.entries()) expect(readFileSync(join(directory, `${index}.pdf`))).toEqual(bytes);
+				throw staged;
+			})).rejects.toBe(staged);
+		expect(readdirSync(root)).toEqual([]);
+	} finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+test('exclusive small-file staging failure cancels a stalled upload and drains writes before cleanup', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-write-failure-'));
+	try {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const inputs = Array.from({ length: 48 }, (_, index) => Buffer.alloc(173, index));
+			let cancelled = false;
+			let pulls = 0;
+			const stream = new ReadableStream<Uint8Array>({
+				pull(out) {
+					if (pulls++ === 0) {
+						out.enqueue(fileMergeManifest(inputs.map((data) => ({ size: data.length }))));
+					} else if (pulls === 2) {
+						const directory = join(root, readdirSync(root)[0]!, 'inputs');
+						writeFileSync(join(directory, '9.pdf'), 'exclusive-write collision');
+						out.enqueue(Buffer.concat(inputs.slice(0, 20)));
+					}
+				},
+				cancel() { cancelled = true; },
+			}, { highWaterMark: 0 });
+			await expect(mergeLocalFiles(new Request('http://127.0.0.1/api/merge', { method: 'POST', body: stream }),
+				AbortSignal.timeout(3000), root, () => { throw new Error('failed upload reached worker'); }))
+				.rejects.toMatchObject({ code: 'EEXIST' });
+			expect(cancelled).toBe(true);
+			expect(readdirSync(root)).toEqual([]);
+		}
+	} finally { rmSync(root, { recursive: true, force: true }); }
+}, 15_000);
+
+test('cancellation while small-file writes are pending releases the entire staging lease', async () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-pending-abort-'));
+	try {
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const controller = new AbortController();
+			const inputs = Array.from({ length: 48 }, (_, index) => Buffer.alloc(173, index));
+			let pulls = 0;
+			const stream = new ReadableStream<Uint8Array>({
+				pull(out) {
+					if (pulls++ === 0) {
+						out.enqueue(fileMergeManifest(inputs.map((data) => ({ size: data.length }))));
+					} else if (pulls === 2) {
+						out.enqueue(Buffer.concat(inputs.slice(0, 20)));
+					} else {
+						controller.abort(new Error('cancel during small-file staging'));
+					}
+				},
+			}, { highWaterMark: 0 });
+			await expect(mergeLocalFiles(new Request('http://127.0.0.1/api/merge', { method: 'POST', body: stream }),
+				controller.signal, root, () => { throw new Error('cancelled upload reached worker'); }))
+				.rejects.toThrow('cancel during small-file staging');
+			expect(readdirSync(root)).toEqual([]);
+		}
+	} finally { rmSync(root, { recursive: true, force: true }); }
+}, 15_000);
+
 test('stale revision immediately after staging never invokes the native worker and deletes inputs', async () => {
 	const root = mkdtempSync(join(tmpdir(), 'yampdf-file-merge-stale-'));
 	try {
