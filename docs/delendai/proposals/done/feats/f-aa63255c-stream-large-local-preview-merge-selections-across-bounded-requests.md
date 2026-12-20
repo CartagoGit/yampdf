@@ -2,7 +2,7 @@
 id: f-aa63255c
 title: "Stream large local Preview merge selections across bounded requests"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-20
@@ -11,6 +11,7 @@ createdAt: 2026-12-20T06:55:01.922Z
 shipped-in:
   - "67f92e158"
   - "41af5bb3f384aabb69cbccd2324ad1df3d3d46c4"
+  - "6c3a172071e67240ec906b6f536bcc18e471b4a8"
 ---
 
 # f-aa63255c — Stream large local Preview merge selections across bounded requests
@@ -42,11 +43,14 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
   - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` with deliberately small injectable per-request budget and real files: multi-request order, exact digest, abort/timeout/retry, stale revision, wrong origin/session/offset, disk/native bounds, previous PDF retained, full final range export. Assert identical source SHA256 for same files on both transport lanes, no temporary-directory leak after server stop, strict aggregate/individual path and size limits and no commit after incomplete manifest."
   - "Run `bun run typecheck` and `bun run validate`."
 - ledger: {"activeMs":190346,"agent":"gpt-6.2-sol","at":"2026-12-20T07:13:47.346Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aa63255c-S1/stream-large-local-preview-merge-selections","wallMs":811346}
+- shipped-in: `130aa4faf996`
 - review-state: done
 - review-implementer: gpt-6.2-sol
-- review-reviewer: gpt-5.6-luna
+- review-reviewer: gpt-6-luna
 - review-log: approved by gpt-5.6-luna — verified at 67f92e158, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 2/2: (1) Independent focused run: 24 pass, 0 fail, 356 assertions. Cases pass for ordered multi-request digest/publication, cancellation/timeout/idle/stale/stop cleanup… (2) Independent typecheck exited 0 and validate PASS. — Independent Luna review of exact bounded multi-request merge sources 67f92e158 and 3d9cff39891f78dc31e54f3d409192045bc473d1 on canonical product 130aa4faf99626b12caf1be98c86a23186fa8140. No production/registry action; no heavy browser stress.
-- shipped-in: `130aa4faf996`
+- review-log: resubmitted by gpt-6.2-sol — resubmitted; delivered again by 6c3a172071e6; the approvals above judged the delivery it replaced
+- review-log: approved by gpt-6-luna — verified at 6c3a172071e6, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 2/2: (1) Exact acceptance suite passed 24/24 (356 assertions). Coverage includes ordered multi-request digest and complete range export, cancellation and timeout/idle/r… (2) bun run typecheck exited 0 and bun run validate exited 0. — Independent review at exact candidate 6c3a172071e67240ec906b6f536bcc18e471b4a8. Staged the pinned worker from the specified checkpoint and verified SHA256 30bcf9925ca8afab607bd0dcec0abc3a6ba8cb990fc8505a84f94c7248641626. Inspected delivered session routes, ownership, revision/cancellation and preflight limit behavior and the candidate changes to shared upload types. Exact focused acceptance suite passed 24/24 with 356 assertions; typecheck and validate passed. Did not rerun heavyweight 200000-file evidence. Separate exploratory combined run with unrelated PDF model suite encountered a shared temporary-directory cleanup race, so not counted as evidence or defect in the exact accepted suite.
+- review-attribution: gpt-6.2-sol from commit 6c3a172071e6 names refs/heads/wip/implement/gpt-6.2-sol/f-aa63255c-S2/stream-large-local-preview-merge-selections (6c3a172071e67240ec906b6f536bcc18e471b4a8), opened by gpt-6-luna
 
 ### S2 — Expose explicit large-batch mode and progress in the merge editor
 - **Status**: done
