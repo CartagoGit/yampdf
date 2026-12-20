@@ -363,3 +363,8 @@ validator and Packagist recorder accept this protocol and preserve its identity.
 Existing unversioned checkpoint receipts remain supported as
 `public-consumer-checkpoint-v1`; their files and historical producer stay frozen.
 A failed receipt cannot authorize publication or version retirement.
+
+
+### Certified crates.io publication
+
+The owner-authorized workflow `publish-crates.yml` uses `publish-crates` on main. Dispatch the exact certified core component tag and historical promotion PR. Use bootstrap mode once with the scoped `CARGO_REGISTRY_TOKEN` environment secret; after publication configure crates.io Trusted Publishing for CartagoGit/yampdf, workflow publish-crates.yml, environment publish-crates, and remove the bootstrap token. Subsequent dispatches use oidc mode. The official Cargo Registry Web API sends the exact verified archive rather than repackaging it. An anonymous sparse-index and archive digest check prevents conflicting overwrites. Public registry installation and cold/warm rendering in clean containers provide a separate proof before recording distribution. See https://doc.rust-lang.org/cargo/reference/registry-web-api.html and https://forge.rust-lang.org/infra/docs/trusted-publishing.html.

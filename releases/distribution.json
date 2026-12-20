@@ -14,7 +14,8 @@
       "mode": "trusted-publisher-after-bootstrap",
       "workflow": "publish-crates.yml",
       "environment": "publish-crates",
-      "registryWriteAuthorized": false
+      "environmentSecrets": ["CARGO_REGISTRY_TOKEN"],
+      "registryWriteAuthorized": true
     },
     "ts": {
       "mode": "trusted-publisher",
