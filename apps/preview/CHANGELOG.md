@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.7.0 - 2026-12-20
+
+### Compatibility
+- Updated YamPdf Core to 0.14.0.
+
+### Added
+
+- Report native file merge metadata on opt-in
+- Stream local PDF file merges into ranged publications
+- Stream ordered local PDF merges and restore verified range exports
+- Measure file-backed merge phases and large browser publication
+
 ## 0.6.5 - 2026-12-16
 
 ### Changed

@@ -6,6 +6,39 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.14.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.15.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.14.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.12.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.2.6. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.2.6. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.2.6. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.7.0. See [component changelog](apps/preview/CHANGELOG.md).
+- YamPdf local script runner 0.1.17. See [component changelog](apps/runner/CHANGELOG.md).
+- YamPdf Benchmarks Studio 0.1.7. See [component changelog](apps/benchmarks/CHANGELOG.md).
+
+### Added
+
+- Report native file merge metadata on opt-in
+- Stream local PDF file merges into ranged publications
+- Stream ordered local PDF merges and restore verified range exports
+- Measure file-backed merge phases and large browser publication
+
+### Changed
+
+- Share exact PDF corpus and qualify 150000-file Preview merge
+
+### Fixed
+
+- Update Jackson Core and verified artifact digest
+- Update CSS parser and compatible native dependencies
+- Bound Chromium startup and classify early exits
+- Reject missing and duplicate worker response status
+
 ## [0.34.1] - 2026-12-16
 
 Lifecycle stage: pre-alpha.
