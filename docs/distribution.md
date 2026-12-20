@@ -72,17 +72,17 @@ Open the successful run and download its registry candidate from **Artifacts** b
 
 ## Set up accounts and credentials
 
-GitHub Actions currently publishes the npm SDK through its protected environment. The other targets below describe registry setup and the steps for a separately authorized publisher. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+GitHub Actions uses protected publishing environments for the registry workflows authorized in the distribution catalog. The setup below also covers publishers that are awaiting authorization or their first certified public release. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
 ### Read the exact publisher configuration
 
-The [distribution catalog](../releases/distribution.json) defines the prospective workflow filename, environment and credential names. Use the same read-only command for any component, without installing additional publishing tools:
+The [distribution catalog](../releases/distribution.json) defines each workflow filename, environment, credential names and registry-write authorization. Use the same read-only command for any component, without installing additional publishing tools:
 
 ```sh
 bun run release:publisher-plan --component=python
 ```
 
-The result identifies the package, exact recorded release, workflow filename, environment, whether the workflow exists, and whether registry writes are authorized. Only npm currently has registry write authorization. A planned workflow name is an onboarding configuration value. `workflowPresent` reports presence in the current checkout; configure the provider only after the named workflow is present on the released `main` branch. To verify a prepared candidate against its exact merged promotion, pass its component tag, promotion number and artifact directory:
+The result identifies the package, exact recorded release, workflow filename, environment, whether the workflow exists, and whether registry writes are authorized. The `registryWriteAuthorized` field is the current registry-write authority for that component. A planned workflow name by itself is an onboarding configuration value. `workflowPresent` reports presence in the current checkout; configure the provider only after the named workflow is present on the released `main` branch. To verify a prepared candidate against its exact merged promotion, pass its component tag, promotion number and artifact directory:
 
 ```sh
 bun run release:publisher-plan --component=python --tag=python/vVERSION --promotion=PR_NUMBER --candidate=/path/to/verified-candidate
