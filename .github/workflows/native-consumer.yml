@@ -201,7 +201,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-go@v6
+      - uses: actions/setup-go@v7
         with:
           go-version-file: product/yampdf/bindings/go/go.mod
       - name: Verify the Go worker environment on Windows
