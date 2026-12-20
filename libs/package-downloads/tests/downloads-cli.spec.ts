@@ -32,7 +32,7 @@ function installationInputs(receipt: Record<string, unknown> | null = npmPublica
 			},
 			lastRelease: { tag: 'v0.33.0', revision: releaseCommit },
 			publicationReceipts: receipt ? { ts: receipt } : {},
-		} as DistributionInputs['state'],
+		} as unknown as DistributionInputs['state'],
 		compatibility: { components: { ts: { version: tsVersion }, python: { version: '0.12.3' }, php: { version: '0.11.2' } } },
 		manifests: {
 			[components.components.ts.manifest]: { name: 'yampdf', repository: 'https://github.com/CartagoGit/yampdf' },
