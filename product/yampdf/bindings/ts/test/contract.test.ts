@@ -167,6 +167,12 @@ describe('TS binding: contract operations over the worker', () => {
 			}, opts)).rejects.toMatchObject({ diagnostic: { code: 'INVALID_INPUT' } });
 		}
 	}, 120000);
+	test('managed engine policy is carried through the public render helpers', () => {
+		const source = { html: '<p>Managed policy</p>', enginePolicy: 'managed' as const };
+		expect(yampdf.render(source, opts).subarray(0, 5).toString()).toBe('%PDF-');
+		expect(yampdf.renderBatch([source], opts).subarray(0, 5).toString()).toBe('%PDF-');
+		expect(yampdf.renderJob({ contractVersion: 0, operation: 'renderBatch', enginePolicy: 'managed', documents: [source] }, opts).subarray(0, 5).toString()).toBe('%PDF-');
+	});
 	test('callback error -> CANCELLED', async () => {
 		await expect(yampdf.repeat({
 			repeat: { data: [1], template: () => { throw new Error('hostboom'); } },
