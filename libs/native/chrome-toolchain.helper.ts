@@ -23,13 +23,13 @@ function explicitChrome(env: NodeJS.ProcessEnv): string | undefined {
 /** Ask the native resolver for the selected path after provisioning. This is
  * important on Windows source checkouts where the resolver may fall back from
  * the legacy workspace directory to the private per-user cache. */
-export function nativeManagedChromePath(root: string, env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function nativeManagedChromePath(root: string, env: NodeJS.ProcessEnv = process.env, cwd = root): string | undefined {
 	if (explicitChrome(env) !== undefined) return undefined;
-	if (process.platform !== 'win32') return undefined;
 	const bin = join(root, 'product/yampdf/core/target/release/yampdf-engine.exe');
-	if (!existsSync(bin)) return undefined;
-	const result = spawnSync(bin, ['path', env.YAMPDF_ENGINE_POLICY === 'offline' ? 'offline' : 'pinned'], {
-		cwd: root, env, encoding: 'utf8', timeout: 10_000,
+	const executable = process.platform === 'win32' ? bin : bin.slice(0, -4);
+	if (!existsSync(executable)) return undefined;
+	const result = spawnSync(executable, ['path', env.YAMPDF_ENGINE_POLICY === 'offline' ? 'offline' : 'pinned'], {
+		cwd, env, encoding: 'utf8', timeout: 10_000,
 	});
 	if (result.status !== 0 || !result.stdout) return undefined;
 	try {
@@ -43,7 +43,7 @@ export function nativeManagedChromePath(root: string, env: NodeJS.ProcessEnv = p
 export function chromeTestPath(root: string, env: NodeJS.ProcessEnv = process.env): string {
 	const explicit = explicitChrome(env);
 	if (explicit !== undefined) return explicit;
-	const nativePath = nativeManagedChromePath(root, env);
+	const nativePath = process.platform === 'win32' ? nativeManagedChromePath(root, env) : undefined;
 	if (nativePath !== undefined) return nativePath;
 	const target = managedChromeTarget();
 	if (!target) throw new Error('No managed Chrome pin for this runtime. Set YAMPDF_ENGINE or YAMPDF_CHROME.');

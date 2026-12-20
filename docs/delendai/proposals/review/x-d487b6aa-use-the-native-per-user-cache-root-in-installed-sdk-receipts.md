@@ -2,7 +2,7 @@
 id: x-d487b6aa
 title: "Use the native per-user cache root in installed SDK receipts"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-20
@@ -31,7 +31,7 @@ Linux lanes passed, but macOS lanes rendered successfully and then failed becaus
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/npm-native-smoke.script.ts`, `libs/native/chrome-toolchain.helper.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -39,6 +39,11 @@ Linux lanes passed, but macOS lanes rendered successfully and then failed becaus
   - "`bun test tools/scripts/package/consumer-runtime-smoke.spec.ts` and `bun run typecheck` pass with a platform-aware expected engine cache root in `tools/scripts/package/npm-native-smoke.script.ts`."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` resolves Linux XDG/HOME, macOS HOME/Library/Caches, and Windows LOCALAPPDATA exactly as native `user_cache_base`; macOS receipt lookup no longer assumes `.cache`."
   - "`.github/workflows/native-consumer.yml` remains unchanged and `bun run validate` passes with no product runtime behavior changes."
+- shipped-in: `8b777b384368`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- criterion-evidence: 1 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @8f8f190
+- ledger: {"activeMs":398000,"agent":"gpt-5.6-luna","at":"2026-12-20T15:25:08.691Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-d487b6aa-S1/use-the-native-per-user-cache-root-in-installed","wallMs":398000}
 
 ## acceptance
 
