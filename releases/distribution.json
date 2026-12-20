@@ -1,20 +1,39 @@
 {
   "schemaVersion": 1,
   "candidateFormats": {
-    "core": { "format": "crate" },
-    "ts": { "format": "npm-archive" },
-    "python": { "format": "python-distributions" },
-    "php": { "format": "composer-source" },
-    "go": { "format": "go-module", "plannedRegistry": "go-modules" },
-    "dotnet": { "format": "nuget-package", "plannedRegistry": "nuget.org" },
-    "java": { "format": "maven-bundle", "plannedRegistry": "maven-central" }
+    "core": {
+      "format": "crate"
+    },
+    "ts": {
+      "format": "npm-archive"
+    },
+    "python": {
+      "format": "python-distributions"
+    },
+    "php": {
+      "format": "composer-source"
+    },
+    "go": {
+      "format": "go-module",
+      "plannedRegistry": "go-modules"
+    },
+    "dotnet": {
+      "format": "nuget-package",
+      "plannedRegistry": "nuget.org"
+    },
+    "java": {
+      "format": "maven-bundle",
+      "plannedRegistry": "maven-central"
+    }
   },
   "publishers": {
     "core": {
       "mode": "trusted-publisher-after-bootstrap",
       "workflow": "publish-crates.yml",
       "environment": "publish-crates",
-      "environmentSecrets": ["CARGO_REGISTRY_TOKEN"],
+      "environmentSecrets": [
+        "CARGO_REGISTRY_TOKEN"
+      ],
       "registryWriteAuthorized": true
     },
     "ts": {
@@ -48,8 +67,10 @@
       "packageManifest": "product/yampdf/bindings/dotnet/src/YamPdf.csproj",
       "workflow": "publish-nuget.yml",
       "environment": "publish-nuget",
-      "environmentVariables": ["NUGET_USER"],
-      "registryWriteAuthorized": false
+      "environmentVariables": [
+        "NUGET_USER"
+      ],
+      "registryWriteAuthorized": true
     },
     "java": {
       "mode": "portal-token-pgp",

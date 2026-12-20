@@ -42,9 +42,9 @@
     },
     "dotnet": {
       "component": "dotnet",
-      "title": "YamPdf .NET SDK (source distribution candidate)",
+      "title": "YamPdf .NET SDK",
       "version": "0.2.8",
-      "registry": null,
+      "registry": "nuget.org",
       "path": "product/yampdf/bindings/dotnet",
       "coreVersion": "0.15.0",
       "coreVersionRange": "=0.15.0",
