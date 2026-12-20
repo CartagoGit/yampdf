@@ -21,10 +21,11 @@ public final class YamPdfClient {
         : "yampdf-worker";
     private final WorkerTransportService transport;
     private final Duration timeout;
+    private final Duration fileMergeTimeoutOverride;
 
     /** Resolves the worker from YAMPDF_WORKER, YAMPDF_HOME, or beside this SDK artifact. */
     public YamPdfClient() {
-        this(null, DEFAULT_TIMEOUT);
+        this(null, DEFAULT_TIMEOUT, false);
     }
 
     /**
@@ -32,7 +33,7 @@ public final class YamPdfClient {
      * @param workerPath executable path, or null to use automatic discovery
      */
     public YamPdfClient(Path workerPath) {
-        this(workerPath, DEFAULT_TIMEOUT);
+        this(workerPath, DEFAULT_TIMEOUT, false);
     }
 
     /**
@@ -41,7 +42,12 @@ public final class YamPdfClient {
      * @param timeout positive deadline for a worker call
      */
     public YamPdfClient(Path workerPath, Duration timeout) {
+        this(workerPath, timeout, true);
+    }
+
+    private YamPdfClient(Path workerPath, Duration timeout, boolean explicitTimeout) {
         this.timeout = requireTimeout(timeout);
+        this.fileMergeTimeoutOverride = explicitTimeout ? this.timeout : null;
         this.transport = new WorkerTransportService(resolveWorker(workerPath).toString());
     }
 
@@ -100,6 +106,90 @@ public final class YamPdfClient {
             generator.writeEndArray();
             generator.writeEndObject();
         }, timeout);
+    }
+
+    /**
+     * Merges local PDFs into a new destination without overwriting an existing file.
+     * @param inputs local paths in output order
+     * @param outputPath destination path published atomically by the worker
+     * @return the worker's published path
+     */
+    public Path mergeFiles(List<Path> inputs, Path outputPath) {
+        return mergeFiles(inputs, outputPath, false, InlinePdfLimitsConstant.FILE_MERGE_DEADLINE_MS);
+    }
+
+    /**
+     * Merges ordered local PDFs into an atomic destination.
+     * @param inputs local paths read by the worker in output order
+     * @param outputPath local destination path
+     * @param overwrite explicitly permit replacement of the destination
+     * @param deadlineMs positive cooperative native deadline in milliseconds
+     * @return the worker's published path
+     */
+    public Path mergeFiles(List<Path> inputs, Path outputPath, boolean overwrite, int deadlineMs) {
+        final String operation = "mergeFiles";
+        if (deadlineMs < 1 || deadlineMs > InlinePdfLimitsConstant.FILE_MERGE_DEADLINE_MS) {
+            throw invalid(operation, "deadlineMs is outside the native file merge bounds");
+        }
+        if (outputPath == null || outputPath.toString().isEmpty()) {
+            throw invalid(operation, "outputPath must be a non-empty local path");
+        }
+        if (inputs == null || inputs.isEmpty() || inputs.size() > InlinePdfLimitsConstant.MAX_FILE_MERGE_INPUTS) {
+            throw invalid(operation, "filePaths must hold 1 to " + InlinePdfLimitsConstant.MAX_FILE_MERGE_INPUTS + " PDF paths");
+        }
+        List<String> paths = new ArrayList<>(inputs.size());
+        int index = 0;
+        for (Path input : inputs) {
+            if (input == null || input.toString().isEmpty()) {
+                throw invalid(operation, "filePaths[" + index + "] must be a non-empty local path");
+            }
+            paths.add(input.toString());
+            index++;
+        }
+        Duration transportTimeout = fileMergeTimeoutOverride != null ? fileMergeTimeoutOverride
+            : Duration.ofMillis((long) deadlineMs + InlinePdfLimitsConstant.FILE_MERGE_TRANSPORT_GRACE_MS);
+        byte[] receipt = transport.execute(operation, "json", generator -> {
+            generator.writeStartObject();
+            generator.writeNumberProperty("contractVersion", InlinePdfLimitsConstant.CONTRACT_VERSION);
+            generator.writeStringProperty("operation", operation);
+            generator.writeArrayPropertyStart("filePaths");
+            for (String path : paths) generator.writeString(path);
+            generator.writeEndArray();
+            generator.writeStringProperty("outputPath", outputPath.toString());
+            generator.writeBooleanProperty("overwrite", overwrite);
+            generator.writeNumberProperty("deadlineMs", deadlineMs);
+            generator.writeEndObject();
+        }, transportTimeout);
+        return publishedPath(receipt, operation);
+    }
+
+    private static Path publishedPath(byte[] receipt, String operation) {
+        try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), receipt)) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) {
+                throw new YamPdfException("IO_ERROR", operation, "worker returned invalid file merge receipt");
+            }
+            String path = null;
+            JsonToken token;
+            while ((token = parser.nextToken()) == JsonToken.PROPERTY_NAME) {
+                String field = parser.currentName();
+                JsonToken value = parser.nextToken();
+                if ("path".equals(field)) {
+                    if (path != null || value != JsonToken.VALUE_STRING || parser.getString().isEmpty()) {
+                        throw new YamPdfException("IO_ERROR", operation, "worker returned invalid published path");
+                    }
+                    path = parser.getString();
+                }
+                parser.skipChildren();
+            }
+            if (token != JsonToken.END_OBJECT || parser.nextToken() != null || path == null) {
+                throw new YamPdfException("IO_ERROR", operation, "worker returned no valid published path");
+            }
+            return Path.of(path);
+        } catch (YamPdfException error) {
+            throw error;
+        } catch (Exception error) {
+            throw new YamPdfException("IO_ERROR", operation, "worker returned invalid file merge receipt", error);
+        }
     }
 
     /**

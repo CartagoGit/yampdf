@@ -1,0 +1,64 @@
+---
+id: f-aa63255c
+title: "Stream large local Preview merge selections across bounded requests"
+kind: feat
+status: ready
+type: proposal
+track: preview
+date: 2026-12-20
+delendai-version: 0.4.35
+createdAt: 2026-12-20T06:55:01.922Z
+---
+
+# f-aa63255c — Stream large local Preview merge selections across bounded requests
+
+## goal
+
+Allow realistic local file batches beyond the single HTTP body limit, up to existing native count and byte budgets, with explicit informed user opt-in, observable progress, cancellation and atomic PDF publication.
+
+## why
+
+Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 framed bytes, only 3,964,088 below the 192 MiB request cap. Many normal 150,000-PDF batches cannot fit a single request. Native mergeFiles already allows 200,000 inputs, 64 MiB per file, 16 GiB aggregate bytes, 500,000 pages within its resource limits. Preview needs a bounded multi-request path for large real files. Implement after current f-97a9b9a7 measurement and staging work are integrated; preserve single-request behavior and exact native receipt.
+
+## non-goals
+
+- Increase native contract budgets, permit untrusted server file paths, or bypass loopback/origin protection.
+- Guarantee impossible unbounded output or hold all file bytes in browser/server memory.
+- Persist customer documents beyond the active owned upload/publication lifetime.
+
+## slices
+
+- global_gate: none
+
+### S1 — Own staged multi-request merge batches with strict revision and cancellation
+- **Status**: pending
+- **Files**: `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/local-pdf-publication.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/tests/merge-session.spec.ts`, `apps/preview/tests/pdf-range.spec.ts`, `new:apps/preview/src/server/local-file-merge-session.service.ts`
+- **Gate**: type
+- **Decisions**: Reuse the existing single-request stageBatch bounded buffer/write/drain pipeline and native publication flow. Split the shared domain manifest validation into normal per-request and explicitly permitted native aggregate limits; parse the same big-endian count/length header once, preserving the canonical source SHA256 of header followed by ordered file bytes. Concrete protocol: POST a manifest-only binary header (<=800004 bytes) to a guarded upload endpoint, reserve one opaque owner token synchronously, validate selected revision, file sizes/count, native aggregate/path budgets and available input disk. A bounded TransformStream raw-payload writer bridges consecutive guarded PUT requests into one logical stageBatch stream using backpressure; do not concatenate or buffer whole requests. Each PUT supplies opaque token, exact next file index and group count, enforces exact actual byte length and bounded per-request 120-second existing deadline, and awaits delivery to the shared stream. The logical session uses idle expiry and cancellation rather than the single-request deadline; single request retains existing bounds and timeout. POST commit only when manifest is fully consumed, close the logical payload stream and await the existing native merge/publication receipt; share the same final revision guard and immutable publication ownership. DELETE cancellation, stale revision, failed append, valid-token wrong next index, idle timeout and server stop abort/drain before removing owned scratch; wrong unrelated token cannot disturb an active owner. Exactly one reserved/busy session including in-flight begin/append/commit, no concurrent single-request merge while owned. No caller path, no hidden extra input copies, no per-chunk base64; same full PDF export and exact running source digest. Server stop waits for owned session cleanup in existing asynchronous stop lifecycle. Test-only injectable chunk and idle budgets must not relax production caps. If the TransformStream approach cannot preserve backpressure and error ownership, extract only the existing reusable staging reader; amend scope accordingly.
+- acceptance:
+  - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` with deliberately small injectable per-request budget and real files: multi-request order, exact digest, abort/timeout/retry, stale revision, wrong origin/session/offset, disk/native bounds, previous PDF retained, full final range export. Assert identical source SHA256 for same files on both transport lanes, no temporary-directory leak after server stop, strict aggregate/individual path and size limits and no commit after incomplete manifest."
+  - "Run `bun run typecheck` and `bun run validate`."
+
+### S2 — Expose explicit large-batch mode and progress in the merge editor
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Keep File references and virtual/paginated ordered queue, default single request and clear explicit advanced confirmation when exceeding normal body limit. Show actual total files/bytes, upload progress and cancellation, shared translated/help controls, no fake estimated page counts. Use existing theme and BEM, no hidden language substitution. For the advanced lane make bounded file groups based on shared server contract, submit only one at a time, and restore the exact final immutable publication. Benchmark a real aggregate above 192 MiB with existing rich PDF oracle; document measured host limits and times, not universal promises. Use the shared manifest builder/aggregate validator (separate normal request limit from explicitly permitted native aggregate limit). Send whole-file groups sequentially as bounded Blobs, yield between handle batches, preserve user cancel and progress by acknowledged bytes/files; derive format/limits from the same contract constants. A transport failure can restart the batch with an unambiguous error; never retry a chunk ambiguously.
+- acceptance:
+  - "Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/browser.spec.ts --bail` verifying progress, explicit opt-in, language/theme/accessibility, reorder/duplicate, interrupted transfer and previous publication, exact download/range/reload on both lanes."
+  - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` including opt-in actual above-192-MiB multi-request distinct PDF scenario with exact native receipt and full independent structural/form/link/page order verification."
+  - "Run `bun run typecheck` and `bun run validate`."
+
+## acceptance
+
+- Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` with deliberately small injectable per-request budget and real files: multi-request order, exact digest, abort/timeout/retry, stale revision, wrong origin/session/offset, disk/native bounds, previous PDF retained, full final range export. Assert identical source SHA256 for same files on both transport lanes, no temporary-directory leak after server stop, strict aggregate/individual path and size limits and no commit after incomplete manifest.
+- Run `bun run typecheck` and `bun run validate`.
+- Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/browser.spec.ts --bail` verifying progress, explicit opt-in, language/theme/accessibility, reorder/duplicate, interrupted transfer and previous publication, exact download/range/reload on both lanes.
+- Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` including opt-in actual above-192-MiB multi-request distinct PDF scenario with exact native receipt and full independent structural/form/link/page order verification.
+- Run `bun run typecheck` and `bun run validate`.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T06:55:08.286Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-aa63255c-all/work"}

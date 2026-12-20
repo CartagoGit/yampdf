@@ -11,15 +11,26 @@ import java.nio.file.Path;
 import java.util.List;
 
 var client = new YamPdfClient(Path.of("/opt/yampdf/yampdf-worker"));
-byte[] merged = client.merge(List.of(Path.of("first.pdf"), Path.of("second.pdf")));
-String metadata = client.inspect(Path.of("merged.pdf"));
+var inputs = List.of(Path.of("first.pdf"), Path.of("second.pdf"));
+byte[] merged = client.merge(inputs);
+Path published = client.mergeFiles(inputs, Path.of("merged.pdf"));
+String metadata = client.inspect(published);
 ```
 
 `mergeBytes(List<byte[]>)` merges local memory in array order. It reads the
 arrays synchronously while constructing the bounded request; callers should not
 mutate them until the call returns. `merge(List<Path>)` uses the worker's
-path-based merge. `inspect(Path)` returns the worker's neutral inspection JSON
-as UTF-8 text so applications may choose their own result mapping. Use
+path-based merge. `mergeFiles(List<Path>, Path)` sends ordered local paths to the
+worker and returns its published destination `Path` without loading the PDF
+into Java memory. It refuses to overwrite an existing destination by default.
+The overload `mergeFiles(inputs, destination, true, deadlineMs)` permits atomic
+replacement and accepts a positive cooperative native deadline up to 600,000
+milliseconds. The worker applies the neutral file-merge limits. With automatic
+client timeouts the transport allows the native deadline plus the schema's
+5,000 millisecond grace; an explicit constructor timeout overrides that
+transport deadline. The default timeout for the byte-returning merge and
+inspection calls remains two minutes. `inspect(Path)` returns the worker's
+neutral inspection JSON as UTF-8 text so applications may choose their own result mapping. Use
 `inspect(path, true)` to also receive a bounded catalog with metadata, page
 labels, bookmarks and local page destinations, form names, and attachment names.
 
@@ -31,7 +42,8 @@ the worker from the same YamPdf archive version as this source SDK. Merge and
 inspection do not need a rendering engine.
 
 The adapter derives contract version, input byte limits and request size from the
-neutral worker schema with `bun tools/scripts/bindings/inline-pdf-limits.script.ts`.
+neutral worker schema (including the file merge path count, deadline and
+transport grace) with `bun tools/scripts/bindings/inline-pdf-limits.script.ts`.
 It streams JSON directly to the worker's stdin under the operation deadline and
 counts encoded bytes against the schema request limit without building a second
 full request buffer.
