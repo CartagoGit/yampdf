@@ -28,6 +28,45 @@ pub(crate) fn user_cache_base() -> Option<PathBuf> {
     Some(base.join("yampdf"))
 }
 
+/// Read-only check for a legacy cache location before the engine resolver
+/// selects it. On Windows this deliberately walks only existing components;
+/// a missing leaf may be created later with its own protected DACL.
+pub(crate) fn cache_ancestors_are_safe(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) => {
+                if !regular_directory(&metadata) { return false; }
+                let Some(parent) = path.parent() else { return false; };
+                windows_security::validate_directory(path).is_ok()
+                    && windows_security::validate_ancestors(parent).is_ok()
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let mut existing = path;
+                loop {
+                    let Some(parent) = existing.parent() else { return false; };
+                    if parent == existing { return false; }
+                    existing = parent;
+                    match fs::symlink_metadata(existing) {
+                        Ok(metadata) => {
+                            if !regular_directory(&metadata) { return false; }
+                            return windows_security::validate_ancestors(existing).is_ok();
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                        Err(_) => return false,
+                    }
+                }
+            }
+            Err(_) => false,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
 /// Offline is an explicit opt-in, normalized identically for both toolchains.
 pub(crate) fn offline_requested(explicit: bool, environment: Option<&str>) -> bool {
     explicit || environment.is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
@@ -275,6 +314,13 @@ mod windows_security {
         io::Error::other("Windows cache owner or ACL does not protect it from other users")
     }
 
+    fn contextual_error(path: &Path, rights: u32) -> io::Error {
+        io::Error::other(format!(
+            "Windows cache owner or ACL does not protect {} from other users (relevant rights mask 0x{rights:08x})",
+            path.display()
+        ))
+    }
+
     // Aligned bounded storage for Win32's variable-length structures, with
     // the SID/ACL pointers remaining valid while the returned vector lives.
     fn security_buffer(query: impl Fn(*mut c_void, u32, &mut u32) -> i32) -> io::Result<Vec<usize>> {
@@ -425,7 +471,11 @@ mod windows_security {
             // System-owned ancestors may grant rights on other users' future
             // child objects. Every actual component is checked separately.
             let creator_owner = unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) } != 0;
-            let safe_inheritance = creator_owner && (current_owner || inherit_only && ancestor);
+            // An inherit-only ACE affects future children, not this ancestor
+            // object. It is therefore safe while validating an ancestor even
+            // when its principal is Everyone; effective rights on cache
+            // objects remain subject to WRITE_RIGHTS below.
+            let safe_inheritance = (ancestor && inherit_only) || (creator_owner && current_owner);
             if ace.Mask & rights != 0 && !user.matches(sid) && !privileged(sid) && !safe_inheritance {
                 return Err(error());
             }
@@ -449,13 +499,14 @@ mod windows_security {
     }
 
     pub(super) fn validate_directory(path: &Path) -> io::Result<()> {
-        validate_file(&directory_handle(path)?)
+        validate_file(&directory_handle(path)?).map_err(|_| contextual_error(path, WRITE_RIGHTS))
     }
 
     pub(super) fn validate_ancestors(path: &Path) -> io::Result<()> {
         let user = UserSid::current()?;
         for directory in path.ancestors().filter(|directory| !directory.as_os_str().is_empty()) {
-            validate_handle(&directory_handle(directory)?, &user, true)?;
+            validate_handle(&directory_handle(directory)?, &user, true)
+                .map_err(|_| contextual_error(directory, REPLACEMENT_RIGHTS))?;
         }
         Ok(())
     }
