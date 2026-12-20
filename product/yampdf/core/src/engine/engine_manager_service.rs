@@ -21,7 +21,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::io::process_guard::capture_pipe;
+use crate::io::process_guard::{capture_pipe, create_private_file, TempDir};
 use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, offline_requested, read_bounded_record, user_cache_base, valid_member_path};
 #[cfg(test)]
 use crate::io::process_guard::CapturedPipe;
@@ -208,6 +208,7 @@ fn wait_at_test_invalid_cache_barrier(engine_root: &Path) -> Result<(), YamPdfEr
 /// The version comes from the RECORD; the state comes from comparing the
 /// record with the bytes on disk.
 pub fn engine_status(policy: &str) -> EngineStatus {
+    let policy = if offline_requested(policy == "offline", std::env::var("YAMPDF_OFFLINE").ok().as_deref()) { "offline" } else { policy };
     let paths = engine_paths().ok();
     let Some(paths) = paths.filter(|paths| paths.bin.exists()) else {
         return EngineStatus {
@@ -926,38 +927,164 @@ fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
             max_bytes: ENGINE_MAX_BYTES,
             expected_bytes: None,
             expected_sha256: None,
-            create_new: false,
+            create_new: true,
         },
     )
 }
 
-/// Provision the pinned engine. 'offline' NEVER downloads. Returns the binary
-/// path; stable YamPdfError on any failure. Atomic activation + engine.prev.
+fn activation_io(context: &str, error: std::io::Error) -> YamPdfError {
+    YamPdfError::new(IO_ERROR, "engine", format!("{context}: {error}"))
+}
+
+fn move_existing(from: &Path, to: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(from) {
+        Ok(_) => { fs::rename(from, to)?; Ok(true) }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+const ENGINE_STAGING_PREFIX: &str = ".tmp-engine-";
+const ENGINE_STAGING_MARKER: &[u8] = b"YamPdf engine provisioning v1";
+
+fn path_present(path: &Path) -> std::io::Result<bool> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
+/// The kernel lock excludes another active provisioner. Recognize only our
+/// private staging directories with an exact owned marker; an arbitrary
+/// matching filename or symlink is never enough to clean a directory.
+fn owned_staging_directories(root: &Path) -> std::io::Result<Vec<PathBuf>> {
+    let mut owned = Vec::new();
+    for (index, entry) in fs::read_dir(root)?.enumerate() {
+        if index >= 4096 { return Err(std::io::Error::other("engine cache directory has too many entries")); }
+        let entry = entry?;
+        let name = entry.file_name();
+        if !name.to_string_lossy().starts_with(ENGINE_STAGING_PREFIX) { continue; }
+        let path = entry.path();
+        if read_bounded_record(&path.join(".owner"), 128).is_ok_and(|bytes| bytes == ENGINE_STAGING_MARKER) {
+            owned.push(path);
+        }
+    }
+    Ok(owned)
+}
+
+fn create_engine_staging(root: &Path) -> std::io::Result<TempDir> {
+    let staging = TempDir::create(root, ENGINE_STAGING_PREFIX)?;
+    let mut marker = create_private_file(&staging.path().join(".owner"))?;
+    marker.write_all(ENGINE_STAGING_MARKER)?;
+    marker.sync_all()?;
+    Ok(staging)
+}
+
+/// Recover a crash between the tree and record renames. The previous pair
+/// remains in the exact transaction directory. If any recovery is ambiguous,
+/// preserve every file and let an operator inspect the private cache.
+fn recover_engine_staging(paths: &EnginePaths, target: &Path) -> std::io::Result<()> {
+    let owned = owned_staging_directories(&paths.root)?;
+    let mut backups = Vec::new();
+    for stage in owned {
+        if path_present(&stage.join("previous-tree"))? || path_present(&stage.join("previous-record.json"))? {
+            backups.push(stage);
+        } else {
+            ensure_private_directory(&stage)?;
+            fs::remove_dir_all(stage)?;
+        }
+    }
+    if path_present(&paths.record)? || backups.is_empty() { return Ok(()); }
+    if backups.len() != 1 { return Err(std::io::Error::other("multiple interrupted engine activations; recovery is ambiguous")); }
+    let stage = &backups[0];
+    ensure_private_directory(stage)?;
+    let previous_tree = stage.join("previous-tree");
+    if path_present(&previous_tree)? {
+        if path_present(target)? {
+            let interrupted = stage.join("interrupted-replacement");
+            if path_present(&interrupted)? { return Err(std::io::Error::other("ambiguous interrupted engine replacement")); }
+            fs::rename(target, interrupted)?;
+        }
+        fs::rename(&previous_tree, target)?;
+    }
+    // Recover the old activation record last. The restored tree still goes
+    // through the normal pin/digest/version proof before it can ever execute.
+    let previous_record = stage.join("previous-record.json");
+    if path_present(&previous_record)? { fs::rename(previous_record, &paths.record)?; }
+    fs::remove_dir_all(stage)
+}
+
+fn cleanup_engine_staging(root: &Path) -> std::io::Result<()> {
+    for stage in owned_staging_directories(root)? {
+        ensure_private_directory(&stage)?;
+        fs::remove_dir_all(stage)?;
+    }
+    Ok(())
+}
+
+/// The verified replacement is fully staged before either existing path is
+/// moved. Publish the activation record last: no partial tree is trusted.
+/// If a rename fails, restore the previous pair; keep the private recovery
+/// directory if even rollback cannot be completed.
+fn activate_engine(paths: &EnginePaths, target: &Path, new_tree: &Path, new_record: &Path, staging: TempDir) -> Result<(), YamPdfError> {
+    let previous_tree = staging.path().join("previous-tree");
+    let previous_record = staging.path().join("previous-record.json");
+    let mut record_moved = false;
+    let mut tree_moved = false;
+    let mut replacement_moved = false;
+    let result = (|| -> std::io::Result<()> {
+        record_moved = move_existing(&paths.record, &previous_record)?;
+        tree_moved = move_existing(target, &previous_tree)?;
+        fs::rename(new_tree, target)?;
+        replacement_moved = true;
+        fs::rename(new_record, &paths.record)?;
+        Ok(())
+    })();
+    if let Err(error) = result {
+        let rollback = (|| -> std::io::Result<()> {
+            if replacement_moved { fs::rename(target, new_tree)?; }
+            if tree_moved { fs::rename(&previous_tree, target)?; }
+            if record_moved { fs::rename(&previous_record, &paths.record)?; }
+            Ok(())
+        })();
+        if let Err(rollback_error) = rollback {
+            let preserved = staging.release();
+            return Err(YamPdfError::new(IO_ERROR, "engine", format!("engine activation failed: {error}; rollback failed: {rollback_error}; recovery kept at {}", preserved.display())));
+        }
+        return Err(activation_io("engine activation failed", error));
+    }
+    Ok(())
+}
+
+/// Explicit legacy CLI mirrors stay available for a recognized package home.
+/// A normal installation or render-managed provision always uses the manifest.
 pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
+    let paths = engine_paths()?;
+    if paths.legacy && (std::env::var_os("YAMPDF_ENGINE_URL").is_some() || std::env::var_os("YAMPDF_ENGINE_SHA256").is_some()) {
+        let pin = require_host_target()?;
+        let url = std::env::var("YAMPDF_ENGINE_URL").unwrap_or_else(|_| pin.url.clone());
+        return provision_engine(policy, paths, &url, &expected_digest());
+    }
+    ensure_pinned_engine_managed(policy)
+}
+
+pub(crate) fn ensure_pinned_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
+    let pin = require_host_target()?;
+    provision_engine(policy, engine_paths()?, &pin.url, &pin.sha256)
+}
+
+fn provision_engine(policy: &str, paths: EnginePaths, url: &str, expected: &str) -> Result<PathBuf, YamPdfError> {
     let offline = offline_requested(policy == "offline", std::env::var("YAMPDF_OFFLINE").ok().as_deref());
     let pin = require_host_target()?;
-    let paths = engine_paths()?;
-    let expected = if paths.legacy { expected_digest() } else { ENGINE_SHA256.to_string() };
-    let url = if paths.legacy { std::env::var("YAMPDF_ENGINE_URL").unwrap_or_else(|_| pin.url.clone()) } else { pin.url.clone() };
-    // The status is NOT read here: it compares the digest of the installed
-    // binary, and the verification below compares it again. The status is a
-    // REPORT for a human; this path needs the PROOF, and it takes it once.
+    // The status is a report for humans, not the proof. Hash the existing
+    // binary before trusting it and avoid a second verification on the hot path.
     if paths.bin.exists() {
-        // An engine that is ALREADY installed is VERIFIED before it is
-        // trusted: the download proves the archive, this proves the tree.
-        match verify_installed_at(&paths.bin, &paths.record, &expected) {
-            Ok(()) => return Ok(paths.bin.clone()),
-            Err(e) => {
-                if offline {
-                    // offline never downloads: the honest answer is the error.
-                    return Err(e);
-                }
-                // A failed verification invalidates the cache, which is
-                // re-provisioned from the verified archive. The purge happens
-                // UNDER the provisioning lock (below), never here: two
-                // processes must not race on the same cache.
-                wait_at_test_invalid_cache_barrier(&paths.root)?;
-            }
+        match verify_installed_at(&paths.bin, &paths.record, expected) {
+            Ok(()) if offline || owned_staging_directories(&paths.root).is_ok_and(|stages| stages.is_empty()) => return Ok(paths.bin),
+            Ok(()) => {},
+            Err(e) if offline => return Err(e),
+            Err(_) => wait_at_test_invalid_cache_barrier(&paths.root)?,
         }
     }
     if offline {
@@ -969,60 +1096,51 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
     let root = &paths.root;
     ensure_private_directory(root).map_err(|e| YamPdfError::new(SECURITY_POLICY, "engine", format!("unsafe engine cache directory: {e}")))?;
     let _lock = provision_lock_service::acquire(root, Duration::from_secs(120))
-        .map_err(|error| YamPdfError::new(IO_ERROR, "engine", format!("provisioning lock: {error}")))?;
-    let tmp = root.join(format!(".tmp-{}", std::process::id()));
-    let result = (|| -> Result<PathBuf, YamPdfError> {
-        // re-check under the lock: another process may have activated already
-        if paths.bin.exists() {
-            if verify_installed_at(&paths.bin, &paths.record, &expected).is_ok() {
-                return Ok(paths.bin.clone());
-            }
-            // The cache is invalid. Purging it happens HERE, under the lock:
-            // a concurrent process cannot purge a cache another one is
-            // repairing.
-            record_test_lifecycle("purge", root)?;
-            if let Some(pin) = host_target() { let _ = fs::remove_dir_all(root.join(&pin.archive_root)); }
-            let _ = fs::remove_file(&paths.record);
-        }
-        fs::create_dir_all(&tmp).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp dir: {e}")))?;
-        let zip_path = tmp.join("engine.zip");
-        let digest = download_verified(&url, &zip_path)?;
-        if digest != expected {
-            return Err(YamPdfError::new(ENGINE_VERSION_MISMATCH, "engine", format!("checksum mismatch: expected {expected}, got {digest} — nothing activated")));
-        }
-        let extract = tmp.join("extracted");
-        fs::create_dir_all(&extract).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("extract dir: {e}")))?;
-        safe_unzip(&zip_path, &extract)?;
-        let archive_path = archive_relative_path(pin);
-        let new_bin = extract.join(&archive_path);
-        if !new_bin.exists() {
-            return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "archive does not contain the expected binary"));
-        }
-        verify_engine_version(&new_bin, "engine.provision", "provisioned")?;
-        // atomic activation; keep the previous tree under engine.prev/
-        let target = root.join(&pin.archive_root);
-        if target.exists() {
-            let prev = root.join("engine.prev");
-            let _ = fs::remove_dir_all(&prev);
-            fs::rename(&target, &prev).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("prev rename: {e}")))?;
-        }
-        fs::rename(extract.join(&pin.archive_root), &target)
-            .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("activation rename: {e}")))?;
-        // The digest of the ACTIVATED binary closes the loop: every later run
-        // compares the tree on disk with the bytes that were verified.
-        let binary_digest = file_digest(&paths.bin)?;
-        let lockfile = json!({
-            "version": engine_version(),
-            "sha256": digest,
-            "binarySha256": binary_digest,
-            "activatedAt": chrono_lite_now(),
-        });
-        fs::write(&paths.record, serde_json::to_string_pretty(&lockfile).unwrap())
-            .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("lockfile write: {e}")))?;
-        Ok(paths.bin.clone())
-    })();
-    let _ = fs::remove_dir_all(&tmp);
-    result
+        .map_err(|error| activation_io("provisioning lock", error))?;
+    let target = root.join(&pin.archive_root);
+    recover_engine_staging(&paths, &target).map_err(|e| activation_io("recover interrupted engine activation", e))?;
+    // Another process may have activated a verified engine while this one waited.
+    if paths.bin.exists() && verify_installed_at(&paths.bin, &paths.record, expected).is_ok() {
+        cleanup_engine_staging(root).map_err(|e| activation_io("clean stale engine staging", e))?;
+        return Ok(paths.bin);
+    }
+    let staging = create_engine_staging(root).map_err(|e| activation_io("engine staging directory", e))?;
+    let zip_path = staging.path().join("engine.zip");
+    let digest = download_verified(url, &zip_path)?;
+    if digest != expected {
+        return Err(YamPdfError::new(ENGINE_VERSION_MISMATCH, "engine", format!("checksum mismatch: expected {expected}, got {digest} — nothing activated")));
+    }
+    let extract = staging.path().join("extracted");
+    safe_unzip(&zip_path, &extract)?;
+    let archive_path = archive_relative_path(pin);
+    let new_bin = extract.join(&archive_path);
+    if !new_bin.exists() {
+        return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "archive does not contain the expected binary"));
+    }
+    let binary_digest = file_digest(&new_bin)?;
+    verify_engine_version(&new_bin, "engine.provision", "provisioned")?;
+    if file_digest(&new_bin)? != binary_digest {
+        return Err(YamPdfError::new(SECURITY_POLICY, "engine", "engine binary changed while verifying the staged activation"));
+    }
+    let lockfile = json!({
+        "version": engine_version(),
+        "sha256": digest,
+        "binarySha256": binary_digest,
+        "activatedAt": chrono_lite_now(),
+    });
+    let new_record = staging.path().join("engine.lock.json");
+    {
+        let mut file = create_private_file(&new_record).map_err(|e| activation_io("stage activation record", e))?;
+        file.write_all(&serde_json::to_vec_pretty(&lockfile).expect("engine record is JSON"))
+            .and_then(|_| file.sync_all()).map_err(|e| activation_io("write activation record", e))?;
+    }
+    // Record a replacement only under the lock and only with a fully verified
+    // new candidate. Until this point, a failed download leaves previous bytes
+    // and record intact.
+    if target.exists() || paths.record.exists() { record_test_lifecycle("purge", root)?; }
+    activate_engine(&paths, &target, &extract.join(&pin.archive_root), &new_record, staging)?;
+    if let Err(error) = cleanup_engine_staging(root) { eprintln!("[YamPdf engine] unable to clean a stale owned staging directory: {error}"); }
+    Ok(paths.bin)
 }
 
 /// ISO-8601 UTC timestamp without a chrono dependency (system time only).
@@ -1162,6 +1280,56 @@ mod tests {
         let error = safe_unzip_bounded(&archive, &temp.path().join("symlink"), 10, 1024, deadline).unwrap_err();
         assert!(error.message.contains("non-regular file"));
         assert!(!temp.path().join("symlink/engine/link").exists());
+    }
+
+    #[test]
+    fn activation_rollback_restores_previous_tree_and_record_on_final_rename_failure() {
+        let parent = TempDir::create(&std::env::temp_dir(), "engine-activation-").unwrap();
+        let root = parent.path().to_path_buf();
+        let target = root.join("archive");
+        fs::create_dir(&target).unwrap();
+        let bin = target.join("shell");
+        fs::write(&bin, b"previous verified tree").unwrap();
+        let record = root.join("engine.lock.json");
+        fs::write(&record, b"previous verified record").unwrap();
+        let paths = EnginePaths { root: root.clone(), bin, record, legacy: false };
+        let staging = TempDir::create(&root, ".tmp-engine-").unwrap();
+        let staged_path = staging.path().to_path_buf();
+        let new_tree = staged_path.join("new");
+        fs::create_dir(&new_tree).unwrap();
+        fs::write(new_tree.join("shell"), b"new tree").unwrap();
+        let missing_record = staged_path.join("missing-record.json");
+        let error = activate_engine(&paths, &target, &new_tree, &missing_record, staging).unwrap_err();
+        assert_eq!(error.code, IO_ERROR);
+        assert_eq!(fs::read(&paths.bin).unwrap(), b"previous verified tree");
+        assert_eq!(fs::read(&paths.record).unwrap(), b"previous verified record");
+        assert!(!staged_path.exists());
+    }
+
+    #[test]
+    fn interrupted_activation_recovers_previous_pair_and_leaves_unowned_scratch() {
+        let parent = TempDir::create(&std::env::temp_dir(), "engine-recovery-").unwrap();
+        let root = parent.path().to_path_buf();
+        let target = root.join("archive");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("shell"), b"interrupted new tree").unwrap();
+        let paths = EnginePaths { root: root.clone(), bin: target.join("shell"), record: root.join("engine.lock.json"), legacy: false };
+        let staging = create_engine_staging(&root).unwrap().release();
+        let previous = staging.join("previous-tree");
+        fs::create_dir(&previous).unwrap();
+        fs::write(previous.join("shell"), b"previous tree").unwrap();
+        fs::write(staging.join("previous-record.json"), b"previous record").unwrap();
+        let unowned = root.join(".tmp-engine-unrecognized");
+        fs::create_dir(&unowned).unwrap();
+        fs::write(unowned.join("keep"), b"not ours").unwrap();
+        let abandoned_download = create_engine_staging(&root).unwrap().release();
+        fs::write(abandoned_download.join("engine.zip"), b"partial download").unwrap();
+        recover_engine_staging(&paths, &target).unwrap();
+        assert_eq!(fs::read(&paths.bin).unwrap(), b"previous tree");
+        assert_eq!(fs::read(&paths.record).unwrap(), b"previous record");
+        assert!(!staging.exists());
+        assert!(!abandoned_download.exists());
+        assert!(unowned.join("keep").exists());
     }
 
     #[cfg(unix)]
