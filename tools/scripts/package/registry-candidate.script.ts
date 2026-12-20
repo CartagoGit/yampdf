@@ -22,6 +22,7 @@ import distribution from '../../../releases/distribution.json';
 import support from '../../../docs/planning/support-matrix.json';
 import { githubReleaseRevisionPattern, releaseAssetChecksum, releaseAssetSizeLimit } from './release-asset-plan.service.ts';
 import { cacheLockPath, isOwnedRepositoryCache, markRepositoryCache } from '../cache/repository-cache.service.ts';
+import { compactReleaseCandidates } from '../cache/release-candidate-cache.service.ts';
 
 interface CandidateIdentity {
 	readonly component: string;
@@ -173,7 +174,7 @@ function parsePythonWorkerProof(value: unknown): PythonWorkerProof {
 	return { manifestSha256, workerSha256, workerBytes, pythonVersion };
 }
 
-function parseReceipt(value: unknown): CandidateReceipt {
+export function parseReceipt(value: unknown): CandidateReceipt {
 	const receipt = record(value);
 	if (receipt.schemaVersion !== 1) throw new Error('Unsupported registry receipt version');
 	return {
@@ -391,7 +392,7 @@ async function verifyNativeNpmReceipt(directory: string, receipt: CandidateRecei
 	verifyNpmWorkerManifestIdentity(manifest, receipt.commit, npmCoreVersionAt(receipt.commit));
 }
 
-async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
+export async function readVerifiedReceipt(directory: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
 	const receipt = await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
 	if (identity.component === 'ts') await verifyNativeNpmReceipt(directory, receipt);
 	if (identity.component === 'python' && !receipt.consumers[0]?.pythonWorker) {
@@ -1112,6 +1113,7 @@ async function run(): Promise<void> {
 		process.exitCode = Bun.spawnSync(['flock', '--exclusive', lock, process.execPath, import.meta.path, mode, '--locked-candidate'], {
 			stdout: 'inherit', stderr: 'inherit',
 		}).exitCode;
+		if (process.exitCode === 0 && mode.startsWith('--prepare')) compactReleaseCandidates(ROOT, commit);
 		return;
 	}
 	const base = resolve(ROOT, '.cache/yampdf/registry-candidates', commit);

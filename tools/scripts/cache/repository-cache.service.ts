@@ -258,6 +258,19 @@ export function isOwnedRepositoryCache(root: string, kind: CacheKind, key: strin
 	return marker(root, kind, key) !== null;
 }
 
+/** The caller must hold the exact stable candidate lock before inspecting the tree. */
+export function inactiveRegistryCandidate(root: string, key: string): boolean {
+	if (!keyValid('registry-candidates', key)) return false;
+	const owner = marker(root, 'registry-candidates', key);
+	if (!owner || active(owner)) return false;
+	try {
+		treeBytes(join(cacheRoot(root, 'registry-candidates'), key));
+		return true;
+	} catch {
+		return false;
+	}
+}
+
 export function createRepositoryFixture(root: string): string {
 	const common = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
 	if (common.exitCode === 0) root = dirname(common.stdout.toString().trim());

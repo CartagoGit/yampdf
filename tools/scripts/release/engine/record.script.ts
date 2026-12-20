@@ -21,6 +21,7 @@ import { goModuleTagAt, loadRegistry, loadRegistryAt, parseReleaseTag, ROOT } fr
 import { componentVersionAt, readManifestVersion } from './planner.service.ts';
 import { git, readFile as readRevisionFile } from './git.helper.ts';
 import { canonicalManifestVersion } from './version.helper.ts';
+import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { adoptedCoreVersionAtRelease } from './php-worker-adoption.service.ts';
 
 const args = process.argv.slice(2);
@@ -126,5 +127,6 @@ ledger.publishedAt = ledger.publishedAt ?? '';
 ledger.publishedBy = ledger.publishedBy ?? '';
 
 writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+compactReleaseCandidates(ROOT, releaseRevision);
 console.log(`recorded ${tag} (${releaseRevision.slice(0, 7)}) in releases/state.json:`);
 for (const [id, v] of Object.entries(versions)) console.log(`  ${id}: ${v}`);
