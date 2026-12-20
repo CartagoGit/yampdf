@@ -282,7 +282,7 @@ function generate(stage: string) {
 	const jpegPath = join(stage, 'photo-source.jpg');
 	const core = join(ROOT, 'product/yampdf/core');
 	const env = { ...process.env, YAMPDF_CORPUS_JPEG_OUT: jpegPath };
-	const encoded = spawnSync('cargo', ['test', '--locked', '--offline', '--release', '--test', 'image_corpus_spec', 'export_deterministic_jpeg_source', '--', '--exact'], { cwd: core, env, encoding: 'utf8', stdio: 'pipe' });
+	const encoded = spawnSync(process.execPath, ['run', join(ROOT, 'tools/scripts/rust/cargo-cache.script.ts'), '--run', ROOT, 'release', '--', 'test', '--locked', '--offline', '--release', '--test', 'image_corpus_spec', 'export_deterministic_jpeg_source', '--', '--exact'], { cwd: core, env, encoding: 'utf8', stdio: 'pipe' });
 	if (encoded.status !== 0) throw new Error(`locked jpeg source helper failed (exit ${encoded.status}): ${(encoded.stderr || encoded.stdout).trim().slice(-1200)}`);
 	const jpeg = readFileSync(jpegPath);
 

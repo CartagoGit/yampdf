@@ -1,25 +1,12 @@
 #!/usr/bin/env bun
-import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cacheRoot, createRepositoryFixture, isOwnedRepositoryCache, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-
-const RUST_INPUT = /^(?:core\/|product\/yampdf\/core\/|fixtures\/|\.cargo\/|rust-toolchain(?:\.toml)?$|Cargo\.(?:toml|lock)$)/;
-const GATE_INPUTS = new Set([
-	'delendai.config.json',
-	'.github/workflows/pr.yml',
-	'tools/scripts/ci/rust-all-targets.script.ts',
-	'tools/scripts/cache/repository-cache.service.ts',
-	'tools/scripts/cache/repository-cache.script.ts',
-]);
-
-export function needsCargoCheck(changedPaths: readonly string[] | null): boolean {
-	return changedPaths === null || changedPaths.length === 0
-		|| changedPaths.some((path) => RUST_INPUT.test(path) || GATE_INPUTS.has(path));
-}
+import { cargoTargetIdentity, needsCargoCheck } from '../rust/rust-target-identity.service.ts';
+export { cargoTargetIdentity, needsCargoCheck, rustTargetIdentity } from '../rust/rust-target-identity.service.ts';
 
 function git(cwd: string, ...args: string[]): string | null {
 	const result = Bun.spawnSync(['git', ...args], { cwd });
@@ -39,18 +26,6 @@ function candidateDelta(checkout: string, sharedRoot: string | null): string[] |
 	return paths?.split('\0').filter(Boolean) ?? null;
 }
 
-/** Share Cargo build output only when the tracked build inputs are identical. */
-export function rustTargetIdentity(checkout: string, coreDirectory: string): string | null {
-	const core = relative(checkout, coreDirectory).split(sep).join('/');
-	if (!core || core === '..' || core.startsWith('../') || isAbsolute(core)) return null;
-	const inputs = [core, 'fixtures', '.cargo', '.gitattributes', 'Cargo.toml', 'Cargo.lock', 'rust-toolchain', 'rust-toolchain.toml'];
-	const status = git(checkout, 'status', '--porcelain', '-z', '--untracked-files=normal', '--ignored=matching', '--', ...inputs);
-	if (status === null || status.split('\0').some((entry) => entry && !entry.startsWith(`!! ${core}/target/`))) return null;
-	const objects = git(checkout, 'ls-tree', '-z', 'HEAD', '--', ...inputs);
-	if (!objects?.split('\0').some((entry) => entry.endsWith(`\t${core}`))) return null;
-	return createHash('sha256').update(objects).digest('hex');
-}
-
 function cargoCheck(root: string, coreManifest: string, target: string): number {
 	return Bun.spawnSync([
 		'cargo', 'check', '--locked', '--all-targets', '--manifest-path', coreManifest, '--target-dir', target,
@@ -67,7 +42,7 @@ function run(): number {
 		console.log('Rust all-target check: certified merge changes no Rust input');
 		return 0;
 	}
-	const identity = sharedRoot ? rustTargetIdentity(root, core) : null;
+	const identity = sharedRoot ? cargoTargetIdentity(root, core, 'debug') : null;
 	if (sharedRoot && identity && process.platform === 'linux'
         && Bun.spawnSync(['flock', '--version']).exitCode === 0
         && (!existsSync(join(cacheRoot(sharedRoot, 'all-targets'), identity)) || isOwnedRepositoryCache(sharedRoot, 'all-targets', identity))) {

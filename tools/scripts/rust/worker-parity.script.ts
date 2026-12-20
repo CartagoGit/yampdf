@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync, rmSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { ensureTestChrome } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { canonicalBuildOutputs, runCachedCargo } from './cargo-cache.service.ts';
 import {
 	collectProcessStderr,
 	createSyntheticEngineFixture,
@@ -48,7 +49,7 @@ function failureOutput(result: ReturnType<typeof sh>): string {
 }
 
 console.log('· cargo build (lib + native worker)');
-if (sh('cargo', ['build', '--release'], { cwd: CRATE }).status !== 0) fail('cargo build');
+if (runCachedCargo({ cwd: CRATE, root: ROOT, profile: 'release', cargoArgs: ['build', '--release'], outputs: canonicalBuildOutputs(['build', '--release']) }).exitCode !== 0) fail('cargo build');
 if (!existsSync(WORKER)) fail('native worker binary missing');
 
 ensureTestChrome(ROOT);

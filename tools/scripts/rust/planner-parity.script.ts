@@ -10,6 +10,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { ensureWorker, workerCall } from '../../../libs/native/worker.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { canonicalBuildOutputs, runCachedCargo } from './cargo-cache.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
@@ -17,8 +18,8 @@ function fail(msg: string): never { console.error(`PLANNER PARITY FAIL: ${msg}`)
 const sh = (cmd: string, args: string[], cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 console.log('· cargo build + planner tests');
-if (sh('cargo', ['build', '--release'], CRATE).status !== 0) fail('cargo build');
-const t = sh('cargo', ['test', '--release', '--test', 'planner_parity_spec', '--', '--test-threads=1'], CRATE);
+if (runCachedCargo({ cwd: CRATE, root: ROOT, profile: 'release', cargoArgs: ['build', '--release'], outputs: canonicalBuildOutputs(['build', '--release']) }).exitCode !== 0) fail('cargo build');
+const t = sh(process.execPath, ['tools/scripts/rust/cargo-cache.script.ts', '--run', ROOT, 'release', '--', 'test', '--release', '--test', 'planner_parity_spec', '--', '--test-threads=1']);
 if (t.status !== 0) fail(`cargo planner tests:\n${(t.stdout + t.stderr).slice(-1500)}`);
 const rustTests = [...(t.stdout + t.stderr).matchAll(/(\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0);
 

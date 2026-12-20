@@ -18,6 +18,7 @@ import jobSchema from '../../product/yampdf/core/contract/job.schema.json';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../..');
 const CRATE = productPaths(ROOT).core;
+const CARGO_CACHE_SCRIPT = join(ROOT, 'tools/scripts/rust/cargo-cache.script.ts');
 const RELEASE = join(CRATE, 'target', 'release');
 const EXE_SUFFIX = process.platform === 'win32' ? '.exe' : '';
 const LIB = join(RELEASE, ({
@@ -669,10 +670,14 @@ function configuredTimeout(variable: string, fallbackMs: number): number {
 		: fallbackMs;
 }
 
+function cachedCargoArgs(args: string[]): string[] {
+	return ['run', CARGO_CACHE_SCRIPT, '--run', ROOT, 'release', '--', ...args];
+}
+
 /** Build the native core if missing; returns the loaded library. */
 export function ensureNative(): Lib {
 	if (!existsSync(LIB)) {
-		runNativeAuxiliary('native.build', 'cargo', ['build', '--release'], {
+		runNativeAuxiliary('native.build', process.execPath, cachedCargoArgs(['build', '--release']), {
 			cwd: CRATE,
 			timeoutMs: configuredTimeout('YAMPDF_NATIVE_BUILD_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
 			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
@@ -869,7 +874,7 @@ export async function nativeExecutePdfAsync(
 
 function ensureWorker(): void {
 	if (!existsSync(WORKER)) {
-		runNativeAuxiliary('worker.build', 'cargo', ['build', '--release', '--bin', 'yampdf-worker'], {
+		runNativeAuxiliary('worker.build', process.execPath, cachedCargoArgs(['build', '--release', '--bin', 'yampdf-worker']), {
 			cwd: CRATE,
 			timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
 			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
@@ -989,7 +994,7 @@ export interface NativeEngineStatus {
 
 export function nativeEngineStatus(): NativeEngineStatus {
 	if (!existsSync(ENGINE_BIN)) {
-		runNativeAuxiliary('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
+		runNativeAuxiliary('engine.build', process.execPath, cachedCargoArgs(['build', '--release', '--bin', 'yampdf-engine']), {
 			cwd: CRATE,
 			timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
 			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
@@ -1007,7 +1012,7 @@ export function nativeEngineStatus(): NativeEngineStatus {
 
 export async function nativeEngineStatusAsync(signal: AbortSignal): Promise<NativeEngineStatus> {
 	if (!existsSync(ENGINE_BIN)) {
-		await runNativeAuxiliaryAsync('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
+		await runNativeAuxiliaryAsync('engine.build', process.execPath, cachedCargoArgs(['build', '--release', '--bin', 'yampdf-engine']), {
 			cwd: CRATE,
 			timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
 			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,

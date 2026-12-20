@@ -54,15 +54,26 @@ locks, and legacy unmarked targets use owned disposable fixture directories.
 These are removed in `finally` on normal completion, with abandoned directories
 eligible for later cleanup. No automatic adoption of pre-existing caches occurs.
 
-The all-target check invokes safe cleanup after its locked compiler command.
-Cleanup failures are reported without changing a successful compiler result.
-All ownership, path and retention policy is defined in
-`tools/scripts/cache/repository-cache.service.ts`, rather than duplicated in
-release scripts. Explicit pruning and automatic post-check pruning share that
-service. Unsupported platforms preserve cache entries; shared Cargo locking is
-used only when Linux `flock` is available. Other platforms retain the existing
-OS temporary directory fallback and its immediate `finally` cleanup. This is repository maintenance, not a
-runtime SDK eviction policy.
+Ordinary Rust build, test and parity entrypoints use the same owned target
+namespace. A cache key combines clean tracked Rust inputs, host platform and
+architecture, Cargo/rustc identity, profile and output-affecting build
+environment. Cargo serializes feature variants under that key and keeps its
+normal fingerprints. The library, worker and engine are staged from a
+successful build, then individually replaced at their existing
+`product/yampdf/core/target/<profile>` paths while the target lock is still
+held. Failed builds leave the existing canonical artifacts in place. Engine
+and image-corpus builds use the same route; package, candidate and signing
+outputs keep their own lifecycle.
+
+Dirty Rust inputs, a custom target directory or target triple, an unsafe or
+unmarked cache, unavailable Linux `flock`, and non-Linux hosts retain Cargo's
+existing unshared target behavior. The all-target check keeps its disposable
+fixture and temporary-directory fallback. Cleanup runs after successful and
+failed commands; cleanup errors are reported without changing a successful
+compiler result. All ownership, path and retention policy remains in
+`tools/scripts/cache/repository-cache.service.ts`, rather than being duplicated
+in release scripts. This is repository maintenance, not a runtime SDK eviction
+policy.
 
 Registry candidate preparation and verification share a commit-scoped lock on
 Linux. New candidate roots use the same private repository ownership marker;

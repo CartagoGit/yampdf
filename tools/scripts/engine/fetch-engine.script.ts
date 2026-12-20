@@ -13,14 +13,15 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { runCachedCargo } from '../rust/cargo-cache.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
 const BIN = join(CRATE, 'target', 'release', process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine');
 
 if (!existsSync(BIN)) {
-	const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
-	if (r.status !== 0) process.exit(r.status ?? 1);
+	const r = runCachedCargo({ cwd: CRATE, root: ROOT, profile: 'release', cargoArgs: ['build', '--release', '--bin', 'yampdf-engine'], outputs: [process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine'], timeoutMs: 600000 });
+	if (r.exitCode !== 0) process.exit(r.exitCode);
 }
 const cmd = ['status', 'pin', 'verify'].includes(process.argv[2] ?? '') ? (process.argv[2] as string) : 'ensure';
 const policy = process.env.YAMPDF_ENGINE_POLICY === 'offline' ? 'offline' : 'pinned';

@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { runCachedCargo } from './cargo-cache.service.ts';
 
 const targetPin = managedChromeTarget();
 if (!targetPin) fail(`no managed engine pin for ${process.platform}/${process.arch}; explicit engine override required`);
@@ -58,7 +59,7 @@ function coreStatusContract(): { keys: string[]; states: string[] } {
 const STATUS_ONLY = process.argv.includes('--status-only');
 
 console.log('· cargo build (engine manager bin)');
-if (sh('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE }).status !== 0) fail('cargo build');
+if (runCachedCargo({ cwd: CRATE, root: ROOT, profile: 'release', cargoArgs: ['build', '--release', '--bin', 'yampdf-engine'], outputs: [process.platform === 'win32' ? 'yampdf-engine.exe' : 'yampdf-engine'] }).exitCode !== 0) fail('cargo build');
 
 // 1. Pin identity: manager pin == recorded baseline.
 const pin = JSON.parse(sh(BIN, ['pin']).stdout) as typeof ENGINE_PIN;

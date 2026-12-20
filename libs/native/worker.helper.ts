@@ -21,10 +21,12 @@ export const WORKER_BIN = join(PRODUCT.core, 'target/release/yampdf-worker');
 
 export function ensureWorker(): void {
 	if (existsSync(WORKER_BIN)) return;
-	const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-worker'], {
+	const cargoCacheScript = join(ROOT, 'tools/scripts/rust/cargo-cache.script.ts');
+	const r = spawnSync(process.execPath, ['run', cargoCacheScript, '--run', ROOT, 'release', '--', 'build', '--release', '--bin', 'yampdf-worker'], {
 		cwd: PRODUCT.core, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+		timeout: 300000,
 	});
-	if (r.status !== 0 || !existsSync(WORKER_BIN)) {
+	if (r.status !== 0 || r.error || !existsSync(WORKER_BIN)) {
 		throw new Error(`worker build failed: ${(r.stderr ?? '').slice(-400)}`);
 	}
 }
