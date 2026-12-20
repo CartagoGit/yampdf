@@ -10,6 +10,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const root = resolve(import.meta.dir, '../../..');
 const php = process.env.YAMPDF_PHP_RUNTIME ?? 'php';
@@ -74,6 +75,7 @@ try {
 	run('git', ['clone', '--quiet', '--no-hardlinks', root, repository], scratch);
 	if (run('git', ['rev-parse', 'HEAD'], repository) !== sourceCommit) throw new Error('Candidate Git clone does not match the committed source HEAD');
 	const manifest = JSON.parse(readFileSync(join(repository, 'product/yampdf/bindings/php/composer.json'), 'utf8')) as { version: string };
+	const rootManifest = JSON.parse(readFileSync(join(repository, 'composer.json'), 'utf8')) as Record<string, unknown>;
 	const workerManifestPath = join(repository, 'product/yampdf/bindings/php/src/worker-assets.json');
 	const workerManifest = JSON.parse(readFileSync(workerManifestPath, 'utf8')) as {
 		releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
@@ -88,9 +90,12 @@ try {
 	const browserTarget = toolchain.targets[targetName];
 	if (!browserTarget) throw new Error(`Adopted browser pin has no target for ${targetName}`);
 	const cache = managedCacheRoot(consumer);
+	const archive = join(scratch, 'yampdf-composer.zip');
+	run('git', ['archive', '--format=zip', `--output=${archive}`, sourceCommit], repository);
+	if (readFileSync(archive).subarray(0, 4).toString('hex') !== '504b0304') throw new Error('Candidate is not a ZIP archive');
 	writeFileSync(join(consumer, 'composer.json'), JSON.stringify({
 		name: 'fixture/php-runtime-consumer',
-		repositories: [{ 'packagist.org': false }, { type: 'vcs', url: repository }],
+		repositories: [{ type: 'package', package: { ...rootManifest, version: manifest.version, dist: { type: 'zip', url: pathToFileURL(archive).href, reference: sourceCommit } } }, { 'packagist.org': false }],
 		require: { 'yampdf/yampdf': manifest.version },
 	}, null, 2));
 	const composerCommand = process.env.YAMPDF_COMPOSER ?? (process.platform === 'win32' ? 'composer.bat' : 'composer');
