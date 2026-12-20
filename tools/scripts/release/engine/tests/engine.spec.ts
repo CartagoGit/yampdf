@@ -10,7 +10,7 @@ import { classify } from '../classify.service.ts';
 import { diffApi } from '../analyzer.model.ts';
 import { hashJson } from '../hash.helper.ts';
 import { normalizeSource, pythonSymbols, rustSymbols, tsSymbols, phpSymbols } from '../surface.analyzer.ts';
-import { loadRegistry, topoOrder, dependentsOf } from '../registry.helper.ts';
+import { loadRegistry, parseReleaseTag, topoOrder, dependentsOf } from '../registry.helper.ts';
 import { extractSurface } from '../surface.analyzer.ts';
 import { stripVersion } from '../fingerprint.service.ts';
 import { hashFiles } from '../hash.helper.ts';
@@ -290,4 +290,12 @@ test('registry: dependents are computed transitively', () => {
 	expect(deps).toContain('python');
 	expect(deps).toContain('php');
 	expect(deps).not.toContain('core');
+});
+
+
+test('canonical Composer numeric aliases are release tags without project prefix', () => {
+ expect(parseReleaseTag('0.12.1')).toEqual({ prefix: '', version: '0.12.1' });
+ expect(parseReleaseTag('php/v0.12.1')).toEqual({ prefix: 'php/v', version: '0.12.1' });
+ expect(parseReleaseTag('v0.37.0')).toEqual({ prefix: 'v', version: '0.37.0' });
+ expect(parseReleaseTag('0.12')).toBeNull();
 });
