@@ -116,3 +116,20 @@ This check does not certify the generated file-slot example as C++.
 The public v0.36.0 release has worker bundles but no slim native ABI archive.
 Local candidate validation is separate from public download availability;
 do not infer a downloadable C++ archive or other native platforms from it.
+
+To replay an explicit local candidate independently, run:
+
+```text
+bun tools/scripts/package/cpp-sdk-smoke.script.ts --archive=/absolute/candidate.tar.gz --sha256=EXPECTED_HEX --receipt=/absolute/source-receipt.json
+```
+
+The local source receipt records `distribution: "local-candidate"`,
+`archiveSha256`, `projectVersion`, and the full `sourceCommit` captured for the
+build. This is local provenance, not hosted release certification. The command
+requires that commit in the current repository history, unchanged native core,
+header, generator and compatibility sources, matching archived compatibility,
+and the explicit archive digest. It bounds decompression to 256 MiB, checks TAR
+headers and root paths, rejects unsafe links and member types before extraction,
+and verifies shipped checksums before compiling. No archive is selected from
+`dist` automatically. Evidence is retained in
+`.cache/tmp/cpp-sdk-smoke-receipt.json`; private extracted files are removed.

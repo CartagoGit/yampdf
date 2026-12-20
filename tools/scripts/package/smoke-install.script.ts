@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { provisionLanguageRuntimeProfiles } from './language-runtime-provision.service.ts';
 
-import { smokeCppArchive } from './cpp-sdk-smoke.script.ts';
+import { inspectCppCandidateTar, smokeCppArchive } from './cpp-sdk-smoke.script.ts';
 
 import { nodeConsumerModuleFormats } from './consumer-runtime-smoke.script.ts';
 
@@ -238,7 +238,8 @@ function assertOrderedMerge(outputPath: string): boolean {
 }
 
 try {
-	// 1. Extract outside the repo.
+	// 1. Bound and validate the archive before its single extraction outside the repo.
+	inspectCppCandidateTar(TAR, NAME);
 	const r = spawnSync('tar', ['-xzf', TAR, '-C', tmp], { encoding: 'utf8' });
 	check(r.status === 0, 'TAR extracts cleanly');
 	const pkgDir = join(tmp, NAME);
