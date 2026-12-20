@@ -2,7 +2,7 @@
 id: v-c2c635eb
 title: "Reduce large Preview file-merge staging time and first visible page latency"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-20
@@ -42,9 +42,10 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
 - ledger: {"activeMs":643359,"agent":"gpt-6.2-sol","at":"2026-12-20T06:03:04.359Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-c2c635eb-S1/reduce-large-preview-file-merge-staging-time-and","wallMs":2813359}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
+- shipped-in: `11cb5a424bcc`
 
 ### S2 — Reduce browser queue work and diagnose bounded first-page range loading
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/src/client/pdf-range-source.ui.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Separate OS/CDP file chooser timing from application queue work. Avoid rebuilding the binary framing manifest during every queue edit; use the same schema limits and one authoritative validation algorithm. Preserve immutable ordered snapshots, file references, keyboard focus, capped DOM list, truthful cancel and exact range publication. Profile document open, xref and first visible page requests and optimize bounded request scheduling or chunk geometry only with real improvement; maintain disableAutoFetch, visible page rendering, publication identity, and strict 206 validation. Do not fetch the full PDF as a shortcut. Compare a chunked, abort-aware Blob assembly (bounded batches and browser task yields) with the existing synchronous baseline before selecting the proven responsive option, preserving a standard Blob body compatible with loopback HTTP/1.1. Measure actual range response bytes, sampled phase RSS and client preparation independently. Release File references only when the publication is verified and retry/restore semantics permit.
@@ -52,6 +53,10 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
   - "Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/browser.spec.ts --bail` using exact worker and pinned browser, including both merge lanes, queue order and duplicate invariants, cancel, download/reload, deep page jumps and visible-only raster evidence."
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` with matched 1,000 and actual 150,000 input stress, report browser queue processing separately from chooser, exact ranges and sampled RSS, document open and first canvas; compare same corpus, same conditions, and verify entire output with the independent oracle. Require matched corpus/hash and retained oracle, actual response bytes and phase-tagged memory, with no change to published identity."
   - "Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":538518,"agent":"gpt-6.2-sol","at":"2026-12-20T06:09:06.518Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-c2c635eb-S2/reduce-large-preview-file-merge-staging-time-and","wallMs":1867518}
+- shipped-in: `16acff3c9b85`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
