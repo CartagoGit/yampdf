@@ -2,7 +2,7 @@
 id: c-243f0bfb
 title: "Record verified crates.io YamPdf 0.15.0 publication and actual public Rust consumer proof"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
