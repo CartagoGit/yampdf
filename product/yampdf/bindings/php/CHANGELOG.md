@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.14.0 - 2026-12-20
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+- Added: bindings/php/src/functions.php::function:str_contains, bindings/php/src/functions.php::function:str_starts_with.
+- Changed: bindings/php/src/functions.php::function:compose.
+
+### Fixed
+
+- Support SDK syntax on PHP 7.4+
+
 ## 0.13.1 - 2026-12-20
 
 ### Compatibility
