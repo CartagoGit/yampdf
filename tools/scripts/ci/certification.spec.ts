@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -306,7 +306,18 @@ test('a fast-forward-equivalent promotion introduces no extra changes and needs 
 
 		const divergent = git('commit-tree', git('rev-parse', `${base}^{tree}`), '-p', base, '-m', 'Independent main commit');
 		const realMerge = git('commit-tree', headTree, '-p', divergent, '-p', head, '-m', 'Merge of diverged parents');
-		expect(readCertificationHistory(realMerge, root).find(({ sha }) => sha === realMerge)?.changedPaths).toEqual(['core/worker.rs']);
+		expect(readCertificationHistory(realMerge, root).find(({ sha }) => sha === realMerge)?.changedPaths).toEqual([]);
+		expect(compareCertificationTrees(realMerge, root)(head)).toEqual([]);
+		const rollback = git('commit-tree', git('rev-parse', `${base}^{tree}`), '-p', divergent, '-p', head, '-m', 'Retain the older parent tree');
+		const rollbackHistory = readCertificationHistory(rollback, root);
+		expect(rollbackHistory.find(({ sha }) => sha === rollback)?.changedPaths).toEqual([]);
+		const endpoint = compareCertificationTrees(rollback, root);
+		expect(endpoint(head)).toEqual(['core/worker.rs']);
+		const rollbackVerdict = evaluateCumulativeCertification({
+			candidateSha: rollback, sourceRun: 'rollback-run', commits: rollbackHistory, changedPathsSince: endpoint,
+			surfaces: [CORE_SURFACE], jobResults: [], retainedRecords: [record(CORE_SURFACE, head, 'success', [base, head])],
+		});
+		expect(rollbackVerdict.surfaces[0]).toMatchObject({ selected: true, covered: false, changedPaths: ['core/worker.rs'] });
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}

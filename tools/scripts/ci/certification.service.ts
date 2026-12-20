@@ -286,6 +286,8 @@ export interface ICumulativeCertificationInput {
 	readonly surfaces: readonly ICertificationSurface[];
 	readonly jobResults: readonly ICertificationJobResult[];
 	readonly retainedRecords?: readonly unknown[];
+	/** Exact retained-to-candidate tree delta, checked in production alongside history. */
+	readonly changedPathsSince?: (base: string) => readonly string[];
 }
 
 export interface ICoveredCertificationEvidence {
@@ -821,7 +823,9 @@ export function evaluateCumulativeCertification(
 			)
 			: null;
 		const retained = nearest.parsed?.record ?? inheritedBaseline?.parsed?.record ?? null;
-		const range = classifyRange(graph, input.candidateSha, retained?.sha ?? null);
+		const history = classifyRange(graph, input.candidateSha, retained?.sha ?? null);
+		const endpointPaths = retained && input.changedPathsSince ? input.changedPathsSince(retained.sha) : [];
+		const range = { commits: history.commits, paths: unique([...history.paths, ...endpointPaths]).sort() };
 		const selected = !retained || range.paths.some((path) => pathMatchesSurface(path, surface));
 		const reasons = [...nearest.reasons];
 		if (!nearest.parsed && inheritedBaseline?.parsed) reasons.push(`inherited-baseline:${surface.inheritFromSurface}`);

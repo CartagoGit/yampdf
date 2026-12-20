@@ -153,25 +153,13 @@ function env(name: string): string {
 	return value;
 }
 
-function isUnchangedPromotionMerge(candidate: string, parents: readonly string[], cwd: string): boolean {
-	const [base, head] = parents;
-	if (parents.length !== 2 || !base || !head || !SHA.test(base) || !SHA.test(head)) return false;
-	const ancestry = Bun.spawnSync(['git', 'merge-base', '--is-ancestor', base, head], { cwd });
-	if (ancestry.exitCode !== 0) return false;
-
-	const trees = Bun.spawnSync(['git', 'rev-parse', `${candidate}^{tree}`, `${head}^{tree}`], { cwd });
-	if (trees.exitCode !== 0) return false;
-	const [candidateTree, headTree] = trees.stdout.toString().trim().split('\n');
-	return candidateTree !== undefined && SHA.test(candidateTree) && candidateTree === headTree;
-}
-
 export function readCertificationHistory(candidate: string, cwd = process.cwd()): ICertificationCommit[] {
 	if (!SHA.test(candidate)) throw new Error('Invalid candidate Git SHA');
 	// Prefix the parent list so it stays distinct from the record separator for an empty root.
-	// First-parent diffs include merge resolutions, while the log walks every parent.
+	// Combined diffs retain merge-only resolutions without repeating certified parent changes.
 	const log = Bun.spawnSync([
 		'git', 'log', '--format=format:%x00%x00%H%x00:%P',
-		'--name-only', '-z', '--no-renames', '--diff-merges=first-parent', '--root', candidate,
+		'--name-only', '-z', '--no-renames', '--diff-merges=combined', '--root', candidate,
 	], { cwd });
 	if (log.exitCode !== 0) throw new Error('Unable to read complete certification history');
 	return log.stdout.toString().split(/\0{2,}(?=[a-f0-9]{40}\0)/).filter(Boolean).map((entry) => {
@@ -181,13 +169,25 @@ export function readCertificationHistory(candidate: string, cwd = process.cwd())
 		const delimiter = metadata.indexOf('\n');
 		const parents = (delimiter === -1 ? metadata : metadata.slice(0, delimiter)).split(' ').filter(Boolean);
 		const firstPath = delimiter === -1 ? [] : [metadata.slice(delimiter + 1)];
-		// If the candidate only wraps a fast-forward, the head's DAG already
-		// accounts for all source changes without adding a merge-node delta.
-		const changedPaths = sha === candidate && isUnchangedPromotionMerge(candidate, parents, cwd)
-			? []
-			: [...firstPath, ...otherPaths].filter(Boolean);
+		const changedPaths = [...firstPath, ...otherPaths].filter(Boolean);
 		return { sha, parents, changedPaths };
 	});
+}
+
+/** Tree comparison prevents a merge that selects an older parent's file from hiding a rollback. */
+export function compareCertificationTrees(candidate: string, cwd = process.cwd()): (base: string) => readonly string[] {
+	if (!SHA.test(candidate)) throw new Error('Invalid candidate Git SHA');
+	const cache = new Map<string, readonly string[]>();
+	return (base) => {
+		if (!SHA.test(base)) throw new Error('Invalid retained Git SHA');
+		const existing = cache.get(base);
+		if (existing) return existing;
+		const result = Bun.spawnSync(['git', 'diff', '--name-only', '-z', '--no-renames', base, candidate, '--'], { cwd });
+		if (result.exitCode !== 0) throw new Error('Unable to compare exact retained certification tree');
+		const paths = result.stdout.toString().split('\0').filter(Boolean);
+		cache.set(base, paths);
+		return paths;
+	};
 }
 
 function coverage(commits: ReadonlyMap<string, ICertificationCommit>, sha: string): string[] {
@@ -412,6 +412,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 	const candidateSha = env('GITHUB_SHA');
 	const sourceRun = `${env('GITHUB_RUN_ID')}.${env('GITHUB_RUN_ATTEMPT')}`;
 	const commits = readCertificationHistory(candidateSha);
+	const changedPathsSince = compareCertificationTrees(candidateSha);
 	if (mode === 'select') {
 		let bases: IRetainedBase[] = [];
 		try {
@@ -420,7 +421,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 			console.warn('Retained Actions evidence unavailable; selecting conservatively');
 		}
 		const decision = evaluateCumulativeCertification({
-			candidateSha, sourceRun, commits, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
+			candidateSha, sourceRun, commits, changedPathsSince, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
 		});
 		if (decision.diagnostics.length > 0) throw new Error(decision.diagnostics.join(', '));
 		const outputs = decision.surfaces.map(({ name, selected }) => `${name}=${selected}`);
@@ -443,7 +444,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		return result && RESULT.has(result) ? [{ name, sha: candidateSha, sourceRun, result: result as CertificationJobResult }] : [];
 	});
 	const verdict = evaluateCumulativeCertification({
-		candidateSha, sourceRun, commits, surfaces: SURFACES,
+		candidateSha, sourceRun, commits, changedPathsSince, surfaces: SURFACES,
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
