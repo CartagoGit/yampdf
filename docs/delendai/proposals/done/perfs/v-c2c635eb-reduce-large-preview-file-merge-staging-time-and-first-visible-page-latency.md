@@ -2,7 +2,7 @@
 id: v-c2c635eb
 title: "Reduce large Preview file-merge staging time and first visible page latency"
 kind: perf
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-20
@@ -10,6 +10,7 @@ delendai-version: 0.4.35
 createdAt: 2026-12-20T05:10:52.155Z
 shipped-in:
   - "989e96b6f1c6c1e4acd879b6dddca370948074d5"
+  - "16acff3c9b85"
 ---
 
 # v-c2c635eb — Reduce large Preview file-merge staging time and first visible page latency
@@ -49,7 +50,7 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
 - review-log: approved by gpt-5.6-luna — verified at 989e96b6f1c6, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 3/3: (1) Retained exact-source run `release-0.35.0/s1-session.log` passes 16 tests / 237 assertions / 0 failures, including malformed, ordered, stale, interrupted, repe… (2) Retained evidence `s1-staging-evidence.md` and exact receipts cover 1,000 baseline/candidate and 150,000 candidate. Candidate browser receipt is validated: 150… (3) Independent `bun run typecheck` exited 0 and `bun run validate` exited 0 (`validate: PASS`) in exact review worktree. — Independent exact review of v-c2c635eb S1 owner 989e96b6 and canonical product 11cb5a424bcc5da483b8231ac8c5da28af01f06c. Exact two-file diff only adds bounded <=64KiB small-file buffers, 32 concurrent exclusive writes, immediate staging-failure cancellation and drain-before-cleanup, with three focused regression tests. Retained exact 150k browser receipt and independent oracle plus ABBA/8/16/32 direct receipts all preserve frame/output identity. Host-variable timing is reported truthfully; no unsupported end-to-end speedup claim.
 
 ### S2 — Reduce browser queue work and diagnose bounded first-page range loading
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/src/client/pdf-range-source.ui.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Separate OS/CDP file chooser timing from application queue work. Avoid rebuilding the binary framing manifest during every queue edit; use the same schema limits and one authoritative validation algorithm. Preserve immutable ordered snapshots, file references, keyboard focus, capped DOM list, truthful cancel and exact range publication. Profile document open, xref and first visible page requests and optimize bounded request scheduling or chunk geometry only with real improvement; maintain disableAutoFetch, visible page rendering, publication identity, and strict 206 validation. Do not fetch the full PDF as a shortcut. Compare a chunked, abort-aware Blob assembly (bounded batches and browser task yields) with the existing synchronous baseline before selecting the proven responsive option, preserving a standard Blob body compatible with loopback HTTP/1.1. Measure actual range response bytes, sampled phase RSS and client preparation independently. Release File references only when the publication is verified and retry/restore semantics permit.
@@ -59,8 +60,10 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
   - "Run `bun run typecheck` and `bun run validate`."
 - ledger: {"activeMs":538518,"agent":"gpt-6.2-sol","at":"2026-12-20T06:09:06.518Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-c2c635eb-S2/reduce-large-preview-file-merge-staging-time-and","wallMs":1867518}
 - shipped-in: `16acff3c9b85`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 16acff3c9b85, validate exit 0 and tests 48/50 claimed, no recorded run cited; acceptance 3/3: (1) exact model/browser suite passed 48, 2 conditional skips, 0 failures, 298 assertions after installing the exact pinned S2 native worker SHA 45c2ff8d59778efcfed… (2) matched retained baseline/chunked 150k receipts: same worker, corpus, framed input and output SHA; both 150000 pages independently verified with qpdf/pypdf ora… (3) merge-performance suite passed 2 with opt-in 150k skip, 210 assertions; typecheck and validate both passed — Independent S2 review at 16acff3c9b85. Initial browser test timeout was environment setup: the checkouts lacked the worker at the hardcoded expected target/release path, so cargo attempted a cold build. After installing the exact SHA-pinned S2 worker, standalone cleanup test passed and full model/browser acceptance passed (48 pass, 2 conditional skip, 298 assertions). Retained paired 150k receipts and output hashes independently checked; exact matching corpus/worker/output and full page oracle were verified. Performance docs report 2.946s→2.499s client prep and 3.153s→0.091s heartbeat, while stating server/worker/first-canvas/end-to-end were slower and no overall speedup is demonstrated. Default benchmark 2 pass/1 opt-in stress skip/210 assertions, typecheck and validate passed. No product edits or publication.
 
 ## acceptance
 
