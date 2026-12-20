@@ -15,7 +15,7 @@ afterEach(() => { for (const path of scratch.splice(0)) rmSync(path, { recursive
 function fixture() {
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-maven-publication-test-')); scratch.push(directory);
 	const version = '0.99.0', packageName = 'io.yampdf:yampdf-java';
-	const bytes = new Map(mavenBundleLayout(version).files.map(name => [name, Buffer.from(name.endsWith('.pom')
+	const bytes = new Map<string, Buffer>(mavenBundleLayout(version).files.map(name => [name, Buffer.from(name.endsWith('.pom')
 		? `<project><groupId>io.yampdf</groupId><artifactId>yampdf-java</artifactId><version>${version}</version></project>` : `test-${name}`)]));
 	const archives = [...bytes].map(([name, content]) => {
 		writeFileSync(join(directory, name), content);
@@ -117,4 +117,23 @@ test.skipIf(!Bun.which('gpg') || !Bun.which('jar'))('disposable isolated OpenPGP
 			expect(execFileSync('unzip', ['-p', path, `${name}.asc`]).toString()).toContain('BEGIN PGP SIGNATURE');
 		}
 	} finally { execFileSync('gpgconf', ['--homedir', home, '--kill', 'gpg-agent']); }
+});
+
+test('previous upload-bearing workflow attempts must have exact recoverable journal', async () => {
+	const { recoverMavenJournal } = await import('./maven-publication.script.ts');
+	const item = fixture();
+	const identity = mavenPublicationIdentity(item.candidate, fingerprint);
+	const tag = 'java/v0.99.0';
+	const history = { total_count: 2, workflow_runs: [
+		{ id: 8, run_attempt: 1, display_title: `Maven Central ${tag} (publish)`, head_sha: 'a'.repeat(40), status: 'completed' },
+		{ id: 9, run_attempt: 2, display_title: `Maven Central ${tag} (publish)`, head_sha: 'b'.repeat(40), status: 'in_progress' },
+	] };
+	const read = (path: string) => path.includes('workflows') ? history : { total_count: 1, jobs: [
+		{ name: 'publish', steps: [{ name: 'Publish Maven artifacts', conclusion: path.includes('/runs/8/') ? 'skipped' : 'failure' }] },
+	] };
+	const receipt: MavenJournal = { identity, bundleSha256: 'd'.repeat(64), state: 'submitted', deploymentId: deployment };
+	expect(recoverMavenJournal(tag, 9, 2, identity, '2026-01-01', read,
+		(run, attempt) => { expect(run).toBe(9); expect(attempt).toBe(1); return Buffer.from(JSON.stringify(receipt)); })).toEqual(receipt);
+	expect(() => recoverMavenJournal(tag, 9, 2, identity, '2026-01-01', read, () => { throw new Error('missing'); })).toThrow('lacks a recoverable');
+	expect(() => recoverMavenJournal(tag, 9, 2, identity, '2026-01-01', read, () => Buffer.from(JSON.stringify({ ...receipt, identity: 'incorrect' })))).toThrow('conflict');
 });

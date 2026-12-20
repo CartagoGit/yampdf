@@ -61,7 +61,7 @@
       "signingFingerprint": "1A9846B4EC6F0B3733136FD16C1A98D4F927F1ED",
       "signingKeyVerified": true,
       "environmentVariables": ["MAVEN_GPG_FINGERPRINT"],
-      "registryWriteAuthorized": false
+      "registryWriteAuthorized": true
     }
   }
 }
