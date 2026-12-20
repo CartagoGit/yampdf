@@ -40,11 +40,24 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
   - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and require both root and nested Composer manifests to declare PHP >=7.4 with unchanged core compatibility."
   - "Run `bun run typecheck` and `bun run validate`; record PHP 7.4 syntax evidence separately from hosted runtime certification and do not claim an upper PHP bound."
 
+### S2 — Run an empirical Composer render matrix across PHP 7.4 through current 8.x
+- **Status**: pending
+- **Files**: `.github/workflows/php-runtime-matrix.yml`, `tools/scripts/package/php-runtime-matrix.script.ts`, `new:tools/scripts/package/php-runtime-matrix.spec.ts`
+- **Gate**: type
+- **Decisions**: Use a manually dispatched and reusable workflow with shivammathur/setup-php pinned to an immutable commit, Linux PHP 7.4 through current 8.x, and feasible macOS/Windows current lanes. Each lane uses the local VCS Composer fixture, the exact built worker, isolated per-user cache, and the pinned browser; it records runtime, lock source revision, worker digest, default render PDF signature and cleanup. Do not download runtimes locally; hosted setup provisions them. PHP 7.3 remains an explicit non-support probe unless a future lane proves an equivalent secure shim.
+- acceptance:
+  - "Run `bun tools/scripts/package/php-runtime-matrix.script.ts` in each selected hosted PHP lane and require Composer install, lock source revision, worker operation, default render, PDF validity, and no leftover process/cache outside the isolated fixture."
+  - "Run `.github/workflows/php-runtime-matrix.yml` with the declared Linux 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 matrix plus feasible macOS/Windows lanes; upload one receipt per lane and report unsupported runner/version combinations honestly."
+  - "Run `bun run typecheck` and `bun run validate`."
+
 ## acceptance
 
 - Run `php product/yampdf/bindings/php/tests/php74-compatibility.php` in the official toolbox and require the source compatibility probe to pass while argv-only proc_open, validation, and integrity guards remain present.
 - Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and require both root and nested Composer manifests to declare PHP >=7.4 with unchanged core compatibility.
 - Run `bun run typecheck` and `bun run validate`; record PHP 7.4 syntax evidence separately from hosted runtime certification and do not claim an upper PHP bound.
+- Run `bun tools/scripts/package/php-runtime-matrix.script.ts` in each selected hosted PHP lane and require Composer install, lock source revision, worker operation, default render, PDF validity, and no leftover process/cache outside the isolated fixture.
+- Run `.github/workflows/php-runtime-matrix.yml` with the declared Linux 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 matrix plus feasible macOS/Windows lanes; upload one receipt per lane and report unsupported runner/version combinations honestly.
+- Run `bun run typecheck` and `bun run validate`.
 
 ## Ledger
 
