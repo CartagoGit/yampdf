@@ -2,7 +2,7 @@
 id: r-8ca11248
 title: "Bound retained stress-proof artifacts and inventory historical checkpoint residue"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
