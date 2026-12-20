@@ -1,0 +1,62 @@
+---
+id: v-1ce5b491
+title: "Bound large merged PDF page tree fanout and measure actual first-page range locality"
+kind: perf
+status: ready
+type: proposal
+track: core
+date: 2026-12-20
+delendai-version: 0.4.35
+createdAt: 2026-12-20T06:23:08.003Z
+---
+
+# v-1ce5b491 — Bound large merged PDF page tree fanout and measure actual first-page range locality
+
+## goal
+
+Reduce large merged-document startup range traffic and first-page latency through a valid, bounded PDF Pages tree while preserving every source page, interactive form, link, output export and resource budget.
+
+## why
+
+Matched real 150,000 distinct-file browser baseline (same worker SHA 45c2ff8d..., corpus d997aca9..., output 154485925 bytes) demanded 295 strict HTTP 206 ranges totaling the complete file before document open; 10.423s document open and 21.496s open-to-canvas. Pinned PDF.js 6.5.438 getPageDict eagerly fetches all top-level Page refs and checkLastPage requests the final page at open. bulk_merge_service currently emits 150,000 direct Pages/Kids references, while large_repeat_service already implements a bounded balanced Pages tree. Real editable form field registry is another global rendering cost; preserve forms and do not claim page tree alone removes it. PDF.js upstream issue https://github.com/mozilla/pdf.js/issues/14570 explains initial last-page Pages-tree behavior; qpdf linearization is a separate structural option, measure before adopting.
+
+## non-goals
+
+- Do not remove, flatten or falsify form appearances, links, page order, document identity or published export.
+- Do not change existing native count/byte/object/xref budgets without explicit measured justification, or hide full-file demand from the receipt.
+- Do not patch PDF.js to skip required validity checks, force eager full-file download, or make universal claims for arbitrary imported PDFs.
+
+## slices
+
+- global_gate: none
+
+### S1 — Stream a bounded valid Pages tree for file-backed merge using reusable native page-tree construction
+- **Status**: pending
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/src/pdf/pdf_service/large_repeat_service.rs`, `new:product/yampdf/core/src/pdf/pdf_service/bounded_page_tree_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
+- **Gate**: e2e
+- **Decisions**: Reuse the existing repeat balanced tree fanout, dictionary construction and parent/count correctness where possible. File merge imports each source once with arbitrary object IDs and unknown initial page count, so allocate needed bounded tree nodes while streaming, with correct page parent IDs before object emission, no full input preparse, bounded per-level bookkeeping, checked IDs/counts and fixed root. Preserve cancellation, output/xref/object limits including additional tree nodes, file atomic publication, canonical images, form field/annotation destinations and source effective page geometry. Existing repeat tree behavior and bytes stay stable where unchanged. Add independent recursive page-tree checks (no cycles, exact counts, parent backlinks/order, kids bound), boundary/object limit failure preserves previous destination. Concrete design from independent read-only review: reuse fanout 128, fixed root ID (1,0), checked depth from configured max_pages by ceil-div, allocate only active path nodes lazily through the same next_id allocator used by imported objects. Map the current source plan.page_ids in order to leaf parent IDs before object emission (emitter order may be arbitrary). Maintain one active node per level with at most fanout child references and checked descendant counts, flush full nodes with known parent, finalize partial nodes bottom-up and fixed root last. Replace global page_ids accumulation with total count and bounded tree bookkeeping. Preflight projected imported unique objects plus exact added tree nodes plus fixed roots against the same min(object,xref) budget and checked IDs; preserve writer byte/offset checks. Test single page, fanout boundaries 128/129/16384/16385, low object budget, and explain small documents may gain unary internal levels at default max capacity; use adaptive height only if it preserves streaming and budget simplicity. Share existing repeat dictionary construction and fanout without changing repeat bytes.
+- acceptance:
+  - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and existing large-repeat suite, plus `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec -- --test-threads=1`; cover fanout boundaries, multiple sources/page order, inherited boxes/resources, form and link semantics, strict object/xref/byte limits and cancellation."
+  - "Run `bun run validate` and native hosted platform checks. Prove complete PDF semantics with independent qpdf+pypdf oracle on real 1,000 and 150,000 distinct-file corpora, including deep page jumps and visual markers."
+
+### S2 — Quantify reader locality and isolate remaining global form costs
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Reuse existing matched benchmark instrumentation and corpus; compare exact raw response bytes before open, number and distribution of ranges, document-open, first visible canvas, deep jumps, sampled browser/server RSS, native file write time and output size. Pin identical environment/inputs and baseline vs candidate builds, independently verify each output; hash change is expected from valid tree restructuring. Disclose real global AcroForm cost and renderer behavior. Retain old approach if no meaningful improvement; if forms still require whole graph, open a separate measured preview-page transport investigation that retains original full exported publication and exact visual fidelity.
+- acceptance:
+  - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` with opt-in real 150k rich corpus and same current baseline 1k/150k; independently verify all pages/order/geometry/forms/links/appearance and selected actual raster. Report honest phase range bytes and RSS, compare measured first-page latency and native cost."
+  - "Run `bun run typecheck` and `bun run validate`; no claim that range support guarantees a partial fetch for all PDFs."
+
+## acceptance
+
+- Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and existing large-repeat suite, plus `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec -- --test-threads=1`; cover fanout boundaries, multiple sources/page order, inherited boxes/resources, form and link semantics, strict object/xref/byte limits and cancellation.
+- Run `bun run validate` and native hosted platform checks. Prove complete PDF semantics with independent qpdf+pypdf oracle on real 1,000 and 150,000 distinct-file corpora, including deep page jumps and visual markers.
+- Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` with opt-in real 150k rich corpus and same current baseline 1k/150k; independently verify all pages/order/geometry/forms/links/appearance and selected actual raster. Report honest phase range bytes and RSS, compare measured first-page latency and native cost.
+- Run `bun run typecheck` and `bun run validate`; no claim that range support guarantees a partial fetch for all PDFs.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T06:23:13.524Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/v-1ce5b491-all/work"}
