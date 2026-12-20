@@ -39,6 +39,7 @@ Linux lanes passed, but macOS lanes rendered successfully and then failed becaus
   - "`bun test tools/scripts/package/consumer-runtime-smoke.spec.ts` and `bun run typecheck` pass with a platform-aware expected engine cache root in `tools/scripts/package/npm-native-smoke.script.ts`."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` resolves Linux XDG/HOME, macOS HOME/Library/Caches, and Windows LOCALAPPDATA exactly as native `user_cache_base`; macOS receipt lookup no longer assumes `.cache`."
   - "`.github/workflows/native-consumer.yml` remains unchanged and `bun run validate` passes with no product runtime behavior changes."
+- criterion-evidence: 1 pass tools/scripts/package/consumer-runtime-smoke.spec.ts @0fbe0c2
 
 ## acceptance
 
