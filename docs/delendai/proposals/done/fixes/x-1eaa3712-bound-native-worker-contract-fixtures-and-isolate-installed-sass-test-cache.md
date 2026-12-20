@@ -2,7 +2,7 @@
 id: x-1eaa3712
 title: "Bound native worker contract fixtures and isolate installed Sass test cache"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-20
@@ -10,6 +10,7 @@ delendai-version: 0.4.35
 createdAt: 2026-12-20T04:18:49.363Z
 shipped-in:
   - "76d84eebd"
+  - "74455c37902e0be01819c1ff906deb56cba30a07"
 ---
 
 # x-1eaa3712 — Bound native worker contract fixtures and isolate installed Sass test cache
@@ -33,7 +34,7 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
 - global_gate: none
 
 ### S1 — Use the bounded owned worker fixture throughout contract tests
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: Restore or replace the owned-fixture harness with explicit deadline, bounded stderr capture and guaranteed kill/wait on failure. Replace unbounded post-request EOF reads with a bounded completion/exit observation appropriate to the one-frame contract. Retain phase-specific diagnostics and a capped stderr prefix in assertion output.
@@ -42,8 +43,10 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
   - "Run `bun run validate`, verify the fixture completes without unbounded EOF reads and changes only the declared test file."
 - ledger: {"activeMs":256683,"agent":"gpt-6.2-sol","at":"2026-12-20T04:56:09.683Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1eaa3712-S1/bound-native-worker-contract-fixtures-and","wallMs":256683}
 - shipped-in: `74455c37902e`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 74455c37902e, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 2/2: (1) Independent optimized offline run passed 20 tests, 1 declared opt-in native stress ignored, 0 failures. Covered silent child, inherited stderr, pipe closure, p… (2) Independent bun run validate exited 0 (validate: PASS). Exact source diff 74455c379^..74455c379 changes only product/yampdf/core/tests/worker_contract_spec.rs.… — Independent exact review of x-1eaa3712 S1 source 74455c37902e0be01819c1ff906deb56cba30a07 and canonical product 604ff2040551c51e3d02487327d580b51381497d. Optimized worker-contract suite passed 20/20 with 1 declared opt-in stress skip; validate passed. Diff is test-only and bounds all fixture I/O/process cleanup. Hosted PR 50583344252 at exact head was cancelled before jobs materialized, and later metadata run 50583457480 was also cancelled; no hosted Windows success is asserted by this verdict.
 
 ### S2 — Isolate the Sass package cache in its integration fixture
 - **Status**: done
