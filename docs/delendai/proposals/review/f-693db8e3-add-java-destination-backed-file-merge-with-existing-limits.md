@@ -2,7 +2,7 @@
 id: f-693db8e3
 title: "Add Java destination-backed file merge with existing limits"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-20
@@ -29,7 +29,7 @@ YamPdfClient.merge(List<Path>) currently returns bytes and leaves destination ha
 - global_gate: none
 
 ### S1 — Publish Java mergeFiles destination contract
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `product/yampdf/bindings/java/src/main/java/io/yampdf/InlinePdfLimitsConstant.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `tools/scripts/package/java-sdk-smoke.script.ts`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `product/yampdf/bindings/java/README.md`, `product/yampdf/bindings/java/api.snapshot.json`
 - **Gate**: e2e
 - **Decisions**: Mirror the established Go/.NET semantics: ordered local paths, destination return, refusal when destination exists unless overwrite is true, atomic publication, explicit positive deadline bounded by the neutral file-merge limits, and stable operation diagnostics. Generate Java limits from the same existing fileMergeSettings in the neutral schema, without editing generated output by hand.
@@ -38,6 +38,10 @@ YamPdfClient.merge(List<Path>) currently returns bytes and leaves destination ha
   - "Run `bun tools/scripts/bindings/inline-pdf-limits.script.ts --check`."
   - "Generate API snapshot with `bun run release:sdk-api-snapshot`, verify `bun run release:sdk-api-snapshot --check`, and document destination merge semantics in the Java README."
   - "Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":580337,"agent":"gpt-6.2-sol","at":"2026-12-20T06:53:39.337Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-693db8e3-S1/add-java-destination-backed-file-merge-with","wallMs":580337}
+- shipped-in: `d764c610afa8`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
