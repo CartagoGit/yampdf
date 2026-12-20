@@ -277,7 +277,10 @@ absence afterward. Already absent versions are skipped. A 404 is successful only
 when fresh metadata confirms absence; stale metadata, changed sources, rejected
 authentication or unconfirmed removal stops further actions. Sanitized output
 retains completed actions for a later idempotent retry. The full package API can
-be cached for twelve hours, so it is not used to confirm deletion.
+be cached for twelve hours. Its historical inventory supplies the committed
+reservations; it never gates admission of the new alias or confirmation of
+deletion. Fresh expanded p2 metadata and the actual public Composer lock are
+authoritative for the installed version and source/dist identity.
 
 Packagist soft-deletes tagged numeric versions (including alpha/beta) reversibly,
 while their identities

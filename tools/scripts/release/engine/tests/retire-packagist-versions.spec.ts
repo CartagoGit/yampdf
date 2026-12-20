@@ -113,7 +113,7 @@ function cleanupFixture(second = false) {
 		}
 		const headers = { date: new Date().toUTCString(), age: state.stale ? '301' : '0' };
 		if (url === COMPOSER_METADATA) return new Response(JSON.stringify({ packages: { 'yampdf/yampdf': rows() } }), { headers });
-		if (url === 'https://packagist.org/packages/yampdf/yampdf.json') return new Response(JSON.stringify({ package: { name: 'yampdf/yampdf', repository: 'https://github.com/CartagoGit/yampdf', versions: { '0.1.1': row('0.1.1', phpCommit) } } }), { headers });
+		if (url === 'https://packagist.org/packages/yampdf/yampdf.json') throw new Error('Cached UI inventory must not gate current Composer truth');
 		if (url.endsWith('/dist-tags')) return new Response(JSON.stringify({ latest: '0.1.0' }), { headers });
 		if (url === 'https://registry.npmjs.org/yampdf/0.1.0') return new Response(JSON.stringify({ name: 'yampdf', version: '0.1.0', gitHead: fixture.workerRevision, dist: { integrity } }), { headers });
 		if (url === `https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${worker.releaseTag}`) return new Response(JSON.stringify({ tag_name: worker.releaseTag, draft: false, assets: worker.assets.map((asset: { filename: string; bytes: number; sha256: string }) => ({ name: asset.filename, size: asset.bytes, digest: `sha256:${asset.sha256}` })) }));
@@ -132,6 +132,7 @@ test('dry-run requires real public receipt shape and exact known historical sour
 		expect(plan.targets.map(target => target.version)).toEqual(['v9.0.0']);
 		expect(plan.ignored).toEqual(['0.1.1', 'v10.0.0']);
 		expect(fixture.calls.every(call => call.method === 'GET' && !call.auth)).toBe(true);
+		expect(fixture.calls.some(call => call.url === 'https://packagist.org/packages/yampdf/yampdf.json')).toBe(false);
 		for (const changed of [{ result: 'failed' }, { kind: 'php-installed-default-render' }, { exactConstraint: false }, { importInert: false }, { scratchRemoved: false }, { warm: {} }]) {
 			await expect(planRetirement(fixture.root, 'v0.2.0', { ...fixture.phpProof, ...changed }, fixture.npmProof, fixture.read)).rejects.toThrow();
 		}

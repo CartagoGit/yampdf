@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { git, readFile as revisionFile, ROOT } from './git.helper.ts';
 import { loadRegistryAt } from './registry.helper.ts';
 import { composerAliasQualificationAt } from './composer-alias-qualification.service.ts';
-import { MAX_METADATA_BYTES, normalizedPhpVersion, observePackagistRelease, packagistExpectation, type PackagistExpectation, type RegistryRead } from './reconcile-packagist.script.ts';
+import { MAX_METADATA_BYTES, normalizedPhpVersion, packagistExpectation, type PackagistExpectation, type RegistryRead } from './reconcile-packagist.script.ts';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
 import { consumerRecord, readPublicConsumerReceipt, validatePublicConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
 
@@ -167,8 +167,6 @@ export async function planRetirement(root: string, projectTag: string, phpProof:
 	const ledgerBytes = reservationLedger(root);
 	const ledgerSha256 = sha(ledgerBytes);
 	const reservations = reservationsAt(root, php, reservationCommit, ledgerBytes);
-	const observed = await observePackagistRelease(projectTag, root, read);
-	if (observed.status !== 'verified' || observed.publication?.phpCommit !== php.phpCommit) throw new Error('Fresh exact Packagist source observation required');
 	const live = await composerVersions(read);
 	verifyAlias(live, php);
 	const npm = consumerRecord(npmProof);
