@@ -111,7 +111,8 @@
       "composerVersionAlias": true,
       "productionInputs": [
         "composer.json"
-      ]
+      ],
+      "composerAliasQualification": "installed-default-render-v1"
     },
     "go": {
       "title": "YamPdf Go SDK (source distribution candidate)",
