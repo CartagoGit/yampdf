@@ -2,7 +2,7 @@
 id: v-c2c635eb
 title: "Reduce large Preview file-merge staging time and first visible page latency"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
@@ -39,6 +39,7 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
   - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` on exact worker with malformed, ordered, stale, interrupted and repeated cancellation cases, including bounded parallel staging failure."
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` with the same 1,000-file and opt-in same 150,000-file corpus, record actual comparable timing and memory/disk, and require complete independent oracle. Preserve the previous result if no measured improvement; do not lower correctness thresholds."
   - "Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":643359,"agent":"gpt-6.2-sol","at":"2026-12-20T06:03:04.359Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-c2c635eb-S1/reduce-large-preview-file-merge-staging-time-and","wallMs":2813359}
 
 ### S2 — Reduce browser queue work and diagnose bounded first-page range loading
 - **Status**: pending
