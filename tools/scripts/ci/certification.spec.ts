@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, SURFACES } from './certification.script.ts';
+import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
+import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -93,6 +94,90 @@ test('artifact command output is bounded while streaming', async () => {
 test('archive admission rejects empty or oversized compressed audit input before extraction', async () => {
 	await expect(extractAuditArchive(new Uint8Array(0))).rejects.toThrow('invalid size');
 	await expect(extractAuditArchive(new Uint8Array(4 * 1024 * 1024 + 1))).rejects.toThrow('invalid size');
+});
+
+test('certification artifact selection prefers a unique live v2 and falls back only to a unique live exact-attempt v1', () => {
+	const v2 = { id: 2, name: 'yampdf-certification-v2-3', expired: false };
+	const v1 = { id: 1, name: 'yampdf-certification-v1-3', expired: false };
+	expect(selectCertificationArtifact([v2, v1], 3)).toEqual(v2);
+	expect(selectCertificationArtifact([{ ...v2, expired: true }, v1], 3)).toEqual(v1);
+	expect(selectCertificationArtifact([{ ...v2, name: 'yampdf-certification-v2-2' }, v1], 3)).toEqual(v1);
+	expect(selectCertificationArtifact([{ ...v2, expired: true }, { ...v1, expired: true }], 3)).toBeUndefined();
+	expect(() => selectCertificationArtifact([v2, { ...v2, id: 3 }, v1], 3)).toThrow(/duplicate live certification artifacts/iu);
+	const selected = selectCertificationArtifact([v2, v1], 3);
+	expect(selected?.name).toBe('yampdf-certification-v2-3');
+});
+
+test('compact certification v2 losslessly interns repeated arrays and retains v1 records', () => {
+	const coveredCommits = Array.from({ length: 10_000 }, (_, index) => `${index.toString(16).padStart(40, '0')}`);
+	const audit = {
+		candidateSha: CANDIDATE_SHA,
+		sourceRun: '12345.1',
+		covered: true,
+		advancedRecords: [{ surface: 'core', sha: CANDIDATE_SHA, sourceRun: '12345.1', coveredCommits, requiredJobNames: ['core-suite'] }],
+		surfaces: [{ name: 'core', selected: false, covered: true, changedCommits: coveredCommits, evidence: { record: { coveredCommits } } }],
+		diagnostics: [],
+	};
+	const encoded = encodeCertificationAudit(audit);
+	expect(encoded.length).toBeLessThan(JSON.stringify(audit).length / 2);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+	expect(decodeCertificationAudit(audit)).toEqual(audit);
+});
+
+test('compact certification v2 accepts a finite expanded graph above the legacy v1 ceiling', () => {
+	const coveredCommits = ['a'.repeat(65_000)];
+	const audit = {
+		candidateSha: CANDIDATE_SHA,
+		sourceRun: '12345.1',
+		advancedRecords: Array.from({ length: 320 }, (_, index) => ({
+			surface: `surface-${index}`,
+			sha: CANDIDATE_SHA,
+			sourceRun: '12345.1',
+			coveredCommits,
+		})),
+		surfaces: [],
+	};
+	const expandedBytes = Buffer.byteLength(JSON.stringify(audit));
+	const encoded = encodeCertificationAudit(audit);
+	expect(expandedBytes).toBeGreaterThan(16 * 1024 * 1024);
+	expect(Buffer.byteLength(encoded)).toBeLessThan(2 * 1024 * 1024);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+	const legacy = JSON.stringify({ candidateSha: CANDIDATE_SHA, advancedRecords: [], surfaces: [], diagnostics: ['x'.repeat(16 * 1024 * 1024)] });
+	expect(() => decodeCertificationAuditJson(legacy)).toThrow(/decoded size limit/u);
+});
+
+test('compact certification v2 rejects unsupported, malformed, tampered, unused and oversized references', () => {
+	const audit = { candidateSha: CANDIDATE_SHA, advancedRecords: [{ coveredCommits: ['a'.repeat(600)] }], surfaces: [] };
+	const valid = JSON.parse(encodeCertificationAudit(audit)) as Record<string, unknown>;
+	expect(() => decodeCertificationAudit({ ...valid, version: 3 })).toThrow(/unsupported/iu);
+	expect(() => decodeCertificationAudit({ ...valid, arrays: [{ sha256: '0'.repeat(64), byteLength: 1, values: ['wrong'] }] })).toThrow(/hash or length/u);
+	const firstEntry = (valid.arrays as { sha256: string; byteLength: number; values: string[] }[])[0]!;
+	expect(() => decodeCertificationAudit({
+		...valid,
+		arrays: [{ ...firstEntry, byteLength: firstEntry.byteLength + 1 }, ...(valid.arrays as unknown[]).slice(1)],
+	})).toThrow(/hash or length/u);
+	expect(() => decodeCertificationAudit({ ...valid, arrays: [] })).toThrow(/reference is missing/u);
+	expect(() => decodeCertificationAuditJson(`${JSON.stringify(valid)}${' '.repeat(2 * 1024 * 1024)}`)).toThrow(/compact input exceeds/u);
+	const unusedValues = ['x'];
+	const unusedBytes = new TextEncoder().encode(JSON.stringify(unusedValues));
+	const unusedHash = createHash('sha256').update(unusedBytes).digest('hex');
+	expect(() => decodeCertificationAudit({
+		...valid,
+		arrays: [...valid.arrays as unknown[], { sha256: unusedHash, byteLength: unusedBytes.byteLength, values: unusedValues }],
+	})).toThrow(/unused/u);
+	const values = ['a'.repeat(500_000)];
+	const bytes = new TextEncoder().encode(JSON.stringify(values));
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const oversized = {
+		version: 2,
+		arrays: [{ sha256, byteLength: bytes.byteLength, values }],
+		payload: {
+			candidateSha: CANDIDATE_SHA,
+			advancedRecords: Array.from({ length: 140 }, () => ({ coveredCommits: ['$yampdf-array-v2', sha256] })),
+			surfaces: [],
+		},
+	};
+	expect(() => decodeCertificationAudit(oversized)).toThrow(/reconstructed output exceeds/u);
 });
 
 test('failed-attempt reuse rejects gate failures and non-success or mismatched exact-attempt evidence', () => {
