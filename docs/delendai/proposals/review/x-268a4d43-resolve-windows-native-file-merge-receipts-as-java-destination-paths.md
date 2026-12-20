@@ -2,7 +2,7 @@
 id: x-268a4d43
 title: "Resolve Windows native file-merge receipts as Java destination paths"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-20
@@ -30,7 +30,7 @@ Hosted native-consumer run 50596851798 at 4ea67abe failed on Windows JDK17 after
 - global_gate: none
 
 ### S1 — Adapt and verify native Windows destination receipt identity
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`
 - **Gate**: e2e
 - **Decisions**: Preserve ordinary paths and exact worker JSON validation. On Windows only, support verbatim drive and UNC paths by comparing the losslessly decoded conventional absolute path with the requested output's real path; reject device, unsupported/malformed namespace or ambiguous component and identity mismatch as IO_ERROR. Keep long paths untruncated and let Java NIO do filesystem resolution. Expose a package-private pure conversion helper only as necessary to independently exercise Windows shape regressions even on Linux; do not broaden public snapshot. The installed real Windows Java smoke must return a destination equivalent by Files.isSameFile.
@@ -38,6 +38,10 @@ Hosted native-consumer run 50596851798 at 4ea67abe failed on Windows JDK17 after
   - "Run `bun tools/scripts/package/java-sdk-smoke.script.ts --source` with pinned native worker and engine, verifying supported drive/UNC, ordinary path preservation, unsupported namespace, malformed and ambiguous verbatim components, long path string and actual merge destination identity."
   - "Run `bun tools/scripts/package/java-sdk-smoke.script.ts --installed` on Java JDK17 or newer with pinned Jackson and worker, including Windows hosted native-consumer exact delivered revision; do not claim Windows pass until the hosted smoke passes."
   - "Run `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check`, `bun run typecheck`, and `bun run validate`."
+- ledger: {"activeMs":57624,"agent":"gpt-6.2-sol","at":"2026-12-20T07:46:23.624Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-268a4d43-S1/resolve-windows-native-file-merge-receipts-as","wallMs":57624}
+- shipped-in: `1b4d2ed7a3fe`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
