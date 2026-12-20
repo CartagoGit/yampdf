@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, dispatchPythonRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -796,4 +796,32 @@ test('Composer alias validates root generation and blocks manifest-bearing norma
   git('tag', '-d', 'v0.12.1'); git('tag', 'v0.12.1.0');
   expect(() => composerTagAt(php, '0.12.1', final, root)).toThrow('immutable historical tag');
  } finally { rmSync(root, { recursive: true, force: true }); }
+});
+
+
+test('Python bootstrap dispatch is independently versioned and refuses duplicate, unauthorized and changed main', () => {
+	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'python/v0.15.0';
+	for (const mode of ['ready', 'recorded', 'duplicate', 'disabled', 'wrong-main'] as const) {
+		const calls: string[][] = [];
+		const runner: CommandRunner = (command, args) => {
+			calls.push([command, ...args]);
+			const ok = (value: string): CommandResult => ({ status: 0, stdout: value, stderr: '' });
+			if (args[0] === 'ls-tree') return ok('.github/workflows/publish-pypi.yml');
+			if (args[0] === 'show' && args[1]?.endsWith('distribution.json')) return ok(JSON.stringify({publishers:{python:{workflow:'publish-pypi.yml',environment:'publish-pypi',registryWriteAuthorized:mode!=='disabled'}}}));
+			if (args[0] === 'show') return ok(JSON.stringify({versions:{python:'0.15.0'},publicationReceipts:mode==='recorded'?{python:{version:'0.15.0',kind:'verified-pypi-publication'}}:{}}));
+			if (args[0] === 'ls-remote' && args.includes('--heads')) return ok(`${mode==='wrong-main'?source:main}\trefs/heads/main`);
+			if (args[0] === 'rev-parse') return ok(source);
+			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
+			if (args[0] === 'merge-base') return ok('');
+			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:source}}]));
+			if (args[0] === 'run') return ok(JSON.stringify(mode==='duplicate'?[{displayTitle:`PyPI ${tag} (publish)`,status:'completed',conclusion:'success'}]:[]));
+			if (args[0] === 'workflow') return ok('');
+			throw new Error('Unexpected mocked command');
+		};
+		if (mode === 'wrong-main') expect(() => dispatchPythonRelease(runner,main)).toThrow('exact live main');
+		else expect(dispatchPythonRelease(runner,main)).toBe(mode==='ready');
+		const writes=calls.filter(call=>call[1]==='workflow');
+		expect(writes.length).toBe(mode==='ready'?1:0);
+		if(mode==='ready') expect(writes[0]).toContain('promotion=75');
+	}
 });

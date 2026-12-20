@@ -7,7 +7,7 @@ import { parseArgs } from 'node:util';
 import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { ROOT } from '../release/engine/git.helper.ts';
 import { observePypiVersion, readPypiArchive, type PypiVersionObservation } from '../release/engine/pypi-metadata.service.ts';
-import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release/release.script.ts';
+import { verifyRegistryWorkflowSource, type CommandRunner } from '../release/release.script.ts';
 import { assertPublicProofOutput } from './public-consumer-proof.script.ts';
 import { readPublicConsumerReceipt, validatePythonConsumerReceipt } from './public-consumer-receipt.service.ts';
 import { admitPythonCandidate, pythonProducerInputsSha256, writePythonProof, type AdmittedPythonCandidate } from './python-consumer-proof.service.ts';
@@ -35,26 +35,7 @@ export function workflowContext(): PythonWorkflowContext {
 }
 /** The new workflow source is independently certified; historical package provenance is checked separately. */
 export function verifyPythonWorkflowSource(commit: string, root = ROOT, run = runner): PythonWorkflowAuthority {
-	ensure(SHA.test(commit), 'Expected exact workflow main SHA');
-	ensure(invoke(run, 'git', ['rev-parse', 'HEAD'], root) === commit, 'Workflow checkout differs from exact requested main');
-	ensure(invoke(run, 'git', ['status', '--porcelain', '--untracked-files=no'], root) === '', 'Workflow source is modified');
-	const live = invoke(run, 'git', ['ls-remote', '--heads', 'origin', 'refs/heads/main'], root).split('\n');
-	ensure(live.length === 1 && live[0] === `${commit}\trefs/heads/main`, 'Workflow main changed before publication');
-	ensure(invoke(run, 'git', ['ls-tree', '--name-only', commit, '--', '.github/workflows/publish-pypi.yml'], root) === '.github/workflows/publish-pypi.yml', 'Certified main lacks PyPI workflow');
-	const catalog = JSON.parse(invoke(run, 'git', ['show', `${commit}:releases/distribution.json`], root));
-	const publisher = catalog.publishers?.python;
-	ensure(publisher?.workflow === 'publish-pypi.yml' && publisher.environment === 'publish-pypi', 'Publisher identity differs from approved policy');
-	const associated = JSON.parse(invoke(run, 'gh', ['api', '--method', 'GET', `repos/${repository}/commits/${commit}/pulls`], root));
-	ensure(Array.isArray(associated) && associated.length <= 100, 'Unbounded workflow promotion list');
-	const matches = associated.filter(value => value.base?.ref === 'main' && value.head?.ref === 'develop' && value.merge_commit_sha === commit && value.merged_at);
-	ensure(matches.length === 1 && Number.isSafeInteger(matches[0].number) && matches[0].number > 0, 'Workflow source lacks one exact merged promotion');
-	const promotion = JSON.parse(invoke(run, 'gh', ['pr', 'view', String(matches[0].number), '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit'], root)) as Promotion;
-	assertMergedPromotion(promotion, promotion.headRefOid, commit);
-	assertSameTree(invoke(run, 'git', ['rev-parse', `${promotion.headRefOid}^{tree}`], root), invoke(run, 'git', ['rev-parse', `${commit}^{tree}`], root));
-	const scoped: CommandRunner = (command, args) => run(command, args, root);
-	verifyPrChecks(scoped, promotion);
-	verifyTaggedCandidateCertification(scoped, promotion.headRefOid);
-	return { commit, promotion: promotion.number, certifiedCandidate: promotion.headRefOid, authorized: publisher.registryWriteAuthorized === true };
+	return verifyRegistryWorkflowSource(commit, 'python', 'publish-pypi.yml', 'publish-pypi', (command, args) => run(command, args, root));
 }
 export function readAmbientPypiOidc(): Record<string, string> {
 	const url = process.env.ACTIONS_ID_TOKEN_REQUEST_URL ?? '';

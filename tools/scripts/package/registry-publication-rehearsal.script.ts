@@ -129,7 +129,7 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 			if (!permissions || Object.values(permissions).some(grant => grant !== 'read')) throw new Error('write permission');
 			if (name === 'publish-pypi.yml') {
 				const jobs = workflow.jobs;
-				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,publish,qualify') throw new Error('unexpected Python job');
+				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,observe,publish,qualify') throw new Error('unexpected Python job');
 				for (const job of Object.values(jobs)) {
 					if (!job.if?.includes("github.repository == 'CartagoGit/yampdf'") || !job.if?.includes("github.ref == 'refs/heads/main'")) throw new Error('missing main repository guard');
 					if (job.secrets) throw new Error('registry secrets');
@@ -137,7 +137,7 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 				if (jobs.candidate!.uses !== './.github/workflows/registry-candidate.yml' || jobs.candidate!.with?.component !== 'python'
 					|| jobs.candidate!.with?.tag !== '${{ inputs.tag }}' || jobs.candidate!.with?.promotion !== '${{ inputs.promotion }}'
 					|| jobs.candidate!.with?.release_orchestrated !== true) throw new Error('Python candidate identity');
-				for (const job of [jobs.candidate!, jobs.qualify!]) {
+				for (const job of [jobs.candidate!, jobs.qualify!, jobs.observe!]) {
 					if (job.environment || Object.values(job.permissions ?? {}).some(grant => grant !== 'read')) throw new Error('Python preparation registry authority');
 				}
 				const publish = jobs.publish!;
@@ -145,13 +145,13 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 					|| Object.entries(publish.permissions).some(([key, grant]) => key !== 'id-token' && grant !== 'read')
 					|| !publish.if?.includes("inputs.mode == 'publish'") || !publish.if?.includes("needs.qualify.outputs.authorized == 'true'")
 					|| publish.needs?.join(',') !== 'candidate,qualify') throw new Error('Python publish guard');
-				for (const job of [jobs.qualify!, publish]) {
+				for (const job of [jobs.qualify!, publish, jobs.observe!]) {
 					const steps = job.steps ?? [];
 					if (steps.some(step => step['continue-on-error'] || step.if)) throw new Error('optional Python proof');
 					if (!steps.some(step => step.uses === 'actions/download-artifact@v8' && step.with?.name === '${{ needs.candidate.outputs.artifact_name }}')) throw new Error('Python candidate artifact');
 					if (steps.some(step => step.with?.['run-id'] || step.with?.['github-token'])) throw new Error('cross-run Python artifacts');
 				}
-				for (const required of ['python-default-proof.script.ts', 'pypi-publication.script.ts', 'registryWriteAuthorized == true', '--apply', '--live', 'cancel-in-progress: false']) {
+				for (const required of ['python-default-proof.script.ts', 'public-consumer-proof.script.ts', 'pypi-publication.script.ts', 'registryWriteAuthorized == true', '--apply', '--live', 'cancel-in-progress: false']) {
 					if (!source.includes(required)) throw new Error('missing Python admission');
 				}
 				continue;

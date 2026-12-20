@@ -26,7 +26,7 @@
       "mode": "trusted-publisher",
       "workflow": "publish-pypi.yml",
       "environment": "publish-pypi",
-      "registryWriteAuthorized": false
+      "registryWriteAuthorized": true
     },
     "php": {
       "mode": "repository-index",

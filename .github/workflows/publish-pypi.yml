@@ -1,4 +1,5 @@
 name: PyPI trusted publication
+run-name: PyPI ${{ inputs.tag }} (${{ inputs.mode }})
 
 on:
   workflow_dispatch:
@@ -114,4 +115,36 @@ jobs:
         with:
           name: python-publication-${{ github.run_id }}-${{ github.run_attempt }}
           path: .cache/yampdf/checkpoints/python-publication.json
+          if-no-files-found: error
+  observe:
+    needs: [candidate, publish]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/python-candidate
+      - run: bun run toolbox build
+      - name: Prove ordinary public Python install and disconnected warm rendering
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHON_TAG: ${{ inputs.tag }}
+          PYTHON_PROMOTION: ${{ inputs.promotion }}
+          CERTIFIED_COMMIT: ${{ needs.candidate.outputs.certified_commit }}
+        run: |
+          mkdir -p .cache/yampdf/checkpoints
+          bun tools/scripts/package/public-consumer-proof.script.ts python "${PYTHON_TAG#python/v}" "$CERTIFIED_COMMIT" --candidate="$RUNNER_TEMP/python-candidate" --promotion="$PYTHON_PROMOTION" --output="$PWD/.cache/yampdf/checkpoints/python-public-proof.json" --live
+      - uses: actions/upload-artifact@v7
+        with:
+          name: python-public-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .cache/yampdf/checkpoints/python-public-proof.json
           if-no-files-found: error
