@@ -141,6 +141,26 @@ function pypiReceipt(receipt: Record<string, unknown> | undefined, packageName: 
 		&& (receipt.publicConsumer as Record<string, unknown>).version === version);
 }
 
+function nugetReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null,
+	releasedVersion: string | null, releasedCommit: string | undefined) {
+	const candidate = receipt?.candidateArchive as Record<string, unknown> | undefined;
+	const publicArchive = receipt?.publicArchive as Record<string, unknown> | undefined;
+	const proof = receipt?.publicConsumer as Record<string, unknown> | undefined;
+	const cold = proof?.cold as Record<string, unknown> | undefined;
+	const warm = proof?.warm as Record<string, unknown> | undefined;
+	const hash = (value: unknown) => typeof value === 'string' && SHA256.test(value);
+	return Boolean(receipt?.schemaVersion === 1 && receipt.kind === 'verified-nuget-publication' && receipt.registry === 'nuget.org'
+		&& packageName === 'YamPdf' && receipt.package === packageName && receipt.version === version && receipt.componentTag === `dotnet/v${version}`
+		&& typeof receipt.commit === 'string' && COMMIT.test(receipt.commit) && typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
+		&& (version !== releasedVersion || receipt.commit === releasedCommit)
+		&& hash(candidate?.sha256) && hash(candidate?.contentSha256) && hash(publicArchive?.sha256) && candidate?.contentSha256 === publicArchive?.contentSha256
+		&& typeof candidate?.members === 'number' && candidate.members > 0 && candidate.members === publicArchive?.members
+		&& receipt.repositorySignaturesVerified === true && hash(receipt.publicProofSha256)
+		&& proof?.kind === 'dotnet-public-installed-default-render-v1' && proof.status === 'passed' && proof.source === receipt.commit && proof.version === version
+		&& proof.origin === 'https://api.nuget.org/v3/index.json' && proof.packageSha256 === publicArchive?.sha256 && proof.scratchRemoved === true
+		&& cold?.network === 'bridge' && warm?.network === 'none' && cold.mergedPages === 2 && warm.mergedPages === 2 && hash(cold.sha256) && hash(warm.sha256));
+}
+
 function mavenReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
 	const proof = receipt?.publicConsumer as Record<string, unknown> | undefined;
 	const artifact = packageName?.split(':')[1];
@@ -206,6 +226,8 @@ function installationForRelease(
 		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
 	const componentTag = `${tagPrefix}${carriedVersion}`;
 	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
+		if (identity.registry === 'nuget.org') return { kind: 'published', version: carriedVersion,
+			url: `${identity.registryUrl}/${carriedVersion}`, command: `dotnet add package ${identity.packageName} --version ${carriedVersion}` };
 		return {
 			kind: 'published', version: carriedVersion,
 			url: identity.registry === 'packagist' ? identity.registryUrl : identity.registry === 'maven-central' ? `${identity.registryUrl}/${carriedVersion}` : `${identity.registryUrl}/v/${carriedVersion}`,
@@ -238,9 +260,10 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const compatibility = inputs.compatibility?.components[id];
 		const matchedPackagist = registry === 'packagist' && componentId === 'php'
 			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
+		const matchedNuget = registry === 'nuget.org' && nugetReceipt(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit);
 		const matchedMaven = registry === 'maven-central' && componentId === 'java' ? mavenReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : null;
 		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
-			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : registry === 'maven-central' ? matchedMaven : publishedVersion));
+			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : registry === 'maven-central' ? matchedMaven : registry === 'nuget.org' ? matchedNuget : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
@@ -260,7 +283,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
 		};
 		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
-		const publication = matchedPackagist ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt);
+		const publication = matchedPackagist ?? matchedMaven ?? npmPublicationIdentity(matchedNpmReceipt) ?? (matchedNuget && receipt ? { version: receipt.version as string, tag: receipt.projectTag as string, commit: receipt.commit as string } : null);
 		const lastRelease = inputs.state.lastRelease;
 		const exactPublication = publication
 			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
