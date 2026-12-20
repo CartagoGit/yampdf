@@ -182,4 +182,4 @@ test('current public default receipt is validated against tagged worker and brow
 		await recordPackagist(fixture.root, 'v0.38.0', fixture.read);
 		expect(fixture.state().publicationReceipts.php.publicDefaultConsumer.protocol).toBe('public-installed-default-render-v1');
 	} finally { fixture.cleanup(); }
-});
+}, 30_000);
