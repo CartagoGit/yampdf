@@ -13,8 +13,8 @@ import type { LocalMergeMetrics } from '../src/server/local-file-merge.service.t
 import { hashLocalFile } from '../src/server/local-pdf-publication.service.ts';
 import { FILE_MERGE_REQUEST_BYTES, fileMergeManifest } from '../src/domain/file-merge-upload.model.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
-import { fileStressOracleArguments, fileStressPdfFixture, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../tools/scripts/benchmark/file-merge-stress.service.ts';
-import { cleanupWasVerified, parseToolboxPins } from '../../../tools/scripts/benchmark/benchmark.service.ts';
+import { fileStressOracleArguments, fileStressPdfFixture, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
+import { cleanupWasVerified, FILE_STRESS_RESOURCE_POLICY, fileStressContainerArgs, parseToolboxPins } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { provisionPackagedWorker, type MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { openOwnedPreviewBrowser, PreviewCdpClient, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
@@ -451,11 +451,10 @@ function verifyLocalPublication(workload: BenchmarkWorkload, directory: string, 
 	let result: ReturnType<typeof spawnSync> | undefined;
 	let cleanup: ReturnType<typeof spawnSync> | undefined;
 	try {
-		result = spawnSync('docker', ['run', '--name', name, '--rm', '--pull', 'never', '--init', '--network', 'none', '--read-only',
-			'--cpus', '1', '--pids-limit', '64', '--memory', '2g', '--memory-swap', '2g', '--tmpfs', '/tmp:rw,noexec,nosuid,size=33554432',
-			'--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-			'-v', `${helper}:/stress.py:ro`, '-v', `${output}:/output.pdf:ro`, '-v', `${expectations}:/expectations.jsonl:ro`,
-			image, ...fileStressOracleArguments(workload, '/output.pdf', '/expectations.jsonl')], { cwd: directory, encoding: 'utf8', timeout: 600_000, maxBuffer: 128 * 1024 });
+		result = spawnSync('docker', [
+			...fileStressContainerArgs(name, image, [`${helper}:/stress.py:ro`, `${output}:/output.pdf:ro`, `${expectations}:/expectations.jsonl:ro`], FILE_STRESS_RESOURCE_POLICY.oracleMemory),
+			...fileStressOracleArguments(workload, '/output.pdf', '/expectations.jsonl'),
+		], { cwd: directory, encoding: 'utf8', timeout: FILE_STRESS_RESOURCE_POLICY.oracleTimeoutMs, maxBuffer: 128 * 1024 });
 	} finally { cleanup = spawnSync('docker', ['rm', '--force', name], { encoding: 'utf8', timeout: 10_000 }); }
 	if (!cleanupWasVerified(cleanup.status, String(cleanup.stdout ?? ''), String(cleanup.stderr ?? ''))) throw new Error('Oracle container cleanup was not verified');
 	if (!result || result.status !== 0) throw new Error(`Independent PDF oracle failed: ${String(result?.error ?? result?.stderr).slice(0, 4096)}`);
