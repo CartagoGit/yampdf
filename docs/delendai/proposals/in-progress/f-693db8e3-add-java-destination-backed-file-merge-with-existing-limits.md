@@ -2,7 +2,7 @@
 id: f-693db8e3
 title: "Add Java destination-backed file merge with existing limits"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-20
