@@ -2,7 +2,7 @@
 id: x-a9d7fd26
 title: "Wait for Packagist mirror disappearance after verified version retirement"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -32,7 +32,7 @@ The Packagist CDN can mirror an accepted deletion for a bounded interval. A sing
 - global_gate: none
 
 ### S1 — Bounded disappearance polling after DELETE
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/retire-packagist-versions.script.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -40,9 +40,13 @@ The Packagist CDN can mirror an accepted deletion for a bounded interval. A sing
   - "Run `bun test tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts --bail`; after a 204 or 404 DELETE, repeatedly call fresh composerVersions GETs with a fixed maximum attempt count and bounded delay until the target is absent."
   - "Run `bun test tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts --bail`; re-run verifyAlias on every observation and stop immediately with the existing redacted stopped result if the certified alias changes or metadata becomes invalid."
   - "Run `bun test tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts --bail`; on timeout return stopped for that version and never attempt a later target."
+- shipped-in: `8be7b0203ed2`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":701000,"agent":"gpt-5.6-luna","at":"2026-12-20T19:07:27.163Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-a9d7fd26-S1/wait-for-packagist-mirror-disappearance-after","wallMs":1462000}
 
 ### S2 — Deterministic mirror-delay and fail-closed tests
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -51,6 +55,9 @@ The Packagist CDN can mirror an accepted deletion for a bounded interval. A sing
   - "In `tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts`, inject a timeout and prove no later version is attempted."
   - "In `tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts`, inject certified-alias drift during polling and prove the operation stops without logging credentials."
   - "Run `bun test tools/scripts/release/engine/tests/retire-packagist-versions.spec.ts --bail` and `bun run validate`."
+- shipped-in: `8be7b0203ed2`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
