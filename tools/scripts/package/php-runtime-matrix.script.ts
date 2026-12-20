@@ -79,6 +79,7 @@ try {
 		releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
 	};
 	const workerRevision = run('git', ['rev-parse', `${workerManifest.releaseTag}^{commit}`], repository);
+	if (run('git', ['cat-file', '-t', `refs/tags/${workerManifest.releaseTag}`], repository) !== 'tag') throw new Error('Adopted worker release tag is not annotated');
 	if (workerRevision !== workerManifest.revision) throw new Error('Adopted worker manifest revision does not match its release tag');
 	const targetName = targetForPlatform();
 	const workerAsset = workerManifest.assets.find(asset => asset.target === targetName);

@@ -24,6 +24,7 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 		"packageRow?.source?.reference !== sourceCommit",
 		"git', ['clone', '--quiet', '--no-hardlinks'",
 		"workerRevision !== workerManifest.revision",
+		"cat-file', '-t', `refs/tags/${workerManifest.releaseTag}`",
 		"activation.sha256 !== browserTarget.sha256",
 		"pdfBytes.subarray(0, 5)",
 		"YamPdf\\\\inspect",
