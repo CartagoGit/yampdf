@@ -2,7 +2,7 @@
 id: x-367dae7c
 title: "Bound inactive Cargo target retention immediately after each owned run"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
