@@ -127,10 +127,12 @@ fn owned_regular_file(metadata: &fs::Metadata) -> bool {
 }
 
 /// Refuse symlinks, non-regular objects and cache files writable by other
-/// Unix users, checking the opened handle as well as the pathname.
+/// unprivileged users, checking the opened handle as well as the pathname.
 pub(crate) fn open_owned_regular_file(path: &Path) -> io::Result<File> {
     let parent = path.parent().ok_or_else(|| io::Error::other("cache file has no parent"))?;
     validate_directory_chain(parent)?;
+    #[cfg(windows)]
+    windows_security::validate_ancestors(parent)?;
     if !owned_regular_file(&fs::symlink_metadata(path)?) {
         return Err(io::Error::other("cache member has an unexpected type or ownership"));
     }
@@ -151,6 +153,8 @@ pub(crate) fn open_owned_regular_file(path: &Path) -> io::Result<File> {
     if !owned_regular_file(&file.metadata()?) {
         return Err(io::Error::other("cache member has an unexpected type or ownership"));
     }
+    #[cfg(windows)]
+    windows_security::validate_file(&file)?;
     Ok(file)
 }
 
@@ -172,6 +176,8 @@ pub(crate) fn ensure_directory_chain(path: &Path) -> io::Result<()> {
             let parent = path.parent().ok_or_else(|| io::Error::other("invalid user cache path"))?;
             ensure_directory_chain(parent)?;
             validate_directory_chain(parent)?;
+            #[cfg(windows)]
+            windows_security::validate_ancestors(parent)?;
             match TempDir::create_private_directory(path) {
                 Ok(()) => return Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -207,12 +213,16 @@ pub(crate) fn ensure_private_directory(path: &Path) -> io::Result<()> {
             fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        // Windows ACLs are inherited from the per-user cache parent and are
-        // not inspected here. Symlink/reparse-point checks still apply.
+        if let Some(parent) = path.parent() {
+            windows_security::validate_ancestors(parent)?;
+        }
+        windows_security::validate_directory(path)?;
         let _ = metadata;
     }
+    #[cfg(not(any(unix, windows)))]
+    let _ = metadata;
     Ok(())
 }
 
@@ -221,6 +231,214 @@ pub(crate) fn secure_existing_private_directory(path: &Path) -> io::Result<()> {
         Ok(_) => ensure_private_directory(path),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
+    }
+}
+
+
+#[cfg(windows)]
+mod windows_security {
+    use super::*;
+    use std::ffi::c_void;
+    use std::mem::{offset_of, size_of};
+    use std::os::windows::fs::OpenOptionsExt;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use std::ptr::null_mut;
+    use windows_sys::Win32::Security::{
+        ACCESS_ALLOWED_ACE, ACE_HEADER, ACL_SIZE_INFORMATION, AclSizeInformation,
+        DACL_SECURITY_INFORMATION, EqualSid, GetAce, GetAclInformation,
+        GetKernelObjectSecurity, GetLengthSid, GetSecurityDescriptorDacl,
+        GetSecurityDescriptorOwner, GetTokenInformation, INHERIT_ONLY_ACE,
+        IsValidAcl, IsValidSid, IsWellKnownSid, OWNER_SECURITY_INFORMATION,
+        PSID, TOKEN_QUERY, TOKEN_USER, TokenUser, WinBuiltinAdministratorsSid,
+        WinCreatorOwnerSid, WinLocalSystemSid,
+    };
+    use windows_sys::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
+
+    const SECURITY_DATA_LIMIT: u32 = 128 * 1024;
+    const ACE_LIMIT: u32 = 4096;
+    const READ_CONTROL: u32 = 0x0002_0000;
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+
+    // DELETE_CHILD, DELETE, WRITE_DAC, WRITE_OWNER and generic write/all
+    // rights permit replacement or privilege changes on cache ancestors.
+    const REPLACEMENT_RIGHTS: u32 = 0x40 | 0x0001_0000 | 0x0004_0000
+        | 0x0008_0000 | 0x4000_0000 | 0x1000_0000 | 0x0200_0000;
+    // Additionally forbid writing data, append/create, EAs and attributes
+    // in the actual per-user cache and its user-owned ancestors.
+    const WRITE_RIGHTS: u32 = REPLACEMENT_RIGHTS | 0x2 | 0x4 | 0x10 | 0x100;
+
+    fn error() -> io::Error {
+        io::Error::other("Windows cache owner or ACL does not protect it from other users")
+    }
+
+    // Aligned bounded storage for Win32's variable-length structures, with
+    // the SID/ACL pointers remaining valid while the returned vector lives.
+    fn security_buffer(query: impl Fn(*mut c_void, u32, &mut u32) -> i32) -> io::Result<Vec<usize>> {
+        let mut required = 0;
+        query(null_mut(), 0, &mut required);
+        if required == 0 || required > SECURITY_DATA_LIMIT {
+            return Err(error());
+        }
+        let mut data = vec![0usize; (required as usize).div_ceil(size_of::<usize>())];
+        let length = data.len() as u32 * size_of::<usize>() as u32;
+        if query(data.as_mut_ptr().cast(), length, &mut required) == 0 || required > length {
+            return Err(error());
+        }
+        Ok(data)
+    }
+
+    struct UserSid {
+        _token_information: Vec<usize>,
+        sid: PSID,
+    }
+
+    impl UserSid {
+        fn current() -> io::Result<Self> {
+            let mut handle = null_mut();
+            // The token handle is transferred to RAII ownership on success.
+            if unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut handle) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let token = unsafe { OwnedHandle::from_raw_handle(handle) };
+            let data = security_buffer(|buffer, length, required| unsafe {
+                GetTokenInformation(token.as_raw_handle(), TokenUser, buffer, length, required)
+            })?;
+            if data.len() * size_of::<usize>() < size_of::<TOKEN_USER>() {
+                return Err(error());
+            }
+            let sid = unsafe { (*data.as_ptr().cast::<TOKEN_USER>()).User.Sid };
+            if sid.is_null() || unsafe { IsValidSid(sid) } == 0 {
+                return Err(error());
+            }
+            Ok(Self { _token_information: data, sid })
+        }
+
+        fn matches(&self, sid: PSID) -> bool {
+            unsafe { EqualSid(self.sid, sid) != 0 }
+        }
+    }
+
+    fn privileged(sid: PSID) -> bool {
+        // Windows Modules Installer is an OS principal with a documented
+        // fixed service SID. Use the complete SID, never a service prefix.
+        // https://learn.microsoft.com/en-us/archive/msdn-magazine/2008/november/access-control-understanding-windows-file-and-registry-permissions
+        #[repr(C)]
+        struct TrustedInstallerSid {
+            revision: u8,
+            count: u8,
+            authority: [u8; 6],
+            subauthorities: [u32; 6],
+        }
+        let mut installer = TrustedInstallerSid {
+            revision: 1,
+            count: 6,
+            authority: [0, 0, 0, 0, 0, 5],
+            subauthorities: [80, 956008885, 3418522649, 1831038044, 1853292631, 2271478464],
+        };
+        unsafe { IsWellKnownSid(sid, WinLocalSystemSid) != 0
+            || IsWellKnownSid(sid, WinBuiltinAdministratorsSid) != 0
+            || EqualSid(sid, (&mut installer as *mut TrustedInstallerSid).cast()) != 0 }
+    }
+
+    // Inspect the security descriptor of an already-opened object, avoiding
+    // a separate path-based ACL lookup. System/admin owners are trusted OS
+    // principals. All nonordinary ACE types fail closed.
+    fn validate_handle(file: &File, user: &UserSid, ancestor: bool) -> io::Result<()> {
+        let mut data = security_buffer(|buffer, length, required| unsafe {
+            GetKernelObjectSecurity(file.as_raw_handle(), OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                buffer, length, required)
+        })?;
+        let descriptor = data.as_mut_ptr().cast();
+        let mut owner = null_mut();
+        let mut ignored = 0;
+        let mut present = 0;
+        let mut acl = null_mut();
+        // Win32 supplies a self-relative security descriptor. Its pointers
+        // are valid until data is dropped at the end of this function.
+        unsafe {
+            if GetSecurityDescriptorOwner(descriptor, &mut owner, &mut ignored) == 0
+                || owner.is_null() || IsValidSid(owner) == 0
+                || GetSecurityDescriptorDacl(descriptor, &mut present, &mut acl, &mut ignored) == 0
+                || present == 0 || acl.is_null() || IsValidAcl(acl) == 0 {
+                return Err(error());
+            }
+        }
+        let current_owner = user.matches(owner);
+        if !current_owner && !privileged(owner) {
+            return Err(error());
+        }
+        let rights = if ancestor && !current_owner { REPLACEMENT_RIGHTS } else { WRITE_RIGHTS };
+        let mut size = ACL_SIZE_INFORMATION::default();
+        if unsafe { GetAclInformation(acl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
+            size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) } == 0 || size.AceCount > ACE_LIMIT {
+            return Err(error());
+        }
+        for index in 0..size.AceCount {
+            let mut raw = null_mut();
+            if unsafe { GetAce(acl, index, &mut raw) } == 0 || raw.is_null() {
+                return Err(error());
+            }
+            let header = unsafe { &*raw.cast::<ACE_HEADER>() };
+            // Ordinary deny ACEs cannot grant access. Object/callback ACEs
+            // have different layouts, so accept only ordinary allow ACEs.
+            match header.AceType {
+                1 => continue,
+                0 => {},
+                _ => return Err(error()),
+            }
+            let sid_offset = offset_of!(ACCESS_ALLOWED_ACE, SidStart);
+            let ace_size = header.AceSize as usize;
+            if ace_size < sid_offset + 8 {
+                return Err(error());
+            }
+            let ace = unsafe { &*raw.cast::<ACCESS_ALLOWED_ACE>() };
+            let sid: PSID = unsafe { raw.cast::<u8>().add(sid_offset).cast() };
+            // SID's byte size is eight fixed bytes plus four per subauthority.
+            // Check the count against the ACE before asking Win32 to read it.
+            let expected = 8 + 4 * unsafe { *sid.cast::<u8>().add(1) } as usize;
+            if expected > ace_size - sid_offset || unsafe { IsValidSid(sid) } == 0
+                || unsafe { GetLengthSid(sid) } as usize != expected {
+                return Err(error());
+            }
+            let inherit_only = header.AceFlags as u32 & INHERIT_ONLY_ACE != 0;
+            // System-owned ancestors may grant rights on other users' future
+            // child objects. Every actual component is checked separately.
+            let safe_inheritance = inherit_only && ((ancestor && !current_owner)
+                || unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) } != 0);
+            if ace.Mask & rights != 0 && !user.matches(sid) && !privileged(sid) && !safe_inheritance {
+                return Err(error());
+            }
+        }
+        Ok(())
+    }
+
+    fn directory_handle(path: &Path) -> io::Result<File> {
+        let file = OpenOptions::new().read(true)
+            .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        if !regular_directory(&file.metadata()?) {
+            return Err(error());
+        }
+        Ok(file)
+    }
+
+    pub(super) fn validate_file(file: &File) -> io::Result<()> {
+        validate_handle(file, &UserSid::current()?, false)
+    }
+
+    pub(super) fn validate_directory(path: &Path) -> io::Result<()> {
+        validate_file(&directory_handle(path)?)
+    }
+
+    pub(super) fn validate_ancestors(path: &Path) -> io::Result<()> {
+        let user = UserSid::current()?;
+        for directory in path.ancestors().filter(|directory| !directory.as_os_str().is_empty()) {
+            validate_handle(&directory_handle(directory)?, &user, true)?;
+        }
+        Ok(())
     }
 }
 
@@ -249,6 +467,35 @@ mod tests {
         let cache = parent.join("runtime-cache");
         assert!(ensure_private_directory(&cache).is_err());
         assert!(!cache.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn native_windows_acl_refuses_other_user_write_access() {
+        use std::process::Command;
+
+        let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap());
+        let temp = TempDir::create(&base, "yampdf-acl-test-").unwrap();
+        let cache = temp.path().join("cache");
+        ensure_private_directory(&cache).unwrap();
+        let file = cache.join("activation.json");
+        fs::write(&file, b"record").unwrap();
+        open_owned_regular_file(&file).unwrap();
+
+        // Everyone's numeric SID is independent of the OS language.
+        let grant = |path: &Path| {
+            assert!(Command::new("icacls.exe").arg(path).args(["/grant", "*S-1-1-0:(M)"])
+                .output().unwrap().status.success());
+        };
+        grant(&file);
+        assert!(open_owned_regular_file(&file).is_err());
+        fs::remove_file(&file).unwrap();
+
+        grant(&cache);
+        assert!(ensure_private_directory(&cache).is_err());
+        let child = cache.join("child");
+        assert!(ensure_private_directory(&child).is_err());
+        assert!(!child.exists());
     }
 
     #[test]
