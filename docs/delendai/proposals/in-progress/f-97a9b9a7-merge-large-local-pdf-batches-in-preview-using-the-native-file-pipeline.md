@@ -52,6 +52,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` for more than 64 inputs, known order and duplicates, exact PDF receipt/full digest, HTTP Range and HEAD, repeated interruption, stale revision, quota and invalid-document errors, prior good PDF retention and cleanup."
   - "Run `bun run typecheck` and `bun run validate`. Keep the inline path and existing file-backed repeat range behavior green."
 - ledger: {"activeMs":144327,"agent":"gpt-6.2-sol","at":"2026-12-20T03:29:51.327Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S2/merge-large-local-pdf-batches-in-preview-using","wallMs":144327}
+- shipped-in: `dcf094e7ffc7`
 
 ### S3 — Add the local batch workflow to the ordered Preview merge editor
 - **Status**: pending
