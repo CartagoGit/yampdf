@@ -331,6 +331,27 @@ interface ReleaseLedgerAtMain {
 	readonly lastRelease?: { readonly revision?: string; readonly versions?: Readonly<Record<string, string>> };
 }
 
+interface NpmWorkflowRun {
+	readonly databaseId: number;
+	readonly attempt: number;
+	readonly headSha: string;
+	readonly status: string;
+	readonly conclusion: string | null;
+	readonly url: string;
+	readonly createdAt: string;
+}
+
+/** A published release has exactly one source commit; never infer a run from a nearby release. */
+function exactNpmRuns(runner: CommandRunner, mainSha: string): NpmWorkflowRun[] {
+	const runs = parseJson<NpmWorkflowRun[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', 'publish-npm.yml',
+		'--branch', 'main', '--event', 'workflow_dispatch', '--commit', mainSha, '--limit', '50',
+		'--json', 'databaseId,attempt,headSha,status,conclusion,url,createdAt']), 'Exact npm workflow runs');
+	if (!Array.isArray(runs) || runs.length >= 50 || runs.some(run => run.headSha !== mainSha
+		|| !Number.isSafeInteger(run.databaseId) || run.databaseId < 1 || !Number.isSafeInteger(run.attempt) || run.attempt < 1
+		|| typeof run.status !== 'string')) throw new Error('Unable to identify a bounded exact npm dispatch history');
+	return runs;
+}
+
 function exactRemoteTagTarget(runner: CommandRunner, tag: string, expectedSha: string): void {
 	const output = invoke(runner, 'git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
 	const refs = output.split('\n').filter(Boolean).map((line) => {
@@ -352,6 +373,7 @@ export function dispatchNpmRelease(
 	mainSha: string,
 	projectVersion: string,
 	promotionNumber: number,
+	retry = false,
 ): boolean {
 	assertVersion(projectVersion);
 	if (!SHA.test(mainSha) || !Number.isSafeInteger(promotionNumber) || promotionNumber < 1) {
@@ -381,10 +403,83 @@ export function dispatchNpmRelease(
 	const liveMain = mainRefs.length === 1 ? mainRefs[0]!.sha : undefined;
 	if (liveMain !== mainSha) throw new Error(`npm publication dispatch requires origin/main at exact tagged commit ${mainSha}`);
 	exactRemoteTagTarget(runner, `ts/v${tsVersion}`, mainSha);
-	invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`,
+	const existing = exactNpmRuns(runner, mainSha);
+	if (existing.length && !retry) {
+		console.log(`Existing exact npm dispatch for ts/v${tsVersion}: ${existing.map(run => `${run.databaseId} (${run.status})`).join(', ')}. Use release npm-status to observe it.`);
+		return true;
+	}
+	if (retry && existing.some(run => run.status !== 'completed'
+		|| !['failure', 'cancelled', 'timed_out', 'startup_failure', 'stale'].includes(run.conclusion ?? ''))) {
+		throw new Error('An exact npm workflow is active or has succeeded; inspect its receipt before retrying');
+	}
+	const output = invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`,
 		'-f', `ts_tag=ts/v${tsVersion}`, '-f', `promotion=${promotionNumber}`]);
-	console.log(`Dispatched publish-npm.yml for v${projectVersion} / ts/v${tsVersion} from promotion #${promotionNumber}.`);
+	const runUrl = /https:\/\/github\.com\/[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+\/actions\/runs\/\d+/u.exec(output)?.[0];
+	console.log(`Dispatched publish-npm.yml for v${projectVersion} / ts/v${tsVersion} from promotion #${promotionNumber}.${runUrl ? ` ${runUrl}` : ' Run identity is discoverable with release npm-status.'}`);
 	return true;
+}
+
+type NpmRegistryRead = (url: string, options: RequestInit) => Promise<Response>;
+
+async function observeNpmVersion(version: string, read: NpmRegistryRead) {
+	const response = await read(`https://registry.npmjs.org/yampdf/${encodeURIComponent(version)}`, {
+		redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(15_000),
+		headers: { accept: 'application/json', 'cache-control': 'no-cache' },
+	});
+	if (response.status === 404) { await response.body?.cancel(); return { status: 'absent' } as const; }
+	if (response.status !== 200 || !response.body) throw new Error('Live npm version metadata is unavailable');
+	const reader = response.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let bytes = 0;
+	try {
+		for (;;) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			bytes += chunk.value.length;
+			if (bytes > 1024 * 1024) throw new Error('Live npm version metadata exceeds the byte limit');
+			chunks.push(chunk.value);
+		}
+	} finally { await reader.cancel().catch(() => undefined); }
+	const metadata = parseJson<{ name?: string; version?: string; gitHead?: string; dist?: { integrity?: string } }>(Buffer.concat(chunks).toString('utf8'), 'Live npm version metadata');
+	if (metadata.name !== 'yampdf' || metadata.version !== version || !metadata.dist?.integrity) throw new Error('Live npm version metadata has a different identity');
+	return { status: 'present', integrity: metadata.dist.integrity, gitHead: metadata.gitHead ?? null } as const;
+}
+
+/** Observing an accepted dispatch is read-only. Registry presence alone is not a verified receipt. */
+export async function inspectNpmPublication(runner: CommandRunner, projectVersion: string, read: NpmRegistryRead = fetch) {
+	assertVersion(projectVersion);
+	fetchOriginTags(runner);
+	const pr = getMergedPromotion(runner, projectVersion);
+	const mainSha = pr.mergeCommit?.oid;
+	if (!mainSha || !SHA.test(mainSha)) throw new Error('Merged release PR has no exact main commit');
+	exactRemoteTagTarget(runner, `v${projectVersion}`, mainSha);
+	const ledger = parseJson<ReleaseLedgerAtMain>(invoke(runner, 'git', ['show', `${mainSha}:releases/state.json`]), 'Release ledger at main merge');
+	const tsVersion = ledger.versions?.ts;
+	if (!tsVersion || tsVersion === ledger.lastRelease?.versions?.ts) throw new Error('This project release has no new npm component tag');
+	assertVersion(tsVersion);
+	exactRemoteTagTarget(runner, `ts/v${tsVersion}`, mainSha);
+	const runs = exactNpmRuns(runner, mainSha).map(run => {
+		const snapshot = parseJson<{ headSha: string; status: string; conclusion: string | null; jobs: unknown[] }>(invoke(runner, 'gh', ['run', 'view', String(run.databaseId), '--attempt', String(run.attempt), '--json', 'headSha,status,conclusion,jobs']), 'Exact npm workflow snapshot');
+		if (snapshot.headSha !== mainSha || !Array.isArray(snapshot.jobs)) throw new Error('npm workflow snapshot has a different identity');
+		return { ...run, status: snapshot.status, conclusion: snapshot.conclusion, jobs: snapshot.jobs.length,
+			consistent: snapshot.status === run.status && snapshot.conclusion === run.conclusion };
+	});
+	const registry = await observeNpmVersion(tsVersion, read);
+	const current = parseJson<{ publicationReceipts?: { ts?: { versions?: Record<string, { commit?: string; integrity?: string }> } } }>(invoke(runner, 'git', ['show', 'HEAD:releases/state.json']), 'Current release ledger');
+	const receipt = current.publicationReceipts?.ts?.versions?.[tsVersion];
+	const verified = registry.status === 'present' && receipt?.commit === mainSha && receipt.integrity === registry.integrity
+		&& (registry.gitHead === null || registry.gitHead === mainSha);
+	return { projectTag: `v${projectVersion}`, componentTag: `ts/v${tsVersion}`, promotion: pr.number, mainSha, registry, verified, runs };
+}
+
+async function retryNpmPublication(runner: CommandRunner, projectVersion: string, read: NpmRegistryRead): Promise<void> {
+	const observed = await inspectNpmPublication(runner, projectVersion, read);
+	if (observed.registry.status !== 'absent' || observed.runs.some(run => !run.consistent || run.status !== 'completed'
+		|| !['failure', 'cancelled', 'timed_out', 'startup_failure', 'stale'].includes(run.conclusion ?? ''))) {
+		throw new Error('Safe npm retry requires consistent terminal failures and a currently absent public version');
+	}
+	// Repeat the exact main/tag and workflow-state checks immediately before dispatch.
+	dispatchNpmRelease(runner, observed.mainSha, projectVersion, observed.promotion, true);
 }
 
 function previewProofFingerprint(runner: CommandRunner, commit: string): string | undefined {
@@ -499,7 +594,7 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 }
 
-export function runRelease(args: readonly string[], runner: CommandRunner = systemRunner): void {
+export function runRelease(args: readonly string[], runner: CommandRunner = systemRunner, read: NpmRegistryRead = fetch): void | Promise<void> {
 	const [command, ...options] = args;
 	if (command === 'open') {
 		const version = options.find((option) => !option.startsWith('--'));
@@ -515,15 +610,19 @@ export function runRelease(args: readonly string[], runner: CommandRunner = syst
 	}
 	const [version] = options;
 	if (command === 'finish' && version && args.length === 2) return finish(runner, version);
+	if (command === 'npm-status' && version && args.length === 2) {
+		return inspectNpmPublication(runner, version, read).then(status => { console.log(JSON.stringify(status, null, 2)); });
+	}
+	if (command === 'npm-retry' && version && args.length === 2) return retryNpmPublication(runner, version, read);
 	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
 		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
 		return;
 	}
-	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> | reconcile [--apply] [--json]');
+	throw new Error('usage: release.script.ts open [engine-version] [--prerelease=alpha|beta] | finish <engine-version> | npm-status <engine-version> | npm-retry <engine-version> | reconcile [--apply] [--json]');
 }
 
 if (import.meta.main) {
-	try { runRelease(process.argv.slice(2)); }
+	try { await runRelease(process.argv.slice(2)); }
 	catch (error) {
 		console.error(`RELEASE REFUSED: ${error instanceof Error ? error.message : String(error)}`);
 		process.exitCode = 1;
