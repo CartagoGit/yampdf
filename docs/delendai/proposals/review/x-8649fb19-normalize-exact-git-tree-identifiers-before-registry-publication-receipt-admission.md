@@ -2,7 +2,7 @@
 id: x-8649fb19
 title: "Normalize exact Git tree identifiers before registry publication receipt admission"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -29,13 +29,16 @@ Rust bootstrap run 50689327172 attempt 2 completed candidate, publication and ac
 - global_gate: none
 
 ### S1 — Share a normalized tree identity read at the recorder boundary
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/git.helper.ts`, `tools/scripts/release/engine/tests/git.helper.spec.ts`, `tools/scripts/release/engine/record-crates.script.ts`, `tools/scripts/release/engine/record-pypi.script.ts`
 - **Gate**: type
 - **Decisions**: Add one canonical treeRevision(revision, root) reader returning trimmed git rev-parse tree stdout, reuse both protected registry recorders. Keep the low-level git helper returning unmodified output and assertSameTree strictly validating both 40-hex IDs and equality. Regression uses actual temporary Git repository to prove raw newline exists, canonical tree identifier is accepted, same tree across different commits equals, differing content still fails, and raw newline still refused by assertSameTree. Then retry exact real Rust read-only admission without altering state or registry.
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/git.helper.spec.ts tools/scripts/release/engine/tests/record-crates.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts` with real newline and nonmatching tree regression."
   - "Run `bun run validate` and `git diff --check`; require exact official Rust read-only recorder admission after correction against completed hosted run 50689327172 attempt 2. No external publication or ledger mutation."
+- shipped-in: `d8916c524405`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Rust bootstrap run 50689327172 attempt 2 completed candidate, publication and ac
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T22:49:56.716Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-8649fb19-all/registry-record-tree-output-fix"}
+- ledger: {"activeMs":94000,"agent":"gpt-6.2-sol","at":"2026-12-20T22:49:56.716Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-8649fb19-all/registry-record-tree-output-fix","wallMs":94000}
