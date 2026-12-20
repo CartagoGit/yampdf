@@ -31,7 +31,8 @@ Retired x-c9a28286 at 5e04a6ecd7abebd4559d10e1ff7217c083f2fbd9 proposed the miss
 - global_gate: none
 
 ### S1 — Fingerprint the root Composer production adapter for PHP
-- **Status**: pending
+- **Status**: retired
+- **Retired**: Superseded without duplicate implementation: root Composer PHP production input shipped in x-06ad72c7 canonical 648143a7f5418dde1f681315db71212e0ce2ed89. Actual release plan selects PHP0.12.1 independently from worker0.11.2; current tests and exact delivery evidence are in .cache/tmp/php-independent-delivery.json. Original held regression test patch preserved in .cache/tmp/x13-s1-fingerprint-regression-preserved.patch. Retire the redundant S1 rather than claim a second delivery.
 - **Files**: `releases/components.json`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: type
 - **Decisions**: Add root composer.json to PHP productionInputs through existing canonical production input registry; preserve nested component version ownership. Detect changed PSR-4/source adapter as PHP release change, reject unrelated documentation-only changes. Confirm the exact spec path or amend scope before implementation.
@@ -58,7 +59,6 @@ Retired x-c9a28286 at 5e04a6ecd7abebd4559d10e1ff7217c083f2fbd9 proposed the miss
 
 ## acceptance
 
-- Run `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts --bail` with root Composer change, unrelated root file and unchanged history fixtures; run `bun run typecheck` and `bun run validate`.
 - Run `bun test tools/scripts/release/engine/tests/reconcile-packagist.spec.ts --bail` with tagged Git fixtures for distinct project/component versions, exact source and dist references, mismatch, missing package, stale/unavailable response, malformed metadata, unrelated tag, and repeated execution. Assert the release ledger and all product files are byte-identical before and after the command. Include the independently adopted 0.11.2 worker with a project core outside PHP range, proving valid exact source remains admissible.
 - Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail`, `bun run typecheck` and `bun run validate`. An optional anonymous live observation is read-only and cannot record or publish anything; preserve any observed absence or unavailability explicitly.
 - Run `bun test tools/scripts/release/engine/tests/record-packagist.spec.ts --bail` and fixture scenarios proving missing, conflicting, stale and forged observations cannot produce a current published status or registry install snippet; exact matching actual receipt yields project-version installation, independent component and worker identity. Preserve npm and GitHub archive evidence and verify local recording is idempotent and historical receipts survive.
