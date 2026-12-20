@@ -2,7 +2,7 @@
 id: f-ac54caa2
 title: "Publish independently certified .NET SDK packages through NuGet trusted publishing"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -31,7 +31,7 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
 - global_gate: none
 
 ### S1 — Admit and qualify exact candidate before owner-authorized OIDC publication
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [f-76cccec8, f-9b40ec09]
 - **Files**: `releases/distribution.json`, `releases/components.json`, `releases/compatibility.json`, `docs/delendai/PROJECT-POLICY.md`, `.github/workflows/publish-nuget.yml`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/package/nuget-publication.script.ts`, `new:tools/scripts/package/nuget-publication.service.ts`, `new:tools/scripts/package/nuget-publication.spec.ts`, `docs/distribution.md`
 - **Gate**: type
@@ -40,11 +40,14 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
   - "Run `bun test tools/scripts/package/nuget-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/registry-publication-plan.spec.ts` with synthetic immutable ZIP, conflicting, repository-signature, path safety, missing managed source, credential ordering and retry cases. No real secret or upload."
   - "Require exact certified candidate private installed proof by `bun tools/scripts/package/dotnet-default-proof.script.ts` and confirm hash of the package before requesting OIDC identity; workflow qualification has read-only rights and no publish environment."
   - "Run `bun run typecheck` and `bun run validate` with exact main-policy audit. Only certified main guarded workflow may negotiate and apply write, with separate no-credentials consumer proof."
-- criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/package/registry-publication-plan.spec.ts @b9decc4
 - ledger: {"activeMs":645576,"agent":"gpt-6.2-sol","at":"2026-12-20T23:24:06.576Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ac54caa2-S1/nuget-exact-trusted-publisher","wallMs":645576}
+- shipped-in: `c6dd5528a0c5`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/package/registry-publication-plan.spec.ts @b9decc4
 
 ### S2 — Record real public NuGet installation evidence and mechanically dispatch certified releases
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `new:tools/scripts/release/engine/record-nuget.script.ts`, `new:tools/scripts/release/engine/tests/record-nuget.spec.ts`, `releases/state.json`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
@@ -53,6 +56,11 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
   - "Run `bun test tools/scripts/release/engine/tests/record-nuget.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts apps/docs/tests/distribution.spec.ts` with exact source/artifacts/run mismatch, altered public package, historical receipt preservation and idempotent retry fixtures."
   - "Run `bun tools/scripts/package/dotnet-default-proof.script.ts` for an ordinary true public NuGet consumer only after the certified owner-authorized upload succeeds. Require actual installed package and both cold and offline warm render/inspect/merge/save with cleanup, record archive and signature evidence without secrets."
   - "Run `bun run validate` and `bun run typecheck` and check `git diff --check`; recorded receipt feeds canonical CLI/dashboard real public version, URL and proof."
+- ledger: {"activeMs":222112,"agent":"gpt-6.2-sol","at":"2026-12-20T23:25:36.112Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ac54caa2-S2/nuget-public-receipt-dispatch","wallMs":222112}
+- shipped-in: `d1fe69fbc8db`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-nuget.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts,apps/docs/tests/distribution.spec.ts @f9b2465
 
 ## acceptance
 
