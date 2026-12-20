@@ -4,6 +4,25 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.15.0 - 2026-12-20
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Provision verified Chromium in private managed cache
+- Resolve contextual managed engine once after job validation
+
+### Fixed
+
+- Reject unusable repeat destinations before provisioning
+- Create managed cache leaves with private ACLs
+- Keep cache ACL checks object-specific
+- Bind cache DACL to current user SID
+- Fall back from unsafe Windows source cache
+- Harden native Windows path resolution
+
 ## 0.14.1 - 2026-12-20
 
 ### Changed

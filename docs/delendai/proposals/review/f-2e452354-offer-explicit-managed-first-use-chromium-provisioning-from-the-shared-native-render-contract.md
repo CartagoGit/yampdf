@@ -8,6 +8,8 @@ track: core
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T09:33:19.932Z
+shipped-in:
+  - "b5a73d70891b3d804aac8dfb5131206e4d0e82ce"
 ---
 
 # f-2e452354 — Offer explicit managed first-use Chromium provisioning from the shared native render contract
@@ -59,7 +61,7 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
 - review-implementer: gpt-5.6-luna
 
 ### S3 — Certify real installed first-use rendering and document exact distribution policy
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `new:tools/scripts/package/composer-first-render.spec.ts`, `.github/workflows/native-consumer.yml`, `docs/engine-management.md`, `docs/planning/05-runtime-security.md`, `docs/distribution.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -69,8 +71,10 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
   - "Run `bun run typecheck`, `bun run validate`; record exact platform/workflow receipts and document unsupported targets and default policy."
 - ledger: {"activeMs":521026,"agent":"gpt-5.6-luna","at":"2026-12-20T15:12:42.026Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-2e452354-S3/offer-explicit-managed-first-use-chromium","wallMs":1475026}
 - shipped-in: `88ba9220a04e`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-5.6-luna
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at b5a73d70891b, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 2/2: (1) consumer runtime 3/3; Composer render 2/2 21 assertions; hosted five-platform run 50644218962 all success. (2) typecheck and validate exit 0; exact platform receipts recorded. — Independent review: exact merged core worker built, Composer 2/2 21 assertions; consumer runtime 3/3; corrected native run 50644218962 all 5 verified official artifacts; typecheck and validate exit0.
 
 ## acceptance
 
