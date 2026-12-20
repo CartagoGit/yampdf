@@ -28,6 +28,27 @@ pub(crate) fn user_cache_base() -> Option<PathBuf> {
     Some(base.join("yampdf"))
 }
 
+/// Read-only check for a legacy cache location before the engine resolver
+/// selects it. On Windows this deliberately walks only existing components;
+/// a missing leaf may be created later with its own protected DACL.
+pub(crate) fn cache_ancestors_are_safe(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let mut existing = path;
+        while !existing.exists() {
+            let Some(parent) = existing.parent() else { return false; };
+            if parent == existing { return false; }
+            existing = parent;
+        }
+        return windows_security::validate_ancestors(existing).is_ok();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
 /// Offline is an explicit opt-in, normalized identically for both toolchains.
 pub(crate) fn offline_requested(explicit: bool, environment: Option<&str>) -> bool {
     explicit || environment.is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))

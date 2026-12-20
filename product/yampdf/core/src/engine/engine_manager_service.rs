@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::io::process_guard::{capture_pipe, create_private_file, TempDir};
-use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, offline_requested, preflight_zip_directory, read_bounded_record, user_cache_base, valid_member_path};
+use crate::io::user_cache_service::{cache_ancestors_are_safe, ensure_private_directory, open_owned_regular_file, offline_requested, preflight_zip_directory, read_bounded_record, user_cache_base, valid_member_path};
 #[cfg(test)]
 use crate::io::process_guard::CapturedPipe;
 use crate::engine::engine_service::package_home;
@@ -179,7 +179,16 @@ pub(crate) fn engine_cache_uses_legacy_home(home: &Path) -> bool {
 fn engine_paths() -> Result<EnginePaths, YamPdfError> {
     let pin = require_host_target()?;
     let home = package_home();
-    let legacy = engine_cache_uses_legacy_home(&home);
+    let requested_legacy = engine_cache_uses_legacy_home(&home);
+    // A normal Windows source checkout is commonly under a CI/workspace
+    // directory whose inherited ACL grants unrelated users replacement
+    // rights. Keep the historical source path when its existing ancestors
+    // are safe, otherwise select the private per-user cache. Explicit package
+    // homes remain fail-closed in ensure_private_directory and never fall
+    // back silently.
+    let legacy = requested_legacy && (!cfg!(windows)
+        || !home.join(".git").exists()
+        || cache_ancestors_are_safe(&home.join(".cache/yampdf/engine")));
     let root = if legacy {
         home.join(".cache/yampdf/engine")
     } else {
