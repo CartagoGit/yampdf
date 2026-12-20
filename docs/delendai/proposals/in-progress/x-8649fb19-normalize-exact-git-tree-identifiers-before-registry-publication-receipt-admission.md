@@ -2,7 +2,7 @@
 id: x-8649fb19
 title: "Normalize exact Git tree identifiers before registry publication receipt admission"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
