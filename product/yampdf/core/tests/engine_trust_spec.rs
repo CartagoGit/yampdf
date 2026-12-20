@@ -541,6 +541,50 @@ fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
 }
 
 #[test]
+fn a_failed_replacement_preserves_the_previous_engine_and_activation_record() {
+    let _environment = lock_test_environment();
+    let cache = ManagedCache::new("failed-replacement", yampdf::engine_manager_service::ENGINE_VERSION);
+    cache.write_record(Some(&cache.digest_of()), yampdf::engine_manager_service::ENGINE_SHA256);
+    let original_binary = fs::read(&cache.bin).unwrap();
+    let original_record = fs::read(&cache.lock).unwrap();
+    let archive = verified_engine_archive(&cache.home.join("new-marker"));
+    let mut server = ArchiveServer::start(archive, cache.marker(), cache.home.join(".cache/yampdf/engine/.lock"));
+    with_home(&cache, || {
+        let _url = EnvironmentGuard::set("YAMPDF_ENGINE_URL", &server.url);
+        let _digest = EnvironmentGuard::set("YAMPDF_ENGINE_SHA256", "0".repeat(64));
+        let error = ensure_engine_managed("pinned").unwrap_err();
+        assert_eq!(error.code, "ENGINE_VERSION_MISMATCH");
+        assert_eq!(fs::read(&cache.bin).unwrap(), original_binary);
+        assert_eq!(fs::read(&cache.lock).unwrap(), original_record);
+        assert!(!cache.marker().exists());
+        assert!(!cache.home.join("new-marker").exists());
+    });
+    server.stop();
+    assert_eq!(server.request_count(), 1);
+    cache.cleanup();
+}
+
+#[test]
+fn a_legacy_cli_digest_override_does_not_authorize_an_automatic_render() {
+    let _environment = lock_test_environment();
+    let cache = ManagedCache::new("legacy-cli-digest", yampdf::engine_manager_service::ENGINE_VERSION);
+    let foreign_archive = "a".repeat(64);
+    cache.write_record(Some(&cache.digest_of()), &foreign_archive);
+    with_home(&cache, || {
+        let _override = EnvironmentGuard::set("YAMPDF_ENGINE_SHA256", &foreign_archive);
+        let _engine = EnvironmentGuard::remove("YAMPDF_ENGINE");
+        let _chrome = EnvironmentGuard::remove("YAMPDF_CHROME");
+        assert_eq!(ensure_engine_managed("offline").unwrap(), cache.bin);
+        assert!(cache.marker().exists(), "an explicit legacy invocation may use its own verified mirror");
+        fs::remove_file(cache.marker()).unwrap();
+        let error = ensure_engine("pinned").unwrap_err();
+        assert_eq!(error.code, "ENGINE_VERSION_MISMATCH");
+        assert!(!cache.marker().exists(), "automatic rendering must not execute a foreign pin");
+    });
+    cache.cleanup();
+}
+
+#[test]
 fn an_operator_override_stays_an_explicit_approval() {
     let _environment = lock_test_environment();
     // The operator named this binary: an explicit approval, not a managed
