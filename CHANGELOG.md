@@ -28,6 +28,8 @@ Lifecycle stage: pre-alpha.
 ### Changed
 
 - Prove installed omitted-policy npm and Composer first-use rendering
+- Derive installed engine receipt path from native platform cache rules
+- Query native engine resolver for platform-independent isolated receipt path
 
 ### Fixed
 

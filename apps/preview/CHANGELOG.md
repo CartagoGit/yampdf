@@ -13,6 +13,11 @@ nothing here is typed by hand.
 
 - Resolve contextual managed engine once after job validation
 
+### Changed
+
+- Derive installed engine receipt path from native platform cache rules
+- Query native engine resolver for platform-independent isolated receipt path
+
 ### Fixed
 
 - Preserve installed engine cache defaults for relative jobs
