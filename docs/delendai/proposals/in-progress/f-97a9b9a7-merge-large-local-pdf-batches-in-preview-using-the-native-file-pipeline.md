@@ -44,7 +44,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - review-implementer: gpt-6.2-sol
 
 ### S2 — Stream ordered local selections into an owned native merge and ranged result
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/local-repeat-worker.service.ts`, `apps/preview/src/server/preview-pdf-response.service.ts`, `new:apps/preview/src/server/local-pdf-publication.service.ts`, `new:apps/preview/src/server/local-file-merge.service.ts`, `new:apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/tests/merge-session.spec.ts`, `apps/preview/tests/pdf-range.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use an explicit loopback-only binary batch request built from Blob file parts and a compact framing manifest, avoiding eager multipart or ArrayBuffer materialization. Filenames and paths stay client-side; assign private exclusive staging paths server-side. Validate frame lengths, count, time, disk/bytes and one active merge using native caps as ceilings. Reuse cancellable worker transport and file publication lease/hash/range behavior from repeat. Guard revision and cancellation before atomic Preview publication; clean owned inputs and any unpublished output. Include real engine identity, count, bytes and SHA in the receipt. S1 implementation dependency was fulfilled at 5f372990dc3fa8947f7cd2fcaa8a86b6f6285343 with independent Luna approval event 4cc8e9f79fbad617, 9/9, validate 0; pending review projection remains separate.
@@ -53,6 +53,8 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `bun run typecheck` and `bun run validate`. Keep the inline path and existing file-backed repeat range behavior green."
 - ledger: {"activeMs":144327,"agent":"gpt-6.2-sol","at":"2026-12-20T03:29:51.327Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S2/merge-large-local-pdf-batches-in-preview-using","wallMs":144327}
 - shipped-in: `dcf094e7ffc7`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S3 — Add the local batch workflow to the ordered Preview merge editor
 - **Status**: pending
