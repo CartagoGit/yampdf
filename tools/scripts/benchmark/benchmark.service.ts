@@ -1,8 +1,11 @@
 import { createHash } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
-import { basename } from 'node:path';
 import { BENCHMARK_WORKLOADS, type BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
 import { createDocument, createDocumentExpectedText, evidenceDigest, workloadIdentity } from '../../../libs/benchmark-contract/corpus.service.ts';
+import { syntheticPdf } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
+
+export { syntheticPdf } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
+export { cleanupWasVerified, parseToolboxPins, type ToolboxPinEvidence } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 
 export function participantElapsedMs(sampler: Record<string, unknown> | null): number | null {
 	if (!sampler) return null;
@@ -45,22 +48,6 @@ export function pdfPageFixture(pageIndex: number): Uint8Array {
 		`<< /Length ${Buffer.byteLength(stream)} >>\nstream\n${stream}endstream`,
 	];
 	return syntheticPdf(objects);
-}
-
-export function syntheticPdf(objects: readonly string[]): Uint8Array {
-	const chunks = ['%PDF-1.4\n'];
-	const offsets = [0];
-	let xrefOffset = Buffer.byteLength(chunks[0]!);
-	for (const [index, body] of objects.entries()) {
-		offsets.push(xrefOffset);
-		const object = `${index + 1} 0 obj\n${body}\nendobj\n`;
-		chunks.push(object);
-		xrefOffset += Buffer.byteLength(object);
-	}
-	chunks.push(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`);
-	for (const offset of offsets.slice(1)) chunks.push(`${String(offset).padStart(10, '0')} 00000 n \n`);
-	chunks.push(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
-	return Buffer.from(chunks.join(''), 'ascii');
 }
 
 export function expectedPageBoxes(workload: BenchmarkWorkload = smokeWorkload): number[][] {
@@ -307,32 +294,6 @@ export function npmPackageIntegrityMatches(bytes: Uint8Array, integrity: string)
 	return `sha512-${createHash('sha512').update(bytes).digest('base64')}` === integrity;
 }
 
-export interface ToolboxPinEvidence {
-	baseImage: string;
-	pypdfVersion: string;
-	pypdfWheelUrl: string;
-	pypdfWheelFilename: string;
-	pypdfWheelSha256: string;
-}
-
-export function parseToolboxPins(dockerfile: string): ToolboxPinEvidence {
-	const argument = (name: string) => {
-		const match = dockerfile.match(new RegExp(`^ARG ${name}=([^\\r\\n]+)$`, 'mu'));
-		if (!match?.[1]) throw new Error(`docker/toolbox/Dockerfile lacks ${name}`);
-		return match[1];
-	};
-	const baseImage = dockerfile.match(/^FROM\s+([^\s]+)$/mu)?.[1];
-	if (!baseImage?.includes('@sha256:')) throw new Error('Toolbox base image is not pinned by digest');
-	const pypdfVersion = argument('PYPDF_VERSION');
-	const pypdfWheelUrl = argument('PYPDF_WHEEL_URL');
-	const pypdfWheelFilename = basename(new URL(pypdfWheelUrl).pathname);
-	const pypdfWheelSha256 = argument('PYPDF_WHEEL_SHA256');
-	if (!/^\d+\.\d+\.\d+(?:[a-zA-Z0-9.-]*)?$/u.test(pypdfVersion)
-		|| pypdfWheelFilename !== `pypdf-${pypdfVersion}-py3-none-any.whl`
-		|| !/^[a-f0-9]{64}$/u.test(pypdfWheelSha256)) throw new Error('Toolbox pypdf version, wheel URL, or wheel digest pins disagree');
-	return { baseImage, pypdfVersion, pypdfWheelUrl, pypdfWheelFilename, pypdfWheelSha256 };
-}
-
 export interface ToolboxImageIdentity {
 	id: string;
 	created: string;
@@ -386,10 +347,6 @@ export function qpdfExecutionFailureReceipt(input: {
 		check: null, json: null, cleanup: 'unavailable; oracle execution did not return a result',
 	};
 	return { ...receipt, receiptDigest: evidenceDigest(receipt) };
-}
-
-export function cleanupWasVerified(exitCode: number | null, stdout: string, stderr: string): boolean {
-	return exitCode === 0 || (exitCode !== null && /No such container/u.test(`${stdout} ${stderr}`));
 }
 
 export function classifyQpdfOutcome(input: {

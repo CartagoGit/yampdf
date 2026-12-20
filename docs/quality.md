@@ -483,3 +483,89 @@ Run `bun tools/scripts/fixtures/image-corpus.script.ts --verify` to regenerate
 the reference files and `bun test apps/preview/tests/merge-performance.spec.ts --bail`
 to repeat the browser measurement. Native boundary accounting uses the exact
 schema limits in `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --lib pdf::pdf_service`.
+
+### File-backed local Preview merge
+
+Preview's local file lane uses the deterministic rich PDF corpus shared with
+the [native file-backed stress benchmark](../tools/scripts/benchmark/README.md).
+The browser selected real disk files in batches of at most 5,000, maintained
+order across selections and displayed at most 50 queue rows. Neither measured
+case invoked `File.arrayBuffer()` during selection or merge. Each published
+PDF retained its exact page count, input digest, output digest, HEAD and
+206 range identity and browser download. The exported PDF was streamed into
+a retained evidence file for independent verification.
+
+Measured on Linux x64 (WSL2 kernel 6.18.58.1), with 10 logical CPUs and
+16,772,186,112 bytes of RAM, Bun 1.4.5, Rust 1.99.0, and managed Chromium
+158.0.8127.107. The optimized local core 0.13.1 worker built from
+`47d4eee700522bcb5ae6d77385f31de0d298d9be` had SHA-256
+`a59f0a2e9ddf81ba3ae3bf72d24c64cad7b56749dcb3c9c5eac2742674561290`.
+The Chromium binary had SHA-256
+`b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614`.
+
+| Distinct inputs | 1,000 | 150,000 |
+| --- | ---: | ---: |
+| Framed upload bytes | 1,315,754 | 197,362,504 |
+| Output bytes | 987,998 | 154,485,925 |
+| Real browser selection | 0.638 s | 80.568 s |
+| Client preparation | 0.013 s | 2.180 s |
+| Upload and private staging | 0.369 s | 57.624 s |
+| Worker provisioning and identity hashing | 0.024 s | 0.021 s |
+| Native worker call | 0.094 s | 10.513 s |
+| Input cleanup | 0.012 s | 2.574 s |
+| Output publication hashing | 0.008 s | 0.429 s |
+| Request to response headers | 0.576 s | 94.789 s |
+| Response headers to first published canvas | 0.362 s | 26.819 s |
+| Submit to first published canvas | 0.951 s | 123.787 s |
+| Largest observed UI heartbeat gap | 0.051 s | 2.317 s |
+| Sampled browser process-tree RSS | 707,686,400 bytes | 4,032,749,568 bytes |
+| Sampled Preview and worker process-tree RSS | 233,295,872 bytes | 554,889,216 bytes |
+| Logical concurrent staged inputs and output | 2,299,748 bytes | 351,248,425 bytes |
+| Sampled shared filesystem usage increase | 2,920,448 bytes | 991,776,768 bytes |
+
+These are single observations of the stated corpus, hardware and worker.
+Process-tree RSS samples sum resident pages for owned processes at 250 ms
+intervals, including shared pages. Filesystem samples cover the shared host
+filesystem and may include other activity. The 150,000-file sample coincided
+with other project activity during setup and selection. Its combined upload
+and staging duration reflects concurrent streaming and disk writes. Browser
+request-to-headers latency includes additional transport work.
+
+The 150,000-entry selection fits within the existing 201,326,592-byte request
+ceiling with 3,964,088 bytes remaining. The resulting 154,485,925-byte PDF was
+verified by qpdf 11.3.0 for its page count and by pypdf 7.3.1 for every ordered
+page's media and crop boxes, rotation, marker drawing operations, self-link,
+editable text field registration, value, and widget appearance. The pinned
+network-disabled toolbox image
+`sha256:35210f3cdbd0fa851e30eab283ca693dccd11374fe641b9f36bb4eddd1be2838`
+completed its 150,000-page oracle in 108.144 s. The 1,000-page sample additionally
+used qpdf syntax verification and Poppler text extraction. The output SHA-256
+values were `d9cd3b48ca56de1e51961c07f7ffdd8e2a482742008024cf7643ce8d132e0cc7`
+and `85767c2ce15214b0667d58d61f2c5953e3f2d800de372115adef09335a8db718`,
+respectively. The 150,000-source framed SHA-256
+`dbdd5ca6fad3941cff1175ae63c1d80a4f0c42b8491ab18937d510e807fb0f87`
+and ordered corpus SHA-256
+`d997aca9c168f7eb95f37fe96a7d7a503803c8f91dc2b67bf5d5a8bdb994e947`
+were identical after the shared fixture extraction.
+
+The observed browser RSS and heartbeat gap quantify the remaining cost of a
+very large selection and PDF.js publication. Capacity depends on the selected
+files' sizes, host resources and the unchanged transport ceiling. The
+[independent native stress certification](delendai/proposals/done/feats/f-6b87c664-certify-the-declared-file-backed-pdf-merge-stress-workloads.md)
+records its separate native file workloads and resource policy.
+
+With the optimized worker, pinned engine, existing toolbox and shared image
+corpus prepared, the normal benchmark and opt-in large measurement run as
+follows.
+
+```bash
+bun test apps/preview/tests/merge-performance.spec.ts --bail
+YAMPDF_PREVIEW_FILE_MERGE_STRESS=1 \
+  bun test apps/preview/tests/merge-performance.spec.ts --bail \
+  --test-name-pattern '150000 distinct ordered'
+```
+
+Each run retains `summary.json`, ordered expectations and the exact downloaded
+PDF under `.cache/yampdf/benchmarks/`. Set `YAMPDF_PREVIEW_MERGE_EVIDENCE_DIR`
+to preserve the evidence in a separate directory. Generated source files and
+server-owned publication staging are removed after the run.
