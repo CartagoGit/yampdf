@@ -46,7 +46,7 @@ internal static class WorkerProvisionService
             if (response.Content.Headers.ContentLength is long length && length != asset.Bytes) throw new InvalidDataException("Worker size does not match the manifest.");
             await using var input = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
             using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
-            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous | FileOptions.SequentialScan))
+            await using (var output = OpenPrivateFile(temporary, FileMode.CreateNew, FileAccess.Write, 64 * 1024))
             {
                 var buffer = new byte[64 * 1024];
                 long total = 0;
@@ -64,7 +64,7 @@ internal static class WorkerProvisionService
                 output.Flush(flushToDisk: true);
             }
             if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(temporary, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            RejectLinkedPath(destination);
+            WorkerCacheSecurityService.Validate(destination, directory: false, managed: true);
             File.Move(temporary, destination, true);
             if (!await IsVerifiedAsync(destination, asset, cancellationToken).ConfigureAwait(false)) throw new InvalidDataException("Activated worker failed verification.");
             return destination;
@@ -77,9 +77,9 @@ internal static class WorkerProvisionService
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            RejectLinkedPath(path);
-            try { return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.Asynchronous); }
-            catch (IOException) { await Task.Delay(50, cancellationToken).ConfigureAwait(false); }
+            WorkerCacheSecurityService.Validate(path, directory: false, managed: true);
+            try { return OpenPrivateFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, 1); }
+            catch (IOException error) when ((error.HResult & 0xffff) is 11 or 32 or 33) { await Task.Delay(50, cancellationToken).ConfigureAwait(false); }
         }
     }
 
@@ -135,42 +135,42 @@ internal static class WorkerProvisionService
         return Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
     }
 
-    private static void RejectLinkedPath(string path)
+    private static FileStream OpenPrivateFile(string path, FileMode mode, FileAccess access, int bufferSize)
     {
-        try
+        var options = new FileStreamOptions { Mode = mode, Access = access, Share = FileShare.None,
+            BufferSize = bufferSize, Options = FileOptions.Asynchronous };
+        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        return new FileStream(path, options);
+    }
+
+    private static IEnumerable<string> Ancestors(string root)
+    {
+        var paths = new Stack<string>();
+        for (var ancestor = new DirectoryInfo(root); ancestor is not null; ancestor = ancestor.Parent) paths.Push(ancestor.FullName);
+        return paths;
+    }
+
+    private static IEnumerable<string> ManagedDirectories(string root, string directory)
+    {
+        var path = root;
+        foreach (var component in Path.GetRelativePath(root, directory).Split(Path.DirectorySeparatorChar))
         {
-            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new IOException("Worker cache contains a symbolic link or reparse point.");
+            path = Path.Combine(path, component);
+            yield return path;
         }
-        catch (FileNotFoundException) { }
-        catch (DirectoryNotFoundException) { }
     }
 
     private static void ValidateDirectoryChain(string root, string directory)
     {
-        for (var ancestor = new DirectoryInfo(root); ancestor is not null; ancestor = ancestor.Parent) RejectLinkedPath(ancestor.FullName);
-        var path = root;
-        foreach (var component in Path.GetRelativePath(root, directory).Split(Path.DirectorySeparatorChar))
-        {
-            path = Path.Combine(path, component);
-            RejectLinkedPath(path);
-            if (Directory.Exists(path) && !OperatingSystem.IsWindows() &&
-                (File.GetUnixFileMode(path) & (UnixFileMode.GroupWrite | UnixFileMode.OtherWrite)) != 0)
-                throw new IOException("Worker cache directory is writable by other users.");
-        }
+        foreach (var path in Ancestors(root)) WorkerCacheSecurityService.Validate(path, directory: true, managed: false);
+        foreach (var path in ManagedDirectories(root, directory)) WorkerCacheSecurityService.Validate(path, directory: true, managed: true);
     }
 
     private static void CreatePrivateDirectories(string root, string directory)
     {
-        ValidateDirectoryChain(root, directory);
-        Directory.CreateDirectory(root);
-        var path = root;
-        foreach (var component in Path.GetRelativePath(root, directory).Split(Path.DirectorySeparatorChar))
-        {
-            path = Path.Combine(path, component);
-            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
-            else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            RejectLinkedPath(path);
-        }
+        foreach (var path in Ancestors(root))
+            if (!WorkerCacheSecurityService.Validate(path, directory: true, managed: false)) WorkerCacheSecurityService.CreateDirectory(path);
+        foreach (var path in ManagedDirectories(root, directory)) WorkerCacheSecurityService.CreateDirectory(path);
         ValidateDirectoryChain(root, directory);
     }
 
@@ -192,8 +192,7 @@ internal static class WorkerProvisionService
 
     private static async Task<bool> IsVerifiedAsync(string path, WorkerAsset asset, CancellationToken cancellationToken)
     {
-        RejectLinkedPath(path);
-        if (!File.Exists(path)) return false;
+        if (!WorkerCacheSecurityService.Validate(path, directory: false, managed: true)) return false;
         var info = new FileInfo(path);
         if (info.Length != asset.Bytes || !OperatingSystem.IsWindows() && (File.GetUnixFileMode(path) & UnixFileMode.UserExecute) == 0) return false;
         await using var stream = File.OpenRead(path);

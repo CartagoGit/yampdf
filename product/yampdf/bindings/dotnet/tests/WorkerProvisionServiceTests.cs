@@ -1,4 +1,5 @@
 // Necessity: this executable exercises the installed NuGet SDK in its native runtime.
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using YamPdf;
@@ -19,6 +20,8 @@ var mode = args.Single();
 Require(mode is "cold" or "warm", "Unexpected proof mode.");
 Require(Environment.GetEnvironmentVariable("YAMPDF_WORKER") is null && Environment.GetEnvironmentVariable("YAMPDF_ENGINE") is null &&
     Environment.GetEnvironmentVariable("YAMPDF_CHROME") is null, "Unexpected worker or browser override.");
+using (var manifest = typeof(YamPdfClient).Assembly.GetManifestResourceStream("YamPdf.worker-assets.json") ?? throw new InvalidOperationException("Installed package lacks worker manifest."))
+    await File.WriteAllTextAsync($"/proof/{mode}-manifest.sha256", Convert.ToHexString(await SHA256.HashDataAsync(manifest)).ToLowerInvariant());
 var client = new YamPdfClient();
 var fixture = "/proof/fixture.pdf";
 var cache = Environment.GetEnvironmentVariable("XDG_CACHE_HOME")!;
@@ -50,6 +53,24 @@ Require((await client.InspectDetailedAsync($"/proof/{mode}-merged.pdf")).Pages =
 var worker = Directory.EnumerateFiles(Path.Combine(cache, "yampdf", "workers"), "yampdf-worker-*", SearchOption.AllDirectories).Single();
 if (mode == "warm")
 {
+    if (!OperatingSystem.IsWindows())
+    {
+        var rootMode = File.GetUnixFileMode(cache);
+        var workerMode = File.GetUnixFileMode(worker);
+        try
+        {
+            File.SetUnixFileMode(cache, rootMode | UnixFileMode.OtherWrite);
+            await ExpectUnavailable(async () => { using var result = await client.InspectAsync(fixture); });
+        }
+        finally { File.SetUnixFileMode(cache, rootMode); }
+        try
+        {
+            File.SetUnixFileMode(worker, workerMode | UnixFileMode.GroupWrite);
+            await ExpectUnavailable(async () => { using var result = await client.InspectAsync(fixture); });
+        }
+        finally { File.SetUnixFileMode(worker, workerMode); }
+        Require((await client.InspectDetailedAsync(fixture)).Pages == 1, "Restored cache security was not accepted.");
+    }
     var explicitClient = new YamPdfClient(worker);
     Require((await explicitClient.InspectDetailedAsync(fixture)).Pages == 1, "Explicit worker failed.");
     var bytes = await File.ReadAllBytesAsync(worker);

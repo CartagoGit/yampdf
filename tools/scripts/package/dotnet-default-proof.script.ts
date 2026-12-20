@@ -45,10 +45,13 @@ function toolbox(scratch: string, command: string[], network: boolean): Buffer {
 
 function verifyPdf(scratch: string, mode: string) {
 	const document = `/proof/${mode}.pdf`;
+	const merged = `/proof/${mode}-merged.pdf`;
 	toolbox(scratch, ['qpdf', '--check', document], false);
+	toolbox(scratch, ['qpdf', '--check', merged], false);
+	if (toolbox(scratch, ['qpdf', '--show-npages', merged], false).toString().trim() !== '2') throw new Error('Merged consumer PDF does not have two pages.');
 	assertOneA5Page(toolbox(scratch, ['pdfinfo', document], false).toString());
 	assertRenderedText(toolbox(scratch, ['pdftotext', document, '-'], false).toString(), 'YamPdf managed NuGet consumer');
-	return { bytes: readFileSync(join(scratch, `${mode}.pdf`)).length, sha256: hash(join(scratch, `${mode}.pdf`)) };
+	return { bytes: readFileSync(join(scratch, `${mode}.pdf`)).length, sha256: hash(join(scratch, `${mode}.pdf`)), mergedPages: 2, mergedSha256: hash(join(scratch, `${mode}-merged.pdf`)) };
 }
 
 export function proveDotnet(args: DotnetProofArgs) {
@@ -77,6 +80,10 @@ export function proveDotnet(args: DotnetProofArgs) {
 		const warmLog = toolbox(scratch, ['env', 'YAMPDF_OFFLINE=true', ...command, 'warm'], false).toString().trim();
 		const warmMs = Date.now() - warmStart;
 		const manifestPath = join(binding, 'src/worker-assets.json');
+		const manifestSha256 = hash(manifestPath);
+		for (const mode of ['cold', 'warm']) {
+			if (readFileSync(join(scratch, `${mode}-manifest.sha256`), 'utf8') !== manifestSha256) throw new Error('Installed assembly manifest differs from the admitted package source.');
+		}
 		const manifest = parseWorkerAssetManifest(JSON.parse(readFileSync(manifestPath, 'utf8')));
 		const asset = manifest.assets.find(asset => asset.target === 'linux-x64-glibc');
 		if (!asset) throw new Error('No admitted Linux x64 glibc worker.');
@@ -87,7 +94,7 @@ export function proveDotnet(args: DotnetProofArgs) {
 		if (!engineVersion) throw new Error('No managed engine cache.');
 		const engine = join(engineRoot, engineVersion, 'linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell');
 		result = { kind: args.candidate ? 'dotnet-private-installed-default-render-v1' : 'dotnet-public-installed-default-render-v1',
-			status: 'passed', version: args.version, runtime, packageSha256, origin: source, manifestSha256: hash(manifestPath),
+			status: 'passed', version: args.version, runtime, packageSha256, origin: source, manifestSha256,
 			worker: { release: manifest.releaseTag, revision: manifest.revision, sha256: asset.sha256, bytes: asset.bytes },
 			engine: { version: engineVersion, binarySha256: hash(engine) },
 			cold: { ...verifyPdf(scratch, 'cold'), milliseconds: coldMs, network: 'bridge', log: coldLog },

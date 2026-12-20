@@ -2,7 +2,9 @@
 
 Create a client without a worker path. The first valid operation downloads the
 single certified native worker for the current supported platform and verifies
-its SHA-256 and length before activating the private user cache. Import and
+its SHA-256 and length before activating the private user cache. The managed
+cache refuses linked paths, unsafe ancestor ownership or permissions, and
+worker files that other local principals can replace. Import and
 construction remain inert. An explicit local worker or `YAMPDF_WORKER`
 retains priority over an adjacent worker or managed cache.
 

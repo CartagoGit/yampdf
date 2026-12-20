@@ -183,7 +183,13 @@ public sealed class YamPdfClient
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout ?? operationTimeout ?? TimeSpan.FromMinutes(2));
-        var worker = await ResolveWorkerAsync(operation, deadline.Token).ConfigureAwait(false);
+        string worker;
+        try { worker = await ResolveWorkerAsync(operation, deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException error) when (deadline.IsCancellationRequested)
+        {
+            var code = cancellationToken.IsCancellationRequested ? "CANCELLED" : "RENDER_TIMEOUT";
+            throw new YamPdfException(code, operation, "native worker provisioning was interrupted", error);
+        }
         var startInfo = new ProcessStartInfo(worker) {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
