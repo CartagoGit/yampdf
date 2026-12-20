@@ -2,7 +2,7 @@
 id: f-ac54caa2
 title: "Publish independently certified .NET SDK packages through NuGet trusted publishing"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
