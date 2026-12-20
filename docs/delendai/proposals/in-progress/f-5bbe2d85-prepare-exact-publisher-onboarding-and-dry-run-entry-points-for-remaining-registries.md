@@ -2,7 +2,7 @@
 id: f-5bbe2d85
 title: "Prepare exact publisher onboarding and dry-run entry points for remaining registries"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
