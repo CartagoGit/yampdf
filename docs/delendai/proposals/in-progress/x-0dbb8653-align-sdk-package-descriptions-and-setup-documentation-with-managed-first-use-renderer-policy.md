@@ -2,7 +2,7 @@
 id: x-0dbb8653
 title: "Align SDK package descriptions and setup documentation with managed first-use renderer policy"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
