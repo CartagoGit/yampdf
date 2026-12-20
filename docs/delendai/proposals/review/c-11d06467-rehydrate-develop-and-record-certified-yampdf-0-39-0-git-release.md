@@ -2,7 +2,7 @@
 id: c-11d06467
 title: "Rehydrate develop and record certified YamPdf 0.39.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ PR77 promoted exact certified eab6ffef to main 75a28ef216dfe14af221ae86ee2b6b30e
 - global_gate: none
 
 ### S1 — Reconcile exact certified main and record tagged release
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-ddfebfde, c-7093dda8]
 - **Files**: `releases/state.json`
 - **Gate**: type
@@ -38,6 +38,9 @@ PR77 promoted exact certified eab6ffef to main 75a28ef216dfe14af221ae86ee2b6b30e
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=75a28ef216dfe14af221ae86ee2b6b30ecda2943 --tag=v0.39.0` and verify main ancestry and exact Git tags/recorded component identity; rerun record and verify no diff."
   - "Run `git diff -- releases/state.json` and assert prior registry receipt/history and qualification objects remain byte-equivalent, then `bun run validate` and relevant release engine tests."
+- shipped-in: `da3a9a7221bd`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ PR77 promoted exact certified eab6ffef to main 75a28ef216dfe14af221ae86ee2b6b30e
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T21:16:19.415Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-11d06467-all/record-v039-release"}
+- ledger: {"activeMs":451618,"agent":"gpt-6.2-sol","at":"2026-12-20T21:16:19.415Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-11d06467-all/record-v039-release","wallMs":1943618}
