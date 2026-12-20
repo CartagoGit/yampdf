@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, open, rm, statfs } from 'node:fs/promises';
+import { mkdir, mkdtemp, open, rm, statfs, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import schema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { callWorkerAsync, provisionPackagedWorker, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
@@ -9,6 +9,9 @@ import { hashLocalFile, localPdfPublication, removeOwnedDirectory, reportOwnedPu
 const limits = schema['x-yampdf-file-merge-limits'];
 const nativeDeadline = schema.properties.deadlineMs.maximum;
 const uploadTimeoutMs = 120_000;
+// At most 2 MiB of owned small-file buffers and 32 exclusive writes in flight.
+const smallFileBytes = 64 * 1024;
+const stagingConcurrency = 32;
 
 function invalid(message: string): YamPdfBindingError {
 	return new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'merge', message });
@@ -37,7 +40,13 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 	if (!request.body) throw invalid('Local PDF batch body is required');
 	const reader = request.body.getReader();
 	const deadline = AbortSignal.timeout(uploadTimeoutMs);
-	const upload = AbortSignal.any([signal, deadline]);
+	const stagingFailure = new AbortController();
+	const upload = AbortSignal.any([signal, deadline, stagingFailure.signal]);
+	const writes: Promise<void>[] = [];
+	const drainWrites = async () => {
+		await Promise.all(writes);
+		writes.length = 0;
+	};
 	const abort = () => { void reader.cancel(upload.reason).catch(() => undefined); };
 	upload.addEventListener('abort', abort, { once: true });
 	let chunk = new Uint8Array(0);
@@ -96,9 +105,26 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 			const bytes = Buffer.byteLength(path);
 			pathBytes += bytes;
 			if (bytes > limits.inputPathBytes || pathBytes > limits.totalInputPathBytes) throw invalid('Local PDF batch exceeds native path limits');
+			const length = lengths.getUint32(index * 4);
+			if (length <= smallFileBytes) {
+				const data = await read(length);
+				upload.throwIfAborted();
+				sourceHash.update(data);
+				// A failed write cancels a pending read immediately, but the remaining
+				// writes must settle before the caller can remove the directory.
+				writes.push(writeFile(path, data, { flag: 'wx', mode: 0o600 }).catch((error: unknown) => {
+					stagingFailure.abort(error);
+				}));
+				if (writes.length === stagingConcurrency) await drainWrites();
+				upload.throwIfAborted();
+				filePaths.push(path);
+				continue;
+			}
+			await drainWrites();
+			upload.throwIfAborted();
 			const file = await open(path, 'wx', 0o600);
 			try {
-				await consume(lengths.getUint32(index * 4), async (part) => {
+				await consume(length, async (part) => {
 					sourceHash.update(part);
 					let written = 0;
 					while (written < part.byteLength) {
@@ -110,13 +136,17 @@ async function stageBatch(request: Request, directory: string, signal: AbortSign
 			} finally { await file.close(); }
 			filePaths.push(path);
 		}
+		await drainWrites();
+		upload.throwIfAborted();
 		if (await nextChunk()) throw invalid('Unexpected trailing local PDF batch bytes');
 		return { filePaths, inputCount: count, inputBytes, sourceSha256: sourceHash.digest('hex') };
 	} catch (error) {
+		if (stagingFailure.signal.aborted && error === stagingFailure.signal.reason) throw error;
 		if (deadline.aborted && !signal.aborted) throw new YamPdfBindingError({ code: 'RENDER_TIMEOUT', operation: 'merge', message: 'request upload exceeded its deadline' });
 		throw error;
 	} finally {
 		upload.removeEventListener('abort', abort);
+		await drainWrites();
 		await reader.cancel().catch(() => undefined);
 		reader.releaseLock();
 	}
