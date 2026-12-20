@@ -70,7 +70,10 @@ function directory(path: string, create = false): void {
 	if (!existsSync(path)) {
 		if (!create) throw new Error(`Missing directory ${path}`);
 		directory(dirname(path), true);
-		mkdirSync(path, { mode: 0o700 });
+		try { mkdirSync(path, { mode: 0o700 }); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+		}
 	}
 	assertTrustedCacheAncestry(path);
 }
