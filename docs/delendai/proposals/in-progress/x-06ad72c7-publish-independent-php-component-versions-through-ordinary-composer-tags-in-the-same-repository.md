@@ -2,7 +2,7 @@
 id: x-06ad72c7
 title: "Publish independent PHP component versions through ordinary Composer tags in the same repository"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
