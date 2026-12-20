@@ -187,6 +187,47 @@ impl Default for ImageOptimization {
     }
 }
 
+/// A validated engine policy. An omitted policy is resolved by the native
+/// engine service using the same installed/source cache classification.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EnginePolicy {
+    Omitted,
+    Pinned,
+    Offline,
+    Managed,
+}
+
+impl EnginePolicy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Omitted => "omitted",
+            Self::Pinned => "pinned",
+            Self::Offline => "offline",
+            Self::Managed => "managed",
+        }
+    }
+
+    /// A shared browser may provision only when every document permits it.
+    pub(crate) fn shared(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Offline, _) | (_, Self::Offline) => Self::Offline,
+            (Self::Pinned, _) | (_, Self::Pinned) => Self::Pinned,
+            (Self::Omitted, _) | (_, Self::Omitted) => Self::Omitted,
+            _ => Self::Managed,
+        }
+    }
+
+    fn inherit(self, root: Self) -> Self {
+        match (root, self) {
+            (Self::Offline, _) => Self::Offline,
+            (Self::Pinned, Self::Offline) => Self::Offline,
+            (Self::Pinned, _) => Self::Pinned,
+            (_, Self::Omitted) => root,
+            _ => self,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct RenderJob {
     pub html: Option<String>,
@@ -205,7 +246,7 @@ pub struct RenderJob {
     pub network: bool,
     pub wait_for_network: bool,
     pub image_optimization: ImageOptimization,
-    pub engine_policy: String,
+    pub engine_policy: EnginePolicy,
     pub recycle_every: Option<u64>,
 }
 
@@ -360,12 +401,13 @@ fn parse_image_optimization(j: &Value, operation: &str) -> Result<ImageOptimizat
     }
 }
 
-fn parse_engine_policy(job: &Value, operation: &str) -> Result<&'static str, YamPdfError> {
-    let Some(value) = job.get("enginePolicy") else { return Ok("pinned") };
+fn parse_engine_policy(job: &Value, operation: &str) -> Result<EnginePolicy, YamPdfError> {
+    let Some(value) = job.get("enginePolicy") else { return Ok(EnginePolicy::Omitted) };
     match value.as_str() {
-        Some("pinned") => Ok("pinned"),
-        Some("offline") => Ok("offline"),
-        _ => Err(fail(operation, "enginePolicy must be pinned/offline")),
+        Some("pinned") => Ok(EnginePolicy::Pinned),
+        Some("offline") => Ok(EnginePolicy::Offline),
+        Some("managed") => Ok(EnginePolicy::Managed),
+        _ => Err(fail(operation, "enginePolicy must be pinned/offline/managed")),
     }
 }
 
@@ -453,7 +495,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
         network: j.get("network").and_then(|v| v.as_bool()).unwrap_or(false),
         wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
         image_optimization,
-        engine_policy: parse_engine_policy(j, operation)?.to_string(),
+        engine_policy: parse_engine_policy(j, operation)?,
         recycle_every: parse_recycle_every(j, operation)?,
     })
 }
@@ -471,7 +513,7 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
         Some("render") => Ok(Job::Render(parse_render(input, "render")?)),
         Some("renderBatch") => {
             typed_field(input, "repeatOrder", "renderBatch", |v| matches!(v.as_str(), Some("sequential" | "interleaved")))?;
-            let require_offline = parse_engine_policy(input, "renderBatch")? == "offline";
+            let root_policy = parse_engine_policy(input, "renderBatch")?;
             parse_recycle_every(input, "renderBatch")?;
             let docs = input.get("documents").and_then(|v| v.as_array())
                 .ok_or_else(|| fail("renderBatch", "renderBatch requires a non-empty documents array"))?;
@@ -494,9 +536,7 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
                 d["contractVersion"] = serde_json::json!(CONTRACT_VERSION);
                 d["operation"] = serde_json::json!("render");
                 let mut document = parse_render(&d, "renderBatch")?;
-                if require_offline {
-                    document.engine_policy = "offline".into();
-                }
+                document.engine_policy = document.engine_policy.inherit(root_policy);
                 out.push(document);
             }
             Ok(Job::Batch(out))

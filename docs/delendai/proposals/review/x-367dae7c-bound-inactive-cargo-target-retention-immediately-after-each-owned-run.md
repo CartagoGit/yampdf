@@ -2,7 +2,7 @@
 id: x-367dae7c
 title: "Bound inactive Cargo target retention immediately after each owned run"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: quality
 date: 2026-12-20
@@ -29,13 +29,17 @@ User explicitly rejects accumulating caches that require periodic manual removal
 - global_gate: none
 
 ### S1 — Apply bounded idle target retention independent of fixture grace
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `tools/scripts/cache/repository-cache.script.ts`, `docs/repository-cache-lifecycle.md`
 - **Gate**: e2e
 - **Decisions**: Use one canonical retention policy: always retain the current target, most recent other reusable idle target and all verified active/locked targets; all remaining safe owned inactive Cargo fingerprints may be pruned immediately after normal build/check/test exits, without waiting24h. Fixture orphan grace remains separate because abandoned test evidence/process teardown can still need it. Preserve deterministic tie-breaks, shared root ownership/marker checks, stable lock and fresh process snapshot under lock, no unknown adoption. Report protected active/current vs idle eligible in inventory so unavoidable active bytes are honest. If active entries exceed the idle budget, preserve them and reconsider after ownership ends. Coordinate with r-869cd491 and x-f30d29c8 before editing shared service; preserve app fixture/child semantics. Avoid repeated heavy scans and do not claim a hard total byte cap when active data exists.
 - acceptance:
   - "Run `bun test tools/scripts/cache/repository-cache.spec.ts tools/scripts/ci/rust-all-targets.spec.ts --bail`; fixture creates many clean owned targets younger than24h and verifies ordinary post-check sweep retains current/recent/active only, active lock and orphan process never deleted, expired/young generated fixtures still follow grace, unknown/foreign/symlink/unsafe protected."
   - "Run `bun run typecheck`, `bun run validate` and demonstrate actual normal owned Rust check with a synthetic inactive same-day noncurrent fingerprint removes it without explicit cache:prune; verify no real user data removed by fixture tests."
+- ledger: {"activeMs":61502,"agent":"gpt-5.6-luna","at":"2026-12-20T14:21:57.502Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-367dae7c-S1/bound-inactive-cargo-target-retention","wallMs":1022502}
+- shipped-in: `0bace23dd8bc`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 

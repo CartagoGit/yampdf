@@ -144,7 +144,7 @@ Use `lastRelease.tag`, `components.php.releasedVersion` and the certified `compo
 2. Confirm its source repository is `https://github.com/CartagoGit/yampdf`; keep the same repository and package.
 3. Open `yampdf/yampdf`, verify that the exact bare numeric PHP alias is indexed at the same certified commit as its php/v component tag, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
 
-After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
+Automatic indexing is authorized for the exact certified PHP alias once the compatible worker has passed ordinary default rendering proof. Verify the public release reference and run the real Composer consumer before correcting the erroneous historical package listings. Keep the existing repository registration. After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
 
 ```sh
 composer require yampdf/yampdf
