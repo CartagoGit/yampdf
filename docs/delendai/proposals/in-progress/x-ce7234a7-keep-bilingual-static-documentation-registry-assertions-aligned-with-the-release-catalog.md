@@ -2,7 +2,7 @@
 id: x-ce7234a7
 title: "Keep bilingual static documentation registry assertions aligned with the release catalog"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-20
