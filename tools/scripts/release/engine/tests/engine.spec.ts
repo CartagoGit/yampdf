@@ -10,9 +10,11 @@ import { classify } from '../classify.service.ts';
 import { diffApi } from '../analyzer.model.ts';
 import { hashJson } from '../hash.helper.ts';
 import { normalizeSource, pythonSymbols, rustSymbols, tsSymbols, phpSymbols } from '../surface.analyzer.ts';
-import { loadRegistry, parseReleaseTag, topoOrder, dependentsOf } from '../registry.helper.ts';
+import { loadRegistry, loadRegistryAt, parseReleaseTag, topoOrder, dependentsOf } from '../registry.helper.ts';
 import { extractSurface } from '../surface.analyzer.ts';
-import { stripVersion } from '../fingerprint.service.ts';
+import { buildInputHash, contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from '../fingerprint.service.ts';
+import { resolveRevision, readFile, listFiles } from '../git.helper.ts';
+import { createFixture } from './fixture.helper.ts';
 import { hashFiles } from '../hash.helper.ts';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -298,4 +300,27 @@ test('canonical Composer numeric aliases are release tags without project prefix
  expect(parseReleaseTag('php/v0.12.1')).toEqual({ prefix: 'php/v', version: '0.12.1' });
  expect(parseReleaseTag('v0.37.0')).toEqual({ prefix: 'v', version: '0.37.0' });
  expect(parseReleaseTag('0.12')).toBeNull();
+});
+
+
+test('fingerprint: immutable reads preserve current and historical decisions byte for byte', () => {
+	const fixture = createFixture();
+	try {
+		for (const revision of ['HEAD', fixture.projectTag]) {
+			const sha = resolveRevision(revision, fixture.root);
+			const registry = loadRegistryAt(sha, fixture.root);
+			expect(registry).not.toBeNull();
+			for (const id of ['core', 'lib']) {
+				const def = registry!.components[id]!;
+				const fingerprints = (rev: string) => [implementationHash(rev, def, fixture.root, id), dependenciesHash(rev, def, fixture.root), buildInputHash(rev, def, fixture.root), contractHash(rev, def, fixture.root), packageHash(rev, def, fixture.root, id)];
+				const uncached = fingerprints(revision);
+				expect(fingerprints(sha)).toEqual(uncached);
+				expect(fingerprints(sha)).toEqual(uncached);
+			}
+			expect(readFile(sha, 'missing/fixture', fixture.root)).toBe(readFile(revision, 'missing/fixture', fixture.root));
+			expect(readFile(sha, '../outside', fixture.root)).toBe(readFile(revision, '../outside', fixture.root));
+		}
+		expect(readFile('not-a-revision', 'package.json', fixture.root)).toBeNull();
+		expect(() => listFiles('not-a-revision', 'product', fixture.root)).toThrow('git ls-tree');
+	} finally { fixture.cleanup(); }
 });
