@@ -2,7 +2,7 @@
 id: x-56252639
 title: "Stabilize synthetic preview geometry against global hover transforms"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
