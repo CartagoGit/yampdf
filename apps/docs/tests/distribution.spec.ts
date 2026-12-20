@@ -41,11 +41,17 @@ test('links the recorded npm publication without promising the carried version i
 	} else {
 		expect(row.installation.kind).not.toBe('published');
 	}
-	for (const id of ['python', 'php']) {
-		const planned = distribution.rows.find((row) => row.id === id)!;
-		expect(planned.publishedVersion).toBeNull();
-		expect(planned.installation.kind).not.toBe('published');
+	const php = distribution.rows.find(({ id }) => id === 'php')!;
+	const phpVersion = ledger.publicationReceipts.php.version;
+	expect(php.publishedVersion).toBe(phpVersion);
+	if (php.version === phpVersion && php.releasedVersion === phpVersion) {
+		expect(php.installation).toMatchObject({ kind: 'published', command: `composer require yampdf/yampdf:${phpVersion}` });
+	} else {
+		expect(php.installation.kind).not.toBe('published');
 	}
+	const python = distribution.rows.find(({ id }) => id === 'python')!;
+	expect(python.publishedVersion).toBeNull();
+	expect(python.installation.kind).not.toBe('published');
 });
 
 test('reports registry destinations separately from release status', () => {
@@ -67,4 +73,20 @@ test.each(['go', 'dotnet', 'java'] as const)('shows %s runtime evidence separate
 test('exposes both JavaScript runtime and TypeScript declaration compatibility under the TS binding', () => {
 	const row = distribution.rows.find(({ id }) => id === 'ts');
 	expect(row?.runtimes.map(({ id }) => id)).toEqual(['js', 'typescript']);
+});
+
+test('planned registry identities use their package manifests without claiming publication', () => {
+	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
+	for (const [id, name] of [
+		['go', 'github.com/CartagoGit/yampdf/product/yampdf/bindings/go'],
+		['dotnet', 'YamPdf'],
+		['java', 'io.yampdf:yampdf-java'],
+	] as const) {
+		const evidence = packages.find(({ identity }) => identity.componentId === id)!;
+		expect(evidence.identity.packageName).toBe(name);
+		expect(evidence.identity.published).toBe(false);
+		expect(evidence.identity.currentVersion).toBeNull();
+		expect(evidence.verifiedPublishedVersion).toBeNull();
+		expect(evidence.installation.kind).toBe('source');
+	}
 });

@@ -2,7 +2,7 @@
 id: f-5bbe2d85
 title: "Prepare exact publisher onboarding and dry-run entry points for remaining registries"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
@@ -36,6 +36,7 @@ Registry candidate staging already builds verified Python, Rust, PHP, Go, .NET a
 - **Decisions**: Extend existing distribution catalog with prospective publisher identity, workflow filename/environment and credential kind. Keep current authorization and actual distribution status distinct; only npm active. Exact proposed conventional filenames publish-pypi.yml, publish-crates.yml, publish-nuget.yml, publish-maven.yml match existing intended environments, verify actual workflow names before user setup instructions claim readiness. Use existing candidate provenance/receipt verification and exact component/project tag/promotion, shared CLI command defaults to read-only dry-run and displays provider fields and exact archive receipt. No new toolbox image or account. Describe first-time PyPI pending OIDC, crates initial owner bootstrap then trusted publishing, NuGet trusted policy including package pattern, Maven namespace and owner-approved PGP/token, Composer root one-time submit and no workflow token, Go nested Git path. Use official provider documentation links near instructions and {{shellEnvs}} if local credentials relevant; provide exact UI field names from shared catalog and current setup status without hardcoding package versions or secret values. Keep .NET/Java Git-only actual identity until separately qualified and authorized, distinguish candidate format from published package.
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-publication-plan.spec.ts tools/scripts/package/registry-candidate.spec.ts apps/docs/tests/distribution.spec.ts --bail`; prove exact provider field and archive plan, incorrect tag/promotion/receipt rejection, read-only dry-run with no auth/publish commands, current authorization only npm, Composer root package and Go nested tag. Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":1604307,"agent":"gpt-6.2-sol","at":"2026-12-20T19:23:48.307Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5bbe2d85-S1/prepare-exact-publisher-onboarding-and-dry-run","wallMs":30895307}
 
 ### S2 — Prepare dormant provider-specific publisher workflows and credential-free release rehearsals
 - **Status**: pending
