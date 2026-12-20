@@ -453,6 +453,7 @@ test('small physical viewport overflow keeps controls within reach and Merge ope
 					position: 'fixed', inset: 'auto', top: (innerHeight - 36) + 'px', left: '8px',
 					width: '44px', height: '${36 + fixture.overflow}px', minHeight: '0',
 					padding: '0', margin: '0', border: '0', boxSizing: 'border-box', zIndex: '2147483647',
+					transform: 'none',
 				});
 				document.body.append(button);
 				return await measureTrustedTarget(button);
