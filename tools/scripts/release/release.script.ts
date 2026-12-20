@@ -65,7 +65,7 @@ export function assertCertification(raw: string, expectedSha: string): Certifica
 function assertCertificationSurfaces(raw: string, expectedSha: string, expectedSurfaces: readonly string[]): CertificationRecord {
 	const parsed = parseJson<unknown>(raw, 'CI certification artifact');
 	const record = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
-		&& (parsed as Record<string, unknown>).version === 2
+		&& [2, 3].includes((parsed as Record<string, unknown>).version as number)
 		? decodeCertificationAudit(parsed) as unknown as CertificationRecord
 		: parsed as CertificationRecord;
 	const actualSurfaces = Array.isArray(record.surfaces) ? record.surfaces.map((surface) => surface.name).sort() : [];
@@ -218,13 +218,14 @@ function verifyCertification(runner: CommandRunner, candidateSha: string, expect
 	}
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-release-cert-'));
 	try {
-		const download = (version: 1 | 2): void => { invoke(runner, 'gh', ['run', 'download', String(run.databaseId),
-			'--name', `yampdf-certification-v${version}-${run.attempt}`, '--dir', directory]); };
-		try {
-			download(2);
-		} catch (error) {
-			if (!(error instanceof Error) || !/(?:no|could not find|not found).{0,80}artifacts?/iu.test(error.message)) throw error;
-			download(1);
+		for (const version of [3, 2, 1]) {
+			try {
+				invoke(runner, 'gh', ['run', 'download', String(run.databaseId),
+					'--name', `yampdf-certification-v${version}-${run.attempt}`, '--dir', directory]);
+				break;
+			} catch (error) {
+				if (version === 1 || !(error instanceof Error) || !/(?:no|could not find|not found).{0,80}artifacts?/iu.test(error.message)) throw error;
+			}
 		}
 		const artifact = findFiles(directory).find((path) => path.endsWith('yampdf-certification.json'));
 		if (!artifact) throw new Error('CI certification artifact does not contain yampdf-certification.json');

@@ -2,12 +2,14 @@
 id: x-e7de1f0c
 title: "Keep cumulative CI certification evidence bounded and reusable as history grows"
 kind: fix
-status: review
+status: done
 type: proposal
 track: ci
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T09:05:41.538Z
+shipped-in:
+  - "9ab8fa445b40"
 ---
 
 # x-e7de1f0c — Keep cumulative CI certification evidence bounded and reusable as history grows
@@ -30,7 +32,7 @@ Actual protected release preparation source 1f47079edb2c07a7140771855b3e25c55728
 - global_gate: none
 
 ### S1 — Bound and normalize compact cross-surface certification records
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `.github/workflows/pr.yml`, `docs/quality.md`
 - **Gate**: type
 - **Decisions**: Use a versioned lossless representation with SHA-256-validated aliases for repeated nested coverage and changed-path arrays. The probe evidence at /home/cartago/_projects/yampdf/.cache/yampdf/checkpoints/release-0.36.0/certification-dedup-size-probe.json records raw decoded v1 JSON 13,025,549 bytes; envelope-level dedup 6,288,863 bytes (gzip 3,427,122; 8 distinct shared values); nested string-array interning 809,025 bytes (gzip 336,252; two unique arrays; largest original array 456,661 bytes); both round trips are exact. Reproduce these measured cases and maintain exact source receipt semantics. Validate alias hash and declared length, cap compressed input, decoded envelope, unique payloads and reconstructed output before allocation or expansion; reject unknown versions and malformed references. Keep historical v1 reading compatible for tagged releases and preserve exact candidate/run/attempt/job/coverage identity and failure diagnostics. Never raise/remit the current archive bounds as the sole fix, and never retry nontransient API failures.
@@ -38,8 +40,11 @@ Actual protected release preparation source 1f47079edb2c07a7140771855b3e25c55728
   - "Run `bun test tools/scripts/ci/certification.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts --bail`; reproduce an over-4-MiB authentic v1 artifact and a large graph, prove the versioned lossless representation stays within its declared encoded, decompressed, and reconstructed-size bounds, then verify exact round-trip values and original SHA-256 identity. Reject invalid alias hash/length, malformed or oversized envelopes, wrong candidate/ancestor, incomplete/forged coverage; retain explicit successful handling of historical v1 receipts and old noncompact records."
   - "Run `bun run typecheck`, `bun run validate`, and `bun tools/scripts/ci/workflows.script.ts`. Reproduce the actual 1f47079e to b1704f9b metadata-only descendant from the exact previous successful receipt, verify all six inherited surfaces and no unnecessary heavy jobs; record the compact artifact dimensions and fail-closed fallback for unsupported legacy evidence."
 - shipped-in: `9ab8fa445b40`
-- review-state: in_review
+- review-state: delegated
 - review-implementer: gpt-6-luna
+- review-reviewer: gpt-5.6-luna
+- follow-up: x-45bf54bc
+- review-log: requested_changes by gpt-5.6-luna — Independent Luna review is negative only for acceptance criterion 2. Source bounds/round-trip and hosted source certification are positive; do not approve until corrected history attribution has a successful metadata-only hosted descendant with zero heavy surfaces.; unmet: Run `bun run typecheck`, `bun run validate`, and `bun tools/scripts/ci/workflows.script.ts`. Reproduce the actual 1f47079e to b1704f9b metadata-only descendant from the exact previous successful receipt, verify all six inherited surfaces and no unnecessary heavy jobs; record the compact artifact dimensions and fail-closed fallback for unsupported legacy evidence. => Correct first-parent rejoin attribution: add regression for eb925ab12f42682e1e46a6f840bbaf249ed2a3c8 where combined merge diff is proposal-only, avoid duplicate state/proposal paths selecting already-certified surfaces, preserve ancestry/coverage safety, then rerun the exact metadata-only descendant. Evidence: compact-rejoin-duplicate-reproduction.json and compact-metadata-live-reselect.out.
 
 ## acceptance
 

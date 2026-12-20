@@ -2,7 +2,7 @@
   "name": "yampdf",
   "private": true,
   "version": "0.36.0",
-  "description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
+  "description": "Language-agnostic PDF generation \u2014 specification and planning workspace (pre-alpha).",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -43,7 +43,9 @@
     "smoke:mcp": "bun tools/scripts/package/mcp-smoke.script.ts",
     "smoke:signing": "bun tools/scripts/package/smoke-signing.script.ts",
     "docs:build": "bun run --cwd apps/docs build",
-    "docs:dev": "bun run --cwd apps/docs dev"
+    "docs:dev": "bun run --cwd apps/docs dev",
+    "cache:inventory": "bun tools/scripts/cache/repository-cache.script.ts",
+    "cache:prune": "bun tools/scripts/cache/repository-cache.script.ts --prune"
   },
   "catalog": {
     "typescript": "5.9.3",

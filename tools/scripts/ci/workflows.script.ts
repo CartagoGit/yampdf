@@ -193,7 +193,7 @@ if (pr) {
 		'actions: read', 'fetch-depth: 0', 'if: always()',
 		'node tools/scripts/bindings/node-smoke.script.mjs',
 		'bun tools/scripts/ci/certification.script.ts select', 'bun tools/scripts/ci/certification.script.ts finish',
-		'yampdf-certification-v2-', 'YAMPDF_BASES:', 'if-no-files-found: error',
+		'yampdf-certification-v3-', 'YAMPDF_BASES:', 'if-no-files-found: error',
 		"steps.certification.outputs.audit_upload == 'true'",
 	]) {
 		if (!pr.includes(required)) fail(`pr.yml: missing certification requirement ${required}`);
