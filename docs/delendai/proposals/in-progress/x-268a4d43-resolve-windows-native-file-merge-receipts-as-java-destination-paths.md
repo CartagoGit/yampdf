@@ -2,7 +2,7 @@
 id: x-268a4d43
 title: "Resolve Windows native file-merge receipts as Java destination paths"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-20
