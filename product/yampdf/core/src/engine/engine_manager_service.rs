@@ -167,13 +167,19 @@ struct EnginePaths {
     legacy: bool,
 }
 
-fn engine_paths() -> Result<EnginePaths, YamPdfError> {
-    let pin = require_host_target()?;
-    let home = package_home();
+/// Whether the recognized source or explicitly configured package home uses
+/// its established legacy engine directory instead of the installed user cache.
+pub(crate) fn engine_cache_uses_legacy_home(home: &Path) -> bool {
     let recognized = home.join("core").is_dir() || home.join("product/yampdf/core").is_dir();
     let explicit = std::env::var_os("YAMPDF_HOME").is_some_and(|path| Path::new(&path) == home);
     let source_checkout = home.join(".git").exists() && home.join("product/yampdf/core/Cargo.toml").is_file();
-    let legacy = (recognized && explicit) || source_checkout;
+    (recognized && explicit) || source_checkout
+}
+
+fn engine_paths() -> Result<EnginePaths, YamPdfError> {
+    let pin = require_host_target()?;
+    let home = package_home();
+    let legacy = engine_cache_uses_legacy_home(&home);
     let root = if legacy {
         home.join(".cache/yampdf/engine")
     } else {
@@ -1274,6 +1280,21 @@ mod tests {
             writer.write_all(bytes).unwrap();
         }
         writer.finish().unwrap();
+    }
+
+    #[test]
+    fn engine_cache_context_distinguishes_source_from_installed_caller() {
+        let temp = TempDir::create(&std::env::temp_dir(), "engine-cache-context-").unwrap();
+        let source = temp.path().join("source");
+        fs::create_dir_all(source.join(".git")).unwrap();
+        fs::create_dir_all(source.join("product/yampdf/core")).unwrap();
+        fs::write(source.join("product/yampdf/core/Cargo.toml"), b"[package]\n").unwrap();
+        let installed = temp.path().join("installed");
+        fs::create_dir_all(&installed).unwrap();
+
+        assert!(engine_cache_uses_legacy_home(&source));
+        assert!(!engine_cache_uses_legacy_home(&installed));
+        assert!(!installed.join(".cache").exists());
     }
 
     #[test]
