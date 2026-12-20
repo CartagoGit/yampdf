@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.13.0 - 2026-12-20
+
+### Fixed
+
+- Preserve installed engine cache defaults for relative jobs
+
 ## 0.12.0 - 2026-12-20
 
 ### Changed
