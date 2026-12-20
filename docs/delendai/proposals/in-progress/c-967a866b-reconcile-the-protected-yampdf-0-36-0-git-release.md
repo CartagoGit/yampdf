@@ -2,7 +2,7 @@
 id: c-967a866b
 title: "Reconcile the protected YamPdf 0.36.0 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
