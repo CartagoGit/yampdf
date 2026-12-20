@@ -56,6 +56,7 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
 - shipped-in: `f0fc7446f7de`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":149445,"agent":"gpt-5.6-luna","at":"2026-12-20T19:46:00.445Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-S2/support-php-7-4-in-the-sdk-without-weakening","wallMs":149445}
 
 ## acceptance
 
