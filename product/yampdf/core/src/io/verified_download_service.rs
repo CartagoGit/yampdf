@@ -405,7 +405,9 @@ fn download_with_settings(
             connect_timeout.min(remaining),
             tls.clone(),
         )?;
-        let response = match agent.get(current.as_str()).call() {
+        let result = agent.get(current.as_str()).call();
+        check_deadline()?;
+        let response = match result {
             Ok(response) => response,
             Err(ureq::Error::Status(_, response)) => response,
             Err(error) => return Err(download_error("download failed", &error)),
@@ -474,8 +476,12 @@ fn download_with_settings(
     let mut chunk = [0u8; 65536];
     loop {
         check_deadline()?;
-        let n = reader.read(&mut chunk).map_err(|error| download_error("download read", &error))?;
+        let result = reader.read(&mut chunk);
+        // A synchronous socket read cannot observe the cancellation flag
+        // while blocked. Preserve cancellation even when the OS returns a
+        // transport error at the end of the remaining request budget.
         check_deadline()?;
+        let n = result.map_err(|error| download_error("download read", &error))?;
         if n == 0 {
             break;
         }
@@ -559,14 +565,18 @@ mod tests {
 
     impl HttpFixture {
         fn start(body: &'static [u8]) -> Self {
-            Self::start_response(200, None, body)
+            Self::start_response(200, None, body, Duration::ZERO)
+        }
+
+        fn delayed_body(body: &'static [u8], delay: Duration) -> Self {
+            Self::start_response(200, None, body, delay)
         }
 
         fn redirect(location: String) -> Self {
-            Self::start_response(302, Some(location), b"")
+            Self::start_response(302, Some(location), b"", Duration::ZERO)
         }
 
-        fn start_response(status: u16, location: Option<String>, body: &'static [u8]) -> Self {
+        fn start_response(status: u16, location: Option<String>, body: &'static [u8], delay: Duration) -> Self {
             let listener = TcpListener::bind("127.0.0.1:0").expect("fixture listener must bind");
             listener.set_nonblocking(true).expect("fixture listener must be nonblocking");
             let address = listener.local_addr().expect("fixture address must be available");
@@ -615,6 +625,7 @@ mod tests {
                             ));
                             let writer = reader.get_mut();
                             let _ = writer.write_all(response.as_bytes());
+                            thread::sleep(delay);
                             let _ = writer.write_all(body);
                             return;
                         }
@@ -801,6 +812,40 @@ mod tests {
         assert_eq!(error.code, "CANCELLED");
         assert!(!path.exists());
         assert_eq!(fixture.requests().len(), 1);
+    }
+
+    #[test]
+    fn slow_valid_body_succeeds_and_blocked_body_reports_cancellation_by_request_budget() {
+        let directory = TestDirectory::new();
+        let path = directory.path("slow.zip");
+        let fixture = HttpFixture::delayed_body(ARCHIVE, Duration::from_millis(150));
+        let expected = digest(ARCHIVE);
+        let actual = download_with_settings(&fixture.url, &path, policy(Some(&expected)),
+            &TransportSettings::default(), Duration::from_secs(2), Duration::from_secs(1), || Ok(())).unwrap();
+        assert_eq!(actual, expected);
+        assert_eq!(fs::read(&path).unwrap(), ARCHIVE);
+
+        let cancelled = directory.path("cancelled.zip");
+        let fixture = HttpFixture::delayed_body(ARCHIVE, Duration::from_millis(700));
+        let first_body_checkpoint = std::cell::Cell::new(None::<Instant>);
+        let started = Instant::now();
+        let error = download_with_settings(&fixture.url, &cancelled, policy(None),
+            &TransportSettings::default(), Duration::from_millis(300), Duration::from_millis(200), || {
+                if cancelled.exists() {
+                    let body_started = first_body_checkpoint.get().unwrap_or_else(|| {
+                        let time = Instant::now();
+                        first_body_checkpoint.set(Some(time));
+                        time
+                    });
+                    if body_started.elapsed() >= Duration::from_millis(40) {
+                        return Err(YamPdfError::new(crate::contract::errors_constant::CANCELLED, "engine", "cancelled blocked download"));
+                    }
+                }
+                Ok(())
+            }).unwrap_err();
+        assert_eq!(error.code, "CANCELLED");
+        assert!(started.elapsed() < Duration::from_secs(2));
+        assert!(!cancelled.exists());
     }
 
     #[test]
