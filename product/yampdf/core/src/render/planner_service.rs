@@ -8,9 +8,10 @@ use std::{sync::atomic::{AtomicBool, Ordering}, time::{Duration, Instant}};
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
-use crate::contract::job_contract::{validate_job, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
-use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
+use crate::contract::job_contract::{validate_job, EnginePolicy, FileRepeatRequest, Job, RenderJob, REPEAT_FILE_HINT, REPEAT_PAGE_LIMIT};
+use crate::engine::engine_service::{ApprovedEngine, resolve_validated_engine};
+use crate::engine::engine_manager_service::provisioning_deadline;
+use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order, preflight_repeat_destination, repeat_to_path, LargeRepeatLimits, LargeRepeatResult};
 use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, owned_staging_dir, render_options, stage_render, RenderImageEvidence, RenderSession};
 
 const DEFAULT_RECYCLE: u64 = 250;
@@ -37,6 +38,10 @@ pub fn execute_json(job_json: &str, opts: &PlannerOptions) -> Result<Vec<u8>, Ya
 
 /// Execute a validated neutral job → PDF bytes (full planner semantics).
 pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfError> {
+    execute_controlled(input, opts, &AtomicBool::new(false))
+}
+
+pub(crate) fn execute_controlled(input: &Value, opts: &PlannerOptions, cancel: &AtomicBool) -> Result<Vec<u8>, YamPdfError> {
     let job = validate_job(input)?;
     let recycle = input.get("recycleEvery").and_then(|v| v.as_u64())
         .or(opts.recycle_every)
@@ -44,11 +49,11 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
     match job {
         Job::Render(doc) => {
             let policy = doc.image_optimization.clone();
-            let parts = run_documents(&[doc], recycle, opts)?;
+            let parts = run_documents(&[doc], recycle, opts, cancel, "render")?;
             optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &policy, "render")
         }
         Job::Batch(docs) => {
-            let parts = run_documents(&docs, recycle, opts)?;
+            let parts = run_documents(&docs, recycle, opts, cancel, "renderBatch")?;
             let parts = parts.into_iter().zip(&docs).map(|(bytes, doc)| {
                 optimize_owned_rendered_pdf(bytes, &doc.image_optimization, "renderBatch")
             }).collect::<Result<Vec<_>, _>>()?;
@@ -89,7 +94,7 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             // checked on its own FIRST, so that an absurd count is refused
             // before the render, and the total is checked after it, because
             // only the document knows how many pages it has.
-            let parts = run_documents(&[source], recycle, opts)?;
+            let parts = run_documents(&[source], recycle, opts, cancel, "repeat")?;
             let single = optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &source_policy, "repeat")?;
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
             let total = pages.saturating_mul(count);
@@ -111,17 +116,21 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
 /// Execute a render job once and return bounded, URL-free image metadata beside
 /// the same PDF bytes. Callers opt in; the normal planner path is unchanged.
 pub fn execute_with_image_evidence(input: &Value, opts: &PlannerOptions) -> Result<(Vec<u8>, Value), YamPdfError> {
+    execute_with_image_evidence_controlled(input, opts, &AtomicBool::new(false))
+}
+
+pub(crate) fn execute_with_image_evidence_controlled(input: &Value, opts: &PlannerOptions, cancel: &AtomicBool) -> Result<(Vec<u8>, Value), YamPdfError> {
     let job = validate_job(input)?;
     let (pdf, documents, repeated, batch_matched) = match job {
         Job::Render(doc) => {
-            let mut rendered = run_documents_with_evidence(&[doc.clone()], input.get("recycleEvery").and_then(Value::as_u64).or(opts.recycle_every).unwrap_or(DEFAULT_RECYCLE), opts)?;
+            let mut rendered = run_documents_with_evidence(&[doc.clone()], input.get("recycleEvery").and_then(Value::as_u64).or(opts.recycle_every).unwrap_or(DEFAULT_RECYCLE), opts, cancel, "render")?;
             let item = rendered.remove(0);
             let pdf = optimize_owned_rendered_pdf(item.pdf, &doc.image_optimization, "render")?;
             (pdf, vec![EvidenceDocument { source_ordinal: 0, evidence: item.evidence }], false, false)
         }
         Job::Batch(docs) => {
             let recycle = input.get("recycleEvery").and_then(Value::as_u64).or(opts.recycle_every).unwrap_or(DEFAULT_RECYCLE);
-            let rendered = run_documents_with_evidence(&docs, recycle, opts)?;
+            let rendered = run_documents_with_evidence(&docs, recycle, opts, cancel, "renderBatch")?;
             let mut parts = Vec::with_capacity(rendered.len());
             let mut evidence = Vec::with_capacity(rendered.len());
             for (source_ordinal, (item, doc)) in rendered.into_iter().zip(&docs).enumerate() {
@@ -137,7 +146,7 @@ pub fn execute_with_image_evidence(input: &Value, opts: &PlannerOptions) -> Resu
         }
         Job::RepeatCount { source, count } => {
             let recycle = input.get("recycleEvery").and_then(Value::as_u64).or(opts.recycle_every).unwrap_or(DEFAULT_RECYCLE);
-            let mut rendered = run_documents_with_evidence(&[source.clone()], recycle, opts)?;
+            let mut rendered = run_documents_with_evidence(&[source.clone()], recycle, opts, cancel, "repeat")?;
             let item = rendered.remove(0);
             let single = optimize_owned_rendered_pdf(item.pdf, &source.image_optimization, "repeat")?;
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
@@ -216,34 +225,8 @@ fn batch_page_index_map(page_counts: &[usize], interleaved: bool) -> Vec<Vec<usi
     result
 }
 
-fn run_documents_with_evidence(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) -> Result<Vec<RenderedDocument>, YamPdfError> {
-    let staging_guard = owned_staging_dir()?;
-    let staging = staging_guard.path().to_path_buf();
-    let mut out = Vec::new();
-    let mut session: Option<RenderSession> = None;
-    let mut used: u64 = 0;
-    let result = (|| -> Result<(), YamPdfError> {
-        for doc in docs {
-            let staged = stage_render(doc, &staging)?;
-            if session.is_none() || used >= recycle_every {
-                if let Some(mut s) = session.take() { s.close(); }
-                session = Some(RenderSession::start(opts.chrome.as_ref(), 30000)?);
-                used = 0;
-            }
-            let ropts = render_options(doc)?;
-            match session.as_mut().unwrap().render_staged(staged, &ropts, true) {
-                Ok(rendered) => { out.push(RenderedDocument { pdf: rendered.pdf, evidence: rendered.image_evidence }); used += 1; }
-                Err(e) => {
-                    if let Some(mut s) = session.take() { s.close(); }
-                    return Err(e);
-                }
-            }
-        }
-        Ok(())
-    })();
-    if let Some(mut s) = session.take() { s.close(); }
-    result?;
-    Ok(out)
+fn run_documents_with_evidence(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions, cancel: &AtomicBool, operation: &str) -> Result<Vec<RenderedDocument>, YamPdfError> {
+    run_documents_controlled(docs, recycle_every, opts, cancel, operation, None, true)
 }
 
 fn concat(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, YamPdfError> {
@@ -251,43 +234,55 @@ fn concat(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, YamPdfError> {
     merge(&parts, "renderBatch")
 }
 
-fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) -> Result<Vec<Vec<u8>>, YamPdfError> {
-    run_documents_with_timeout(docs, recycle_every, opts, 30_000)
+fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions, cancel: &AtomicBool, operation: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    Ok(run_documents_controlled(docs, recycle_every, opts, cancel, operation, None, false)?
+        .into_iter().map(|document| document.pdf).collect())
 }
 
-fn run_documents_with_timeout(
-    docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions, timeout_ms: u64,
-) -> Result<Vec<Vec<u8>>, YamPdfError> {
+fn run_documents_controlled(
+    docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions, cancel: &AtomicBool,
+    operation: &str, hard_deadline: Option<Instant>, include_evidence: bool,
+) -> Result<Vec<RenderedDocument>, YamPdfError> {
+    // Reject invalid geometry anywhere in a batch before provisioning Chromium.
+    let options = docs.iter().map(render_options).collect::<Result<Vec<_>, _>>()?;
+    let policy = docs.iter().map(|doc| doc.engine_policy).fold(EnginePolicy::Managed, EnginePolicy::shared);
+    let deadline = hard_deadline.map_or_else(provisioning_deadline, |limit| limit.min(provisioning_deadline()));
     let staging_guard = owned_staging_dir()?;
-    let staging = staging_guard.path().to_path_buf();
-    let mut out: Vec<Vec<u8>> = Vec::new();
+    let staging = staging_guard.path();
+    let mut out = Vec::new();
+    let mut engine = opts.chrome.clone();
     let mut session: Option<RenderSession> = None;
-    let mut used: u64 = 0;
+    let mut used = 0;
     let result = (|| -> Result<(), YamPdfError> {
-        for doc in docs {
-            let staged = stage_render(doc, &staging)?;
+        for (doc, render_options) in docs.iter().zip(&options) {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(YamPdfError::new(CANCELLED, operation, "render cancelled"));
+            }
+            if let Some(limit) = hard_deadline { file_repeat_remaining(limit, cancel)?; }
+            let staged = stage_render(doc, staging)?;
+            if engine.is_none() {
+                engine = Some(resolve_validated_engine(policy, deadline, cancel)
+                    .map_err(|error| YamPdfError::new(error.code, operation, error.message))?);
+            }
             if session.is_none() || used >= recycle_every {
-                if let Some(mut s) = session.take() { s.close(); }
-                session = Some(RenderSession::start(opts.chrome.as_ref(), timeout_ms)?);
+                if let Some(mut old) = session.take() { old.close(); }
+                let timeout_ms = match hard_deadline {
+                    Some(limit) => file_repeat_remaining(limit, cancel)?.as_millis().clamp(1, 30_000) as u64,
+                    None => 30_000,
+                };
+                session = Some(RenderSession::start(engine.as_ref(), timeout_ms)?);
                 used = 0;
             }
-            let ropts = render_options(doc)?;
-            match session.as_mut().unwrap().render_staged(staged, &ropts, false) {
-                Ok(rendered) => { out.push(rendered.pdf); used += 1; }
-                Err(e) => {
-                    // drop the session on failure; next doc starts clean
-                    if let Some(mut s) = session.take() { s.close(); }
-                    return Err(e);
-                }
-            }
+            let rendered = session.as_mut().unwrap().render_staged(staged, render_options, include_evidence)?;
+            out.push(RenderedDocument { pdf: rendered.pdf, evidence: rendered.image_evidence });
+            used += 1;
         }
         Ok(())
     })();
-    if let Some(mut s) = session.take() { s.close(); }
+    if let Some(mut session) = session.take() { session.close(); }
     result?;
     Ok(out)
 }
-
 
 pub(crate) fn file_repeat_remaining(deadline: Instant, cancel: &AtomicBool) -> Result<Duration, YamPdfError> {
     if cancel.load(Ordering::Relaxed) {
@@ -303,12 +298,12 @@ pub(crate) fn file_repeat_remaining(deadline: Instant, cancel: &AtomicBool) -> R
 pub(crate) fn execute_file_repeat(
     request: FileRepeatRequest, deadline: Instant, cancel: &AtomicBool, opts: &PlannerOptions,
 ) -> Result<LargeRepeatResult, YamPdfError> {
-    let remaining = file_repeat_remaining(deadline, cancel)?;
-    let timeout_ms = remaining.as_millis().clamp(1, 30_000) as u64;
-    let policy = request.source.image_optimization.clone();
-    let rendered = run_documents_with_timeout(&[request.source], DEFAULT_RECYCLE, opts, timeout_ms);
     file_repeat_remaining(deadline, cancel)?;
-    let source = optimize_owned_rendered_pdf(rendered?.remove(0), &policy, "repeat")?;
+    preflight_repeat_destination(&request.output, request.overwrite)?;
+    let policy = request.source.image_optimization.clone();
+    let rendered = run_documents_controlled(&[request.source], DEFAULT_RECYCLE, opts, cancel, "repeat", Some(deadline), false);
+    file_repeat_remaining(deadline, cancel)?;
+    let source = optimize_owned_rendered_pdf(rendered?.remove(0).pdf, &policy, "repeat")?;
     let limits = LargeRepeatLimits {
         max_duration: file_repeat_remaining(deadline, cancel)?,
         ..LargeRepeatLimits::default()

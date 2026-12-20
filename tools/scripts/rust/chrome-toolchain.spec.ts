@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chromeTestPath, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { chromeTestPath, managedChromeTarget, nativeManagedChromePath } from '../../../libs/native/chrome-toolchain.helper.ts';
 
 test('uses the native package target for each managed browser pin', () => {
 	const x64 = managedChromeTarget('linux-x64-glibc');
@@ -19,4 +19,8 @@ test('uses the native package target for each managed browser pin', () => {
 test('keeps the existing precedence of the explicit engine variables', () => {
 	expect(chromeTestPath('/repo', { YAMPDF_ENGINE: 'selected-engine', YAMPDF_CHROME: 'selected-chrome' })).toBe('selected-engine');
 	expect(chromeTestPath('/repo', { YAMPDF_CHROME: 'selected-chrome' })).toBe('selected-chrome');
+});
+
+test('never lets an explicit engine invoke the native path resolver', () => {
+	expect(nativeManagedChromePath('/repo', { YAMPDF_ENGINE: 'selected-engine' })).toBeUndefined();
 });

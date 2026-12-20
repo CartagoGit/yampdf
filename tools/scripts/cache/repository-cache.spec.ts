@@ -55,8 +55,20 @@ linuxTest('grace protects new entries and stale inactive generated fixtures are 
  const keyValue = 'fixture-00000000-0000-0000-0000-000000000001';
  const path = markRepositoryCache(root, 'generated-test-tmp', keyValue, false, now - 2 * CACHE_POLICY.graceMs);
  const result = pruneRepositoryCaches(root, script, undefined, now);
- expect(result.filter(entry => entry.removed).map(entry => entry.key)).toEqual([keyValue]);
+ expect(result.filter(entry => entry.removed).map(entry => entry.key)).toEqual([key(3), keyValue]);
  expect(existsSync(path)).toBe(false);
+}));
+
+linuxTest('same-day inactive Cargo fingerprints are swept while current and newest remain', () => fixture(root => {
+ const now = Date.now();
+ for (const n of [1, 2, 3, 4, 5]) {
+  const path = markRepositoryCache(root, 'all-targets', key(n), false, now - n);
+  writeFileSync(join(path, 'build-output'), 'same-day target');
+ }
+ const result = pruneRepositoryCaches(root, script, key(1), now);
+ expect(result.filter(entry => entry.removed).map(entry => entry.key)).toEqual([key(3), key(4), key(5)]);
+ expect(existsSync(join(cacheRoot(root, 'all-targets'), key(1)))).toBe(true);
+ expect(existsSync(join(cacheRoot(root, 'all-targets'), key(2)))).toBe(true);
 }));
 
 linuxTest('a held kernel lock protects an old Cargo target even with a dead owner record', async () => {

@@ -771,18 +771,9 @@ fn handle_with_context(
             return Ok(ok_json(&json!({"path": saved.to_string_lossy()})));
         }
         if op == "render" || op == "renderBatch" || op == "repeat" {
-            // The engine is resolved HERE, when the job asks for it. A save,
-            // a merge or an inspection must not pay for the verification of
-            // a 216 MB binary, and an engine that cannot be proven must not
-            // block the operations that do not need it.
-            let resolved = match engine {
-                Some(engine) => engine.clone(),
-                None => {
-                    crate::engine::engine_service::ensure_engine_with_source("pinned")
-                        .map_err(|e| YamPdfError::new(e.code, &op, e.message))?
-                }
-            };
-            let opts = PlannerOptions { chrome: Some(resolved), recycle_every: None };
+            // The validated planner owns engine selection and reuses the
+            // approved engine through every recycled session.
+            let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
             if let Some((request, deadline)) = file_repeat {
                 let copies = request.count;
                 let result = execute_file_repeat(request, deadline, cancel, &opts)?;
@@ -800,7 +791,7 @@ fn handle_with_context(
                 })));
             }
             if include_image_evidence {
-                let (pdf, mut evidence) = crate::render::planner_service::execute_with_image_evidence(&job, &opts)?;
+                let (pdf, mut evidence) = crate::render::planner_service::execute_with_image_evidence_controlled(&job, &opts, cancel)?;
                 let encoded = serde_json::to_vec(&evidence).map_err(|_| YamPdfError::new("IO_ERROR", &op, "image evidence serialization failed"))?;
                 if encoded.len() > image_evidence_limits().metadata_bytes {
                     evidence = json!({"schemaVersion":1,"available":false,"reason":"metadataLimit"});
@@ -809,7 +800,7 @@ fn handle_with_context(
                 frames.extend_from_slice(&ok_json(&evidence));
                 return Ok(frames);
             }
-            return Ok(ok_pdf(&execute(&job, &opts)?));
+            return Ok(ok_pdf(&crate::render::planner_service::execute_controlled(&job, &opts, cancel)?));
         }
         let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
         Ok(ok_pdf(&execute(&job, &opts)?))

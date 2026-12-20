@@ -108,6 +108,27 @@ struct PageLevel {
     span: u64,
 }
 
+/// Validate the destination before rendering or publishing.
+pub(crate) fn preflight_repeat_destination(output: &Path, overwrite: bool) -> Result<&Path, YamPdfError> {
+    let parent = output.parent().filter(|path| !path.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    if !parent.is_dir() {
+        return Err(error(RESOURCE_MISSING, format!("output directory does not exist: {}", parent.display())));
+    }
+    match fs::symlink_metadata(output) {
+        Ok(_) if !overwrite => return Err(YamPdfError::new(IO_ERROR, "save", format!(
+            "refusing to overwrite existing file (pass overwrite:true): {}", output.display(),
+        ))),
+        Ok(metadata) if metadata.is_dir() => return Err(YamPdfError::new(IO_ERROR, "save", format!(
+            "output path is a directory: {}", output.display(),
+        ))),
+        Ok(_) => {},
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {},
+        Err(error) => return Err(YamPdfError::new(IO_ERROR, "save", format!("inspect output: {error}"))),
+    }
+    Ok(parent)
+}
+
 /// Write exact copies in document order without retaining the repeated PDF or
 /// its page dictionaries in memory. The new catalog includes visual pages and
 /// page-local links. Document-level forms, outlines and tagging are not copied.
@@ -139,16 +160,7 @@ pub fn repeat_to_path(
             "repeat count {copies} exceeds configured page or object limit {output_page_limit}",
         )));
     }
-    let parent = output.parent().filter(|path| !path.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    if !parent.is_dir() {
-        return Err(error(RESOURCE_MISSING, format!("output directory does not exist: {}", parent.display())));
-    }
-    if !overwrite && output.exists() {
-        return Err(YamPdfError::new(IO_ERROR, "save", format!(
-            "refusing to overwrite existing file (pass overwrite:true): {}", output.display(),
-        )));
-    }
+    let parent = preflight_repeat_destination(output, overwrite)?;
 
     let mut document = load_merge_source(source, OPERATION, 0, limits.max_decompressed_stream_bytes)?;
     if document.objects.len() > limits.max_objects {
