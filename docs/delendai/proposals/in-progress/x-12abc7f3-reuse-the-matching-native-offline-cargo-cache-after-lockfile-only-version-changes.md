@@ -2,7 +2,7 @@
 id: x-12abc7f3
 title: "Reuse the matching native offline Cargo cache after lockfile-only version changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
