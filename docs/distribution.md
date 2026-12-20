@@ -204,6 +204,8 @@ Add its release identity and path to the component catalog, then declare its arc
 
 ## Independent PHP versions in the same repository
 
+When a newly certified core release supplies its public worker assets, run `bun run release:adopt-php-worker --tag=vPROJECT_VERSION` to verify the exact GitHub release manifest, checksums and build receipts. Add `--apply` inside the owned Delendai worktree to adopt a newer core. A project release carrying the same core leaves the PHP worker pin untouched. The release engine then computes the PHP version and generated core compatibility before its installed-default qualification.
+
 For corrected future PHP releases the root `composer.json` version is generated
 from the PHP component by the Release Engine. Consumers use the ordinary
 `yampdf/yampdf` package; no additional repository or branch is required.
