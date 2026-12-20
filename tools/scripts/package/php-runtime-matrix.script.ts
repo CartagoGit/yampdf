@@ -132,7 +132,7 @@ require ${JSON.stringify(join(consumer, 'vendor/autoload.php'))};
 $pdf = \YamPdf\render(['html' => '<main>PHP RUNTIME MATRIX COLD</main>', 'size' => 'A5']);
 if (!is_string($pdf) || substr($pdf, 0, 5) !== '%PDF-') { exit(18); }
 file_put_contents(${JSON.stringify(join(consumer, 'default.pdf'))}, $pdf);
-$info = \\YamPdf\\inspect(${JSON.stringify(join(consumer, 'default.pdf'))});
+$info = \YamPdf\inspect(${JSON.stringify(join(consumer, 'default.pdf'))});
 if (($info['pages'] ?? 0) !== 1 || abs(($info['boxesMm'][0]['w'] ?? 0) - 148) > 1 || abs(($info['boxesMm'][0]['h'] ?? 0) - 210) > 1) { exit(20); }
 `);
 	run(php, [phpScript], consumer, env);
