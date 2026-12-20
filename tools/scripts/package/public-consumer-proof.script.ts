@@ -8,13 +8,15 @@ import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.ser
 import { git, ROOT } from '../release/engine/git.helper.ts';
 import { composerVersions, normalizedPhpVersion, readPublicMetadata, type RegistryRead } from '../release/engine/composer-metadata.service.ts';
 import { consumerRecord, validatePublicConsumerReceipt, type PublicConsumerExpectation } from './public-consumer-receipt.service.ts';
+import { validatePythonConsumerReceipt } from './public-consumer-receipt.service.ts';
+import { admitPythonCandidate, proveInstalledPython, pythonProofBaseDependencies, pythonProducerInputsSha256, writePythonProof } from './python-consumer-proof.service.ts';
 
-export const PUBLIC_PROOF_USAGE = 'Use npm|php VERSION CERTIFIED_COMMIT --output=ABS_NEW_CHECKPOINT_JSON [--exact (PHP only)] [--live]; default is an inert plan';
+export const PUBLIC_PROOF_USAGE = 'Use npm|php|python VERSION CERTIFIED_COMMIT --output=ABS_NEW_CHECKPOINT_JSON [--exact (PHP only)] [--candidate=DIR --promotion=ORIGINAL_PR (Python only)] [--live]; default is an inert plan';
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
 const platform = 'linux-x64-glibc';
 const sha = (data: Uint8Array | string) => createHash('sha256').update(data).digest('hex');
-export interface PublicProofOptions { kind: 'npm' | 'php'; version: string; commit: string; exact: boolean; live: boolean; output: string }
+export interface PublicProofOptions { kind: 'npm' | 'php' | 'python'; version: string; commit: string; exact: boolean; live: boolean; output: string; candidate?: string; promotion?: number }
 export interface PublicProofDependencies {
 	read: RegistryRead;
 	git: typeof git;
@@ -30,19 +32,23 @@ const defaultDependencies: PublicProofDependencies = {
 export function parsePublicConsumerProofArgs(args: readonly string[]): PublicProofOptions | null {
 	if (args.length === 1 && args[0] === '--help') return null;
 	const [kind, version, commit, ...flags] = args;
-	if ((kind !== 'npm' && kind !== 'php') || !VERSION.test(version ?? '') || (version?.length ?? 0) > 64 || !COMMIT.test(commit ?? '')) throw new Error(PUBLIC_PROOF_USAGE);
+	if ((kind !== 'npm' && kind !== 'php' && kind !== 'python') || !VERSION.test(version ?? '') || (version?.length ?? 0) > 64 || !COMMIT.test(commit ?? '')) throw new Error(PUBLIC_PROOF_USAGE);
 	const values = new Map<string, string>();
 	for (const flag of flags) {
 		const index = flag.indexOf('=');
 		const key = index < 0 ? flag : flag.slice(0, index);
 		const value = index < 0 ? '' : flag.slice(index + 1);
-		if (!['--live', '--exact', '--output'].includes(key) || values.has(key)
-			|| (key !== '--output' && index >= 0)) throw new Error(PUBLIC_PROOF_USAGE);
+		if (!['--live', '--exact', '--output', '--candidate', '--promotion'].includes(key) || values.has(key)
+			|| (!['--output', '--candidate', '--promotion'].includes(key) && index >= 0)) throw new Error(PUBLIC_PROOF_USAGE);
 		values.set(key, value);
 	}
 	const output = values.get('--output');
-	if (!output || !isAbsolute(output) || (kind === 'npm' && values.has('--exact'))) throw new Error(PUBLIC_PROOF_USAGE);
-	return { kind, version: version!, commit: commit!, exact: values.has('--exact'), live: values.has('--live'), output };
+	if (!output || !isAbsolute(output) || (kind !== 'php' && values.has('--exact'))) throw new Error(PUBLIC_PROOF_USAGE);
+	if (kind === 'python') {
+		if (!values.get('--candidate') || !/^[1-9]\d*$/u.test(values.get('--promotion') ?? '') || !Number.isSafeInteger(Number(values.get('--promotion')))) throw new Error(PUBLIC_PROOF_USAGE);
+	} else if (values.has('--candidate') || values.has('--promotion')) throw new Error(PUBLIC_PROOF_USAGE);
+	return { kind, version: version!, commit: commit!, exact: values.has('--exact'), live: values.has('--live'), output,
+		...(kind === 'python' ? { candidate: values.get('--candidate')!, promotion: Number(values.get('--promotion')) } : {}) };
 }
 
 /** An output is new, private and below this checkout's ignored checkpoint root. Never follow symlinks. */
@@ -80,7 +86,7 @@ function verifyPublicTags(options: PublicProofOptions, root: string, readGit: ty
 }
 
 /** Bounded official asset download with an explicit redirect allowlist; signed URLs never enter receipts. */
-async function readOfficialManifest(tag: string, read: RegistryRead): Promise<Buffer> {
+export async function readOfficialManifest(tag: string, read: RegistryRead): Promise<Buffer> {
 	let url = `https://github.com/CartagoGit/yampdf/releases/download/${tag}/worker-assets.json`;
 	const controller = new AbortController();
 	const timer = setTimeout(() => controller.abort(), 30_000);
@@ -118,6 +124,24 @@ async function readOfficialManifest(tag: string, read: RegistryRead): Promise<Bu
 }
 
 export async function producePublicConsumerProof(options: PublicProofOptions, root = ROOT, dependencies = defaultDependencies): Promise<Record<string, unknown>> {
+	if (options.kind === 'python') {
+		ensure(options.live === true && !options.exact && options.candidate && Number.isSafeInteger(options.promotion)
+			&& Number(options.promotion) > 0 && VERSION.test(options.version) && COMMIT.test(options.commit), 'Explicit public Python identity/--live required');
+		assertPublicProofOutput(root, options.output);
+		const deps = { ...pythonProofBaseDependencies, read: dependencies.read, git: dependencies.git,
+			toolbox: dependencies.toolbox, fixture: dependencies.createFixture, remove: dependencies.removeFixture,
+			readManifest: (tag: string) => readOfficialManifest(tag, dependencies.read) };
+		const candidate = await admitPythonCandidate({ directory: options.candidate, tag: `python/v${options.version}`, promotion: options.promotion! }, root, deps);
+		ensure(candidate.version === options.version && candidate.commit === options.commit, 'Public Python request differs from certified package source');
+		const proof = await proveInstalledPython('public', candidate, root, deps);
+		if (proof.result === 'passed') validatePythonConsumerReceipt(proof, { kind: 'python', origin: 'public', version: candidate.version,
+			commit: candidate.commit, archives: candidate.archives, worker: candidate.worker,
+			engine: { version: candidate.enginePin.version, archiveSha256: candidate.enginePin.targets['linux-x64-glibc']!.sha256 },
+			producerInputsSha256: pythonProducerInputsSha256(), workerManifestSha256: sha(candidate.manifestBytes), receiptSha256: candidate.receiptSha256 });
+		writePythonProof(options.output, proof);
+		return proof;
+	}
+
 	ensure(options.live === true && (options.kind === 'npm' || options.kind === 'php')
 		&& VERSION.test(options.version) && options.version.length <= 64 && COMMIT.test(options.commit)
 		&& typeof options.exact === 'boolean' && !(options.kind === 'npm' && options.exact), 'Explicit --live and canonical public identity are required');
