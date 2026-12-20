@@ -2,7 +2,7 @@
 id: f-671e2fe8
 title: "Guard exact crates.io bootstrap and trusted publication"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
