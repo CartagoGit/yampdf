@@ -226,10 +226,12 @@ repointed. Prior public stable versions remain immutable even after maintainer
 soft-deletion. Public collision/deletion observations must remain separate from
 local Composer fixtures and must be reconciled before public correction.
 
-This change does not publish a corrected package or mutate the currently indexed
-Packagist versions. The owner can soft-delete incorrect historical Packagist
-listings after a corrected certified alias is available, preserving public Git
-history. Cold first-render provisioning has its own acceptance gates.
+The initial public correction is complete. The independently certified PHP alias,
+public package identity and ordinary default-consumer evidence are recorded in
+`publicationReceipts.php` in the release ledger. Historical incorrect listings
+were soft-deleted after exact-version installation and rendering succeeded;
+their immutable version reservations and Git tags remain. Subsequent PHP releases
+follow the same qualification and public verification process.
 
 Numeric Composer aliases now require `installed-default-render-v1` qualification.
 The offline release plan exposes `components[].composerAlias`; the durable
@@ -282,8 +284,8 @@ incomplete receipts do not qualify. The current runner measures inert import,
 cold default A5 HTML, qpdf/text oracles, disconnected warm reuse, official worker
 and activated browser digests, process cleanup and removed scratch. Its receipt
 files must be bounded, owner-held, regular and recent. No package is installed
-by the cleanup helper. Land the held x13 observer correction and S3 ledger before
-using this helper; missing dependencies fail closed. PHP public exact-version
+by the cleanup helper. The observation and reservation ledger must be present before using this
+helper; missing dependencies fail closed. PHP public exact-version
 installation must already have passed. An unrelated pending npm publication
 does not block correction of the PHP listings. Optional `--npm-proof=FILE`
 validates an additional npm public-default receipt when supplied; it is not a
