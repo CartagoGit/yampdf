@@ -30,7 +30,7 @@ function idleSample(subscribed: boolean, start: number, elapsedMs: number, sourc
 }
 
 beforeAll(async () => {
-	fixture = createRepositoryFixture(join(import.meta.dir, '../../..'));
+	fixture = createRepositoryFixture(join(import.meta.dir, '../../..'), false);
 	const client = join(fixture, 'client');
 	for (const directory of ['client/styles', 'application', 'libs']) {
 		mkdirSync(join(fixture, directory), { recursive: true });
