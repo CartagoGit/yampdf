@@ -2,7 +2,7 @@
 id: f-aa63255c
 title: "Stream large local Preview merge selections across bounded requests"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-20
@@ -45,9 +45,10 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
 - review-implementer: gpt-6.2-sol
 - review-reviewer: gpt-5.6-luna
 - review-log: approved by gpt-5.6-luna — verified at 67f92e158, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 2/2: (1) Independent focused run: 24 pass, 0 fail, 356 assertions. Cases pass for ordered multi-request digest/publication, cancellation/timeout/idle/stale/stop cleanup… (2) Independent typecheck exited 0 and validate PASS. — Independent Luna review of exact bounded multi-request merge sources 67f92e158 and 3d9cff39891f78dc31e54f3d409192045bc473d1 on canonical product 130aa4faf99626b12caf1be98c86a23186fa8140. No production/registry action; no heavy browser stress.
+- shipped-in: `130aa4faf996`
 
 ### S2 — Expose explicit large-batch mode and progress in the merge editor
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/src/domain/document-publication.model.ts`, `apps/preview/src/server/local-file-merge-session.service.ts`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`
 - **Gate**: e2e
@@ -58,6 +59,10 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
   - "Run `bun run typecheck` and `bun run validate`."
   - "Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --timeout 60000 --bail`; prove native aggregate queue limit, default consent false and framed threshold, exact upload receipt validation, no eager file reads, and full previous/current publication preservation."
   - "Run exact real `YAMPDF_PREVIEW_MULTIREQUEST_STRESS=1 bun test apps/preview/tests/merge-performance.spec.ts --test-name-pattern "multi-request" --bail` using a corpus whose actual framed bytes exceed 192 MiB, recording upload group acknowledgments, actual range/display and full export identity with independent pypdf/qpdf proof."
+- ledger: {"activeMs":138182,"agent":"gpt-6.2-sol","at":"2026-12-20T08:09:14.182Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aa63255c-S2/stream-large-local-preview-merge-selections","wallMs":1803182}
+- shipped-in: `41af5bb3f384`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 5 pass apps/preview/tests/merge-performance.spec.ts @d4fac82
 
 ## acceptance
