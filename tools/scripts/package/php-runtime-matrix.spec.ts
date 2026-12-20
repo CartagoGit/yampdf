@@ -10,7 +10,8 @@ test('PHP runtime matrix declares the empirical version and platform lanes', asy
 		expect(workflow).toContain(`php: '${version}'`);
 	}
 	for (const platform of ['ubuntu-24.04', 'macos-15', 'macos-15-intel', 'windows-2022']) expect(workflow).toContain(platform);
-	expect(workflow).toContain('shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f');
+	expect(workflow).toContain('shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a');
+	expect(workflow).toContain('verbose: true');
 	expect(workflow).toContain('fetch-depth: 0');
 	expect(workflow).toContain('fetch-tags: true');
 	expect(workflow).not.toContain('YAMPDF_EXPECTED_WORKER_TAG');
@@ -21,7 +22,8 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 	const script = await readFile(join(root, 'tools/scripts/package/php-runtime-matrix.script.ts'), 'utf8');
 	for (const evidence of [
 		"run(composerCommand, ['install'",
-		"packageRow?.source?.reference !== sourceCommit",
+		"packageRow?.dist?.reference !== sourceCommit",
+		"packageRow?.dist?.url !== expectedArchiveUrl",
 		"git', ['clone', '--quiet', '--no-hardlinks'",
 		"type: 'package'",
 		"pathToFileURL(archive).href",
@@ -29,7 +31,8 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 		"cat-file', '-t', `refs/tags/${workerManifest.releaseTag}`",
 		"activation.sha256 !== browserTarget.sha256",
 		"pdfBytes.subarray(0, 5)",
-		"YamPdf\\\\inspect",
+		"String.raw`<?php",
+		"YamPdf\\inspect",
 		"warmIsolation: 'offline-policy-and-managed-cache-reuse",
 		"workerTransport: 'managed-manifest-default'",
 		"warmOffline: true",
