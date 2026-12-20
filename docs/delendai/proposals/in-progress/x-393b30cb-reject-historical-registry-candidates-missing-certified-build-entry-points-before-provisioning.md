@@ -2,7 +2,7 @@
 id: x-393b30cb
 title: "Reject historical registry candidates missing certified build entry points before provisioning"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
