@@ -71,6 +71,8 @@ test('ordinary root Composer tags resolve the adapter while component identity s
 		const lock = JSON.parse(await readFile(join(root, 'consumer/composer.lock'), 'utf8')) as { packages: Array<{ name: string; version: string }> };
 		const packageRow = lock.packages.find(({ name }) => name === 'yampdf/yampdf');
 		expect(packageRow?.version).toBe('v0.23.0');
+		const legacyVersions = JSON.parse(composer(root, 'show', '--all', '--working-dir=/work/consumer', '--format=json', 'yampdf/yampdf')).versions as string[];
+		expect(legacyVersions).toContain(`dev-${git(join(root, 'repo'), 'branch', '--show-current')}`);
 		expect(packageRow?.version).not.toBe(componentVersion);
 		expect(await Bun.file(join(root, 'consumer/vendor/yampdf/yampdf/root-only.marker')).exists()).toBeTrue();
 		expect(await Bun.file(join(root, 'consumer/vendor/yampdf/yampdf/product/yampdf/bindings/php/src/Client.php')).exists()).toBeTrue();
@@ -99,7 +101,7 @@ test('explicit root PHP version makes ordinary Composer select the numeric alias
  try {
   const repo = join(root, 'repo');
   await mkdir(repo); await mkdir(join(root, 'consumer'));
-  git(repo, 'init', '-q');
+  git(repo, 'init', '-q', '-b', 'develop');
   await writeFile(join(repo, 'README.md'), 'historical source without root Composer metadata');
   git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'historical'); git(repo, 'tag', 'v0.12.1');
   const actual = JSON.parse(await readFile(join(process.cwd(), 'composer.json'), 'utf8'));
@@ -120,6 +122,7 @@ test('explicit root PHP version makes ordinary Composer select the numeric alias
   const versions = composer(root, 'show', '--all', '--working-dir=/work/consumer', '--format=json', 'yampdf/yampdf');
   const available = JSON.parse(versions).versions as string[];
   expect(available).toContain('0.12.1'); expect(available).not.toContain('v0.37.0');
+  expect(available).toContain('dev-develop');
   php(root, '-r', 'require "/work/consumer/vendor/autoload.php"; if (!class_exists("YamPdf\\\\Client")) exit(17);');
  } finally { await rm(root, { recursive: true, force: true }); }
 }, 60_000);

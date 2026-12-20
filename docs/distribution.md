@@ -120,15 +120,15 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Packagist derives the package version from the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
+YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Corrected releases derive the root package version from the PHP component and expose a plain numeric Composer alias, independent of the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
 
 Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then complete Packagist setup once.
 
 1. Sign in to Packagist with GitHub and select **Submit**.
 2. Enter `https://github.com/CartagoGit/yampdf` and submit it.
-3. Open `yampdf/yampdf`, verify that the project tag is indexed, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
+3. Open `yampdf/yampdf`, verify that the exact bare numeric PHP alias is indexed at the same certified commit as its php/v component tag, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
 
-After Packagist indexes the verified project tag, install it in a PHP, Symfony or Laravel project.
+After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
 
 ```sh
 composer require yampdf/yampdf
