@@ -53,7 +53,7 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
   - "Run `bun tools/scripts/package/php-runtime-matrix.script.ts` in each selected hosted PHP lane and require Composer install, lock source revision, worker operation, default render, PDF validity, and no leftover process/cache outside the isolated fixture."
   - "Run `.github/workflows/php-runtime-matrix.yml` with the declared Linux 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 matrix plus feasible macOS/Windows lanes; upload one receipt per lane and report unsupported runner/version combinations honestly."
   - "Run `bun run typecheck` and `bun run validate`."
-- shipped-in: `048148f8d4eb`
+- shipped-in: `f0fc7446f7de`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
 
