@@ -30,7 +30,7 @@ Independent review of r-8ca11248 found that direct realpath and a private leaf d
 
 ### S1 — Verify trusted POSIX directory ancestry and recheck before cleanup
 - **Status**: pending
-- **Files**: `tools/scripts/cache/checkpoint-artifact.service.ts`, `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/checkpoint-artifact.spec.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `docs/repository-cache-lifecycle.md`
+- **Files**: `tools/scripts/cache/checkpoint-artifact.service.ts`, `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/checkpoint-artifact.spec.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `tools/scripts/benchmark/file-merge-stress.service.ts`, `docs/repository-cache-lifecycle.md`
 - **Gate**: type
 - **Decisions**: Reuse repository cache ownership checks. Verify each ancestor root-down is a direct directory owned by the current account or root; reject group/world-writable ancestors unless sticky and trusted, ensuring sticky protection applies to trusted child entries. Validate before creation and before receipt writes or recursive deletion; preserve exact identity and marker validation. Reject writable artifacts and hardlinked marker paths. Keep unavailable ownership proof conservative and preserve all artifacts on failure.
 - acceptance:
