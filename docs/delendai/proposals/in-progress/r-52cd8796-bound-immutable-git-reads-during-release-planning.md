@@ -2,7 +2,7 @@
 id: r-52cd8796
 title: "Bound immutable Git reads during release planning"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
