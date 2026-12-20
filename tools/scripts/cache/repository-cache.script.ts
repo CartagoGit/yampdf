@@ -2,7 +2,7 @@
 import { dirname, join, resolve } from 'node:path';
 import { cacheLockPath, inventoryRepositoryCaches, markRepositoryCache, pruneLockedRepositoryEntry, pruneRepositoryCaches, type CacheKind } from './repository-cache.service.ts';
 import { compactLockedReleaseCandidate, compactReleaseCandidates } from './release-candidate-cache.service.ts';
-import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
+import { cargoTargetIdentity } from '../rust/rust-target-identity.service.ts';
 import { inventoryHistoricalCheckpoints, retryDefaultStressProofs, retryInterruptedStressProof, retryOwnedStressProofs } from './checkpoint-artifact.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 const script = import.meta.path;
@@ -37,7 +37,7 @@ try {
   const git = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: checkout });
   if (git.exitCode !== 0) throw new Error('Cannot identify the shared repository');
   const root = dirname(git.stdout.toString().trim());
-  const current = rustTargetIdentity(root, productPaths(root).core) ?? undefined;
+  const current = cargoTargetIdentity(root, productPaths(root).core, 'debug') ?? undefined;
   const checkpoints = await inventoryHistoricalCheckpoints(root);
   let stressProofsCompacted = 0;
   if (action === '--prune') {

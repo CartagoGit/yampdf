@@ -44,14 +44,14 @@ function run(): number {
 	}
 	const identity = sharedRoot ? cargoTargetIdentity(root, core, 'debug') : null;
 	if (sharedRoot && identity && process.platform === 'linux'
-        && Bun.spawnSync(['flock', '--version']).exitCode === 0
+        && Bun.which('flock')
         && (!existsSync(join(cacheRoot(sharedRoot, 'all-targets'), identity)) || isOwnedRepositoryCache(sharedRoot, 'all-targets', identity))) {
         const lifecycle = join(root, 'tools/scripts/cache/repository-cache.script.ts');
         const target = join(cacheRoot(sharedRoot, 'all-targets'), identity);
         try {
             return Bun.spawnSync([process.execPath, lifecycle, '--run-target', sharedRoot, identity, '--',
                 'cargo', 'check', '--locked', '--all-targets', '--manifest-path', coreManifest, '--target-dir', target],
-                { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode;
+                { cwd: core, stdout: 'inherit', stderr: 'inherit' }).exitCode;
         } finally {
             // Failures to reclaim space must never invalidate a successful compiler check.
             try { pruneRepositoryCaches(sharedRoot, lifecycle, identity); }
@@ -62,7 +62,7 @@ function run(): number {
         ? createRepositoryFixture(sharedRoot ?? root)
         : mkdtempSync(join(tmpdir(), 'yampdf-all-targets-'));
 	try {
-		return cargoCheck(root, coreManifest, target);
+		return cargoCheck(core, coreManifest, target);
 	} finally {
 		rmSync(target, { recursive: true, force: true });
 	}

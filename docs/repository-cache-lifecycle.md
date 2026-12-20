@@ -59,20 +59,29 @@ eligible for later cleanup. No automatic adoption of pre-existing caches occurs.
 Ordinary Rust build, test and parity entrypoints use the same owned target
 namespace. A cache key combines clean tracked Rust inputs, host platform and
 architecture, Cargo/rustc identity, profile and output-affecting build
-environment. Cargo serializes feature variants under that key and keeps its
-normal fingerprints. The library, worker and engine are staged from a
-successful build, then individually replaced at their existing
-`product/yampdf/core/target/<profile>` paths while the target lock is still
-held. Failed builds leave the existing canonical artifacts in place. Engine
+environment and the relevant Cargo configuration bytes, including ancestor
+and user configuration outside the tracked repository. Cargo serializes feature
+variants under that key and keeps its normal fingerprints. The library, worker
+and engine are staged from a successful build, then replaced at their existing
+`product/yampdf/core/target/<profile>` paths under an independent canonical
+profile lock, so different target fingerprints cannot interleave publication.
+Every replacement is staged before the first rename. A rename failure restores
+the previous output set; a failed rollback preserves its backup evidence. Engine
 and image-corpus builds use the same route; package, candidate and signing
 outputs keep their own lifecycle.
 
-Dirty Rust inputs, a custom target directory or target triple, an unsafe or
-unmarked cache, unavailable Linux `flock`, and non-Linux hosts retain Cargo's
-existing unshared target behavior. The all-target check keeps its disposable
-fixture and temporary-directory fallback. Cleanup runs after successful and
-failed commands; cleanup errors are reported without changing a successful
-compiler result. All ownership, path and retention policy remains in
+Dirty Rust inputs, an unsafe or unmarked cache, unavailable Linux `flock`,
+custom toolchain configuration and non-Linux hosts use owned disposable targets
+(the same OS-private temporary directory fallback as the all-target check on
+non-Linux hosts). Explicit caller-configured target directories remain caller
+owned; they are neither copied into the canonical target nor pruned. A cross
+target without an explicit directory uses disposable storage and stages only
+declared artifacts to its canonical target-triple profile. Completed disposable
+runs remove generated build data; uncertain process teardown preserves its
+fixture. Linux canonical publication uses a stable kernel lock. Without this
+facility, an exclusive per-profile file prevents simultaneous publication and
+is removed on normal completion; an interrupted lock is preserved rather than
+adopted without proof. All ownership, path and retention policy remains in
 `tools/scripts/cache/repository-cache.service.ts`, rather than being duplicated
 in release scripts. This is repository maintenance, not a runtime SDK eviction
 policy.

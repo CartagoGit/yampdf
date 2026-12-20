@@ -1,9 +1,10 @@
-import { randomUUID } from 'node:crypto';
-import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, renameSync, rmSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { chmodSync, closeSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, join, resolve, sep } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { cacheRoot, isOwnedRepositoryCache, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
-import { cargoTargetIdentity } from './rust-target-identity.service.ts';
+import { cacheLockPath, cacheRoot, createRepositoryFixture, isOwnedRepositoryCache, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
+import { cargoTargetIdentity, configuredCargoTargetDirectory } from './rust-target-identity.service.ts';
 
 export interface CargoCacheRun {
 	readonly cwd: string;
@@ -22,16 +23,22 @@ export interface CargoCacheResult {
 }
 
 export function canonicalBuildOutputs(cargoArgs: readonly string[]): string[] {
-	if (cargoArgs[0] !== 'build') return [];
+	const command = cargoArgs[0]?.startsWith('+') ? cargoArgs[1] : cargoArgs[0];
+	if (command !== 'build') return [];
 	const bins: string[] = [];
 	for (let index = 0; index < cargoArgs.length; index++) {
 		const argument = cargoArgs[index]!;
 		if (argument === '--bin') bins.push(cargoArgs[++index] ?? '');
 		else if (argument.startsWith('--bin=')) bins.push(argument.slice('--bin='.length));
 	}
-	const suffix = process.platform === 'win32' ? '.exe' : '';
-	if (bins.length > 0) return bins.filter(Boolean).map((name) => `${name}${suffix}`);
-	const library = process.platform === 'darwin' ? 'libyampdf.dylib' : process.platform === 'win32' ? 'yampdf.dll' : 'libyampdf.so';
+	const triple = cargoOption(cargoArgs, '--target') ?? process.env.CARGO_BUILD_TARGET;
+	const windows = triple ? triple.includes('-windows-') : process.platform === 'win32';
+	const macos = triple ? triple.includes('-apple-darwin') : process.platform === 'darwin';
+	const suffix = windows ? '.exe' : '';
+	const library = macos ? 'libyampdf.dylib' : windows ? 'yampdf.dll' : 'libyampdf.so';
+	const selectedBins = cargoArgs.includes('--bins') ? ['yampdf-worker', 'yampdf-engine'] : bins.filter(Boolean);
+	if (selectedBins.length > 0) return [...(cargoArgs.includes('--lib') ? [library] : []), ...selectedBins.map(name => `${name}${suffix}`)];
+	if (cargoArgs.includes('--lib')) return [library];
 	return [library, `yampdf-worker${suffix}`, `yampdf-engine${suffix}`];
 }
 
@@ -41,30 +48,66 @@ export function commonRepositoryRoot(root: string): string | null {
 }
 
 function outputPath(targetBase: string, profile: string, name: string): string {
-	if (!name || name.includes('\0') || name.includes('/') || name.includes('\\') || name === '.' || name === '..') {
-		throw new Error(`Invalid Cargo artifact path: ${name}`);
+	if (!/^[a-zA-Z0-9_-]{1,128}(?:\/[a-zA-Z0-9_-]{1,48})?$/u.test(profile) || !name || name.startsWith('.') || name.includes('\0') || name.includes('/') || name.includes('\\')) {
+		throw new Error(`Invalid Cargo artifact path: ${profile}/${name}`);
 	}
 	const base = resolve(targetBase, profile);
 	const destination = resolve(base, name);
-	if (destination !== base && !destination.startsWith(`${base}${sep}`)) throw new Error(`Cargo artifact escapes target profile: ${name}`);
+	if (!destination.startsWith(`${base}${sep}`)) throw new Error(`Cargo artifact escapes target profile: ${name}`);
 	return destination;
 }
 
 function safeTargetDirectory(targetBase: string, profile: string): string {
 	const base = resolve(targetBase);
 	const destination = resolve(base, profile);
-	const relativePath = destination.slice(base.length + 1);
 	let current = base;
-	for (const part of [ 'target', ...relativePath.split(sep) ]) {
-		current = part === 'target' && current === base ? base : join(current, part);
-		if (!existsSync(current)) mkdirSync(current);
+	for (const part of ['', ...profile.split('/')]) {
+		current = join(current, part);
+		try { mkdirSync(current, { mode: 0o700 }); }
+		catch (error) { if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error; }
 		const info = lstatSync(current);
-		if (!info.isDirectory() || info.isSymbolicLink()) throw new Error(`Unsafe canonical Cargo output directory: ${current}`);
+		if (!info.isDirectory() || info.isSymbolicLink() ||
+			(process.getuid && (info.uid !== process.getuid() || (info.mode & 0o022) !== 0))) {
+			throw new Error(`Unsafe canonical Cargo output directory: ${current}`);
+		}
 	}
 	return destination;
 }
 
-function publishArtifacts(core: string, target: string, profile: string, outputs: readonly string[]): void {
+/** An exclusive profile lock also serializes publishers using different Cargo fingerprints. */
+function withPublicationLock(directory: string, publish: () => void): void {
+	const lock = join(directory, '.yampdf-publish.lock');
+	const deadline = Date.now() + 30_000;
+	const wait = new Int32Array(new SharedArrayBuffer(4));
+	while (true) {
+		let descriptor: number;
+		try { descriptor = openSync(lock, 'wx', 0o600); }
+		catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== 'EEXIST' || Date.now() >= deadline) {
+				throw new Error(`Canonical Cargo artifact publication is locked: ${directory}`, { cause: error });
+			}
+			Atomics.wait(wait, 0, 0, 25);
+			continue;
+		}
+		try {
+			try { writeFileSync(descriptor, `${process.pid}\n`); }
+			finally { closeSync(descriptor); }
+			publish();
+		} finally { rmSync(lock, { force: true }); }
+		return;
+	}
+}
+
+interface StagedArtifact {
+	readonly temporary: string;
+	readonly destination: string;
+	readonly backup: string | null;
+}
+
+/** Stage complete replacements under one profile lock; restore the previous set on any rename error. */
+export function publishArtifacts(core: string, target: string, profile: string, outputs: readonly string[], replace = renameSync, alreadyLocked = false): void {
+	if (outputs.length === 0) return;
+	if (new Set(outputs).size !== outputs.length) throw new Error('Duplicate canonical Cargo artifacts');
 	const sources = outputs.map(name => {
 		const source = outputPath(target, profile, name);
 		for (const directory of [target, resolve(target, profile)]) {
@@ -75,22 +118,67 @@ function publishArtifacts(core: string, target: string, profile: string, outputs
 		if (!info.isFile() || info.isSymbolicLink()) throw new Error(`Cargo did not produce a regular artifact: ${name}`);
 		return { name, source, mode: info.mode & 0o777 };
 	});
-	const staged: Array<{ source: string; temporary: string; destination: string; mode: number }> = [];
-	try {
-		for (const item of sources) {
-			const destination = outputPath(join(core, 'target'), profile, item.name);
-			safeTargetDirectory(join(core, 'target'), profile);
-			const temporary = `${destination}.yampdf-${process.pid}-${randomUUID()}.tmp`;
-			staged.push({ source: item.source, temporary, destination, mode: item.mode });
-			copyFileSync(item.source, temporary);
-			const copy = lstatSync(temporary);
-			if (!copy.isFile() || copy.isSymbolicLink()) throw new Error(`Cargo artifact staging failed: ${item.name}`);
-			chmodSync(temporary, item.mode);
+	const canonicalTarget = join(core, 'target');
+	const directory = safeTargetDirectory(canonicalTarget, profile);
+	const transaction = () => {
+		const staged: StagedArtifact[] = [];
+		const published: StagedArtifact[] = [];
+		const retainedBackups = new Set<string>();
+		try {
+			for (const item of sources) {
+				const destination = outputPath(canonicalTarget, profile, item.name);
+				const temporary = `${destination}.yampdf-${randomUUID()}.tmp`;
+				let original: ReturnType<typeof lstatSync> | undefined;
+				try { original = lstatSync(destination); }
+				catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+				if (original && (!original.isFile() || original.isSymbolicLink())) throw new Error(`Unsafe canonical Cargo artifact: ${destination}`);
+				const backup = original ? `${destination}.yampdf-${randomUUID()}.backup` : null;
+				staged.push({ temporary, destination, backup });
+				if (backup && original) {
+					copyFileSync(destination, backup, constants.COPYFILE_EXCL);
+					chmodSync(backup, Number(original.mode) & 0o777);
+				}
+				copyFileSync(item.source, temporary, constants.COPYFILE_EXCL);
+				chmodSync(temporary, item.mode);
+			}
+			for (const item of staged) {
+				replace(item.temporary, item.destination);
+				published.push(item);
+			}
+		} catch (error) {
+			const rollbackFailures: unknown[] = [];
+			for (const item of published.reverse()) {
+				try {
+					if (item.backup) renameSync(item.backup, item.destination);
+					else rmSync(item.destination);
+				} catch (rollbackError) {
+					if (item.backup) retainedBackups.add(item.backup);
+					rollbackFailures.push(rollbackError);
+				}
+			}
+			if (rollbackFailures.length) throw new AggregateError([error, ...rollbackFailures], `Canonical Cargo rollback failed; retained backups: ${[...retainedBackups].join(', ')}`);
+			throw error;
+		} finally {
+			for (const item of staged) {
+				if (existsSync(item.temporary)) rmSync(item.temporary, { force: true });
+				if (item.backup && !retainedBackups.has(item.backup) && existsSync(item.backup)) rmSync(item.backup, { force: true });
+			}
 		}
-		for (const item of staged) renameSync(item.temporary, item.destination);
-	} finally {
-		for (const item of staged) if (existsSync(item.temporary)) rmSync(item.temporary, { force: true });
-	}
+	};
+	if (alreadyLocked) transaction();
+	else withPublicationLock(directory, transaction);
+}
+
+export function publishCanonicalArtifacts(root: string, core: string, target: string, profile: string, outputs: readonly string[]): void {
+	if (!outputs.length) return;
+	const flock = process.platform === 'linux' ? Bun.which('flock') : null;
+	if (!flock) { publishArtifacts(core, target, profile, outputs); return; }
+	const key = createHash('sha256').update(`canonical-cargo:${resolve(core)}:${profile}`).digest('hex');
+	const lock = cacheLockPath(root, 'all-targets', key);
+	const result = Bun.spawnSync([flock, '--exclusive', '--wait', '30', lock, process.execPath,
+		join(import.meta.dir, 'cargo-cache.script.ts'), '--publish', core, target, profile, JSON.stringify(outputs)],
+	{ stdout: 'inherit', stderr: 'inherit' });
+	if (result.exitCode !== 0) throw new Error(`Canonical Cargo artifact publication failed (${result.exitCode})`);
 }
 
 function cargoRun(cwd: string, cargoArgs: readonly string[], target?: string, timeoutMs?: number): number {
@@ -102,31 +190,79 @@ function cargoRun(cwd: string, cargoArgs: readonly string[], target?: string, ti
 	const environment = target ? { ...process.env, CARGO_TARGET_DIR: target } : process.env;
 	const result = spawnSync('cargo', args, { cwd, env: environment, stdio: 'inherit', timeout: timeoutMs });
 	if (result.error) throw result.error;
-	return result.status ?? 1;
+	if (result.status === null) throw new Error(`Cargo terminated by ${result.signal ?? 'an unknown signal'}`);
+	return result.status;
+}
+
+function cargoOptions(args: readonly string[], name: string): string[] {
+	const separator = args.indexOf('--');
+	const options = separator === -1 ? args : args.slice(0, separator);
+	const values: string[] = [];
+	for (let index = 0; index < options.length; index++) {
+		const argument = options[index]!;
+		if (argument === name && options[index + 1] !== undefined) values.push(options[++index]!);
+		else if (argument.startsWith(`${name}=`)) values.push(argument.slice(name.length + 1));
+	}
+	return values;
+}
+
+function cargoOption(args: readonly string[], name: string): string | undefined {
+	return cargoOptions(args, name).at(-1);
+}
+
+function runDisposableCargo(run: CargoCacheRun, sharedRoot: string | null, identity: string | null): CargoCacheResult {
+	const core = resolve(run.cwd);
+	// The same disposable fixture mechanism is already used by rust-all-targets.
+	const target = process.platform === 'linux'
+		? createRepositoryFixture(sharedRoot ?? run.root)
+		: mkdtempSync(join(tmpdir(), 'yampdf-cargo-'));
+	let completed = false;
+	try {
+		const exitCode = cargoRun(core, run.cargoArgs, target, run.timeoutMs);
+		completed = true;
+		if (exitCode === 0) {
+			const targetTriple = cargoOption(run.cargoArgs, '--target') ?? process.env.CARGO_BUILD_TARGET;
+			const profile = targetTriple ? `${basename(targetTriple, '.json')}/${run.profile}` : run.profile;
+			publishCanonicalArtifacts(sharedRoot ?? run.root, core, target, profile, run.outputs ?? []);
+		}
+		return { exitCode, targetDirectory: join(core, 'target'), shared: false, identity };
+	} finally {
+		if (completed) {
+			try { rmSync(target, { recursive: true, force: true }); }
+			catch (error) { console.error('Owned disposable Cargo cache cleanup deferred:', String(error)); }
+		} else console.error(`Cargo teardown was not verified; preserving disposable target ${target}`);
+	}
 }
 
 /** Run Cargo in the existing owned target lifecycle and publish only successful declared artifacts. */
 export function runCachedCargo(run: CargoCacheRun): CargoCacheResult {
 	const core = resolve(run.cwd);
 	const sharedRoot = commonRepositoryRoot(run.root);
-	const defaultTarget = join(core, 'target');
-	const customTarget = process.env.CARGO_TARGET_DIR !== undefined || process.env.CARGO_BUILD_TARGET !== undefined || run.cargoArgs.some((arg) => arg === '--target-dir' || arg.startsWith('--target-dir=') || arg === '--target' || arg.startsWith('--target='));
-	const identity = process.platform === 'linux' && sharedRoot && !customTarget
+	const configs = cargoOptions(run.cargoArgs, '--config');
+	const customDirectory = cargoOption(run.cargoArgs, '--target-dir') ?? process.env.CARGO_TARGET_DIR ?? process.env.CARGO_BUILD_TARGET_DIR
+		?? configuredCargoTargetDirectory(core, configs);
+	if (customDirectory !== undefined) {
+		return { exitCode: cargoRun(core, run.cargoArgs, undefined, run.timeoutMs), targetDirectory: resolve(core, customDirectory), shared: false, identity: null };
+	}
+	const crossTarget = cargoOption(run.cargoArgs, '--target') ?? process.env.CARGO_BUILD_TARGET;
+	const customConfig = configs.length > 0 || run.cargoArgs[0]?.startsWith('+');
+	const identity = process.platform === 'linux' && sharedRoot && !crossTarget && !customConfig
 		? cargoTargetIdentity(run.root, core, run.profile)
 		: null;
 	const repositoryCacheScript = join(run.root, 'tools/scripts/cache/repository-cache.script.ts');
 	const cargoCacheScript = join(run.root, 'tools/scripts/rust/cargo-cache.script.ts');
-	const target = identity && sharedRoot ? join(cacheRoot(sharedRoot, 'all-targets'), identity) : defaultTarget;
-	const occupied = identity && sharedRoot && existsSync(target) && !isOwnedRepositoryCache(sharedRoot, 'all-targets', identity);
-	if (!identity || !sharedRoot || occupied || Bun.spawnSync(['flock', '--version']).exitCode !== 0) {
-		return { exitCode: cargoRun(core, run.cargoArgs, undefined, run.timeoutMs), targetDirectory: defaultTarget, shared: false, identity };
+	if (!identity || !sharedRoot || !Bun.which('flock')) {
+		return runDisposableCargo(run, sharedRoot, identity);
+	}
+	const target = join(cacheRoot(sharedRoot, 'all-targets'), identity);
+	if (existsSync(target) && !isOwnedRepositoryCache(sharedRoot, 'all-targets', identity)) {
+		return runDisposableCargo(run, sharedRoot, identity);
 	}
 	try {
 		const command = [process.execPath, cargoCacheScript, '--locked', run.root, sharedRoot, identity, run.profile,
 			JSON.stringify(run.outputs ?? []), String(run.timeoutMs ?? ''), '--', ...run.cargoArgs];
 		const result = Bun.spawnSync([process.execPath, repositoryCacheScript, '--run-target', sharedRoot, identity, '--', ...command], {
 			cwd: run.root, stdout: 'inherit', stderr: 'inherit',
-			timeout: run.timeoutMs,
 		});
 		return { exitCode: result.exitCode, targetDirectory: target, shared: true, identity };
 	} finally {
@@ -143,6 +279,6 @@ export function runLockedCargo(root: string, sharedRoot: string, expectedIdentit
 	const target = join(cacheRoot(sharedRoot, 'all-targets'), identity);
 	const status = cargoRun(core, cargoArgs, target, timeoutMs);
 	if (status !== 0) return status;
-	publishArtifacts(core, target, profile, outputs);
+	publishCanonicalArtifacts(sharedRoot, core, target, profile, outputs);
 	return 0;
 }
