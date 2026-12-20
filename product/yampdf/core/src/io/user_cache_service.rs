@@ -320,6 +320,21 @@ mod windows_security {
         fn matches(&self, sid: PSID) -> bool {
             unsafe { EqualSid(self.sid, sid) != 0 }
         }
+
+        fn sddl_sid(&self) -> io::Result<String> {
+            use windows_sys::Win32::Foundation::LocalFree;
+            use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+            let mut value = std::ptr::null_mut();
+            if unsafe { ConvertSidToStringSidW(self.sid, &mut value) } == 0 || value.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let mut length = 0usize;
+            unsafe { while *value.add(length) != 0 { length += 1; } }
+            let result = String::from_utf16(unsafe { std::slice::from_raw_parts(value, length) })
+                .map_err(|_| error());
+            unsafe { LocalFree(value.cast()); }
+            result
+        }
     }
 
     fn privileged(sid: PSID) -> bool {
@@ -454,10 +469,12 @@ mod windows_security {
         use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
         use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
 
+        let user = UserSid::current()?;
+        let user_sid = user.sddl_sid()?;
         // Create the leaf with inheritance disabled; setting an ACL after
         // creation leaves a race in which another user can access the cache.
-        let sddl: Vec<u16> = "D:P(A;OICI;FA;;;CO)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
-            .encode_utf16().chain(Some(0)).collect();
+        let sddl_text = format!("D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+        let sddl: Vec<u16> = sddl_text.encode_utf16().chain(Some(0)).collect();
         let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(
             sddl.as_ptr(), SDDL_REVISION_1, &mut descriptor, std::ptr::null_mut(),
@@ -518,11 +535,22 @@ mod tests {
         open_owned_regular_file(&file).unwrap();
 
         // Everyone's numeric SID is independent of the OS language.
-        let grant = |path: &Path| {
-            assert!(Command::new("icacls.exe").arg(path).args(["/grant", "*S-1-1-0:(M)"])
+        let grant = |path: &Path, rights: &str| {
+            assert!(Command::new("icacls.exe").arg(path).args(["/grant", rights])
                 .output().unwrap().status.success());
         };
-        grant(&file);
+        // A non-replacement write grant on an inherited parent is compatible
+        // with creating a newly protected leaf, and the creator can use it.
+        grant(temp.path(), "*S-1-1-0:(WD)");
+        let inherited_parent = temp.path().join("inherited-parent");
+        ensure_private_directory(&inherited_parent).unwrap();
+        let inherited_file = inherited_parent.join("record.json");
+        fs::write(&inherited_file, b"record").unwrap();
+        open_owned_regular_file(&inherited_file).unwrap();
+        fs::remove_file(&inherited_file).unwrap();
+        fs::remove_dir(&inherited_parent).unwrap();
+
+        grant(&file, "*S-1-1-0:(M)");
         assert!(open_owned_regular_file(&file).is_err());
         fs::remove_file(&file).unwrap();
 
@@ -535,7 +563,7 @@ mod tests {
         assert!(open_owned_regular_file(&write_only).is_err());
         fs::remove_file(&write_only).unwrap();
 
-        grant(&cache);
+        grant(&cache, "*S-1-1-0:(M)");
         assert!(ensure_private_directory(&cache).is_err());
         let child = cache.join("child");
         assert!(ensure_private_directory(&child).is_err());
