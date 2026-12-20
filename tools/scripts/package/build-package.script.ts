@@ -328,7 +328,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
   core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.
   The installed worker uses neither Docker nor Bun.
 - TS binding: Node >=18 ESM or CommonJS with declarations (Bun remains optional
-  for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=8.0.
+  for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=7.4 (no artificial upper bound).
 
 ${signingReadme}## Smoke
   YAMPDF_ENGINE=/path/to/chrome-headless-shell ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
