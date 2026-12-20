@@ -170,7 +170,7 @@ fn a_batch_cannot_relax_its_offline_engine_policy() {
         ]
     });
     for (root_policy, expected) in [
-        (None, ["pinned", "pinned", "offline"]),
+        (None, ["omitted", "pinned", "offline"]),
         (Some("pinned"), ["pinned", "pinned", "offline"]),
         (Some("offline"), ["offline", "offline", "offline"]),
     ] {
@@ -185,6 +185,25 @@ fn a_batch_cannot_relax_its_offline_engine_policy() {
     let (code, message) = refusal(&batch);
     assert_eq!(code, "INVALID_INPUT");
     assert!(message.contains("enginePolicy"));
+}
+
+#[test]
+fn a_batch_inherits_managed_without_relaxing_explicit_pinned_or_offline() {
+    let mut batch = json!({
+        "contractVersion": 0, "operation": "renderBatch", "enginePolicy": "managed",
+        "documents": [{"html": "a"}, {"html": "b", "enginePolicy": "pinned"},
+                      {"html": "c", "enginePolicy": "offline"}]
+    });
+    let policies = |input: &serde_json::Value| {
+        let Job::Batch(documents) = validate_job(input).unwrap() else { panic!("expected a batch") };
+        documents.iter().map(|doc| doc.engine_policy.as_str()).collect::<Vec<_>>()
+    };
+    assert_eq!(policies(&batch), ["managed", "pinned", "offline"]);
+    batch["enginePolicy"] = json!("pinned");
+    batch["documents"][1]["enginePolicy"] = json!("managed");
+    assert_eq!(policies(&batch), ["pinned", "pinned", "offline"]);
+    batch.as_object_mut().unwrap().remove("enginePolicy");
+    assert_eq!(policies(&batch), ["omitted", "managed", "offline"]);
 }
 
 #[test]
@@ -365,7 +384,7 @@ fn a_valid_job_keeps_its_meaning() {
     assert!(rendered.wait_for_network, "the network wait keeps its meaning");
     assert_eq!(rendered.margin.as_deref(), Some("10mm"), "the margin keeps its meaning");
     assert_eq!(rendered.recycle_every, Some(250), "the recycle count keeps its meaning");
-    assert_eq!(rendered.engine_policy, "pinned", "the engine policy keeps its meaning");
+    assert_eq!(rendered.engine_policy.as_str(), "pinned", "the engine policy keeps its meaning");
     assert_eq!(rendered.styles.len(), 1, "the styles keep their meaning");
 }
 
@@ -386,7 +405,7 @@ fn an_absent_field_keeps_its_default() {
     assert!(!rendered.wait_for_network, "no network wait keeps the default");
     assert_eq!(rendered.margin, None, "no margin keeps the default");
     assert_eq!(rendered.recycle_every, None, "no recycle count keeps the default");
-    assert_eq!(rendered.engine_policy, "pinned", "no engine policy keeps the default");
+    assert_eq!(rendered.engine_policy.as_str(), "omitted", "no engine policy preserves contextual default selection");
     assert!(rendered.styles.is_empty(), "no styles keeps the default");
 }
 

@@ -294,7 +294,11 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 				entry.state = 'unsafe';
 				continue;
 			}
-			entry.state = now - owner.lastUsedAt < CACHE_POLICY.graceMs ? 'retained' : 'eligible';
+			// Cargo fingerprints are content-addressed and are swept after every
+			// owned run; only the current and most recent reusable target survive.
+			// Generated fixtures retain their grace period because a crashed test
+			// may still be finishing child-process teardown.
+			entry.state = kind === 'all-targets' || now - owner.lastUsedAt >= CACHE_POLICY.graceMs ? 'eligible' : 'retained';
 		}
 	}
 	const targets = entries.filter(entry => entry.kind === 'all-targets' && entry.lastUsedAt !== undefined && entry.state !== 'unsafe' && entry.state !== 'unknown')
