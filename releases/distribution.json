@@ -1,7 +1,13 @@
 {
   "schemaVersion": 1,
   "candidateFormats": {
-    "core": { "format": "crate" },
+    "core": {
+      "format": "crate",
+      "additionalChannels": [
+        { "id": "conan", "registry": "conan-center", "packageName": "yampdf", "format": "conan-recipe", "status": "planned" },
+        { "id": "vcpkg", "registry": "vcpkg", "packageName": "yampdf", "format": "vcpkg-port", "status": "planned" }
+      ]
+    },
     "ts": { "format": "npm-archive" },
     "python": { "format": "python-distributions" },
     "php": { "format": "composer-source" },

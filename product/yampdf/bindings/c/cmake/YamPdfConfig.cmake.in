@@ -1,0 +1,21 @@
+@PACKAGE_INIT@
+
+if(NOT TARGET yampdf::yampdf)
+    set_and_check(_yampdf_runtime "@PACKAGE_YAMPDF_RUNTIME_FILE@")
+    set_and_check(_yampdf_include "@PACKAGE_YAMPDF_HEADER_DIR@")
+    add_library(yampdf::yampdf SHARED IMPORTED)
+    set_target_properties(yampdf::yampdf PROPERTIES
+        IMPORTED_LOCATION "${_yampdf_runtime}"
+        INTERFACE_INCLUDE_DIRECTORIES "${_yampdf_include}")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set_property(TARGET yampdf::yampdf PROPERTY IMPORTED_NO_SONAME TRUE)
+    endif()
+    if(WIN32)
+        set_and_check(_yampdf_import "@PACKAGE_YAMPDF_IMPORT_FILE@")
+        set_property(TARGET yampdf::yampdf PROPERTY IMPORTED_IMPLIB "${_yampdf_import}")
+    endif()
+    unset(_yampdf_runtime)
+    unset(_yampdf_include)
+    unset(_yampdf_import)
+endif()
+check_required_components(YamPdf)
