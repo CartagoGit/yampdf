@@ -49,7 +49,7 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
 - review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 3/3: (1) Exact delivered source reviewed; focused canonical suite 100 passes, 1 host-bound core parser skip; metadata and public/private consumer evidence tests pass. (2) bun run validate passed in review unit; implementer typecheck passed and CLI inert/cleanup tests passed. (3) Actual admitted historical Python 0.15.0 private default render and physically disconnected warm PDF evidence verified, protocol substitution and mismatch test… — Independent exact delivery review; no registry write. Whole focused suite 100/101 executed, one pre-existing host-bound core parser skip.,
 
 ### S2 — Prepare disabled exact PyPI OIDC publication and record only verified public artifacts
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/publish-pypi.yml`, `.github/workflows/registry-publication-common.yml`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/package/pypi-publication.script.ts`, `new:tools/scripts/package/pypi-publication.spec.ts`, `new:tools/scripts/release/engine/record-pypi.script.ts`, `new:tools/scripts/release/engine/tests/record-pypi.spec.ts`, `docker/toolbox/Dockerfile`, `new:docker/toolbox/publisher-requirements.txt`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.model.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: e2e
@@ -58,8 +58,10 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
   - "Run `bun test tools/scripts/package/pypi-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts tools/scripts/release/engine/tests/record-npm.spec.ts tools/scripts/release/engine/tests/record-packagist.spec.ts apps/docs/tests/distribution.spec.ts --bail`; prove authorizationfalse prevents every auth/upload executor and every non-npm dispatch, exact source/tag/main/PEP440/artifact mismatches fail before auth, safe resume/retry/conflict handling, sanitized errors and no token persistence. Use injected HTTP/runner only; no real OIDC, upload or consumer install. Explicitly reject missing/failed/inspect-only candidate default proof, mismatched archive/worker/input digest and candidate/public protocol substitution before any OIDC executor; fixture first upload may proceed without a pre-existing public release only when its real candidate proof is admitted."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate`; with the single existing toolbox verify pinned Twine version and offline strict metadata checks without rebuilding workers/browser, and inspect held diff to confirm registryWriteAuthorized remainsfalse and old receipts remain byte-identical."
 - shipped-in: `2e7b3b2f827d`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: gpt-6.2-sol
+- review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 2/2: (1) Exact private candidate proof and distinct certified workflow authority guard OIDC; same-run public artifact, partial exact retry and sanitized failure tests p… (2) Canonical workflow audit and validate pass; implementer pinned isolated Twine7 toolbox with actual offline strict historical archive checks; S2 disabled state … — Independent exact delivery review; 100 focused passes, one host-bound core parser skip; prior registry receipts preserved.
 
 ### S3 — Enable owner-authorized PyPI bootstrap and automatic independent Python component publication
 - **Status**: review
