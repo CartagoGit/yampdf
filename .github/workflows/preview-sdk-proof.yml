@@ -139,7 +139,15 @@ jobs:
           (cd "$source" && YAMPDF_RELEASE_WORKER_DIR="$worker_inputs" \
             bun "$GITHUB_WORKSPACE/tools/scripts/package/prepare-npm-candidate.script.ts")
           mkdir -p "$GITHUB_WORKSPACE/.cache/yampdf"
-          ln -sT "$source/.cache/yampdf/engine" "$GITHUB_WORKSPACE/.cache/yampdf/engine"
+          engine_cache="$GITHUB_WORKSPACE/.cache/yampdf/engine"
+          if [[ -e "$engine_cache" || -L "$engine_cache" ]]; then
+            echo "Refusing to replace an existing Preview engine cache" >&2
+            exit 1
+          fi
+          cp -a -- "$source/.cache/yampdf/engine" "$engine_cache"
+          engine_verified=$(bun run fetch-engine verify)
+          engine_path=$(jq -er 'select(.ok == true) | .path | select(type == "string" and startswith("/") and length > 1)' <<< "$engine_verified")
+          printf 'YAMPDF_PROOF_ENGINE=%s\n' "$engine_path" >> "$GITHUB_ENV"
           docker_args=(--rm --pull=never --user "$(id -u):$(id -g)" -e HOME=/tmp
             -e CARGO_HOME=/dependency-seed/cargo
             -v "$source:/work" -v "$seed:/dependency-seed" -w /work)
@@ -170,7 +178,7 @@ jobs:
           bun tools/scripts/package/preview-sdk-proof.script.ts \
             --receipts "$RUNNER_TEMP/yampdf-proof-source/.cache/yampdf/registry-candidates/$PROJECT_COMMIT" \
             --workers "$RUNNER_TEMP/yampdf-proof-workers" \
-            --engine "$GITHUB_WORKSPACE/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell" \
+            --engine "$YAMPDF_PROOF_ENGINE" \
             --output "$output" --project-tag "$PROJECT_TAG" --promotion-pr "$PROMOTION_PR"
           env -u GH_TOKEN YAMPDF_SDK_EXECUTION_PROOF=package \
             YAMPDF_SDK_EXECUTION_TEST_PLAN="$output/plan.json" \
