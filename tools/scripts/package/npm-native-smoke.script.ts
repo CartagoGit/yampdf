@@ -3,11 +3,11 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { chromeTestPath, chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { chromeTestPath, chromeToolchain, managedChromeTarget, nativeManagedChromePath } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 import { pdfPageFixture } from '../benchmark/benchmark.service.ts';
@@ -295,8 +295,6 @@ try {
 	const provision = spawnSync(nodeExecutable, ['--require', preload, join(consumer, 'node_modules/yampdf/dist/worker-provision.js'), 'setup'], { cwd: consumer, encoding: 'utf8', env: coldEnv });
 	if (provision.status !== 0) throw new Error(`Node packaged provisioner failed: ${provision.stderr || provision.stdout || provision.error}`);
 	reports.push({ format: 'explicit provisioner with --require preload', result: { worker: provision.stdout.trim() } });
-	const engineCache = join(consumer, '.cache', 'yampdf', 'engine');
-	if (existsSync(engineCache)) throw new Error('worker/PDF setup unexpectedly created an engine cache before HTML render');
 	for (const policy of ['pinned', 'offline']) {
 		const policyEnv = { ...coldEnv, YAMPDF_OFFLINE: policy === 'offline' ? '1' : undefined };
 		const coldPolicy = spawnSync(nodeExecutable, [policyFile, policy], { cwd: consumer, encoding: 'utf8', env: policyEnv });
@@ -310,19 +308,37 @@ try {
 	mkdirSync(join(consumer, 'core'), { recursive: true });
 	const defaultEnv: NodeJS.ProcessEnv = { ...coldEnv, YAMPDF_WORKER_CACHE: cache };
 	delete defaultEnv.YAMPDF_OFFLINE;
+	const resolvedManagedEngine = nativeManagedChromePath(root, defaultEnv, consumer);
+	if (!resolvedManagedEngine) {
+		throw new Error(`native engine resolver did not return an isolated consumer path: ${resolvedManagedEngine ?? 'missing'}`);
+	}
+	const consumerRelativeEngine = relative(consumer, resolvedManagedEngine);
+	if (!consumerRelativeEngine || consumerRelativeEngine.startsWith(`..${sep}`) || isAbsolute(consumerRelativeEngine)) {
+		throw new Error(`native engine resolver escaped the isolated consumer: ${resolvedManagedEngine}`);
+	}
+	const engineDirectory = dirname(resolvedManagedEngine);
+	if (basename(engineDirectory) !== enginePin.archiveRoot || basename(resolvedManagedEngine) !== enginePin.executable) {
+		throw new Error(`native engine resolver returned an unexpected executable layout: ${resolvedManagedEngine}`);
+	}
+	const targetDirectory = dirname(engineDirectory);
+	if (basename(targetDirectory) !== target.id || basename(dirname(targetDirectory)) !== chromeToolchain.version) {
+		throw new Error(`native engine resolver returned an unexpected version/target layout: ${resolvedManagedEngine}`);
+	}
+	const engineRecord = join(targetDirectory, 'engine.lock.json');
+	const engineCache = dirname(dirname(targetDirectory));
+	if (existsSync(engineCache)) throw new Error('worker/PDF setup unexpectedly created an engine cache before HTML render');
 	const defaultRender = spawnSync(nodeExecutable, ['--require', preload, defaultFile], { cwd: consumer, encoding: 'utf8', env: defaultEnv, timeout: 180_000 });
 	if (defaultRender.status !== 0) throw new Error(`installed omitted-policy default render failed: ${defaultRender.stderr || defaultRender.stdout || defaultRender.error}`);
 	const defaultReport = JSON.parse(defaultRender.stdout.trim()) as { bytes: number; pages: number; boxesMm?: Array<{ w: number; h: number }>; output: string };
 	if (defaultReport.pages !== 1 || !existsSync(defaultReport.output)) throw new Error('installed default render did not produce one PDF page');
 	const defaultInspection = inspectPdf(readFileSync(defaultReport.output));
 	if (!defaultInspection.text.replace(/\s+/gu, '').includes('INSTALLEDDEFAULTPROOF')) throw new Error('installed default PDF text proof is missing');
-	const engineRecord = join(engineCache, chromeToolchain.version, target.id, 'engine.lock.json');
 	if (!existsSync(engineRecord)) throw new Error(`installed default render did not leave the expected engine receipt: ${engineRecord}`);
 	const defaultActivation = JSON.parse(readFileSync(engineRecord, 'utf8')) as { version: string; sha256: string; binarySha256: string };
 	if (defaultActivation.version !== chromeToolchain.version || defaultActivation.sha256 !== enginePin.sha256 || defaultActivation.binarySha256 !== engineSha256) {
 		throw new Error('installed default engine receipt differs from the checked-in browser pin or binary');
 	}
-	const installedEngine = join(dirname(engineRecord), enginePin.archiveRoot, enginePin.executable);
+	const installedEngine = resolvedManagedEngine;
 	if (!existsSync(installedEngine) || createHash('sha256').update(readFileSync(installedEngine)).digest('hex') !== defaultActivation.binarySha256) throw new Error('installed engine executable digest differs from activation record');
 	if (Math.abs((defaultReport.boxesMm?.[0]?.w ?? 0) - 148) > 0.5 || Math.abs((defaultReport.boxesMm?.[0]?.h ?? 0) - 210) > 0.5) throw new Error(`installed default geometry is not A5: ${JSON.stringify(defaultReport.boxesMm)}`);
 	reports.push({ format: 'installed npm omitted-policy cold default render', result: { ...defaultReport, text: 'INSTALLED DEFAULT PROOF', engine: defaultActivation, installedEngine, unrelatedCoreDirectory: true } });
