@@ -31,7 +31,79 @@ import tools.jackson.core.ObjectWriteContext;
 public final class YamPdfClientTest {
     private YamPdfClientTest() { }
 
+    private static void verifyManagedWorker(Path scratch) throws Exception {
+        Files.createDirectories(scratch);
+        try (var manifestStream = YamPdfClient.class.getResourceAsStream("/io/yampdf/worker-assets.json")) {
+            var manifest = WorkerProvisionService.manifest(manifestStream.readAllBytes());
+            if (manifest.assets().size() != 8) throw new AssertionError("Expected eight certified assets");
+        }
+        for (String architecture : List.of("amd64", "aarch64")) {
+            String cpu = architecture.equals("amd64") ? "x64" : "arm64";
+            for (String libc : List.of("glibc", "musl")) {
+                if (!WorkerProvisionService.target("Linux", architecture, libc).equals("linux-" + cpu + "-" + libc))
+                    throw new AssertionError("Linux ABI selection");
+            }
+            if (!WorkerProvisionService.target("Windows 11", architecture, null).equals("windows-" + cpu)
+                || !WorkerProvisionService.target("Mac OS X", architecture, null).equals("macos-" + cpu))
+                throw new AssertionError("Desktop target selection");
+        }
+        try { new YamPdfClient(scratch.resolve("missing-worker")); throw new AssertionError("Missing explicit worker accepted"); }
+        catch (YamPdfException expected) { if (!expected.code().equals("ENGINE_UNAVAILABLE")) throw expected; }
+        var invalid = new YamPdfClient();
+        try { invalid.render("["); throw new AssertionError("Malformed render accepted"); }
+        catch (YamPdfException expected) { if (!expected.code().equals("INVALID_INPUT")) throw expected; }
+        if (Files.exists(Path.of(System.getenv("YAMPDF_WORKER_CACHE")))) throw new AssertionError("Invalid input activated worker");
+        byte[] bytes = "#!/bin/sh\nexit 0\n".getBytes(StandardCharsets.UTF_8);
+        String digest = java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));
+        var asset = new WorkerProvisionService.Asset("yampdf-worker-linux-x64-glibc", bytes.length, digest);
+        Path cache = scratch.resolve("cache");
+        var calls = new java.util.concurrent.atomic.AtomicInteger();
+        WorkerProvisionService.Downloader download = (url, entry, destination, deadline) -> {
+            calls.incrementAndGet();
+            Files.write(destination, bytes);
+        };
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        try {
+            WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, true, deadline, download);
+            throw new AssertionError("Offline cold cache accepted");
+        } catch (YamPdfException expected) { if (!expected.code().equals("ENGINE_UNAVAILABLE")) throw expected; }
+        if (Files.exists(cache) || calls.get() != 0) throw new AssertionError("Offline cold miss created cache or downloaded");
+        var pool = Executors.newFixedThreadPool(2);
+        Path worker;
+        try {
+            var first = pool.submit(() -> WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, false, deadline, download));
+            var second = pool.submit(() -> WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, false, deadline, download));
+            worker = first.get();
+            if (!second.get().equals(worker) || calls.get() != 1) throw new AssertionError("Activation was not serialized");
+        } finally { pool.shutdownNow(); }
+        if (!WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, true, deadline, download).equals(worker)
+            || calls.get() != 1) throw new AssertionError("Offline warm cache failed");
+        Files.writeString(worker, "corrupt");
+        try {
+            WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, true, deadline, download);
+            throw new AssertionError("Offline corrupted worker accepted");
+        } catch (YamPdfException expected) { if (!expected.code().equals("ENGINE_UNAVAILABLE")) throw expected; }
+        WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, false, deadline, download);
+        if (calls.get() != 2 || !Arrays.equals(Files.readAllBytes(worker), bytes)) throw new AssertionError("Online repair failed");
+        Path unsafe = Files.createDirectory(scratch.resolve("foreign-writable"));
+        Files.setPosixFilePermissions(unsafe, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"));
+        try {
+            WorkerProvisionService.provisionAsset(unsafe.resolve("cache"), "v0.1.0", asset, false, false, deadline, download);
+            throw new AssertionError("Foreign-writable cache ancestor accepted");
+        } catch (IOException expected) { }
+        try {
+            WorkerProvisionService.redirect(java.net.URI.create("https://github.com/CartagoGit/yampdf/releases/download/v0.1.0/worker"),
+                java.net.URI.create("https://github.com/CartagoGit/yampdf/releases/download/v0.1.0/worker"), "https://example.com/worker");
+            throw new AssertionError("Foreign redirect accepted");
+        } catch (IOException expected) { }
+    }
+
     public static void main(String[] args) throws Exception {
+        if (args.length == 2 && "--managed-worker".equals(args[0])) {
+            verifyManagedWorker(Path.of(args[1]));
+            System.out.println("Java managed worker selection, activation and offline safety: PASS");
+            return;
+        }
         if (args.length == 2 && "--catalog-legacy".equals(args[0])) {
             YamPdfClient legacyClient = new YamPdfClient(Path.of(args[1]));
             Path source = Path.of("legacy.pdf");
