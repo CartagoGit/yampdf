@@ -124,6 +124,28 @@ test('compact certification v2 losslessly interns repeated arrays and retains v1
 	expect(decodeCertificationAudit(audit)).toEqual(audit);
 });
 
+test('compact certification v2 accepts a finite expanded graph above the legacy v1 ceiling', () => {
+	const coveredCommits = ['a'.repeat(65_000)];
+	const audit = {
+		candidateSha: CANDIDATE_SHA,
+		sourceRun: '12345.1',
+		advancedRecords: Array.from({ length: 320 }, (_, index) => ({
+			surface: `surface-${index}`,
+			sha: CANDIDATE_SHA,
+			sourceRun: '12345.1',
+			coveredCommits,
+		})),
+		surfaces: [],
+	};
+	const expandedBytes = Buffer.byteLength(JSON.stringify(audit));
+	const encoded = encodeCertificationAudit(audit);
+	expect(expandedBytes).toBeGreaterThan(16 * 1024 * 1024);
+	expect(Buffer.byteLength(encoded)).toBeLessThan(2 * 1024 * 1024);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+	const legacy = JSON.stringify({ candidateSha: CANDIDATE_SHA, advancedRecords: [], surfaces: [], diagnostics: ['x'.repeat(16 * 1024 * 1024)] });
+	expect(() => decodeCertificationAuditJson(legacy)).toThrow(/decoded size limit/u);
+});
+
 test('compact certification v2 rejects unsupported, malformed, tampered, unused and oversized references', () => {
 	const audit = { candidateSha: CANDIDATE_SHA, advancedRecords: [{ coveredCommits: ['a'.repeat(600)] }], surfaces: [] };
 	const valid = JSON.parse(encodeCertificationAudit(audit)) as Record<string, unknown>;
@@ -151,7 +173,7 @@ test('compact certification v2 rejects unsupported, malformed, tampered, unused 
 		arrays: [{ sha256, byteLength: bytes.byteLength, values }],
 		payload: {
 			candidateSha: CANDIDATE_SHA,
-			advancedRecords: Array.from({ length: 40 }, () => ({ coveredCommits: ['$yampdf-array-v2', sha256] })),
+			advancedRecords: Array.from({ length: 140 }, () => ({ coveredCommits: ['$yampdf-array-v2', sha256] })),
 			surfaces: [],
 		},
 	};

@@ -12,7 +12,8 @@ export interface ICertificationAudit {
 const AUDIT_V2_VERSION = 2;
 const MAX_AUDIT_V2_JSON_BYTES = 2 * 1024 * 1024;
 const MAX_AUDIT_V2_UNIQUE_BYTES = 1024 * 1024;
-const MAX_AUDIT_V2_RECONSTRUCTED_BYTES = 16 * 1024 * 1024;
+const MAX_AUDIT_V1_JSON_BYTES = 16 * 1024 * 1024;
+const MAX_AUDIT_V2_RECONSTRUCTED_BYTES = 64 * 1024 * 1024;
 const MAX_AUDIT_V2_DICTIONARY_ENTRIES = 128;
 const MAX_AUDIT_V2_REFERENCES = 100_000;
 const MIN_INTERNED_ARRAY_BYTES = 512;
@@ -175,15 +176,19 @@ export function decodeCertificationAudit(value: unknown): ICertificationAudit {
 
 export function decodeCertificationAuditJson(json: string): ICertificationAudit {
 	const inputBytes = new TextEncoder().encode(json).byteLength;
-	if (inputBytes > MAX_AUDIT_V2_RECONSTRUCTED_BYTES) {
-		throw new Error('Certification audit artifact exceeds its decoded size limit');
-	}
-	if (inputBytes > MAX_AUDIT_V2_JSON_BYTES && /"version"\s*:\s*2(?:\s*[,}])/u.test(json)) {
+	const startsWithV2 = /^\s*\{\s*"version"\s*:\s*2(?:\s*[,}])/u.test(json);
+	if (startsWithV2 && inputBytes > MAX_AUDIT_V2_JSON_BYTES) {
 		throw new Error('Certification audit compact input exceeds its size limit');
+	}
+	if (!startsWithV2 && inputBytes > MAX_AUDIT_V1_JSON_BYTES) {
+		throw new Error('Certification audit artifact exceeds its decoded size limit');
 	}
 	let value: unknown;
 	try { value = JSON.parse(json) as unknown; }
 	catch { throw new Error('Malformed certification audit artifact'); }
+	if (isObject(value) && value.version === AUDIT_V2_VERSION && inputBytes > MAX_AUDIT_V2_JSON_BYTES) {
+		throw new Error('Certification audit compact input exceeds its size limit');
+	}
 	return decodeCertificationAudit(value);
 }
 
