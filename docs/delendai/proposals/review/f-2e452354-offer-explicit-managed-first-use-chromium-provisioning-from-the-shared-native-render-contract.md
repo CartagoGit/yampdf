@@ -2,7 +2,7 @@
 id: f-2e452354
 title: "Offer explicit managed first-use Chromium provisioning from the shared native render contract"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -32,7 +32,7 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
 - global_gate: none
 
 ### S1 — Harden the shared native managed browser provisioning foundation
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/provision_lock_service.rs`, `product/yampdf/core/src/io/verified_download_service.rs`, `product/yampdf/core/src/io/mod.rs`, `new:product/yampdf/core/src/io/user_cache_service.rs`, `product/yampdf/core/src/styles/sass_provision_service.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `tools/scripts/engine/fetch-engine.script.ts`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/engine_download_budget_spec.rs`, `product/yampdf/core/tests/managed_engine_lock_spec.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `.github/workflows/pr.yml`
 - **Gate**: e2e
 - **Decisions**: Reuse the existing native Chrome manifest, bounded verified download, owned process and kernel provision-lock primitives; factor the Sass user-cache platform/ownership helpers instead of three different path policies. A source checkout and an explicit recognized package home continue to resolve their established verified legacy cache paths; read-only vendor/package directories and arbitrary caller cwd must never become default installed download locations. Installed Chrome cache uses per-user Linux absolute XDG_CACHE_HOME or HOME/.cache, macOS HOME/Library/Caches and Windows LOCALAPPDATA, under a private yampdf/engine/version/target directory. Version/target isolation prevents SDK versions evicting each other. Validate directory components, symlinks, file type and Unix ownership/mode; Windows inherited per-user ACL/native file owner rules. Preserve verified existing cache discovery and operator override precedence; do not silently trust old arbitrary binary paths. Automatic managed render admission must use the exact checked-in manifest URL and SHA, including cache activation records; current explicit command accepts environment URL + digest overrides, retain separately documented explicit legacy/test route where required but do not let an inherited arbitrary digest or HTTP mirror qualify an installed managed engine. Tests use an injected pin/download seam for synthetic archives, not public trust bypass. Honor one normalized YAMPDF_OFFLINE parser (trim/case-insensitive 1/true/yes matching worker provisioning), in Chrome manager, explicit fetch-engine CLI and Sass; CLI documented YAMPDF_ENGINE_POLICY=offline currently ignored, fix without changing pinned CLI default. Keep approved proxy/custom CA behavior and TLS downgrade refusal. Stream zip extraction using the existing Sass safe-member and limit patterns, enforce total expanded bytes/entry count plus exact native path normalization on all platforms (existing slash check is insufficient for Windows drive/backslash paths), reject symlinks, duplicates, unsafe types and out-of-root writes; do not read whole archive members into Vec. Use private temporary directories with crash-safe stale owned cleanup under lock; ensure record and tree activation cannot leave an apparently trusted partial cache, preserve prior proven cache on failure. Add bounded absolute deadline/cancel context through lock waits, download, streamed extraction, executable digest and version checks, recheck after each phase; no temporary process-global env mutation. Reuse current owner process semantics rather than spawning a detached installer; on hard-kill preserve only never-activated scratch and safely recover owned leftovers next attempt, no broad cleanup of other users/versions. Keep the existing explicit CLI cache/status behavior and tests unless changing a documented unsafe trust assumption. Keep engine_service.rs ownership with S2; S1 supplies the cache/provisioning API and primitives through its declared files.
@@ -40,9 +40,12 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_download_budget_spec --test managed_engine_lock_spec --test engine_status_spec -- --test-threads=1` and focused new cache/zip/transport unit tests. Verify malformed archive names (Windows drive, UNC/backslash traversal, DOS devices, symlink, duplicate), expansion/entry/size limits, exact pin versus inherited wrong URL/digest, wrong and revoked pin, partial activation, corrupt cache, simultaneous process ownership and stale scratch recovery, normalized global offline, deadline and cancellation across each stage. Require actual Windows-specific private cache ACL test in existing Windows offline-platform CI leg, asserting that one test really executes without provisioning a renderer."
   - "Run `bun run validate` and native all-target checks on current Linux host; require the supported hosted renderer matrix before release. No browser fetch in unit-level fixtures."
 - ledger: {"activeMs":144400,"agent":"gpt-6.2-sol","at":"2026-12-20T14:03:08.400Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2e452354-S1/offer-explicit-managed-first-use-chromium","wallMs":144400}
+- shipped-in: `d9b4a233440d`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ### S2 — Resolve the managed policy once for the validated render execution
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/src/abi/capi_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `product/yampdf/core/tests/planner_parity_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/core/src/pdf/pdf_service/large_repeat_service.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/render_stage_structural_spec.rs`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/tests/worker-provision.php`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_signature_signing.py`
 - **Gate**: e2e
@@ -51,9 +54,12 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test job_contract_spec --test worker_engine_trust_spec --test planner_parity_spec -- --test-threads=1` plus targeted core ABI tests. Prove valid managed cold/warm, global offline and batch precedence, conflicting policy, ordinary render/ordered batch/repeat/file-backed repeat, wrong/absent engine, unsupported target, malformed full render no network, PDF-only no network, direct Rust/ABI reuse, total deadline and cancellation. Prove omitted policy on already-installed SDK first render provisions the exact user-cache pin with no caller configuration, while omitted source-checkout policy and explicit pinned/offline preserve documented behavior; invalid repeat destination still rejects before provisioning."
   - "Run `bun test product/yampdf/bindings/ts/test/contract.test.ts --timeout 60000 --bail`, `bun run typecheck`, `bun run validate`; regenerate any public type/API fingerprint only through declared project generator if relevant."
 - ledger: {"activeMs":1339000,"agent":"gpt-6.2-sol","at":"2026-12-20T14:40:12.106Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2e452354-S2/offer-explicit-managed-first-use-chromium","wallMs":2109000}
+- shipped-in: `20bf523d28c0`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ### S3 — Certify real installed first-use rendering and document exact distribution policy
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/package/npm-native-smoke.script.ts`, `tools/scripts/package/managed-renderer-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `new:tools/scripts/package/composer-first-render.spec.ts`, `.github/workflows/native-consumer.yml`, `docs/engine-management.md`, `docs/planning/05-runtime-security.md`, `docs/distribution.md`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
@@ -61,6 +67,10 @@ Archived f-57275ffc at 4160c93164b99f809d72d46d82923e3d646e27e4 is still a real 
 - acceptance:
   - "Run `bun test tools/scripts/package/consumer-runtime-smoke.spec.ts tools/scripts/package/composer-first-render.spec.ts --bail` and native-consumer exact hosted matrix; require actual installed managed cold proof and warm offline no-network for each claimed browser platform, source pinned digest/geometry and cleanup. Composer root install uses ordinary package identity from local VCS/tagged exact source, real PHP HTML render and warm offline, no Packagist publication claim. Require actual default omitted-policy cold PHP render from clean Composer vendor and npm installed SDK, no additional options, routes or manual provisioning; verify qpdf page count and cache identity, and true offline warm reuse."
   - "Run `bun run typecheck`, `bun run validate`; record exact platform/workflow receipts and document unsupported targets and default policy."
+- ledger: {"activeMs":521026,"agent":"gpt-5.6-luna","at":"2026-12-20T15:12:42.026Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-2e452354-S3/offer-explicit-managed-first-use-chromium","wallMs":1475026}
+- shipped-in: `88ba9220a04e`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
