@@ -1,6 +1,6 @@
 /** Read-only public distribution plan and sequential isolated proof coordinator. */
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { lstatSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { basename, dirname, join } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -108,6 +108,7 @@ interface PythonMatrixReceipt {
 	attempt: number;
 	packagePromotion: number;
 	files: { file: string }[];
+	recovery?: { candidateReceiptSha256: string };
 }
 
 export function pythonArtifactInventory(receipt: PythonMatrixReceipt): string[] {
@@ -117,12 +118,21 @@ export function pythonArtifactInventory(receipt: PythonMatrixReceipt): string[] 
 }
 
 /** Download the exact candidate from its verified publisher run, never an arbitrary local archive. */
-async function withPythonCandidate(lane: MatrixLane, prove: (directory: string, promotion: number) => Promise<unknown>) {
+async function withPythonCandidate(lane: MatrixLane, prove: (directory: string, promotion: number) => Promise<unknown>, retainedDirectory?: string) {
 	const state = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8'));
 	const receipt = state.publicationHistory?.python?.[lane.version] ?? state.publicationReceipts?.python as PythonMatrixReceipt | undefined;
 	if (!receipt || receipt.kind !== 'verified-pypi-publication' || receipt.version !== lane.version || receipt.commit !== lane.commit
 		|| !/^[a-f0-9]{40}$/u.test(receipt.workflowCommit) || ![receipt.run, receipt.attempt, receipt.packagePromotion].every(value => Number.isSafeInteger(value) && value > 0))
 		throw new Error('Python public publication identity unavailable');
+	if (retainedDirectory) {
+		const digest = receipt.recovery?.candidateReceiptSha256;
+		const path = join(retainedDirectory, 'receipt.json');
+		const info = lstatSync(path);
+		if (!info.isFile() || info.isSymbolicLink() || info.size < 1 || info.size > 1024 * 1024) throw new Error('Invalid retained candidate receipt');
+		if (typeof digest !== 'string' || !/^[a-f0-9]{64}$/u.test(digest)
+			|| registryEvidenceSha256(readFileSync(path)) !== digest) throw new Error('Retained candidate differs from the verified recovery receipt');
+		return prove(retainedDirectory, receipt.packagePromotion);
+	}
 	const inventory = pythonArtifactInventory(receipt);
 	const name = `registry-candidate-${receipt.run}-${receipt.attempt}`;
 	const list = JSON.parse(readRegistryGithub(`actions/runs/${receipt.run}/artifacts?per_page=100`).toString());
@@ -150,8 +160,8 @@ async function withPythonCandidate(lane: MatrixLane, prove: (directory: string, 
 
 if (import.meta.main) {
 	try {
-		const { values, positionals } = parseArgs({ options: { tag: { type: 'string' }, live: { type: 'boolean' }, output: { type: 'string' } }, strict: true });
-		if (!values.tag || positionals.length) throw new Error('Use --tag=vVERSION [--live --output=ABS_NEW_CHECKPOINT_JSON]');
+		const { values, positionals } = parseArgs({ options: { tag: { type: 'string' }, live: { type: 'boolean' }, output: { type: 'string' }, 'python-candidate': { type: 'string' } }, strict: true });
+		if (!values.tag || positionals.length || values['python-candidate'] && !values.live) throw new Error('Use --tag=vVERSION [--live --output=ABS_NEW_CHECKPOINT_JSON [--python-candidate=RETAINED_RECOVERY_DIR]]');
 		const plan = planPublicDistributionMatrix(values.tag);
 		if (!values.live) console.log(JSON.stringify({ mode: 'plan', ...plan }, null, 2));
 		else {
@@ -163,7 +173,7 @@ if (import.meta.main) {
 				const path = join(dirname(values.output!), `${basename(values.output!, '.json')}-${lane.component}-${lane.version}-public-consumer.json`);
 				const args = [kind, lane.version, lane.commit, `--output=${path}`, '--live', ...(kind === 'php' ? ['--exact'] : [])];
 				const proof = kind === 'python'
-					? await withPythonCandidate(lane, (directory, promotion) => runPublicConsumerProof([...args, `--candidate=${directory}`, `--promotion=${promotion}`]))
+					? await withPythonCandidate(lane, (directory, promotion) => runPublicConsumerProof([...args, `--candidate=${directory}`, `--promotion=${promotion}`]), values['python-candidate'])
 					: await runPublicConsumerProof(args);
 				if (!proof || typeof proof !== 'object' || !('result' in proof) || proof.result !== 'passed') throw new Error('Consumer producer did not pass');
 				return { receiptSha256: createHash('sha256').update(readFileSync(path)).digest('hex'), receiptFile: basename(path) };
