@@ -39,7 +39,7 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
   - "Run `php product/yampdf/bindings/php/tests/php74-compatibility.php` in the official toolbox and require the source compatibility probe to pass while argv-only proc_open, validation, and integrity guards remain present."
   - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and require both root and nested Composer manifests to declare PHP >=7.4 with unchanged core compatibility."
   - "Run `bun run typecheck` and `bun run validate`; record PHP 7.4 syntax evidence separately from hosted runtime certification and do not claim an upper PHP bound."
-- shipped-in: `270872b2c2c0`
+- shipped-in: `65e93d2323e9`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
 - ledger: {"activeMs":1115000,"agent":"gpt-5.6-luna","at":"2026-12-20T19:35:21.242Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-S1/support-php-7-4-in-the-sdk-without-weakening","wallMs":8369000}
@@ -53,7 +53,7 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
   - "Run `bun tools/scripts/package/php-runtime-matrix.script.ts` in each selected hosted PHP lane and require Composer install, lock source revision, worker operation, default render, PDF validity, and no leftover process/cache outside the isolated fixture."
   - "Run `.github/workflows/php-runtime-matrix.yml` with the declared Linux 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 matrix plus feasible macOS/Windows lanes; upload one receipt per lane and report unsupported runner/version combinations honestly."
   - "Run `bun run typecheck` and `bun run validate`."
-- shipped-in: `adcbbe743e42`
+- shipped-in: `ec77d30da52d`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
 - ledger: {"activeMs":149445,"agent":"gpt-5.6-luna","at":"2026-12-20T19:46:00.445Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-S2/support-php-7-4-in-the-sdk-without-weakening","wallMs":149445}
@@ -71,4 +71,5 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
 
 Contributions to the proposal as a whole, one record per line.
 - ledger: {"agent":"gpt-5.6-luna","at":"2026-12-20T17:11:39.983Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-5.6-luna/x-475e70ac-all/work"}
+- ledger: {"activeMs":354998,"agent":"gpt-5.6-luna","at":"2026-12-20T20:21:05.998Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-all-G2/support-php-7-4-in-the-sdk-without-weakening","wallMs":354998}
 - ledger: {"activeMs":787631,"agent":"gpt-5.6-luna","at":"2026-12-20T20:10:00.631Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-all/support-php-7-4-in-the-sdk-without-weakening","wallMs":787631}
