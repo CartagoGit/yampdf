@@ -14,7 +14,8 @@ const maxArtifactBytes = 64 * 1024 * 1024;
 type Archive = { name: string; bytes: number; sha256: string };
 export type MavenCandidate = { package: string; version: string; commit: string; coordinate: string; archives: Archive[] };
 export type MavenSigningIdentity = { fingerprint: string; privateKey: string; passphrase: string };
-export type MavenJournal = { identity: string; bundleSha256: string; state: 'uploading' | 'submitted' | 'verified' | 'failed'; deploymentId?: string };
+export type MavenJournal = { identity: string; bundleSha256: null; state: 'ready'; deploymentId?: never }
+	| { identity: string; bundleSha256: string; state: 'uploading' | 'submitted' | 'verified' | 'failed'; deploymentId?: string };
 export interface MavenPublicationDependencies {
 	request: typeof fetch;
 	sleep: (milliseconds: number) => Promise<void>;
@@ -153,19 +154,24 @@ export function mavenBearer(username: string, password: string): string {
 export async function publishCertifiedMaven(candidate: MavenCandidate, fingerprint: string, deps: MavenPublicationDependencies) {
 	const identity = mavenPublicationIdentity(candidate, fingerprint);
 	let journal = deps.readJournal();
-	if (journal && (journal.identity !== identity || !shaPattern.test(journal.bundleSha256)
-		|| !['uploading', 'submitted', 'verified', 'failed'].includes(journal.state)
+	if (journal && (journal.identity !== identity || (journal.state === 'ready' ? journal.bundleSha256 !== null || journal.deploymentId !== undefined
+		: typeof journal.bundleSha256 !== 'string' || !shaPattern.test(journal.bundleSha256))
+		|| !['ready', 'uploading', 'submitted', 'verified', 'failed'].includes(journal.state)
 		|| (journal.deploymentId !== undefined && !deploymentPattern.test(journal.deploymentId))))
 		throw new Error('Maven deployment receipt disagrees with exact candidate');
 	if ((await inspectPublicMaven(candidate, deps.request)) === 'matching') return { changed: false, deploymentId: journal?.deploymentId ?? null };
 	if (journal?.state === 'uploading' || journal?.state === 'failed' || journal?.state === 'verified')
 		throw new Error('Previous Maven deployment is unresolved; verify Portal state before uploading again');
+	if (!journal) {
+		journal = { identity, bundleSha256: null, state: 'ready' };
+		deps.writeJournal(journal);
+	}
 	const auth = deps.authorization();
 	const portalRequest = async (url: string, options: RequestInit) => {
 		try { return await deps.request(url, options); }
 		catch { throw new Error('Maven Portal request failed; verify or resume the existing deployment'); }
 	};
-	if (!journal) {
+	if (journal.state === 'ready') {
 		const bundle = deps.signedBundle();
 		journal = { identity, bundleSha256: digest(bundle), state: 'uploading' };
 		deps.writeJournal(journal);

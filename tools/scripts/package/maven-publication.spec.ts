@@ -137,3 +137,22 @@ test('previous upload-bearing workflow attempts must have exact recoverable jour
 	expect(() => recoverMavenJournal(tag, 9, 2, identity, '2026-01-01', read, () => { throw new Error('missing'); })).toThrow('lacks a recoverable');
 	expect(() => recoverMavenJournal(tag, 9, 2, identity, '2026-01-01', read, () => Buffer.from(JSON.stringify({ ...receipt, identity: 'incorrect' })))).toThrow('conflict');
 });
+
+test('failure before upload leaves durable ready journal and can retry signing without uncertainty', async () => {
+	const item = fixture();
+	let journal: MavenJournal | null = null, uploads = 0, published = false;
+	let signingFails = true;
+	const request = (async (url: string) => {
+		if (url.includes('/upload?')) { uploads++; return new Response(deployment, { status: 201 }); }
+		if (url.includes('/status?')) { published = true; return Response.json({ deploymentId: deployment, deploymentState: 'PUBLISHED', purls: ['pkg:maven/io.yampdf/yampdf-java@0.99.0'] }); }
+		return published ? new Response(new Uint8Array(item.bytes.get(url.split('/').at(-1)!)!)) : new Response(null, { status: 404 });
+	}) as typeof fetch;
+	const deps = { request, sleep: async () => {}, readJournal: () => journal, writeJournal: (value: MavenJournal) => { journal = value; },
+		authorization: () => 'Bearer fixture', signedBundle: () => { if (signingFails) throw new Error('Fixture signer failure'); return Buffer.from('bundle'); } };
+	await expect(publishCertifiedMaven(item.candidate, fingerprint, deps)).rejects.toThrow('Fixture signer');
+	expect(journal).toMatchObject({ state: 'ready', bundleSha256: null });
+	expect(uploads).toBe(0);
+	signingFails = false;
+	expect(await publishCertifiedMaven(item.candidate, fingerprint, deps)).toEqual({ changed: true, deploymentId: deployment });
+	expect(uploads).toBe(1);
+});

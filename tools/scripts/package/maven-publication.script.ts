@@ -56,7 +56,7 @@ export function recoverMavenJournal(tag: string, currentRun: number, currentAtte
 			let journal: MavenJournal;
 			try { journal = JSON.parse(artifact(run.id, attempt, 'maven-deployment', 'maven-deployment.json', run.head_sha).toString()); }
 			catch { throw new Error('Prior Maven upload-bearing attempt lacks a recoverable deployment receipt'); }
-			if (journal.identity !== identity || (latest && latest.bundleSha256 !== journal.bundleSha256)
+			if (journal.identity !== identity || (latest?.bundleSha256 && latest.bundleSha256 !== journal.bundleSha256)
 				|| (latest?.deploymentId && latest.deploymentId !== journal.deploymentId))
 				throw new Error('Prior Maven deployment journals conflict');
 			latest = journal;
@@ -106,6 +106,7 @@ async function main() {
 	}
 	if (!journal) throw new Error('Maven publication requires a durable journal path');
 	if (values['recover-journal']) {
+		if (process.env.MAVEN_GPG_FINGERPRINT !== fingerprint) throw new Error('Maven environment signing fingerprint differs from certified policy');
 		if (await inspectPublicMaven(candidate) === 'matching') return;
 		const since = git(['show', '-s', '--format=%cI', admitted.commit], ROOT).trim();
 		const prior = recoverMavenJournal(tag, run, attempt, mavenPublicationIdentity(candidate, fingerprint), since);

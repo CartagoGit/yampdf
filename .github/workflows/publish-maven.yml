@@ -110,6 +110,7 @@ jobs:
           path: ${{ runner.temp }}/maven-proof
       - name: Admit exact Maven candidate before authentication
         env:
+          MAVEN_GPG_FINGERPRINT: ${{ vars.MAVEN_GPG_FINGERPRINT }}
           GH_TOKEN: ${{ github.token }}
           MAVEN_TAG: ${{ inputs.tag }}
           MAVEN_PR: ${{ inputs.promotion }}

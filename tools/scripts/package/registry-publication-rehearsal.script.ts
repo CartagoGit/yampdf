@@ -196,7 +196,7 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 				const steps = publish.steps ?? [];
 				const admission = steps.findIndex(step => step.run?.includes('sha256sum --strict --check SHA256SUMS') && step.run.includes('--recover-journal') && !step.run.includes('--publish'));
 				const upload = steps.findIndex(step => step.name === 'Publish Maven artifacts' && step.run?.includes('--publish'));
-				if (admission < 0 || upload <= admission || !steps.some(step => step.uses === 'actions/download-artifact@v8'
+				if (admission < 0 || upload <= admission || steps[admission]?.env?.MAVEN_GPG_FINGERPRINT !== '${{ vars.MAVEN_GPG_FINGERPRINT }}' || !steps.some(step => step.uses === 'actions/download-artifact@v8'
 					&& step.with?.name === 'maven-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}')) throw new Error('Maven credential ordering or private proof differs');
 				const credentials = steps[upload]!.env ?? {};
 				if (policy.environmentSecrets.some(secret => credentials[secret] !== '$' + '{{ secrets.' + secret + ' }}')
