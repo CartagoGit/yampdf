@@ -96,7 +96,7 @@ export const SURFACES = [
 	},
 ] as const;
 
-const ARTIFACT_PREFIXES = ['yampdf-certification-v2-', 'yampdf-certification-v1-'] as const;
+const ARTIFACT_PREFIXES = ['yampdf-certification-v3-', 'yampdf-certification-v2-', 'yampdf-certification-v1-'] as const;
 const MAX_AUDIT_ARCHIVE_BYTES = 4 * 1024 * 1024;
 // The decoded audit repeats ancestry and evidence for each certified surface.
 const MAX_AUDIT_JSON_BYTES = 16 * 1024 * 1024;
@@ -109,7 +109,7 @@ export interface ICertificationArtifactDescriptor {
 	readonly expired: boolean;
 }
 
-/** Prefer a unique live v2 artifact; use v1 only when no live v2 exists for this attempt. */
+/** Prefer the newest unique live supported artifact for this exact attempt. */
 export function selectCertificationArtifact(
 	artifacts: readonly ICertificationArtifactDescriptor[],
 	attempt: number,
