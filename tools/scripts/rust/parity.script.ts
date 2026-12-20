@@ -20,15 +20,21 @@ import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { orphanEnginePidsForScope } from './engine-process.helper.ts';
+import { prepareCargoCache } from './cargo-cache.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
-const LIB = join(CRATE, 'target/release/libyampdf.so');
+const cargoCache = prepareCargoCache(ROOT, 'release');
+process.once('exit', () => cargoCache.finish());
+const LIB = join(cargoCache.targetDir, 'release/libyampdf.so');
 const ENGINE_SCOPE = `native-parity-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
 function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: string } {
-	const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+	const lockCargo = cmd === 'cargo' && process.platform === 'linux' && cargoCache.lockPath;
+	const executable = lockCargo ? 'flock' : cmd;
+	const invocation = lockCargo ? ['--exclusive', cargoCache.lockPath!, cmd, ...args] : args;
+	const r = spawnSync(executable, invocation, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, env: cargoCache.env });
 	return { status: r.status ?? 1, out: (r.stdout ?? '') + (r.stderr ?? '') };
 }
 function fail(msg: string): never { console.error(`PARITY FAIL: ${msg}`); process.exit(1); }
