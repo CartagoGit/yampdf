@@ -109,7 +109,7 @@ function cleanupFixture(second = false) {
 			if (state.remove && [204, 404].includes(status)) {
 				state.aliasDrift = state.driftAfterDelete;
 				if (secondTarget) state.secondPresent = false;
-				else if (state.mirrorDelayReads > 0) state.pendingAbsence = state.mirrorDelayReads;
+				else if (state.mirrorDelayReads > 0) { state.present = false; state.pendingAbsence = state.mirrorDelayReads; }
 				else state.present = false;
 			}
 			return new Response(null, { status });
@@ -166,7 +166,7 @@ test('bounded polling tolerates delayed Packagist disappearance without repeatin
 	try {
 		const plan = await planRetirement(fixture.root, 'v0.2.0', fixture.phpProof, fixture.npmProof, fixture.read);
 		fixture.state.mirrorDelayReads = 2;
-		const result = await applyRetirement(plan, fixture.read, credentials);
+		const result = await applyRetirement(plan, fixture.read, credentials, async () => undefined);
 		expect(result).toEqual({ status: 'completed', completed: [{ version: 'v9.0.0', status: 'removed' }] });
 		expect(fixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
 	} finally { fixture.cleanup(); }
@@ -176,8 +176,8 @@ test('bounded polling stops on timeout or certified alias drift and never advanc
 	const timeoutFixture = cleanupFixture(true);
 	try {
 		const plan = await planRetirement(timeoutFixture.root, 'v0.2.0', timeoutFixture.phpProof, timeoutFixture.npmProof, timeoutFixture.read);
-		timeoutFixture.state.mirrorDelayReads = 20;
-		const result = await applyRetirement(plan, timeoutFixture.read, credentials);
+		timeoutFixture.state.mirrorDelayReads = 30;
+		const result = await applyRetirement(plan, timeoutFixture.read, credentials, async () => undefined);
 		expect(result).toMatchObject({ status: 'stopped', completed: [], failedVersion: 'v9.0.0' });
 		expect(timeoutFixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
 	} finally { timeoutFixture.cleanup(); }
@@ -186,7 +186,7 @@ test('bounded polling stops on timeout or certified alias drift and never advanc
 	try {
 		const plan = await planRetirement(driftFixture.root, 'v0.2.0', driftFixture.phpProof, driftFixture.npmProof, driftFixture.read);
 		driftFixture.state.driftAfterDelete = true;
-		const result = await applyRetirement(plan, driftFixture.read, credentials);
+		const result = await applyRetirement(plan, driftFixture.read, credentials, async () => undefined);
 		expect(result).toMatchObject({ status: 'stopped', completed: [], failedVersion: 'v9.0.0' });
 		expect(driftFixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
 		expect(JSON.stringify(result)).not.toContain('NEVER_LOG_THIS_SECRET');
@@ -203,7 +203,7 @@ test('404 needs absence confirmation; auth failures, stale responses, unconfirme
 			if (mode === 'not-removed') fixture.state.remove = false;
 			if (mode === 'secret-error') fixture.state.secretFailure = true;
 			if (mode === 'stale') fixture.state.stale = true;
-			const result = await applyRetirement(plan, fixture.read, credentials);
+			const result = await applyRetirement(plan, fixture.read, credentials, mode === 'not-removed' ? async () => undefined : undefined);
 			expect(result.status).toBe(mode === 'already-removed' ? 'completed' : 'stopped');
 			expect(JSON.stringify(result)).not.toContain('NEVER_LOG_THIS_SECRET');
 			if (mode === 'stale') expect(fixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(0);
