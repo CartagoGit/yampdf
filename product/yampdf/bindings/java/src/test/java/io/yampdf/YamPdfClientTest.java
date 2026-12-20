@@ -93,6 +93,7 @@ public final class YamPdfClientTest {
         Files.write(byteOutput, byBytes);
         assertBoxes(expected, boxes(client.inspect(byteOutput)), "ordered byte merge");
 
+        verifyWindowsReceiptPaths();
         verifyDestinationMerge(client, temp, first, second, expected);
         if (installed) {
             System.out.println("Java installed worker smoke: default lookup, ordered merge, destination publication and inspection: PASS");
@@ -198,6 +199,36 @@ public final class YamPdfClientTest {
         if (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) throw new AssertionError("render worker was not reaped");
     }
 
+    private static void verifyWindowsReceiptPaths() {
+        String drive = "C:\\work\\merged.pdf";
+        String unc = "\\\\server\\share\\merged.pdf";
+        String longPath = "C:\\" + ("directory-" + "x".repeat(95) + "\\").repeat(3) + "merged.pdf";
+        Map<String, String> paths = Map.of(
+            "\\\\?\\" + drive, drive,
+            "\\\\?\\UNC\\server\\share\\merged.pdf", unc,
+            "\\\\?\\unc\\server\\share\\merged.pdf", unc,
+            "\\\\?\\" + longPath, longPath,
+            drive, drive, unc, unc,
+            "/tmp/pdf/merged.pdf", "/tmp/pdf/merged.pdf",
+            "relative.pdf", "relative.pdf"
+        );
+        for (Map.Entry<String, String> entry : paths.entrySet()) {
+            if (!entry.getValue().equals(YamPdfClient.windowsReceiptPath(entry.getKey()))) {
+                throw new AssertionError("Windows receipt path changed identity or contents");
+            }
+        }
+        for (String invalid : List.of("\\\\?\\Volume{123}\\merged.pdf", "\\\\?\\GLOBALROOT\\Device\\merged.pdf",
+            "\\\\.\\C:\\merged.pdf", "\\\\?\\UNC\\server\\share", "\\\\?\\UNC\\\\share\\merged.pdf",
+            "\\\\?\\C:merged.pdf", "\\\\?\\1:\\merged.pdf", "\\\\?\\C:\\folder.\\merged.pdf",
+            "\\\\?\\C:\\folder \\merged.pdf", "\\\\?\\C:\\..\\merged.pdf", "\\\\?\\C:\\folder\\\\merged.pdf",
+            "\\\\?\\C:\\merged.pdf ", "\\\\?\\C:\\folder/merged.pdf")) {
+            try {
+                YamPdfClient.windowsReceiptPath(invalid);
+                throw new AssertionError("accepted an ambiguous Windows receipt path: " + invalid);
+            } catch (IllegalArgumentException expected) { /* Refused before NIO can reinterpret it. */ }
+        }
+    }
+
     private static void verifyDestinationMerge(YamPdfClient client, Path temp, Path first, Path second, List<Box> expected) throws IOException {
         Path output = temp.resolve("merged-destination.pdf");
         List<Path> paths = List.of(first, second);
@@ -205,6 +236,16 @@ public final class YamPdfClientTest {
         Path published = client.mergeFiles(new java.util.LinkedList<>(paths), output);
         if (!Files.isSameFile(published, output)) throw new AssertionError("file merge did not return the published destination");
         assertBoxes(expected, boxes(client.inspect(published)), "ordered destination merge");
+        if (java.io.File.separatorChar == '\\') {
+            Path longDirectory = temp;
+            for (int index = 0; index < 3; index++) longDirectory = longDirectory.resolve("directory-" + "x".repeat(95));
+            Files.createDirectories(longDirectory);
+            Path longOutput = longDirectory.resolve("merged-destination.pdf");
+            if (longOutput.toAbsolutePath().toString().length() <= 260) throw new AssertionError("long-path fixture is too short");
+            Path longPublished = client.mergeFiles(paths, longOutput);
+            if (!Files.isSameFile(longPublished, longOutput)) throw new AssertionError("long destination path identity changed");
+            assertBoxes(expected, boxes(client.inspect(longPublished)), "long destination merge");
+        }
         byte[] original = Files.readAllBytes(output);
         expectFileMergeCode("IO_ERROR", () -> client.mergeFiles(reversed, output));
         if (!Arrays.equals(original, Files.readAllBytes(output))) throw new AssertionError("refused overwrite changed the destination");
