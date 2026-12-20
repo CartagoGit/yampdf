@@ -74,7 +74,7 @@
 		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "mergeFiles", "split", "arrangePages", "inspect", "verifySignatures", "signPdf", "compose"] },
 		"html": { "type": "string", "description": "Already-resolved HTML text. Mutually exclusive with htmlFile." },
 		"htmlFile": { "type": "string", "description": "Path to HTML read verbatim; no syntax interpretation." },
-		"baseDir": { "type": "string", "description": "Explicit resource root; relative paths resolve against the source file for imports." },
+		"baseDir": { "type": ["string", "null"], "description": "Explicit resource root; relative paths resolve against the source file for imports." },
 		"styles": {
 			"type": "array",
 			"items": {
@@ -82,26 +82,26 @@
 				"required": ["type"],
 				"properties": {
 					"type": { "enum": ["css", "scss", "sass"] },
-					"content": { "type": "string" },
-					"file": { "type": "string" }
+					"content": { "type": ["string", "null"] },
+					"file": { "type": ["string", "null"] }
 				},
 				"oneOf": [
-					{ "required": ["content"], "not": { "required": ["file"] } },
-					{ "required": ["file"], "not": { "required": ["content"] } }
+					{ "required": ["content"], "properties": { "content": { "type": "string" }, "file": { "type": "null" } } },
+					{ "required": ["file"], "properties": { "file": { "type": "string" }, "content": { "type": "null" } } }
 				]
 			}
 		},
 		"size": {
 			"description": "Physical page size: [width, height] with units, a named format, or 'css' to honor @page.",
 			"oneOf": [
-				{ "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" }, "minItems": 2, "maxItems": 2 },
+				{ "type": "array", "items": { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)\\s*$" }, "minItems": 2, "maxItems": 2 },
 				{ "enum": ["A4", "A3", "A5", "Letter", "Legal", "css"] }
 			]
 		},
-		"margin": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" },
+		"margin": { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)\\s*$" },
 		"js": { "type": "boolean", "default": false, "description": "Explicit opt-in; trusted content only (ADR-011)." },
 		"network": { "type": "boolean", "default": false, "description": "Explicit opt-in: may the document reach the NETWORK? False by default (docs/planning/05-runtime-security.md: document JS and network disabled unless authorized); a document that names an external URL must not make the machine contact it." },
-		"waitForNetwork": { "type": "boolean", "default": false },
+		"waitForNetwork": { "type": ["boolean", "null"], "default": false },
 		"imageOptimization": {
 			"description": "Optional image optimization policy. Omission normalizes to lossless; qualityPercent only applies to lossy.",
 			"default": { "mode": "lossless" },
@@ -162,11 +162,11 @@
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
 			"oneOf": [
-				{ "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" }, "minItems": 2, "maxItems": 2 },
+				{ "type": "array", "items": { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)\\s*$" }, "minItems": 2, "maxItems": 2 },
 				{ "enum": ["A4", "A3", "A5", "Letter", "Legal"] }
 			]
 		},
-		"gap": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$", "description": "compose: separation between placed pages." },
+		"gap": { "type": "string", "pattern": "^\\s*[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)\\s*$", "description": "compose: separation between placed pages." },
 		"ranges": { "type": "array", "items": { "type": "string" }, "description": "split: 1-based public ranges, e.g. '1-3'." },
 		"selectionOrder": { "enum": ["sequential", "interleaved"], "default": "sequential", "description": "arrangePages: append every selection in order or take one page per nonempty selection in each round." },
 		"selections": {
@@ -199,6 +199,21 @@
 				"htmlFile": { "$ref": "#/properties/htmlFile" }
 			},
 			"oneOf": [{ "required": ["html"] }, { "required": ["htmlFile"] }]
+		},
+		"renderDocument": {
+			"allOf": [{ "$ref": "#/definitions/renderSource" }],
+			"properties": {
+				"baseDir": { "$ref": "#/properties/baseDir" },
+				"styles": { "$ref": "#/properties/styles" },
+				"size": { "$ref": "#/properties/size" },
+				"margin": { "$ref": "#/properties/margin" },
+				"js": { "$ref": "#/properties/js" },
+				"network": { "$ref": "#/properties/network" },
+				"waitForNetwork": { "$ref": "#/properties/waitForNetwork" },
+				"imageOptimization": { "$ref": "#/properties/imageOptimization" },
+				"enginePolicy": { "$ref": "#/properties/enginePolicy" },
+				"recycleEvery": { "$ref": "#/properties/recycleEvery" }
+			}
 		},
 		"defaultRepeatCount": { "maximum": 100000 },
 		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
@@ -244,7 +259,7 @@
 			"if": { "properties": { "operation": { "const": "renderBatch" } } },
 			"then": {
 				"required": ["documents"],
-				"properties": { "documents": { "minItems": 1, "items": { "$ref": "#/definitions/renderSource" } } }
+				"properties": { "documents": { "minItems": 1, "items": { "$ref": "#/definitions/renderDocument" } } }
 			}
 		},
 		{

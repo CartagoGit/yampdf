@@ -118,7 +118,12 @@ fn the_wire_schema_requires_an_exclusive_source_and_count_mode() {
     let batch = when("renderBatch");
     assert_eq!(batch["required"], json!(["documents"]));
     assert_eq!(batch["properties"]["documents"]["minItems"], 1);
-    assert_eq!(batch["properties"]["documents"]["items"], source_ref);
+    assert_eq!(batch["properties"]["documents"]["items"], json!({"$ref": "#/definitions/renderDocument"}));
+    let document = &schema["definitions"]["renderDocument"];
+    assert!(document["allOf"].as_array().unwrap().contains(&source_ref));
+    for field in ["baseDir", "styles", "size", "margin", "js", "network", "waitForNetwork", "imageOptimization", "enginePolicy", "recycleEvery"] {
+        assert_eq!(document["properties"][field]["$ref"], format!("#/properties/{field}"));
+    }
     let repeat = when("repeat");
     assert_eq!(repeat["required"], json!(["repeat"]));
     assert!(repeat["allOf"].as_array().unwrap().contains(&source_ref));
@@ -432,4 +437,16 @@ fn the_repeat_and_compose_fields_are_refused_too() {
     let (code, message) = refusal(&compose);
     assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
     assert!(message.contains("inputs"), "the refusal must name the field: {message}");
+}
+
+
+#[test]
+fn batch_render_options_match_the_shared_schema_corpus() {
+    let corpus: serde_json::Value = serde_json::from_str(include_str!("../contract/fixtures/render-batch-parity.json")).unwrap();
+    for entry in corpus["valid"].as_array().unwrap() {
+        assert!(validate_job(entry).is_ok(), "valid batch refused: {entry}");
+    }
+    for entry in corpus["invalid"].as_array().unwrap() {
+        assert_eq!(refusal(entry).0, "INVALID_INPUT", "malformed batch admitted: {entry}");
+    }
 }

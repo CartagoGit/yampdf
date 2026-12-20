@@ -1,0 +1,286 @@
+{
+  "valid": [
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>omitted</p>"
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "enginePolicy": "offline",
+      "documents": [
+        {
+          "html": "<p>inherited</p>"
+        },
+        {
+          "html": "<p>overridden</p>",
+          "enginePolicy": "pinned",
+          "recycleEvery": 1
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>options</p>",
+          "size": [
+            " 210mm ",
+            "297mm"
+          ],
+          "margin": " 10mm ",
+          "baseDir": null,
+          "waitForNetwork": null,
+          "js": false,
+          "network": false,
+          "styles": [
+            {
+              "type": "css",
+              "content": "p { color: black; }",
+              "file": null
+            }
+          ],
+          "imageOptimization": {
+            "mode": "lossy",
+            "qualityPercent": 75
+          }
+        }
+      ]
+    }
+  ],
+  "invalid": [
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "enginePolicy": "bad"
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "enginePolicy": null
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "recycleEvery": 0
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "recycleEvery": null
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "size": 17
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "size": [
+            "10mm"
+          ]
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "margin": "none"
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "baseDir": 42
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "waitForNetwork": "yes"
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "js": "true"
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "network": 42
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "styles": [
+            {
+              "type": "bad",
+              "content": "x"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "styles": [
+            {
+              "type": "css",
+              "content": "x",
+              "file": "style.css"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "styles": null
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "imageOptimization": {
+            "mode": "lossy",
+            "qualityPercent": 101
+          }
+        }
+      ]
+    },
+    {
+      "contractVersion": 0,
+      "operation": "renderBatch",
+      "documents": [
+        {
+          "html": "<p>valid first</p>"
+        },
+        {
+          "html": "<p>invalid second</p>",
+          "imageOptimization": {
+            "mode": "none",
+            "qualityPercent": 50
+          }
+        }
+      ]
+    }
+  ]
+}
