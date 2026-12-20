@@ -8,6 +8,7 @@ import { buildDocs } from "../src/server/build.script";
 import { copy } from "../src/i18n/site.constant";
 import support from "../../../docs/planning/support-matrix.json";
 import catalog from "../../../releases/distribution.json";
+import components from "../../../releases/components.json";
 
 const dist = join(import.meta.dir, "../dist");
 
@@ -86,7 +87,7 @@ test("public Docs CLI builds the shared Preact header with its configured base p
   expect(home).toContain("/yampdf/assets/site.css");
 });
 
-test.each(["en", "es"] as const)("shows catalog runtime and planned registry evidence in %s", (locale) => {
+test.each(["en", "es"] as const)("shows catalog runtime and configured or planned registry evidence in %s", (locale) => {
   const languageRoot = locale === "es" ? "es" : "";
   const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
   expect(matrix).toContain(copy[locale].compatibility);
@@ -98,6 +99,15 @@ test.each(["en", "es"] as const)("shows catalog runtime and planned registry evi
       : copy[locale].runtimeMinimum;
     expect(matrix).toContain(`<dt>${floor}</dt><dd>${minimum}</dd>`);
     for (const version of tested) expect(matrix).toContain(version);
-    expect(matrix).toContain(`${catalog.candidateFormats[id].plannedRegistry}<small>${copy[locale].plannedRegistry}</small>`);
+    const component = components.components[id];
+    const row = matrix.split("<tr>").find((fragment) => fragment.startsWith(`<th scope="row">${component.title}</th>`))?.split("</tr>")[0];
+    expect(row).toBeDefined();
+    const registry = component.registry ?? catalog.candidateFormats[id].plannedRegistry;
+    if (component.registry) {
+      expect(row).toContain(`<td>${registry}</td>`);
+      expect(row).not.toContain(`<small>${copy[locale].plannedRegistry}</small>`);
+    } else {
+      expect(row).toContain(`<td>${registry}<small>${copy[locale].plannedRegistry}</small></td>`);
+    }
   }
 });

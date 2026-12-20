@@ -25,6 +25,11 @@ export function git(args: string[], root: Root = ROOT): string {
 	return r.stdout ?? '';
 }
 
+/** A tree identity is a Git object ID; trim command framing, never blob contents. */
+export function treeRevision(revision: string, root: Root = ROOT): string {
+	return git(['rev-parse', '--verify', `${revision}^{tree}`], root).trim();
+}
+
 // Only complete object IDs are immutable within a release analysis. Keep the
 // original Git output (including an empty blob/tree) and bound both entry count
 // and retained string memory. Symbolic refs and unsuccessful reads stay live.

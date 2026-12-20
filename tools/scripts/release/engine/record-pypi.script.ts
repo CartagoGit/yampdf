@@ -5,7 +5,7 @@ import { readFileSync, rmSync, writeFileSync, renameSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
-import { ROOT, git } from './git.helper.ts';
+import { ROOT, git, treeRevision } from './git.helper.ts';
 import { observePypiVersion, readPypiArchive } from './pypi-metadata.service.ts';
 import { admitPythonCandidate, pythonProducerInputsSha256 } from '../../package/python-consumer-proof.service.ts';
 import { pythonDefaultProofDependencies } from '../../package/python-default-proof.script.ts';
@@ -34,41 +34,104 @@ export function updatePythonLedger(raw: string, receipt: Record<string, unknown>
  ledger.publicationHistory ??= {}; ledger.publicationHistory.python ??= {}; ledger.publicationHistory.python[version] = receipt;
  return JSON.stringify(ledger,null,2)+'\n';
 }
-async function main() {
- const {values,positionals}=parseArgs({options:{candidate:{type:'string'},tag:{type:'string'},promotion:{type:'string'},run:{type:'string'},attempt:{type:'string'},'public-proof':{type:'string'},record:{type:'boolean'}}});
- ensure(!positionals.length && values.candidate && values.tag && values['public-proof'] && [values.run,values.attempt,values.promotion].every(value=>/^[1-9]\d*$/u.test(value??'')&&Number.isSafeInteger(Number(value))),'Expected candidate/tag/promotion/run/attempt/public-proof');
- const run=Number(values.run),attempt=Number(values.attempt);
- const workflow=JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}`).toString());
- ensure(workflow.id===run && workflow.run_attempt===attempt && workflow.path==='.github/workflows/publish-pypi.yml' && workflow.event==='workflow_dispatch' && workflow.status==='completed' && workflow.conclusion==='success' && workflow.head_branch==='main' && workflow.repository?.full_name===repository && workflow.head_repository?.full_name===repository && /^[a-f0-9]{40}$/u.test(workflow.head_sha),'Expected successful exact protected Python workflow');
- const jobs=JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`).toString());
- ensure(jobs.total_count<=100 && jobs.jobs.filter((job:any)=>job.name==='publish' && job.conclusion==='success' && job.steps?.some((step:any)=>step.name==='Publish only independently certified exact archives' && step.conclusion==='success')).length===1,'Missing successful Python publisher job');
- const evidence=JSON.parse(readArtifact(run,attempt,'python-publication','python-publication.json',workflow.head_sha).toString());
- const candidate=await admitPythonCandidate({directory:values.candidate,tag:values.tag,promotion:Number(values.promotion)},ROOT,pythonDefaultProofDependencies);
- git(['merge-base','--is-ancestor',workflow.head_sha,'refs/remotes/origin/main'],ROOT);
- const authorityRunner: CommandRunner = (command,args,cwd=ROOT)=>{const call=spawnSync(command,[...args],{cwd,encoding:'utf8',timeout:60000,maxBuffer:8*1024*1024});return {status:call.status,stdout:call.stdout??'',stderr:call.stderr??''};};
- ensure(Number.isSafeInteger(evidence.workflowPromotion) && evidence.workflowPromotion>0,'Missing workflow promotion');
- const authority=JSON.parse(execFileSync('gh',['pr','view',String(evidence.workflowPromotion),'--json','number,state,baseRefName,headRefName,headRefOid,mergeCommit'],{cwd:ROOT,encoding:'utf8',timeout:30000,maxBuffer:1024*1024})) as Promotion;
- assertMergedPromotion(authority,authority.headRefOid,workflow.head_sha);
- assertSameTree(git(['rev-parse',`${authority.headRefOid}^{tree}`],ROOT),git(['rev-parse',`${workflow.head_sha}^{tree}`],ROOT));
- ensure(authority.headRefOid===evidence.workflowCertifiedCandidate,'Workflow certification differs');
- verifyPrChecks(authorityRunner,authority); verifyTaggedCandidateCertification(authorityRunner,authority.headRefOid);
-
- git(['merge-base','--is-ancestor',candidate.commit,workflow.head_sha],ROOT);
- ensure(evidence.kind==='verified-pypi-publication' && evidence.published===true && evidence.run===run && evidence.attempt===attempt && evidence.workflowCommit===workflow.head_sha && evidence.packageCommit===candidate.commit && evidence.packagePromotion===candidate.promotion && evidence.packageCertifiedCandidate===candidate.certifiedCandidate && evidence.componentTag===candidate.tag && evidence.version===candidate.version && evidence.candidateReceiptSha256===candidate.receiptSha256,'Publisher evidence identity differs');
- const expectation={kind:'python' as const,version:candidate.version,commit:candidate.commit,archives:candidate.archives,worker:candidate.worker,engine:{version:candidate.enginePin.version,archiveSha256:candidate.enginePin.targets['linux-x64-glibc']!.sha256},producerInputsSha256:pythonProducerInputsSha256(),workerManifestSha256:sha(candidate.manifestBytes),receiptSha256:candidate.receiptSha256};
- const privateBytes=readArtifact(run,attempt,'python-candidate-proof','python-candidate-proof.json',workflow.head_sha);
- ensure(sha(privateBytes)===evidence.candidateProofSha256,'Private proof artifact differs');
- validatePythonConsumerReceipt(JSON.parse(privateBytes.toString()),{...expectation,origin:'candidate'});
- const publicBytes=readArtifact(run,attempt,'python-public-proof','python-public-proof.json',workflow.head_sha);
- const publicProof=readPublicConsumerReceipt(values['public-proof']);
- assertSameRunPublicProof(publicBytes,readFileSync(values['public-proof']));
- const proof=validatePythonConsumerReceipt(publicProof,{...expectation,origin:'public'});
- const observation=await observePypiVersion(candidate.version,candidate.archives);
- ensure(observation.status==='verified','Exact Python public artifacts missing');
- for (const archive of observation.files) await readPypiArchive(archive);
- const receipt={schemaVersion:1,kind:'verified-pypi-publication',registry:'pypi',package:'yampdf',version:candidate.version,pep440Version:observation.pep440Version,commit:candidate.commit,componentTag:candidate.tag,packagePromotion:candidate.promotion,workflowCommit:workflow.head_sha,run,attempt,files:observation.files,publicConsumer:proof,observedAt:new Date().toISOString()};
- const path=join(ROOT,'releases/state.json');const raw=readFileSync(path,'utf8');const after=updatePythonLedger(raw,receipt);
- if(values.record && after!==raw){const pending=`${path}.${randomUUID()}.pending`;try{writeFileSync(pending,after,{flag:'wx',mode:0o644});ensure(readFileSync(path,'utf8')===raw,'Concurrent ledger modification');renameSync(pending,path);}finally{rmSync(pending,{force:true});}}
- console.log(JSON.stringify({receipt,recorded:Boolean(values.record)},null,2));
+interface PublisherJob {
+ name: string;
+ conclusion: string;
+ steps?: { name: string; conclusion: string }[];
 }
-if(import.meta.main) try{await main();}catch{console.error('Python publication recording requires exact successful workflow evidence and ordinary public consumer proof.');process.exitCode=1;}
+
+/** A recovery can only observe a failed publisher whose exact candidate and qualification succeeded. */
+export function assertPythonPublisherJobs(jobs: { total_count: number; jobs: PublisherJob[] }, recovery: boolean): void {
+ ensure(jobs.total_count <= 100 && Array.isArray(jobs.jobs), 'Unbounded Python workflow jobs');
+ const matching = (name: string, conclusion: string) => jobs.jobs.filter(job => job.name === name && job.conclusion === conclusion).length === 1;
+ const publisher = jobs.jobs.filter(job => job.name === 'publish' && job.conclusion === (recovery ? 'failure' : 'success')
+  && job.steps?.some(step => step.name === 'Publish only independently certified exact archives' && step.conclusion === (recovery ? 'failure' : 'success')));
+ ensure(publisher.length === 1, 'Expected exact Python publisher step');
+ if (recovery) ensure(matching('candidate / stage-candidate', 'success') && matching('qualify', 'success') && matching('observe', 'skipped'),
+  'Recovery requires successful candidate and private qualification before the failed publisher');
+}
+
+function assertProofCandidateIdentity(proof: unknown, promotion: number, certifiedCandidate: string): void {
+ const candidate = (proof as { candidate?: { promotion?: number; certifiedCandidate?: string } }).candidate;
+ ensure(candidate?.promotion === promotion && candidate.certifiedCandidate === certifiedCandidate, 'Python proof promotion identity differs');
+}
+
+async function main() {
+ const { values, positionals } = parseArgs({ options: {
+  candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' },
+  'public-proof': { type: 'string' }, 'recovery-private-proof': { type: 'string' }, 'workflow-promotion': { type: 'string' }, record: { type: 'boolean' },
+ } });
+ const positive = (value: string | undefined) => /^[1-9]\d*$/u.test(value ?? '') && Number.isSafeInteger(Number(value));
+ const recovery = values['recovery-private-proof'] !== undefined;
+ ensure(!positionals.length && values.candidate && values.tag && values['public-proof'] && [values.run, values.attempt, values.promotion].every(positive)
+  && (recovery ? positive(values['workflow-promotion']) : values['workflow-promotion'] === undefined), 'Expected candidate/tag/promotion/run/attempt/public-proof');
+ const run = Number(values.run), attempt = Number(values.attempt);
+ const workflow = JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}`).toString());
+ ensure(workflow.id === run && workflow.run_attempt === attempt && workflow.path === '.github/workflows/publish-pypi.yml' && workflow.event === 'workflow_dispatch'
+  && workflow.status === 'completed' && workflow.conclusion === (recovery ? 'failure' : 'success') && workflow.head_branch === 'main'
+  && workflow.repository?.full_name === repository && workflow.head_repository?.full_name === repository && /^[a-f0-9]{40}$/u.test(workflow.head_sha)
+  && (!recovery || workflow.display_title === `PyPI ${values.tag} (publish)`),
+  'Expected exact protected Python workflow');
+ const jobs = JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`).toString());
+ assertPythonPublisherJobs(jobs, recovery);
+ const evidence = recovery ? null : JSON.parse(readArtifact(run, attempt, 'python-publication', 'python-publication.json', workflow.head_sha).toString());
+ const candidate = await admitPythonCandidate({ directory: values.candidate, tag: values.tag, promotion: Number(values.promotion) }, ROOT, pythonDefaultProofDependencies);
+ git(['merge-base', '--is-ancestor', workflow.head_sha, 'refs/remotes/origin/main'], ROOT);
+ const authorityRunner: CommandRunner = (command, args, cwd = ROOT) => {
+  const call = spawnSync(command, [...args], { cwd, encoding: 'utf8', timeout: 60000, maxBuffer: 8 * 1024 * 1024 });
+  return { status: call.status, stdout: call.stdout ?? '', stderr: call.stderr ?? '' };
+ };
+ const workflowPromotion = recovery ? Number(values['workflow-promotion']) : evidence.workflowPromotion;
+ ensure(Number.isSafeInteger(workflowPromotion) && workflowPromotion > 0, 'Missing workflow promotion');
+ const authority = JSON.parse(execFileSync('gh', ['pr', 'view', String(workflowPromotion), '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit'],
+  { cwd: ROOT, encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 })) as Promotion;
+ assertMergedPromotion(authority, authority.headRefOid, workflow.head_sha);
+ assertSameTree(treeRevision(authority.headRefOid, ROOT), treeRevision(workflow.head_sha, ROOT));
+ if (!recovery) ensure(authority.headRefOid === evidence.workflowCertifiedCandidate, 'Workflow certification differs');
+ verifyPrChecks(authorityRunner, authority);
+ verifyTaggedCandidateCertification(authorityRunner, authority.headRefOid);
+ git(['merge-base', '--is-ancestor', candidate.commit, workflow.head_sha], ROOT);
+ const catalog = JSON.parse(git(['show', `${workflow.head_sha}:releases/distribution.json`], ROOT));
+ ensure(catalog.publishers?.python?.registryWriteAuthorized === true && catalog.publishers.python.workflow === 'publish-pypi.yml'
+  && catalog.publishers.python.environment === 'publish-pypi', 'Original Python workflow authority differs');
+ if (!recovery) ensure(evidence.kind === 'verified-pypi-publication' && evidence.published === true && evidence.run === run && evidence.attempt === attempt
+  && evidence.workflowCommit === workflow.head_sha && evidence.packageCommit === candidate.commit && evidence.packagePromotion === candidate.promotion
+  && evidence.packageCertifiedCandidate === candidate.certifiedCandidate && evidence.componentTag === candidate.tag && evidence.version === candidate.version
+  && evidence.candidateReceiptSha256 === candidate.receiptSha256, 'Publisher evidence identity differs');
+ const expectation = { kind: 'python' as const, version: candidate.version, commit: candidate.commit, archives: candidate.archives, worker: candidate.worker,
+  engine: { version: candidate.enginePin.version, archiveSha256: candidate.enginePin.targets['linux-x64-glibc']!.sha256 },
+  producerInputsSha256: pythonProducerInputsSha256(), workerManifestSha256: sha(candidate.manifestBytes), receiptSha256: candidate.receiptSha256 };
+ const recoveryPrivateProof = recovery ? readPublicConsumerReceipt(values['recovery-private-proof']!) : null;
+ const privateBytes = recovery ? readFileSync(values['recovery-private-proof']!) : readArtifact(run, attempt, 'python-candidate-proof', 'python-candidate-proof.json', workflow.head_sha);
+ if (!recovery) ensure(sha(privateBytes) === evidence.candidateProofSha256, 'Private proof artifact differs');
+ const privateProof = recovery ? recoveryPrivateProof : JSON.parse(privateBytes.toString());
+ const privateValidation = validatePythonConsumerReceipt(privateProof, { ...expectation, origin: 'candidate' });
+ ensure(sha(JSON.stringify(JSON.parse(privateBytes.toString()))) === privateValidation.sha256, 'Private proof changed during admission');
+ assertProofCandidateIdentity(privateProof, candidate.promotion, candidate.certifiedCandidate);
+ const publicProof = readPublicConsumerReceipt(values['public-proof']);
+ const publicBytes = readFileSync(values['public-proof']);
+ if (!recovery) assertSameRunPublicProof(readArtifact(run, attempt, 'python-public-proof', 'python-public-proof.json', workflow.head_sha), publicBytes);
+ const proof = validatePythonConsumerReceipt(publicProof, { ...expectation, origin: 'public' });
+ ensure(sha(JSON.stringify(JSON.parse(publicBytes.toString()))) === proof.sha256, 'Public proof changed during admission');
+ assertProofCandidateIdentity(publicProof, candidate.promotion, candidate.certifiedCandidate);
+ const observation = await observePypiVersion(candidate.version, candidate.archives);
+ ensure(observation.status === 'verified', 'Exact Python public artifacts missing');
+ for (const archive of observation.files) await readPypiArchive(archive);
+ const receipt = { schemaVersion: 1, kind: 'verified-pypi-publication', registry: 'pypi', package: 'yampdf', version: candidate.version,
+  pep440Version: observation.pep440Version, commit: candidate.commit, componentTag: candidate.tag, packagePromotion: candidate.promotion,
+  workflowCommit: workflow.head_sha, run, attempt, files: observation.files, publicConsumer: proof, observedAt: new Date().toISOString(),
+  ...(recovery ? { recovery: { originalWorkflowConclusion: 'failure', originalQualification: 'success', workflowPromotion,
+   workflowCertifiedCandidate: authority.headRefOid, packageCertifiedCandidate: candidate.certifiedCandidate, candidateReceiptSha256: candidate.receiptSha256,
+   privateProofSha256: privateValidation.sha256, privateProofFileSha256: sha(privateBytes), publicProofFileSha256: sha(publicBytes),
+   qualification: 'fresh-exact-candidate-and-public-consumer' } } : {}) };
+ const path = join(ROOT, 'releases/state.json');
+ const raw = readFileSync(path, 'utf8');
+ const after = updatePythonLedger(raw, receipt);
+ if (values.record && after !== raw) {
+  const pending = `${path}.${randomUUID()}.pending`;
+  try { writeFileSync(pending, after, { flag: 'wx', mode: 0o644 }); ensure(readFileSync(path, 'utf8') === raw, 'Concurrent ledger modification'); renameSync(pending, path); }
+  finally { rmSync(pending, { force: true }); }
+ }
+ console.log(JSON.stringify({ receipt, recorded: Boolean(values.record) }, null, 2));
+}
+if(import.meta.main) try{await main();}catch{console.error('Python publication recording requires exact workflow authority, candidate and ordinary public consumer proof.');process.exitCode=1;}

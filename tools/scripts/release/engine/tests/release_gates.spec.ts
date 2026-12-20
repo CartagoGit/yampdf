@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, dispatchPythonRelease, dispatchCratesRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, dispatchPythonRelease, dispatchCratesRelease, dispatchNugetRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -29,13 +29,15 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
-test('Go, .NET and Java stay Git-only and preserve their product release prefixes', () => {
-	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
+test('Staged SDKs preserve independent ledger release identities', () => {
+	for (const [id, prefix, channel] of [['go', 'go/v', 'go-modules'], ['dotnet', 'dotnet/v', 'nuget.org'], ['java', 'java/v', 'maven-central']] as const) {
 		const component = registry.components[id]!;
 		expect(component.tagPrefix).toBe(prefix);
-		expect(component.registry).toBeNull();
+		expect(component.registry).toBe(component.publishable ? channel : null);
+		if (id === 'go') expect(component.publishable).toBe(true);
 		expect(component.manifest).toBeNull();
-		expect(component.publishable).toBe(false);
+		expect(component.versionSource).toBe('ledger');
+		expect(component.workerManifest?.startsWith(`${component.path}/`)).toBe(true);
 		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
 	}
 });
@@ -47,7 +49,7 @@ test('only the Go SDK opts into a nested module tag', () => {
 	expect(module).toBe(`${go.goModuleRepository}/${go.path}`);
 });
 
-test('Git-only SDKs have nonempty checked public API snapshots', () => {
+test('Staged SDKs have nonempty checked public API snapshots', () => {
 	for (const id of ['go', 'dotnet', 'java']) {
 		const component = registry.components[id]!;
 		const [snapshotPath] = component.publicApi;
@@ -852,5 +854,34 @@ test('Crates bootstrap and OIDC dispatch is independently versioned and refuses 
 		const writes=calls.filter(call=>call[1]==='workflow');
 		expect(writes.length).toBe(shouldDispatch?1:0);
 		if(shouldDispatch) { expect(writes[0]).toContain('promotion=75'); expect(writes[0]).toContain(mode==='oidc'?'mode=oidc':'mode=bootstrap'); }
+	}
+});
+
+
+test('NuGet dispatch carries independently versioned managed .NET source and refuses legacy or duplicate publication', () => {
+	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'dotnet/v0.2.9';
+	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'legacy', 'wrong-main'] as const) {
+		const calls: string[][] = [];
+		const runner: CommandRunner = (command, args) => {
+			calls.push([command, ...args]);
+			const ok = (value: string): CommandResult => ({ status: 0, stdout: value, stderr: '' });
+			if (args[0] === 'ls-tree') return ok(args[2] === source && mode === 'legacy' ? '' : args.at(-1)!);
+			if (args[0] === 'show' && args[1]?.endsWith('distribution.json')) return ok(JSON.stringify({publishers:{dotnet:{workflow:'publish-nuget.yml',environment:'publish-nuget',registryWriteAuthorized:mode!=='disabled'}}}));
+			if (args[0] === 'show') return ok(JSON.stringify({versions:{dotnet:'0.2.9'},publicationReceipts:mode==='recorded'?{dotnet:{version:'0.2.9',kind:'verified-nuget-publication'}}:{}}));
+			if (args[0] === 'ls-remote' && args.includes('--heads')) return ok(`${mode==='wrong-main'?source:main}\trefs/heads/main`);
+			if (args[0] === 'rev-parse') return ok(source);
+			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
+			if (args[0] === 'merge-base') return ok('');
+			if (args[0] === 'pr') return ok(JSON.stringify([{number:79,mergeCommit:{oid:source}}]));
+			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`NuGet ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'workflow') return ok('');
+			throw new Error('Unexpected mocked command');
+		};
+		const shouldDispatch = ['ready','failure','cancelled'].includes(mode);
+		if (mode === 'wrong-main') expect(() => dispatchNugetRelease(runner,main)).toThrow('exact live main');
+		else expect(dispatchNugetRelease(runner,main)).toBe(shouldDispatch);
+		const writes=calls.filter(call=>call[1]==='workflow');
+		expect(writes.length).toBe(shouldDispatch?1:0);
+		if(shouldDispatch) expect(writes[0]).toContain('promotion=79');
 	}
 });
