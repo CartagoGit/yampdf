@@ -3,33 +3,33 @@
   "schemaVersion": 1,
   "versions": {
     "core": "0.15.0",
-    "ts": "0.16.0",
+    "ts": "0.16.1",
     "python": "0.15.0",
-    "php": "0.13.0",
+    "php": "0.13.1",
     "go": "0.2.8",
     "dotnet": "0.2.8",
     "preview": "0.8.0",
     "java": "0.3.1",
-    "runner": "0.1.19",
-    "downloads": "0.1.6",
+    "runner": "0.1.20",
+    "downloads": "0.1.7",
     "benchmarks": "0.1.7"
   },
   "published": {
     "ts": "0.15.1"
   },
   "lastRelease": {
-    "tag": "v0.36.0",
-    "revision": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+    "tag": "v0.37.0",
+    "revision": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
     "versions": {
-      "core": "0.14.1",
-      "ts": "0.15.1",
-      "python": "0.14.1",
-      "php": "0.12.0",
-      "go": "0.2.7",
-      "dotnet": "0.2.7",
-      "java": "0.3.0",
-      "preview": "0.7.1",
-      "runner": "0.1.18",
+      "core": "0.15.0",
+      "ts": "0.16.0",
+      "python": "0.15.0",
+      "php": "0.13.0",
+      "go": "0.2.8",
+      "dotnet": "0.2.8",
+      "java": "0.3.1",
+      "preview": "0.8.0",
+      "runner": "0.1.19",
       "benchmarks": "0.1.7",
       "downloads": "0.1.6"
     }
@@ -38,56 +38,63 @@
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.14.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.15.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.15.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.16.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": "0.15.1",
-      "adoptedCoreVersion": "0.14.1",
-      "lastPublishedVersion": "0.15.0"
+      "adoptedCoreVersion": "0.15.0",
+      "lastPublishedVersion": "0.15.1"
     },
     "python": {
-      "releasedVersion": "0.14.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.15.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "php": {
-      "releasedVersion": "0.12.0",
-      "releasedCommit": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+      "composerAlias": {
+        "status": "deferred",
+        "reason": "No exact installed default-render proof for the adopted published worker",
+        "workerReleaseTag": "v0.27.0",
+        "workerRevision": "52749228fe0a12b0c3b67c461e74ae1e8b159efd",
+        "coreVersion": "0.11.2"
+      },
+      "releasedVersion": "0.13.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.11.2"
     },
     "go": {
-      "releasedVersion": "0.2.7",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.2.8",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "dotnet": {
-      "releasedVersion": "0.2.7",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.2.8",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "preview": {
-      "releasedVersion": "0.7.1",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.8.0",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "java": {
-      "releasedVersion": "0.3.0",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.3.1",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.14.1"
+      "adoptedCoreVersion": "0.15.0"
     },
     "runner": {
-      "releasedVersion": "0.1.18",
-      "releasedCommit": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+      "releasedVersion": "0.1.19",
+      "releasedCommit": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
       "publishedVersion": null
     },
     "downloads": {
@@ -487,6 +494,261 @@
         "version": "0.15.1",
         "latest": "0.15.1",
         "observedAt": "2026-12-20T10:32:27.633Z"
+      }
+    }
+  },
+  "registryObservations": {
+    "packagist": {
+      "schemaVersion": 1,
+      "endpoint": "https://packagist.org/packages/yampdf/yampdf.json",
+      "package": "yampdf/yampdf",
+      "latest": {
+        "schemaVersion": 1,
+        "kind": "packagist-read-only-observation",
+        "endpoint": "https://packagist.org/packages/yampdf/yampdf.json",
+        "package": "yampdf/yampdf",
+        "observedAt": "2026-12-20T15:23:36.286Z",
+        "bodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c",
+        "status": "observed",
+        "cacheAgeSeconds": 0.286,
+        "versions": [
+          {
+            "version": "v0.27.0",
+            "normalized": "0.27.0.0",
+            "sourceReference": "52749228fe0a12b0c3b67c461e74ae1e8b159efd",
+            "distReference": "52749228fe0a12b0c3b67c461e74ae1e8b159efd"
+          },
+          {
+            "version": "v0.28.0",
+            "normalized": "0.28.0.0",
+            "sourceReference": "1558e3c4dba6b48499dc6f990ea398b9db82a376",
+            "distReference": "1558e3c4dba6b48499dc6f990ea398b9db82a376"
+          },
+          {
+            "version": "v0.29.0",
+            "normalized": "0.29.0.0",
+            "sourceReference": "576fd38866553fbbf3cbfca8ae78238ef88fb3a7",
+            "distReference": "576fd38866553fbbf3cbfca8ae78238ef88fb3a7"
+          },
+          {
+            "version": "v0.30.0",
+            "normalized": "0.30.0.0",
+            "sourceReference": "9da2863c35c1d6eb66079250cbad21887b1236c9",
+            "distReference": "9da2863c35c1d6eb66079250cbad21887b1236c9"
+          },
+          {
+            "version": "v0.31.0",
+            "normalized": "0.31.0.0",
+            "sourceReference": "7a5e9f59fb95918bc6a57b397564cab7f0f961fc",
+            "distReference": "7a5e9f59fb95918bc6a57b397564cab7f0f961fc"
+          },
+          {
+            "version": "v0.32.0",
+            "normalized": "0.32.0.0",
+            "sourceReference": "7625c5644d2afde7f5c50c26ba534e22e486f39f",
+            "distReference": "7625c5644d2afde7f5c50c26ba534e22e486f39f"
+          },
+          {
+            "version": "v0.33.0",
+            "normalized": "0.33.0.0",
+            "sourceReference": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+            "distReference": "f316236f389b543f4a3ceb57ed301e6cb788ee9a"
+          },
+          {
+            "version": "v0.33.0-alpha.1",
+            "normalized": "0.33.0.0-alpha1",
+            "sourceReference": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+            "distReference": "71aa5ef1caf4ca7000549063434683e0a1fa6250"
+          },
+          {
+            "version": "v0.34.0",
+            "normalized": "0.34.0.0",
+            "sourceReference": "708294a913d71109396d6e19841032686a51b717",
+            "distReference": "708294a913d71109396d6e19841032686a51b717"
+          },
+          {
+            "version": "v0.34.1",
+            "normalized": "0.34.1.0",
+            "sourceReference": "8705ebdee489fb72e529f4c33150d93e9e334fb7",
+            "distReference": "8705ebdee489fb72e529f4c33150d93e9e334fb7"
+          },
+          {
+            "version": "v0.35.0",
+            "normalized": "0.35.0.0",
+            "sourceReference": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+            "distReference": "9658cd395e1e996a4b87408d46f6f6272aaeeec8"
+          },
+          {
+            "version": "v0.36.0",
+            "normalized": "0.36.0.0",
+            "sourceReference": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+            "distReference": "86e90903f9be333f2d7428017c9a9d4da60ed867"
+          }
+        ],
+        "publication": null
+      },
+      "reservations": [
+        {
+          "version": "v0.27.0",
+          "normalized": "0.27.0.0",
+          "sourceReference": "52749228fe0a12b0c3b67c461e74ae1e8b159efd",
+          "distReference": "52749228fe0a12b0c3b67c461e74ae1e8b159efd",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.28.0",
+          "normalized": "0.28.0.0",
+          "sourceReference": "1558e3c4dba6b48499dc6f990ea398b9db82a376",
+          "distReference": "1558e3c4dba6b48499dc6f990ea398b9db82a376",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.29.0",
+          "normalized": "0.29.0.0",
+          "sourceReference": "576fd38866553fbbf3cbfca8ae78238ef88fb3a7",
+          "distReference": "576fd38866553fbbf3cbfca8ae78238ef88fb3a7",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.30.0",
+          "normalized": "0.30.0.0",
+          "sourceReference": "9da2863c35c1d6eb66079250cbad21887b1236c9",
+          "distReference": "9da2863c35c1d6eb66079250cbad21887b1236c9",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.31.0",
+          "normalized": "0.31.0.0",
+          "sourceReference": "7a5e9f59fb95918bc6a57b397564cab7f0f961fc",
+          "distReference": "7a5e9f59fb95918bc6a57b397564cab7f0f961fc",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.32.0",
+          "normalized": "0.32.0.0",
+          "sourceReference": "7625c5644d2afde7f5c50c26ba534e22e486f39f",
+          "distReference": "7625c5644d2afde7f5c50c26ba534e22e486f39f",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.33.0",
+          "normalized": "0.33.0.0",
+          "sourceReference": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+          "distReference": "f316236f389b543f4a3ceb57ed301e6cb788ee9a",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.33.0-alpha.1",
+          "normalized": "0.33.0.0-alpha1",
+          "sourceReference": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+          "distReference": "71aa5ef1caf4ca7000549063434683e0a1fa6250",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.34.0",
+          "normalized": "0.34.0.0",
+          "sourceReference": "708294a913d71109396d6e19841032686a51b717",
+          "distReference": "708294a913d71109396d6e19841032686a51b717",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.34.1",
+          "normalized": "0.34.1.0",
+          "sourceReference": "8705ebdee489fb72e529f4c33150d93e9e334fb7",
+          "distReference": "8705ebdee489fb72e529f4c33150d93e9e334fb7",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.35.0",
+          "normalized": "0.35.0.0",
+          "sourceReference": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+          "distReference": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        },
+        {
+          "version": "v0.36.0",
+          "normalized": "0.36.0.0",
+          "sourceReference": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+          "distReference": "86e90903f9be333f2d7428017c9a9d4da60ed867",
+          "firstObservedAt": "2026-12-20T15:23:36.286Z",
+          "firstBodySha256": "2dd8d94b0e5bda17764bb334ae803b41742131dbfcfd29e38b12018ed1f95a3c"
+        }
+      ]
+    }
+  },
+  "composerAliasQualifications": {
+    "php": {
+      "versions": {
+        "0.13.1": {
+          "schemaVersion": 1,
+          "kind": "php-installed-default-render",
+          "component": "php",
+          "version": "0.13.1",
+          "sourceCommit": "a96c773a5553a2b80410a4774f17244a45c7ee59",
+          "packageFingerprint": "06a7f396f621fa6f118d36309ebab96fa9447281ac455ffe62c439abb3d3964d",
+          "workerManifestSha256": "38eba9b615705a63030b25bdaf23ee4829e0a683457bdfdd2fa6d5d56adf841d",
+          "workerSha256": "bb46a3c79b18df52d2c379a3abc6e291e056912017d123a3603d67d94fe1b639",
+          "workerBytes": 6426152,
+          "platform": "linux-x64-glibc",
+          "candidateReceipt": {
+            "schemaVersion": 1,
+            "component": "php",
+            "commit": "a96c773a5553a2b80410a4774f17244a45c7ee59",
+            "version": "0.13.1",
+            "artifacts": [
+              {
+                "file": "yampdf-composer.zip",
+                "bytes": 7934536,
+                "sha256": "e35ad05e9c02cd0a8524d9c301df7629759923aacf9980ab2ef884380aff5251"
+              }
+            ],
+            "consumers": [
+              {
+                "platform": "linux-x64-glibc",
+                "archives": [
+                  "e35ad05e9c02cd0a8524d9c301df7629759923aacf9980ab2ef884380aff5251"
+                ]
+              }
+            ]
+          },
+          "consumer": {
+            "runtime": "8.2.37",
+            "installedReference": "a96c773a5553a2b80410a4774f17244a45c7ee59",
+            "installedRootComposerSha256": "ad733c9072a79020d5b5610287edb96bd57abd2f07ebe365f72a5f5444c21dd5",
+            "archiveFormat": "zip",
+            "defaultHtml": "passed",
+            "coldCache": true,
+            "engineOverride": false,
+            "workerOverride": false,
+            "pages": 1,
+            "pdfSha256": "5aaa1ebea9675dbe9f6bbef9d7f8b5fa268086af3035ae3ab1fd69122b0ed027",
+            "qpdf": "passed",
+            "textOracle": "passed",
+            "cleanup": "passed"
+          },
+          "engineActivation": {
+            "version": "158.0.8127.107",
+            "platform": "linux-x64-glibc",
+            "archiveSha256": "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af",
+            "binarySha256": "b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614",
+            "recordJson": "{\n  \"activatedAt\": \"2026-12-20T17:29:21Z\",\n  \"binarySha256\": \"b47c4d3973e01c41a2cd72b36e44c9140c364fa44739e6cc59faea3c3e769614\",\n  \"sha256\": \"a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af\",\n  \"version\": \"158.0.8127.107\"\n}",
+            "recordSha256": "6e4df0b7b4da3af3898be00f1a17daa4092ad9a1abf1d9b497f118b8b9952717",
+            "cacheRelativePath": "runtime-cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/engine.lock.json",
+            "executableRelativePath": "runtime-cache/yampdf/engine/158.0.8127.107/linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell"
+          },
+          "measuredAt": "2026-12-20T17:29:23.682Z"
+        }
       }
     }
   }

@@ -3,7 +3,9 @@
 import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { git, readFile as revisionFile, ROOT } from './git.helper.ts';
+import { composerAliasQualificationAt } from './composer-alias-qualification.service.ts';
 import { composerTagAt, loadRegistryAt } from './registry.helper.ts';
 import { implementationHash, packageHash } from './fingerprint.service.ts';
 import { adoptedCoreVersionAtRelease, phpWorkerAdoptionAt } from './php-worker-adoption.service.ts';
@@ -68,15 +70,28 @@ export function packagistExpectation(projectTag: string, root = ROOT): Packagist
 	normalizedPhpVersion(phpVersion);
 	const phpTag = `php/v${phpVersion}`;
 	const phpCommit = annotated(phpTag, root);
-	if (!git(['tag', '--list', phpVersion], root).trim()
-		&& (definition as typeof definition & { composerAliasQualification?: string }).composerAliasQualification === 'installed-default-render-v1') {
-		throw new DeferredComposerAliasError('Numeric PHP alias is deferred pending installed default-render qualification');
-	}
-	if (annotated(phpVersion, root) !== phpCommit) throw new Error('Composer alias and PHP tag must name the same commit');
 	git(['merge-base', '--is-ancestor', phpCommit, projectCommit], root);
 	const baseline = loadRegistryAt(phpCommit, root)?.components.php;
-	if (!baseline?.composerVersionAlias || composerTagAt(baseline, phpVersion, phpCommit, root) !== phpVersion) throw new Error('PHP component baseline lacks the verified root adapter');
-	if (composerTagAt(definition, phpVersion, projectCommit, root) !== phpVersion
+	if (!baseline?.composerVersionAlias) throw new Error('PHP component baseline lacks the verified root adapter');
+	const qualification = composerAliasQualificationAt(baseline, phpVersion, phpCommit, root);
+	const ledger = JSON.parse(revisionFile(phpCommit, 'releases/state.json', root) ?? '{}');
+	const recorded = ledger.components?.php;
+	const recordedQualified = recorded?.releasedVersion === phpVersion && recorded.composerAlias?.status === 'qualified';
+	const aliasExists = Boolean(git(['tag', '--list', phpVersion], root).trim());
+	if (!aliasExists) {
+		if (qualification.status === 'deferred' && !recordedQualified) {
+			throw new DeferredComposerAliasError(`Numeric PHP alias is deferred: ${qualification.reason}`);
+		}
+		throw new Error('Missing numeric PHP alias for a qualified or historical component release');
+	}
+	if (qualification.status === 'deferred') throw new Error('Numeric PHP alias exists without its exact default-render qualification');
+	if (annotated(phpVersion, root) !== phpCommit) throw new Error('Composer alias and PHP tag must name the same commit');
+	if (composerTagAt(baseline, phpVersion, phpCommit, root) !== phpVersion) throw new Error('PHP component baseline lacks the verified root adapter');
+	const rootAdapter = jsonAt(projectCommit, 'composer.json', root);
+	const baselineAdapter = jsonAt(phpCommit, 'composer.json', root);
+	// This is an existing carried package, not a new tag candidate at the later project commit.
+	if (rootAdapter.version !== phpVersion || rootAdapter.name !== baselineAdapter.name
+		|| !isDeepStrictEqual(rootAdapter.autoload, baselineAdapter.autoload)
 		|| implementationHash(projectCommit, definition, root, 'php') !== implementationHash(phpCommit, baseline, root, 'php')
 		|| packageHash(projectCommit, definition, root, 'php') !== packageHash(phpCommit, baseline, root, 'php')) {
 		throw new Error('Carried PHP production identity changed without a component release');

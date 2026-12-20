@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: packagist);
 nothing here is typed by hand.
 
+## 0.13.1 - 2026-12-20
+
+### Compatibility
+- Updated YamPdf Core to 0.15.0.
+- Changed production dependency requirements or locked versions.
+
+### Fixed
+
+- Adopt certified managed-renderer worker
+
 ## 0.13.0 - 2026-12-20
 
 ### Fixed
