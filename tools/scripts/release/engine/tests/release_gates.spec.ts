@@ -217,7 +217,7 @@ test('release certification requires the exact candidate and every recorded surf
 	}), candidate)).toThrow('exact candidate');
 });
 
-test('release certification accepts compact v2 while keeping its exact surface checks', () => {
+test('release certification accepts compact v3 while keeping its exact surface checks', () => {
 	const candidate = 'a'.repeat(40);
 	const valid = encodeCertificationAudit({
 		candidateSha: candidate,
@@ -527,7 +527,7 @@ function previewDispatchRunner(options: { readonly changed?: boolean; readonly p
 		}
 		if (command === 'git' && args[0] === 'merge-base') return success();
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
-			if (args.includes('yampdf-certification-v2-1')) return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
+			if (args.includes('yampdf-certification-v3-1') || args.includes('yampdf-certification-v2-1')) return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
 			const directory = args[args.indexOf('--dir') + 1]!;
 			writeFileSync(join(directory, 'proof-receipt.json'), '{}');
 			writeFileSync(join(directory, 'project-rehearsal.json'), '{}');
@@ -642,7 +642,7 @@ test.each([
 			] }), stderr: '' };
 		}
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
-			if (args.some((arg) => arg.startsWith('yampdf-certification-v2-'))) {
+			if (args.some((arg) => arg.startsWith('yampdf-certification-v3-') || arg.startsWith('yampdf-certification-v2-'))) {
 				return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
 			}
 			const directory = args[args.indexOf('--dir') + 1]!;
