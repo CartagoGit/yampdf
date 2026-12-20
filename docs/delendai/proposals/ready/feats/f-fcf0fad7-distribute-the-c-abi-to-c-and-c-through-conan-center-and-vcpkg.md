@@ -39,11 +39,25 @@ C binding metadata and yampdf.h exist, and native archive packaging provides a L
   - "After reviewed community PRs are accepted, run ordinary `conan install --requires=yampdf/VERSION` and `vcpkg install yampdf` in separate clean dedicated toolbox-derived containers, resolving actual public registry recipes and exact artifacts; compile C and C++ consumers, produce real PDFs and record integrity and cleanup. Keep proposal open until public registry proof passes."
   - "Run `bun run validate` and document exact tested platforms and release identities."
 
+### S2 — Assemble certified per-target C ABI release archives and mechanically link core versions
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `.github/workflows/worker-artifacts.yml`, `new:.github/workflows/publish-c-abi-artifacts.yml`, `new:tools/scripts/package/c-abi-artifacts.script.ts`, `new:tools/scripts/package/c-abi-artifacts.spec.ts`, `new:libs/native/c-abi-assets.service.ts`, `releases/components.json`, `tools/scripts/release/engine/prepare.script.ts`, `product/yampdf/bindings/c/ports/yampdf/vcpkg.json`, `docs/delendai/PROJECT-POLICY.md`
+- **Gate**: type
+- **Decisions**: Use the certified worker build matrix and already compiled Rust core for the five managed-browser targets, generate a relocatable shared C ABI package with the same CMake installer from S1, include header/license/third-party notices and exact core/project tags, promotion SHA, target, toolchain, SHA-256/SHA-512 and lengths in a canonical archive manifest. Verify the archive and import-library digests and run real C/C++ render on each qualified target before publication. Link C packaging inputs to the core component and derive vcpkg version metadata mechanically from its version. Create a dedicated least-privilege GitHub Release attachment workflow, guarded by exact core and project annotated tags and certified main promotion, rejecting conflicting assets and preserving matching retries. Amend PROJECT-POLICY narrowly to permit only matching C ABI assets when explicitly authorized by the owner; do not attach or publish during implementation. No registry writes.
+- acceptance:
+  - "Run `bun test tools/scripts/package/c-abi-artifacts.spec.ts` with wrong target, incorrect digest/length, wrong core/project tag and immutable asset conflict fixtures; run `bun run validate`."
+  - "Run the hosted certified matrix in rehearsal mode, assemble and test C/C++ installed native archives with actual PDF geometry/text, qpdf and cleanup; retain exact receipts and no release uploads during rehearsal."
+  - "Run the release preparation tests and verify core version, generated vcpkg metadata and project/core tag linkage are mechanical and repeatable."
+
 ## acceptance
 
 - Run `conan create` followed by a clean CMake C and C++ consumer installation, build and actual A5 PDF render, qpdf/text/ownership cleanup; run `vcpkg install yampdf` via the local overlay port and independent CMake consumer before submission.
 - After reviewed community PRs are accepted, run ordinary `conan install --requires=yampdf/VERSION` and `vcpkg install yampdf` in separate clean dedicated toolbox-derived containers, resolving actual public registry recipes and exact artifacts; compile C and C++ consumers, produce real PDFs and record integrity and cleanup. Keep proposal open until public registry proof passes.
 - Run `bun run validate` and document exact tested platforms and release identities.
+- Run `bun test tools/scripts/package/c-abi-artifacts.spec.ts` with wrong target, incorrect digest/length, wrong core/project tag and immutable asset conflict fixtures; run `bun run validate`.
+- Run the hosted certified matrix in rehearsal mode, assemble and test C/C++ installed native archives with actual PDF geometry/text, qpdf and cleanup; retain exact receipts and no release uploads during rehearsal.
+- Run the release preparation tests and verify core version, generated vcpkg metadata and project/core tag linkage are mechanical and repeatable.
 
 ## Ledger
 
