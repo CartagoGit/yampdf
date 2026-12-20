@@ -11,6 +11,8 @@ export interface PublicConsumerExpectation {
 	worker: WorkerAssetManifest;
 	engine: { version: string; archiveSha256: string };
 	npmIntegrity?: string;
+	/** PHP cleanup defaults to exact; only an explicit public-default observer opts out. */
+	exactConstraint?: boolean;
 }
 export function consumerRecord(value: unknown): Record<string, unknown> {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid public consumer receipt object');
@@ -23,7 +25,7 @@ function requireProof(condition: unknown, detail: string): asserts condition {
 export function validatePublicConsumerReceipt(value: unknown, expected: PublicConsumerExpectation): { sha256: string; version: string; commit: string } {
 	const proof = consumerRecord(value);
 	requireProof(proof.kind === expected.kind && proof.result === 'passed' && proof.expectedVersion === expected.version
-		&& proof.expectedCommit === expected.commit && proof.exactConstraint === (expected.kind === 'php')
+		&& proof.expectedCommit === expected.commit && proof.exactConstraint === (expected.exactConstraint ?? (expected.kind === 'php'))
 		&& proof.importInert === true && proof.scratchRemoved === true && !('error' in proof), 'ordinary public identity, inert import and completed cleanup required');
 	const registry = consumerRecord(proof.registry);
 	requireProof(typeof registry.runtime === 'string' && registry.runtime.length > 0 && registry.installed === expected.version, 'installed public version/runtime differs');
