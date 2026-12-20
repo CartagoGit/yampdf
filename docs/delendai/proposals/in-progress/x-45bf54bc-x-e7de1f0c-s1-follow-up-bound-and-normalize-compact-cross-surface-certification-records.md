@@ -37,6 +37,7 @@ The review of x-e7de1f0c S1 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "Run `bun run typecheck`, `bun run validate`, and `bun tools/scripts/ci/workflows.script.ts`. Reproduce the actual 1f47079e to b1704f9b metadata-only descendant from the exact previous successful receipt, verify all six inherited surfaces and no unnecessary heavy jobs; record the compact artifact dimensions and fail-closed fallback for unsupported legacy evidence. — proven by tools/scripts/ci/certification.spec.ts, tools/scripts/release/engine/tests/release_gates.spec.ts"
+- criterion-evidence: 1 pass tools/scripts/ci/certification.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts @073a1c2
 
 ## acceptance
 
