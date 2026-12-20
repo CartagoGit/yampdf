@@ -1,5 +1,6 @@
 //! File-backed merge using the shared per-source PDF importer.
 
+use super::bounded_page_tree_service::BoundedPageTree;
 use super::bounded_pdf_writer_service::{
     BoundedPdfObjectWriter, WriterLimits, CLASSIC_XREF_OFFSET_MAX, XREF_RECORD_BYTES,
 };
@@ -205,13 +206,13 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
     let mut next_id = 3_u32;
     let mut version = Document::with_version("1.0");
     let mut imported_objects = 0_usize;
-    let mut page_ids = Vec::new();
     let mut total_input_bytes = 0_u64;
     let mut merged_forms = MergedForms::default();
     let mut canonical_images = HashMap::<[u8; 32], ObjectId>::new();
     let output_object_limit = limits
         .max_objects
         .min(limits.max_xref_bytes / XREF_RECORD_BYTES);
+    let mut page_tree = BoundedPageTree::new(pages_id, limits.max_pages.min(output_object_limit - 2), OPERATION);
 
     for (input_index, input_path) in inputs.iter().enumerate() {
         check_progress(cancel, deadline)?;
@@ -240,7 +241,7 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
                 "source object count exceeds configured limit",
             ));
         }
-        let remaining_pages = limits.max_pages.saturating_sub(page_ids.len());
+        let remaining_pages = limits.max_pages.saturating_sub(page_tree.pages());
         let mut source_page_ids = Vec::new();
         for page_id in src.page_iter() {
             if source_page_ids.len() >= remaining_pages {
@@ -321,7 +322,11 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
         let next_objects = imported_objects
             .checked_add(selected_object_count)
             .ok_or_else(|| invalid("total retained object count overflow"))?;
-        if next_objects > output_object_limit - 2 {
+        let next_pages = page_tree.pages().checked_add(source_page_ids.len())
+            .ok_or_else(|| invalid("total page count overflow"))?;
+        let tree_nodes = page_tree.extra_nodes(next_pages)
+            .ok_or_else(|| invalid("page tree object count overflow"))?;
+        if next_objects.checked_add(tree_nodes).is_none_or(|count| count > output_object_limit - 2) {
             return Err(indexed_invalid(
                 input_index,
                 "retained object count exceeds configured limit",
@@ -375,15 +380,21 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
                 )
             })
             .transpose()?;
-        let mapped_page_ids = plan.page_ids.clone();
-        let source_page_set: HashSet<ObjectId> = mapped_page_ids.iter().copied().collect();
+        let mut page_parents = HashMap::with_capacity(plan.page_ids.len());
+        for &page_id in &plan.page_ids {
+            check_progress(cancel, deadline)?;
+            let parent = page_tree.push(page_id, || allocate_output_id(&mut next_id, input_index), |id, object| {
+                writer.write_object(id, &object).map_err(|error| writer_error("write destination page tree", error))
+            })?;
+            page_parents.insert(page_id, parent);
+        }
         emit_merge_source(src, plan, OPERATION, |new_id, mut object| {
             check_progress(cancel, deadline)?;
-            if source_page_set.contains(&new_id) {
+            if let Some(&parent) = page_parents.get(&new_id) {
                 let page = object
                     .as_dict_mut()
                     .map_err(|_| indexed_invalid(input_index, "page object is not a dictionary"))?;
-                page.set("Parent", Object::Reference(pages_id));
+                page.set("Parent", Object::Reference(parent));
             }
             if let Some(name) = field_names.as_mut().and_then(|names| names.remove(&new_id)) {
                 let field = object.as_dict_mut().map_err(|_| {
@@ -404,26 +415,14 @@ pub fn merge_files_to_path_with_receipt<P: AsRef<Path>>(
             }
         }
         imported_objects = next_objects;
-        page_ids.extend(mapped_page_ids);
     }
 
     check_progress(cancel, deadline)?;
-    let pages = page_ids.len();
-    let page_count = i64::try_from(pages)
-        .map_err(|_| invalid("page count does not fit PDF integer"))?;
-    writer
-        .write_object(
-            pages_id,
-            &Object::Dictionary(Dictionary::from_iter([
-                ("Type", Object::Name(b"Pages".to_vec())),
-                (
-                    "Kids",
-                    Object::Array(page_ids.into_iter().map(Object::Reference).collect()),
-                ),
-                ("Count", Object::Integer(page_count)),
-            ])),
-        )
-        .map_err(|error| writer_error("write destination page tree", error))?;
+    let pages = page_tree.pages();
+    page_tree.finish(|id, object| {
+        check_progress(cancel, deadline)?;
+        writer.write_object(id, &object).map_err(|error| writer_error("write destination page tree", error))
+    })?;
     check_progress(cancel, deadline)?;
     let mut catalog = Dictionary::from_iter([
         ("Type", Object::Name(b"Catalog".to_vec())),
