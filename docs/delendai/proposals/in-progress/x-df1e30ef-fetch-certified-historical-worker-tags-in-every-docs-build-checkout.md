@@ -2,7 +2,7 @@
 id: x-df1e30ef
 title: "Fetch certified historical worker tags in every Docs build checkout"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
