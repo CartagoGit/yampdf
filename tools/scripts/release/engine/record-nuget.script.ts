@@ -1,0 +1,123 @@
+/** Admit exact signed public NuGet evidence without any registry write. */
+import { execFileSync, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { assertMergedPromotion, assertSameTree, verifyPrChecks, verifyTaggedCandidateCertification, type CommandRunner, type Promotion } from '../release.script.ts';
+import { ROOT, git, treeRevision } from './git.helper.ts';
+import { compareVersions, tryParseVersion } from './version.helper.ts';
+import { admitNugetCandidate, validateNugetConsumerProof, type AdmittedNugetCandidate } from '../../package/nuget-publication.script.ts';
+import { nugetPackage, nugetSha256, observeNugetVersion, type NugetArchiveIdentity } from '../../package/nuget-publication.service.ts';
+import { readRegistryGithub, readRegistryWorkflowArtifact, registryEvidenceSha256 } from './registry-workflow-artifact.service.ts';
+
+const repository = 'CartagoGit/yampdf';
+const shaPattern = /^[a-f0-9]{64}$/u;
+function ensure(value: unknown, detail: string): asserts value { if (!value) throw new Error(detail); }
+function object(value: unknown): Record<string, unknown> {
+	ensure(value && typeof value === 'object' && !Array.isArray(value), 'Expected NuGet evidence object');
+	return value as Record<string, unknown>;
+}
+function archiveMatches(value: unknown, expected: NugetArchiveIdentity): boolean {
+	const archive = object(value);
+	return Object.entries(expected).every(([key, item]) => archive[key] === item);
+}
+
+export interface NugetWorkflowIdentity { commit: string; promotion: number; certifiedCandidate: string; run: number; attempt: number }
+
+export function validateNugetPublicationEvidence(publication: unknown, candidate: AdmittedNugetCandidate, signedArchive: NugetArchiveIdentity,
+	privateProofSha256: string, workflow: NugetWorkflowIdentity): Record<string, unknown> {
+	const row = object(publication);
+	const observation = object(row.observation);
+	ensure(row.kind === 'verified-nuget-publication' && row.registry === 'nuget.org' && row.package === nugetPackage && row.version === candidate.version
+		&& row.commit === candidate.commit && row.componentTag === candidate.tag && row.promotion === candidate.promotion && row.certifiedCandidate === candidate.certifiedCandidate
+		&& row.workflowCommit === workflow.commit && row.workflowPromotion === workflow.promotion && row.workflowCertifiedCandidate === workflow.certifiedCandidate
+		&& row.run === workflow.run && row.attempt === workflow.attempt && row.privateProofSha256 === privateProofSha256 && row.registryAuthorized === true
+		&& archiveMatches(row.candidateArchive, candidate.identity) && observation.status === 'verified' && observation.repositorySignaturesVerified === true
+		&& archiveMatches(observation.archive, signedArchive), 'Exact NuGet publisher evidence differs');
+	return row;
+}
+
+export function validateNugetPublicEvidence(value: unknown, candidate: AdmittedNugetCandidate, signedArchive: NugetArchiveIdentity,
+	workflow: NugetWorkflowIdentity): Record<string, unknown> {
+	const row = object(value);
+	ensure(row.kind === 'verified-nuget-public-consumer' && row.version === candidate.version && row.commit === candidate.commit
+		&& row.workflowCommit === workflow.commit && row.run === workflow.run && row.attempt === workflow.attempt
+		&& row.repositorySignaturesVerified === true && archiveMatches(row.candidateArchive, candidate.identity)
+		&& archiveMatches(row.publicationArchive, signedArchive) && typeof row.proofSha256 === 'string' && shaPattern.test(row.proofSha256), 'Exact public NuGet consumer evidence differs');
+	const proof = validateNugetConsumerProof(row.proof, candidate, 'public', signedArchive.sha256);
+	ensure(nugetSha256(JSON.stringify(proof, null, 2) + '\n') === row.proofSha256, 'Public NuGet proof changed between producer and receipt');
+	return proof;
+}
+
+export function updateNugetLedger(raw: string, receipt: Record<string, unknown>): string {
+	const ledger = JSON.parse(raw);
+	const version = String(receipt.version); const commit = String(receipt.commit);
+	ensure(tryParseVersion(version) && ledger.components?.dotnet?.releasedVersion === version && ledger.components.dotnet.releasedCommit === commit, 'NuGet receipt must match current independently released .NET component');
+	const existing = ledger.publicationReceipts?.dotnet;
+	if (existing?.version) ensure(compareVersions(version, existing.version) >= 0, 'Cannot regress NuGet publication');
+	if (existing?.version === version) {
+		ensure(existing.commit === commit && JSON.stringify(existing.candidateArchive) === JSON.stringify(receipt.candidateArchive)
+			&& JSON.stringify(existing.publicArchive) === JSON.stringify(receipt.publicArchive), 'Immutable NuGet receipt conflict');
+		return raw;
+	}
+	ledger.published ??= {}; ledger.published.dotnet = version;
+	ledger.components.dotnet.publishedVersion = version;
+	ledger.publicationReceipts ??= {}; ledger.publicationReceipts.dotnet = receipt;
+	ledger.publicationHistory ??= {}; ledger.publicationHistory.dotnet ??= {}; ledger.publicationHistory.dotnet[version] = receipt;
+	return JSON.stringify(ledger, null, 2) + '\n';
+}
+
+async function main() {
+	const { values, positionals } = parseArgs({ options: { candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' },
+		'workflow-promotion': { type: 'string' }, run: { type: 'string' }, attempt: { type: 'string' }, record: { type: 'boolean', default: false } }, strict: true });
+	const { candidate: directory, tag } = values;
+	const numbers = [values.promotion, values['workflow-promotion'], values.run, values.attempt];
+	ensure(!positionals.length && directory && tag && numbers.every(value => /^[1-9]\d*$/u.test(value ?? '') && Number.isSafeInteger(Number(value))), 'Exact NuGet candidate, tag, promotion, workflow promotion, run and attempt required');
+	const [promotion, workflowPromotion, run, attempt] = numbers.map(Number) as [number, number, number, number];
+	const candidate = await admitNugetCandidate({ directory, tag, promotion, apply: false });
+	const runRecord = JSON.parse(readRegistryGithub(`actions/runs/${run}/attempts/${attempt}`).toString());
+	ensure(runRecord.id === run && runRecord.run_attempt === attempt && runRecord.path === '.github/workflows/publish-nuget.yml'
+		&& runRecord.display_title === `NuGet ${tag} (publish)` && runRecord.event === 'workflow_dispatch' && runRecord.status === 'completed'
+		&& runRecord.conclusion === 'success' && runRecord.head_branch === 'main' && runRecord.repository?.full_name === repository && runRecord.head_repository?.full_name === repository
+		&& /^[a-f0-9]{40}$/u.test(runRecord.head_sha), 'Expected exact successful protected NuGet workflow');
+	const jobs = JSON.parse(readRegistryGithub(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`).toString());
+	ensure(Array.isArray(jobs.jobs) && jobs.total_count <= 100 && ['candidate / stage-candidate', 'qualify', 'publish', 'public-consumer']
+		.every(name => jobs.jobs.filter((job: { name: string; conclusion: string }) => job.name === name && job.conclusion === 'success').length === 1), 'Missing successful NuGet qualification/publication/public consumer jobs');
+	const currentCommit = runRecord.head_sha as string;
+	const authority = JSON.parse(execFileSync('gh', ['pr', 'view', String(workflowPromotion), '--json', 'number,state,baseRefName,headRefName,headRefOid,mergeCommit'], { cwd: ROOT, encoding: 'utf8', timeout: 30_000 })) as Promotion;
+	const runner: CommandRunner = (command, args, cwd = ROOT) => { const result = spawnSync(command, [...args], { cwd, encoding: 'utf8', timeout: 60_000, maxBuffer: 8 * 1024 * 1024 }); return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }; };
+	assertMergedPromotion(authority, authority.headRefOid, currentCommit);
+	assertSameTree(treeRevision(authority.headRefOid, ROOT), treeRevision(currentCommit, ROOT));
+	verifyPrChecks(runner, authority); verifyTaggedCandidateCertification(runner, authority.headRefOid);
+	git(['merge-base', '--is-ancestor', candidate.commit, currentCommit], ROOT);
+	git(['merge-base', '--is-ancestor', currentCommit, 'refs/remotes/origin/main'], ROOT);
+	const catalog = JSON.parse(git(['show', `${currentCommit}:releases/distribution.json`], ROOT));
+	ensure(catalog.publishers?.dotnet?.registryWriteAuthorized === true && catalog.publishers.dotnet.workflow === 'publish-nuget.yml' && catalog.publishers.dotnet.environment === 'publish-nuget', 'NuGet workflow authority differs');
+	const workflowIdentity = { commit: currentCommit, promotion: workflowPromotion, certifiedCandidate: authority.headRefOid, run, attempt };
+	const privateBytes = readRegistryWorkflowArtifact(run, attempt, 'nuget-candidate-proof', 'nuget-private-proof.json', currentCommit);
+	validateNugetConsumerProof(JSON.parse(privateBytes.toString()), candidate, 'private', candidate.identity.sha256);
+	const publication = JSON.parse(readRegistryWorkflowArtifact(run, attempt, 'nuget-publication', 'nuget-publication.json', currentCommit).toString());
+	const observation = await observeNugetVersion(candidate.version, candidate.identity);
+	ensure(observation.status === 'verified', 'Expected exact signed public NuGet package');
+	validateNugetPublicationEvidence(publication, candidate, observation.archive, registryEvidenceSha256(privateBytes), workflowIdentity);
+	const publicBytes = readRegistryWorkflowArtifact(run, attempt, 'nuget-public-consumer', 'nuget-public-consumer.json', currentCommit);
+	const proof = validateNugetPublicEvidence(JSON.parse(publicBytes.toString()), candidate, observation.archive, workflowIdentity);
+	const projectTags = git(['tag', '--points-at', candidate.commit, '--list', 'v[0-9]*'], ROOT).trim().split('\n').filter(value => /^v\d+\.\d+\.\d+(?:-(?:alpha|beta)\.\d+)?$/u.test(value));
+	ensure(projectTags.length === 1 && git(['cat-file', '-t', `refs/tags/${projectTags[0]}`], ROOT).trim() === 'tag', 'NuGet component lacks exact annotated project release tag');
+	const receipt = { schemaVersion: 1, kind: 'verified-nuget-publication', registry: 'nuget.org', package: nugetPackage, version: candidate.version, commit: candidate.commit,
+		componentTag: candidate.tag, projectTag: projectTags[0], packagePromotion: promotion, workflowCommit: currentCommit, workflowPromotion, run, attempt,
+		candidateArchive: candidate.identity, publicArchive: observation.archive, repositorySignaturesVerified: true, publicConsumer: proof,
+		publicProofSha256: registryEvidenceSha256(publicBytes), observedAt: new Date().toISOString() };
+	const path = join(ROOT, 'releases/state.json'); const raw = readFileSync(path, 'utf8'); const after = updateNugetLedger(raw, receipt);
+	if (values.record && after !== raw) {
+		const pending = `${path}.${randomUUID()}.pending`;
+		try { writeFileSync(pending, after, { flag: 'wx', mode: 0o644 }); ensure(readFileSync(path, 'utf8') === raw, 'Concurrent ledger modification'); renameSync(pending, path); }
+		finally { rmSync(pending, { force: true }); }
+	}
+	console.log(JSON.stringify({ receipt, recorded: Boolean(values.record) }, null, 2));
+}
+if (import.meta.main) {
+	try { await main(); }
+	catch { console.error('NuGet publication recording requires exact successful workflow evidence, signed public archive and ordinary public consumer proof.'); process.exitCode = 1; }
+}

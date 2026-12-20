@@ -83,10 +83,37 @@ test('registry identities use package manifests and require publication evidence
 		if (evidence.verifiedPublishedVersion === null) {
 			expect(evidence.identity.published).toBe(false);
 			expect(evidence.identity.currentVersion).toBeNull();
-			expect(evidence.installation.kind).toBe('source');
+			const hasExactReleasedSource = evidence.carriedVersion === evidence.identity.releasedVersion
+				&& Boolean(ledger.components[id]?.releasedCommit);
+			expect(evidence.installation.kind).toBe(hasExactReleasedSource ? 'source' : 'local');
+			expect(evidence.installation.version).toBe(evidence.carriedVersion);
 		} else {
 			expect(evidence.identity.published).toBe(true);
 			expect(evidence.identity.currentVersion).toBe(evidence.verifiedPublishedVersion);
 		}
 	}
+});
+
+
+test('NuGet distribution requires a verified signed public archive and ordinary installed proof', () => {
+	const version = '0.2.9';
+	const commit = 'a'.repeat(40);
+	const candidateArchive = { sha256: 'b'.repeat(64), contentSha256: 'c'.repeat(64), bytes: 42, members: 3 };
+	const publicArchive = { ...candidateArchive, sha256: 'd'.repeat(64), bytes: 60 };
+	const proof = { kind: 'dotnet-public-installed-default-render-v1', status: 'passed', source: commit, version, origin: 'https://api.nuget.org/v3/index.json', packageSha256: publicArchive.sha256,
+		scratchRemoved: true, cold: { network: 'bridge', mergedPages: 2, sha256: 'e'.repeat(64) }, warm: { network: 'none', mergedPages: 2, sha256: 'f'.repeat(64) } };
+	const receipt = { schemaVersion: 1, kind: 'verified-nuget-publication', registry: 'nuget.org', package: 'YamPdf', version, commit, componentTag: `dotnet/v${version}`, projectTag: 'v0.41.0',
+		candidateArchive, publicArchive, repositorySignaturesVerified: true, publicConsumer: proof, publicProofSha256: 'a'.repeat(64) };
+	const component = { ...registry.components.dotnet, registry: 'nuget.org', publishable: true };
+	const evidence = (value: unknown, releasedVersion = version, releasedCommit = commit) => {
+		const inputs = { components: { ...registry, components: { ...registry.components, dotnet: component } }, distribution: catalog, compatibility,
+			state: { ...ledger, published: { ...ledger.published, dotnet: version }, publicationReceipts: { ...ledger.publicationReceipts, dotnet: value },
+				components: { ...ledger.components, dotnet: { releasedVersion, releasedCommit, publishedVersion: version } } } } as unknown as Parameters<typeof resolvePackageDistributions>[1];
+		return resolvePackageDistributions(resolve(import.meta.dir, '../../..'), inputs).find(({ identity }) => identity.componentId === 'dotnet')!;
+	};
+	expect(evidence(receipt).verifiedPublishedVersion).toBe(version);
+	expect(evidence(receipt, '0.3.0', 'b'.repeat(40)).verifiedPublishedVersion).toBe(version);
+	for (const value of [undefined, { ...receipt, repositorySignaturesVerified: false }, { ...receipt, publicArchive: { ...publicArchive, contentSha256: 'a'.repeat(64) } },
+		{ ...receipt, publicConsumer: { ...proof, warm: { ...proof.warm, network: 'bridge' } } }, { ...receipt, publicConsumer: { ...proof, packageSha256: candidateArchive.sha256 } }])
+		expect(evidence(value).verifiedPublishedVersion).toBeNull();
 });
