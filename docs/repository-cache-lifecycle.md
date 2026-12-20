@@ -2,12 +2,14 @@
 
 `bun run cache:inventory` reports repository cache entries without changing them.
 `bun run cache:prune` removes only eligible entries owned by this mechanism.
-Neither command scans or deletes product worker/Chromium/Sass caches, release
-receipts, checkpoints, package archives, DelendAI worktrees or arbitrary `/tmp`
-files. Legacy unmarked Cargo output remains untouched.
+Neither command scans or deletes product worker/Chromium/Sass caches,
+DelendAI worktrees or arbitrary `/tmp` files. Historical checkpoints are inventoried
+read-only. Only explicitly owned proof scratch with verified teardown and exact
+registry candidate archives with publication evidence can be compacted. Release
+receipts, unique historical proofs and legacy unmarked Cargo output remain untouched.
 
-The shared Git repository determines the root. Only these immediate namespaces
-are eligible:
+The shared Git repository determines the root. The ordinary Cargo and generated
+test cache mechanism owns these immediate namespaces:
 
 - `.cache/yampdf/all-targets/<64-hex-input-fingerprint>`
 - `.cache/yampdf/generated-test-tmp/fixture-<UUID>`

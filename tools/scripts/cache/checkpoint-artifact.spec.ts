@@ -140,3 +140,20 @@ test('a live owner with a pending receipt cannot be compacted by maintenance', a
 		expect(await readFile(join(owner.directory, 'output', 'proof.bin'), 'utf8')).toBe('output');
 	} finally { await rm(root, { force: true, recursive: true }); }
 });
+
+test('historical inventory stops outer and nested enumeration at the global inspection bound', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'yampdf-checkpoint-bound-'));
+	try {
+		const checkpoints = join(root, '.cache/yampdf/checkpoints');
+		for (const name of ['a', 'b', 'c', 'd']) {
+			const directory = join(checkpoints, name);
+			await mkdir(directory, { recursive: true });
+			for (const file of ['one', 'two', 'three']) await writeFile(join(directory, file), 'generated');
+		}
+		const inventory = await inventoryHistoricalCheckpoints(root, 3);
+		expect(inventory.complete).toBe(false);
+		expect(inventory.entries).toHaveLength(1);
+		expect(inventory.entries[0]).toMatchObject({ state: 'partial', files: 2, issue: 'Checkpoint inspection bound exceeded.' });
+		expect(await readFile(join(checkpoints, 'd/three'), 'utf8')).toBe('generated');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});

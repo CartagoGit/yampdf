@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, open, opendir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { cacheLockPath, repositoryProcessIdentity, repositoryProcessIsActive } from './repository-cache.service.ts';
 
@@ -65,7 +65,7 @@ async function safeArtifactTree(path: string, budget: { count: number }, depth =
 	const info = await lstat(path);
 	if (info.isSymbolicLink() || info.uid !== currentUid()) throw new Error('Stress proof artifact is linked or foreign-owned.');
 	if (info.isDirectory()) {
-		for (const name of await readdir(path)) await safeArtifactTree(join(path, name), budget, depth + 1);
+		for await (const entry of await opendir(path)) await safeArtifactTree(join(path, entry.name), budget, depth + 1);
 	} else if (!info.isFile() || info.nlink !== 1) {
 		throw new Error('Stress proof artifact is not a private regular file.');
 	}
@@ -192,13 +192,22 @@ export async function retryOwnedStressProofs(root: string, paths: readonly strin
 	return compacted;
 }
 
+async function boundedNames(directory: string, limit: number): Promise<{ names: string[]; complete: boolean }> {
+	const names: string[] = [];
+	for await (const entry of await opendir(directory)) {
+		if (names.length >= limit) return { names: names.sort(), complete: false };
+		names.push(entry.name);
+	}
+	return { names: names.sort(), complete: true };
+}
+
 export async function retryDefaultStressProofs(root: string): Promise<number> {
 	const directory = join(resolve(root), '.cache/yampdf/benchmarks');
 	try {
 		const info = await lstat(directory);
 		if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== currentUid() || await realpath(directory) !== directory) return 0;
-		const names = await readdir(directory);
-		if (names.length > 4096) return 0;
+		const { names, complete } = await boundedNames(directory, 4096);
+		if (!complete) return 0;
 		return retryOwnedStressProofs(root, names.filter(name => name.startsWith('stress-') && RUN_ID.test(name.slice(7)))
 			.map(name => join(directory, name)));
 	} catch { return 0; }
@@ -221,19 +230,25 @@ export interface CheckpointInventory {
 }
 
 /** Read-only historical inventory. Unknown or unreadable data is never deletion authority. */
-export async function inventoryHistoricalCheckpoints(root: string): Promise<CheckpointInventory> {
+export async function inventoryHistoricalCheckpoints(root: string, maximumEntries = MAX_TREE_ENTRIES): Promise<CheckpointInventory> {
+	if (!Number.isSafeInteger(maximumEntries) || maximumEntries < 1 || maximumEntries > MAX_TREE_ENTRIES) throw new Error('Invalid checkpoint inspection bound.');
 	const directory = join(resolve(root), '.cache/yampdf/checkpoints');
 	const inventory: CheckpointInventory = { entries: [], duplicateExpectations: [], ownedProofs: [], complete: true };
 	const expectations = new Map<number, ExpectationFile[]>();
 	let visited = 0;
 	const walk = async (path: string, entry: CheckpointEntry, depth: number): Promise<void> => {
 		try {
-			if (++visited > MAX_TREE_ENTRIES || depth > 64) throw new Error('Checkpoint inspection bound exceeded.');
+			if (++visited > maximumEntries || depth > 64) throw new Error('Checkpoint inspection bound exceeded.');
 			const info = await lstat(path);
 			if (info.isSymbolicLink() || info.uid !== currentUid()) throw new Error('Unsafe or foreign checkpoint member.');
 			if (info.isDirectory()) {
-				for (const name of (await readdir(path)).sort()) {
-					if (visited >= MAX_TREE_ENTRIES) { entry.state = 'partial'; entry.issue ??= 'Checkpoint inspection bound exceeded.'; break; }
+				const { names, complete } = await boundedNames(path, maximumEntries - visited);
+				if (!complete) {
+					entry.state = 'partial';
+					entry.issue ??= 'Checkpoint inspection bound exceeded.';
+				}
+				for (const name of names) {
+					if (visited >= maximumEntries) { entry.state = 'partial'; entry.issue ??= 'Checkpoint inspection bound exceeded.'; break; }
 					await walk(join(path, name), entry, depth + 1);
 				}
 			} else if (info.isFile()) {
@@ -253,8 +268,10 @@ export async function inventoryHistoricalCheckpoints(root: string): Promise<Chec
 	};
 	try {
 		if (await realpath(directory) !== directory) throw new Error('Unsafe historical checkpoint directory.');
-		const roots = await readdir(directory);
-		for (const name of roots.sort()) {
+		const roots = await boundedNames(directory, maximumEntries);
+		if (!roots.complete) inventory.complete = false;
+		for (const name of roots.names) {
+			if (visited >= maximumEntries) { inventory.complete = false; break; }
 			const entry: CheckpointEntry = { path: join(directory, name), bytes: 0, files: 0, state: 'measured' };
 			await walk(entry.path, entry, 0);
 			inventory.entries.push(entry);
