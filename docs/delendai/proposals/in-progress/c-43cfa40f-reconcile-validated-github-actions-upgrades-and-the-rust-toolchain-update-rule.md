@@ -2,7 +2,7 @@
 id: c-43cfa40f
 title: "Reconcile validated GitHub Actions upgrades and the Rust toolchain update rule"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
