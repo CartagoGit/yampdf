@@ -85,3 +85,16 @@ of the kernel lock before checking contention and preserve current and pending
 candidates. Actual offline PHP candidate preparation and verification also
 confirmed that the owned marker is inactive when preparation finishes, including
 on a failed attempt. These lifecycle checks do not publish registry packages.
+
+
+## Native file stress proof artifacts
+
+The native file stress runner creates a private, uniquely owned output directory.
+Its summary records the exact corpus and runtime identity, request, expectations,
+output digests, independent oracle and container teardown. Successful and failed
+runs automatically dispose of their generated corpus and other reproducible
+artifacts when container teardown is verified. The receipt is written before
+disposal and records the final retention outcome. Explicit `--retain-artifacts`
+keeps the replay request, expectations, worker and output PDF for a downstream
+consumer while still disposing of generated input files. Unknown ownership,
+linked or foreign artifacts and unverified teardown preserve the generated files.
