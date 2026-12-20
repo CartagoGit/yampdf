@@ -2,6 +2,7 @@ import { expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { needsCargoCheck, rustTargetIdentity } from './rust-all-targets.script';
 
 test('requires Cargo for Rust and gate inputs anywhere in the landing delta', () => {
@@ -32,7 +33,9 @@ test('requires Cargo when the merge delta is unavailable', () => {
 });
 
 test('shares Rust targets across equal checkouts and isolates distinct or dirty inputs', () => {
-	const temporary = mkdtempSync(join(tmpdir(), 'yampdf-rust-target-key-'));
+	const temporary = process.platform === 'linux'
+        ? createRepositoryFixture(join(import.meta.dir, '../../..'))
+        : mkdtempSync(join(tmpdir(), 'yampdf-rust-target-key-'));
 	const checkout = join(temporary, 'repo');
 	const same = join(temporary, 'same');
 	const core = 'product/yampdf/core';

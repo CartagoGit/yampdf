@@ -15,8 +15,10 @@ land as its own proposal with CI-validated upstream candidates.
 
 The native worker handles merge, split, inspect, and other PDF operations
 without Chromium. HTML rendering needs a browser. Installing an SDK or
-provisioning its worker does not install a browser or enable automatic browser
-downloads on the first render.
+provisioning its worker does not download a browser during import, install,
+worker startup, inspect, merge, or PDF-only work. For an installed SDK, the
+first valid HTML render with an omitted policy provisions the exact managed pin
+into the private user cache; source checkouts retain their pinned default.
 
 For a packaged SDK, install Chromium through a source you trust and set
 `YAMPDF_ENGINE` to the absolute path of its executable before starting your
@@ -50,13 +52,15 @@ These policies apply to the explicit provisioning operation.
 
 | Policy | Behavior |
 |---|---|
-| `pinned` (default) | Use the provisioned engine; if absent, download the exact pin, verify SHA-256 + size cap, extract traversal-safe, activate atomically. |
-| `offline` | NEVER query the network. Provisioned engine → use it; absent → honest `ENGINE_UNAVAILABLE`. No fake "latest". |
+| omitted (installed SDK) | First valid HTML render provisions the exact managed pin in the private user cache; warm calls reuse the verified activation. |
+| `pinned` | Use a verified engine; on a cold cache fail closed without provisioning. |
+| `offline` | NEVER query the network. Provisioned engine → use it; absent → honest `ENGINE_UNAVAILABLE`. |
 
-The render contract accepts `pinned` and `offline` in `enginePolicy`. Rendering
-uses the configured browser or verifies an existing managed cache. To prepare
-the managed cache from a YamPdf checkout, run `bun run fetch-engine` before
-rendering.
+The render contract accepts `pinned`, `offline`, and `managed` in `enginePolicy`.
+Rendering uses an explicit configured browser or verifies an existing managed
+cache. `managed` permits first-use provisioning for installed consumers;
+global offline still prevents downloads. To prepare the managed cache from a
+YamPdf checkout, run `bun run fetch-engine` before rendering.
 
 ## Guarantees (tested in `product/yampdf/core/tests/engine_trust_spec.rs`)
 

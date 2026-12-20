@@ -193,7 +193,7 @@ final class Client
                 $env[$key] = $value;
             }
         }
-        if ($workingDirectory !== null && !array_key_exists('YAMPDF_HOME', $env)) {
+        if ($this->developmentCheckout && $workingDirectory !== null && !array_key_exists('YAMPDF_HOME', $env)) {
             $env['YAMPDF_HOME'] = $this->workingDirectory;
         }
         if ($this->enginePath !== null) {

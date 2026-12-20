@@ -1264,7 +1264,7 @@ fn stage_styles(job: &RenderJob, staging: &Path, preserve_origins: bool) -> Resu
     enforce_render_stylesheet_count(job.styles.len(), "render")?;
     for (index, style) in job.styles.iter().enumerate() {
         let remaining = limits.stylesheet_bytes.min(limits.aggregate_stylesheet_bytes - output_bytes);
-        let prepared = prepare_render_stylesheet(style, job.base_dir.as_deref(), &job.engine_policy, &mut source_budget)?;
+        let prepared = prepare_render_stylesheet(style, job.base_dir.as_deref(), job.engine_policy.as_str(), &mut source_budget)?;
         match prepared {
             RenderStylesheet::Inline(css) => {
                 enforce_render_source_bytes(css.len(), remaining, "render", "compiled stylesheet")?;
