@@ -2,7 +2,7 @@
 id: x-c032dc66
 title: "Validate PHP provisioning against the adopted worker manifest and qualification"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ Hosted bindings-tier1 on source27704fa70 fails only two stale v0.27.0 assertions
 - global_gate: none
 
 ### S1 — Derive standalone PHP manifest assertions from current admitted identity
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/php/tests/worker-provision.php`
 - **Gate**: type
 - **Decisions**: Invoke existing PHP canonical manifest validator before fixture mutation, require current VersionConstant core, and if the current PHP binding has an immutable installed-default qualification require exact manifest SHA256 plus qualification schema/kind/component/version identity. Missing current-version qualification admits only the existing canonical schema and core checks; malformed available qualification fails. Add in-file negative controls for changed bytes and malformed qualification using synthetic metadata, not a second fixed release pin. Execute actual standalone PHP in the single existing toolbox and focused release admission/qualification tests. Preserve PHP production fingerprint and qualification receipt.
@@ -38,6 +38,9 @@ Hosted bindings-tier1 on source27704fa70 fails only two stale v0.27.0 assertions
   - "Run `bun run toolbox run php product/yampdf/bindings/php/tests/worker-provision.php`; actual offline provisioning, corruption/deadline/symlink/Composer contracts and new manifest controls pass without downloads."
   - "Run `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts --bail`; retain Bun authoritative admission."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`; confirm no production PHP/state changes and no mechanical PHP bump from test-only source."
+- shipped-in: `24124ceb9c4f`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
 
 ## acceptance
 
@@ -48,4 +51,4 @@ Hosted bindings-tier1 on source27704fa70 fails only two stale v0.27.0 assertions
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.1-sol","at":"2026-12-20T18:10:04.523Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.1-sol/x-c032dc66-all-G6/php-adopted-manifest-contract"}
+- ledger: {"activeMs":116064,"agent":"gpt-6.1-sol","at":"2026-12-20T18:10:04.523Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.1-sol/x-c032dc66-all-G6/php-adopted-manifest-contract","wallMs":116064}
