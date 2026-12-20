@@ -60,9 +60,45 @@ $sourceManifestPath = __DIR__ . '/../src/worker-assets.json';
 $manifestBytes = file_get_contents($sourceManifestPath);
 $manifest = json_decode((string)$manifestBytes, true, 32, JSON_THROW_ON_ERROR);
 $resolveManifest = new \ReflectionMethod(WorkerProvisionService::class, 'resolveManifest');
-check(hash('sha256', (string)$manifestBytes) === '60676d74b08a11c0158184db9118f27de32c81ca1dc3acb9c82ff90bd6f23f9f', 'PHP manifest is the byte-exact canonical manifest from the public v0.27.0 worker release bundle');
-check($manifest['releaseTag'] === 'v0.27.0' && $manifest['revision'] === '52749228fe0a12b0c3b67c461e74ae1e8b159efd'
-    && $manifest['coreVersion'] === VersionConstant::CORE_VERSION, 'packaged worker identity matches the exact compatible core');
+/** Standalone integrity follows the admitted source and immutable qualification, never a second release pin. */
+function verifySourceManifest(string $bytes, array $qualifications): void
+{
+    $source = json_decode($bytes, true, 32, JSON_THROW_ON_ERROR);
+    $validate = new \ReflectionMethod(WorkerProvisionService::class, 'validateManifest');
+    $validate->invoke(null, $source);
+    if ($source['coreVersion'] !== VersionConstant::CORE_VERSION) {
+        throw new \RuntimeException('Source manifest targets a different current core version.');
+    }
+    if (!array_key_exists(VersionConstant::BINDING_VERSION, $qualifications)) return;
+    $proof = $qualifications[VersionConstant::BINDING_VERSION];
+    if (!is_array($proof) || ($proof['schemaVersion'] ?? null) !== 1
+        || ($proof['kind'] ?? null) !== 'php-installed-default-render'
+        || ($proof['component'] ?? null) !== VersionConstant::BINDING
+        || ($proof['version'] ?? null) !== VersionConstant::BINDING_VERSION
+        || !is_string($proof['workerManifestSha256'] ?? null)
+        || preg_match('/^[a-f0-9]{64}$/D', $proof['workerManifestSha256']) !== 1
+        || !hash_equals($proof['workerManifestSha256'], hash('sha256', $bytes))) {
+        throw new \RuntimeException('Source manifest differs from its immutable PHP qualification.');
+    }
+}
+
+$ledger = json_decode((string)file_get_contents(dirname(__DIR__, 5) . '/releases/state.json'), true, 64, JSON_THROW_ON_ERROR);
+$qualifications = $ledger['composerAliasQualifications']['php']['versions'] ?? [];
+verifySourceManifest((string)$manifestBytes, $qualifications);
+check(true, 'source worker manifest has canonical schema and current core identity, with exact qualified bytes when available');
+verifySourceManifest((string)$manifestBytes, []);
+check(true, 'unqualified candidate still validates canonical manifest schema and current core identity');
+$syntheticQualification = [VersionConstant::BINDING_VERSION => [
+    'schemaVersion' => 1, 'kind' => 'php-installed-default-render', 'component' => VersionConstant::BINDING,
+    'version' => VersionConstant::BINDING_VERSION, 'workerManifestSha256' => hash('sha256', (string)$manifestBytes),
+]];
+check(expectFailure(static fn () => verifySourceManifest((string)$manifestBytes . "\n", $syntheticQualification), 'immutable PHP qualification'), 'qualified manifest rejects any changed source bytes');
+$invalidQualification = $syntheticQualification;
+$invalidQualification[VersionConstant::BINDING_VERSION]['schemaVersion'] = 0;
+check(expectFailure(static fn () => verifySourceManifest((string)$manifestBytes, $invalidQualification), 'immutable PHP qualification'), 'available malformed qualification cannot become an unqualified fallback');
+$invalidSource = $manifest;
+$invalidSource['revision'] = 'invalid';
+check(expectFailure(static fn () => verifySourceManifest(json_encode($invalidSource, JSON_THROW_ON_ERROR), []), 'unsupported schema or identity'), 'unqualified candidate rejects malformed source identity');
 
 $targets = [
     ['Linux', 'x86_64', 'glibc', 'linux-x64-glibc'], ['Linux', 'aarch64', 'musl', 'linux-arm64-musl'],
