@@ -191,8 +191,8 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ### NuGet
 
 1. On NuGet.org, open your account menu and select **Trusted Publishing → Add new policy**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-nuget.yml` and environment `publish-nuget` once the planned publisher exists. In the GitHub environment, open **Environment variables → Add environment variable**, then enter `NUGET_USER` and your NuGet account username. Grant the new-package scope for an approved initial publication and limit the package pattern to `YamPdf`.
-2. Verify the `.nupkg` against its receipt. The approved workflow requests `id-token: write`, passes the NuGet profile username to `NuGet/login@v1`, and uses the returned short-lived API key to push the package.
-3. Restore the exact public version in a new project and verify native worker resolution. [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
+2. Verify the `.nupkg` against its receipt. The approved workflow requests `id-token: write` only after the exact managed package qualifies in a clean private consumer, passes the configured NuGet username to the pinned `NuGet/login` action and uses the returned temporary API key to push the exact certified archive. It verifies the public repository signature and all package-member content because NuGet.org signs the archive after upload.
+3. The public consumer restores the exact version from NuGet.org, verifies the signed archive digest and its embedded worker manifest, and performs cold A5 render, inspect, merge and save followed by disconnected warm rendering before a public receipt is recorded. [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
 
 ### Maven Central
 
