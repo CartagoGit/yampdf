@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::io::process_guard::{capture_pipe, create_private_file, TempDir};
-use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, offline_requested, read_bounded_record, user_cache_base, valid_member_path};
+use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, offline_requested, preflight_zip_directory, read_bounded_record, user_cache_base, valid_member_path};
 #[cfg(test)]
 use crate::io::process_guard::CapturedPipe;
 use crate::engine::engine_service::package_home;
@@ -308,6 +308,7 @@ pub fn engine_status(policy: &str) -> EngineStatus {
 // The pinned archives contain a few dozen entries. Bound expansion well
 // above the current native trees, including their executable dependencies.
 const ENGINE_MAX_ARCHIVE_ENTRIES: usize = 4096;
+const ENGINE_MAX_CENTRAL_DIRECTORY_SPAN: u64 = 8 * 1024 * 1024;
 const ENGINE_MAX_EXPANDED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
 
 fn archive_error(message: impl Into<String>) -> YamPdfError {
@@ -327,10 +328,13 @@ fn safe_unzip_bounded(zip_path: &Path, dest: &Path, max_entries: usize, max_expa
         Ok(())
     };
     checkpoint()?;
-    let file = fs::File::open(zip_path).map_err(|e| archive_error(format!("zip open: {e}")))?;
+    let mut file = fs::File::open(zip_path).map_err(|e| archive_error(format!("zip open: {e}")))?;
     if file.metadata().map_err(|e| archive_error(format!("zip metadata: {e}")))?.len() > ENGINE_MAX_BYTES {
         return Err(archive_error("engine archive exceeds its byte limit"));
     }
+    preflight_zip_directory(&mut file, max_entries, ENGINE_MAX_CENTRAL_DIRECTORY_SPAN,
+        || checkpoint().map_err(|error| std::io::Error::other(error.message)))
+        .map_err(|error| checkpoint().err().unwrap_or_else(|| archive_error(error.to_string())))?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| archive_error(format!("zip read: {e}")))?;
     if archive.len() > max_entries { return Err(archive_error("engine archive has too many entries")); }
     archive.validate_header_consistency().map_err(|e| archive_error(format!("inconsistent engine ZIP headers: {e}")))?;
@@ -1270,6 +1274,18 @@ mod tests {
             writer.write_all(bytes).unwrap();
         }
         writer.finish().unwrap();
+    }
+
+    #[test]
+    fn engine_zip_preflight_bounds_index_count_and_metadata_before_indexing() {
+        let temp = TempDir::create(&std::env::temp_dir(), "engine-zip-preflight-").unwrap();
+        let archive = temp.path().join("engine.zip");
+        zip_fixture(&archive, &[("engine/first", b"x"), ("engine/second", b"y")]);
+        let error = preflight_zip_directory(&mut fs::File::open(&archive).unwrap(), 1, 1024, || Ok(())).unwrap_err();
+        assert!(error.to_string().contains("too many entries"));
+        let error = preflight_zip_directory(&mut fs::File::open(&archive).unwrap(), 2, 16, || Ok(())).unwrap_err();
+        assert!(error.to_string().contains("central-directory metadata"));
+        preflight_zip_directory(&mut fs::File::open(&archive).unwrap(), 2, 1024, || Ok(())).unwrap();
     }
 
     #[test]

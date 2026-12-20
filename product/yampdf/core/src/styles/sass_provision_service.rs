@@ -9,13 +9,14 @@ use sha2::{Digest, Sha256};
 
 use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, IO_ERROR, SECURITY_POLICY, UNSUPPORTED_PLATFORM};
 use crate::styles::sass_toolchain::{host_target_key, manifest, target, SassTarget};
-use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, secure_existing_private_directory, user_cache_base, valid_member_path};
+use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, preflight_zip_directory, secure_existing_private_directory, user_cache_base, valid_member_path};
 #[cfg(all(test, unix, not(target_os = "macos")))]
 use crate::io::user_cache_service::unix_cache_base;
 
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_EXPANDED_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 256;
+const MAX_CENTRAL_DIRECTORY_SPAN: u64 = 512 * 1024;
 const MAX_ACTIVATION_BYTES: u64 = 4096;
 const DOWNLOAD_TIMEOUT_MS: u64 = 120_000;
 const CONNECT_TIMEOUT_MS: u64 = 30_000;
@@ -178,9 +179,11 @@ fn write_member<R: Read>(mut source: R, destination: &Path, expected_size: u64, 
 }
 
 fn extract_zip(archive_path: &Path, destination: &Path, pin: &SassTarget) -> io::Result<()> {
-    let file = File::open(archive_path)?;
+    let mut file = File::open(archive_path)?;
+    preflight_zip_directory(&mut file, MAX_ARCHIVE_ENTRIES, MAX_CENTRAL_DIRECTORY_SPAN, || Ok(()))?;
     let mut archive = zip::ZipArchive::new(file).map_err(io::Error::other)?;
     if archive.len() > MAX_ARCHIVE_ENTRIES { return Err(io::Error::other("Sass archive has too many entries")); }
+    archive.validate_header_consistency().map_err(io::Error::other)?;
     let mut expanded = 0u64;
     let mut found = [false; 3];
     for i in 0..archive.len() {

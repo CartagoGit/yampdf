@@ -44,6 +44,28 @@ fn regular_directory(metadata: &fs::Metadata) -> bool {
     regular
 }
 
+/// Inspect the directory one entry at a time before ZipArchive builds its
+/// in-memory index. zip 9.9.0's iterable interface is pinned exactly in
+/// Cargo.toml. The final central entry can have at most three u16-sized
+/// variable-length fields, so bounding the header span also bounds aggregate
+/// directory metadata without implementing a ZIP parser ourselves.
+pub(crate) fn preflight_zip_directory(file: &mut File, max_entries: usize, max_span: u64, checkpoint: impl Fn() -> io::Result<()>) -> io::Result<()> {
+    let mut iterable = zip::unstable::read::ZipIterable::try_new(file, zip::read::Config::default())
+        .map_err(|error| io::Error::other(format!("ZIP directory: {error}")))?;
+    if iterable.len() > max_entries { return Err(io::Error::other("archive has too many entries")); }
+    let mut first = None;
+    for entry in iterable.files().map_err(|error| io::Error::other(format!("ZIP directory: {error}")))? {
+        checkpoint()?;
+        let entry = entry.map_err(|error| io::Error::other(format!("ZIP directory entry: {error}")))?;
+        let start = entry.central_header_start();
+        let first = *first.get_or_insert(start);
+        if start.checked_sub(first).is_none_or(|span| span > max_span) {
+            return Err(io::Error::other("ZIP central-directory metadata exceeds its limit"));
+        }
+    }
+    checkpoint()
+}
+
 /// Archive member paths must resolve safely even when an archive prepared on
 /// a Unix host is extracted on a case-insensitive Windows filesystem.
 pub(crate) fn valid_member_path(name: &str) -> bool {
