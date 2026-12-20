@@ -1,23 +1,16 @@
-import { createHash } from 'node:crypto';
-import { createReadStream } from 'node:fs';
-import { Readable } from 'node:stream';
-import { lstat, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, relative, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { callWorkerAsync } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 import type { RepeatedPageGeometry, SourcePageBoxRun } from '../domain/document-publication.model.ts';
 
+import { localPdfPublication, removeOwnedDirectory, reportOwnedPublicationCleanup, type LocalPdfPublication } from './local-pdf-publication.service.ts';
+
 export type LargeRepeatGeometry = RepeatedPageGeometry;
 
-export interface LocalRepeatPublication {
-	readonly directory: string;
-	readonly path: string;
-	readonly byteLength: number;
-	readonly pdfSha256: string;
+export interface LocalRepeatPublication extends LocalPdfPublication {
 	readonly geometry: LargeRepeatGeometry;
-	readonly body: (start: number, end: number) => BodyInit;
-	readonly release: () => Promise<void>;
 }
 
 type Receipt = {
@@ -30,22 +23,6 @@ type Receipt = {
 };
 
 const MAX_SOURCE_BOX_RUNS = jobSchema['x-yampdf-file-repeat-limits'].sourceBoxRuns;
-
-async function removeOwnedDirectory(directory: string): Promise<void> {
-	const options = { recursive: true, force: true, maxRetries: 2, retryDelay: 50 };
-	try {
-		await rm(directory, options);
-	} catch (error) {
-		// Node's recursive removal retries EPERM but omits EACCES.
-		if ((error as NodeJS.ErrnoException).code !== 'EACCES') throw error;
-		await Bun.sleep(100);
-		await rm(directory, options);
-	}
-}
-
-export function reportOwnedRepeatCleanup(error: unknown): void {
-	console.warn('[preview repeat] Unable to remove an owned PDF publication', error);
-}
 
 function invalid(message: string): Error {
 	return new Error(`[INVALID_INPUT] repeat: ${message}`);
@@ -104,72 +81,16 @@ export async function renderLocalRepeatToFile(
 		const frames = await callWorkerAsync([request], { signal, timeoutMs: options.timeoutMs, linuxOwnedProcessGroup: true }, 1, '.');
 		if (frames.length !== 1 || !frames[0] || Buffer.isBuffer(frames[0]) || typeof frames[0] !== 'object') throw invalid('worker returned an invalid receipt');
 		const receipt = frames[0] as Receipt;
-		if (typeof receipt.path !== 'string' || resolve(receipt.path) !== resolve(path)) throw invalid('worker returned an unexpected output path');
 		if (receipt.copies !== copies || !isSafeInteger(receipt.pages) || receipt.pages < copies || receipt.pages % copies !== 0) throw invalid('worker returned invalid repeat geometry');
 		const sourcePageCount = receipt.pages / copies;
 		const sourceBoxes = sourceBoxMetadata(receipt.sourceBoxesMm, receipt.sourceBoxesComplete, sourcePageCount);
-		if (!isSafeInteger(receipt.byteLength) || receipt.byteLength < 1) throw invalid('worker returned invalid byte length');
-		const file = await lstat(path);
-		if (!file.isFile() || relative(directory, resolve(path)).startsWith('..')) throw invalid('worker output is not a private regular file');
-		if (file.size !== receipt.byteLength) throw invalid('worker byte length does not match output');
-		const hash = createHash('sha256');
-		await new Promise<void>((resolvePromise, reject) => {
-			const stream = createReadStream(path);
-			stream.on('data', (chunk) => hash.update(chunk));
-			stream.once('error', reject);
-			stream.once('end', resolvePromise);
-			signal.addEventListener('abort', () => stream.destroy(signal.reason as Error), { once: true });
-		});
-		let active = 0;
-		let retired = false;
-		let removal: Promise<void> | undefined;
-		let idle = Promise.resolve();
-		let resolveIdle: (() => void) | undefined;
-		const release = (): Promise<void> => {
-			retired = true;
-			removal ??= idle.then(() => removeOwnedDirectory(directory)).catch((error: unknown) => {
-				removal = undefined;
-				throw error;
-			});
-			return removal;
-		};
-		const body = (start: number, end: number): BodyInit => {
-			if (retired) throw new Error('publication file has been retired');
-			const stream = createReadStream(path, { start, end: end - 1 });
-			if (active === 0) idle = new Promise<void>((resolve) => { resolveIdle = resolve; });
-			active += 1;
-			const closed = new Promise<void>((resolve) => stream.once('close', resolve));
-			let finished = false;
-			const finish = async () => {
-				if (finished) return;
-				finished = true;
-				await closed;
-				active -= 1;
-				if (active !== 0) return;
-				resolveIdle?.();
-				resolveIdle = undefined;
-			};
-			const web = Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>;
-			const reader = web.getReader();
-			return new ReadableStream<Uint8Array>({
-				async pull(controller) {
-					try {
-						const next = await reader.read();
-						if (next.done) { await finish(); controller.close(); return; }
-						controller.enqueue(next.value);
-					} catch (error) { await finish(); controller.error(error); }
-				},
-				async cancel(reason) { try { await reader.cancel(reason); } finally { await finish(); } },
-			});
-		};
+		const publication = await localPdfPublication(directory, path, receipt, signal, invalid);
 		return {
-			directory, path, byteLength: file.size, pdfSha256: hash.digest('hex'),
+			...publication,
 			geometry: Object.freeze({ copyCount: copies, sourcePageCount, totalPageCount: receipt.pages, order: 'sequential', ...sourceBoxes }),
-			body,
-			release,
 		};
 	} catch (error) {
-		await removeOwnedDirectory(directory).catch(reportOwnedRepeatCleanup);
+		await removeOwnedDirectory(directory).catch(reportOwnedPublicationCleanup);
 		throw error;
 	}
 }

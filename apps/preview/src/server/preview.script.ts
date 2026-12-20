@@ -39,8 +39,11 @@ import { selectSdkExecution } from '../../../../libs/capabilities/sdk-execution.
 import { previewSdkExecution } from './sdk-execution-config.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
-import { renderLocalRepeatToFile, reportOwnedRepeatCleanup, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
+import { renderLocalRepeatToFile, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
+import { reportOwnedPublicationCleanup, type LocalPdfPublication } from './local-pdf-publication.service.ts';
+import { mergeLocalFiles, type LocalFileMergePublication } from './local-file-merge.service.ts';
+import { FILE_MERGE_CONTENT_TYPE } from '../domain/file-merge-upload.model.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
 import { PreviewChrome } from '../../../../libs/app-shell/preview-chrome.component.tsx';
@@ -315,7 +318,7 @@ interface SessionInfo {
 /** One committed PDF and every identity/measurement field derived from it. */
 interface FinalSessionSnapshot {
 	readonly revision: number;
-	readonly pdf: Buffer | LocalRepeatPublication;
+	readonly pdf: Buffer | LocalPdfPublication;
 	readonly info: SessionInfo;
 	readonly sourceKind: SessionSource['kind'];
 	readonly job: Record<string, unknown> | null;
@@ -324,8 +327,8 @@ interface FinalSessionSnapshot {
 	readonly imageEvidence: PublishedImageEvidence | null;
 }
 
-function pdfByteLength(pdf: Buffer | LocalRepeatPublication): number {
-	return Buffer.isBuffer(pdf) ? pdf.byteLength : pdf.byteLength;
+function pdfByteLength(pdf: Buffer | LocalPdfPublication): number {
+	return pdf.byteLength;
 }
 type SessionSource = { kind: 'render'; job: Record<string, unknown>; editorSourceSha256?: string }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
@@ -394,7 +397,7 @@ export async function createPreviewServer(opts: {
 	function retireFinalSession(): void {
 		const previous = finalSession;
 		finalSession = null;
-		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release().catch(reportOwnedRepeatCleanup);
+		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release().catch(reportOwnedPublicationCleanup);
 	}
 	function replaceFinalSession(snapshot: FinalSessionSnapshot): void {
 		retireFinalSession();
@@ -611,7 +614,7 @@ export async function createPreviewServer(opts: {
 		return source;
 	}
 	function sessionGeneration(
-		pdf: Buffer,
+		pdf: Buffer | LocalPdfPublication,
 		source: SessionSource,
 		info: SessionInfo,
 		renderDurationMs: number,
@@ -757,6 +760,9 @@ export async function createPreviewServer(opts: {
 		}
 		mergeUploading = true;
 		try {
+			if (request.headers.get('content-type')?.split(';')[0]?.trim() === FILE_MERGE_CONTENT_TYPE) {
+				return await commitFileMerge(request, expectedRevision);
+			}
 			const inputsBase64 = await readMergeRequest(request);
 			const afterUpload = mergePublicationGuard(expectedRevision, request.signal);
 			if (afterUpload) return afterUpload;
@@ -773,6 +779,46 @@ export async function createPreviewServer(opts: {
 			throw error;
 		} finally {
 			mergeUploading = false;
+		}
+	}
+
+	async function commitFileMerge(request: Request, expectedRevision: number): Promise<Response> {
+		const signal = AbortSignal.any([request.signal, healthLifetime.signal]);
+		const started = performance.now();
+		let file: LocalFileMergePublication | undefined;
+		let published = false;
+		try {
+			file = await mergeLocalFiles(request, signal, join(ROOT, '.cache/yampdf'), () => {
+				signal.throwIfAborted();
+				if (expectedRevision !== (finalSession?.revision ?? 0)) throw new PreviewRequestError({
+					code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed before the merge was published',
+				});
+			});
+			const guard = mergePublicationGuard(expectedRevision, signal);
+			if (guard) return guard;
+			const revision = (finalSession?.revision ?? 0) + 1;
+			const identity = createNeutralPublicationIdentity(`merge:${randomUUID()}`);
+			const publication = createDocumentPublicationModel(nextPublicationId('merge'), revision, identity, {
+				pdfSha256: file.pdfSha256, sourceSha256: file.sourceSha256,
+			});
+			const source = { kind: 'merge' as const, inputCount: file.inputCount, inputBytes: file.inputBytes, sourceSha256: file.sourceSha256 };
+			const info: SessionInfo = { pages: file.pages, boxesMm: [], encrypted: false };
+			const generation = Object.freeze({
+				...sessionGeneration(file, source, info, Math.max(0, Math.round(performance.now() - started)), publication, null),
+				workerSha256: file.workerSha256,
+			});
+			const snapshot: FinalSessionSnapshot = Object.freeze({
+				revision, pdf: file, info, sourceKind: 'merge', job: null, publication, generation, imageEvidence: null,
+			});
+			supersedePendingFinal();
+			stagedSessions.clear();
+			latestStagedToken = null;
+			replaceFinalSession(snapshot);
+			published = true;
+			notifyLiveClients('session-merge');
+			return json({ ok: true, final: true, revision, sourceKind: 'merge', pdfTransport: 'range', info, generation, pdfUrl: `/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}` });
+		} finally {
+			if (file && !published) await file.release().catch(reportOwnedPublicationCleanup);
 		}
 	}
 
@@ -857,7 +903,7 @@ export async function createPreviewServer(opts: {
 			return await publish(result);
 		} catch (error) {
 			if (result && typeof result === 'object' && 'release' in result && typeof (result as { release?: unknown }).release === 'function') {
-				await (result as { release: () => Promise<void> }).release().catch(reportOwnedRepeatCleanup);
+				await (result as { release: () => Promise<void> }).release().catch(reportOwnedPublicationCleanup);
 			}
 			ensureCurrent();
 			throw error;

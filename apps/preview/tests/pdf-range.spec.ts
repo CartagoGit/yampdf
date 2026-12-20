@@ -1,5 +1,8 @@
 import { expect, test } from 'bun:test';
 import { join } from 'node:path';
+import { mkdtemp, stat, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { localPdfPublication } from '../src/server/local-pdf-publication.service.ts';
 import { createPreviewServer } from '../src/server/preview.script.ts';
 
 const input = Bun.file(join(import.meta.dir, '../../../product/yampdf/core/tests/fixtures/signatures/certification.pdf'));
@@ -86,3 +89,28 @@ test('PDF ranges cannot mix bytes from different Preview publications', async ()
 		preview.stop();
 	}
 }, 60_000);
+
+test('retiring a file publication waits for active ranged readers and removes its private directory', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'yampdf-range-lease-'));
+	try {
+		const path = join(directory, 'publication.pdf');
+		const content = new Uint8Array(512 * 1024).fill(17);
+		await writeFile(path, content);
+		const owned = await localPdfPublication(directory, path, { path, byteLength: content.length },
+			new AbortController().signal, (message) => new Error(message));
+		const first = new Response(owned.body(0, content.length)).body!.getReader();
+		const second = new Response(owned.body(100, 200)).body!.getReader();
+		expect((await first.read()).done).toBe(false);
+		let retired = false;
+		const release = owned.release().then(() => { retired = true; });
+		expect(() => owned.body(0, 10)).toThrow('retired');
+		expect((await stat(path)).size).toBe(content.length);
+		expect(retired).toBe(false);
+		await first.cancel();
+		expect(retired).toBe(false);
+		expect((await second.read()).value).toEqual(content.subarray(100, 200));
+		expect((await second.read()).done).toBe(true);
+		await release;
+		await expect(stat(directory)).rejects.toMatchObject({ code: 'ENOENT' });
+	} finally { await rm(directory, { recursive: true, force: true }); }
+});
