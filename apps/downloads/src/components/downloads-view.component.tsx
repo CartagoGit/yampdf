@@ -195,15 +195,12 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 	const now = new Date();
 	const filters = { days, registry, version: version || null, packages: packageId ? [packageId] : [] };
 	const report = snapshot ? selectPackageDownloads(snapshot, filters, now) : null;
-	const assetReport = snapshot && packageId
-		? selectPackageDownloads(snapshot, { ...filters, packages: ['project'] }, now)
-		: report;
+	const assetReport = !packageId ? report : snapshot && selected?.projectReleaseTag
+		? selectPackageDownloads(snapshot, { ...filters, packages: ['project'], sourceReleaseTag: selected.projectReleaseTag }, now)
+		: null;
 	const registryObservations = report?.observations.filter((item) => item.level !== 'native-asset') ?? [];
-	const releaseAssetObservations = (assetReport?.observations ?? []).filter((item) => item.level === 'native-asset'
-		&& (!packageId || (selected?.projectReleaseTag !== null && selected?.projectReleaseTag !== undefined
-			&& item.sourceReleaseTag === selected.projectReleaseTag)));
-	const displayedObservations = [...registryObservations, ...releaseAssetObservations];
-	const exportValue = report ? { ...report, observations: displayedObservations } : null;
+	const releaseAssetObservations = (assetReport?.observations ?? []).filter((item) => item.level === 'native-asset');
+	const exportValue = report && packageId ? { ...report, relatedReleaseAssets: assetReport } : report;
 	const versions = [...new Set((snapshot?.observations ?? [])
 		.filter((item) => !packageId || item.componentId === packageId || item.componentId === 'project')
 		.flatMap(({ version, sourceReleaseTag }) => [version, sourceReleaseTag])
@@ -226,6 +223,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 					{selected.projectReleaseTag ? <>{text.projectReleaseTag} <strong>{selected.projectReleaseTag}</strong> · {selected.projectReleaseIdentitySource === 'verified-npm-publication' ? text.releaseIdentityFromReceipt : text.releaseIdentityFromGit}</> : text.noProjectRelease}
 				</p>}
 			</header>
+			{report?.snapshotStale && <p class="downloads__notice" role="status">{text.staleSnapshot}</p>}
 			{report && report.packages.filter((item) => item.registry === 'npm' && (!packageId || item.componentId === packageId))
 				.map((item) => <DownloadChart key={item.componentId} locale={locale}
 					observations={report.observations.filter(({ componentId, level }) => componentId === item.componentId && level === 'package')} />)}
@@ -256,7 +254,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 				<AppPanel as="details" className="downloads__coverage">
 					<summary>{text.sourceFreshness}</summary>
 					<p class="downloads__notice">
-						{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}).
+						{text.updated} <time dateTime={report.generatedAt}>{snapshotTime.format(new Date(report.generatedAt))} UTC</time> · {text.coverage} · {text.coverageLabel}: {report.coverage.measuredDailyDays}/{report.coverage.requestedDays} {text.measuredDailyDays} ({report.coverage.observedDailyDays} {text.observedCount}). {text.selectedWindow}: {report.coverage.selectedDays} {text.days} ({report.coverage.requestedDays} {text.availableWindow}). {report.selectedWindow.start} – {report.selectedWindow.end} UTC.
 					</p>
 					<ul class="downloads__freshness" aria-label={text.sourceFreshness}>
 						{Object.entries(report.coverage.sources).map(([source, evidence]) => <li key={source}>

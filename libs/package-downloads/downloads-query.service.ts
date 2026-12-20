@@ -14,6 +14,7 @@ export interface DownloadsFilters {
 	readonly registry: 'npm' | 'github' | null;
 	readonly days: number | null;
 	readonly version: string | null;
+	readonly sourceReleaseTag?: string;
 }
 
 export interface DownloadsReport {
@@ -22,6 +23,8 @@ export interface DownloadsReport {
 	readonly generatedAt: string;
 	readonly dataAgeMs: number;
 	readonly requestedWindow: DownloadSnapshot['requestedWindow'];
+	readonly selectedWindow: DownloadSnapshot['requestedWindow'];
+	readonly snapshotStale: boolean;
 	readonly filters: DownloadsFilters;
 	readonly packages: readonly PackageIdentity[];
 	readonly observations: readonly DownloadObservation[];
@@ -124,7 +127,18 @@ export function parseDownloadSnapshot(value: unknown): DownloadSnapshot {
 	return snapshot as unknown as DownloadSnapshot;
 }
 
+export function markSnapshotStale(snapshot: DownloadSnapshot, now: Date, maxAgeMs = 48 * 60 * 60 * 1000): DownloadSnapshot {
+	if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) throw new RangeError('maxAgeMs must be a non-negative integer');
+	const stale = now.getTime() - Date.parse(snapshot.generatedAt) > maxAgeMs;
+	if (!stale) return snapshot;
+	return {
+		...snapshot,
+		observations: snapshot.observations.map((item) => item.downloads === null ? item : { ...item, status: 'stale' }),
+	};
+}
+
 export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: DownloadsFilters, now: Date): DownloadsReport {
+	const checkedSnapshot = markSnapshotStale(snapshot, now);
 	const packages = snapshot.packages.filter((item) => filters.packages.length === 0
 		|| filters.packages.includes(item.componentId)
 		|| (item.packageName !== null && filters.packages.includes(item.packageName)));
@@ -136,10 +150,11 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 	const selectedDays = filters.days ?? snapshotDays;
 	const requestedDays = Math.min(selectedDays, snapshotDays);
 	const cutoff = new Date(windowEndMs - (requestedDays - 1) * 86_400_000).toISOString().slice(0, 10);
-	const observations = snapshot.observations.filter((item) => {
+	const observations = checkedSnapshot.observations.filter((item) => {
 		if (filters.packages.length > 0 && !selectedIds.has(item.componentId)) return false;
 		if (filters.registry !== null && item.registry !== filters.registry) return false;
 		if (filters.version !== null && item.version !== filters.version && item.sourceReleaseTag !== filters.version) return false;
+		if (filters.sourceReleaseTag !== undefined && item.sourceReleaseTag !== filters.sourceReleaseTag) return false;
 		if (item.interval === 'daily' && item.start !== null
 			&& (item.start < cutoff || item.start < snapshot.requestedWindow.start || item.start > snapshot.requestedWindow.end)) return false;
 		return true;
@@ -172,6 +187,8 @@ export function selectPackageDownloads(snapshot: DownloadSnapshot, filters: Down
 		generatedAt: snapshot.generatedAt,
 		dataAgeMs,
 		requestedWindow: snapshot.requestedWindow,
+		selectedWindow: { start: cutoff, end: snapshot.requestedWindow.end },
+		snapshotStale: checkedSnapshot !== snapshot,
 		filters,
 		packages,
 		observations,

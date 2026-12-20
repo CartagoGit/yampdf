@@ -339,15 +339,7 @@ export async function collectDownloadSnapshot(
 	return { schemaVersion: 1, generatedAt, requestedWindow: window, packages, observations };
 }
 
-export function markSnapshotStale(snapshot: DownloadSnapshot, now: Date, maxAgeMs = 48 * 60 * 60 * 1000): DownloadSnapshot {
-	if (!Number.isSafeInteger(maxAgeMs) || maxAgeMs < 0) throw new RangeError('maxAgeMs must be a non-negative integer');
-	const stale = now.getTime() - Date.parse(snapshot.generatedAt) > maxAgeMs;
-	if (!stale) return snapshot;
-	return {
-		...snapshot,
-		observations: snapshot.observations.map((item) => item.downloads === null ? item : { ...item, status: 'stale' }),
-	};
-}
+export { markSnapshotStale } from './downloads-query.service.ts';
 
 export function detectCumulativeCounterResets(previous: DownloadSnapshot, current: DownloadSnapshot): DownloadSnapshot {
 	const key = (item: DownloadObservation) => [item.componentId, item.registry, item.level, item.version, item.sourceReleaseTag, item.assetName].join('\0');

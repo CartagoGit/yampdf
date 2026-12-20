@@ -336,6 +336,41 @@ test('reports selected daily coverage with a clamped legacy window and separates
 	expect(human).not.toContain('Source total:');
 });
 
+test('applies snapshot age at query time and preserves historical values and exact asset scope', async () => {
+	const full = coverageSnapshot(90);
+	const filters = { packages: [], registry: null, days: 7, version: null };
+	const boundary = new Date(Date.parse(generatedAt) + 48 * 60 * 60 * 1000);
+	const expired = new Date(boundary.getTime() + 1);
+	const fresh = selectPackageDownloads(full, filters, boundary);
+	const stale = selectPackageDownloads(full, filters, expired);
+	expect(fresh.snapshotStale).toBe(false);
+	expect(fresh.coverage.measuredDailyDays).toBe(5);
+	expect(stale.snapshotStale).toBe(true);
+	expect(stale.coverage.measuredDailyDays).toBe(0);
+	expect(stale.coverage.sources.npm).toMatchObject({ measured: 0, stale: 7, latestMeasuredAt: null });
+	expect(stale.observations.map(({ downloads }) => downloads)).toEqual(fresh.observations.map(({ downloads }) => downloads));
+	expect(stale.selectedWindow).toEqual({ start: '2026-02-25', end: '2026-03-03' });
+	expect(full.observations.some(({ status }) => status === 'measured')).toBe(true);
+	const assets = { ...full, observations: [
+		observation({ componentId: 'project', registry: 'github', level: 'native-asset', sourceReleaseTag: 'v1.2.3', downloads: 0 }),
+		observation({ componentId: 'project', registry: 'github', level: 'native-asset', sourceReleaseTag: 'v1.2.3', status: 'unavailable', downloads: null }),
+		observation({ componentId: 'project', registry: 'github', level: 'native-asset', sourceReleaseTag: 'v1.2.2', downloads: 9 }),
+	] };
+	const selected = selectPackageDownloads(assets, { ...filters, packages: ['project'], sourceReleaseTag: 'v1.2.3' }, expired);
+	expect(selected.filters.sourceReleaseTag).toBe('v1.2.3');
+	expect(selected.observations.map(({ status, downloads }) => [status, downloads])).toEqual([['stale', 0], ['unavailable', null]]);
+	expect(selected.coverage.sources.github).toMatchObject({ observations: 2, stale: 1, measured: 0 });
+	const path = join(directory, 'expired-snapshot.json');
+	writeFileSync(path, JSON.stringify(full));
+	let stdout = '';
+	const code = await runDownloadsCommand(['--days', '7', '--json'], {
+		cwd: root, snapshotPath: path, now: expired, stdout: (value) => { stdout += value; }, stderr: () => undefined,
+	});
+	expect(code).toBe(0);
+	const { snapshotPath: _path, ...report } = JSON.parse(stdout);
+	expect(report).toEqual(stale);
+});
+
 test('human and JSON output describe the same filtered observations and source range', async () => {
 	const args = ['--package', 'yampdf', '--registry', 'npm', '--days', '1'];
 	const human = await invoke(args);

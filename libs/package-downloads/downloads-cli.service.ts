@@ -48,6 +48,8 @@ function formatHuman(value: DownloadsCliReport): string {
 	];
 	if (value.filters.packages.length) lines.push(`Package filter: ${value.filters.packages.join(', ')}`);
 	if (value.filters.registry) lines.push(`Source filter: ${value.filters.registry}`);
+	lines.push(`Selected UTC window: ${value.selectedWindow.start} to ${value.selectedWindow.end}`);
+	if (value.snapshotStale) lines.push('Snapshot is out of date; historical counts are retained.');
 	if (value.filters.days !== null) lines.push(`Daily window: last ${value.coverage.selectedDays} day(s) selected (${value.coverage.requestedDays} available in this snapshot); cumulative asset counts remain lifetime counters`);
 	if (value.filters.version) lines.push(`Version filter: ${value.filters.version}`);
 	if (value.observations.length === 0) {

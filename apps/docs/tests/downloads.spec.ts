@@ -23,8 +23,9 @@ const testCatalog = catalog.map((item) => item.componentId === "ts" ? {
   projectReleaseIdentitySource: "verified-npm-publication" as const,
   releaseUrl: "https://github.com/CartagoGit/yampdf/releases/tag/v0.27.0",
 } : item);
-const day = "2026-12-10";
-const generatedAt = "2026-12-11T01:00:00Z";
+const generatedAt = new Date().toISOString();
+const daysAgo = (days: number) => new Date(Date.parse(generatedAt) - days * 86_400_000).toISOString();
+const day = daysAgo(1).slice(0, 10);
 
 function observation(changes: Partial<DownloadObservation>): DownloadObservation {
   return {
@@ -41,14 +42,14 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
   const temp = await mkdtemp(join(tmpdir(), "yampdf-docs-downloads-"));
   const file = join(temp, "snapshot.json");
   const snapshot: DownloadSnapshot = {
-    schemaVersion: 1, generatedAt, requestedWindow: { start: "2026-12-01", end: day },
+    schemaVersion: 1, generatedAt, requestedWindow: { start: daysAgo(10).slice(0, 10), end: day },
     packages: testCatalog,
     observations: [
-      observation({ start: "2026-12-08", end: "2026-12-08", observedAt: "2026-12-09T01:00:00Z",
-        provenance: { source: "npm", url: "https://api.npmjs.org/downloads/point/2026-12-08:2026-12-08/yampdf", responseSha256: "b".repeat(64), retrievedAt: generatedAt } }),
-      observation({ status: "reportable-zero", downloads: 0, observedAt: "2026-12-09T01:00:00Z" }),
-      observation({ start: "2026-12-09", end: "2026-12-09", status: "stale", downloads: 11, observedAt: "2026-12-02T01:00:00Z" }),
-      observation({ start: "2026-12-07", end: "2026-12-07", status: "partial", downloads: 13, observedAt: "2026-12-10T01:00:00Z" }),
+      observation({ start: daysAgo(3).slice(0, 10), end: daysAgo(3).slice(0, 10), observedAt: daysAgo(2),
+        provenance: { source: "npm", url: `https://api.npmjs.org/downloads/point/${daysAgo(3).slice(0, 10)}:${daysAgo(3).slice(0, 10)}/yampdf`, responseSha256: "b".repeat(64), retrievedAt: generatedAt } }),
+      observation({ status: "reportable-zero", downloads: 0, observedAt: daysAgo(2) }),
+      observation({ start: daysAgo(2).slice(0, 10), end: daysAgo(2).slice(0, 10), status: "stale", downloads: 11, observedAt: daysAgo(9) }),
+      observation({ start: daysAgo(4).slice(0, 10), end: daysAgo(4).slice(0, 10), status: "partial", downloads: 13, observedAt: daysAgo(1) }),
       observation({ componentId: "php", packageName: "yampdf/yampdf", registry: null,
         status: "not-yet-published", downloads: null, interval: null, start: null, end: null }),
       observation({ componentId: "project", packageName: null, registry: "github", sourceReleaseTag: projectReleaseTag,
@@ -118,13 +119,17 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
     expect(englishView).toContain("42");
     expect(englishView).not.toContain("data-downloads-combined-total");
     expect(englishView).toContain("2 measured, 1 stale, 1 partial");
-    expect(englishView).toContain('datetime="2026-12-09T01:00:00Z"');
+    const expiredView = render(h(DownloadsView, { locale: "en", prefix: "/yampdf/", snapshot: { ...snapshot, generatedAt: daysAgo(3) }, catalog: testCatalog, packageId: "ts" }));
+    expect(expiredView).toContain("This snapshot is out of date.");
+    expect(expiredView).toContain("0/10 measured registry days (4 observed)");
+    expect(expiredView).not.toContain('data-downloads-daily-total');
+    expect(englishView).toContain(`datetime="${daysAgo(2)}"`);
     expect(spanishView).toContain("Intervalo seleccionado: 30 días (10 disponibles en esta captura)");
     expect(spanishView).toContain("Cobertura: 2/10 días del registro medidos (4 observados)");
     expect(spanishView).toContain(`Los contadores siguientes pertenecen al release del proyecto ${projectReleaseTag}.`);
     expect(spanishView).toContain("Detalles de evidencia");
     expect(spanishView).toContain("2 medidos, 1 anteriores, 1 parciales");
-    expect(spanishView).toContain('datetime="2026-12-09T01:00:00Z"');
+    expect(spanishView).toContain(`datetime="${daysAgo(2)}"`);
 
     const server = Bun.serve({
       hostname: "127.0.0.1", port: 0,
@@ -161,6 +166,24 @@ test("localized package routes consume the CLI snapshot and preserve evidence st
               packageCard:!!document.querySelector('.downloads__package-card') };
           })()`)).toEqual({ locale, total: "17", withinViewport: true, fits: true, detailsOpen: false,
             registrySection: true, assetSection: true, assetRows: 2, sourceLinks: 1, packageCard: route.endsWith("downloads/") });
+          if (route.endsWith("downloads/ts/")) {
+            const exported = await browser.client.evaluate(`(async () => {
+              let reportBlob;
+              const createObjectURL = URL.createObjectURL;
+              const click = HTMLAnchorElement.prototype.click;
+              try {
+                URL.createObjectURL = blob => { reportBlob = blob; return createObjectURL(blob); };
+                HTMLAnchorElement.prototype.click = function() {};
+                document.querySelector('.downloads__filters button').click();
+                const report = JSON.parse(await reportBlob.text());
+                return { packageRows: report.observations.length, packageCoverage: report.coverage.sources.npm.observations,
+                  assetRows: report.relatedReleaseAssets.observations.length,
+                  assetCoverage: report.relatedReleaseAssets.coverage.sources.github.observations,
+                  assetTag: report.relatedReleaseAssets.filters.sourceReleaseTag };
+              } finally { URL.createObjectURL = createObjectURL; HTMLAnchorElement.prototype.click = click; }
+            })()`);
+            expect(exported).toEqual({ packageRows: 4, packageCoverage: 4, assetRows: 2, assetCoverage: 2, assetTag: projectReleaseTag });
+          }
           const changeProvider = (provider: string) => browser.client.evaluate(`(async () => {
             const select = [...document.querySelectorAll('.downloads__filters select')]
               .find(select => [...select.options].some(option => option.value === 'github'));
