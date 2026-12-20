@@ -2,7 +2,7 @@
 id: c-dfbdc594
 title: "Prepare YamPdf 0.37.0 pre-alpha release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -29,7 +29,7 @@ The previous public npm and Composer workers fail ordinary HTML rendering. Manag
 - global_gate: none
 
 ### S1 — Generate exact reviewed release candidate
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `composer.json`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/src/VersionConstant.php`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Recompute final canonical plan mechanically and use its versions. Apply prepare twice and compare generated tree. Root Composer manifest version follows PHP only; no bare PHP alias before recorded exact installed default-render qualification. Freeze canonical changes during exact promotion verification.
@@ -37,6 +37,9 @@ The previous public npm and Composer workers fail ordinary HTML rendering. Manag
   - "Run `bun run release:plan --json` and verify no blockers, pre-alpha lifecycle and independently determined component versions."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts` twice and compare complete generated diff; verify root Composer and nested PHP versions match and prior publication receipts are intact."
   - "Run `bun run validate`, `bun run typecheck`, `bun test tools/scripts/release/engine/tests --bail`; require exact relevant native-consumer and PR certification before release open."
+- shipped-in: `7ca49e69fcee`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ The previous public npm and Composer workers fail ordinary HTML rendering. Manag
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T15:23:03.022Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-dfbdc594-all-G14/prepare-next-prealpha-release"}
+- ledger: {"activeMs":777000,"agent":"gpt-6.2-sol","at":"2026-12-20T15:23:03.022Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-dfbdc594-all-G14/prepare-next-prealpha-release","wallMs":1500000}
