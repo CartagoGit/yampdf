@@ -174,5 +174,12 @@ test('current public default receipt is validated against tagged worker and brow
 		}
 		await recordPackagist(fixture.root, 'v0.38.0', fixture.read, proof);
 		expect(fixture.state().publicationReceipts.php.publicDefaultConsumer).toMatchObject({ protocol: 'public-consumer-checkpoint-v1', version: fixture.expected.phpVersion, commit: fixture.expected.phpCommit });
+		const durable = { ...proof, schemaVersion: 1, protocol: 'public-installed-default-render-v1', producerSourceSha256: 'd'.repeat(64),
+			startedAt: new Date().toISOString(), finishedAt: new Date().toISOString(), platform: 'linux-x64-glibc', network: { cold: 'bridge', warm: 'none' },
+			cold: { ...render, qpdf: 'passed' }, warm: { ...render, qpdf: 'passed' } };
+		await recordPackagist(fixture.root, 'v0.38.0', fixture.read, durable);
+		expect(fixture.state().publicationReceipts.php.publicDefaultConsumer.protocol).toBe('public-installed-default-render-v1');
+		await recordPackagist(fixture.root, 'v0.38.0', fixture.read);
+		expect(fixture.state().publicationReceipts.php.publicDefaultConsumer.protocol).toBe('public-installed-default-render-v1');
 	} finally { fixture.cleanup(); }
 });
