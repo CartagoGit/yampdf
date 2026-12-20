@@ -159,13 +159,13 @@ export async function publishCertifiedMaven(candidate: MavenCandidate, fingerpri
 		|| !['ready', 'uploading', 'submitted', 'verified', 'failed'].includes(journal.state)
 		|| (journal.deploymentId !== undefined && !deploymentPattern.test(journal.deploymentId))))
 		throw new Error('Maven deployment receipt disagrees with exact candidate');
-	if ((await inspectPublicMaven(candidate, deps.request)) === 'matching') return { changed: false, deploymentId: journal?.deploymentId ?? null };
-	if (journal?.state === 'uploading' || journal?.state === 'failed' || journal?.state === 'verified')
-		throw new Error('Previous Maven deployment is unresolved; verify Portal state before uploading again');
 	if (!journal) {
 		journal = { identity, bundleSha256: null, state: 'ready' };
 		deps.writeJournal(journal);
 	}
+	if ((await inspectPublicMaven(candidate, deps.request)) === 'matching') return { changed: false, deploymentId: journal.deploymentId ?? null };
+	if (journal.state === 'uploading' || journal.state === 'failed' || journal.state === 'verified')
+		throw new Error('Previous Maven deployment is unresolved; verify Portal state before uploading again');
 	const auth = deps.authorization();
 	const portalRequest = async (url: string, options: RequestInit) => {
 		try { return await deps.request(url, options); }
