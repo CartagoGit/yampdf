@@ -39,7 +39,7 @@ Rust source consumers can check the compiler required by the locked dependencies
 ## Choose a release identity
 
 1. Run `bun run release:plan --baseline=origin/main --target=HEAD --prerelease=alpha --json` to preview a first alpha. Each component uses its own planned version.
-2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below.
+2. Use the validated [Git release procedure](versioning.md) for promotion, tagging and recording. Confirm the component tag resolves to the certified `main` promotion. Go also requires the nested module tag described below. After tagging, reconcile that exact `main` release into an isolated DelendAI unit and run `record.script.ts --revision=<certified-main-sha> --tag=<project-tag>` before delivery to `develop`. Git recording preserves independently verified registry receipts, history and immutable reservations; a Git tag alone never establishes a registry publication.
 3. Review the exact archive SHA-256, license and clean-consumer receipt for each target platform. A ZIP regenerated from equivalent files can differ due to packaging timestamps. Preserve the verified archives for approval and upload.
 
 ## Plan downloadable component assets
