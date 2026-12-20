@@ -35,8 +35,13 @@ neutral inspection JSON as UTF-8 text so applications may choose their own resul
 labels, bookmarks and local page destinations, form names, and attachment names.
 
 The same client also renders neutral HTML fields using the native Chromium engine.
-Configure the pinned engine executable through `YAMPDF_ENGINE` or `YAMPDF_CHROME`
-before rendering. The client starts the worker only during an operation.
+With a current native worker on a managed target, the first valid HTML render
+provisions its exact verified browser and reuses the verified cache. Setting
+`YAMPDF_ENGINE` or `YAMPDF_CHROME` is optional operator configuration and the
+fallback on targets without a managed browser pin. Offline use of the managed browser needs a
+warmed verified cache; recognized source checkouts and older workers retain
+their own policy. The client still needs a local worker and starts it only during an
+operation.
 
 ```java
 byte[] rendered = client.render("""

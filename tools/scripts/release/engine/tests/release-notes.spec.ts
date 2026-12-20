@@ -1,5 +1,6 @@
 #!/usr/bin/env bun
-import { cpSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyReleaseEngineFixture } from './fixture.helper.ts';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -117,9 +118,7 @@ test('release recording retains then advances the core pinned by each verified P
 		git(root, ['update-ref', 'refs/remotes/origin/main', releaseOneCommit]);
 
 		const enginePath = 'tools/scripts/release/engine';
-		for (const path of [enginePath, 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-			cpSync(join(ROOT, path), join(root, path), { recursive: true });
-		}
+		copyReleaseEngineFixture(root);
 		const record = (revision: string, tag: string) => Bun.spawnSync([
 			process.execPath, join(root, enginePath, 'record.script.ts'), `--revision=${revision}`, `--tag=${tag}`,
 		], { cwd: root });
@@ -409,9 +408,7 @@ test('Composer numeric alias has reciprocal project and PHP notes at the same ex
 	git(root, ['tag', '-d', '0.12.1']);
 	for (const tag of planned) git(root, ['tag', '-a', tag.tag, revision, '-m', 'fixture certified release']);
 	git(root, ['update-ref', 'refs/remotes/origin/main', revision]);
-	for (const path of ['tools/scripts/release/engine', 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-		cpSync(join(ROOT, path), join(root, path), { recursive: true });
-	}
+	copyReleaseEngineFixture(root);
 	const record = Bun.spawnSync([process.execPath, join(root, 'tools/scripts/release/engine/record.script.ts'), `--revision=${revision}`, '--tag=v1.0.0'], { cwd: root });
 	expect(record.exitCode, record.stderr.toString()).toBe(0);
 	const recorded = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8'));
