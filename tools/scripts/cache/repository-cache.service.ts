@@ -4,7 +4,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 export const CACHE_OWNER_FILE = '.yampdf-cache-owner.json';
 export const CACHE_POLICY = { keepTargets: 2, graceMs: 24 * 60 * 60 * 1000, maximumEntries: 100_000 } as const;
-export type CacheKind = 'all-targets' | 'generated-test-tmp';
+export type CacheKind = 'all-targets' | 'generated-test-tmp' | 'registry-candidates';
 interface Owner {
 	schema: 1;
 	owner: 'yampdf-repository-cache';
@@ -31,9 +31,9 @@ function uid(): number {
 }
 
 function keyValid(kind: CacheKind, key: string): boolean {
-	return kind === 'all-targets'
-		? /^[a-f0-9]{64}$/.test(key)
-		: /^fixture-[a-f0-9-]{36}$/.test(key);
+	if (kind === 'all-targets') return /^[a-f0-9]{64}$/.test(key);
+	if (kind === 'registry-candidates') return /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(key);
+	return /^fixture-[a-f0-9-]{36}$/.test(key);
 }
 
 export function cacheRoot(root: string, kind: CacheKind): string {
