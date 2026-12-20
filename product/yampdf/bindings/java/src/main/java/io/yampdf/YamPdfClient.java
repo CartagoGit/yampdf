@@ -50,7 +50,8 @@ public final class YamPdfClient {
     private YamPdfClient(Path workerPath, Duration timeout, boolean explicitTimeout) {
         this.timeout = requireTimeout(timeout);
         this.fileMergeTimeoutOverride = explicitTimeout ? this.timeout : null;
-        this.transport = new WorkerTransportService(resolveWorker(workerPath).toString());
+        Path resolvedWorker = resolveWorker(workerPath);
+        this.transport = new WorkerTransportService(resolvedWorker == null ? null : resolvedWorker.toString());
     }
 
     /** Renders one HTML document from the neutral render fields JSON object. */
@@ -404,7 +405,10 @@ public final class YamPdfClient {
             String home = System.getenv("YAMPDF_HOME");
             if (home != null && !home.isBlank()) candidate = Path.of(home).resolve(WORKER_FILENAME);
         }
-        if (candidate == null) candidate = adjacentWorker();
+        if (candidate == null) {
+            candidate = adjacentWorker();
+            if (!Files.exists(candidate, java.nio.file.LinkOption.NOFOLLOW_LINKS)) return null;
+        }
         Path resolved = candidate.toAbsolutePath().normalize();
         if (!Files.isRegularFile(resolved) || !Files.isExecutable(resolved)) {
             throw new YamPdfException("ENGINE_UNAVAILABLE", "worker", "native worker missing or not an executable regular file; set YAMPDF_WORKER or pass its path");
