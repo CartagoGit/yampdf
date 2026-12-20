@@ -47,6 +47,7 @@ Retired x-c9a28286 at 5e04a6ecd7abebd4559d10e1ff7217c083f2fbd9 proposed the miss
 - acceptance:
   - "Run `bun test tools/scripts/release/engine/tests/reconcile-packagist.spec.ts --bail` with tagged Git fixtures for distinct project/component versions, exact source and dist references, mismatch, missing package, stale/unavailable response, malformed metadata, unrelated tag, and repeated execution. Assert the release ledger and all product files are byte-identical before and after the command. Include the independently adopted 0.11.2 worker with a project core outside PHP range, proving valid exact source remains admissible."
   - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail`, `bun run typecheck` and `bun run validate`. An optional anonymous live observation is read-only and cannot record or publish anything; preserve any observed absence or unavailability explicitly."
+- ledger: {"activeMs":1017256,"agent":"gpt-6.1-sol","at":"2026-12-20T14:54:25.256Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.1-sol/x-13ac7170-S2/packagist-independent-alias-evidence","wallMs":2066256}
 
 ### S3 — Project only verified Packagist observations into publication state
 - **Status**: pending
