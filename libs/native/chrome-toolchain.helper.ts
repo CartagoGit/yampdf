@@ -16,6 +16,14 @@ export function managedChromeTarget(targetId = nativeTargetForCurrentRuntime()?.
 	return targetId ? chromeToolchain.targets[targetId] : undefined;
 }
 
+/** Mirror core user_cache_base for isolated installed-consumer receipts. */
+export function managedEngineCacheRoot(home: string, platform = process.platform, xdgCacheHome?: string): string {
+	if (platform === 'win32') return join(home, 'Local AppData', 'yampdf', 'engine');
+	if (platform === 'darwin') return join(home, 'Library', 'Caches', 'yampdf', 'engine');
+	const unixBase = xdgCacheHome && /^[/\\]/u.test(xdgCacheHome) ? xdgCacheHome : join(home, '.cache');
+	return join(unixBase, 'yampdf', 'engine');
+}
+
 function explicitChrome(env: NodeJS.ProcessEnv): string | undefined {
 	return env.YAMPDF_ENGINE ?? env.YAMPDF_CHROME;
 }

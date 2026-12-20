@@ -7,7 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { chromeTestPath, chromeToolchain, managedChromeTarget } from '../../../libs/native/chrome-toolchain.helper.ts';
+import { chromeTestPath, chromeToolchain, managedChromeTarget, managedEngineCacheRoot } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
 import { windowsProcessIdsForExecutable } from '../../../libs/native/native.helper.ts';
 import { pdfPageFixture } from '../benchmark/benchmark.service.ts';
@@ -295,7 +295,7 @@ try {
 	const provision = spawnSync(nodeExecutable, ['--require', preload, join(consumer, 'node_modules/yampdf/dist/worker-provision.js'), 'setup'], { cwd: consumer, encoding: 'utf8', env: coldEnv });
 	if (provision.status !== 0) throw new Error(`Node packaged provisioner failed: ${provision.stderr || provision.stdout || provision.error}`);
 	reports.push({ format: 'explicit provisioner with --require preload', result: { worker: provision.stdout.trim() } });
-	const engineCache = join(consumer, '.cache', 'yampdf', 'engine');
+	const engineCache = managedEngineCacheRoot(consumer, process.platform, join(consumer, '.cache'));
 	if (existsSync(engineCache)) throw new Error('worker/PDF setup unexpectedly created an engine cache before HTML render');
 	for (const policy of ['pinned', 'offline']) {
 		const policyEnv = { ...coldEnv, YAMPDF_OFFLINE: policy === 'offline' ? '1' : undefined };
