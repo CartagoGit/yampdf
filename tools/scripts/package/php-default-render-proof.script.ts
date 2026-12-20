@@ -50,6 +50,18 @@ export function runPhpProofToolbox(scratch: string, command: string[], network: 
 	}
 }
 
+/** Chromium can round paper dimensions to whole PDF points. Compare the measured ISO size in millimetres. */
+export function assertOneA5Page(info: string): void {
+	const size = /^Page size:\s+([0-9]+(?:\.[0-9]+)?) x ([0-9]+(?:\.[0-9]+)?) pts\b/m.exec(info);
+	const pointsToMillimetres = 25.4 / 72;
+	const toleranceMm = 0.5;
+	if (!/^Pages:\s+1\s*$/m.test(info) || !size
+		|| Math.abs(Number(size[1]) * pointsToMillimetres - 148) > toleranceMm
+		|| Math.abs(Number(size[2]) * pointsToMillimetres - 210) > toleranceMm) {
+		throw new Error(`Default output is not one A5 page (${size?.[0] ?? 'missing page size'})`);
+	}
+}
+
 export async function producePhpDefaultRenderProof(root = ROOT, allowDownloads = false): Promise<PhpDefaultRenderProof> {
 	if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('The measured producer currently supports Linux x64 glibc only');
 	if (!allowDownloads) throw new Error('Explicit --allow-downloads is required for a cold official worker/renderer qualification');
@@ -91,7 +103,7 @@ export async function producePhpDefaultRenderProof(root = ROOT, allowDownloads =
 		runPhpProofToolbox(scratch, ['php', 'consumer.php'], true);
 		runPhpProofToolbox(scratch, ['qpdf', '--check', '/proof/output.pdf'], false);
 		const info = runPhpProofToolbox(scratch, ['pdfinfo', '/proof/output.pdf'], false).toString();
-		if (!/^Pages:\s+1\s*$/m.test(info) || !/^Page size:\s+419\.[0-9]+ x 595\.[0-9]+ pts/m.test(info)) throw new Error('Default output is not one A5 page');
+		assertOneA5Page(info);
 		const text = runPhpProofToolbox(scratch, ['pdftotext', '/proof/output.pdf', '-'], false).toString();
 		if (!text.includes(sentinel)) throw new Error('Default HTML text oracle failed');
 		const measured = JSON.parse(readFileSync(join(scratch, 'installed.json'), 'utf8'));
