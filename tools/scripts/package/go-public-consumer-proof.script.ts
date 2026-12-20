@@ -65,19 +65,95 @@ export function verifyGoModuleFiles(directory: string, expected: ReadonlyMap<str
 	requireProof(seen.size === expected.size, 'Public Go module does not contain every certified source file');
 }
 
-function consumerSource(module: string): string {
+export function consumerSource(module: string): string {
 	return `package main
-import("context"; "fmt"; "os"; "path/filepath"; "time"; yampdf ${JSON.stringify(module)})
-func check(err error){if err!=nil{panic(err)}}
-func pages(c *yampdf.Client, ctx context.Context, path string, expected int){v,e:=c.InspectWithOptions(ctx,path,yampdf.InspectOptions{});check(e);if v.Pages!=expected{panic("unexpected page count")}}
-func main(){
- ctx:=context.Background(); c,e:=yampdf.New(yampdf.Config{});check(e)
- mode:=os.Args[1]; root:=os.Getenv("XDG_CACHE_HOME"); if mode=="inert"{if _,e=os.Stat(filepath.Join(root,"yampdf"));!os.IsNotExist(e){panic("runtime activated by construction")};return}
- if mode=="cold"{pages(c,ctx,"fixture.pdf",1); f,e:=os.ReadFile("fixture.pdf");check(e); m,e:=c.MergeBytes(ctx,[][]byte{f,f});check(e); _,e=c.Save(ctx,m,"/proof/consumer/pdf-only.pdf",false);check(e);pages(c,ctx,"pdf-only.pdf",2);if _,e=os.Stat(filepath.Join(root,"yampdf","engine"));!os.IsNotExist(e){panic("PDF-only activated browser")}}
- pdf,e:=c.Render(ctx,yampdf.Job{"html":"<p>${sentinel}</p>","size":"A5"});check(e);out:="/proof/consumer/"+mode+".pdf";_,e=c.Save(ctx,pdf,out,false);check(e);pages(c,ctx,out,1)
- merged,e:=c.MergeBytes(ctx,[][]byte{pdf,pdf});check(e);m:="/proof/consumer/"+mode+"-merged.pdf";_,e=c.Save(ctx,merged,m,false);check(e);pages(c,ctx,m,2)
- for attempt:=0;attempt<20;attempt++{active:=false;paths,_:=filepath.Glob("/proc/[0-9]*/exe");for _,p:=range paths{exe,_:=os.Readlink(p);if len(exe)>len(root)&&exe[:len(root)]==root{active=true}};if !active{fmt.Println("passed");return};time.Sleep(100*time.Millisecond)};panic("runtime descendants remain")
-}`;
+
+import (
+    "context"
+    "fmt"
+    "os"
+    "path/filepath"
+    "strings"
+    "time"
+
+    yampdf ${JSON.stringify(module)}
+)
+
+func check(err error) {
+    if err != nil {
+        panic(err)
+    }
+}
+
+func pages(client *yampdf.Client, ctx context.Context, path string, expected int) {
+    value, err := client.InspectWithOptions(ctx, path, yampdf.InspectOptions{})
+    check(err)
+    if value.Pages != expected {
+        panic("unexpected page count")
+    }
+}
+
+func assertAbsent(path string) {
+    if _, err := os.Stat(path); !os.IsNotExist(err) {
+        panic("unexpected runtime activation: " + path)
+    }
+}
+
+func assertRuntimeStopped(root string) {
+    for attempt := 0; attempt < 20; attempt++ {
+        active := false
+        paths, _ := filepath.Glob("/proc/[0-9]*/exe")
+        for _, path := range paths {
+            executable, _ := os.Readlink(path)
+            if strings.HasPrefix(executable, root + "/") {
+                active = true
+            }
+        }
+        if !active {
+            return
+        }
+        time.Sleep(100 * time.Millisecond)
+    }
+    panic("runtime descendants remain")
+}
+
+func main() {
+    ctx := context.Background()
+    client, err := yampdf.New(yampdf.Config{})
+    check(err)
+    mode := os.Args[1]
+    root := os.Getenv("XDG_CACHE_HOME")
+    if mode == "inert" {
+        assertAbsent(filepath.Join(root, "yampdf"))
+        return
+    }
+    if mode == "cold" {
+        pages(client, ctx, "fixture.pdf", 1)
+        fixture, err := os.ReadFile("fixture.pdf")
+        check(err)
+        merged, err := client.MergeBytes(ctx, [][]byte{fixture, fixture})
+        check(err)
+        _, err = client.Save(ctx, merged, "/proof/consumer/pdf-only.pdf", false)
+        check(err)
+        pages(client, ctx, "pdf-only.pdf", 2)
+        assertAbsent(filepath.Join(root, "yampdf", "engine"))
+    }
+    pdf, err := client.Render(ctx, yampdf.Job{"html": "<p>${sentinel}</p>", "size": "A5"})
+    check(err)
+    output := "/proof/consumer/" + mode + ".pdf"
+    _, err = client.Save(ctx, pdf, output, false)
+    check(err)
+    pages(client, ctx, output, 1)
+    merged, err := client.MergeBytes(ctx, [][]byte{pdf, pdf})
+    check(err)
+    mergedPath := "/proof/consumer/" + mode + "-merged.pdf"
+    _, err = client.Save(ctx, merged, mergedPath, false)
+    check(err)
+    pages(client, ctx, mergedPath, 2)
+    assertRuntimeStopped(root)
+    fmt.Println("passed")
+}
+`;
 }
 
 function fixture(): string {
