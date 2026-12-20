@@ -92,3 +92,27 @@ or `output_path` (Python) to also ask the core to publish the result atomically;
 `overwrite` must be explicitly enabled to replace an existing file. Relative
 source and destination paths resolve from the caller's working directory. Inline
 PDF input is limited to 32 MiB; regular-file input is limited to 256 MiB.
+
+## SDK entry points and C++ consumers
+
+Read the [TypeScript](ts/README.md), [Python](python/README.md),
+[PHP](php/README.md), [Go](go/README.md), [Java](java/README.md) and
+[.NET](dotnet/src/README.md) guides for their runtime-specific entry points.
+
+C++17 consumes the existing [C ABI](../core/include/yampdf.h), rather than a
+separate C++ package. Linux x64 glibc slim candidates contain `include/yampdf.h`
+and `libyampdf.so`. Compile with a C++17 compiler, the extracted include path,
+the exact extracted library path and an rpath to that directory. The header
+provides `extern "C"` guards. Release buffers exactly once with `yampdf_free`;
+the version string is static. Supported ABI operations are render, renderBatch,
+repeat by count and compose; other PDF operations use the worker SDKs.
+
+`bun run smoke` compiles the canonical generated inline example against the
+extracted candidate with strict C++17 warnings, checks its loader and core
+version, and verifies a real A5 PDF with `pdfinfo` and `pdftotext`. This requires
+host `/usr/bin/c++`, `ldd` and Poppler tools plus the verified pinned engine.
+This check does not certify the generated file-slot example as C++.
+
+The public v0.36.0 release has worker bundles but no slim native ABI archive.
+Local candidate validation is separate from public download availability;
+do not infer a downloadable C++ archive or other native platforms from it.

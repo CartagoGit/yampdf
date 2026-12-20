@@ -177,3 +177,13 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ## Add a distribution target
 
 Add its release identity and path to the component catalog, then declare its archive format and registry in the distribution catalog. Pin the packaging tool in the cumulative toolbox. Add an exact artifact consumer proof before describing a platform as supported. Update the generated distribution surface from the catalog and ledger fields. An unverified package stays in rehearsal until the public install evidence can be recorded.
+
+## Native ABI candidate availability
+
+The public v0.36.0 project release includes worker bundles, but no slim archive
+containing the C ABI header and shared library. Locally built slim candidates
+are distinct from public release attachments. See the [binding entry points and
+C++ consumer requirements](../product/yampdf/bindings/README.md#sdk-entry-points-and-c-consumers).
+The install smoke verifies the extracted candidate's generated inline C++17
+consumer and reports candidate evidence; it does not establish a public native
+ABI download or a separately packaged C++ SDK.

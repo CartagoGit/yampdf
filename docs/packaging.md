@@ -138,3 +138,13 @@ receiving a signing job.
 `bun run smoke:signing` extracts both packages outside the checkout, checks
 their digests and availability, and runs certification and approval
 checks with temporary, synthetic signer identities.
+
+## Native ABI candidate availability
+
+The public v0.36.0 project release includes worker bundles, but no slim archive
+containing the C ABI header and shared library. Locally built slim candidates
+are distinct from public release attachments. See the [binding entry points and
+C++ consumer requirements](../product/yampdf/bindings/README.md#sdk-entry-points-and-c-consumers).
+The install smoke verifies the extracted candidate's generated inline C++17
+consumer and reports candidate evidence; it does not establish a public native
+ABI download or a separately packaged C++ SDK.

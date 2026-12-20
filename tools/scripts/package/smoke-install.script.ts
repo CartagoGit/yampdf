@@ -12,6 +12,8 @@ import { fileURLToPath } from 'node:url';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { provisionLanguageRuntimeProfiles } from './language-runtime-provision.service.ts';
 
+import { smokeCppArchive } from './cpp-sdk-smoke.script.ts';
+
 import { nodeConsumerModuleFormats } from './consumer-runtime-smoke.script.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -244,6 +246,8 @@ try {
 	// 2. Checksums verify.
 	const sums = spawnSync('sha256sum', ['-c', 'SHA256SUMS'], { cwd: pkgDir, encoding: 'utf8' });
 	check(sums.status === 0, 'SHA256SUMS verify');
+	if (sums.status !== 0) throw new Error('Extracted archive checksum verification failed');
+	await smokeCppArchive(pkgDir, TAR);
 
 	// 3. Slim WITHOUT engine: honest ENGINE_UNAVAILABLE (no download, no PATH).
 	const noEngine = workerFrame(pkgDir, { contractVersion: 0, operation: 'render', html: '<p>x</p>', size: 'A5' }, { YAMPDF_ENGINE: '', YAMPDF_HOME: pkgDir });
