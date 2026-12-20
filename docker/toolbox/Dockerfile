@@ -260,3 +260,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libharfbuzz-subset0=6.0.0+dfsg-3 \
       poppler-utils=22.12.0-2+deb12u3 \
     && rm -rf /var/lib/apt/lists/*
+
+# Experimental Ruby stdlib SDK proof. Debian security package pin; no gems.
+# Ruby's and bundled stdlib licenses are available under /usr/share/doc/ruby3.1.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ruby3.1=3.1.7+really3.1.2-0+deb12u1 \
+    && ln -s /usr/bin/ruby3.1 /usr/local/bin/ruby \
+    && rm -rf /var/lib/apt/lists/*

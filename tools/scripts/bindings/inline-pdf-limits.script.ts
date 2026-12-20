@@ -76,6 +76,10 @@ const javaSettings = [
 const goNameWidth = Math.max(...workerSettings.map(([name]) => name.length));
 const source = 'Generated from the neutral job schema by inline-pdf-limits.script.ts.';
 const outputs: Array<readonly [string, string]> = [
+	[join(root, 'product/yampdf/bindings/ruby/lib/yampdf/inline-pdf-limits.constant.rb'),
+		`# Necessity: Ruby stdlib SDK contracts. ${source} DO NOT EDIT.\nmodule YamPdf\n  module Limits\n`
+		+ javaSettings.map(([key, value]) => `    ${key} = ${value}\n`).join('')
+		+ `    MAX_INLINE_REPEAT_COUNT = ${maxInlineRepeatCount}\n    RENDER_OPERATIONS = [${serializedRenderOperations}].freeze\n  end\nend\n`],
 	[join(root, 'product/yampdf/bindings/java/src/main/java/io/yampdf/InlinePdfLimitsConstant.java'),
 		`// ${source} DO NOT EDIT.\npackage io.yampdf;\n\n`
 		+ 'final class InlinePdfLimitsConstant\n{\n'
