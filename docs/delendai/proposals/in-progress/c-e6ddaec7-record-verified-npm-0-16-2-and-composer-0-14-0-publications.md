@@ -2,7 +2,7 @@
 id: c-e6ddaec7
 title: "Record verified npm 0.16.2 and Composer 0.14.0 publications"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
