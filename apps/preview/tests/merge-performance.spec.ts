@@ -1,11 +1,22 @@
 import { expect, test } from 'bun:test';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { createWriteStream, existsSync, readFileSync, readdirSync, statfsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { arch, platform, release, totalmem } from 'node:os';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { join, resolve } from 'node:path';
 import jobSchema from '../../../product/yampdf/core/contract/job.schema.json';
 import { createPreviewServer } from '../src/server/preview.script.ts';
-import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
+import type { LocalMergeMetrics } from '../src/server/local-file-merge.service.ts';
+import { hashLocalFile } from '../src/server/local-pdf-publication.service.ts';
+import { FILE_MERGE_REQUEST_BYTES, fileMergeManifest } from '../src/domain/file-merge-upload.model.ts';
+import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
+import { fileStressOracleArguments, fileStressPdfFixture, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
+import { cleanupWasVerified, FILE_STRESS_RESOURCE_POLICY, fileStressContainerArgs, parseToolboxPins } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
+import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workload.registry.ts';
+import { provisionPackagedWorker, type MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { openOwnedPreviewBrowser, PreviewCdpClient, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -270,3 +281,287 @@ test('Preview merge benchmark reuses the shared corpus through the UI and publis
 		server.stop();
 	}
 }, 600_000);
+
+const LARGE_LOCAL_STRESS = process.env.YAMPDF_PREVIEW_FILE_MERGE_STRESS === '1';
+const LOCAL_SELECTION_BATCH = 5_000;
+const SAMPLE_INTERVAL_MS = 250;
+
+/** Sample only the owned processes, using status and children instead of process arguments. */
+function processTreeRss(pid: number, excluded = new Set<number>(), seen = new Set<number>()): number {
+	if (excluded.has(pid) || seen.has(pid)) return 0;
+	seen.add(pid);
+	try {
+		const rss = Number(/^VmRSS:\s+(\d+)/mu.exec(readFileSync(`/proc/${pid}/status`, 'utf8'))?.[1] ?? 0) * 1024;
+		const children = new Set<number>();
+		for (const thread of readdirSync(`/proc/${pid}/task`)) {
+			try {
+				for (const value of readFileSync(`/proc/${pid}/task/${thread}/children`, 'utf8').trim().split(/\s+/u)) {
+					if (value) children.add(Number(value));
+				}
+			} catch { /* A thread can exit during sampling. */ }
+		}
+		return rss + [...children].reduce((sum, child) => sum + processTreeRss(child, excluded, seen), 0);
+	} catch { return 0; } // A process can exit between samples.
+}
+
+function sampleLocalResources(browserPid: number, directory: string) {
+	const availableBytes = () => { const disk = statfsSync(directory); return disk.bavail * disk.bsize; };
+	const initialDiskBytes = availableBytes();
+	const peaks = { browserTreeRssBytes: 0, previewAndWorkerTreeRssBytes: 0, sharedFilesystemUsedDeltaBytes: 0, samples: 0 };
+	const sample = () => {
+		peaks.browserTreeRssBytes = Math.max(peaks.browserTreeRssBytes, processTreeRss(browserPid));
+		peaks.previewAndWorkerTreeRssBytes = Math.max(peaks.previewAndWorkerTreeRssBytes, processTreeRss(process.pid, new Set([browserPid])));
+		peaks.sharedFilesystemUsedDeltaBytes = Math.max(peaks.sharedFilesystemUsedDeltaBytes, initialDiskBytes - availableBytes());
+		peaks.samples++;
+	};
+	sample();
+	const timer = setInterval(sample, SAMPLE_INTERVAL_MS);
+	return () => { clearInterval(timer); sample(); return { ...peaks, sampleIntervalMs: SAMPLE_INTERVAL_MS }; };
+}
+
+function framedCorpusIdentity(workload: BenchmarkWorkload) {
+	const sizes = Array.from({ length: workload.corpus.sourceCount }, (_, index) => ({ size: fileStressPdfFixture(workload, index).byteLength }));
+	const manifest = fileMergeManifest(sizes);
+	const hash = createHash('sha256').update(manifest);
+	let total = manifest.byteLength;
+	for (let index = 0; index < sizes.length; index++) {
+		const bytes = fileStressPdfFixture(workload, index);
+		total += bytes.byteLength;
+		hash.update(bytes);
+	}
+	return { bytes: total, sha256: hash.digest('hex') };
+}
+
+/** Use Chromium's file chooser backend with real disk paths and bounded CDP payloads. */
+async function selectLocalFiles(client: MergeCdpClient, paths: readonly string[]): Promise<number> {
+	await client.evaluate(`(() => {
+		document.querySelector('#pdfMergeMount .pdf-merge__trigger').click();
+		document.querySelector('.pdf-merge input[value="local"]').click();
+		window.mergeFileReads = 0;
+		const original = File.prototype.arrayBuffer;
+		File.prototype.arrayBuffer = function () { window.mergeFileReads++; return original.call(this); };
+	})()`);
+	const started = performance.now();
+	for (let offset = 0; offset < paths.length; offset += LOCAL_SELECTION_BATCH) {
+		const batch = paths.slice(offset, offset + LOCAL_SELECTION_BATCH);
+		const document = await client.send('DOM.getDocument', { depth: 0 }) as unknown as { root: { nodeId: number } };
+		const { nodeId } = await client.send('DOM.querySelector', { nodeId: document.root.nodeId, selector: '.pdf-merge input[type=file]' }) as unknown as { nodeId: number };
+		await client.send('DOM.setFileInputFiles', { nodeId, files: batch });
+		await evaluateEventually(client, `document.querySelector('.pdf-merge__row')?.getAttribute('aria-setsize') === '${offset + batch.length}'
+			&& document.querySelectorAll('.pdf-merge__row').length <= 50 && !document.querySelector('.pdf-merge input[type=file]').disabled`, 120_000);
+	}
+	expect(await client.evaluate('window.mergeFileReads')).toBe(0);
+	return performance.now() - started;
+}
+
+interface LocalBrowserMetrics {
+	readonly submitAt: number;
+	readonly requestAt: number;
+	readonly responseAt: number;
+	readonly firstCanvasAt: number;
+	readonly payloadBytes: number;
+	readonly status: number;
+	readonly maxHeartbeatGapMs: number;
+	readonly publicationId: string;
+	readonly openUrl: string;
+	readonly downloadUrl: string;
+	readonly ranges: number;
+	readonly fileReads: number;
+}
+
+async function measureLocalPublication(client: MergeCdpClient): Promise<LocalBrowserMetrics> {
+	await client.evaluate(`(() => {
+		const state = window.localMergeBenchmark = { submitAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, maxHeartbeatGapMs: 0 };
+		const originalFetch = window.fetch;
+		let heartbeatAt = performance.now();
+		window.localMergeHeartbeat = setInterval(() => {
+			const now = performance.now();
+			state.maxHeartbeatGapMs = Math.max(state.maxHeartbeatGapMs, now - heartbeatAt);
+			heartbeatAt = now;
+		}, 25);
+		window.fetch = async (input, init) => {
+			if (new URL(String(input), location.href).pathname !== '/api/merge') return originalFetch(input, init);
+			state.requestAt = performance.now();
+			state.payloadBytes = init.body instanceof Blob ? init.body.size : -1;
+			const response = await originalFetch(input, init);
+			state.responseAt = performance.now(); state.status = response.status;
+			return response;
+		};
+		performance.clearResourceTimings();
+		state.submitAt = performance.now();
+		document.querySelector('.pdf-merge__footer button:last-child').click();
+	})()`);
+	try {
+		const result = await evaluateEventually<LocalBrowserMetrics | { error: string }>(client, `(() => {
+			const state = window.localMergeBenchmark;
+			const pages = document.getElementById('pages');
+			const canvas = pages.querySelector('canvas');
+			const dialog = document.querySelector('.pdf-merge');
+			const error = dialog.querySelector('.pdf-merge__error');
+			if (error) return { error: 'Merge failed: ' + error.textContent + ' HTTP ' + state.status };
+			if (!canvas || !pages.dataset.renderedPublicationId || dialog.open || !state.responseAt) return false;
+			const url = document.getElementById('openPdf').href;
+			const ranges = performance.getEntriesByType('resource').filter(entry => entry.name === url && entry.responseStatus === 206).length;
+			if (!ranges) return false;
+			const sample = document.createElement('canvas'); sample.width = 48; sample.height = 48;
+			const context = sample.getContext('2d'); context.drawImage(canvas, 0, 0, 48, 48);
+			const pixels = context.getImageData(0, 0, 48, 48).data;
+			let nonBlank = false;
+			for (let index = 0; index < pixels.length; index += 4) {
+				if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) { nonBlank = true; break; }
+			}
+			if (!nonBlank) return false;
+			return { ...state, firstCanvasAt: performance.now(), publicationId: pages.dataset.renderedPublicationId,
+				openUrl: url, downloadUrl: document.getElementById('downloadPdf').href, ranges, fileReads: window.mergeFileReads };
+		})()`, 900_000);
+		if ('error' in result) throw new Error(result.error);
+		return result;
+	} finally { await client.evaluate('clearInterval(window.localMergeHeartbeat)').catch(() => undefined); }
+}
+
+async function downloadPublication(url: string, output: string) {
+	const response = await fetch(url);
+	expect(response.status).toBe(200);
+	expect(response.headers.get('content-disposition')).toContain('attachment');
+	const digest = createHash('sha256');
+	let bytes = 0;
+	const reader = response.body!.getReader();
+	async function* chunks() {
+		try {
+			while (true) {
+				const chunk = await reader.read();
+				if (chunk.done) return;
+				yield chunk.value;
+			}
+		} finally { await reader.cancel().catch(() => undefined); reader.releaseLock(); }
+	}
+	await pipeline(Readable.from(chunks()), new Transform({ transform(chunk: Buffer, _encoding, callback) {
+		digest.update(chunk); bytes += chunk.length; callback(null, chunk);
+	} }), createWriteStream(output, { flags: 'wx' }));
+	return { bytes, sha256: digest.digest('hex') };
+}
+
+/** Run the same independent structural oracle as the native stress benchmark, in the one existing toolbox. */
+function verifyLocalPublication(workload: BenchmarkWorkload, directory: string, output: string, expectations: string) {
+	const inspected = spawnSync('docker', ['image', 'inspect', process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox', '--format', '{{.Id}}'], { encoding: 'utf8', timeout: 10_000 });
+	const image = inspected.stdout.trim();
+	if (inspected.status !== 0 || !/^sha256:[a-f0-9]{64}$/u.test(image)) throw new Error('The existing YamPdf toolbox is required for the independent PDF oracle');
+	const name = `yampdf-preview-merge-oracle-${randomUUID()}`;
+	const helper = join(ROOT, 'tools/scripts/benchmark/stress_pdf_oracle_helper.py');
+	let result: ReturnType<typeof spawnSync> | undefined;
+	let cleanup: ReturnType<typeof spawnSync> | undefined;
+	try {
+		result = spawnSync('docker', [
+			...fileStressContainerArgs(name, image, [`${helper}:/stress.py:ro`, `${output}:/output.pdf:ro`, `${expectations}:/expectations.jsonl:ro`], FILE_STRESS_RESOURCE_POLICY.oracleMemory),
+			...fileStressOracleArguments(workload, '/output.pdf', '/expectations.jsonl'),
+		], { cwd: directory, encoding: 'utf8', timeout: FILE_STRESS_RESOURCE_POLICY.oracleTimeoutMs, maxBuffer: 128 * 1024 });
+	} finally { cleanup = spawnSync('docker', ['rm', '--force', name], { encoding: 'utf8', timeout: 10_000 }); }
+	if (!cleanupWasVerified(cleanup.status, String(cleanup.stdout ?? ''), String(cleanup.stderr ?? ''))) throw new Error('Oracle container cleanup was not verified');
+	if (!result || result.status !== 0) throw new Error(`Independent PDF oracle failed: ${String(result?.error ?? result?.stderr).slice(0, 4096)}`);
+	const oracle = JSON.parse(String(result.stdout));
+	const pins = parseToolboxPins(readFileSync(join(ROOT, 'docker/toolbox/Dockerfile'), 'utf8'));
+	expect(oracle.pypdf).toBe(pins.pypdfVersion);
+	expect(oracle.pagesVerified).toBe(workload.semantics.outputPageCount);
+	return { image, oracle };
+}
+
+async function runLocalMergeBenchmark(workloadId: string) {
+	const workload = selectFileMergeStressWorkload(workloadId);
+	const root = resolve(process.env.YAMPDF_PREVIEW_MERGE_EVIDENCE_DIR ?? join(ROOT, '.cache/yampdf/benchmarks'));
+	await mkdir(root, { recursive: true });
+	const directory = await mkdtemp(join(root, `preview-${workloadId}-`));
+	const receipt: Record<string, unknown> = { workloadId, workload, platform: platform(), architecture: arch(), kernel: release(), memoryBytes: totalmem(),
+		requestLimitBytes: FILE_MERGE_REQUEST_BYTES };
+	let browser: MergeBrowser | undefined;
+	let server: Awaited<ReturnType<typeof createPreviewServer>> | undefined;
+	let stopSampling: ReturnType<typeof sampleLocalResources> | undefined;
+	let stage = 'admission';
+	try {
+		const binarySha256 = await hashLocalFile(ENGINE, AbortSignal.timeout(45_000));
+		receipt.browser = { ...verifyPinnedPreviewTestBrowser(ENGINE), binarySha256 };
+		const worker = await provisionPackagedWorker(45_000);
+		const workerSha256 = await hashLocalFile(worker.cmd, AbortSignal.timeout(45_000));
+		receipt.worker = { sha256: workerSha256, checkoutCoreVersion: /^version = "([^"]+)"/mu.exec(readFileSync(join(ROOT, 'product/yampdf/core/Cargo.toml'), 'utf8'))?.[1] };
+		const disk = statfsSync(directory);
+		const count = workload.corpus.sourceCount;
+		const requiredBytes = count * Math.max(disk.bsize, 4096) * 3 + 128 * 1024 ** 2;
+		expect(disk.bavail * disk.bsize).toBeGreaterThan(requiredBytes);
+		if (disk.files > 0) expect(disk.ffree).toBeGreaterThan(count * 2 + 256);
+		const framed = framedCorpusIdentity(workload);
+		receipt.framed = framed;
+		const corpusStarted = performance.now();
+		stage = 'corpus';
+		const corpus = await materializeFileStressCorpus(directory, workload);
+		receipt.corpus = corpus.manifest;
+		receipt.corpusSetupMs = performance.now() - corpusStarted;
+		const paths = corpus.filePaths.map((path) => join(corpus.input, path.slice('/input/'.length)));
+		const metrics: LocalMergeMetrics[] = [];
+		server = await createPreviewServer({ port: 0, onLocalMergeMetrics: (observation) => { metrics.push(observation); receipt.serverTiming = observation; } });
+		browser = await openMergeBrowser(server.url);
+		await evaluateEventually(browser.client, 'Boolean(document.querySelector("#pdfMergeMount .pdf-merge__trigger"))');
+		stopSampling = sampleLocalResources(browser.process.pid, directory);
+		stage = 'intake';
+		receipt.intakeMs = await selectLocalFiles(browser.client, paths);
+		stage = 'merge-and-viewer';
+		const visible = await measureLocalPublication(browser.client);
+		receipt.browserTiming = { clientPrepareMs: visible.requestAt - visible.submitAt, requestToHeadersMs: visible.responseAt - visible.requestAt,
+			firstCanvasAfterHeadersMs: visible.firstCanvasAt - visible.responseAt, submitToFirstCanvasMs: visible.firstCanvasAt - visible.submitAt,
+			maxHeartbeatGapMs: visible.maxHeartbeatGapMs, ranges: visible.ranges };
+		expect(visible.status).toBe(200);
+		expect(visible.payloadBytes).toBe(framed.bytes);
+		expect(visible.fileReads).toBe(0);
+		expect(metrics).toHaveLength(1);
+		for (const measured of Object.values(metrics[0]!)) { expect(Number.isFinite(measured)).toBe(true); expect(measured).toBeGreaterThanOrEqual(0); }
+		receipt.serverTiming = metrics[0];
+		const session = await fetch(`${server.url}/api/session`).then((response) => response.json());
+		const generation = session.generation;
+		expect(session).toMatchObject({ sourceKind: 'merge', pdfTransport: 'range', info: { pages: count, boxesMm: [] } });
+		expect(generation).toMatchObject({ publicationId: visible.publicationId, mergeInputCount: count, sourceByteLength: corpus.manifest.logicalBytes,
+			sourceSha256: framed.sha256, finalPageCount: count });
+		expect(generation.workerSha256).toBe(workerSha256);
+		receipt.generation = generation;
+		receipt.peakOwnedLogicalInputOutputBytes = corpus.manifest.logicalBytes + generation.byteLength;
+		const exportUrl = `${server.url}/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`;
+		expect(visible.openUrl).toBe(exportUrl);
+		expect(visible.downloadUrl).toBe(`${exportUrl}&download=1`);
+		stage = 'export';
+		const head = await fetch(exportUrl, { method: 'HEAD' });
+		expect(head.status).toBe(200);
+		expect(head.headers.get('content-length')).toBe(String(generation.byteLength));
+		const range = await fetch(exportUrl, { headers: { range: 'bytes=0-63', 'if-range': `"${generation.pdfSha256}"` } });
+		expect(range.status).toBe(206);
+		expect(range.headers.get('etag')).toBe(`"${generation.pdfSha256}"`);
+		expect(range.headers.get('content-range')).toBe(`bytes 0-63/${generation.byteLength}`);
+		const prefix = Buffer.from(await range.arrayBuffer());
+		expect(prefix.subarray(0, 5).toString()).toBe('%PDF-');
+		expect(prefix.byteLength).toBe(64);
+		const output = join(directory, 'merged.pdf');
+		const exported = await downloadPublication(visible.downloadUrl, output);
+		expect(exported).toEqual({ bytes: generation.byteLength, sha256: generation.pdfSha256 });
+		receipt.exported = exported;
+		receipt.resources = stopSampling(); stopSampling = undefined;
+		await browser.close(); browser = undefined;
+		await server.stop(); server = undefined;
+		stage = 'oracle';
+		receipt.independentOracle = verifyLocalPublication(workload, directory, output, corpus.expectationPath);
+		receipt.status = 'validated';
+	} catch (error) {
+		receipt.status = 'failed'; receipt.failure = { stage, reason: String(error) };
+		throw error;
+	} finally {
+		if (stopSampling) receipt.resources = stopSampling();
+		await browser?.close();
+		await server?.stop();
+		await rm(join(directory, 'input'), { recursive: true, force: true });
+		await writeFile(join(directory, 'summary.json'), `${JSON.stringify(receipt, null, 2)}\n`);
+		console.info(`merge-performance-local ${JSON.stringify({ directory, ...receipt })}`);
+	}
+}
+
+test('Preview local file merge benchmark certifies 1000 distinct ordered rich PDFs', async () => {
+	await runLocalMergeBenchmark('merge-1000-distinct-file');
+}, 1_800_000);
+
+test.skipIf(!LARGE_LOCAL_STRESS)('Preview local file merge stress verifies 150000 distinct ordered rich PDFs', async () => {
+	await runLocalMergeBenchmark('merge-150000-distinct-file');
+}, 1_800_000);
