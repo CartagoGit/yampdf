@@ -15,6 +15,12 @@ if (in_array(($argv[1] ?? ''), ['--composer-fixture', '--composer-custom-vendor-
     $environment = new \ReflectionMethod(Client::class, 'workerEnvironment');
     $env = $environment->invoke($client, [], null);
     $isDevelopment = ($argv[1] ?? '') === '--development-fixture';
+    putenv('YAMPDF_HOME');
+    $relativeEnvironment = $environment->invoke($client, [], '.');
+    if (array_key_exists('YAMPDF_HOME', $relativeEnvironment) !== $isDevelopment) {
+        fwrite(STDERR, "Only a source checkout may synthesize the engine home.\n");
+        exit(1);
+    }
     if (!$isDevelopment && $worker->getValue($client) !== null) {
         fwrite(STDERR, "Client construction resolved an installed worker before any call.\n");
         exit(1);

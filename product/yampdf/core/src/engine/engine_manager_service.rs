@@ -193,6 +193,15 @@ fn engine_paths() -> Result<EnginePaths, YamPdfError> {
     Ok(EnginePaths { root, bin, record, legacy })
 }
 
+/// Discover the versioned or legacy pinned candidate without creating a cache.
+pub(crate) fn pinned_engine_candidate() -> Result<PathBuf, YamPdfError> {
+    Ok(engine_paths()?.bin)
+}
+
+pub(crate) fn provisioning_deadline() -> Instant {
+    Instant::now() + ENGINE_PROVISION_TIMEOUT
+}
+
 static TEST_LIFECYCLE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 static AUXILIARY_OWNER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
@@ -945,7 +954,7 @@ fn lock_file_for(bin: &Path) -> Option<PathBuf> {
 /// recorded at activation. A binary found elsewhere (an operator override, a
 /// packaged copy without a record) is NOT a managed cache and is not
 /// verified here — the caller decides what an explicit approval means.
-pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
+pub(crate) fn verify_managed_engine_controlled(bin: &Path, deadline: Instant, cancel: &AtomicBool) -> Result<(), YamPdfError> {
     let lock = lock_file_for(bin).ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -967,7 +976,7 @@ pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
         ));
     }
     // The automatic renderer can never inherit a CLI mirror or digest override.
-    verify_installed_at(bin, &lock, ENGINE_SHA256)
+    verify_installed_controlled(bin, &lock, ENGINE_SHA256, ProvisionContext { deadline, cancel: Some(cancel) })
 }
 
 /// Download within a request budget and compute the archive hash before extraction.

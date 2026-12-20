@@ -146,8 +146,8 @@ function workerEnv(
 			if (process.env[key] !== undefined) env[key] = process.env[key];
 		}
 	}
-	if (workingDirectory === '.' && env.YAMPDF_HOME === undefined) {
-		env.YAMPDF_HOME = checkout ? workspaceRoot : productRoot;
+	if (checkout && workingDirectory === '.' && env.YAMPDF_HOME === undefined) {
+		env.YAMPDF_HOME = workspaceRoot;
 	}
 	return env;
 }
