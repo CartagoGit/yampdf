@@ -104,6 +104,27 @@ function npmReceipt(receipt: Record<string, unknown> | undefined, packageName: s
 		? receipt : null;
 }
 
+function packagistPublicationIdentity(receipt: Record<string, unknown> | undefined, packageName: string | null,
+	version: string | null, releasedVersion: string | null, commit: string | undefined, coreVersion: string | null) {
+	const match = version && /^(\d+\.\d+\.\d+)(?:-(alpha|beta)\.(\d+))?$/.exec(version);
+	const normalized = match ? `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}` : null;
+	if (!receipt || !version || !normalized || version !== releasedVersion || packageName !== 'yampdf/yampdf'
+		|| receipt.schemaVersion !== 1 || receipt.kind !== 'verified-packagist-publication' || receipt.registry !== 'packagist'
+		|| receipt.package !== packageName || receipt.version !== version || receipt.versionNormalized !== normalized
+		|| receipt.composerTag !== version || receipt.componentTag !== `php/v${version}`
+		|| receipt.commit !== commit || !commit || !COMMIT.test(commit)
+		|| typeof receipt.projectTag !== 'string' || !PROJECT_TAG.test(receipt.projectTag)
+		|| typeof receipt.componentProjectTag !== 'string' || !PROJECT_TAG.test(receipt.componentProjectTag)
+		|| typeof receipt.projectCommit !== 'string' || !COMMIT.test(receipt.projectCommit)
+		|| receipt.coreVersion !== coreVersion || !coreVersion
+		|| typeof receipt.workerReleaseTag !== 'string' || !PROJECT_TAG.test(receipt.workerReleaseTag)
+		|| typeof receipt.workerRevision !== 'string' || !COMMIT.test(receipt.workerRevision)
+		|| receipt.endpoint !== 'https://packagist.org/packages/yampdf/yampdf.json'
+		|| typeof receipt.bodySha256 !== 'string' || !SHA256.test(receipt.bodySha256)
+		|| typeof receipt.observedAt !== 'string' || !Number.isFinite(Date.parse(receipt.observedAt))) return null;
+	return { version, tag: receipt.componentProjectTag, commit };
+}
+
 function npmPublicationIdentity(receipt: Record<string, unknown> | null) {
 	if (receipt && typeof receipt.version === 'string' && PROJECT_TAG.test(`v${receipt.version}`)
 		&& receipt.componentTag === `ts/v${receipt.version}` && typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
@@ -153,7 +174,8 @@ function installationForRelease(
 	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
 		return {
 			kind: 'published', version: carriedVersion,
-			url: `${identity.registryUrl}/v/${carriedVersion}`, command: `npm install ${identity.packageName}@${carriedVersion}`,
+			url: identity.registry === 'packagist' ? identity.registryUrl : `${identity.registryUrl}/v/${carriedVersion}`,
+			command: identity.registry === 'packagist' ? `composer require ${identity.packageName}:${carriedVersion}` : `npm install ${identity.packageName}@${carriedVersion}`,
 		};
 	}
 	if (archive?.component === identity.componentId && archive.version === carriedVersion && archive.commit === releasedCommit
@@ -179,8 +201,11 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const publishedVersion = componentState?.publishedVersion ?? inputs.state.published[componentId as keyof typeof inputs.state.published] ?? null;
 		const receipt = inputs.state.publicationReceipts?.[componentId as keyof typeof inputs.state.publicationReceipts] as Record<string, unknown> | undefined;
 		const matchedNpmReceipt = registry === 'npm' && componentId === 'ts' ? npmReceipt(receipt, packageName, publishedVersion) : null;
+		const compatibility = inputs.compatibility?.components[id];
+		const matchedPackagist = registry === 'packagist' && componentId === 'php'
+			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
 		const published = Boolean(candidate && registry && packageName && publishedVersion
-			&& (registry === 'npm' ? matchedNpmReceipt : publishedVersion));
+			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
@@ -199,9 +224,8 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			projectReleaseIdentitySource: releaseTag?.source ?? null,
 			releaseUrl: releaseTag ? `${RELEASES_URL}/tag/${releaseTag.tag}` : null,
 		};
-		const compatibility = inputs.compatibility?.components[id];
 		const carriedVersion = compatibility?.version ?? inputs.state.versions?.[componentId] ?? null;
-		const publication = npmPublicationIdentity(matchedNpmReceipt);
+		const publication = matchedPackagist ?? npmPublicationIdentity(matchedNpmReceipt);
 		const lastRelease = inputs.state.lastRelease;
 		const exactPublication = publication
 			&& (publication.version !== identity.releasedVersion || publication.commit === componentState?.releasedCommit)
