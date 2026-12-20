@@ -2,7 +2,7 @@
 id: x-56252639
 title: "Stabilize synthetic preview geometry against global hover transforms"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-20
@@ -31,13 +31,16 @@ The two synthetic edge buttons are created at the same viewport coordinates. Aft
 - global_gate: none
 
 ### S1 — Pin synthetic edge-fixture geometry
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: type
 - **Decisions**: Set transform:none inline on the synthetic fixed button only. Keep the two fractional fixtures, trusted pointer path, per-theme Merge assertions and Math.abs(measurement.overflow - fixture.overflow) < 0.02 unchanged.
 - acceptance:
   - "Run `YAMPDF_HOME=/home/cartago/_projects/yampdf bun test --timeout 30000 apps/preview/tests/capabilities.spec.ts -t 'small physical'` and require pass with the existing 34 assertions."
   - "Run `bun run typecheck` and `bun run validate`; confirm the diff is limited to the synthetic fixture and the proposal remains unpublished."
+- shipped-in: `4fabfb30c60a`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
@@ -47,4 +50,4 @@ The two synthetic edge buttons are created at the same viewport coordinates. Aft
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-20T09:23:19.134Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"phase":"create","unit":"wip/create/gpt-5.6-luna/x-56252639-all/work"}
+- ledger: {"activeMs":365622,"agent":"gpt-5.6-luna","at":"2026-12-20T09:23:19.134Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-56252639-all/work","wallMs":365622}
