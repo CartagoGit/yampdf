@@ -24,7 +24,8 @@ for ($attempt = 0; $attempt < 20; $attempt++) {
     $active = false;
     foreach (glob('/proc/[0-9]*/comm') as $path) {
         $name = trim(@file_get_contents($path) ?: '');
-        if (in_array($name, ['yampdf-worker', 'chrome', 'chrome-headless', 'chrome_crashpad'], true)) $active = true;
+        $executable = @readlink(dirname($path) . '/exe') ?: '';
+        if (str_starts_with($executable, '/proof/runtime-cache/') || str_starts_with($name, 'yampdf-worker') || str_starts_with($name, 'chrome')) $active = true;
     }
     if (!$active) break;
     usleep(100000);
