@@ -58,6 +58,7 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
   - "Run `bun run typecheck` and `bun run validate`."
   - "Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --timeout 60000 --bail`; prove native aggregate queue limit, default consent false and framed threshold, exact upload receipt validation, no eager file reads, and full previous/current publication preservation."
   - "Run exact real `YAMPDF_PREVIEW_MULTIREQUEST_STRESS=1 bun test apps/preview/tests/merge-performance.spec.ts --test-name-pattern "multi-request" --bail` using a corpus whose actual framed bytes exceed 192 MiB, recording upload group acknowledgments, actual range/display and full export identity with independent pypdf/qpdf proof."
+- criterion-evidence: 5 pass apps/preview/tests/merge-performance.spec.ts @d4fac82
 
 ## acceptance
 
