@@ -108,7 +108,7 @@ function PackageCards({ packages, locale, prefix }: {
 			</div>
 			<div class="downloads__package-grid">
 				{packages.map((item) => {
-					const registryUrl = safeHttpsUrl(item.registryUrl);
+					const registryUrl = safeHttpsUrl(item.published ? item.registryUrl : null);
 					const detailUrl = `${prefix}downloads/${item.componentId}/`;
 					return (
             <AppPanel as="article" className="downloads__package-card" key={item.componentId}>
@@ -287,7 +287,7 @@ export function DownloadsView({ locale, prefix, snapshot, catalog, packageId }: 
 }
 
 function packageLinks(item: PackageIdentity): { type: 'registry' | 'release'; link: string }[] {
-	const registry = safeHttpsUrl(item.registryUrl);
+	const registry = safeHttpsUrl(item.published ? item.registryUrl : null);
 	const release = safeHttpsUrl(item.releaseUrl);
 	return [
 		...(registry ? [{ type: 'registry' as const, link: registry }] : []),

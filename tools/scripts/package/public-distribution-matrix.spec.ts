@@ -1,0 +1,36 @@
+import { expect, test } from 'bun:test';
+import { executeMatrixLanes, planMatrixLanes, type MatrixLane } from './public-distribution-matrix.script.ts';
+import type { PackageDistribution } from '../../../libs/package-downloads/downloads.model.ts';
+
+const commit = 'a'.repeat(40);
+const digest = 'b'.repeat(64);
+const catalog = { components: { ts: { tagPrefix: 'ts/v', registry: 'npm' }, go: { tagPrefix: 'go/v', registry: null } } };
+const distribution = { candidateFormats: { ts: {}, go: { plannedRegistry: 'go-modules' } } };
+const release = { versions: { ts: '0.1.0', go: '0.2.0' } };
+const packageReceipt = { identity: { componentId: 'ts', published: true, registry: 'npm' }, verifiedPublishedVersion: '0.1.0', releasedCommit: commit,
+	installation: { kind: 'published', version: '0.1.0', url: 'https://www.npmjs.com/package/yampdf/v/0.1.0', command: 'npm install yampdf@0.1.0' } } as PackageDistribution;
+
+test('includes planned registries and only admits an exact verified public listing', () => {
+	const lanes = planMatrixLanes(catalog, distribution, release, [packageReceipt], () => commit);
+	expect(lanes).toMatchObject([{ component: 'ts', status: 'ready', componentTag: 'ts/v0.1.0', commit },
+		{ component: 'go', status: 'unverified', registry: 'go-modules', publicUrl: null, componentTag: 'go/v0.2.0' }]);
+	const wrong = { ...packageReceipt, verifiedPublishedVersion: '0.3.0' };
+	expect(planMatrixLanes(catalog, distribution, release, [wrong], () => commit)[0]!.status).toBe('unverified');
+	expect(planMatrixLanes(catalog, distribution, release, [packageReceipt], () => 'c'.repeat(40))[0]!.status).toBe('unverified');
+	expect(() => planMatrixLanes(catalog, distribution, { versions: {} }, [], () => commit)).toThrow('Missing matrix release identity');
+});
+
+test('live matrix is sequential and refuses missing, invalid and failed proof lanes', async () => {
+	const lanes = planMatrixLanes(catalog, distribution, release, [packageReceipt], () => commit);
+	const visited: string[] = [];
+	const proof = await executeMatrixLanes(lanes, async lane => { visited.push(lane.component); return { receiptSha256: digest, receiptFile: 'proof.json' }; });
+	expect(visited).toEqual(['ts']);
+	expect(proof.complete).toBe(false);
+	expect(proof.results.map(item => item.result)).toEqual(['passed', 'pending']);
+	const ready = lanes.map(lane => ({ ...lane, status: 'ready' } satisfies MatrixLane));
+	expect((await executeMatrixLanes(ready, async () => ({ receiptSha256: digest, receiptFile: 'proof.json' }))).complete).toBe(true);
+	expect((await executeMatrixLanes(ready, async () => null)).complete).toBe(false);
+	expect((await executeMatrixLanes(ready, async () => ({ receiptSha256: 'invalid', receiptFile: 'proof.json' }))).complete).toBe(false);
+	expect((await executeMatrixLanes(ready, async () => ({ receiptSha256: digest, receiptFile: '../proof.json' }))).complete).toBe(false);
+	expect((await executeMatrixLanes(ready, async () => { throw Error('failed'); })).results.map(item => item.result)).toEqual(['failed', 'failed']);
+});

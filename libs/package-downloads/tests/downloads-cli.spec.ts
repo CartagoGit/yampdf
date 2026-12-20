@@ -84,12 +84,12 @@ test('public Python and Rust links require exact independently released consumer
 	const pythonVersion = '0.12.3';
 	const coreReceipt = { schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
 		version: coreVersion, commit: releaseCommit, componentTag: `core/v${coreVersion}`, archiveSha256: packageDigest,
-		publicProofSha256: packageDigest, publicConsumer: { kind: 'crates-public-default-consumer', version: coreVersion,
+		publicProofSha256: packageDigest, publicConsumer: { schemaVersion: 1, kind: 'crates-public-default-consumer', registry: 'crates.io', package: 'yampdf', version: coreVersion,
 			commit: releaseCommit, archiveSha256: packageDigest, defaultRender: true, inspectPages: 1, mergedPages: 2, save: true,
-			warmNetwork: 'none', cleanup: true } };
+			warmNetwork: 'none', cleanup: true, geometry: 'A5', oracle: 'qpdf+pdftotext' } };
 	const pythonReceipt = { schemaVersion: 1, kind: 'verified-pypi-publication', registry: 'pypi', package: 'yampdf',
 		version: pythonVersion, pep440Version: pythonVersion, commit: releaseCommit, componentTag: `python/v${pythonVersion}`,
-		files: [{ sha256: packageDigest }, { sha256: packageDigest }], publicConsumer: { protocol: 'python-public-installed-default-render-v1',
+		files: [{ sha256: packageDigest }, { sha256: packageDigest }], publicConsumer: { protocol: 'python-public-installed-default-render-v1', sha256: packageDigest,
 			version: pythonVersion, commit: releaseCommit } };
 	const state = { ...inputs.state, versions: { ...inputs.state.versions, core: coreVersion },
 		published: { ...inputs.state.published, core: coreVersion, python: pythonVersion },

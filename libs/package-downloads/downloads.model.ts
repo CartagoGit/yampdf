@@ -40,6 +40,7 @@ export interface PackageDistribution {
 	readonly configuredRegistry: PackageRegistry | null;
 	readonly plannedRegistry: PackageRegistry | null;
 	readonly carriedVersion: string | null;
+	readonly releasedCommit: string | null;
 	readonly coreVersion: string | null;
 	readonly verifiedPublishedVersion: string | null;
 	readonly installation: PackageInstallation;
