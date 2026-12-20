@@ -374,12 +374,9 @@ async function loadBases(commits: readonly ICertificationCommit[], candidate: st
 				);
 				const v2Name = `${ARTIFACT_PREFIXES[0]}${run.run_attempt}`;
 				const v2 = artifacts.filter((artifact) => artifact.name === v2Name);
-				const selected = v2.length > 0
-					? v2.length === 1 && !v2[0]!.expired ? v2[0] : undefined
-					: artifacts.filter((artifact) => artifact.name === `${ARTIFACT_PREFIXES[1]}${run.run_attempt}`);
-				const artifact = Array.isArray(selected)
-					? selected.length === 1 && !selected[0]!.expired ? selected[0] : undefined
-					: selected;
+				const selected = v2.length > 0 ? v2 : artifacts.filter((artifact) =>
+					artifact.name === `${ARTIFACT_PREFIXES[1]}${run.run_attempt}`);
+				const artifact = selected.length === 1 && !selected[0]!.expired ? selected[0] : undefined;
 				if (!artifact) return [];
 				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
 					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
