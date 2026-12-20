@@ -2,10 +2,11 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evaluateCumulativeCertification } from './certification.service';
+import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
 import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
 	CertificationJobResult,
+	ICertificationAudit,
 	ICertificationCommit,
 	ICertificationJobResult,
 	ICertificationRecord,
@@ -95,7 +96,7 @@ export const SURFACES = [
 	},
 ] as const;
 
-const ARTIFACT_PREFIX = 'yampdf-certification-v1-';
+const ARTIFACT_PREFIXES = ['yampdf-certification-v2-', 'yampdf-certification-v1-'] as const;
 const MAX_AUDIT_ARCHIVE_BYTES = 4 * 1024 * 1024;
 // The decoded audit repeats ancestry and evidence for each certified surface.
 const MAX_AUDIT_JSON_BYTES = 16 * 1024 * 1024;
@@ -124,13 +125,6 @@ interface IWorkflowJob {
 	readonly run_id: number;
 	readonly run_attempt: number;
 	readonly conclusion: string | null;
-}
-
-interface ICertificationAudit {
-	readonly candidateSha: string;
-	readonly sourceRun?: string;
-	readonly advancedRecords: readonly unknown[];
-	readonly surfaces?: readonly unknown[];
 }
 
 function env(name: string): string {
@@ -285,11 +279,7 @@ export async function extractAuditArchive(archive: Uint8Array): Promise<ICertifi
 			throw new Error('Certification audit artifact must contain exactly yampdf-certification.json');
 		}
 		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], MAX_AUDIT_JSON_BYTES);
-		const raw = JSON.parse(new TextDecoder().decode(extracted)) as Partial<ICertificationAudit>;
-		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords) || (raw.surfaces !== undefined && !Array.isArray(raw.surfaces))) {
-			throw new Error('Malformed certification audit artifact');
-		}
-		return raw as ICertificationAudit;
+		return decodeCertificationAuditJson(new TextDecoder().decode(extracted));
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -379,16 +369,22 @@ async function loadBases(commits: readonly ICertificationCommit[], candidate: st
 	for (let index = 0; index < candidates.length && bases.size < SURFACES.length; index += 4) {
 		const batch = await Promise.all(candidates.slice(index, index + 4).map(async (run) => {
 			try {
-				const artifactName = `${ARTIFACT_PREFIX}${run.run_attempt}`;
 				const { artifacts } = await github<{ artifacts: { id: number; name: string; expired: boolean }[] }>(
-					`runs/${run.id}/artifacts?name=${artifactName}`,
+					`runs/${run.id}/artifacts?per_page=100`,
 				);
-				const matchingArtifacts = artifacts.filter((artifact) => artifact.name === artifactName && artifact.expired === false);
-				if (matchingArtifacts.length !== 1) return [];
+				const v2Name = `${ARTIFACT_PREFIXES[0]}${run.run_attempt}`;
+				const v2 = artifacts.filter((artifact) => artifact.name === v2Name);
+				const selected = v2.length > 0
+					? v2.length === 1 && !v2[0]!.expired ? v2[0] : undefined
+					: artifacts.filter((artifact) => artifact.name === `${ARTIFACT_PREFIXES[1]}${run.run_attempt}`);
+				const artifact = Array.isArray(selected)
+					? selected.length === 1 && !selected[0]!.expired ? selected[0] : undefined
+					: selected;
+				if (!artifact) return [];
 				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
 					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
 				);
-				const audit = await downloadAuditArtifact(matchingArtifacts[0]!.id);
+				const audit = await downloadAuditArtifact(artifact.id);
 				return reusableSurfaceBases(run, jobs, audit, candidate, commits, SURFACES, integrationBranch);
 			} catch {
 				return [];
@@ -438,7 +434,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
-	writeFileSync(outputPath, JSON.stringify({ ...verdict, sourceRun }));
+	writeFileSync(outputPath, encodeCertificationAudit({ ...verdict, sourceRun }));
 	appendFileSync(env('GITHUB_OUTPUT'), 'audit_upload=true\n');
 	if (!verdict.covered) throw new Error(`Incomplete certification for ${candidateSha}`);
 }
