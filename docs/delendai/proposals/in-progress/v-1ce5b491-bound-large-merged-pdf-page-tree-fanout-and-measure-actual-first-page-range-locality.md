@@ -2,7 +2,7 @@
 id: v-1ce5b491
 title: "Bound large merged PDF page tree fanout and measure actual first-page range locality"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
