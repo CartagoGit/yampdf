@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Feasibility only: known one-page source-local stress corpus, immutable export, real viewer canvas.
 import { createHash } from 'node:crypto';
-import { chmodSync, createReadStream, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statfsSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, createReadStream, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, statfsSync, statSync, writeFileSync, writeSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -17,8 +17,8 @@ const root = resolve(import.meta.dir, '../../..');
 const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const worker = resolve(process.env.YAMPDF_WORKER ?? join(root, 'product/yampdf/core/target/release/yampdf-worker'));
 const pdfjs = join(root, 'apps/preview/node_modules/pdfjs-dist');
-const { values } = parseArgs({ options: { publication: { type: 'string' }, baseline: { type: 'string' }, output: { type: 'string' }, large: { type: 'boolean' } }, strict: true });
-if (!values.publication || !values.output) throw new Error('Provide --publication=<retained directory> --output=<new evidence directory> [--baseline=<retained paired flat directory>] [--large].');
+const { values } = parseArgs({ options: { publication: { type: 'string' }, baseline: { type: 'string' }, output: { type: 'string' }, large: { type: 'boolean' }, packed: { type: 'boolean' } }, strict: true });
+if (!values.publication || !values.output) throw new Error('Provide --publication=<retained directory> --output=<new evidence directory> [--baseline=<retained paired flat directory>] [--large] [--packed].');
 const retained = resolve(values.publication);
 const output = resolve(values.output);
 const original = join(retained, 'merged.pdf');
@@ -133,7 +133,7 @@ try {
 	const selected = [...new Set([1, Math.floor(count / 2), receipt.deepJump.page])];
 	const globalWindows = selected.map((page) => Array.from({ length: Math.min(count, page + 3) - Math.max(1, page - 3) + 1 }, (_, index) => Math.max(1, page - 3) + index));
 	const needed = new Set(globalWindows.flat());
-	const staged = count === 1000 ? new Set(Array.from({ length: count }, (_, index) => index + 1)) : needed;
+	const staged = count === 1000 && !values.packed ? new Set(Array.from({ length: count }, (_, index) => index + 1)) : needed;
 	const paths = new Map<number, string>();
 	const sizes = Array.from({ length: count }, (_, index) => ({ size: fileStressPdfFixture(workload, index).byteLength }));
 	const manifest = fileMergeManifest(sizes, true);
@@ -142,27 +142,72 @@ try {
 	const expectationsHash = createHash('sha256');
 	const length = Buffer.alloc(4);
 	let logicalBytes = 0; let allocatedBytes = 0; let stagedBytes = 0;
-	const start = performance.now();
-	for (let index = 0; index < count; index++) {
-		const bytes = fileStressPdfFixture(workload, index);
-		length.writeUInt32BE(bytes.byteLength); corpusHash.update(length).update(bytes); framed.update(bytes);
-		expectationsHash.update(`${JSON.stringify(fileStressPageExpectation(workload, index))}\n`);
-		logicalBytes += bytes.byteLength;
-		if (staged.has(index + 1)) {
-			const path = join(scratch, `source-${index + 1}.pdf`); writeFileSync(path, bytes, { flag: 'wx', mode: 0o400 });
-			paths.set(index + 1, path); allocatedBytes += statSync(path).blocks * 512; stagedBytes += bytes.byteLength;
+	const packedPath = values.packed ? join(scratch, 'ordered-framed-sources.bin') : null;
+	const offsets = packedPath ? new Float64Array(count + 1) : null;
+	const packedFile = packedPath ? openSync(packedPath, 'wx', 0o600) : null;
+	const writePacked = (bytes: Uint8Array): void => {
+		if (packedFile === null) return;
+		let written = 0;
+		while (written < bytes.byteLength) {
+			const size = writeSync(packedFile, bytes, written, bytes.byteLength - written);
+			if (size <= 0) throw new Error('packed source lease write stopped early');
+			written += size;
 		}
+	};
+	const start = performance.now();
+	try {
+		writePacked(manifest);
+		let batch: Uint8Array[] = [];
+		for (let index = 0; index < count; index++) {
+			const bytes = fileStressPdfFixture(workload, index);
+			length.writeUInt32BE(bytes.byteLength); corpusHash.update(length).update(bytes); framed.update(bytes);
+			expectationsHash.update(`${JSON.stringify(fileStressPageExpectation(workload, index))}\n`);
+			if (offsets) offsets[index] = manifest.byteLength + logicalBytes;
+			logicalBytes += bytes.byteLength;
+			if (packedFile !== null) {
+				batch.push(bytes);
+				if (batch.length === 1024 || index + 1 === count) { writePacked(Buffer.concat(batch)); batch = []; }
+			} else if (staged.has(index + 1)) {
+				const path = join(scratch, `source-${index + 1}.pdf`); writeFileSync(path, bytes, { flag: 'wx', mode: 0o400 });
+				paths.set(index + 1, path); allocatedBytes += statSync(path).blocks * 512; stagedBytes += bytes.byteLength;
+			}
+		}
+		if (offsets) offsets[count] = manifest.byteLength + logicalBytes;
+	} finally { if (packedFile !== null) closeSync(packedFile); }
+	let packedLease: { bytes: number; allocatedBytes: number; indexBytes: number; sourceFilesRead: number; sourceBytesRead: number; manifestBytes: number; materializationMs: number } | null = null;
+	if (packedPath && offsets) {
+		chmodSync(packedPath, 0o400);
+		requireProof(await fileDigest(packedPath) === receipt.framed.sha256, 'Packed ordered source lease does not match the publication digest');
+		const packedInfo = statSync(packedPath);
+		packedLease = { bytes: packedInfo.size, allocatedBytes: packedInfo.blocks * 512, indexBytes: offsets.byteLength, sourceFilesRead: 0, sourceBytesRead: 0, manifestBytes: manifest.byteLength, materializationMs: 0 };
 	}
 	const setupMs = performance.now() - start;
 	requireProof(logicalBytes === receipt.corpus.logicalBytes && corpusHash.digest('hex') === receipt.corpus.corpusSha256 && framed.digest('hex') === receipt.framed.sha256 && receipt.framed.sha256 === receipt.generation.sourceSha256 && logicalBytes + manifest.byteLength === receipt.framed.bytes, 'Regenerated source corpus identity mismatch');
 	requireProof(expectationsHash.digest('hex') === await fileDigest(join(retained, 'expectations.jsonl')), 'Retained semantic expectations differ');
 	const block = statfsSync(scratch).bsize;
-	result.admission = { originalSha256: originalDigest, sourceSha256: receipt.framed.sha256, workload: receipt.workloadId, pinned, workerSha256: await fileDigest(worker), setupMs, lease: { stagedFiles: staged.size, stagedBytes, allocatedBytes, expectedFullLeaseFiles: count, expectedFullLeaseLogicalBytes: logicalBytes, estimatedFullAllocatedDataBytes: sizes.reduce((sum, item) => sum + Math.ceil(item.size / block) * block, 0), filesystemBlockBytes: block, estimateExcludesDirectoryMetadata: true } };
+	const lease = { stagedFiles: staged.size, stagedBytes, allocatedBytes, expectedFullLeaseFiles: count, expectedFullLeaseLogicalBytes: logicalBytes, estimatedFullAllocatedDataBytes: sizes.reduce((sum, item) => sum + Math.ceil(item.size / block) * block, 0), filesystemBlockBytes: block, estimateExcludesDirectoryMetadata: true, packedStore: packedLease };
+	result.admission = { originalSha256: originalDigest, sourceSha256: receipt.framed.sha256, workload: receipt.workloadId, pinned, workerSha256: await fileDigest(worker), setupMs, lease };
 	result.fallback = { unsupported: ['arbitrary/unverified source graph', 'multi-page source spans without exact receipt', 'links outside verified source-local page mapping', 'global AcroForm calculations, dependencies or XFA', 'signature-preserving editing', 'encryption'], fullOriginalExport: true, productionTransportChanged: false };
 	result.retainedBaseline = { first: receipt.browserTiming, deep: receipt.deepJump, source: 'prior exact retained real browser publication' };
 	const expiresAt = Date.now() + 10 * 60_000;
 	for (let index = 0; index < globalWindows.length; index++) {
 		const pages = globalWindows[index]!;
+		const seekStarted = performance.now();
+		if (packedPath && offsets && packedLease) {
+			for (const page of pages) {
+				if (paths.has(page)) continue;
+				const begin = offsets[page - 1]!;
+				const end = offsets[page]!;
+				requireProof(end > begin && end - begin === sizes[page - 1]!.size, 'Packed source index inconsistent');
+				const bytes = new Uint8Array(await Bun.file(packedPath).slice(begin, end).arrayBuffer());
+				requireProof(digest(bytes) === digest(fileStressPdfFixture(workload, page - 1)), 'Packed source seek returned different bytes');
+				const path = join(scratch, `source-${page}.pdf`); writeFileSync(path, bytes, { flag: 'wx', mode: 0o400 });
+				paths.set(page, path); lease.allocatedBytes += statSync(path).blocks * 512; lease.stagedBytes += bytes.byteLength;
+				packedLease.sourceFilesRead++; packedLease.sourceBytesRead += bytes.byteLength;
+			}
+			packedLease.materializationMs += performance.now() - seekStarted;
+		}
+		const sourceSeekMs = performance.now() - seekStarted;
 		const path = join(scratch, `window-${index}.pdf`);
 		const started = performance.now();
 		const published = mergeFiles(pages.map((page) => paths.get(page)!), path, { deadlineMs: 10_000 });
@@ -177,7 +222,7 @@ try {
 		const oracle = independentWindow(artifact, expectations);
 		const oracleMs = performance.now() - oracleStarted;
 		requireProof(oracle.pagesVerified === pages.length, 'Window independent semantic verification failed');
-		observations.push({ artifact: { ...artifact, path: undefined }, globalPage: selected[index], localPage: pages.indexOf(selected[index]!) + 1, nativeDerivationMs, oracleMs, inputBytes: pages.reduce((sum, page) => sum + sizes[page - 1]!.size, 0), formMapping: local.map((entry, localIndex) => ({ local: entry.field.name, global: fileStressPageExpectation(workload, pages[localIndex]! - 1).field.name, linkGlobalPage: pages[localIndex] })), oracle });
+		observations.push({ artifact: { ...artifact, path: undefined }, globalPage: selected[index], localPage: pages.indexOf(selected[index]!) + 1, sourceSeekMs, nativeDerivationMs, oracleMs, inputBytes: pages.reduce((sum, page) => sum + sizes[page - 1]!.size, 0), formMapping: local.map((entry, localIndex) => ({ local: entry.field.name, global: fileStressPageExpectation(workload, pages[localIndex]! - 1).field.name, linkGlobalPage: pages[localIndex] })), oracle });
 	}
 	const first = artifacts.values().next().value!;
 	let expiredRejected = false; let cancelledRejected = false; let invalidIdentityRejected = false; let unsupportedSpanRejected = false;

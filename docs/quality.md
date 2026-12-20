@@ -1007,3 +1007,16 @@ unsupported spans were refused; the range server returned 410 for an expired
 artifact and 412 for an incorrect conditional identity. All temporary source
 and window files were removed after the run. The evidence receipt is retained
 at `.cache/yampdf/checkpoints/release-0.36.0/s-81fc25cf/1000-first/summary.json`.
+
+A promising implementation alternative to the per-source-file lease is a
+packed, immutable framed-input store. The existing length manifest already
+identifies byte spans in the exact ordered upload, so a bounded offset index
+can address a selected source without retaining hundreds of thousands of
+filesystem inodes. The source-local native merge would materialize only the
+few selected original source byte spans into an owned temporary directory;
+its resulting view stays independently identified and cannot substitute for
+the original publication. The probe offers a `--packed` path that writes the
+same manifest plus ordered PDF bytes to one file, verifies its exact source
+SHA-256, keeps a `Float64Array` offset index and records allocation, bounded
+seek bytes and materialization timings separately. This is a feasibility
+measurement and follow-up design, with no production storage policy change.
