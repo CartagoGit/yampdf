@@ -1,0 +1,27 @@
+import { expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+const root = join(import.meta.dir, '../../..');
+
+test('PHP runtime matrix declares the empirical version and platform lanes', async () => {
+	const workflow = await readFile(join(root, '.github/workflows/php-runtime-matrix.yml'), 'utf8');
+	for (const version of ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']) {
+		expect(workflow).toContain(`php: '${version}'`);
+	}
+	for (const platform of ['ubuntu-24.04', 'macos-14', 'windows-2025']) expect(workflow).toContain(platform);
+	expect(workflow).toContain('shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f');
+});
+
+test('PHP matrix proof installs the local Composer fixture and verifies default output', async () => {
+	const script = await readFile(join(root, 'tools/scripts/package/php-runtime-matrix.script.ts'), 'utf8');
+	for (const evidence of [
+		"composer, ['install'",
+		"packageRow?.source?.reference !== revision",
+		"digest(installedWorker) !== workerSha256",
+		"pdfBytes.subarray(0, 5)",
+		"workerTransport: 'installed-package-default'",
+	]) expect(script).toContain(evidence);
+	expect(script).toContain('--no-scripts');
+	expect(script).toContain('--no-plugins');
+});
