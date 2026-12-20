@@ -64,7 +64,7 @@ Retired x-c9a28286 at 5e04a6ecd7abebd4559d10e1ff7217c083f2fbd9 proposed the miss
   - "Run `bun test tools/scripts/release/engine/tests/record-packagist.spec.ts --bail` and fixture scenarios proving missing, conflicting, stale and forged observations cannot produce a current published status or registry install snippet; exact matching actual receipt yields project-version installation, independent component and worker identity. Preserve npm and GitHub archive evidence and verify local recording is idempotent and historical receipts survive."
   - "Run `bun test tools/scripts/release/engine/tests --bail`, `bun run typecheck` and `bun run validate`; no live registry operation is required to exercise tests."
 - ledger: {"activeMs":306188,"agent":"gpt-6.1-sol","at":"2026-12-20T17:11:53.188Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.1-sol/x-13ac7170-S3/packagist-verified-publication-projection","wallMs":6520188}
-- shipped-in: `0382df7650cd`
+- shipped-in: `5793c5b005ab`
 - review-state: in_review
 - review-implementer: gpt-6.1-sol
 
