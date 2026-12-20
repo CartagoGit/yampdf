@@ -723,6 +723,38 @@ if (nativeConsumer) {
 const registryCandidate = read('registry-candidate.yml');
 if (registryCandidate) {
 	const stage = new Map(jobsOf(registryCandidate)).get('stage-candidate') ?? '';
+	const workflow = Bun.YAML.parse(registryCandidate) as {
+		jobs?: Record<string, { steps?: Array<{
+			id?: string; uses?: string; run?: string; if?: string; env?: Record<string, string>;
+			'continue-on-error'?: boolean | string;
+		}> }>;
+	};
+	const steps = workflow.jobs?.['stage-candidate']?.steps ?? [];
+	const provenance = steps.findIndex(({ id }) => id === 'provenance');
+	const tooling = steps.findIndex(({ id }) => id === 'tooling');
+	const nativeSetup = steps.findIndex(({ uses }) => uses?.startsWith('actions/setup-node@'));
+	const rustSetup = steps.findIndex(({ uses }) => uses?.startsWith('dtolnay/rust-toolchain@'));
+	const build = steps.findIndex(({ run }) => run?.includes('bun run toolbox build'));
+	const preflight = steps[tooling];
+	const requiredPreflight = [
+		`commit=$(jq -er '.commit' "$provenance")`,
+		`component=$(jq -er '.component' "$provenance")`,
+		'required=(package.json tools/scripts/package/registry-candidate.script.ts)',
+		'if [[ "$component" == python ]] && git cat-file -e "$commit:product/yampdf/bindings/python/src/yampdf/worker_assets.py"',
+		'if [[ "$python_worker_release" != true ]]; then\n  required+=(product/yampdf/core/Cargo.toml)',
+		'ts) required+=(tools/scripts/package/prepare-npm-candidate.script.ts) ;;',
+		'java) required+=(product/yampdf/bindings/java/pom.xml) ;;',
+		'for path in "${required[@]}"; do',
+		'if ! git cat-file -e "$commit:$path" 2>/dev/null || [[ "$(git cat-file -t "$commit:$path")" != blob ]]; then',
+		'echo "python_worker_release=$python_worker_release" >> "$GITHUB_OUTPUT"',
+	];
+	if (provenance < 0 || tooling <= provenance || nativeSetup <= tooling || rustSetup <= tooling || build <= tooling
+		|| preflight?.if || preflight?.['continue-on-error']
+		|| requiredPreflight.some((line) => !preflight?.run?.includes(line))
+		|| steps[build]?.env?.PYTHON_WORKER_RELEASE !== '${{ steps.tooling.outputs.python_worker_release }}'
+		|| !steps[build]?.run?.includes('python_worker_release="$PYTHON_WORKER_RELEASE"')) {
+		fail('registry-candidate.yml: check exact component build entry points at the verified commit before provisioning tools or dependencies');
+	} else ok('registry-candidate.yml preflights exact historical tooling and shares the selected Python build path');
 	const nativePreparation = /gh release download "\$tag"[^\n]*\n\s*\(cd "\$candidate" && env -u GH_TOKEN YAMPDF_RELEASE_WORKER_DIR="\$worker_inputs"[^\n]*\n\s*bun tools\/scripts\/package\/prepare-npm-candidate\.script\.ts\)/.test(stage);
 	const offlineVerification = /docker run "\$\{docker_args\[@\]\}" --network none yampdf-toolbox[^\n]*\n\s*bun tools\/scripts\/package\/registry-candidate\.script\.ts "--verify-component=\$component"/.test(stage);
 	if (!nativePreparation || !offlineVerification) {
