@@ -2,7 +2,7 @@
 id: f-76cccec8
 title: "Add managed first-use worker adoption to the .NET SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
