@@ -2,7 +2,7 @@
 id: x-1eaa3712
 title: "Bound native worker contract fixtures and isolate installed Sass test cache"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
