@@ -15,7 +15,7 @@
     "benchmarks": "0.1.7"
   },
   "published": {
-    "ts": "0.14.2"
+    "ts": "0.15.0"
   },
   "lastRelease": {
     "tag": "v0.35.0",
@@ -45,7 +45,7 @@
     "ts": {
       "releasedVersion": "0.15.0",
       "releasedCommit": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
-      "publishedVersion": "0.14.2",
+      "publishedVersion": "0.15.0",
       "adoptedCoreVersion": "0.14.0",
       "lastPublishedVersion": "0.14.2"
     },
@@ -105,28 +105,28 @@
     "ts": {
       "registry": "npm",
       "package": "yampdf",
-      "version": "0.14.2",
-      "commit": "8705ebdee489fb72e529f4c33150d93e9e334fb7",
-      "projectTag": "v0.34.1",
-      "componentTag": "ts/v0.14.2",
-      "pullRequest": 63,
-      "certifiedCandidate": "ddffbc2787b3e00cb5d996cc0ff92e0f2e2644f9",
-      "file": "yampdf-0.14.2.tgz",
-      "bytes": 56250,
-      "sha256": "ca8a3c9954c48f6b6d6e9d9df3cb59ae578f4589eff2fa2710607405a73278f7",
-      "integrity": "sha512-Twb0FUGX2U+/zLwFmypfmR3Fau5ZhSUuCvMB4owPmw0O1rCs1+k2GmzqOBdrYyupamNFlNFJA1Jldn8oF50Jew==",
-      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.14.2.tgz",
+      "version": "0.15.0",
+      "commit": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+      "projectTag": "v0.35.0",
+      "componentTag": "ts/v0.15.0",
+      "pullRequest": 73,
+      "certifiedCandidate": "cfebb211355e3459446dc09791d1a1e2142abe3a",
+      "file": "yampdf-0.15.0.tgz",
+      "bytes": 56362,
+      "sha256": "99959aee69aa3077e07c3aff39f527d7147a3566b3d1a036ec878a5881a54111",
+      "integrity": "sha512-VNqLMeOlP9HtE+QNGjI3fv51WXZfSkOmRIV50HQHaCmw3ggaAk8ZNho8rd/Iu2+oarz+cJJPJlS2jd7PxdL4mw==",
+      "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.15.0.tgz",
       "channel": "prealpha",
-      "channelVersion": "0.14.2",
-      "latest": "0.14.2",
-      "publishedAt": "2026-12-16T06:44:43Z",
+      "channelVersion": "0.15.0",
+      "latest": "0.15.0",
+      "publishedAt": "2026-12-20T06:14:46Z",
       "workflow": {
         "repository": "CartagoGit/yampdf",
         "path": ".github/workflows/publish-npm.yml",
-        "run": 49733842031,
+        "run": 50588056645,
         "attempt": 1,
-        "artifactId": 16970611400,
-        "artifactDigest": "sha256:daaacf410fd2477820ef79a20d6755173f03d8b0d1ac67f0853864db851b5f32"
+        "artifactId": 17350886650,
+        "artifactDigest": "sha256:04ef51c18af9f976d92e2b145866d9355735a49dca0aefc22f3fa808277ce954"
       },
       "versions": {
         "0.11.5": {
@@ -426,13 +426,40 @@
             "artifactId": 16970611400,
             "artifactDigest": "sha256:daaacf410fd2477820ef79a20d6755173f03d8b0d1ac67f0853864db851b5f32"
           }
+        },
+        "0.15.0": {
+          "registry": "npm",
+          "package": "yampdf",
+          "version": "0.15.0",
+          "commit": "9658cd395e1e996a4b87408d46f6f6272aaeeec8",
+          "projectTag": "v0.35.0",
+          "componentTag": "ts/v0.15.0",
+          "pullRequest": 73,
+          "certifiedCandidate": "cfebb211355e3459446dc09791d1a1e2142abe3a",
+          "file": "yampdf-0.15.0.tgz",
+          "bytes": 56362,
+          "sha256": "99959aee69aa3077e07c3aff39f527d7147a3566b3d1a036ec878a5881a54111",
+          "integrity": "sha512-VNqLMeOlP9HtE+QNGjI3fv51WXZfSkOmRIV50HQHaCmw3ggaAk8ZNho8rd/Iu2+oarz+cJJPJlS2jd7PxdL4mw==",
+          "tarball": "https://registry.npmjs.org/yampdf/-/yampdf-0.15.0.tgz",
+          "channel": "prealpha",
+          "channelVersion": "0.15.0",
+          "latest": "0.15.0",
+          "publishedAt": "2026-12-20T06:14:46Z",
+          "workflow": {
+            "repository": "CartagoGit/yampdf",
+            "path": ".github/workflows/publish-npm.yml",
+            "run": 50588056645,
+            "attempt": 1,
+            "artifactId": 17350886650,
+            "artifactDigest": "sha256:04ef51c18af9f976d92e2b145866d9355735a49dca0aefc22f3fa808277ce954"
+          }
         }
       },
       "channelObservation": {
         "channel": "prealpha",
-        "version": "0.14.2",
-        "latest": "0.14.2",
-        "observedAt": "2026-12-16T06:51:54.938Z"
+        "version": "0.15.0",
+        "latest": "0.15.0",
+        "observedAt": "2026-12-20T06:21:01.382Z"
       }
     }
   }
