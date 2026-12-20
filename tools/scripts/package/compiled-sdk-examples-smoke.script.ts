@@ -74,11 +74,14 @@ try {
 		const javaJar = join(compiled, 'yampdf-java.jar');
 		const jackson = '/opt/yampdf/java/jackson-core.jar';
 		if (language === 'go') {
+			console.log(docker(compiled, ['go', 'version']));
 			writeFileSync(join(compiled, 'go.mod'), `module yampdf-local-example\n\ngo 1.26\n\nrequire ${binding.packageRef} v0.0.0\nreplace ${binding.packageRef} => ${sdk}\n`);
 		} else if (language === 'dotnet') {
+			console.log(`dotnet ${docker(compiled, ['dotnet', '--version'])}`);
 			writeFileSync(join(compiled, 'Example.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><OutputType>Exe</OutputType></PropertyGroup><ItemGroup><ProjectReference Include="${join(sdk, 'src/YamPdf.csproj')}" /></ItemGroup></Project>`);
 			docker(compiled, ['dotnet', 'restore', '--source', home, '-p:NuGetAudit=false']);
 		} else {
+			console.log(docker(compiled, ['javac', '-version']));
 			const pin = parseJavaToolchainPin(readFileSync(join(sdk, 'pom.xml'), 'utf8'));
 			if (docker(compiled, ['sha256sum', jackson]).split(' ')[0] !== pin.jacksonCoreSha256) throw new Error('Jackson Core pin mismatch');
 			const javaSource = join(sdk, 'src/main/java/io/yampdf');
