@@ -12,7 +12,7 @@ export interface SdkOperationExample {
 }
 
 const operationExampleLanguages = new Set(['ts', 'js', 'python', 'php', ...SDK_EXAMPLE_ONLY_LANGUAGES]);
-const sampleDocument = { contractVersion: 0, operation: 'render', html: '<main><h1>Shipping label</h1><p>Parcel 01</p></main>', size: 'A6' } as const;
+const sampleDocument: NeutralJob = { contractVersion: 0, operation: 'render', html: '<main><h1>Shipping label</h1><p>Parcel 01</p></main>', size: ['105mm', '148mm'] };
 const renderExamples: Record<NeutralJob['operation'], NeutralJob> = {
 	render: sampleDocument,
 	repeat: { ...sampleDocument, operation: 'repeat', repeat: { count: 3 } },
