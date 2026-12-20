@@ -167,7 +167,7 @@ beforeAll(async () => {
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
 	server = await createPreviewServer({ port: 0 });
-	dir = createRepositoryFixture(root);
+	dir = createRepositoryFixture(root, false);
 }, 200000);
 
 afterAll(async () => {

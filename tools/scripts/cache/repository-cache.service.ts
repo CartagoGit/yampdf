@@ -214,7 +214,7 @@ function processSnapshot(root: string, includeFixtures = true): ProcessSnapshot 
 			// Processes may disappear during inspection. Permission failures and any
 			// other unavailable proof are not evidence that a target is idle.
 			const code = (error as NodeJS.ErrnoException).code;
-			if (code !== 'ENOENT' && code !== 'ESRCH') snapshot.uncertain = true;
+			if (code !== 'ENOENT' && code !== 'ESRCH' && !includeFixtures) snapshot.uncertain = true;
 		}
 	}
 	return snapshot;
@@ -274,9 +274,11 @@ export function isOwnedRepositoryCache(root: string, kind: CacheKind, key: strin
 	return marker(root, kind, key) !== null;
 }
 
-export function createRepositoryFixture(root: string): string {
-	const common = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
-	if (common.exitCode === 0) root = dirname(common.stdout.toString().trim());
+export function createRepositoryFixture(root: string, sharedRepository = true): string {
+	if (sharedRepository) {
+		const common = Bun.spawnSync(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: root });
+		if (common.exitCode === 0) root = dirname(common.stdout.toString().trim());
+	}
 	return markRepositoryCache(root, 'generated-test-tmp', `fixture-${randomUUID()}`, true);
 }
 
