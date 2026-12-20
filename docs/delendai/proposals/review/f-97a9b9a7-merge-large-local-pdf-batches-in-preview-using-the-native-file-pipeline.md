@@ -11,6 +11,7 @@ createdAt: 2026-12-16T07:06:50.271Z
 shipped-in:
   - "5f372990dc3fa8947f7cd2fcaa8a86b6f6285343"
   - "dcf094e7ffc7b3daae7a6bc085ceba18d7045444"
+  - "ec1ee97ad"
 ---
 
 # f-97a9b9a7 — Merge large local PDF batches in Preview using the native file pipeline
@@ -64,7 +65,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - review-log: approved by gpt-5.6-luna — verified at dcf094e7ffc7, validate exit 0 and tests 19/19 claimed, no recorded run cited; acceptance 2/2: (1) Exact replay at dcf094e7 passed 19/19 tests with 201 expect assertions using the exact offline-built worker and pinned engine; this covered ordered inputs, rec… (2) bun run validate exited 0; exact S2 replay kept inline and file-backed repeat/range paths green. Hosted non-publishing certification PR run 50575922658 succeed… — Independent Luna review of exact S2 delivery dcf094e7ffc7b3daae7a6bc085ceba18d7045444. 19/19 and 201 assertions passed. Cancellation, publication lease, immutable receipt, Range/HEAD, origin/request limits, stale revision, neutral identity, retention and cleanup verified. Hosted PR run 50575922658 succeeded without registry/Pages/deploy publication. No S3/S4 transition.
 
 ### S3 — Add the local batch workflow to the ordered Preview merge editor
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Make the local native lane explicit in the merge dialog and keep installed SDK selection honest. Keep File references and virtualize the large queue; use the shared translation and BEM/interaction models. Show progress and cancellation, represent unknown per-input geometry honestly, and restore the immutable final ranged PDF after reload. Avoid holding full output bytes or showing placeholder measurements as exact. Stage the viewer range candidate using its existing prepare/publish boundary; preserve prior view on failure and update range export identity only after successful publication. S2 implementation dependency is fulfilled by dcf094e7ffc7b3daae7a6bc085ceba18d7045444; actual independent Luna replay was 19/19, 201 assertions with exact source worker. Canonical S2 review remains pending because DelendAI cannot claim the already-held review unit; no review status is changed by this amendment.
@@ -73,15 +74,17 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `bun run typecheck` and `bun run validate` for the shared theme and navigation model."
 - ledger: {"activeMs":53074,"agent":"gpt-6.2-sol","at":"2026-12-20T04:03:56.074Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S3/merge-large-local-pdf-batches-in-preview-using","wallMs":767074}
 - shipped-in: `ec1ee97ade9c`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at ec1ee97ad, validate exit 0 and tests 41/43 claimed, no recorded run cited; acceptance 2/2: (1) Exact canonical 47ddeba5 run with release worker SHA a59f0a2e9ddf81ba3ae3bf72d24c64cad7b56749dcb3c9c5eac2742674561290, YAMPDF_HOME pinned and YAMPDF_ENGINE/YAM… (2) Exact S3 worktree ec1ee97ad: bun run typecheck passed and bun run validate passed. Owner/independent exact nine-file diff matches canonical delivery 47ddeba5. — Independent Luna review of exact S3 delivery ec1ee97ad and canonical 47ddeba5. Managed profile: pinned YAMPDF_HOME, release worker SHA a59f0a2e9ddf81ba3ae3bf72d24c64cad7b56749dcb3c9c5eac2742674561290, both engine overrides unset. Browser 41/43 with 2 declared skips and 261 assertions; model 6/6 with 35 assertions; typecheck and validate PASS. Controlled A/B showed the earlier debug-managed timeout was readiness-only: both baseline and candidate failed that slow profile, while release-managed and explicit-engine profiles passed. No S4 transition.
 
 ### S4 — Measure and certify a realistic large local Preview merge
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
+- **DependsOn**: [S3, S2]
+- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`
 - **Gate**: e2e
-- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload, native merge and first visible canvas separately, including output bytes, memory and disk peaks. Exercise an opt-in 150,000-entry stress and record what the host/browser actually supports. Public support claims must match evidence, with full ordering, editable-form and link checks in an appropriate mixed batch and independent native stress receipts linked separately.
+- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload and staging together, worker provision and identity hashing, native merge call, output hashing and input cleanup, and first visible canvas separately using optional internal onLocalMergeMetrics benchmark observations, consistent with the existing onMergeMetrics seam. Preserve public APIs and range transport. Retain output bytes, sampled process RSS and disk peaks. Exercise an opt-in 150,000-entry stress using the existing native rich corpus, framed payload admission within the unchanged 192 MiB ceiling, and the same independent full ordering, editable-form and link oracle as the native stress. Use real disk File selections in bounded browser picker batches. Public support claims must match evidence, with independent native stress receipts linked separately.
 - acceptance:
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts."
   - "Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log."
