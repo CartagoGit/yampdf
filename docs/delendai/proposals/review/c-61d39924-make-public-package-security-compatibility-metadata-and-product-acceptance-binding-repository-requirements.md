@@ -2,7 +2,7 @@
 id: c-61d39924
 title: "Make public package security, compatibility, metadata and product acceptance binding repository requirements"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-20
@@ -29,13 +29,17 @@ Owner explicitly requested 2026-12-21 that all public packages support the broad
 - global_gate: none
 
 ### S1 — Amend the single canonical policy for every released ecosystem and maintain the Rust core boundary
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `docs/delendai/AGENT-BOOTSTRAP.md`
 - **Gate**: type
 - **Decisions**: Add explicit product boundary: PDF generation, composition, inspection, signing, validation/security, resource/runtime engine lifecycle and protocol semantics derive from the shared Rust core/neutral contract. Idiomatic bindings handle transport/provisioning and expose host-appropriate API, owner-facing Preact and TypeScript/Bun apps/tools remain sanctioned and reuse shared core; audit and refactor duplicated product behavior rather than duplicate algorithms. Add release acceptance: independent versioned registry identity and metadata, canonical Pages and SDK source links, verified public install and actual PDF/render/export/CLI/Preview paths as applicable, certified oldest practical/current runtime and supported platform matrix, exact archive digests and provider or portable cryptographic provenance, signed dependency SBOM/worker manifest and verification guidance, negative cases and immutable evidence. Any missing failed or external provider-controlled field is explicit, never a false pass. Source of truth is canonical manifest/catalog and certified runtime/public receipts. Document legacy runtime interoperability separately from upstream support and preserve security. Existing owner authorization/approval boundaries preserved. Bootstrap only points to the canonical policy, no duplicated rule text.
 - acceptance:
   - "Run `bun run validate` and `git diff --check`; confirm there is one canonical requirement source referenced by agent bootstrap."
   - "Run `delendai proposals board` and review canonical public-matrix, provenance, runtime-floor and registry-metadata proposal coverage; create or amend any missing proposal before declaring closure."
+- ledger: {"activeMs":125606,"agent":"gpt-6.2-sol","at":"2026-12-20T23:57:20.606Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-61d39924-S1/distribution-quality-policy","wallMs":125606}
+- shipped-in: `91ad272e6fc2`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
