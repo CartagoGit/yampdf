@@ -2,7 +2,7 @@
 id: x-f5d1eadf
 title: "Bound owned repository test caches with lock-aware lifecycle cleanup"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-20
