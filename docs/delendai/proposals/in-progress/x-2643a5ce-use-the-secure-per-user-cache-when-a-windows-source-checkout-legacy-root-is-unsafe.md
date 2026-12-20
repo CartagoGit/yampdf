@@ -2,7 +2,7 @@
 id: x-2643a5ce
 title: "Use the secure per-user cache when a Windows source checkout legacy root is unsafe"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
