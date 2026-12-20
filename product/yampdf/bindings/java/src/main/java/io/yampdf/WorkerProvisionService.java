@@ -17,6 +17,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.AclEntry;
 import java.nio.file.attribute.AclEntryPermission;
+import java.nio.file.attribute.AclEntryFlag;
 import java.nio.file.attribute.AclEntryType;
 import java.nio.file.attribute.AclFileAttributeView;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -211,7 +212,9 @@ final class WorkerProvisionService {
             BasicFileAttributes info = Files.readAttributes(current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!info.isDirectory() || info.isSymbolicLink() || !current.toRealPath().equals(current.toAbsolutePath()))
                 throw new IOException("Unsafe worker cache directory");
-            if (!windows) {
+            if (windows) {
+                secureWindowsObject(current, owner, true);
+            } else {
                 UserPrincipal ancestorOwner = Files.getOwner(current, LinkOption.NOFOLLOW_LINKS);
                 int mode = (Integer) Files.getAttribute(current, "unix:mode", LinkOption.NOFOLLOW_LINKS);
                 if ((!ancestorOwner.equals(owner) && !ancestorOwner.getName().equals("root"))
@@ -229,24 +232,36 @@ final class WorkerProvisionService {
         return path.getFileSystem().getUserPrincipalLookupService().lookupPrincipalByName(System.getProperty("user.name"));
     }
 
+    private static boolean trustedWindowsPrincipal(UserPrincipal principal, UserPrincipal owner) {
+        String name = principal.getName().toUpperCase(Locale.ROOT);
+        return principal.equals(owner) || Set.of("NT AUTHORITY\\SYSTEM", "BUILTIN\\ADMINISTRATORS",
+            "NT SERVICE\\TRUSTEDINSTALLER").contains(name);
+    }
+
+    private static void secureWindowsObject(Path path, UserPrincipal owner, boolean ancestor) throws IOException {
+        UserPrincipal actualOwner = Files.getOwner(path, LinkOption.NOFOLLOW_LINKS);
+        if (!trustedWindowsPrincipal(actualOwner, owner)) throw new IOException("Foreign worker cache owner");
+        AclFileAttributeView view = Files.getFileAttributeView(path, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
+        if (view == null) throw new IOException("Worker cache ACL cannot be inspected");
+        Set<AclEntryPermission> writes = ancestor
+            ? Set.of(AclEntryPermission.DELETE, AclEntryPermission.DELETE_CHILD, AclEntryPermission.WRITE_ACL, AclEntryPermission.WRITE_OWNER)
+            : Set.of(AclEntryPermission.WRITE_DATA, AclEntryPermission.APPEND_DATA, AclEntryPermission.WRITE_ATTRIBUTES,
+                AclEntryPermission.WRITE_NAMED_ATTRS, AclEntryPermission.DELETE, AclEntryPermission.DELETE_CHILD,
+                AclEntryPermission.WRITE_ACL, AclEntryPermission.WRITE_OWNER);
+        for (AclEntry entry : view.getAcl()) {
+            if (entry.type() == AclEntryType.ALLOW && !entry.flags().contains(AclEntryFlag.INHERIT_ONLY)
+                && !trustedWindowsPrincipal(entry.principal(), owner)
+                && entry.permissions().stream().anyMatch(writes::contains)) throw new IOException("Worker cache ACL permits foreign writes");
+        }
+    }
+
     private static void privateDirectory(Path directory, UserPrincipal owner, boolean windows) throws IOException {
         if (!Files.getOwner(directory, LinkOption.NOFOLLOW_LINKS).equals(owner)) throw new IOException("Foreign worker cache directory");
         if (windows) {
-            AclFileAttributeView view = Files.getFileAttributeView(directory, AclFileAttributeView.class, LinkOption.NOFOLLOW_LINKS);
-            if (view == null) throw new IOException("Worker cache ACL cannot be inspected");
-            Set<AclEntryPermission> writes = Set.of(AclEntryPermission.WRITE_DATA, AclEntryPermission.APPEND_DATA,
-                AclEntryPermission.WRITE_ATTRIBUTES, AclEntryPermission.WRITE_NAMED_ATTRS, AclEntryPermission.DELETE,
-                AclEntryPermission.DELETE_CHILD, AclEntryPermission.WRITE_ACL, AclEntryPermission.WRITE_OWNER);
-            for (AclEntry entry : view.getAcl()) {
-                // System and administrator principals already have privileged access to this machine.
-                String principal = entry.principal().getName().toUpperCase(Locale.ROOT);
-                if (entry.type() == AclEntryType.ALLOW && !entry.principal().equals(owner)
-                    && !principal.equals("NT AUTHORITY\\SYSTEM") && !principal.equals("BUILTIN\\ADMINISTRATORS")
-                    && entry.permissions().stream().anyMatch(writes::contains)) throw new IOException("Worker cache ACL permits foreign writes");
-            }
+            secureWindowsObject(directory, owner, false);
         } else {
-            String mode = PosixFilePermissions.toString(Files.getPosixFilePermissions(directory, LinkOption.NOFOLLOW_LINKS));
-            if (mode.charAt(4) == 'w' || mode.charAt(7) == 'w') throw new IOException("Worker cache directory is writable by other users");
+            int mode = (Integer) Files.getAttribute(directory, "unix:mode", LinkOption.NOFOLLOW_LINKS);
+            if ((mode & 0022) != 0) throw new IOException("Worker cache directory is writable by other users");
         }
     }
 
@@ -255,6 +270,8 @@ final class WorkerProvisionService {
             BasicFileAttributes first = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!first.isRegularFile() || first.size() != asset.bytes() || !path.toRealPath().equals(path.toAbsolutePath())
                 || !Files.getOwner(path, LinkOption.NOFOLLOW_LINKS).equals(owner) || (!windows && !Files.isExecutable(path))) return false;
+            if (windows) secureWindowsObject(path, owner, false);
+            else if (((Integer) Files.getAttribute(path, "unix:mode", LinkOption.NOFOLLOW_LINKS) & 0022) != 0) return false;
             MessageDigest digest = sha256();
             try (FileChannel channel = FileChannel.open(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
                 ByteBuffer buffer = ByteBuffer.allocate(64 * 1024);
