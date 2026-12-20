@@ -1,11 +1,14 @@
 //! Engine discovery + provisioning check — Rust mirror of
 //! pinned policy and package-home layout.
-//! NEVER a PATH search, NEVER a download inside the core: the manager
-//! provisions explicitly (S7); the core resolves or fails honestly.
+//! No PATH search. Validated managed render requests may provision the exact
+//! pinned engine through the shared native manager.
 
-use std::path::{Path, PathBuf};
+use std::{path::{Path, PathBuf}, sync::atomic::AtomicBool, time::Instant};
 
 use crate::contract::errors_constant::{YamPdfError, ENGINE_UNAVAILABLE};
+use crate::contract::job_contract::EnginePolicy;
+use crate::engine::engine_manager_service;
+use crate::io::user_cache_service::offline_requested;
 
 fn engine_relative_path() -> Option<String> {
     crate::engine::engine_toolchain::host_target().map(crate::engine::engine_toolchain::archive_relative_path)
@@ -59,13 +62,17 @@ pub fn resolve_engine() -> Option<PathBuf> {
     // YAMPDF_CHROME is the binding-level override (ClientOptions.enginePath);
     // YAMPDF_ENGINE is the operator-level one. Both are explicit approvals.
     for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
-        if let Ok(env) = std::env::var(var) {
+        if let Some(env) = std::env::var_os(var) {
             let p = PathBuf::from(env);
             return if p.exists() { Some(p) } else { None };
         }
     }
+    if let Ok(candidate) = engine_manager_service::pinned_engine_candidate() {
+        if candidate.exists() { return Some(candidate); }
+    }
     let relative = engine_relative_path()?;
     let home = package_home();
+    if !engine_manager_service::engine_cache_uses_legacy_home(&home) { return None; }
     let local = home.join(&relative);
     if local.exists() { return Some(local); }
     let packaged = home.join("engine/chrome-headless-shell");
@@ -162,10 +169,14 @@ pub enum WorkerEngine {
 
 /// The engine the WORKER may run, and where it came from.
 pub fn worker_engine() -> WorkerEngine {
+    worker_engine_controlled(engine_manager_service::provisioning_deadline(), &AtomicBool::new(false))
+}
+
+fn worker_engine_controlled(deadline: Instant, cancel: &AtomicBool) -> WorkerEngine {
     // An explicit operator override stays an explicit approval: the
     // operator chose that binary.
     for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
-        if let Ok(env) = std::env::var(var) {
+        if let Some(env) = std::env::var_os(var) {
             let p = PathBuf::from(env);
             return if p.exists() {
                 WorkerEngine::Ready(ApprovedEngine::explicitly_approved(p))
@@ -184,7 +195,7 @@ pub fn worker_engine() -> WorkerEngine {
     // The managed cache is PROVEN before it is handed over: the activation
     // record must attest the pinned archive and version, and the binary's
     // digest must match the one recorded at activation.
-    match crate::engine::engine_manager_service::verify_managed_engine(&managed) {
+    match engine_manager_service::verify_managed_engine_controlled(&managed, deadline, cancel) {
         Ok(()) => WorkerEngine::Ready(ApprovedEngine {
             path: managed,
             source: EngineSource::VerifiedCache,
@@ -214,8 +225,29 @@ pub fn engine_available() -> bool {
 /// binary's digest must match the one recorded at activation. An
 /// unverifiable managed engine is an ERROR, never a render with an unchecked
 /// binary.
-pub(crate) fn ensure_engine_with_source(_policy: &str) -> Result<ApprovedEngine, YamPdfError> {
-    match worker_engine() {
+pub(crate) fn ensure_engine_with_source(policy: &str) -> Result<ApprovedEngine, YamPdfError> {
+    let policy = match policy {
+        "managed" => EnginePolicy::Managed,
+        "offline" => EnginePolicy::Offline,
+        _ => EnginePolicy::Pinned,
+    };
+    resolve_validated_engine(policy, engine_manager_service::provisioning_deadline(), &AtomicBool::new(false))
+}
+
+pub(crate) fn resolve_validated_engine(policy: EnginePolicy, deadline: Instant, cancel: &AtomicBool) -> Result<ApprovedEngine, YamPdfError> {
+    let offline = offline_requested(policy == EnginePolicy::Offline, std::env::var("YAMPDF_OFFLINE").ok().as_deref());
+    let managed = !offline && match policy {
+        EnginePolicy::Managed => true,
+        EnginePolicy::Omitted => !engine_manager_service::engine_cache_uses_legacy_home(&package_home()),
+        _ => false,
+    };
+    let explicit = ["YAMPDF_ENGINE", "YAMPDF_CHROME"].iter().any(|name| std::env::var_os(name).is_some());
+    let discovered = worker_engine_controlled(deadline, cancel);
+    if managed && !explicit && !matches!(discovered, WorkerEngine::Ready(_)) {
+        let path = engine_manager_service::ensure_pinned_engine_managed("managed", deadline, cancel)?;
+        return Ok(ApprovedEngine { path, source: EngineSource::VerifiedCache });
+    }
+    match discovered {
         WorkerEngine::Ready(engine) => Ok(engine),
         WorkerEngine::Unproven(error) => Err(error),
         WorkerEngine::Missing => Err(YamPdfError::new(

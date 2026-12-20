@@ -550,6 +550,8 @@ fn an_installed_worker_explains_missing_chromium_and_still_processes_pdfs() {
     let jobs = [
         pinned.clone(),
         offline.clone(),
+        render_job("managed"),
+        serde_json::json!({"contractVersion": 0, "operation": "render", "html": "<p>omitted</p>"}),
         serde_json::json!({"contractVersion": 0, "operation": "renderBatch", "documents": [pinned, offline]}),
         serde_json::json!({"contractVersion": 0, "operation": "inspect", "inputs": [fixture]}),
         serde_json::json!({"contractVersion": 0, "operation": "merge", "inputs": [fixture, fixture]}),
@@ -576,7 +578,7 @@ fn an_installed_worker_explains_missing_chromium_and_still_processes_pdfs() {
     assert!(output.status.success());
     let mut frames = output.stdout.as_slice();
     let mut missing_engine_message = None;
-    for operation in ["render", "render", "renderBatch"] {
+    for operation in ["render", "render", "render", "render", "renderBatch"] {
         let (header, payload) = next_frame(&mut frames);
         assert!(payload.is_empty());
         assert_eq!(header["ok"], false, "{header}");
@@ -603,6 +605,28 @@ fn an_installed_worker_explains_missing_chromium_and_still_processes_pdfs() {
     assert_eq!(header["kind"], "pdf", "{header}");
     assert!(merged.starts_with(b"%PDF-"));
     assert!(frames.is_empty());
+}
+
+#[test]
+fn managed_admission_validates_jobs_before_engine_selection() {
+    let cache = ManagedCache::new("managed-invalid");
+    let path = cache.home.join("missing-chromium");
+    let _home = EnvironmentGuard::set("YAMPDF_HOME", &cache.home);
+    let _override = EnvironmentGuard::set("YAMPDF_ENGINE", &path);
+    let malformed = [
+        serde_json::json!({"contractVersion": 0, "operation": "render", "enginePolicy": "managed", "html": 42}),
+        serde_json::json!({"contractVersion": 0, "operation": "renderBatch", "enginePolicy": "managed", "documents": [{"html":"a"}, {"html":"b", "size":"A5", "margin":"100mm"}]}),
+    ];
+    for input in malformed {
+        let header = header_of(&yampdf::worker_service::handle(&input.to_string(), None));
+        assert_eq!(header["code"], "INVALID_INPUT", "{header}");
+    }
+    let valid = serde_json::json!({"contractVersion": 0, "operation": "render", "enginePolicy": "managed", "html":"<p>a</p>"});
+    let header = header_of(&yampdf::worker_service::handle(&valid.to_string(), None));
+    assert_eq!(header["code"], "ENGINE_UNAVAILABLE", "{header}");
+    assert!(header["message"].as_str().unwrap().contains("YAMPDF_ENGINE"));
+    assert!(!cache.marker().exists(), "an invalid explicit override must not fall through");
+    cache.cleanup();
 }
 
 fn next_frame<'a>(frames: &mut &'a [u8]) -> (serde_json::Value, &'a [u8]) {
