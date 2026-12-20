@@ -80,12 +80,14 @@ jobs:
           CRATE_PR: ${{ inputs.promotion }}
         run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=bootstrap --publish > "$RUNNER_TEMP/crates-publication.json"
       - name: Exchange trusted publisher identity
+        id: crates-auth
         if: inputs.mode == 'oidc'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
       - name: Publish with trusted identity
         if: inputs.mode == 'oidc'
         env:
           GH_TOKEN: ${{ github.token }}
+          CARGO_REGISTRY_TOKEN: ${{ steps.crates-auth.outputs.token }}
           CRATE_TAG: ${{ inputs.tag }}
           CRATE_PR: ${{ inputs.promotion }}
         run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=oidc --publish > "$RUNNER_TEMP/crates-publication.json"
