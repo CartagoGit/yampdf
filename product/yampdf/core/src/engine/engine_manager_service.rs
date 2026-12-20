@@ -14,7 +14,7 @@ use std::process::{Child as BrowserChild, Stdio};
 use std::process::Command;
 #[cfg(windows)]
 use crate::io::windows_browser_service::BrowserChild;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 
@@ -29,7 +29,7 @@ use crate::engine::engine_service::package_home;
 use crate::engine::engine_toolchain::{archive_relative_path, host_target, manifest, Target};
 pub use crate::engine::engine_toolchain::{ENGINE_ARCHIVE_ROOT, ENGINE_EXECUTABLE, ENGINE_MAX_BYTES, ENGINE_SHA256, ENGINE_TARGET_SUPPORTED, ENGINE_URL, ENGINE_REVOKED, ENGINE_VERSION};
 use crate::contract::errors_constant::{
-    YamPdfError, ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, IO_ERROR, SECURITY_POLICY,
+    YamPdfError, CANCELLED, ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, IO_ERROR, SECURITY_POLICY,
 };
 
 #[path = "provision_lock_service.rs"]
@@ -53,6 +53,40 @@ const ENGINE_DIGEST_TIMEOUT_MS: u64 = 30_000;
 const ENGINE_DOWNLOAD_TIMEOUT_MS: u64 = 120_000;
 const ENGINE_CONNECT_TIMEOUT_MS: u64 = 30_000;
 const ENGINE_AUX_OUTPUT_BYTES: usize = 64 * 1024;
+const ENGINE_PROVISION_TIMEOUT: Duration = Duration::from_secs(420);
+
+#[derive(Clone, Copy)]
+struct ProvisionContext<'a> {
+    deadline: Instant,
+    cancel: Option<&'a AtomicBool>,
+}
+
+impl ProvisionContext<'_> {
+    fn default_budget() -> Self {
+        Self { deadline: Instant::now() + ENGINE_PROVISION_TIMEOUT, cancel: None }
+    }
+
+    fn checkpoint(&self) -> Result<(), YamPdfError> {
+        if self.cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
+            return Err(YamPdfError::new(CANCELLED, "engine", "engine provisioning cancelled"));
+        }
+        if Instant::now() >= self.deadline {
+            return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "engine provisioning deadline elapsed"));
+        }
+        Ok(())
+    }
+
+    fn phase_deadline(&self, ms: u64) -> Instant {
+        self.deadline.min(Instant::now() + Duration::from_millis(ms))
+    }
+
+    fn phase_timeout_ms(&self, ms: u64) -> Result<u64, YamPdfError> {
+        self.checkpoint()?;
+        let remaining = self.deadline.saturating_duration_since(Instant::now()).as_millis();
+        Ok((remaining.min(ms as u128) as u64).max(1))
+    }
+}
+
 
 /// Test-only refusal selector. It may mark the current pin as revoked, and
 /// only that refusal can be added. It never overrides `ENGINE_REVOKED` or
@@ -284,8 +318,9 @@ fn archive_error(message: impl Into<String>) -> YamPdfError {
 /// verifies header consistency (including duplicate central names) before
 /// any entry is written. Independently validate portable paths and the
 /// actual expanded byte count, not just central-directory declarations.
-fn safe_unzip_bounded(zip_path: &Path, dest: &Path, max_entries: usize, max_expanded: u64, deadline: Instant) -> Result<(), YamPdfError> {
+fn safe_unzip_bounded(zip_path: &Path, dest: &Path, max_entries: usize, max_expanded: u64, deadline: Instant, cancel: Option<&AtomicBool>) -> Result<(), YamPdfError> {
     let checkpoint = || {
+        if cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) { return Err(YamPdfError::new(CANCELLED, "engine", "engine extraction cancelled")); }
         if Instant::now() >= deadline {
             return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "engine extraction exceeded its deadline"));
         }
@@ -367,9 +402,9 @@ fn safe_unzip_bounded(zip_path: &Path, dest: &Path, max_entries: usize, max_expa
     checkpoint()
 }
 
-fn safe_unzip(zip_path: &Path, dest: &Path) -> Result<(), YamPdfError> {
+fn safe_unzip(zip_path: &Path, dest: &Path, context: ProvisionContext<'_>) -> Result<(), YamPdfError> {
     safe_unzip_bounded(zip_path, dest, ENGINE_MAX_ARCHIVE_ENTRIES, ENGINE_MAX_EXPANDED_BYTES,
-        Instant::now() + Duration::from_millis(ENGINE_DOWNLOAD_TIMEOUT_MS))
+        context.phase_deadline(ENGINE_DOWNLOAD_TIMEOUT_MS), context.cancel)
 }
 
 /// The digest the pin expects (an env override allows a mirror, the pin is
@@ -572,7 +607,8 @@ fn reap_verifier_bounded(child: &mut BrowserChild, max_wait: Duration) {
     }
 }
 
-fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfError> {
+fn run_engine_version(bin: &Path, operation: &str, context: ProvisionContext<'_>) -> Result<Vec<u8>, YamPdfError> {
+    context.checkpoint()?;
     let diagnostic_label = operation.replace('.', " ");
     let timeout_ms = operation_timeout_ms(
         "YAMPDF_ENGINE_VERIFY_TIMEOUT_MS",
@@ -587,8 +623,7 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
         "yampdf-{}-{timestamp:x}-{sequence:x}",
         std::process::id()
     );
-    let started = Instant::now();
-    let deadline = started + Duration::from_millis(timeout_ms);
+    let deadline = context.phase_deadline(timeout_ms);
     let mut child = start_engine_verifier(bin, &owner_marker).map_err(|error| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -628,7 +663,7 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
                 break None;
             }
         }
-        if Instant::now() >= deadline {
+        if Instant::now() >= deadline || context.cancel.is_some_and(|flag| flag.load(Ordering::Acquire)) {
             owned_tree.terminate();
             let _ = child.kill();
             reap_verifier_bounded(&mut child, Duration::from_millis(25));
@@ -664,6 +699,7 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
     let stdout = stdout_reader.finish(remaining_drain);
     let stderr = stderr_reader.finish(remaining_drain);
     owned_tree.terminate();
+    context.checkpoint()?;
     if stdout.overflow {
         return Err(YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -711,11 +747,16 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
 
 /// SHA-256 of a file on disk, hex-encoded.
 fn file_digest(path: &Path) -> Result<String, YamPdfError> {
+    file_digest_controlled(path, ProvisionContext::default_budget())
+}
+
+fn file_digest_controlled(path: &Path, context: ProvisionContext<'_>) -> Result<String, YamPdfError> {
+    context.checkpoint()?;
     let timeout_ms = operation_timeout_ms(
         "YAMPDF_ENGINE_DIGEST_TIMEOUT_MS",
         ENGINE_DIGEST_TIMEOUT_MS,
     );
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let deadline = context.phase_deadline(timeout_ms);
     let mut file = open_owned_regular_file(path)
         .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest open: {e}")))?;
     let metadata = file.metadata()
@@ -730,6 +771,7 @@ fn file_digest(path: &Path) -> Result<String, YamPdfError> {
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 65536];
     loop {
+        context.checkpoint()?;
         if Instant::now() >= deadline {
             return Err(YamPdfError::new(
                 ENGINE_UNAVAILABLE,
@@ -740,6 +782,7 @@ fn file_digest(path: &Path) -> Result<String, YamPdfError> {
         let n = file
             .read(&mut buf)
             .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest read: {e}")))?;
+        context.checkpoint()?;
         if n == 0 {
             break;
         }
@@ -785,6 +828,11 @@ fn read_lockfile(path: &Path) -> Option<Value> {
 /// comparison takes about a second: that second is the price of the
 /// guarantee, and the guarantee is not optional.
 fn verify_installed_at(bin: &Path, lock_path: &Path, expected_zip: &str) -> Result<(), YamPdfError> {
+    verify_installed_controlled(bin, lock_path, expected_zip, ProvisionContext::default_budget())
+}
+
+fn verify_installed_controlled(bin: &Path, lock_path: &Path, expected_zip: &str, context: ProvisionContext<'_>) -> Result<(), YamPdfError> {
+    context.checkpoint()?;
     let lock = read_lockfile(lock_path).ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -837,7 +885,7 @@ fn verify_installed_at(bin: &Path, lock_path: &Path, expected_zip: &str) -> Resu
     // comparison that would have caught it would never run. The engine is
     // 216 MB and the comparison takes about a second: that second is the
     // price of the guarantee, and the guarantee is not optional.
-    let current = file_digest(bin)?;
+    let current = file_digest_controlled(bin, context)?;
     if recorded_binary != current {
         return Err(YamPdfError::new(
             SECURITY_POLICY,
@@ -846,11 +894,11 @@ fn verify_installed_at(bin: &Path, lock_path: &Path, expected_zip: &str) -> Resu
         ));
     }
     // Only a binary whose digest matches the recorded one is executed.
-    verify_engine_version(bin, "engine.verify", "installed")
+    verify_engine_version(bin, "engine.verify", "installed", context)
 }
 
-fn verify_engine_version(bin: &Path, operation: &str, state: &str) -> Result<(), YamPdfError> {
-    let stdout = run_engine_version(bin, operation)?;
+fn verify_engine_version(bin: &Path, operation: &str, state: &str, context: ProvisionContext<'_>) -> Result<(), YamPdfError> {
+    let stdout = run_engine_version(bin, operation, context)?;
     let reported = String::from_utf8_lossy(&stdout);
     if !reported.contains(engine_version()) {
         return Err(YamPdfError::new(
@@ -913,10 +961,10 @@ pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
 }
 
 /// Download within a request budget and compute the archive hash before extraction.
-fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
-    let timeout_ms = operation_timeout_ms("YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS", ENGINE_DOWNLOAD_TIMEOUT_MS);
+fn download_verified(url: &str, dest: &Path, context: ProvisionContext<'_>) -> Result<String, YamPdfError> {
+    let timeout_ms = context.phase_timeout_ms(operation_timeout_ms("YAMPDF_ENGINE_DOWNLOAD_TIMEOUT_MS", ENGINE_DOWNLOAD_TIMEOUT_MS))?;
     let connect_ms = ENGINE_CONNECT_TIMEOUT_MS.min(timeout_ms);
-    crate::io::verified_download_service::download(
+    crate::io::verified_download_service::download_controlled(
         url,
         dest,
         crate::io::verified_download_service::DownloadPolicy {
@@ -929,6 +977,7 @@ fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
             expected_sha256: None,
             create_new: true,
         },
+        || context.checkpoint(),
     )
 }
 
@@ -1064,27 +1113,29 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
     if paths.legacy && (std::env::var_os("YAMPDF_ENGINE_URL").is_some() || std::env::var_os("YAMPDF_ENGINE_SHA256").is_some()) {
         let pin = require_host_target()?;
         let url = std::env::var("YAMPDF_ENGINE_URL").unwrap_or_else(|_| pin.url.clone());
-        return provision_engine(policy, paths, &url, &expected_digest());
+        return provision_engine(policy, paths, &url, &expected_digest(), ProvisionContext::default_budget());
     }
-    ensure_pinned_engine_managed(policy)
+    let cancel = AtomicBool::new(false);
+    ensure_pinned_engine_managed(policy, Instant::now() + ENGINE_PROVISION_TIMEOUT, &cancel)
 }
 
-pub(crate) fn ensure_pinned_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
+pub(crate) fn ensure_pinned_engine_managed(policy: &str, deadline: Instant, cancel: &AtomicBool) -> Result<PathBuf, YamPdfError> {
     let pin = require_host_target()?;
-    provision_engine(policy, engine_paths()?, &pin.url, &pin.sha256)
+    provision_engine(policy, engine_paths()?, &pin.url, &pin.sha256, ProvisionContext { deadline: deadline.min(Instant::now() + ENGINE_PROVISION_TIMEOUT), cancel: Some(cancel) })
 }
 
-fn provision_engine(policy: &str, paths: EnginePaths, url: &str, expected: &str) -> Result<PathBuf, YamPdfError> {
+fn provision_engine(policy: &str, paths: EnginePaths, url: &str, expected: &str, context: ProvisionContext<'_>) -> Result<PathBuf, YamPdfError> {
+    context.checkpoint()?;
     let offline = offline_requested(policy == "offline", std::env::var("YAMPDF_OFFLINE").ok().as_deref());
     let pin = require_host_target()?;
     // The status is a report for humans, not the proof. Hash the existing
     // binary before trusting it and avoid a second verification on the hot path.
     if paths.bin.exists() {
-        match verify_installed_at(&paths.bin, &paths.record, expected) {
+        match verify_installed_controlled(&paths.bin, &paths.record, expected, context) {
             Ok(()) if offline || owned_staging_directories(&paths.root).is_ok_and(|stages| stages.is_empty()) => return Ok(paths.bin),
             Ok(()) => {},
             Err(e) if offline => return Err(e),
-            Err(_) => wait_at_test_invalid_cache_barrier(&paths.root)?,
+            Err(_) => { context.checkpoint()?; wait_at_test_invalid_cache_barrier(&paths.root)?; },
         }
     }
     if offline {
@@ -1095,31 +1146,34 @@ fn provision_engine(policy: &str, paths: EnginePaths, url: &str, expected: &str)
     }
     let root = &paths.root;
     ensure_private_directory(root).map_err(|e| YamPdfError::new(SECURITY_POLICY, "engine", format!("unsafe engine cache directory: {e}")))?;
-    let _lock = provision_lock_service::acquire(root, Duration::from_secs(120))
-        .map_err(|error| activation_io("provisioning lock", error))?;
+    let _lock = provision_lock_service::acquire_controlled(root, Duration::from_millis(context.phase_timeout_ms(120_000)?), context.cancel)
+        .map_err(|error| context.checkpoint().err().unwrap_or_else(|| activation_io("provisioning lock", error)))?;
+    context.checkpoint()?;
     let target = root.join(&pin.archive_root);
     recover_engine_staging(&paths, &target).map_err(|e| activation_io("recover interrupted engine activation", e))?;
     // Another process may have activated a verified engine while this one waited.
-    if paths.bin.exists() && verify_installed_at(&paths.bin, &paths.record, expected).is_ok() {
+    if paths.bin.exists() && verify_installed_controlled(&paths.bin, &paths.record, expected, context).is_ok() {
         cleanup_engine_staging(root).map_err(|e| activation_io("clean stale engine staging", e))?;
         return Ok(paths.bin);
     }
     let staging = create_engine_staging(root).map_err(|e| activation_io("engine staging directory", e))?;
     let zip_path = staging.path().join("engine.zip");
-    let digest = download_verified(url, &zip_path)?;
+    context.checkpoint()?;
+    let digest = download_verified(url, &zip_path, context)?;
+    context.checkpoint()?;
     if digest != expected {
         return Err(YamPdfError::new(ENGINE_VERSION_MISMATCH, "engine", format!("checksum mismatch: expected {expected}, got {digest} — nothing activated")));
     }
     let extract = staging.path().join("extracted");
-    safe_unzip(&zip_path, &extract)?;
+    safe_unzip(&zip_path, &extract, context)?;
     let archive_path = archive_relative_path(pin);
     let new_bin = extract.join(&archive_path);
     if !new_bin.exists() {
         return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "archive does not contain the expected binary"));
     }
-    let binary_digest = file_digest(&new_bin)?;
-    verify_engine_version(&new_bin, "engine.provision", "provisioned")?;
-    if file_digest(&new_bin)? != binary_digest {
+    let binary_digest = file_digest_controlled(&new_bin, context)?;
+    verify_engine_version(&new_bin, "engine.provision", "provisioned", context)?;
+    if file_digest_controlled(&new_bin, context)? != binary_digest {
         return Err(YamPdfError::new(SECURITY_POLICY, "engine", "engine binary changed while verifying the staged activation"));
     }
     let lockfile = json!({
@@ -1138,6 +1192,7 @@ fn provision_engine(policy: &str, paths: EnginePaths, url: &str, expected: &str)
     // new candidate. Until this point, a failed download leaves previous bytes
     // and record intact.
     if target.exists() || paths.record.exists() { record_test_lifecycle("purge", root)?; }
+    context.checkpoint()?;
     activate_engine(&paths, &target, &extract.join(&pin.archive_root), &new_record, staging)?;
     if let Err(error) = cleanup_engine_staging(root) { eprintln!("[YamPdf engine] unable to clean a stale owned staging directory: {error}"); }
     Ok(paths.bin)
@@ -1225,7 +1280,7 @@ mod tests {
         zip_fixture(&archive, &[("engine/shell", &first), ("engine/locales/en.pak", b"pack")]);
         let out = temp.path().join("extract");
         let deadline = Instant::now() + Duration::from_secs(30);
-        safe_unzip_bounded(&archive, &out, 2, 65_541, deadline).unwrap();
+        safe_unzip_bounded(&archive, &out, 2, 65_541, deadline, None).unwrap();
         assert_eq!(fs::read(out.join("engine/shell")).unwrap(), first);
         assert_eq!(fs::read(out.join("engine/locales/en.pak")).unwrap(), b"pack");
         #[cfg(unix)]
@@ -1233,13 +1288,19 @@ mod tests {
             use std::os::unix::fs::PermissionsExt;
             assert_eq!(fs::metadata(out.join("engine/shell")).unwrap().permissions().mode() & 0o7777, 0o700);
         }
-        let error = safe_unzip_bounded(&archive, &temp.path().join("entry-limit"), 1, 65_541, deadline).unwrap_err();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("entry-limit"), 1, 65_541, deadline, None).unwrap_err();
         assert!(error.message.contains("too many entries"));
-        let error = safe_unzip_bounded(&archive, &temp.path().join("byte-limit"), 2, 65_540, deadline).unwrap_err();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("byte-limit"), 2, 65_540, deadline, None).unwrap_err();
         assert!(error.message.contains("expansion exceeds"));
-        let error = safe_unzip_bounded(&archive, &temp.path().join("deadline"), 2, 65_541, Instant::now()).unwrap_err();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("deadline"), 2, 65_541, Instant::now(), None).unwrap_err();
         assert!(error.message.contains("deadline"));
         assert!(!temp.path().join("deadline").exists());
+        let cancelled = AtomicBool::new(true);
+        let error = safe_unzip_bounded(&archive, &temp.path().join("cancelled"), 2, 65_541, deadline, Some(&cancelled)).unwrap_err();
+        assert_eq!(error.code, CANCELLED);
+        assert!(!temp.path().join("cancelled").exists());
+        let context = ProvisionContext { deadline, cancel: Some(&cancelled) };
+        assert_eq!(file_digest_controlled(&archive, context).unwrap_err().code, CANCELLED);
     }
 
     #[test]
@@ -1249,11 +1310,11 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(30);
         for (index, unsafe_name) in ["C:/outside", "engine/../outside", "engine/..\\outside", "engine/NUL.txt"].into_iter().enumerate() {
             zip_fixture(&archive, &[(unsafe_name, b"bad")]);
-            let error = safe_unzip_bounded(&archive, &temp.path().join(format!("bad-{index}")), 10, 1024, deadline).unwrap_err();
+            let error = safe_unzip_bounded(&archive, &temp.path().join(format!("bad-{index}")), 10, 1024, deadline, None).unwrap_err();
             assert!(error.message.contains("unsafe path"), "{}", error.message);
         }
         zip_fixture(&archive, &[("Engine/first", b"x"), ("engine/second", b"y")]);
-        let error = safe_unzip_bounded(&archive, &temp.path().join("case"), 10, 1024, deadline).unwrap_err();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("case"), 10, 1024, deadline, None).unwrap_err();
         assert!(error.message.contains("case-colliding"));
         zip_fixture(&archive, &[("engine/first", b"x"), ("engine/other", b"y")]);
         // Replace the same-length name in both local and central headers to
@@ -1271,13 +1332,13 @@ mod tests {
         }
         assert_eq!(replacements, 2);
         fs::write(&archive, bytes).unwrap();
-        let error = safe_unzip_bounded(&archive, &temp.path().join("duplicate"), 10, 1024, deadline).unwrap_err();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("duplicate"), 10, 1024, deadline, None).unwrap_err();
         assert!(error.message.contains("duplicate"));
         assert!(!temp.path().join("duplicate").exists());
         let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
         writer.add_symlink("engine/link", "../../outside", zip::write::SimpleFileOptions::default()).unwrap();
         writer.finish().unwrap();
-        let error = safe_unzip_bounded(&archive, &temp.path().join("symlink"), 10, 1024, deadline).unwrap_err();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("symlink"), 10, 1024, deadline, None).unwrap_err();
         assert!(error.message.contains("non-regular file"));
         assert!(!temp.path().join("symlink/engine/link").exists());
     }

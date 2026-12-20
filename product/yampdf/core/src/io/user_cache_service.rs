@@ -65,8 +65,22 @@ pub(crate) fn valid_member_path(name: &str) -> bool {
 /// Read-only check used before trusting cache paths, including an ancestor
 /// that might have been replaced by a symlink after activation.
 fn validate_directory_chain(path: &Path) -> io::Result<()> {
-    if !regular_directory(&fs::symlink_metadata(path)?) {
+    let metadata = fs::symlink_metadata(path)?;
+    if !regular_directory(&metadata) {
         return Err(io::Error::other("path contains a symlink or non-directory component"));
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let owner = metadata.uid();
+        let mode = metadata.permissions().mode();
+        // A sticky system directory such as /tmp cannot let another user
+        // replace this user's children. Other group/world-writable ancestors
+        // or ancestors owned by unrelated users are not safe cache roots.
+        if (owner != 0 && owner != unsafe { libc::geteuid() })
+            || (mode & 0o022 != 0 && mode & 0o1000 == 0) {
+            return Err(io::Error::other("cache ancestor is writable or owned by another user"));
+        }
     }
     if let Some(parent) = path.parent().filter(|parent| *parent != path) {
         validate_directory_chain(parent)?;
@@ -135,6 +149,7 @@ pub(crate) fn ensure_directory_chain(path: &Path) -> io::Result<()> {
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
             let parent = path.parent().ok_or_else(|| io::Error::other("invalid user cache path"))?;
             ensure_directory_chain(parent)?;
+            validate_directory_chain(parent)?;
             match TempDir::create_private_directory(path) {
                 Ok(()) => return Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
@@ -145,6 +160,7 @@ pub(crate) fn ensure_directory_chain(path: &Path) -> io::Result<()> {
     }
     if let Some(parent) = path.parent().filter(|parent| *parent != path) {
         ensure_directory_chain(parent)?;
+        validate_directory_chain(parent)?;
     }
     let metadata = fs::symlink_metadata(path)?;
     if !regular_directory(&metadata) {
@@ -198,6 +214,19 @@ mod tests {
         }
         assert!(valid_member_path("chrome-headless-shell-linux64/locales/en-US.pak"));
         assert!(valid_member_path("dart-sass/src/dart"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_writable_non_sticky_ancestor_is_refused_before_cache_creation() {
+        use std::os::unix::fs::PermissionsExt;
+        let temp = TempDir::create(&std::env::temp_dir(), "cache-parent-").unwrap();
+        let parent = temp.path().join("unsafe");
+        fs::create_dir(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o777)).unwrap();
+        let cache = parent.join("runtime-cache");
+        assert!(ensure_private_directory(&cache).is_err());
+        assert!(!cache.exists());
     }
 
     #[test]

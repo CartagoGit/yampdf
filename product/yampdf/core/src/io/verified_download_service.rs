@@ -312,11 +312,23 @@ pub(crate) fn download(
     destination: &Path,
     policy: DownloadPolicy<'_>,
 ) -> Result<String, YamPdfError> {
+    download_controlled(url, destination, policy, || Ok(()))
+}
+
+/// The engine supplies its overall provisioning checkpoint; the Sass caller
+/// continues to use its own bounded download with the same transport rules.
+pub(crate) fn download_controlled(
+    url: &str,
+    destination: &Path,
+    policy: DownloadPolicy<'_>,
+    checkpoint: impl Fn() -> Result<(), YamPdfError>,
+) -> Result<String, YamPdfError> {
+    checkpoint()?;
     let timeout = Duration::from_millis(policy.timeout_ms);
     let connect_ms = policy.connect_timeout_ms.min(policy.timeout_ms);
     let settings = TransportSettings::from_process_env()
         .map_err(|_| configuration_error(&policy, "download transport configuration is invalid"))?;
-    download_with_settings(url, destination, policy, &settings, timeout, Duration::from_millis(connect_ms))
+    download_with_settings(url, destination, policy, &settings, timeout, Duration::from_millis(connect_ms), checkpoint)
 }
 
 fn download_with_settings(
@@ -326,6 +338,7 @@ fn download_with_settings(
     settings: &TransportSettings,
     timeout: Duration,
     connect_timeout: Duration,
+    checkpoint: impl Fn() -> Result<(), YamPdfError>,
 ) -> Result<String, YamPdfError> {
     let deadline = Instant::now() + timeout;
     let timed_out = || YamPdfError::new(
@@ -353,6 +366,7 @@ fn download_with_settings(
         }
     };
     let check_deadline = || {
+        checkpoint()?;
         if Instant::now() >= deadline {
             Err(timed_out())
         } else {
@@ -459,6 +473,7 @@ fn download_with_settings(
     let mut received = 0u64;
     let mut chunk = [0u8; 65536];
     loop {
+        check_deadline()?;
         let n = reader.read(&mut chunk).map_err(|error| download_error("download read", &error))?;
         check_deadline()?;
         if n == 0 {
@@ -485,12 +500,14 @@ fn download_with_settings(
     if policy.expected_sha256.is_some_and(|expected| digest != expected) {
         return Err(YamPdfError::new(SECURITY_POLICY, policy.operation, "archive checksum mismatch"));
     }
+    check_deadline()?;
     cleanup
         .file
         .as_mut()
         .expect("download stage remains open")
         .sync_all()
         .map_err(|error| YamPdfError::new(IO_ERROR, policy.operation, format!("download sync: {error}")))?;
+    check_deadline()?;
     cleanup.keep = true;
     Ok(digest)
 }
@@ -758,11 +775,32 @@ mod tests {
             settings,
             Duration::from_secs(2),
             Duration::from_secs(1),
+            || Ok(()),
         )
     }
 
     fn fixture_path(name: &str) -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/download").join(name)
+    }
+
+    #[test]
+    fn cancellation_after_receiving_bytes_removes_private_download_stage() {
+        static BODY: [u8; 131_072] = [b'x'; 131_072];
+        let destination = TestDirectory::new();
+        let path = destination.path("cancelled.zip");
+        let fixture = HttpFixture::start(&BODY);
+        let mut policy = policy(None);
+        policy.max_bytes = BODY.len() as u64;
+        policy.expected_bytes = Some(BODY.len() as u64);
+        let error = download_with_settings(&fixture.url, &path, policy, &TransportSettings::default(), Duration::from_secs(2), Duration::from_secs(1), || {
+            if fs::metadata(&path).is_ok_and(|metadata| metadata.len() > 0) {
+                return Err(YamPdfError::new(crate::contract::errors_constant::CANCELLED, "engine", "cancelled test download"));
+            }
+            Ok(())
+        }).unwrap_err();
+        assert_eq!(error.code, "CANCELLED");
+        assert!(!path.exists());
+        assert_eq!(fixture.requests().len(), 1);
     }
 
     #[test]
