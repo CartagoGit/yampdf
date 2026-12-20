@@ -242,7 +242,7 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
         keys += (SIGNING_KEY,)
     env = {key: os.environ[key] for key in keys if key in os.environ}
     default_directory = _WORKING_DIRECTORY if _SOURCE_LAYOUT else Path.cwd()
-    if working_directory == "." and "YAMPDF_HOME" not in env:
+    if _WORKING_DIRECTORY != _ROOT and working_directory == "." and "YAMPDF_HOME" not in env:
         env["YAMPDF_HOME"] = str(default_directory)
     if engine_path:
         env["YAMPDF_CHROME"] = engine_path

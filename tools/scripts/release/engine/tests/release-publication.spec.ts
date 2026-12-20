@@ -157,3 +157,13 @@ test('tag writer refuses a newer live main before creating or pushing any tag', 
 		.toThrow(`not exact live origin/main ${newer}`);
 	expect(commands).toEqual([['ls-remote', '--heads', 'origin', 'refs/heads/main']]);
 });
+
+
+test('numeric Composer alias publication verifies exact commit and retries without duplicate metadata', async () => {
+ const alias: ReleaseNotice = { ...project, tag: '0.12.1', title: 'YamPdf Composer PHP 0.12.1' };
+ const { runner, changes } = fixture([], `${advertisement}\n${tagObject}\trefs/tags/${alias.tag}\n${revision}\trefs/tags/${alias.tag}^{}`);
+ expect((await publishReleaseNotices(runner, '.', 'Test/YamPdf', [alias], true)).map(row => row.action)).toEqual(['created']);
+ expect((await publishReleaseNotices(runner, '.', 'Test/YamPdf', [alias], true)).map(row => row.action)).toEqual(['existing']);
+ expect(changes).toHaveLength(1);
+ expect(changes[0]).toContain('--latest=false');
+});

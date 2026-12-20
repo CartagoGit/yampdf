@@ -9,20 +9,21 @@ import { renderNative, nativeVersion } from '../src/native.client.ts';
 import compatibility from '../../../../../releases/compatibility.json';
 import * as yampdf from '../src/index.ts';
 import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
-import { chromeTestPath, ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
+import { ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
 const { YamPdfBindingError } = yampdf;
 
 const root = join(import.meta.dir, '../../..');
 const repoRoot = resolve(root, '../..');
-const ENGINE = chromeTestPath(repoRoot);
+let ENGINE = '';
 const LIB = join(root, 'core/target/release/libyampdf.so');
-const opts = { chrome: ENGINE };
+const opts = { chrome: '' };
 const previousEngineScope = process.env.YAMPDF_TEST_ENGINE_SCOPE;
 const ENGINE_SCOPE = previousEngineScope ?? `ts-native-contract-${process.pid}-${Date.now()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
 beforeAll(() => {
-	ensureTestChrome(repoRoot);
+	ENGINE = ensureTestChrome(repoRoot);
+	opts.chrome = ENGINE;
 	if (!existsSync(LIB)) {
 		const r = spawnSync('cargo', ['build', '--release'], { cwd: join(root, 'core'), stdio: 'inherit', timeout: 300000 });
 		if (r.status !== 0) throw new Error('cargo build failed');

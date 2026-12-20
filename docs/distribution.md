@@ -120,15 +120,15 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Packagist derives the package version from the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
+YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Corrected releases derive the root package version from the PHP component and expose a plain numeric Composer alias, independent of the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
 
-Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then complete Packagist setup once.
+Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then verify the existing Packagist registration; submitting a second package is unnecessary.
 
-1. Sign in to Packagist with GitHub and select **Submit**.
-2. Enter `https://github.com/CartagoGit/yampdf` and submit it.
-3. Open `yampdf/yampdf`, verify that the project tag is indexed, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
+1. Sign in to Packagist with GitHub and open the existing `yampdf/yampdf` package.
+2. Confirm its source repository is `https://github.com/CartagoGit/yampdf`; keep the same repository and package.
+3. Open `yampdf/yampdf`, verify that the exact bare numeric PHP alias is indexed at the same certified commit as its php/v component tag, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
 
-After Packagist indexes the verified project tag, install it in a PHP, Symfony or Laravel project.
+Automatic indexing is authorized for the exact certified PHP alias once the compatible worker has passed ordinary default rendering proof. Verify the public release reference and run the real Composer consumer before correcting the erroneous historical package listings. Keep the existing repository registration. After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
 
 ```sh
 composer require yampdf/yampdf
@@ -177,3 +177,68 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ## Add a distribution target
 
 Add its release identity and path to the component catalog, then declare its archive format and registry in the distribution catalog. Pin the packaging tool in the cumulative toolbox. Add an exact artifact consumer proof before describing a platform as supported. Update the generated distribution surface from the catalog and ledger fields. An unverified package stays in rehearsal until the public install evidence can be recorded.
+
+## Independent PHP versions in the same repository
+
+When a newly certified core release supplies its public worker assets, run `bun run release:adopt-php-worker --tag=vPROJECT_VERSION` to verify the exact GitHub release manifest, checksums and build receipts. Add `--apply` inside the owned Delendai worktree to adopt a newer core. A project release carrying the same core leaves the PHP worker pin untouched. The release engine then computes the PHP version and generated core compatibility before its installed-default qualification.
+
+For corrected future PHP releases the root `composer.json` version is generated
+from the PHP component by the Release Engine. Consumers use the ordinary
+`yampdf/yampdf` package; no additional repository or branch is required.
+The canonical `php/vVERSION` tag and plain numeric `VERSION` Composer alias must
+point to the same certified main commit. The project keeps its independent
+`vPROJECT_VERSION` tag. Composer ignores a project tag whose numeric version
+disagrees with the explicit root PHP version. Release notes link all identities
+reciprocally; recording verifies the alias and preserves historical releases.
+
+The alias route is enabled by component registry metadata. Historical releases
+without that capability retain their original unversioned root metadata and tag
+behavior. A historical numeric tag without a root Composer manifest did not
+index this package. A historical package-bearing tag with an omitted or matching root version
+reserves its numeric identity and is rejected as a normalized collision. A tag
+with a different explicit PHP version is ignored by Composer and does not
+reserve that numeric identity; existing raw tags are never
+repointed. Prior public stable versions remain immutable even after maintainer
+soft-deletion. Public collision/deletion observations must remain separate from
+local Composer fixtures and must be reconciled before public correction.
+
+This change does not publish a corrected package or mutate the currently indexed
+Packagist versions. The owner can soft-delete incorrect historical Packagist
+listings after a corrected certified alias is available, preserving public Git
+history. Cold first-render provisioning has its own acceptance gates.
+
+Numeric Composer aliases now require `installed-default-render-v1` qualification.
+The offline release plan exposes `components[].composerAlias`; the durable
+release record uses `components.php.composerAlias` with `qualified` or `deferred`
+status, an explicit reason, and the exact adopted worker identity. A deferred
+PHP Git component release still gets its canonical primary tag and release
+notes, but no numeric alias. Retrying an already recorded deferred PHP version
+cannot add its alias later. Adopt the subsequently published worker manifest,
+bump PHP, and qualify that new version instead. Project-only changes do not
+bump PHP, rewrite the root PHP version, or create a new PHP alias.
+
+Run `bun tools/scripts/package/php-default-render-proof.script.ts --allow-downloads`
+in the committed candidate checkout. This creates a private exact Git ZIP and
+installs that archive with offline Composer using the one toolbox image. The
+runtime has a fresh private home/cache, no worker or renderer overrides, and
+uses only the packaged default path. Official worker/browser downloads require
+the explicit flag. The producer verifies the installed source reference,
+archive bytes, real A5 PDF and text, worker digest, activated browser executable
+and activation record against the adopted worker release's toolchain pin.
+It prints qualification JSON only after all checks pass; failures print no
+proof. Add `--record` to record successful measured evidence under
+`composerAliasQualifications.php.versions[PHP_VERSION]` in the release ledger;
+this refuses concurrent changes to the candidate HEAD or ledger. Review and
+commit that evidence before certification.
+Its source commit must remain an ancestor with identical PHP package inputs;
+recording the evidence does not require the ledger to contain its own SHA.
+
+Once the corrected certified alias exists publicly, verify a fresh exact-version
+`composer require yampdf/yampdf:PHP_VERSION` and default HTML rendering first.
+Only after that succeeds may the owner soft-delete precisely the previously
+observed wrong project-version listings. Then verify an unqualified
+`composer require yampdf/yampdf` and default HTML in another clean consumer.
+Higher wrong public versions otherwise prevent a meaningful unqualified check.
+These are distinct public observations; local candidate proof neither publishes
+nor declares Packagist availability. A clean actual npm default render remains
+required before proceeding to Python publication.

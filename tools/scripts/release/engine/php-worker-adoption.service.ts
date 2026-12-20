@@ -77,7 +77,7 @@ function phpDefinitionAt(revision: string, root: Root): ComponentDef {
 	return php;
 }
 
-function phpManifestPath(root: Root, revision?: string): string {
+export function phpManifestPath(root: Root, revision?: string): string {
 	const registry = revision ? loadRegistryAt(revision, root) : loadRegistry(root);
 	const php = registry?.components.php ?? (revision ? phpDefinitionAt(revision, root) : null);
 	if (!php) throw new Error('Release registry has no PHP component');

@@ -31,6 +31,7 @@ mod bulk_merge_service;
 pub use bulk_merge_service::{BulkMergeLimits, FileMergeReceipt, merge_files_to_path, merge_files_to_path_with_receipt};
 #[path = "pdf_service/large_repeat_service.rs"]
 mod large_repeat_service;
+pub(crate) use large_repeat_service::preflight_repeat_destination;
 pub use large_repeat_service::{LargeRepeatLimits, LargeRepeatResult, repeat_to_path};
 #[path = "pdf_service/repeat_link_service.rs"]
 mod repeat_link_service;

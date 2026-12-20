@@ -160,10 +160,17 @@ const previousDraftVersions = Object.fromEntries(Object.entries(ledger.versions)
 	.filter(([id, version]) => ledger.lastRelease?.versions?.[id] !== version));
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const { component: c, def, path, before, after } of prepared) {
-	if (before === after && ledger.versions[c.component] === c.nextVersion) continue;
+	if (before === after && ledger.versions[c.component] === c.nextVersion
+		&& (!def.composerVersionAlias || JSON.parse(readFileSync(join(ROOT, 'composer.json'), 'utf8')).version === c.nextVersion)) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {
 		if (path && after !== null && before !== after) writeFileSync(path, after);
+		if (def.composerVersionAlias) {
+			const rootComposerPath = join(ROOT, 'composer.json');
+			const adapter = JSON.parse(readFileSync(rootComposerPath, 'utf8'));
+			adapter.version = c.nextVersion;
+			writeFileSync(rootComposerPath, `${JSON.stringify(adapter, null, '\t')}\n`);
+		}
 		ledger.versions[c.component] = c.nextVersion;
 		// A Rust crate's lockfile pins the crate's OWN version: a manifest
 		// bump without regenerating it leaves `cargo check --locked`
