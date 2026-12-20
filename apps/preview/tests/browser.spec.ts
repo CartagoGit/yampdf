@@ -33,6 +33,25 @@ test('stylesheet fixture disposal waits for a server that is still starting', as
 	expect(existsSync(stylesheet.clientSourceRoot)).toBe(false);
 });
 
+test('Preview skip link is first keyboard target and focuses the workspace', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1280, 800);
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+		const firstFocus = await browser.client.evaluate(`({ className: document.activeElement?.className, href: document.activeElement?.getAttribute('href') })`);
+		expect(firstFocus).toEqual({ className: 'app-shell__skip', href: '#preview-content' });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+		await new Promise((resolve) => setTimeout(resolve, 50));
+		expect(await browser.client.evaluate('({ id: document.activeElement?.id, tabIndex: document.activeElement?.tabIndex })')).toEqual({ id: 'preview-content', tabIndex: -1 });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
 test('validated documentation links restore the operation SDK example, locale, and theme', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;

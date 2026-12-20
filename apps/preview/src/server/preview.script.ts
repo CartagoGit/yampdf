@@ -1094,7 +1094,7 @@ export async function createPreviewServer(opts: {
 						responsiveLogo: logoVariants.length > 0,
 						locale,
 						theme,
-						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace' }),
+						children: h('main', { id: 'preview-content', class: 'workspace app-shell__workspace', tabIndex: -1 }),
 					}));
 					const title = renderHtml(h('title', null, PREVIEW_CHROME_TRANSLATIONS.title[locale]));
 					const localizedHtml = html.replace('<html lang="en" data-theme="brand">', `<html lang="${locale}" data-theme="${theme}">`)
