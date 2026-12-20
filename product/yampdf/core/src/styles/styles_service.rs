@@ -205,7 +205,7 @@ fn compiler(root: &Path, offline: bool) -> Result<Compiler, YamPdfError> {
         });
     }
 
-    let offline = offline_requested(offline, std::env::var("YAMPDF_OFFLINE").ok().as_deref());
+    let offline = crate::io::user_cache_service::offline_requested(offline, std::env::var("YAMPDF_OFFLINE").ok().as_deref());
     let wrapper = root.join("tools/scripts/toolbox/sass-docker.script.ts");
     if development && !offline && wrapper.is_file() {
         return Ok(Compiler {
@@ -232,9 +232,6 @@ fn compiler(root: &Path, offline: bool) -> Result<Compiler, YamPdfError> {
     }
 }
 
-fn offline_requested(explicit: bool, environment: Option<&str>) -> bool {
-    explicit || environment.is_some_and(|value| matches!(value, "1" | "true" | "yes"))
-}
 
 fn resolve_style(file: &str, base_dir: Option<&str>) -> PathBuf {
     let p = Path::new(file);
