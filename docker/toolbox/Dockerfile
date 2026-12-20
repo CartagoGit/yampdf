@@ -260,3 +260,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libharfbuzz-subset0=6.0.0+dfsg-3 \
       poppler-utils=22.12.0-2+deb12u3 \
     && rm -rf /var/lib/apt/lists/*
+
+# Trusted publishing uses its own pinned tool venv in the ONE cumulative image.
+# Keep the existing SDK build/runtime Python environment unchanged; no publisher
+# credentials are available while this layer is built.
+COPY publisher-requirements.txt /tmp/yampdf-publisher-requirements.txt
+RUN python3 -m venv /opt/yampdf-publisher \
+    && /opt/yampdf-publisher/bin/python -m pip --isolated --disable-pip-version-check \
+      --no-cache-dir install --index-url https://pypi.org/simple --only-binary=:all: \
+      --require-hashes -r /tmp/yampdf-publisher-requirements.txt \
+    && /opt/yampdf-publisher/bin/python -m twine --version \
+    && rm -f /tmp/yampdf-publisher-requirements.txt

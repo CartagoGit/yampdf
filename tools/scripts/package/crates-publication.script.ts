@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { git, ROOT } from '../release/engine/git.helper.ts';
+import { verifyRegistryWorkflowSource } from '../release/release.script.ts';
 import { planRegistryPublication } from './registry-publication-plan.script.ts';
 import { cratePublishBody, publishCertifiedCrate } from './crates-publication.service.ts';
 
@@ -30,10 +31,8 @@ async function main() {
 		|| process.env.GITHUB_WORKFLOW_REF !== 'CartagoGit/yampdf/.github/workflows/publish-crates.yml@refs/heads/main')
 		throw new Error('Crate publication requires the owner-authorized canonical main workflow');
 	const workflowCommit = process.env.GITHUB_SHA ?? '';
-	if (!/^[0-9a-f]{40}$/u.test(workflowCommit) || git(['rev-parse', 'HEAD'], ROOT).trim() !== workflowCommit
-		|| git(['status', '--porcelain', '--untracked-files=no'], ROOT).trim()
-		|| git(['ls-remote', '--heads', 'origin', 'refs/heads/main'], ROOT).trim() !== `${workflowCommit}\trefs/heads/main`)
-		throw new Error('Current workflow source differs from canonical main');
+	const authority = verifyRegistryWorkflowSource(workflowCommit, 'core', 'publish-crates.yml', 'publish-crates');
+	git(['merge-base', '--is-ancestor', admitted.commit, authority.commit], ROOT);
 	const result = await publishCertifiedCrate(archive, admitted.version, artifact.sha256, mode, process.env.CARGO_REGISTRY_TOKEN ?? '');
 	console.log(JSON.stringify({ ...result, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
 		commit: admitted.commit, promotion: admitted.promotion, certifiedCandidate: admitted.certifiedCandidate,

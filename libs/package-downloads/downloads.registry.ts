@@ -130,6 +130,17 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 	return { version, tag: receipt.componentProjectTag, commit };
 }
 
+function pypiReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
+	return Boolean(receipt?.schemaVersion === 1 && receipt.kind === 'verified-pypi-publication' && receipt.registry === 'pypi'
+		&& packageName === 'yampdf' && receipt.package === packageName && receipt.version === version && receipt.commit === commit
+		&& typeof commit === 'string' && COMMIT.test(commit) && receipt.componentTag === `python/v${version}`
+		&& Array.isArray(receipt.files) && receipt.files.length === 2
+		&& receipt.files.every(file => typeof file?.sha256 === 'string' && SHA256.test(file.sha256))
+		&& receipt.publicConsumer && (receipt.publicConsumer as Record<string, unknown>).protocol === 'python-public-installed-default-render-v1'
+		&& (receipt.publicConsumer as Record<string, unknown>).commit === commit
+		&& (receipt.publicConsumer as Record<string, unknown>).version === version);
+}
+
 function npmPublicationIdentity(receipt: Record<string, unknown> | null) {
 	if (receipt && typeof receipt.version === 'string' && PROJECT_TAG.test(`v${receipt.version}`)
 		&& receipt.componentTag === `ts/v${receipt.version}` && typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
@@ -210,7 +221,7 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const matchedPackagist = registry === 'packagist' && componentId === 'php'
 			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
 		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
-			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : publishedVersion));
+			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
