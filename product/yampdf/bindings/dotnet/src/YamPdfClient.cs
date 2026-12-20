@@ -43,6 +43,8 @@ public sealed class YamPdfClient
         cancellationToken.ThrowIfCancellationRequested();
         if (fields["includeImageEvidence"]?.GetValueKind() == JsonValueKind.True)
             throw new YamPdfException("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence");
+        if (configuredWorker is null && (fields["html"] is not JsonValue html || !html.TryGetValue<string>(out var source) || string.IsNullOrWhiteSpace(source)))
+            throw new YamPdfException("INVALID_INPUT", operation, "render requires nonempty HTML");
         return ExecuteAsync(operation, "pdf", (JsonObject)fields.DeepClone(), cancellationToken);
     }
 
@@ -176,12 +178,12 @@ public sealed class YamPdfClient
     private async Task<ReadOnlyMemory<byte>> ExecuteAsync(string operation, string kind, ReadOnlyMemory<byte> request, CancellationToken cancellationToken, TimeSpan? operationTimeout = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var worker = await ResolveWorkerAsync(operation, cancellationToken).ConfigureAwait(false);
         if (request.Length > InlinePdfLimits.MaxRequestBytes)
             throw new YamPdfException("INVALID_INPUT", operation, "worker request exceeds its byte limit");
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout ?? operationTimeout ?? TimeSpan.FromMinutes(2));
+        var worker = await ResolveWorkerAsync(operation, deadline.Token).ConfigureAwait(false);
         var startInfo = new ProcessStartInfo(worker) {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
@@ -226,11 +228,9 @@ public sealed class YamPdfClient
     private async Task<string> ResolveWorkerAsync(string operation, CancellationToken cancellationToken)
     {
         if (configuredWorker is not null) return configuredWorker;
-        if (!string.Equals(operation, "render", StringComparison.Ordinal))
-            throw new YamPdfException("ENGINE_UNAVAILABLE", operation, "native worker is not installed; render HTML first to provision the managed worker");
-        try { return await WorkerProvisionService.ResolveAsync(cancellationToken).ConfigureAwait(false); }
+        try { return await WorkerProvisionService.ResolveAsync(true, cancellationToken).ConfigureAwait(false); }
         catch (OperationCanceledException) { throw; }
-        catch (Exception error) when (error is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or PlatformNotSupportedException)
         { throw new YamPdfException("ENGINE_UNAVAILABLE", operation, error.Message, error); }
     }
 
