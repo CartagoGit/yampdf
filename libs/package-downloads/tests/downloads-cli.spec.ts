@@ -78,6 +78,36 @@ test('a bare published pointer or a mismatched receipt cannot provide a registry
 	}
 });
 
+test('public Python and Rust links require exact independently released consumer receipts', () => {
+	const inputs = installationInputs();
+	const coreVersion = '0.15.0';
+	const pythonVersion = '0.12.3';
+	const coreReceipt = { schemaVersion: 1, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
+		version: coreVersion, commit: releaseCommit, componentTag: `core/v${coreVersion}`, archiveSha256: packageDigest,
+		publicProofSha256: packageDigest, publicConsumer: { kind: 'crates-public-default-consumer', version: coreVersion,
+			commit: releaseCommit, archiveSha256: packageDigest, defaultRender: true, inspectPages: 1, mergedPages: 2, save: true,
+			warmNetwork: 'none', cleanup: true } };
+	const pythonReceipt = { schemaVersion: 1, kind: 'verified-pypi-publication', registry: 'pypi', package: 'yampdf',
+		version: pythonVersion, pep440Version: pythonVersion, commit: releaseCommit, componentTag: `python/v${pythonVersion}`,
+		files: [{ sha256: packageDigest }, { sha256: packageDigest }], publicConsumer: { protocol: 'python-public-installed-default-render-v1',
+			version: pythonVersion, commit: releaseCommit } };
+	const state = { ...inputs.state, versions: { ...inputs.state.versions, core: coreVersion },
+		published: { ...inputs.state.published, core: coreVersion, python: pythonVersion },
+		components: { ...inputs.state.components, core: { releasedVersion: coreVersion, releasedCommit: releaseCommit, publishedVersion: coreVersion },
+			python: { releasedVersion: pythonVersion, releasedCommit: releaseCommit, publishedVersion: pythonVersion } },
+		publicationReceipts: { ...inputs.state.publicationReceipts, core: coreReceipt, python: pythonReceipt } };
+	const verified = { ...inputs, state: state as unknown as DistributionInputs['state'], manifests: { ...inputs.manifests,
+		[components.components.core.manifest]: { name: 'yampdf' } } };
+	expect(installDistribution('core', verified).installation).toEqual({ kind: 'published', version: coreVersion,
+		url: `https://crates.io/crates/yampdf/${coreVersion}`, command: `cargo add yampdf@=${coreVersion}` });
+	expect(installDistribution('python', verified).installation).toEqual({ kind: 'published', version: pythonVersion,
+		url: `https://pypi.org/project/yampdf/${pythonVersion}/`, command: `python -m pip install yampdf==${pythonVersion}` });
+	for (const core of [null, { ...coreReceipt, archiveSha256: 'bad' }, { ...coreReceipt, publicConsumer: { ...coreReceipt.publicConsumer, warmNetwork: 'bridge' } }]) {
+		const invalid = { ...verified, state: { ...state, publicationReceipts: { ...state.publicationReceipts, core } } as unknown as DistributionInputs['state'] };
+		expect(installDistribution('core', invalid)).toMatchObject({ identity: { published: false }, verifiedPublishedVersion: null, installation: { kind: 'source' } });
+	}
+});
+
 test('installation offers only an attached archive matching the exact component release', () => {
 	const archive = {
 		component: 'python', version: '0.12.3', componentTag: 'python/v0.12.3',

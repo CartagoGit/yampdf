@@ -141,6 +141,34 @@ function pypiReceipt(receipt: Record<string, unknown> | undefined, packageName: 
 		&& (receipt.publicConsumer as Record<string, unknown>).version === version);
 }
 
+function cratesReceipt(receipt: Record<string, unknown> | undefined, packageName: string | null, version: string | null, commit: string | undefined) {
+	const proof = receipt?.publicConsumer as Record<string, unknown> | undefined;
+	return Boolean(receipt?.schemaVersion === 1 && receipt.kind === 'verified-crates-publication' && receipt.registry === 'crates.io'
+		&& packageName === 'yampdf' && receipt.package === packageName && receipt.version === version && receipt.commit === commit
+		&& typeof commit === 'string' && COMMIT.test(commit) && receipt.componentTag === `core/v${version}`
+		&& typeof receipt.archiveSha256 === 'string' && SHA256.test(receipt.archiveSha256)
+		&& typeof receipt.publicProofSha256 === 'string' && SHA256.test(receipt.publicProofSha256)
+		&& proof?.kind === 'crates-public-default-consumer' && proof.version === version && proof.commit === commit
+		&& proof.archiveSha256 === receipt.archiveSha256 && proof.defaultRender === true && proof.inspectPages === 1
+		&& proof.mergedPages === 2 && proof.save === true && proof.warmNetwork === 'none' && proof.cleanup === true);
+}
+
+function publicInstallation(identity: PackageIdentity, version: string, receipt?: Record<string, unknown>): PackageInstallation | null {
+	const { registry, packageName, registryUrl } = identity;
+	if (!packageName || !registryUrl) return null;
+	switch (registry) {
+		case 'npm': return { kind: 'published', version, url: `${registryUrl}/v/${version}`, command: `npm install ${packageName}@${version}` };
+		case 'packagist': return { kind: 'published', version, url: registryUrl, command: `composer require ${packageName}:${version}` };
+		case 'pypi': {
+			const pep = receipt?.pep440Version;
+			if (typeof pep !== 'string' || pep !== version.replace(/-alpha\./u, 'a').replace(/-beta\./u, 'b')) return null;
+			return { kind: 'published', version, url: `${registryUrl}${pep}/`, command: `python -m pip install ${packageName}==${pep}` };
+		}
+		case 'crates.io': return { kind: 'published', version, url: `${registryUrl}/${version}`, command: `cargo add ${packageName}@=${version}` };
+		default: return null;
+	}
+}
+
 function npmPublicationIdentity(receipt: Record<string, unknown> | null) {
 	if (receipt && typeof receipt.version === 'string' && PROJECT_TAG.test(`v${receipt.version}`)
 		&& receipt.componentTag === `ts/v${receipt.version}` && typeof receipt.projectTag === 'string' && PROJECT_TAG.test(receipt.projectTag)
@@ -183,16 +211,14 @@ function installationForRelease(
 	releasedCommit: string | undefined,
 	publication: ReturnType<typeof npmPublicationIdentity>,
 	archive?: InstallArchiveReceipt,
+	verifiedReceipt?: Record<string, unknown>,
 ): PackageInstallation {
 	if (!carriedVersion || carriedVersion !== identity.releasedVersion || !PROJECT_TAG.test(`v${carriedVersion}`)
 		|| !releasedCommit || !COMMIT.test(releasedCommit)) return { kind: 'local', version: carriedVersion };
 	const componentTag = `${tagPrefix}${carriedVersion}`;
-	if (publication?.version === carriedVersion && publication.commit === releasedCommit && identity.packageName && identity.registryUrl) {
-		return {
-			kind: 'published', version: carriedVersion,
-			url: identity.registry === 'packagist' ? identity.registryUrl : `${identity.registryUrl}/v/${carriedVersion}`,
-			command: identity.registry === 'packagist' ? `composer require ${identity.packageName}:${carriedVersion}` : `npm install ${identity.packageName}@${carriedVersion}`,
-		};
+	if (publication?.version === carriedVersion && publication.commit === releasedCommit || verifiedReceipt?.version === carriedVersion && verifiedReceipt.commit === releasedCommit) {
+		const installation = publicInstallation(identity, carriedVersion, verifiedReceipt);
+		if (installation) return installation;
 	}
 	if (archive?.component === identity.componentId && archive.version === carriedVersion && archive.commit === releasedCommit
 		&& archive.componentTag === componentTag && ARCHIVE_NAME.test(archive.name) && SHA256.test(archive.sha256)) {
@@ -220,8 +246,10 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const compatibility = inputs.compatibility?.components[id];
 		const matchedPackagist = registry === 'packagist' && componentId === 'php'
 			? packagistPublicationIdentity(receipt, packageName, publishedVersion, componentState?.releasedVersion ?? null, componentState?.releasedCommit, compatibility?.coreVersion ?? null) : null;
+		const verifiedReceipt = (registry === 'pypi' && pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit)
+			|| registry === 'crates.io' && cratesReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit)) ? receipt : undefined;
 		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
-			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : registry === 'pypi' ? pypiReceipt(receipt, packageName, publishedVersion, componentState?.releasedCommit) : publishedVersion));
+			&& (registry === 'npm' ? matchedNpmReceipt : registry === 'packagist' ? matchedPackagist : verifiedReceipt));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
 		}
@@ -249,8 +277,8 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 			? publication : null;
 		return {
 			identity, configuredRegistry, plannedRegistry, carriedVersion, coreVersion: compatibility?.coreVersion ?? null,
-			verifiedPublishedVersion: exactPublication?.version ?? null,
-			installation: installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id]),
+			verifiedPublishedVersion: exactPublication?.version ?? (published && verifiedReceipt ? publishedVersion : null),
+			installation: installationForRelease(identity, carriedVersion, definition.tagPrefix, componentState?.releasedCommit, exactPublication, inputs.archiveReceipts?.[id], published ? verifiedReceipt : undefined),
 		};
 	});
 }
