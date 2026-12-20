@@ -144,7 +144,8 @@ if (($info['pages'] ?? 0) !== 1 || abs(($info['boxesMm'][0]['w'] ?? 0) - 148) > 
 	if (installedWorker.split(/[\\/]/u).pop() !== workerAsset.filename || statSize(installedWorker) !== workerAsset.bytes || digest(installedWorker) !== workerAsset.sha256) {
 		throw new Error('Managed worker differs from the certified worker manifest');
 	}
-	const engineCache = join(managedRoot, 'engine');
+	const engineRoot = process.platform === 'darwin' ? join(consumer, 'Library', 'Caches', 'yampdf') : managedRoot;
+	const engineCache = join(engineRoot, 'engine');
 	const lockFiles = filesUnder(engineCache).filter((path) => path.endsWith('engine.lock.json'));
 	if (lockFiles.length !== 1) throw new Error(`Expected one managed engine activation, found ${lockFiles.length}`);
 	const lockPath = lockFiles[0]!;
