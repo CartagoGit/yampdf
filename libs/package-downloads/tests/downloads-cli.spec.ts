@@ -418,7 +418,7 @@ function phpInstallationInputs(receipt: Record<string, unknown> | null = phpPubl
 			published: { ...inputs.state.published, php: '0.11.2' },
 			components: { ...inputs.state.components, php: { releasedVersion: '0.11.2', releasedCommit: releaseCommit, publishedVersion: '0.11.2' } },
 			publicationReceipts: { ts: npmPublication, ...(receipt ? { php: receipt } : {}) },
-		} as DistributionInputs['state'],
+		} as unknown as DistributionInputs['state'],
 		compatibility: { components: { ...inputs.compatibility!.components, php: { version: '0.11.2', coreVersion: '0.11.2' } } },
 	};
 }

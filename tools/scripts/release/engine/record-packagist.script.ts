@@ -16,7 +16,7 @@ interface Ledger {
 	publicationHistory?: Record<string, Record<string, PublicationReceipt>>;
 	registryObservations?: { packagist?: { schemaVersion: number; endpoint: string; package: string; latest?: PackagistObservation; reservations?: Reservation[] } };
 }
-type RegistryRead = typeof fetch;
+type RegistryRead = NonNullable<Parameters<typeof observePackagist>[1]>;
 const MAX_LEDGER_BYTES = 1024 * 1024;
 const MAX_RESERVATIONS = 1024;
 
