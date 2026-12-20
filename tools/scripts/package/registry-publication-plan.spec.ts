@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import distribution from '../../../releases/distribution.json';
 import state from '../../../releases/state.json';
 import { loadRegistry, ROOT } from '../release/engine/registry.helper.ts';
+import { applyBump, formatVersion, parseVersion } from '../release/engine/version.helper.ts';
 import { planRegistryPublication } from './registry-publication-plan.script.ts';
 
 const guide = readFileSync(join(ROOT, 'docs/distribution.md'), 'utf8');
@@ -67,6 +68,10 @@ test('Composer publication planning accepts only the recorded numeric and compon
 			mkdirSync(dirname(join(root, path)), { recursive: true });
 			copyFileSync(join(ROOT, path), join(root, path));
 		}
+		const registryPath = join(root, 'releases/components.json');
+		const registryFixture = JSON.parse(readFileSync(registryPath, 'utf8'));
+		delete registryFixture.components.php.composerAliasQualification;
+		writeFileSync(registryPath, JSON.stringify(registryFixture));
 		git('init', '-q');
 		git('config', 'user.name', 'YamPdf fixture');
 		git('config', 'user.email', 'fixture@example.invalid');
@@ -87,6 +92,31 @@ test('Composer publication planning accepts only the recorded numeric and compon
 		ledger.components.php.composerTag = ledger.lastRelease.tag.slice(1);
 		writeFileSync(ledgerPath, JSON.stringify(ledger));
 		await expect(planRegistryPublication('php', undefined, root)).rejects.toThrow('exact certified Composer alias');
+		const next = formatVersion(applyBump(parseVersion(version), 'patch', false));
+		registryFixture.components.php.composerAliasQualification = 'installed-default-render-v1';
+		writeFileSync(registryPath, JSON.stringify(registryFixture));
+		for (const path of ['composer.json', registryFixture.components.php.manifest]) {
+			const file = join(root, path);
+			const manifest = JSON.parse(readFileSync(file, 'utf8'));
+			manifest.version = next;
+			writeFileSync(file, JSON.stringify(manifest));
+		}
+		delete ledger.components.php.composerTag;
+		ledger.components.php.releasedVersion = next;
+		writeFileSync(ledgerPath, JSON.stringify(ledger));
+		git('add', '.');
+		git('commit', '-qm', 'Fixture deferred PHP release');
+		const deferredCommit = git('rev-parse', 'HEAD');
+		git('tag', '-a', `php/v${next}`, '-m', 'Deferred PHP component');
+		Object.assign(ledger.components.php, { releasedCommit: deferredCommit, composerAlias: { status: 'deferred', reason: 'Missing proof' } });
+		writeFileSync(ledgerPath, JSON.stringify(ledger));
+		const deferred = await planRegistryPublication('php', undefined, root);
+		expect(deferred.versionForRegistry).toBeNull();
+		expect(deferred.composerAliasQualification?.status).toBe('deferred');
+		expect(deferred.componentTag).toBe(`php/v${next}`);
+		ledger.components.php.composerTag = next;
+		writeFileSync(ledgerPath, JSON.stringify(ledger));
+		await expect(planRegistryPublication('php', undefined, root)).rejects.toThrow('deferred PHP release');
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}

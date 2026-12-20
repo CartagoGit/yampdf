@@ -6,6 +6,7 @@ import type state from '../../../releases/state.json';
 import { CANONICAL_RELEASE_REPOSITORY, resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
 import { composerTagAt, goModuleTagAt, loadRegistry, loadRegistryAt, ROOT } from '../release/engine/registry.helper.ts';
 import { git, tagRevision } from '../release/engine/git.helper.ts';
+import { composerAliasQualificationAt, type ComposerAliasQualification } from '../release/engine/composer-alias-qualification.service.ts';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { planRegistryReleaseAssets } from './registry-candidate.script.ts';
 
@@ -49,17 +50,28 @@ export async function planRegistryPublication(componentValue: string, candidate?
 	const registryWriteAuthorized = publisher.registryWriteAuthorized === true && definition.publishable && configuredRegistry === identity.registry;
 	const packageManifest = 'packageManifest' in publisher ? publisher.packageManifest : definition.manifest;
 	let composerTag: string | null = null;
+	let composerAliasQualification: ComposerAliasQualification | null = null;
 	if (publisher.mode === 'repository-index' && released?.releasedVersion && released.releasedCommit) {
 		const historical = loadRegistryAt(released.releasedCommit, root)?.components[component];
 		if (historical?.composerVersionAlias) {
-			const expected = composerTagAt(historical, released.releasedVersion, released.releasedCommit, root);
-			const recorded = 'composerTag' in released ? released.composerTag : null;
-			if (!expected || recorded !== expected || !componentTag
-				|| [expected, componentTag].some(tag => tagRevision(`refs/tags/${tag}`, root) !== released.releasedCommit
-					|| git(['cat-file', '-t', `refs/tags/${tag}`], root).trim() !== 'tag')) {
-				throw new Error('PHP registry version lacks its exact certified Composer alias');
+			if (!componentTag || tagRevision(`refs/tags/${componentTag}`, root) !== released.releasedCommit
+				|| git(['cat-file', '-t', `refs/tags/${componentTag}`], root).trim() !== 'tag') {
+				throw new Error('PHP registry plan lacks its exact certified component tag');
 			}
-			composerTag = expected;
+			composerAliasQualification = composerAliasQualificationAt(historical, released.releasedVersion, released.releasedCommit, root);
+			const recorded = 'composerTag' in released ? released.composerTag : null;
+			if (composerAliasQualification.status === 'deferred') {
+				if (recorded || tagRevision(`refs/tags/${released.releasedVersion}`, root) === released.releasedCommit) {
+					throw new Error('A deferred PHP release must not have a certified Composer alias');
+				}
+			} else {
+				const expected = composerTagAt(historical, released.releasedVersion, released.releasedCommit, root);
+				if (!expected || recorded !== expected || tagRevision(`refs/tags/${expected}`, root) !== released.releasedCommit
+					|| git(['cat-file', '-t', `refs/tags/${expected}`], root).trim() !== 'tag') {
+					throw new Error('PHP registry version lacks its exact certified Composer alias');
+				}
+				composerTag = expected;
+			}
 		}
 	}
 	const versionForRegistry = publisher.mode === 'repository-index' ? composerTag : identity.releasedVersion;
@@ -99,6 +111,7 @@ export async function planRegistryPublication(componentValue: string, candidate?
 		verifiedPublishedVersion,
 		componentTag,
 		composerTag,
+		composerAliasQualification,
 		moduleTag,
 		onboarding,
 		verifiedCandidate,
