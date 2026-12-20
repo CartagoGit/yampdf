@@ -53,4 +53,6 @@ test('PHP 7.4 production sources avoid PHP 8-only shims and parameter commas', a
 	expect(functionsSource).not.toContain("function str_starts_with(");
 	expect(functionsSource).not.toMatch(/\?Client \$client = null,\s*\)\s*:/u);
 	expect(workerSource).not.toContain('str_starts_with(');
+	expect(workerSource).toContain("$normalized[1] === ':'");
+	expect(workerSource).toContain("$normalized[2] === DIRECTORY_SEPARATOR");
 });
