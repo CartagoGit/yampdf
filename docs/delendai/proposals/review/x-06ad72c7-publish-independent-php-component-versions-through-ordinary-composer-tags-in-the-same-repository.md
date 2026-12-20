@@ -2,7 +2,7 @@
 id: x-06ad72c7
 title: "Publish independent PHP component versions through ordinary Composer tags in the same repository"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,13 +30,16 @@ Owner registered the real Packagist package and observed v0.27.0–v0.36.0 proje
 - global_gate: none
 
 ### S1 — Mechanically generate the root PHP version and certify a numeric alias within the same tag system
-- **Status**: pending
+- **Status**: review
 - **Files**: `composer.json`, `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/release-publication.service.ts`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `tools/scripts/package/composer-root-compatibility.spec.ts`, `docs/distribution.md`, `README.md`
 - **Gate**: e2e
 - **Decisions**: Derive the root Composer version directly from release engine PHP component manifest/ledger and preserve existing root PSR4/files layout; no independently edited version. Add explicit metadata to PHP component registry describing plain numeric Composer alias, never treat all project tags as PHP releases. Generate/check alias only when PHP changes and exact main candidate's root version/name/autoload matches nested component identity. Reuse existing tag planning/atomic push/idempotency/release-note relationship mechanisms, including reciprocal project/component/Composer aliases; alias points to same exact certified main merge, no detached distribution branch. Keep historical release records valid when old registry lacks alias capability; never repoint existing tag. Fail closed on each raw alias tag collision, each Composer-normalized identity collision with a different certified release, and each immutable or reserved prior public version number. New valid PHP release version must be collision-free; x13 S2/S3 live read-only public observation should provide authoritative collision/deletion inventory rather than hardcoded duplicate version table. General project tags carrying different explicit root PHP version are ignored by real Composer. Document existing erroneous Packagist versions can be soft-deleted after corrected certified alias available by owner, preserving public Git releases and history, no registry writes here. Coordinate x13 pending scopes, app-matrix component registry work and nonnpm publisher plan; no premature public tag creation.
 - acceptance:
   - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts tools/scripts/release/engine/tests/release-publication.spec.ts --bail`; actual offline Composer VCS fixture proves general project tag mismatch skipped and correct numeric PHP alias installs same certified commit, historical old project tag without manifest does not block same normalized alias, ordinary composer require identity and autoload work, duplicate raw/normalized or immutable historical wrong registry version blocked, no extra branch/repo."
   - "Run `bun run typecheck`, `bun run validate`, `bun tools/scripts/ci/workflows.script.ts` and release plan/prepare dry run; root PHP manifest version generated mechanically only when PHP version changes, alias notes/changelog links exact, original historical tags and prior receipts preserved. No public registry/tag mutation in tests."
+- shipped-in: `c88e9f377c4f`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Owner registered the real Packagist package and observed v0.27.0–v0.36.0 proje
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.1-sol","at":"2026-12-20T13:56:55.924Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.1-sol/x-06ad72c7-all/php-independent-packagist-version"}
+- ledger: {"activeMs":1125599,"agent":"gpt-6.1-sol","at":"2026-12-20T13:56:55.924Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.1-sol/x-06ad72c7-all/php-independent-packagist-version","wallMs":1125599}
