@@ -713,3 +713,101 @@ The browser receipts, independent oracles, nine direct receipts, direct harness
 and host measurements are retained under
 `.cache/yampdf/checkpoints/release-0.35.0/s1-*`. The exact matched synchronous
 baseline receipts are also retained there as `s1-s2-comparable-baseline-*`.
+
+### Bounded Pages tree and actual reader locality
+
+Proposal `v-1ce5b491` S2 compared the original flat Pages tree worker with the
+bounded fanout-128 worker on the same Preview source (`8d7359352`), staged
+upload implementation and batched client preparation. Each variant submitted
+real physical files through the browser picker and exact range publication.
+The baseline worker digest was `45c2ff8d59778efcfed09d747fe9f297a8de82b8f5f0f38bc875592b440c25ed`;
+the bounded worker digest was `30bcf9925ca8afab607bd0dcec0abc3a6ba8cb990fc8505a84f94c7248641626`
+from native source `99113c31df294c853a7540e8424ebe60881ff3ac`. Both were local
+binaries, using the same pinned Chromium 158.0.8127.107, PDF.js 6.5.438, Bun
+1.4.5, WSL2 Linux x64 and independent toolbox described above. The observed
+browser resource timing separates completed response bytes before document open
+from cumulative bytes at first canvas and at a real viewer jump to page 900
+or 135,000. The receipt includes requested byte intervals and response header
+intervals, along with full canvas RGBA hashes measured after the respective
+canvas timing observation.
+
+| Reader measurement | 1,000 flat | 1,000 bounded | 150,000 flat | 150,000 bounded |
+| --- | ---: | ---: | ---: | ---: |
+| Output bytes | 987,998 | 991,456 | 154,485,925 | 155,349,069 |
+| Tree depth / maximum fanout | 1 / 1,000 | 3 / 128 | 1 / 150,000 | 3 / 128 |
+| Completed ranges at document open | 2 | 2 | 295 | 58 |
+| Response body bytes at document open | 987,998 | 991,456 | 154,485,925 | 30,044,237 |
+| Completed ranges at first canvas | 2 | 2 | 295 | 297 |
+| Response body bytes at first canvas | 987,998 | 991,456 | 154,485,925 | 155,349,069 |
+| Transfer bytes at first canvas | 988,598 | 992,056 | 154,574,425 | 155,438,169 |
+| Document open (s) | 0.392 | 0.204 | 8.558 | 1.100 |
+| Open to first canvas (s) | 0.545 | 0.551 | 19.529 | 39.423 |
+| Headers to first canvas (s) | 1.023 | 0.803 | 28.096 | 40.529 |
+| Submit to first canvas (s) | 1.564 | 1.278 | 164.476 | 217.142 |
+| Deep page jump to actual canvas (s) | 0.268 | 0.071 | 0.119 | 0.088 |
+| Additional response bytes during jump | 0 | 0 | 0 | 0 |
+| Mounted sheets / canvases at deep jump | 7 / 1 | 7 / 1 | 7 / 1 | 7 / 1 |
+| Upload and private staging (s) | 0.146 | 0.197 | 66.254 | 100.340 |
+| Native worker invocation (s) | 0.144 | 0.106 | 12.234 | 15.167 |
+
+The 150,000-page bounded tree reduced response body bytes before document open
+by 80.6% and the observed open time by 87.1%, with a 0.56% increase in output
+size. This establishes reader locality during document open. In both rich
+corpora PDF.js then needed the complete file through the first annotated
+canvas. In the 150,000-page bounded case 239 more ranges and 125,304,832 body
+bytes completed after document open. The pinned PDF.js annotation parser
+waits for its global AcroForm `fieldObjects` collection, which walks all
+150,000 registered fields. The bound on page-tree fanout limits the initial
+page traversal while the global form graph remains. Initial visible-canvas
+latency was higher in this bounded run. These single observations took place
+on a shared host with changing filesystem, CPU and memory load. During the
+bounded run, separately observed host load rose from 8.33 at physical picker
+to 33.70 during staging, with available memory falling to about 2.3 GiB; it
+recovered before export. The staging and native call durations also varied.
+The measurements support retaining the page tree for document-open locality,
+without an established first-canvas or end-to-end speedup. Any later page
+window projection must preserve the exported publication and the actual
+widget appearances and inherited resources, with evidence of visual fidelity.
+
+| 150,000-file sampled process-tree RSS (bytes) | Flat | Bounded |
+| --- | ---: | ---: |
+| Browser overall | 3,714,076,672 | 3,738,791,936 |
+| Browser intake | 1,991,868,416 | 2,058,792,960 |
+| Browser client preparation | 3,681,927,168 | 3,738,791,936 |
+| Browser upload and merge | 3,613,814,784 | 3,716,059,136 |
+| Browser range viewer | 3,714,076,672 | 3,086,077,952 |
+| Browser export | 3,603,619,840 | 3,104,448,512 |
+| Preview and worker overall | 399,347,712 | 400,855,040 |
+
+The measured range-viewer browser peak was 16.9% lower, while overall browser
+peak RSS was slightly higher. RSS is sampled every 250 ms, sums owned process
+resident pages including shared pages, and is tagged with the approximate
+observed phase. Neither large deep jump lasted long enough to obtain a separate
+250 ms RSS sample. The exact strict 206 responses and bounded visible canvas
+count were maintained. Both large output PDFs matched their independently
+verified native-worker SHA-256 values, flat
+`85767c2ce15214b0667d58d61f2c5953e3f2d800de372115adef09335a8db718` and bounded
+`b5ef1082ed7264a4323aa9a70a75a2871c6b66eabf89bcda196851ca191d612c`. The 1,000
+page output hashes were `d9cd3b48ca56de1e51961c07f7ffdd8e2a482742008024cf7643ce8d132e0cc7`
+and `42a1b65c9e8c4f312bee21568aae463f6bdc4d82eed7278ce879e2e1317b0f04`.
+The same ordered fixture/framing digests were preserved within each pair.
+All four independent oracles verified every ordered page, its geometry,
+rotation, content markers, links, registered field values and widget
+appearance streams, as well as recursive page-tree counts and parent links.
+The 1,000-page cases used qpdf `--check` and Poppler text extraction with pypdf.
+The 150,000-page cases used qpdf page count and complete pypdf content-stream
+and structural verification. The separate native S1 attempts at large full
+qpdf validation and Poppler rasterization failed within their resource caps
+(exit 137 and timeout, respectively); no such full large validation is claimed.
+
+Actual full RGBA browser canvas digests matched between flat and bounded
+output on page 1 in both corpora (136 × 293 pixels,
+`940d1fcb80772d9e3f2ad4614571f413c15c8640e97bceb20f6ff2878fdbc560`), page
+900 (242 × 154 pixels,
+`6b5360276bbc24b07ca4fe7579344b1e8b73f8fa7f02934d24977b5d61b8d3c9`), and page
+135,000 (242 × 154 pixels,
+`4811fcd88365981b383fe9ebe2808a8cd893fb5482bf366edfd08a6ae354076a`). These
+were nonblank canvases rendered from the actual range publications after
+operating the viewer's page-jump control. The complete receipts, exported PDFs,
+ordered expectations, oracle outputs and gate logs are retained in
+`.cache/yampdf/checkpoints/release-0.35.0/v-1ce5b491-S2/{flat,balanced}/`.

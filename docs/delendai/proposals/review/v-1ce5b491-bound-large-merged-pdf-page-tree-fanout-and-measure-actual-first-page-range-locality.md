@@ -2,7 +2,7 @@
 id: v-1ce5b491
 title: "Bound large merged PDF page tree fanout and measure actual first-page range locality"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -46,9 +46,10 @@ Matched real 150,000 distinct-file browser baseline (same worker SHA 45c2ff8d...
 - review-implementer: gpt-6.2-sol
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at cef7378ddad4, validate exit 0 and tests 29/30 claimed, no recorded run cited; acceptance 3/3: (1) independently reran locked offline bulk_merge_service 7/7, large_repeat_service 1/1, worker_contract_spec 21 passed, 1 opt-in ignored, 0 failed; covers fanout/… (2) retained candidate worker SHA 30bcf9925ca8afab607bd0dcec0abc3a6ba8cb990fc8505a84f94c7248641626 at exact source 99113c31; hosted cumulative run 50593926075 succ… (3) retained balanced 1k oracle: 1000 pages, depth3/fanout128, qpdf check and full pypdf+Poppler semantics; flat legacy baseline passes same; negative mutations re… — Independent review against exact product source 99113c31df294c853a7540e8424ebe60881ff3ac and semantic oracle 8ef1bdfaece465688587bc4ef4101c9ca2b513b4, delivered by cef7378ddad43ccb4c7c88c4625a6b399c4031bb. Focused offline Rust suites passed 7/7, 1/1, and 21 pass/1 opt-in ignored. Retained 150k corpus/output receipts, full pypdf graph/page verification, qpdf page count, independent structural negative cases and hosted native platform success were inspected. Full 150k qpdf --check was killed at exit137 and Poppler raster timed out; neither is claimed. Native 1k qpdf/full semantics and flat-vs-balanced raster equality passed. Existing repeat output is byte-stable. No product edits or publication.
+- shipped-in: `cef7378ddad4`
 
 ### S2 — Quantify reader locality and isolate remaining global form costs
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
@@ -56,6 +57,10 @@ Matched real 150,000 distinct-file browser baseline (same worker SHA 45c2ff8d...
 - acceptance:
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` with opt-in real 150k rich corpus and same current baseline 1k/150k; independently verify all pages/order/geometry/forms/links/appearance and selected actual raster. Report honest phase range bytes and RSS, compare measured first-page latency and native cost."
   - "Run `bun run typecheck` and `bun run validate`; no claim that range support guarantees a partial fetch for all PDFs."
+- ledger: {"activeMs":236508,"agent":"gpt-6.2-sol","at":"2026-12-20T07:37:19.508Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-1ce5b491-S2/bound-large-merged-pdf-page-tree-fanout-and","wallMs":236508}
+- shipped-in: `d58e1552e279`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
