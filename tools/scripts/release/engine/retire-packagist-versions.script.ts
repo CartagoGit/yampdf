@@ -143,6 +143,7 @@ async function workerForReceipt(value: unknown, root: string, read: RegistryRead
 	const release = await jsonResponse(`https://api.github.com/repos/CartagoGit/yampdf/releases/tags/${worker.releaseTag}`, read);
 	if (release.tag_name !== worker.releaseTag || release.draft !== false || !Array.isArray(release.assets)) throw new Error('Official published worker metadata missing');
 	const assets = release.assets.map(consumerRecord).filter(asset => typeof asset.name === 'string' && /^yampdf-worker-/.test(asset.name));
+	if (assets.some(asset => typeof asset.digest !== 'string' || !/^sha256:[a-f0-9]{64}$/u.test(asset.digest))) throw new Error('Official worker SHA-256 digest unavailable');
 	const source = loadRegistryAt(worker.revision, root)?.components.core;
 	const cargo = source?.manifest && revisionFile(worker.revision, source.manifest, root);
 	const version = cargo && /^version\s*=\s*"([^"]+)"/mu.exec(cargo)?.[1];

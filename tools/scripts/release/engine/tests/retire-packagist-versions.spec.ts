@@ -1,13 +1,13 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, symlinkSync, utimesSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createFixture, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 import { git, ROOT } from '../git.helper.ts';
 import type { ComponentDef } from '../registry.helper.ts';
 import { phpAliasPackageFingerprint, type PhpDefaultRenderProof } from '../composer-alias-qualification.service.ts';
 import { applyRetirement, COMPOSER_METADATA, composerVersions, planRetirement } from '../retire-packagist-versions.script.ts';
-import { validatePublicConsumerReceipt } from '../../../package/public-consumer-receipt.service.ts';
+import { readPublicConsumerReceipt, validatePublicConsumerReceipt } from '../../../package/public-consumer-receipt.service.ts';
 import type { RegistryRead } from '../reconcile-packagist.script.ts';
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 function qualificationFixture() {
@@ -28,6 +28,9 @@ function qualificationFixture() {
 	write('package.json', { version: '9.0.0' });
 	const wrongRevision = commit('fixture historic wrong project Composer listing');
 	tag('v9.0.0', wrongRevision);
+	write('package.json', { version: '9.0.1' });
+	const secondWrongRevision = commit('fixture second historic wrong listing');
+	tag('v9.0.1', secondWrongRevision);
 	write('package.json', { version: FIXTURE_PROJECT_TAG.slice(1) });
 	write('core/toolchain/chrome-headless-shell.json', { version: 'fixture-browser', revoked: [], targets: { 'linux-x64-glibc': { sha256: 'e'.repeat(64), archiveRoot: 'fixture-browser', executable: 'browser' } } });
 	const workerRevision = commit('chore(release): fixture published worker');
@@ -60,13 +63,13 @@ function qualificationFixture() {
 		engineActivation: { version: 'fixture-browser', platform: 'linux-x64-glibc', archiveSha256: 'e'.repeat(64), binarySha256: 'f'.repeat(64), recordJson: JSON.stringify({ version: 'fixture-browser', sha256: 'e'.repeat(64), binarySha256: 'f'.repeat(64) }), recordSha256: digest(JSON.stringify({ version: 'fixture-browser', sha256: 'e'.repeat(64), binarySha256: 'f'.repeat(64) })), cacheRelativePath: 'runtime-cache/yampdf/engine/fixture-browser/linux-x64-glibc/engine.lock.json', executableRelativePath: 'runtime-cache/yampdf/engine/fixture-browser/linux-x64-glibc/fixture-browser/browser' },
 		consumer: { runtime: 'synthetic PHP fixture', installedReference: source, installedRootComposerSha256: digest(readFileSync(join(fixture.root, 'composer.json'), 'utf8')), archiveFormat: 'zip', defaultHtml: 'passed', coldCache: true, engineOverride: false, workerOverride: false, pages: 1, pdfSha256: 'c'.repeat(64), qpdf: 'passed', textOracle: 'passed', cleanup: 'passed' },
 	};
-	return { ...fixture, registry, php, source, proof, write, commit, tag, run, workerRevision, wrongRevision };
+	return { ...fixture, registry, php, source, proof, write, commit, tag, run, workerRevision, wrongRevision, secondWrongRevision };
 }
 function ledgerWithProof(proof: PhpDefaultRenderProof, component?: unknown) {
 	return { versions: { core: '0.2.0', lib: '0.1.0', php: proof.version }, published: {}, components: component ? { php: component } : {}, lastRelease: { versions: { core: '0.1.0', lib: '0.1.0', php: '0.1.0' } }, composerAliasQualifications: { php: { versions: { [proof.version]: proof } } } };
 }
 
-function cleanupFixture() {
+function cleanupFixture(second = false) {
 	const fixture = qualificationFixture();
 	fixture.write('releases/state.json', ledgerWithProof(fixture.proof));
 	const phpCommit = fixture.commit('fixture qualified Composer release');
@@ -75,6 +78,7 @@ function cleanupFixture() {
 	fixture.run('update-ref', 'refs/remotes/origin/main', phpCommit);
 	fixture.write('releases/state.json', { registryObservations: { packagist: { schemaVersion: 1, endpoint: 'https://packagist.org/packages/yampdf/yampdf.json', package: 'yampdf/yampdf', reservations: [
 		{ version: 'v9.0.0', normalized: '9.0.0.0', sourceReference: fixture.wrongRevision, distReference: fixture.wrongRevision, firstObservedAt: new Date().toISOString(), firstBodySha256: 'a'.repeat(64) },
+		...(second ? [{ version: 'v9.0.1', normalized: '9.0.1.0', sourceReference: fixture.secondWrongRevision, distReference: fixture.secondWrongRevision, firstObservedAt: new Date().toISOString(), firstBodySha256: 'a'.repeat(64) }] : []),
 	] } } });
 	fixture.commit('fixture reviewed immutable observation ledger');
 	const worker = JSON.parse(readFileSync(join(fixture.root, 'bindings/php/src/worker-assets.json'), 'utf8'));
@@ -92,16 +96,20 @@ function cleanupFixture() {
 	};
 	const phpProof = receipt('php');
 	const npmProof = receipt('npm');
-	const state = { present: true, remove: true, deleteStatus: 204, stale: false, wrongSource: false, secretFailure: false };
+	const state = { present: true, secondPresent: second, failSecond: false, remove: true, deleteStatus: 204, stale: false, wrongSource: false, secretFailure: false };
 	const calls: Array<{ url: string; method: string; auth: boolean }> = [];
 	const row = (version: string, commit: string) => ({ name: 'yampdf/yampdf', version, version_normalized: `${version.replace(/^v/u, '')}.0`, source: source(commit), dist: dist(commit) });
-	const rows = () => [row('0.1.1', phpCommit), ...(state.present ? [row('v9.0.0', state.wrongSource ? fixture.workerRevision : fixture.wrongRevision)] : []), row('v10.0.0', fixture.workerRevision), { version: 'dev-main' }];
+	const rows = () => [row('0.1.1', phpCommit), ...(state.present ? [row('v9.0.0', state.wrongSource ? fixture.workerRevision : fixture.wrongRevision)] : []), ...(state.secondPresent ? [row('v9.0.1', fixture.secondWrongRevision)] : []), row('v10.0.0', fixture.workerRevision), { version: 'dev-main' }];
 	const read: RegistryRead = async (url, options) => {
 		calls.push({ url, method: options.method ?? 'GET', auth: new Headers(options.headers).has('authorization') });
 		if (options.method === 'DELETE') {
 			if (state.secretFailure) throw new Error('Bearer synthetic-user:NEVER_LOG_THIS_SECRET');
-			if (state.remove && [204, 404].includes(state.deleteStatus)) state.present = false;
-			return new Response(null, { status: state.deleteStatus });
+			const secondTarget = url.endsWith('/v9.0.1');
+			const status = secondTarget && state.failSecond ? 403 : state.deleteStatus;
+			if (state.remove && [204, 404].includes(status)) {
+				if (secondTarget) state.secondPresent = false; else state.present = false;
+			}
+			return new Response(null, { status });
 		}
 		const headers = { date: new Date().toUTCString(), age: state.stale ? '301' : '0' };
 		if (url === COMPOSER_METADATA) return new Response(JSON.stringify({ packages: { 'yampdf/yampdf': rows() } }), { headers });
@@ -185,3 +193,44 @@ test('Composer minifier expansion preserves references, rejects __unset identity
 	await expect(composerVersions(async () => new Response(JSON.stringify({ minified: 'unknown', packages: {} }), { headers: { date: new Date().toUTCString() } }))).rejects.toThrow('Unsupported');
 	await expect(composerVersions(async () => new Response(JSON.stringify({ minified: 'composer/2.0', packages: { 'yampdf/yampdf': [entries[0], { ...entries[1], source: '__unset' }] } }), { headers: { date: new Date().toUTCString() } }))).rejects.toThrow();
 });
+
+test('partial multi-version results retain the first confirmed success and stop on the second failure', async () => {
+	const fixture = cleanupFixture(true);
+	try {
+		const plan = await planRetirement(fixture.root, 'v0.2.0', fixture.phpProof, fixture.npmProof, fixture.read);
+		fixture.state.failSecond = true;
+		const result = await applyRetirement(plan, fixture.read, credentials);
+		expect(result).toMatchObject({ status: 'stopped', completed: [{ version: 'v9.0.0', status: 'removed' }], failedVersion: 'v9.0.1' });
+		expect(fixture.state.present).toBe(false);
+		expect(fixture.state.secondPresent).toBe(true);
+		expect(fixture.calls.filter(call => call.method === 'DELETE').map(call => call.url)).toEqual([
+			'https://packagist.org/api/packages/yampdf/yampdf/versions/v9.0.0',
+			'https://packagist.org/api/packages/yampdf/yampdf/versions/v9.0.1',
+		]);
+	} finally { fixture.cleanup(); }
+}, 30_000);
+
+test('public receipts require actual oracle, worker and engine fields; stale and symlink receipt files are refused', () => {
+	const fixture = cleanupFixture();
+	try {
+		const proof = fixture.phpProof;
+		const expected = { kind: 'php' as const, version: '0.1.1', commit: fixture.phpCommit, worker: fixture.worker,
+			engine: { version: 'fixture-browser', archiveSha256: 'e'.repeat(64) } };
+		expect(validatePublicConsumerReceipt(proof, expected).sha256).toHaveLength(64);
+		for (const changed of [
+			{ ...proof, cold: { ...proof.cold, pages: 2 } },
+			{ ...proof, warm: { ...proof.warm, noWorkerProcessRemained: false } },
+			{ ...proof, cold: { ...proof.cold, text: 'inspect only' } },
+			{ ...proof, worker: { ...proof.worker, sha256: 'b'.repeat(64) } },
+			{ ...proof, engine: { ...proof.engine, archiveSha256: 'b'.repeat(64) } },
+			{ ...proof, registry: { ...proof.registry, source: { type: 'git', url: 'file:///local-candidate', reference: fixture.phpCommit } } },
+		]) expect(() => validatePublicConsumerReceipt(changed, expected)).toThrow();
+		const path = join(fixture.root, 'public-proof.json');
+		writeFileSync(path, JSON.stringify(proof));
+		expect(readPublicConsumerReceipt(path)).toEqual(proof);
+		symlinkSync(path, `${path}.link`);
+		expect(() => readPublicConsumerReceipt(`${path}.link`)).toThrow('regular file');
+		utimesSync(path, new Date(0), new Date(0));
+		expect(() => readPublicConsumerReceipt(path)).toThrow('fresh');
+	} finally { fixture.cleanup(); }
+}, 30_000);
