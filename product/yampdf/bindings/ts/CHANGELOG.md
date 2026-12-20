@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: npm);
 nothing here is typed by hand.
 
+## 0.16.1 - 2026-12-20
+
+### Fixed
+
+- Verify real engine cache before packaged Preview proof
+
 ## 0.16.0 - 2026-12-20
 
 ### Compatibility

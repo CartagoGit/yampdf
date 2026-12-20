@@ -10,11 +10,14 @@ only, then `develop` rehydrated.
 
 Lifecycle stage: pre-alpha.
 
+- YamPdf TypeScript/JavaScript binding 0.16.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
 - YamPdf PHP binding 0.13.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf local script runner 0.1.20. See [component changelog](apps/runner/CHANGELOG.md).
 - YamPdf package downloads 0.1.7. See [component changelog](apps/downloads/CHANGELOG.md).
 
 ### Fixed
 
+- Verify real engine cache before packaged Preview proof
 - Adopt certified managed-renderer worker
 
 ## [0.37.0] - 2026-12-20
