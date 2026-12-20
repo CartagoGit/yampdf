@@ -11,14 +11,15 @@ import { planRegistryPublication } from './registry-publication-plan.script.ts';
 
 const guide = readFileSync(join(ROOT, 'docs/distribution.md'), 'utf8');
 
-test('publisher catalog describes every candidate without enabling another registry', async () => {
+test('publisher catalog describes every candidate with exact owner-authorized registries', async () => {
 	expect(Object.keys(distribution.publishers).sort()).toEqual(Object.keys(distribution.candidateFormats).sort());
 	for (const component of Object.keys(distribution.publishers)) {
 		const plan = await planRegistryPublication(component);
 		expect(plan.action).toBe('read-only-registry-publication-plan');
 		expect(plan.onboarding.owner).toBe('CartagoGit');
 		expect(plan.onboarding.repository).toBe('yampdf');
-		expect(plan.onboarding.registryWriteAuthorized).toBe(['ts', 'python', 'core'].includes(component));
+		const definition = loadRegistry(ROOT).components[component]!;
+		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[component as keyof typeof distribution.publishers].registryWriteAuthorized && definition.publishable && plan.configuredRegistry === plan.registry);
 		expect(plan.verifiedCandidate).toBeNull();
 		const { workflow, environment } = plan.onboarding;
 		if (workflow && environment) {
@@ -45,10 +46,13 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	const java = await planRegistryPublication('java');
 	expect(java.onboarding).toMatchObject({ package: 'io.yampdf:yampdf-java', namespace: 'io.yampdf', workflow: 'publish-maven.yml' });
 	for (const plan of [go, dotnet, java]) {
-		expect(plan.configuredRegistry).toBeNull();
-		expect(plan.verifiedPublishedVersion).toBeNull();
-		expect(plan.onboarding.registryWriteAuthorized).toBe(false);
+		const definition = loadRegistry(ROOT).components[plan.component]!;
+		expect(plan.configuredRegistry === definition.registry).toBe(true);
+		if (!state.components[plan.component].publishedVersion) expect(plan.verifiedPublishedVersion).toBeNull();
+		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[plan.component].registryWriteAuthorized && definition.publishable && plan.configuredRegistry === plan.registry);
 	}
+	expect(go.configuredRegistry).toBe('go-modules');
+	expect(go.onboarding.registryWriteAuthorized).toBe(false);
 });
 
 test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {

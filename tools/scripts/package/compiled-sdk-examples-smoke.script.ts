@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Exercise the exact copyable examples in an external, network-isolated consumer.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync, realpathSync } from 'node:fs';
+import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, readdirSync, realpathSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
@@ -89,6 +89,7 @@ try {
 			mkdirSync(classes);
 			docker(compiled, ['javac', '--release', '17', '-proc:none', '-cp', jackson, '-d', classes,
 				...readdirSync(javaSource).filter((file) => file.endsWith('.java')).map((file) => join(javaSource, file))]);
+			cpSync(join(sdk, 'src/main/resources'), classes, { recursive: true });
 			docker(compiled, ['jar', '--create', '--file', javaJar, '-C', classes, '.']);
 		}
 		for (const operation of Object.keys(binding.operations)) {

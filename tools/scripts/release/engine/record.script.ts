@@ -72,7 +72,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 	if (version === '0.0.0' && !def.publishable) continue;
 	versions[id] = version;
 	const working = workingRegistry.components[id];
-	if (working?.manifest && working.versionField) {
+	if (working?.versionSource !== 'ledger' && working?.manifest && working.versionField) {
 		carriedVersions[id] = canonicalManifestVersion(
 			readManifestVersion(readFileSync(join(ROOT, working.manifest), 'utf8'), working), working.kind,
 		);
@@ -87,10 +87,16 @@ for (const [id, def] of Object.entries(registry.components)) {
 	const version = versions[id]!;
 	const componentTag = `${def.tagPrefix}${version}`;
 	const existing = git(['tag', '--list', componentTag]).trim();
-	if (!existing && !def.publishable) throw new Error(`Missing component tag ${componentTag}`);
+	if (!existing && (!def.publishable || def.versionSource === 'ledger')) throw new Error(`Missing component tag ${componentTag}`);
+	if (def.versionSource === 'ledger' && git(['cat-file', '-t', `refs/tags/${componentTag}`], ROOT).trim() !== 'tag') {
+		throw new Error(`${componentTag} must be an annotated component tag`);
+	}
 	const releasedCommit = existing ? git(['rev-parse', '--verify', `refs/tags/${componentTag}^{commit}`]).trim() : releaseRevision;
 	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
 	if (version !== releaseLedger.lastRelease?.versions?.[id]) {
+		if (def.versionSource === 'ledger' && releasedCommit !== releaseRevision) {
+			throw new Error(`${componentTag} must point at ${releaseRevision}`);
+		}
 		const moduleTag = goModuleTagAt(def, version, releaseRevision) ?? qualifiedComposerTagAt(def, version, releaseRevision);
 		if (moduleTag) {
 			const moduleCommit = git(['rev-parse', '--verify', `refs/tags/${moduleTag}^{commit}`]).trim();
