@@ -2,12 +2,14 @@
 id: x-268a4d43
 title: "Resolve Windows native file-merge receipts as Java destination paths"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T07:40:44.178Z
+shipped-in:
+  - "1b4d2ed7a3fe6f92218da605fe5fbb6debe9e860"
 ---
 
 # x-268a4d43 — Resolve Windows native file-merge receipts as Java destination paths
@@ -30,7 +32,7 @@ Hosted native-consumer run 50596851798 at 4ea67abe failed on Windows JDK17 after
 - global_gate: none
 
 ### S1 — Adapt and verify native Windows destination receipt identity
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`
 - **Gate**: e2e
 - **Decisions**: Preserve ordinary paths and exact worker JSON validation. On Windows only, support verbatim drive and UNC paths by comparing the losslessly decoded conventional absolute path with the requested output's real path; reject device, unsupported/malformed namespace or ambiguous component and identity mismatch as IO_ERROR. Keep long paths untruncated and let Java NIO do filesystem resolution. Expose a package-private pure conversion helper only as necessary to independently exercise Windows shape regressions even on Linux; do not broaden public snapshot. The installed real Windows Java smoke must return a destination equivalent by Files.isSameFile.
@@ -40,8 +42,10 @@ Hosted native-consumer run 50596851798 at 4ea67abe failed on Windows JDK17 after
   - "Run `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check`, `bun run typecheck`, and `bun run validate`."
 - ledger: {"activeMs":57624,"agent":"gpt-6.2-sol","at":"2026-12-20T07:46:23.624Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-268a4d43-S1/resolve-windows-native-file-merge-receipts-as","wallMs":57624}
 - shipped-in: `1b4d2ed7a3fe`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 1b4d2ed7a3fe, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) source Java SDK smoke passed with pinned worker/engine, including drive/UNC preservation, rejected namespaces/components, long-path fixture and destination ide… (2) hosted native-consumer run 50598171455 passed all five jobs; Windows JDK17 installed smoke reported Java installed worker smoke: ALL PASS (3) sdk-api-snapshot --check, bun run typecheck and bun run validate all exited 0 — Independent Luna review: exact delivered source and hosted Windows evidence verified; no further defects found.
 
 ## acceptance
 

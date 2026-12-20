@@ -37,11 +37,11 @@ function read(name: string): string | null {
 
 const SCENARIOS = [
 	'cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record',
-	'partial-surface-failure', 'gate-failure', 'skipped-mcp',
+	'partial-surface-failure', 'gate-failure', 'skipped-mcp', 'runner-only',
 ] as const;
 type Scenario = typeof SCENARIOS[number];
 
-function scenario(name: Scenario): {
+function scenario(name: Scenario, runnerResult: 'success' | 'skipped' = 'success'): {
 	readonly code: number;
 	readonly output: string;
 	readonly exactCandidate: boolean;
@@ -62,7 +62,8 @@ function scenario(name: Scenario): {
 		git('init', '--quiet');
 		git('commit', '--allow-empty', '-m', 'Base');
 		const base = git('rev-parse', 'HEAD');
-		const functionalPath = name === 'skipped-mcp' ? 'apps/external-mcp/src/server.script.ts' : 'package.json';
+		const functionalPath = name === 'runner-only' ? 'apps/runner/src/host.service.ts'
+			: name === 'skipped-mcp' ? 'apps/external-mcp/src/server.script.ts' : 'package.json';
 		const functionalFile = join(directory, functionalPath);
 		mkdirSync(dirname(functionalFile), { recursive: true });
 		writeFileSync(functionalFile, '{}');
@@ -79,7 +80,8 @@ function scenario(name: Scenario): {
 		const jobs = Object.fromEntries(SURFACES.flatMap(({ requiredJobNames }) => requiredJobNames)
 			.map((job) => [job, { result: name === 'cancelled-functional-then-docs' ? 'cancelled'
 				: name === 'partial-surface-failure' && job === 'preview-suite' ? 'failure'
-					: name === 'partial-surface-failure' ? 'success' : 'skipped' }]));
+					: name === 'partial-surface-failure' ? 'success'
+					: name === 'runner-only' && job === 'bindings-tier1' ? runnerResult : 'skipped' }]));
 		const gate = name === 'gate-failure' ? 'failure' : 'success';
 		const result = Bun.spawnSync([process.execPath, adapter, 'finish'], {
 			cwd: directory,
@@ -114,11 +116,50 @@ function rejectsSkippedMcp(result: ReturnType<typeof scenario>): boolean {
 		&& audit.advancedRecords?.some(({ surface }) => surface === 'mcp') === false;
 }
 
+function checksRunnerOnly(pr: string): boolean {
+	const passed = scenario('runner-only');
+	const skipped = scenario('runner-only', 'skipped');
+	const audit = passed.audit as {
+		candidateSha?: string;
+		covered?: boolean;
+		surfaces?: { name: string; selected: boolean; covered: boolean; requiredJobNames: string[]; evidence?: { candidateSha: string; certifiedSha: string } }[];
+		advancedRecords?: { surface: string; sha: string }[];
+	} | null;
+	const selected = audit?.surfaces?.filter((surface) => surface.selected) ?? [];
+	const bindings = selected[0];
+	const certified = passed.code === 0 && passed.auditUpload && audit?.covered === true
+		&& selected.length === 1 && bindings?.name === 'bindings' && bindings.covered
+		&& bindings.requiredJobNames.join(',') === 'bindings-tier1'
+		&& bindings.evidence?.candidateSha === audit.candidateSha && bindings.evidence?.certifiedSha === audit.candidateSha
+		&& audit.advancedRecords?.length === 1 && audit.advancedRecords[0]?.surface === 'bindings'
+		&& audit.advancedRecords[0]?.sha === audit.candidateSha;
+	const rejected = skipped.code === 1 && skipped.auditUpload
+		&& skipped.output.includes('candidate-job-not-success:bindings-tier1:skipped');
+	const workflow = Bun.YAML.parse(pr) as { jobs?: Record<string, {
+		steps?: { run?: string; if?: string; 'continue-on-error'?: boolean | string }[];
+	}> };
+	const steps = workflow.jobs?.['bindings-tier1']?.steps ?? [];
+	const commands = ['bun run fetch-engine', 'bun run build', 'bun test apps/runner/tests/ --timeout 60000'];
+	const indexes = commands.map((command) => steps.flatMap((step, index) => step.run?.trim() === command ? [index] : []));
+	const unconditional = indexes.every((matches) => matches.length === 1 && !steps[matches[0]!]?.if && !steps[matches[0]!]?.['continue-on-error']);
+	const ordered = unconditional && indexes[0]![0]! < indexes[1]![0]! && indexes[1]![0]! < indexes[2]![0]!;
+	return certified && rejected && ordered;
+}
+
 const requestedScenario = process.argv[2];
 if (requestedScenario) {
 	if (!SCENARIOS.includes(requestedScenario as Scenario)) {
 		console.error(`Unknown certification scenario: ${requestedScenario}`);
 		process.exit(2);
+	}
+	if (requestedScenario === 'runner-only') {
+		const pr = read('pr.yml');
+		if (!pr || !checksRunnerOnly(pr)) {
+			fail('runner-only: exact bindings certification, refusal of a skipped job or unconditional runner test ordering failed');
+			process.exit(1);
+		}
+		ok('runner-only selects only bindings-tier1, rejects a skipped job, and runs the runner contract after engine and native core setup');
+		process.exit(0);
 	}
 	const result = scenario(requestedScenario as Scenario);
 	console.log(result.output.trim());
@@ -387,6 +428,9 @@ if (pr) {
 	if (!rejectsSkippedMcp(scenario('skipped-mcp'))) {
 		fail('skipped-mcp: selected MCP coverage advanced without a successful exact-candidate job');
 	} else ok('skipped-mcp cannot advance the MCP surface or certify the candidate');
+	if (!checksRunnerOnly(pr)) {
+		fail('runner-only: exact bindings certification, refusal of a skipped job or unconditional runner test ordering failed');
+	} else ok('runner-only selects only bindings-tier1, rejects a skipped job, and runs the runner contract after engine and native core setup');
 	const gateFailure = scenario('gate-failure');
 	if (gateFailure.code !== 1 || gateFailure.auditUpload
 		|| (gateFailure.audit as { diagnostics?: string[] } | null)?.diagnostics?.includes('gate:failure') !== true) {
