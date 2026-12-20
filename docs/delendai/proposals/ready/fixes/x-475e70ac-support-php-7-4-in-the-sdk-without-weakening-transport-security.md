@@ -32,19 +32,19 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
 
 ### S1 — Remove PHP 8-only SDK syntax and document the runtime floor
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/README.md`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/WorkerProvisionService.php`, `product/yampdf/bindings/php/src/functions.php`, `new:product/yampdf/bindings/php/tests/php74-compatibility.php`, `product/yampdf/bindings/php/tests/worker-provision.php`, `tools/scripts/package/composer-root-compatibility.spec.ts`
+- **Files**: `composer.json`, `product/yampdf/bindings/php/composer.json`, `product/yampdf/bindings/php/README.md`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/WorkerProvisionService.php`, `product/yampdf/bindings/php/src/functions.php`, `new:product/yampdf/bindings/php/tests/php74-compatibility.php`, `product/yampdf/bindings/php/tests/worker-provision.php`, `tools/scripts/package/composer-root-compatibility.spec.ts`
 - **Gate**: type
-- **Decisions**: Replace PHP 8-only union/mixed types, constructor property promotion, match expressions, named internal calls, and str_contains/str_starts_with with PHP 7.4-compatible equivalents; retain typed properties, arrow functions, null-coalescing assignment, argv-array proc_open, and all existing security checks. Investigate PHP 7.3 and older separately: lower the floor only if the resulting compatibility shim is small, robust, and does not alter the contract. Add a side-effect-free compatibility probe and an explicit matrix from the supported floor through current PHP 8.6 with no artificial upper bound. Composer metadata has no upper bound.
+- **Decisions**: Replace PHP 8-only union/mixed types, constructor property promotion, match expressions, named internal calls, and str_contains/str_starts_with with PHP 7.4-compatible equivalents in both the root and nested Composer adapters; retain typed properties, arrow functions, null-coalescing assignment, argv-array proc_open, and all existing security checks. Investigate PHP 7.3 and older separately and lower the floor only if the resulting shim is small and robust. Add a side-effect-free compatibility probe and an explicit matrix from the supported floor through current PHP 8.6 with no artificial upper bound. Do not claim runtime certification without actual runtime evidence.
 - acceptance:
-  - "Run `bun test product/yampdf/bindings/php/tests/php74-compatibility.php --bail` through the repository PHP test harness and prove the SDK source has no PHP 8-only constructs while argv-only proc_open and security guards remain present."
-  - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and prove the package metadata requires PHP >=7.4 without changing its core compatibility range."
-  - "Run `bun run typecheck` and `bun run validate`; record that PHP 7.4 syntax compatibility is verified statically unless an existing toolbox runtime can execute it, and do not claim hosted PHP 7.4 certification without that evidence."
+  - "Run `php product/yampdf/bindings/php/tests/php74-compatibility.php` in the official toolbox and require the source compatibility probe to pass while argv-only proc_open, validation, and integrity guards remain present."
+  - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and require both root and nested Composer manifests to declare PHP >=7.4 with unchanged core compatibility."
+  - "Run `bun run typecheck` and `bun run validate`; record PHP 7.4 syntax evidence separately from hosted runtime certification and do not claim an upper PHP bound."
 
 ## acceptance
 
-- Run `bun test product/yampdf/bindings/php/tests/php74-compatibility.php --bail` through the repository PHP test harness and prove the SDK source has no PHP 8-only constructs while argv-only proc_open and security guards remain present.
-- Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and prove the package metadata requires PHP >=7.4 without changing its core compatibility range.
-- Run `bun run typecheck` and `bun run validate`; record that PHP 7.4 syntax compatibility is verified statically unless an existing toolbox runtime can execute it, and do not claim hosted PHP 7.4 certification without that evidence.
+- Run `php product/yampdf/bindings/php/tests/php74-compatibility.php` in the official toolbox and require the source compatibility probe to pass while argv-only proc_open, validation, and integrity guards remain present.
+- Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and require both root and nested Composer manifests to declare PHP >=7.4 with unchanged core compatibility.
+- Run `bun run typecheck` and `bun run validate`; record PHP 7.4 syntax evidence separately from hosted runtime certification and do not claim an upper PHP bound.
 
 ## Ledger
 
