@@ -2,7 +2,7 @@
 id: c-744a45cb
 title: "Prepare the next certified pre-alpha release for guarded ecosystem publication"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ YamPdf 0.39.0 npm and Composer public receipts are recorded, and the OIDC Python
 - global_gate: none
 
 ### S1 — Regenerate exact project and component release metadata
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-e6ddaec7, f-c5b5cdfb]
 - **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `apps/downloads/CHANGELOG.md`
 - **Gate**: type
@@ -38,6 +38,10 @@ YamPdf 0.39.0 npm and Composer public receipts are recorded, and the OIDC Python
 - acceptance:
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts`; verify mechanical version outputs, independent component identities, no blockers and unchanged historical receipts. Rerun prepare and verify no diff."
   - "Run `bun run typecheck`, `bun run validate`, `bun test tools/scripts/release/engine/tests` with relevant publication tests, and `git diff --check`; require independent review and exact hosted certification before promotion."
+- ledger: {"activeMs":744633,"agent":"gpt-6.2-sol","at":"2026-12-20T22:09:54.633Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-744a45cb-all/prepare-040-publication-release","wallMs":744633}
+- shipped-in: `079a240997fa`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
