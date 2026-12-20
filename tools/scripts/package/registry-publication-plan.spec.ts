@@ -18,7 +18,7 @@ test('publisher catalog describes every candidate without enabling another regis
 		expect(plan.action).toBe('read-only-registry-publication-plan');
 		expect(plan.onboarding.owner).toBe('CartagoGit');
 		expect(plan.onboarding.repository).toBe('yampdf');
-		expect(plan.onboarding.registryWriteAuthorized).toBe(component === 'ts');
+		expect(plan.onboarding.registryWriteAuthorized).toBe(['ts', 'python'].includes(component));
 		expect(plan.verifiedCandidate).toBeNull();
 		const { workflow, environment } = plan.onboarding;
 		if (workflow && environment) {
@@ -142,7 +142,7 @@ test('candidate dry-run binds the verified exact provenance to the archive recei
 	};
 	const plan = await planRegistryPublication('python', candidate, ROOT, verifies);
 	expect(plan.verifiedCandidate).toEqual({ version: '0.14.1', tag: request.tag, promotion: 74, commit, certifiedCandidate, status: 'awaiting-registry-verification', archives: [archive] });
-	expect(plan.onboarding.registryWriteAuthorized).toBe(false);
+	expect(plan.onboarding.registryWriteAuthorized).toBe(true);
 	await expect(planRegistryPublication('python', candidate, ROOT, { ...verifies, provenance: () => { throw new Error('Invalid promotion or tag'); } })).rejects.toThrow('Invalid promotion or tag');
 	await expect(planRegistryPublication('python', candidate, ROOT, { ...verifies, assets: async () => ({ commit, certifiedCandidate: 'd'.repeat(40), assets: [archive], status: 'awaiting-registry-verification' }) })).rejects.toThrow('exact certified promotion');
 });
