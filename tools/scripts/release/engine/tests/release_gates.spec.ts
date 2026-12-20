@@ -29,13 +29,15 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
-test('Go, .NET and Java preserve independently versioned release prefixes and explicit registry state', () => {
-	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
+test('Staged SDKs preserve independent ledger release identities', () => {
+	for (const [id, prefix, channel] of [['go', 'go/v', 'go-modules'], ['dotnet', 'dotnet/v', 'nuget.org'], ['java', 'java/v', 'maven-central']] as const) {
 		const component = registry.components[id]!;
 		expect(component.tagPrefix).toBe(prefix);
-		expect(component.registry === null || component.registry === { go: 'go-modules', dotnet: 'nuget.org', java: 'maven-central' }[id]).toBe(true);
+		expect(component.registry).toBe(component.publishable ? channel : null);
+		if (id === 'go') expect(component.publishable).toBe(true);
 		expect(component.manifest).toBeNull();
-		expect(component.publishable).toBe(component.registry !== null);
+		expect(component.versionSource).toBe('ledger');
+		expect(component.workerManifest?.startsWith(`${component.path}/`)).toBe(true);
 		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
 	}
 });
@@ -47,7 +49,7 @@ test('only the Go SDK opts into a nested module tag', () => {
 	expect(module).toBe(`${go.goModuleRepository}/${go.path}`);
 });
 
-test('Staged and Git-only SDKs have nonempty checked public API snapshots', () => {
+test('Staged SDKs have nonempty checked public API snapshots', () => {
 	for (const id of ['go', 'dotnet', 'java']) {
 		const component = registry.components[id]!;
 		const [snapshotPath] = component.publicApi;
