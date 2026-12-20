@@ -106,7 +106,7 @@ final class WorkerProvisionService
         $contents = @file_get_contents($path);
         if ($contents === false) throw new \RuntimeException('The packaged worker manifest is missing.');
         try { $manifest = json_decode($contents, true, 32, JSON_THROW_ON_ERROR); }
-        catch (\JsonException) { throw new \RuntimeException('The packaged worker manifest is invalid JSON.'); }
+        catch (\JsonException $error) { throw new \RuntimeException('The packaged worker manifest is invalid JSON.'); }
         if (!is_array($manifest)) throw new \RuntimeException('The packaged worker manifest is invalid.');
         return $manifest;
     }

@@ -107,7 +107,7 @@ final class Client
                         return rtrim($installedPath, '/') === rtrim($sourceWorkspace, '/');
                     }
                 }
-            } catch (\Throwable) {
+            } catch (\Throwable $error) {
                 // Composer may omit the package record for a root package or old runtime.
             }
         }
@@ -388,7 +388,7 @@ final class Client
             // diagnostic.
             try {
                 $header = json_decode(substr($buf, $pos + 4, $hlen), true, 512, JSON_THROW_ON_ERROR);
-            } catch (\JsonException) {
+            } catch (\JsonException $error) {
                 throw new YamPdfException('IO_ERROR', 'worker', 'frame header is not JSON');
             }
             if (!is_array($header)) {
@@ -451,7 +451,7 @@ final class Client
                 // broken frame, answered with the stable code.
                 try {
                     $results[] = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
-                } catch (\JsonException) {
+                } catch (\JsonException $error) {
                     throw new YamPdfException('IO_ERROR', 'worker', 'the frame payload is not JSON');
                 }
             }
