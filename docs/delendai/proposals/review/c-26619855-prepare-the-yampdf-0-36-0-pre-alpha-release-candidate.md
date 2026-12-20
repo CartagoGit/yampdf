@@ -2,7 +2,7 @@
 id: c-26619855
 title: "Prepare the YamPdf 0.36.0 pre-alpha release candidate"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ The deterministic release plan detects new public Java methods and reviewed nati
 - global_gate: none
 
 ### S1 — Regenerate version manifests and changelogs for reviewed deliveries
-- **Status**: pending
+- **Status**: review
 - **Files**: `CHANGELOG.md`, `apps/preview/CHANGELOG.md`, `apps/preview/src/server/version.constant.ts`, `apps/runner/CHANGELOG.md`, `package.json`, `product/yampdf/bindings/dotnet/CHANGELOG.md`, `product/yampdf/bindings/go/CHANGELOG.md`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/python/CHANGELOG.md`, `product/yampdf/bindings/python/pyproject.toml`, `product/yampdf/bindings/python/src/yampdf/version_constant.py`, `product/yampdf/bindings/ts/CHANGELOG.md`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/core/CHANGELOG.md`, `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `releases/compatibility.json`, `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use normal deterministic release engine with no prerelease flag, exact Git v0.35.0 baseline and final reviewed develop. Generate component notes and compatibility versions from the single registry. Preserve Git/npm receipt history and require exact candidate certification before promotion. Keep remaining runtime and certification work in isolated units during candidate freeze. Verify exact Windows and other native consumer evidence at the release candidate before promotion when its version changes trigger the existing workflow.
@@ -38,6 +38,10 @@ The deterministic release plan detects new public Java methods and reviewed nati
   - "Run `bun run release:plan --json` on final reviewed canonical develop; verify v0.35.0 baseline, pre-alpha, project 0.36.0, candidate npm 0.15.1, Java 0.3.0 and Preview 0.7.1 without blockers."
   - "Run `bun tools/scripts/release/engine/prepare.script.ts` twice, compare entire generated diff, verify historical Git and npm receipts unchanged, and verify expected generated component manifests and changelogs."
   - "Run `bun run validate`, `bun run typecheck` and `bun test tools/scripts/release/engine/tests --bail` on exact generated candidate."
+- ledger: {"activeMs":96519,"agent":"gpt-6.2-sol","at":"2026-12-20T08:30:04.519Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-26619855-S1/prepare-the-yampdf-0-36-0-pre-alpha-release","wallMs":96519}
+- shipped-in: `d09f36a0039d`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
