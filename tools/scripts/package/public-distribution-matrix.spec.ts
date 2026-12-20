@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { executeMatrixLanes, planMatrixLanes, type MatrixLane } from './public-distribution-matrix.script.ts';
+import { executeMatrixLanes, planMatrixLanes, pythonArtifactInventory, type MatrixLane } from './public-distribution-matrix.script.ts';
 import type { PackageDistribution } from '../../../libs/package-downloads/downloads.model.ts';
 
 const commit = 'a'.repeat(40);
@@ -33,4 +33,12 @@ test('live matrix is sequential and refuses missing, invalid and failed proof la
 	expect((await executeMatrixLanes(ready, async () => ({ receiptSha256: 'invalid', receiptFile: 'proof.json' }))).complete).toBe(false);
 	expect((await executeMatrixLanes(ready, async () => ({ receiptSha256: digest, receiptFile: '../proof.json' }))).complete).toBe(false);
 	expect((await executeMatrixLanes(ready, async () => { throw Error('failed'); })).results.map(item => item.result)).toEqual(['failed', 'failed']);
+});
+
+test('Python replay only admits the exact wheel and sdist inventory', () => {
+	const receipt = { kind: 'verified-pypi-publication', version: '0.1.0', commit, workflowCommit: commit, run: 1, attempt: 1, packagePromotion: 1,
+		files: [{ file: 'yampdf-0.1.0-py3-none-any.whl' }, { file: 'yampdf-0.1.0.tar.gz' }] };
+	expect(pythonArtifactInventory(receipt)).toEqual(['SHA256SUMS', 'provenance.json', 'receipt.json', 'yampdf-0.1.0-py3-none-any.whl', 'yampdf-0.1.0.tar.gz']);
+	expect(() => pythonArtifactInventory({ ...receipt, files: [{ file: '../evil.whl' }, receipt.files[1]!] })).toThrow();
+	expect(() => pythonArtifactInventory({ ...receipt, files: [receipt.files[0]!, receipt.files[0]!] })).toThrow();
 });
