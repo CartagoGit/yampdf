@@ -55,7 +55,7 @@ test('ordinary root Composer tags resolve the adapter while component identity s
 		expect(rootAutoload.files).toEqual(componentAutoload.files.map((file) => `product/yampdf/bindings/php/${file}`));
 		expect(actualBindingManifest.name).toBe('yampdf/yampdf');
 		expect(formatVersion(parseVersion(componentVersion))).toBe(componentVersion);
-		expect(componentRequire.php).toBe('>=8.0');
+		expect(componentRequire.php).toBe('>=7.4');
 		expect(componentExtra['yampdf-core']).toMatch(/^\S+/);
 		git(join(root, 'repo'), 'init', '-q');
 		git(join(root, 'repo'), 'add', '.');
