@@ -2,7 +2,7 @@
 id: x-af2218ba
 title: "Prove automatic candidate compaction through ordinary release entrypoints"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
