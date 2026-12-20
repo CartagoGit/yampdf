@@ -128,7 +128,12 @@ processing delayed text verification. The 150,000-page pypdf run raises its
 array limit to the declared count for the flat page and field arrays. The
 summary records the verified worker, input and output digests, resource
 policy, separate worker and verification times, and the actual oracle mode.
-The runner retains the request, expectations, worker manifest, summary, and
-output and removes its generated input directory.
+The runner records the request, expectations and output digests in its
+summary and automatically removes reproducible generated artifacts after
+container teardown is verified. Use `--retain-artifacts` to retain the request,
+expectations, worker manifest and output for a later replay or downstream PDF
+consumer. Generated input files are reproducible and are removed in both modes.
+If teardown cannot be verified, the runner preserves the artifacts and records
+the failed proof.
 
 This profile emits native-worker evidence to its run directory. Retain validated receipts for both `merge-150000-distinct-file` and `merge-150000-repeated-file` on the same eligible project release before reporting the 150,000-input capability. The separate `merge-200000-distinct-file` receipt reports only that exact workload on its recorded worker, toolbox and host; it does not change application limits or establish a universal maximum. Comparator results still use the paired smoke profiles.
