@@ -2,7 +2,7 @@
 /** Ordinary installed NuGet consumer proof; the one existing toolbox supplies the actual .NET runtime. */
 import { execFileSync } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { assertOneA5Page, assertRenderedText } from './php-default-render-proof.script.ts';
 import { parseWorkerAssetManifest } from '../../../libs/native/worker-assets.service.ts';
@@ -89,14 +89,18 @@ export function proveDotnet(args: DotnetProofArgs) {
 		if (!asset) throw new Error('No admitted Linux x64 glibc worker.');
 		const worker = join(scratch, 'cache/yampdf/workers', manifest.releaseTag, asset.sha256, asset.filename);
 		if (hash(worker) !== asset.sha256 || readFileSync(worker).length !== asset.bytes) throw new Error('Managed cache differs from admitted worker.');
-		const engineRoot = join(scratch, 'cache/yampdf/engine');
-		const engineVersion = readdirSync(engineRoot).find(name => /^\d+\.\d+\.\d+\.\d+$/u.test(name));
-		if (!engineVersion) throw new Error('No managed engine cache.');
-		const engine = join(engineRoot, engineVersion, 'linux-x64-glibc/chrome-headless-shell-linux64/chrome-headless-shell');
+		const pin = JSON.parse(execFileSync('git', ['show', `${manifest.revision}:product/yampdf/core/toolchain/chrome-headless-shell.json`], { cwd: root, encoding: 'utf8' }));
+		const engineVersion = pin.version;
+		const target = pin.targets['linux-x64-glibc'];
+		const engineRoot = join(scratch, 'cache/yampdf/engine', engineVersion, 'linux-x64-glibc');
+		const recordPath = join(engineRoot, 'engine.lock.json');
+		const record = JSON.parse(readFileSync(recordPath, 'utf8'));
+		const engineBinarySha256 = hash(join(engineRoot, target.archiveRoot, target.executable));
+		if (record.version !== engineVersion || record.sha256 !== target.sha256 || record.binarySha256 !== engineBinarySha256) throw new Error('Managed engine activation differs from the certified worker pin.');
 		result = { kind: args.candidate ? 'dotnet-private-installed-default-render-v1' : 'dotnet-public-installed-default-render-v1',
 			status: 'passed', version: args.version, runtime, packageSha256, origin: source, manifestSha256,
 			worker: { release: manifest.releaseTag, revision: manifest.revision, sha256: asset.sha256, bytes: asset.bytes },
-			engine: { version: engineVersion, binarySha256: hash(engine) },
+			engine: { version: engineVersion, archiveSha256: target.sha256, binarySha256: engineBinarySha256, recordSha256: hash(recordPath) },
 			cold: { ...verifyPdf(scratch, 'cold'), milliseconds: coldMs, network: 'bridge', log: coldLog },
 			warm: { ...verifyPdf(scratch, 'warm'), milliseconds: warmMs, network: 'none', log: warmLog },
 			source: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() };
