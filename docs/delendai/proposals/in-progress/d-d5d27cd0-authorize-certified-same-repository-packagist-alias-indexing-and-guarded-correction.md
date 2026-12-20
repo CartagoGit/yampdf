@@ -2,7 +2,7 @@
 id: d-d5d27cd0
 title: "Authorize certified same-repository Packagist alias indexing and guarded correction"
 kind: docs
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
