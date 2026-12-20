@@ -1,5 +1,6 @@
 //! Repeat one imported PDF into a bounded, same-directory staging file.
 
+use super::bounded_page_tree_service::{TREE_FANOUT, page_tree_dictionary};
 use super::bounded_pdf_writer_service::{BoundedPdfObjectWriter, WriterLimits, XREF_RECORD_BYTES};
 use super::bulk_merge_service::{create_staging, open_staging_file, reachable_page_ids};
 use super::repeat_link_service::{LinkDestinations, LinkTemplate, resolve};
@@ -23,7 +24,6 @@ use std::time::{Duration, Instant};
 const OPERATION: &str = "repeat";
 const CATALOG: ObjectId = (1, 0);
 const FIRST_PAGE: u32 = 2;
-const TREE_FANOUT: u64 = 128;
 const WRITE_BUFFER_BYTES: usize = 64 * 1024;
 const MAX_SOURCE_BOX_RUNS: usize = crate::contract::job_contract::SOURCE_BOX_RUN_LIMIT;
 
@@ -369,15 +369,8 @@ fn write_page_tree<W: Write + Seek>(
                 .collect();
             let start_page = u64::from(node) * level.span;
             let count = (pages as u64 - start_page).min(level.span) as i64;
-            let mut dictionary = Dictionary::from_iter([
-                ("Type", Object::Name(b"Pages".to_vec())),
-                ("Kids", Object::Array(kids)),
-                ("Count", Object::Integer(count)),
-            ]);
-            if let Some(parent) = levels.get(depth + 1) {
-                dictionary.set("Parent", Object::Reference((parent.first_id + node / fanout, 0)));
-            }
-            write_object(writer, (level.first_id + node, 0), &Object::Dictionary(dictionary))?;
+            let parent = levels.get(depth + 1).map(|parent| (parent.first_id + node / fanout, 0));
+            write_object(writer, (level.first_id + node, 0), &Object::Dictionary(page_tree_dictionary(kids, count, parent)))?;
         }
         child_first = level.first_id;
         child_count = level.nodes;

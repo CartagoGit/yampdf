@@ -18,6 +18,8 @@ use crate::pdf::image_dedup_service::{
     reencode_rgb_image_xobjects_at_quality_before,
 };
 
+#[path = "pdf_service/bounded_page_tree_service.rs"]
+mod bounded_page_tree_service;
 #[path = "pdf_service/bounded_pdf_writer_service.rs"]
 pub(super) mod bounded_pdf_writer_service;
 #[path = "pdf_service/bulk_merge_form_service.rs"]
