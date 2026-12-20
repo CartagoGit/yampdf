@@ -41,6 +41,11 @@ for (const [description, name, before, after] of [
 	['NuGet credential in qualification', 'publish-nuget.yml', '          NUGET_PR: ${{ inputs.promotion }}', '          NUGET_PR: ${{ inputs.promotion }}\n          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}'],
 	['NuGet cross-attempt public proof', 'publish-nuget.yml', 'name: nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}', 'name: prior-publication-proof'],
 	['registry secrets', 'publish-maven.yml', '    with:', '    secrets: inherit\n    with:'],
+	['Maven private proof', 'publish-maven.yml', '--origin=candidate --allow-downloads', '--origin=public --allow-downloads'],
+	['Maven public proof', 'publish-maven.yml', '--origin=public --allow-downloads', '--origin=candidate --allow-downloads'],
+	['Maven deployment recovery', 'publish-maven.yml', '--recover-journal', '--unprotected-retry'],
+	['Maven signing fingerprint', 'publish-maven.yml', 'vars.MAVEN_GPG_FINGERPRINT', 'vars.WRONG_FINGERPRINT'],
+
 	['cross-run artifacts', 'registry-publication-common.yml', '          name: ${{ needs.candidate.outputs.artifact_name }}', '          name: arbitrary-candidate'],
 	['optional admission', 'registry-publication-common.yml', '      - name: Require exact immutable', '      - continue-on-error: true\n        name: Require exact immutable'],
 	['publisher implementation', 'registry-publication-common.yml', 'run: bun run toolbox build', 'run: twine upload dist/*'],

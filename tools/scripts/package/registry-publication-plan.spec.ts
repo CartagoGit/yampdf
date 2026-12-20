@@ -11,7 +11,7 @@ import { planRegistryPublication } from './registry-publication-plan.script.ts';
 
 const guide = readFileSync(join(ROOT, 'docs/distribution.md'), 'utf8');
 
-test('publisher catalog describes every candidate without enabling another registry', async () => {
+test('publisher catalog describes every candidate with exact owner-authorized registries', async () => {
 	expect(Object.keys(distribution.publishers).sort()).toEqual(Object.keys(distribution.candidateFormats).sort());
 	for (const component of Object.keys(distribution.publishers)) {
 		const plan = await planRegistryPublication(component);
@@ -51,6 +51,9 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 		if (!state.components[plan.component].publishedVersion) expect(plan.verifiedPublishedVersion).toBeNull();
 		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[plan.component].registryWriteAuthorized && definition.publishable && plan.configuredRegistry === plan.registry);
 	}
+	expect(java.configuredRegistry).toBe('maven-central');
+	expect(java.verifiedPublishedVersion).toBeNull();
+	expect(java.onboarding.registryWriteAuthorized).toBe(true);
 });
 
 test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {
