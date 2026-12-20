@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T06:55:01.922Z
+shipped-in:
+  - "67f92e158"
 ---
 
 # f-aa63255c — Stream large local Preview merge selections across bounded requests
@@ -31,7 +33,7 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
 - global_gate: none
 
 ### S1 — Own staged multi-request merge batches with strict revision and cancellation
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/local-pdf-publication.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/domain/file-merge-upload.model.ts`, `apps/preview/tests/merge-session.spec.ts`, `apps/preview/tests/pdf-range.spec.ts`, `new:apps/preview/src/server/local-file-merge-session.service.ts`
 - **Gate**: type
 - **Decisions**: Reuse the existing single-request stageBatch bounded buffer/write/drain pipeline and native publication flow. Split the shared domain manifest validation into normal per-request and explicitly permitted native aggregate limits; parse the same big-endian count/length header once, preserving the canonical source SHA256 of header followed by ordered file bytes. Concrete protocol: POST a manifest-only binary header (<=800004 bytes) to a guarded upload endpoint, reserve one opaque owner token synchronously, validate selected revision, file sizes/count, native aggregate/path budgets and available input disk. A bounded TransformStream raw-payload writer bridges consecutive guarded PUT requests into one logical stageBatch stream using backpressure; do not concatenate or buffer whole requests. Each PUT supplies opaque token, exact next file index and group count, enforces exact actual byte length and bounded per-request 120-second existing deadline, and awaits delivery to the shared stream. The logical session uses idle expiry and cancellation rather than the single-request deadline; single request retains existing bounds and timeout. POST commit only when manifest is fully consumed, close the logical payload stream and await the existing native merge/publication receipt; share the same final revision guard and immutable publication ownership. DELETE cancellation, stale revision, failed append, valid-token wrong next index, idle timeout and server stop abort/drain before removing owned scratch; wrong unrelated token cannot disturb an active owner. Exactly one reserved/busy session including in-flight begin/append/commit, no concurrent single-request merge while owned. No caller path, no hidden extra input copies, no per-chunk base64; same full PDF export and exact running source digest. Server stop waits for owned session cleanup in existing asynchronous stop lifecycle. Test-only injectable chunk and idle budgets must not relax production caps. If the TransformStream approach cannot preserve backpressure and error ownership, extract only the existing reusable staging reader; amend scope accordingly.
@@ -39,6 +41,10 @@ Measured real Preview merge of 150,000 distinct PDFs succeeded with 197,362,504 
   - "Run `bun test apps/preview/tests/merge-session.spec.ts apps/preview/tests/pdf-range.spec.ts --bail` with deliberately small injectable per-request budget and real files: multi-request order, exact digest, abort/timeout/retry, stale revision, wrong origin/session/offset, disk/native bounds, previous PDF retained, full final range export. Assert identical source SHA256 for same files on both transport lanes, no temporary-directory leak after server stop, strict aggregate/individual path and size limits and no commit after incomplete manifest."
   - "Run `bun run typecheck` and `bun run validate`."
 - ledger: {"activeMs":190346,"agent":"gpt-6.2-sol","at":"2026-12-20T07:13:47.346Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-aa63255c-S1/stream-large-local-preview-merge-selections","wallMs":811346}
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 67f92e158, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 2/2: (1) Independent focused run: 24 pass, 0 fail, 356 assertions. Cases pass for ordered multi-request digest/publication, cancellation/timeout/idle/stale/stop cleanup… (2) Independent typecheck exited 0 and validate PASS. — Independent Luna review of exact bounded multi-request merge sources 67f92e158 and 3d9cff39891f78dc31e54f3d409192045bc473d1 on canonical product 130aa4faf99626b12caf1be98c86a23186fa8140. No production/registry action; no heavy browser stress.
 
 ### S2 — Expose explicit large-batch mode and progress in the merge editor
 - **Status**: pending
