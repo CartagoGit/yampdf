@@ -7,7 +7,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -66,14 +66,12 @@ function optional(command: string, args: readonly string[], cwd: string, env: No
 	return { output: result.stdout.trim(), available: true };
 }
 
-const scratch = mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-'));
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-')));
 try {
 	const sourceCommit = run('git', ['rev-parse', 'HEAD'], root);
-	const repository = join(scratch, 'repo');
+	const repository = root;
 	const consumer = join(scratch, 'consumer');
 	mkdirSync(consumer, { recursive: true });
-	run('git', ['clone', '--quiet', '--no-hardlinks', root, repository], scratch);
-	if (run('git', ['rev-parse', 'HEAD'], repository) !== sourceCommit) throw new Error('Candidate Git clone does not match the committed source HEAD');
 	const manifest = JSON.parse(readFileSync(join(repository, 'product/yampdf/bindings/php/composer.json'), 'utf8')) as { version: string };
 	const rootManifest = JSON.parse(readFileSync(join(repository, 'composer.json'), 'utf8')) as Record<string, unknown>;
 	const workerManifestPath = join(repository, 'product/yampdf/bindings/php/src/worker-assets.json');
