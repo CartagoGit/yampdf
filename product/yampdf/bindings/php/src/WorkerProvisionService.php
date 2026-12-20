@@ -106,7 +106,7 @@ final class WorkerProvisionService
         $contents = @file_get_contents($path);
         if ($contents === false) throw new \RuntimeException('The packaged worker manifest is missing.');
         try { $manifest = json_decode($contents, true, 32, JSON_THROW_ON_ERROR); }
-        catch (\JsonException) { throw new \RuntimeException('The packaged worker manifest is invalid JSON.'); }
+        catch (\JsonException $error) { throw new \RuntimeException('The packaged worker manifest is invalid JSON.'); }
         if (!is_array($manifest)) throw new \RuntimeException('The packaged worker manifest is invalid.');
         return $manifest;
     }
@@ -193,7 +193,7 @@ final class WorkerProvisionService
     private static function absolutePath(string $path): string
     {
         if ($path === '') throw new \RuntimeException('The worker cache path is empty.');
-        if (str_starts_with($path, DIRECTORY_SEPARATOR) || preg_match('/^[A-Za-z]:[\\\\\/]/', $path) === 1) return $path;
+        if (self::startsWith($path, DIRECTORY_SEPARATOR) || preg_match('/^[A-Za-z]:[\\\\\/]/', $path) === 1) return $path;
         $cwd = getcwd();
         if ($cwd === false) throw new \RuntimeException('Cannot resolve the worker cache path.');
         return $cwd . DIRECTORY_SEPARATOR . $path;
@@ -238,9 +238,11 @@ final class WorkerProvisionService
     {
         $normalized = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
         if (PHP_OS_FAMILY === 'Windows') {
-            if (preg_match('/^([A-Za-z]:\\)(.*)$/', $normalized, $match) === 1) {
-                $current = $match[1];
-                $parts = explode(DIRECTORY_SEPARATOR, $match[2]);
+            $drive = $normalized[0] ?? '';
+            if (isset($normalized[2]) && $normalized[1] === ':' && $normalized[2] === DIRECTORY_SEPARATOR
+                && (($drive >= 'A' && $drive <= 'Z') || ($drive >= 'a' && $drive <= 'z'))) {
+                $current = substr($normalized, 0, 3);
+                $parts = explode(DIRECTORY_SEPARATOR, substr($normalized, 3));
             } elseif (self::startsWith($normalized, DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR)) {
                 $parts = explode(DIRECTORY_SEPARATOR, ltrim($normalized, DIRECTORY_SEPARATOR));
                 if (count($parts) < 2) throw new \RuntimeException('The worker cache UNC path is incomplete.');

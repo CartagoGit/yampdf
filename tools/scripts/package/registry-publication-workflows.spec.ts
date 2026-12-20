@@ -1,0 +1,150 @@
+import { afterEach, expect, test } from 'bun:test';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT } from '../release/engine/git.helper.ts';
+import { planRegistryPublication } from './registry-publication-plan.script.ts';
+import {
+	auditRegistryRehearsalWorkflows, providerInspector, rehearseRegistryPublication, rehearsalWorkflowNames,
+	type RehearsalDependencies,
+} from './registry-publication-rehearsal.script.ts';
+
+const workflows = Object.fromEntries(rehearsalWorkflowNames.map(name => [name, readFileSync(join(ROOT, '.github/workflows', name), 'utf8')]));
+const directories: string[] = [];
+const temporary = () => {
+	const path = mkdtempSync(join(tmpdir(), 'yampdf-publisher-test-'));
+	directories.push(path);
+	return path;
+};
+afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }); });
+
+test('all dormant provider workflows match the catalog and retain read-only main-only admission', () => {
+	expect(auditRegistryRehearsalWorkflows(workflows)).toEqual([]);
+});
+
+for (const [description, name, before, after] of [
+	['OIDC permission', 'publish-pypi.yml', 'contents: read', 'id-token: write'],
+	['alternate branch', 'publish-crates.yml', "refs/heads/main", 'refs/heads/develop'],
+	['wrong provider', 'publish-nuget.yml', 'component: dotnet', 'component: python'],
+	['registry secrets', 'publish-maven.yml', '    with:', '    secrets: inherit\n    with:'],
+	['cross-run artifacts', 'registry-publication-common.yml', '          name: ${{ needs.candidate.outputs.artifact_name }}', '          name: arbitrary-candidate'],
+	['optional admission', 'registry-publication-common.yml', '      - name: Require exact immutable', '      - continue-on-error: true\n        name: Require exact immutable'],
+	['publisher implementation', 'registry-publication-common.yml', 'run: bun run toolbox build', 'run: twine upload dist/*'],
+	['missing receipt admission', 'registry-publication-common.yml', 'registry-publication-plan.script.ts', 'unverified.script.ts'],
+] as const) test(`workflow audit rejects ${description}`, () => {
+	expect(workflows[name]).toContain(before);
+	expect(auditRegistryRehearsalWorkflows({ ...workflows, [name]: workflows[name]!.replace(before, after) }).length).toBeGreaterThan(0);
+});
+
+async function candidateFixture() {
+	const directory = temporary();
+	const scratch = join(temporary(), 'scratch');
+	const bytes = Buffer.from('synthetic archive: executor injected; no claim of provider format validity');
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const artifact = { file: 'yampdf-0.1.0.crate', bytes: bytes.length, sha256 };
+	const commit = 'a'.repeat(40);
+	writeFileSync(join(directory, artifact.file), bytes);
+	writeFileSync(join(directory, 'receipt.json'), JSON.stringify({ schemaVersion: 1, component: 'core', commit,
+		version: '0.1.0', artifacts: [artifact], consumers: [{ platform: 'linux-x64-glibc', archives: [sha256] }] }));
+	const plan = await planRegistryPublication('core');
+	const verifiedPlan = { ...plan, verifiedCandidate: { version: '0.1.0', tag: 'core/v0.1.0', commit,
+		promotion: 1, certifiedCandidate: 'b'.repeat(40), status: 'awaiting-registry-verification' as const,
+		archives: [{ kind: 'archive' as const, name: artifact.file, bytes: bytes.length, sha256 }] } };
+	const calls: string[][] = [];
+	const dependencies: RehearsalDependencies = {
+		plan: async () => verifiedPlan,
+		fixture: () => { mkdirSync(scratch); return scratch; },
+		remove: path => rmSync(path, { recursive: true, force: true }),
+		toolbox: (path, command) => {
+			calls.push([...command]);
+			expect(path).toBe(scratch);
+			expect(readFileSync(join(path, 'candidate', artifact.file))).toEqual(bytes);
+			return Buffer.from(JSON.stringify({ component: 'core', package: verifiedPlan.onboarding.package,
+				version: '0.1.0', format: 'verified', network: 'none', registryWrites: 0 }));
+		},
+	};
+	return { directory, scratch, dependencies, calls, artifact, request: { directory, tag: 'core/v0.1.0', promotion: 1 } };
+}
+
+test('rehearsal copies only admitted bytes, retains exact identity and removes private scratch', async () => {
+	const fixture = await candidateFixture();
+	const result = await rehearseRegistryPublication('core', fixture.request, ROOT, fixture.dependencies);
+	expect(result).toMatchObject({ component: 'core', authenticated: false, published: false, registryWrites: 0 });
+	expect(result.candidate.tag).toBe('core/v0.1.0');
+	expect(result.receiptSha256).toBe(createHash('sha256').update(readFileSync(join(fixture.directory, 'receipt.json'))).digest('hex'));
+	expect(fixture.calls).toHaveLength(1);
+	expect(fixture.calls[0]!.slice(0, 2)).toEqual(['python3', '-c']);
+	expect(existsSync(fixture.scratch)).toBe(false);
+});
+
+test('archive changes fail before the provider executor or scratch allocation', async () => {
+	const fixture = await candidateFixture();
+	writeFileSync(join(fixture.directory, fixture.artifact.file), 'changed');
+	await expect(rehearseRegistryPublication('core', fixture.request, ROOT, fixture.dependencies)).rejects.toThrow('size mismatch');
+	expect(fixture.calls).toHaveLength(0);
+	expect(existsSync(fixture.scratch)).toBe(false);
+});
+
+test('provider failure is sanitized and scratch removed without claiming publication', async () => {
+	const fixture = await candidateFixture();
+	fixture.dependencies.toolbox = () => { throw new Error('synthetic-private-value'); };
+	await expect(rehearseRegistryPublication('core', fixture.request, ROOT, fixture.dependencies)).rejects.toThrow('no registry authentication or upload');
+	expect(existsSync(fixture.scratch)).toBe(false);
+});
+
+test('mismatched provider evidence fails closed and scratch is removed', async () => {
+	const fixture = await candidateFixture();
+	fixture.dependencies.toolbox = () => Buffer.from(JSON.stringify({ component: 'python', network: 'none', registryWrites: 0 }));
+	await expect(rehearseRegistryPublication('core', fixture.request, ROOT, fixture.dependencies)).rejects.toThrow('rehearsal failed');
+	expect(existsSync(fixture.scratch)).toBe(false);
+});
+
+test('unsupported providers are rejected before immutable candidate or executor calls', async () => {
+	const fixture = await candidateFixture();
+	fixture.dependencies.plan = async () => { throw new Error('must not inspect'); };
+	await expect(rehearseRegistryPublication('php', fixture.request, ROOT, fixture.dependencies)).rejects.toThrow('Unsupported dormant publisher');
+	expect(fixture.calls).toHaveLength(0);
+});
+
+test('CLI help is inert and candidate flags require explicit rehearsal', () => {
+	const script = join(ROOT, 'tools/scripts/package/registry-publication-rehearsal.script.ts');
+	const run = (...args: string[]) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', timeout: 15_000 });
+	expect(run('--help').status).toBe(0);
+	const missingOptIn = run('--component=python', '--candidate=/not-consulted');
+	expect(missingOptIn.status).toBe(1);
+	expect(missingOptIn.stderr).toContain('default is a read-only onboarding plan');
+});
+
+// Actual archive parsing with synthetic metadata; immutable promotion admission is tested separately above.
+for (const [component, name, version, files, setup] of [
+	['python', 'yampdf', '0.1.0a1', ['yampdf.whl', 'yampdf.tar.gz'], `
+with zipfile.ZipFile(root / 'yampdf.whl','w') as archive:
+    archive.writestr('yampdf-0.1.0a1.dist-info/METADATA','Name: yampdf\\nVersion: 0.1.0a1\\n')
+data=b'Name: yampdf\\nVersion: 0.1.0a1\\n'
+with tarfile.open(root / 'yampdf.tar.gz','w:gz') as archive:
+    member=tarfile.TarInfo('yampdf-0.1.0a1/PKG-INFO'); member.size=len(data); archive.addfile(member,io.BytesIO(data))
+`],
+	['core', 'yampdf', '0.1.0', ['yampdf.crate'], `
+data=b'[package]\\nname="yampdf"\\nversion="0.1.0"\\n'
+with tarfile.open(root / 'yampdf.crate','w:gz') as archive:
+    member=tarfile.TarInfo('yampdf-0.1.0/Cargo.toml'); member.size=len(data); archive.addfile(member,io.BytesIO(data))
+`],
+	['dotnet', 'YamPdf', '0.1.0', ['YamPdf.nupkg'], `
+with zipfile.ZipFile(root / 'YamPdf.nupkg','w') as archive:
+    archive.writestr('YamPdf.nuspec','<package><metadata><id>YamPdf</id><version>0.1.0</version></metadata></package>')
+`],
+] as const) test.skipIf(!Bun.which('python3') || (component === 'core' && spawnSync('python3', ['-c', 'import tomllib']).status !== 0))(`provider parser verifies actual ${component} metadata and rejects a different version`, () => {
+	const directory = temporary();
+	const prefix = `import pathlib, io, tarfile, zipfile\nroot=pathlib.Path(${JSON.stringify(directory)})\n`;
+	const create = spawnSync('python3', ['-c', prefix + setup], { encoding: 'utf8', timeout: 5000 });
+	expect(create.status).toBe(0);
+	const script = providerInspector.replace("pathlib.Path('/proof/candidate')", `pathlib.Path(${JSON.stringify(directory)})`);
+	const run = (expected: string) => spawnSync('python3', ['-c', script, component, name, expected, ...files], { encoding: 'utf8', timeout: 5000 });
+	const success = run(version);
+	expect(success.stderr).toBe('');
+	expect(success.status).toBe(0);
+	expect(JSON.parse(success.stdout)).toMatchObject({ component, package: name, version, network: 'none', registryWrites: 0 });
+	expect(run('9.9.9').status).not.toBe(0);
+});
