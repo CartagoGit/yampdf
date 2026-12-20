@@ -2,7 +2,7 @@
 id: x-e199e69b
 title: "Revalidate Chromium startup disconnect diagnostics and one bounded startup deadline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
