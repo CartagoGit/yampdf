@@ -825,6 +825,7 @@ export async function createPreviewServer(opts: {
 			const generation = Object.freeze({
 				...sessionGeneration(file, source, info, Math.max(0, Math.round(performance.now() - completed.startedAt)), publication, null),
 				workerSha256: file.workerSha256,
+				mergeTimings: Object.freeze({ uploadAndStagingMs: file.metrics.uploadAndStagingMs, workerCallMs: file.metrics.workerCallMs }),
 			});
 			const snapshot: FinalSessionSnapshot = Object.freeze({
 				revision, pdf: file, info, sourceKind: 'merge', job: null, publication, generation, imageEvidence: null,

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import jobSchema from '../../../product/yampdf/core/contract/job.schema.json';
+import { FILE_MERGE_MAX_INPUT_BYTES, FILE_MERGE_REQUEST_BYTES, fileMergeManifest, parseFileMergeManifest, nextFileMergeUploadGroup, verifyFileMergeUploadProgress } from '../src/domain/file-merge-upload.model.ts';
 import { PdfMergeInputError, PdfMergeModel, LocalPdfMergeModel, planOutputPageRanges, type PdfMergeErrorCode } from '../src/client/pdf-merge.model.ts';
 
 function file(name: string, values: number[], declaredSize?: number): File {
@@ -124,18 +125,54 @@ test('large local selection retains File references, ordered duplicates and unkn
 	const max = jobSchema['x-yampdf-file-merge-limits'].inputFileBytes;
 	const one = file('large.pdf', [1], max);
 	large.addFiles([one, one]);
-	expectCode(() => large.addFiles([one]), 'INVALID_INPUT'); // framing is included in the 192 MiB cap
-	expect(large.read().entries).toHaveLength(2);
+	expect(large.read()).toMatchObject({ requiresLargeBatch: false, largeBatchConsent: false });
+	large.addFiles([one]); // framing alone crosses the normal 192 MiB request cap
+	expect(large.read()).toMatchObject({ inputByteLength: FILE_MERGE_REQUEST_BYTES, framedByteLength: FILE_MERGE_REQUEST_BYTES + 16,
+		requiresLargeBatch: true, largeBatchConsent: false });
+	large.setLargeBatchConsent(true);
+	expect(large.read().largeBatchConsent).toBe(true);
+	const native = new LocalPdfMergeModel();
+	const idsAtLimit = native.addFiles(Array.from({ length: FILE_MERGE_MAX_INPUT_BYTES / max }, () => one));
+	expect(native.read().inputByteLength).toBe(FILE_MERGE_MAX_INPUT_BYTES);
+	expectCode(() => native.duplicate(idsAtLimit[0]!), 'INVALID_INPUT');
+	expect(native.read().entries).toHaveLength(idsAtLimit.length);
+	expect(new LocalPdfMergeModel().read().largeBatchConsent).toBe(false);
 });
 
 
 test('bounded Blob assembly preserves framing and ordered bytes, and yields for cancellation', async () => {
 	const files = Array.from({ length: 5000 }, (_, index) => file(`${index}.pdf`, [index % 256]));
-	const { assembleFileMergeBlob, fileMergeManifest } = await import('../src/domain/file-merge-upload.model.ts');
+	const { assembleFileMergeBlob } = await import('../src/domain/file-merge-upload.model.ts');
 	const expected = new Blob([fileMergeManifest(files), ...files]);
 	const body = await assembleFileMergeBlob(files, new AbortController().signal);
 	expect(await body.arrayBuffer()).toEqual(await expected.arrayBuffer());
 	const controller = new AbortController();
 	setTimeout(() => controller.abort(), 0);
 	await expect(assembleFileMergeBlob(files, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+
+test('aggregate manifest and bounded groups preserve the exact whole-file framing', async () => {
+	const max = jobSchema['x-yampdf-file-merge-limits'].inputFileBytes;
+	const files = [file('one.pdf', [1], max), file('two.pdf', [2], max), file('three.pdf', [3], max)];
+	expect(() => fileMergeManifest(files)).toThrow('request limit');
+	const manifest = fileMergeManifest(files, true);
+	expect(parseFileMergeManifest(manifest, true)).toMatchObject({ lengths: [max, max, max], inputBytes: FILE_MERGE_REQUEST_BYTES });
+	expect(nextFileMergeUploadGroup(files, 0, FILE_MERGE_REQUEST_BYTES)).toEqual({ end: 3, bytes: FILE_MERGE_REQUEST_BYTES });
+	expect(nextFileMergeUploadGroup(files, 0, max * 2)).toEqual({ end: 2, bytes: max * 2 });
+	expect(() => nextFileMergeUploadGroup(files, 0, max - 1)).toThrow('request limit');
+	const { assembleFileMergeBlob } = await import('../src/domain/file-merge-upload.model.ts');
+	const realFiles = [file('a', [1, 2]), file('b', [3, 4])];
+	expect([...new Uint8Array(await (await assembleFileMergeBlob(realFiles, new AbortController().signal, false)).arrayBuffer())]).toEqual([1, 2, 3, 4]);
+});
+
+test('upload acknowledgements must match exact count, ordered offset, token, bytes and negotiated request limit', () => {
+	const starting = { uploadId: '4c4a4b0d-2903-4ccc-a132-bafcb7749706', inputCount: 3, inputBytes: 9, nextIndex: 0, receivedBytes: 0, requestBytes: 6 };
+	expect(verifyFileMergeUploadProgress(starting, { inputCount: 3, inputBytes: 9, nextIndex: 0, receivedBytes: 0 })).toEqual(starting);
+	const next = { ...starting, nextIndex: 2, receivedBytes: 6 };
+	expect(verifyFileMergeUploadProgress(next, next)).toEqual(next);
+	for (const malformed of [null, { ...next, uploadId: 'wrong' }, { ...next, inputCount: 4 }, { ...next, inputBytes: 10 },
+		{ ...next, nextIndex: 1 }, { ...next, receivedBytes: 5 }, { ...next, requestBytes: 7 }, { ...next, requestBytes: 0 }]) {
+		expect(() => verifyFileMergeUploadProgress(malformed, next)).toThrow('acknowledgement mismatch');
+	}
 });

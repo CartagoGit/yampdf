@@ -123,7 +123,7 @@ let lang: Lang = requestedAppLocale(linkParams) ?? readAppLocale(navigator.langu
 let theme = requestedAppTheme(linkParams) ?? readAppTheme();
 let lastMeasures: PdfSessionInfo | null = null;
 let lastImageEvidence: PublishedImageEvidence | null = null;
-let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
+let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string | ((lang: Lang) => string) } = { key: 'nothingYet', kind: '', suffix: '' };
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
 let lastCssDiagnostic: { source: string; diagnostic: StyleSourceDiagnostic } | null = null;
@@ -438,7 +438,7 @@ function renderMergeControl(): void {
 		lang,
 		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
-		merge: (selection, signal) => previewCommand.mergePdfs(selection, signal),
+		merge: (selection, signal, reportProgress) => previewCommand.mergePdfs(selection, signal, reportProgress),
 	}), mount);
 }
 function applyTheme(animate = false): void {
@@ -446,10 +446,10 @@ function applyTheme(animate = false): void {
 	themeSel.value = theme;
 }
 function renderStatus(): void {
-	status.textContent = t(lastStatus.key, lang) + lastStatus.suffix;
+	status.textContent = t(lastStatus.key, lang) + (typeof lastStatus.suffix === 'function' ? lastStatus.suffix(lang) : lastStatus.suffix);
 	status.className = `status ${lastStatus.kind}`.trim();
 }
-function setStatus(key: StringKey, kind: '' | 'ok' | 'error' | 'busy' = '', suffix = ''): void {
+function setStatus(key: StringKey, kind: '' | 'ok' | 'error' | 'busy' = '', suffix: string | ((lang: Lang) => string) = ''): void {
 	lastStatus = { key, kind, suffix };
 	renderStatus();
 }

@@ -1,4 +1,4 @@
-import { validateFileMergeSizes } from '../domain/file-merge-upload.model.ts';
+import { FILE_MERGE_MAX_FRAMED_BYTES, FILE_MERGE_REQUEST_BYTES, fileMergeFramedBytes, validateFileMergeSizes } from '../domain/file-merge-upload.model.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 
 const limits = jobSchema['x-yampdf-inline-pdf-limits'];
@@ -251,21 +251,30 @@ export interface LocalPdfMergeSnapshot {
 	readonly entries: readonly LocalPdfMergeEntry[];
 	readonly inputByteLength: number;
 	readonly totalPages: null;
+	readonly framedByteLength: number;
+	readonly requiresLargeBatch: boolean;
+	readonly largeBatchConsent: boolean;
 }
 
 export type MergeSelection = PdfMergeSnapshot | LocalPdfMergeSnapshot;
 
 /** Native file intake retains browser-owned File references without inspecting bytes. */
 export class LocalPdfMergeModel extends OrderedPdfQueue<LocalPdfMergeEntry> {
+	private largeBatchConsent = false;
+
+	setLargeBatchConsent(enabled: boolean): void { this.largeBatchConsent = enabled; }
+
 	protected checkLimits(entries: readonly LocalPdfMergeEntry[]): void {
-		try { validateFileMergeSizes(entries, (entry) => entry.byteLength); }
+		try { validateFileMergeSizes(entries, (entry) => entry.byteLength, undefined, FILE_MERGE_MAX_FRAMED_BYTES); }
 		catch (error) { throw invalid(String(error)); }
 	}
 
 	read(): LocalPdfMergeSnapshot {
+		const inputByteLength = inputBytes(this.entries);
+		const framedByteLength = fileMergeFramedBytes(this.entries.length, inputByteLength);
 		return Object.freeze({
-			mode: 'local', entries: Object.freeze([...this.entries]),
-			inputByteLength: inputBytes(this.entries), totalPages: null,
+			mode: 'local', entries: Object.freeze([...this.entries]), inputByteLength, totalPages: null,
+			framedByteLength, requiresLargeBatch: framedByteLength > FILE_MERGE_REQUEST_BYTES, largeBatchConsent: this.largeBatchConsent,
 		});
 	}
 
