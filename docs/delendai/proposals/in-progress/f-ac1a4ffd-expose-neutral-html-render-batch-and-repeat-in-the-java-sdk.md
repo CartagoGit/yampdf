@@ -2,7 +2,7 @@
 id: f-ac1a4ffd
 title: "Expose neutral HTML render, batch and repeat in the Java SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-20
