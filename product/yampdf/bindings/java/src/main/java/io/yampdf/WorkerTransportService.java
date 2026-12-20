@@ -68,7 +68,9 @@ final class WorkerTransportService {
         long deadline = startedAt + timeoutNanos;
         Process process;
         try {
-            ProcessBuilder builder = new ProcessBuilder(worker);
+            String executable = worker == null ? WorkerProvisionService.provision(deadline).toString() : worker;
+            if (deadline - System.nanoTime() <= 0) throw new YamPdfException("RENDER_TIMEOUT", operation, "worker provisioning exceeded the deadline");
+            ProcessBuilder builder = new ProcessBuilder(executable);
             builder.environment().clear();
             builder.environment().putAll(WorkerEnvironmentConstant.filteredEnvironment());
             process = builder.start();

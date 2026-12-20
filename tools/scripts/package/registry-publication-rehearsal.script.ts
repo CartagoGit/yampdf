@@ -93,6 +93,8 @@ export const rehearsalWorkflowComponents = {
 export const rehearsalWorkflowNames = [...Object.keys(rehearsalWorkflowComponents), 'registry-publication-common.yml'];
 
 interface WorkflowStep {
+	id?: string;
+	env?: Record<string, unknown>;
 	uses?: string;
 	run?: string;
 	with?: Record<string, unknown>;
@@ -100,6 +102,7 @@ interface WorkflowStep {
 	'continue-on-error'?: boolean;
 }
 interface WorkflowJob {
+	env?: Record<string, unknown>;
 	if?: string;
 	uses?: string;
 	needs?: string[];
@@ -110,6 +113,7 @@ interface WorkflowJob {
 	steps?: WorkflowStep[];
 }
 interface RehearsalWorkflow {
+	env?: Record<string, unknown>;
 	on?: Record<string, unknown>;
 	permissions?: Record<string, string>;
 	jobs?: Record<string, WorkflowJob>;
@@ -149,6 +153,13 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 				const exchange = steps.findIndex(step => step.uses === 'rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9');
 				const oidc = steps.findIndex(step => step.run?.includes('--mode=oidc --publish'));
 				if (admission < 0 || bootstrap <= admission || exchange <= admission || oidc <= exchange || steps[bootstrap]?.if !== "inputs.mode == 'bootstrap'" || steps[exchange]?.if !== "inputs.mode == 'oidc'" || steps[oidc]?.if !== "inputs.mode == 'oidc'") throw new Error('crates authentication ordering differs');
+				if (steps[exchange]?.id !== 'crates-auth'
+					|| steps[oidc]?.env?.CARGO_REGISTRY_TOKEN !== '${{ steps.crates-auth.outputs.token }}'
+					|| steps[bootstrap]?.env?.CARGO_REGISTRY_TOKEN !== '${{ secrets.CARGO_REGISTRY_TOKEN }}') throw new Error('crates credential handoff differs');
+				if (workflow.env?.CARGO_REGISTRY_TOKEN !== undefined
+					|| Object.values(jobs).some(job => job.env?.CARGO_REGISTRY_TOKEN !== undefined)
+					|| Object.values(jobs).some(job => (job.steps ?? []).some((step, index) => step.env?.CARGO_REGISTRY_TOKEN !== undefined
+						&& (job !== jobs.publish || (index !== bootstrap && index !== oidc))))) throw new Error('crates credential outside publish step');
 				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
 				for (const required of ['cargo generate-lockfile', 'cargo run --locked --offline', '--network none', 'qpdf --check', 'pdftotext', 'Cargo.lock']) if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
 				continue;
