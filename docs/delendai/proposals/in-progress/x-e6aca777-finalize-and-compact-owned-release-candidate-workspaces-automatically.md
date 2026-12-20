@@ -2,7 +2,7 @@
 id: x-e6aca777
 title: "Finalize and compact owned release candidate workspaces automatically"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
