@@ -19,20 +19,20 @@
     "php": "0.13.1"
   },
   "lastRelease": {
-    "tag": "v0.38.0",
-    "revision": "feec4a1eaaaf559400cea4782e4422b7b7a8d599",
+    "tag": "v0.39.0",
+    "revision": "75a28ef216dfe14af221ae86ee2b6b30ecda2943",
     "versions": {
       "core": "0.15.0",
-      "ts": "0.16.1",
+      "ts": "0.16.2",
       "python": "0.15.0",
-      "php": "0.13.1",
+      "php": "0.14.0",
       "go": "0.2.8",
       "dotnet": "0.2.8",
       "java": "0.3.1",
       "preview": "0.8.0",
-      "runner": "0.1.20",
+      "runner": "0.1.21",
       "benchmarks": "0.1.7",
-      "downloads": "0.1.7"
+      "downloads": "0.1.8"
     }
   },
   "publishedAt": "",
@@ -44,11 +44,11 @@
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.16.1",
-      "releasedCommit": "feec4a1eaaaf559400cea4782e4422b7b7a8d599",
+      "releasedVersion": "0.16.2",
+      "releasedCommit": "75a28ef216dfe14af221ae86ee2b6b30ecda2943",
       "publishedVersion": "0.16.1",
       "adoptedCoreVersion": "0.15.0",
-      "lastPublishedVersion": "0.15.1"
+      "lastPublishedVersion": "0.16.1"
     },
     "python": {
       "releasedVersion": "0.15.0",
@@ -57,19 +57,20 @@
       "adoptedCoreVersion": "0.15.0"
     },
     "php": {
-      "composerTag": "0.13.1",
+      "composerTag": "0.14.0",
       "composerAlias": {
         "status": "qualified",
         "reason": "Exact installed candidate default HTML and admitted worker verified",
-        "proofSha256": "7e4a76005adf46eb67a6d15b6ecff3ef33cb813ecd50168991bafbf1104514bd",
+        "proofSha256": "cb4af7838280f88c53e4334f86f65b4de3068f7db7dd2d9ac42760bb193c2d1b",
         "workerReleaseTag": "v0.37.0",
         "workerRevision": "b72554881b4195fcd31a447a7d772cb56bccf6d9",
         "coreVersion": "0.15.0"
       },
-      "releasedVersion": "0.13.1",
-      "releasedCommit": "feec4a1eaaaf559400cea4782e4422b7b7a8d599",
+      "releasedVersion": "0.14.0",
+      "releasedCommit": "75a28ef216dfe14af221ae86ee2b6b30ecda2943",
       "publishedVersion": "0.13.1",
-      "adoptedCoreVersion": "0.15.0"
+      "adoptedCoreVersion": "0.15.0",
+      "lastPublishedVersion": "0.13.1"
     },
     "go": {
       "releasedVersion": "0.2.8",
@@ -96,13 +97,13 @@
       "adoptedCoreVersion": "0.15.0"
     },
     "runner": {
-      "releasedVersion": "0.1.20",
-      "releasedCommit": "feec4a1eaaaf559400cea4782e4422b7b7a8d599",
+      "releasedVersion": "0.1.21",
+      "releasedCommit": "75a28ef216dfe14af221ae86ee2b6b30ecda2943",
       "publishedVersion": null
     },
     "downloads": {
-      "releasedVersion": "0.1.7",
-      "releasedCommit": "feec4a1eaaaf559400cea4782e4422b7b7a8d599",
+      "releasedVersion": "0.1.8",
+      "releasedCommit": "75a28ef216dfe14af221ae86ee2b6b30ecda2943",
       "publishedVersion": null
     },
     "benchmarks": {
