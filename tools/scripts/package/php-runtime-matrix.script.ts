@@ -114,11 +114,19 @@ try {
 	delete env.YAMPDF_HOME;
 	delete env.YAMPDF_NO_SANDBOX;
 	run(composerCommand, ['install', '--working-dir=' + consumer, '--no-interaction', '--no-scripts', '--no-plugins', '--no-cache'], scratch, env);
-	const lock = JSON.parse(readFileSync(join(consumer, 'composer.lock'), 'utf8')) as { packages: Array<{ name: string; source?: { reference?: string } }> };
+	const lock = JSON.parse(readFileSync(join(consumer, 'composer.lock'), 'utf8')) as {
+		packages: Array<{ name: string; source?: { reference?: string }; dist?: { type?: string; url?: string; reference?: string } }>;
+	};
 	const packageRow = lock.packages.find(({ name }) => name === 'yampdf/yampdf');
-	if (packageRow?.source?.reference !== sourceCommit) throw new Error(`Composer lock source ${packageRow?.source?.reference ?? 'missing'} != candidate ${sourceCommit}`);
+	const expectedArchiveUrl = pathToFileURL(archive).href;
+	if (packageRow?.dist?.reference !== sourceCommit || packageRow?.dist?.type !== 'zip' || packageRow?.dist?.url !== expectedArchiveUrl) {
+		throw new Error(`Composer lock dist ${JSON.stringify(packageRow?.dist ?? null)} != candidate ${sourceCommit} archive ${expectedArchiveUrl}`);
+	}
+	if (packageRow.source?.reference && packageRow.source.reference !== sourceCommit) {
+		throw new Error(`Composer lock source ${packageRow.source.reference} != candidate ${sourceCommit}`);
+	}
 	const phpScript = join(scratch, 'default-render.php');
-	writeFileSync(phpScript, `<?php
+	writeFileSync(phpScript, String.raw`<?php
 declare(strict_types=1);
 require ${JSON.stringify(join(consumer, 'vendor/autoload.php'))};
 $pdf = \YamPdf\render(['html' => '<main>PHP RUNTIME MATRIX COLD</main>', 'size' => 'A5']);
@@ -152,7 +160,7 @@ if (($info['pages'] ?? 0) !== 1 || abs(($info['boxesMm'][0]['w'] ?? 0) - 148) > 
 	if (!engineExecutable) throw new Error('Managed engine activation binary digest does not match any isolated executable');
 	const lockBeforeWarm = readFileSync(lockPath, 'utf8');
 	const warmScript = join(scratch, 'warm-render.php');
-	writeFileSync(warmScript, `<?php
+	writeFileSync(warmScript, String.raw`<?php
 declare(strict_types=1);
 require ${JSON.stringify(join(consumer, 'vendor/autoload.php'))};
 $pdf = \YamPdf\render(['html' => '<main>PHP RUNTIME MATRIX WARM OFFLINE</main>', 'size' => 'A5', 'enginePolicy' => 'offline']);

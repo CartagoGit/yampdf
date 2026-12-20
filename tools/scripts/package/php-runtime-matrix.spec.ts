@@ -21,7 +21,8 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 	const script = await readFile(join(root, 'tools/scripts/package/php-runtime-matrix.script.ts'), 'utf8');
 	for (const evidence of [
 		"run(composerCommand, ['install'",
-		"packageRow?.source?.reference !== sourceCommit",
+		"packageRow?.dist?.reference !== sourceCommit",
+		"packageRow?.dist?.url !== expectedArchiveUrl",
 		"git', ['clone', '--quiet', '--no-hardlinks'",
 		"type: 'package'",
 		"pathToFileURL(archive).href",
@@ -29,6 +30,7 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 		"cat-file', '-t', `refs/tags/${workerManifest.releaseTag}`",
 		"activation.sha256 !== browserTarget.sha256",
 		"pdfBytes.subarray(0, 5)",
+		"String.raw`<?php",
 		"YamPdf\\\\inspect",
 		"warmIsolation: 'offline-policy-and-managed-cache-reuse",
 		"workerTransport: 'managed-manifest-default'",
