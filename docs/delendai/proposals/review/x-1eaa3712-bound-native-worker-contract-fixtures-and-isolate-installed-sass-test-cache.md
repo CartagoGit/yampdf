@@ -2,7 +2,7 @@
 id: x-1eaa3712
 title: "Bound native worker contract fixtures and isolate installed Sass test cache"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -33,13 +33,17 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
 - global_gate: none
 
 ### S1 — Use the bounded owned worker fixture throughout contract tests
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: Restore or replace the owned-fixture harness with explicit deadline, bounded stderr capture and guaranteed kill/wait on failure. Replace unbounded post-request EOF reads with a bounded completion/exit observation appropriate to the one-frame contract. Retain phase-specific diagnostics and a capped stderr prefix in assertion output.
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec -- --test-threads=1` including bounded silent-child and pipe-left-open cases, capped stderr, phase diagnostics and guaranteed child reap, preserving every existing contract assertion."
   - "Run `bun run validate`, verify the fixture completes without unbounded EOF reads and changes only the declared test file."
+- ledger: {"activeMs":256683,"agent":"gpt-6.2-sol","at":"2026-12-20T04:56:09.683Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1eaa3712-S1/bound-native-worker-contract-fixtures-and","wallMs":256683}
+- shipped-in: `74455c37902e`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Isolate the Sass package cache in its integration fixture
 - **Status**: done
@@ -54,6 +58,7 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
 - review-implementer: gpt-6.2-sol
 - review-reviewer: gpt-5.6-luna
 - review-log: approved by gpt-5.6-luna — verified at 76d84eebd, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) Independent warm-cache run passed 1/1; independent run with fresh external XDG_CACHE_HOME=/tmp/x1e-xdg-empty.GqGLaX passed 1/1. Exact source adds only an EnvGu… (2) Independent bun run validate exited 0 (validate: PASS). `git diff 76d84eebd^ 76d84eebd` is exactly 3 added lines in styles_package_spec.rs: one comment and one… — Independent exact review of x-1eaa3712 S2 source 76d84eebd and canonical delivery product 909a45a03 / metadata f16ef3fa9. Warm and empty external-XDG styles package tests both passed; validate passed. Diff is strictly EnvGuard cache isolation in the fixture, with no runtime/product behavior change.
+- shipped-in: `909a45a03068`
 
 ## acceptance
 
