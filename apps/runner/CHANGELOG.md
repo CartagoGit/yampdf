@@ -4,6 +4,11 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.18 - 2026-12-20
+
+### Changed
+- adopts ts 0.15.1 (adopts-dependency); own public API unchanged
+
 ## 0.1.17 - 2026-12-20
 
 ### Changed
