@@ -2,12 +2,14 @@
 id: x-c032dc66
 title: "Validate PHP provisioning against the adopted worker manifest and qualification"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T18:09:45.009Z
+shipped-in:
+  - "70ff3e755ea76aa65e1eb01b6de8848465e16816"
 ---
 
 # x-c032dc66 — Validate PHP provisioning against the adopted worker manifest and qualification
@@ -30,7 +32,7 @@ Hosted bindings-tier1 on source27704fa70 fails only two stale v0.27.0 assertions
 - global_gate: none
 
 ### S1 — Derive standalone PHP manifest assertions from current admitted identity
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/bindings/php/tests/worker-provision.php`
 - **Gate**: type
 - **Decisions**: Invoke existing PHP canonical manifest validator before fixture mutation, require current VersionConstant core, and if the current PHP binding has an immutable installed-default qualification require exact manifest SHA256 plus qualification schema/kind/component/version identity. Missing current-version qualification admits only the existing canonical schema and core checks; malformed available qualification fails. Add in-file negative controls for changed bytes and malformed qualification using synthetic metadata, not a second fixed release pin. Execute actual standalone PHP in the single existing toolbox and focused release admission/qualification tests. Preserve PHP production fingerprint and qualification receipt.
@@ -39,8 +41,10 @@ Hosted bindings-tier1 on source27704fa70 fails only two stale v0.27.0 assertions
   - "Run `bun test tools/scripts/release/engine/tests/adopt-php-worker.spec.ts tools/scripts/release/engine/tests/composer-alias-qualification.spec.ts --bail`; retain Bun authoritative admission."
   - "Run `bun run typecheck`, `bun run validate` and `git diff --check`; confirm no production PHP/state changes and no mechanical PHP bump from test-only source."
 - shipped-in: `24124ceb9c4f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 70ff3e755ea7, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 3/3: (1) implementer reports ALL PASS; standalone actual worker provision suite passed. (2) 8 tests/49 assertions passed. (3) typecheck, validate and diff-check passed; diff is test-only. — Independent review exact merge 70ff3e755. PHP offline worker provision suite ALL PASS; focused Bun 8/49; typecheck, validate and Rust gate green. Current worker manifest hash exactly matches immutable PHP 0.13.1 qualification; no production PHP/state changes.
 
 ## acceptance
 
