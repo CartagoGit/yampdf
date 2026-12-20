@@ -13,6 +13,7 @@ import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
+import { auditRegistryRehearsalWorkflows, rehearsalWorkflowNames } from '../package/registry-publication-rehearsal.script.ts';
 import { SURFACES } from './certification.script';
 import { decodeCertificationAuditJson, evaluateCumulativeCertification } from './certification.service';
 
@@ -837,6 +838,12 @@ if (npmPublisher && packagedPreview) {
 		fail('publish-npm.yml: require a read-only packaged Preview proof using the exact candidate before publishing');
 	} else ok('publish-npm.yml gates registry writes on the packaged Preview proof of the same candidate');
 }
+
+const dormantPublisherFailures = auditRegistryRehearsalWorkflows(Object.fromEntries(
+	rehearsalWorkflowNames.map(name => [name, read(name) ?? '']),
+));
+if (dormantPublisherFailures.length) dormantPublisherFailures.forEach(fail);
+else ok('dormant publisher workflows reuse exact candidates with read-only authority and offline rehearsal');
 
 // 5. The monolithic validate.yml is retired.
 if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
