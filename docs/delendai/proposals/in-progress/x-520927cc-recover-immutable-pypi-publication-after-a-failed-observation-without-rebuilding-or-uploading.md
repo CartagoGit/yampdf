@@ -39,6 +39,7 @@ Certified publish-pypi run 50689313894 attempt 1 built and qualified exact Pytho
   - "Run `bun test tools/scripts/release/engine/tests/record-pypi.spec.ts` with failed actual publisher versus failed candidate, missing qualify, wrong workflow source, wrong attempt and immutable receipt tests; existing same-run evidence must still reject mismatches."
   - "Run `bun tools/scripts/package/python-default-proof.script.ts` on the retained exact first candidate and `bun tools/scripts/package/public-consumer-proof.script.ts` against actual PyPI 0.15.0 from that candidate; verify cold disconnected warm, source, worker, browser, hashes, qpdf, A5, text, merged pages and cleanup."
   - "Run the explicit recovery mode of `bun tools/scripts/release/engine/record-pypi.script.ts` read-only then --record inside the official unit for original attempt 1/promotion 75/workflow promotion 78. Verify exact public wheel/sdist bytes, prior ledger receipts unchanged, repeat idempotent and `bun run validate`."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-pypi.spec.ts @fb27347
 
 ## acceptance
 
