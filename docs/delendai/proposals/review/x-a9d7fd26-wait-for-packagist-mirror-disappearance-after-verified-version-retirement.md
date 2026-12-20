@@ -43,7 +43,7 @@ The Packagist CDN can mirror an accepted deletion for a bounded interval. A sing
 - shipped-in: `8be7b0203ed2`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- ledger: {"activeMs":54000,"agent":"gpt-5.6-luna","at":"2026-12-20T19:07:27.163Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-a9d7fd26-S1/wait-for-packagist-mirror-disappearance-after","wallMs":815000}
+- ledger: {"activeMs":701000,"agent":"gpt-5.6-luna","at":"2026-12-20T19:07:27.163Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-a9d7fd26-S1/wait-for-packagist-mirror-disappearance-after","wallMs":1462000}
 
 ### S2 — Deterministic mirror-delay and fail-closed tests
 - **Status**: review
