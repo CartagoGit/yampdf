@@ -33,6 +33,9 @@ function readArtifact(run: number, attempt: number, prefix: string, file: string
   return execFileSync('unzip',['-p',path,file],{timeout:10_000,maxBuffer:1024*1024});
  } finally { rmSync(dir,{recursive:true,force:true}); }
 }
+export function assertSameRunPublicProof(artifact: Uint8Array, local: Uint8Array): void {
+ ensure(artifact.length > 0 && artifact.length <= 64 * 1024 && sha(artifact) === sha(local), 'Public proof differs from same-run artifact');
+}
 export function updatePythonLedger(raw: string, receipt: Record<string, unknown>): string {
  const ledger = JSON.parse(raw);
  const version = String(receipt.version); const commit = String(receipt.commit);
@@ -76,7 +79,7 @@ async function main() {
  validatePythonConsumerReceipt(JSON.parse(privateBytes.toString()),{...expectation,origin:'candidate'});
  const publicBytes=readArtifact(run,attempt,'python-public-proof','python-public-proof.json',workflow.head_sha);
  const publicProof=readPublicConsumerReceipt(values['public-proof']);
- ensure(sha(publicBytes)===sha(readFileSync(values['public-proof'])),'Public proof differs from same-run artifact');
+ assertSameRunPublicProof(publicBytes,readFileSync(values['public-proof']));
  const proof=validatePythonConsumerReceipt(publicProof,{...expectation,origin:'public'});
  const observation=await observePypiVersion(candidate.version,candidate.archives);
  ensure(observation.status==='verified','Exact Python public artifacts missing');
