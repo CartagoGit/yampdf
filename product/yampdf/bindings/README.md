@@ -33,11 +33,17 @@ Shared rules (all bindings):
   expanded to `renderBatch` before the transport — functions never cross it.
 - Stable error codes surface as typed errors (`YamPdfBindingError`,
   `yampdf.YamPdfError`, `YamPdf\YamPdfException`) with `code/operation/message`.
-- Engine: pinned headless-shell provisioned explicitly, or an explicit
-  `enginePath`/`engine_path` option. Never PATH search, never download on import.
+- The selected native worker owns browser provisioning. A current installed
+  worker on a managed target provisions its exact verified browser on the first
+  valid HTML render. Source checkouts keep their pinned default; explicit
+  `pinned`/`offline` render policies and global offline never provision a browser
+  during rendering. An approved explicit browser remains optional. Never PATH
+  search, never download on import. An SDK that adopts an older worker retains
+  that worker's policy; see [engine management](../../../docs/engine-management.md).
 - `save` refuses overwrite by default; atomic temp+rename.
-- Workspace-local packages for now; registry publication is permission-gated
-  and the slim TAR includes the native worker and Sass runtime. See
+- Package availability is independent per SDK; use the verified distribution
+  catalog rather than assuming every adapter is published. Registry publication
+  is permission-gated, and the slim TAR includes the native worker and Sass runtime. See
   [packaging and clean-install checks](../../../docs/packaging.md).
 
 ### Large ordered PDF file merges

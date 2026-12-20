@@ -23,10 +23,15 @@ the worker before that timeout starts. A cold installation can also download
 the worker within a separate time budget. Warm the verified cache in advance
 or set `YAMPDF_WORKER` to avoid first-operation download latency.
 
-Merging and inspecting PDFs work without a browser. HTML rendering requires
-a separately provisioned browser. Use a verified YamPdf browser cache or set
-`YAMPDF_ENGINE` to an approved headless browser. Python does not install it
-automatically.
+Merging and inspecting PDFs work without a browser. The selected native worker
+owns browser provisioning. With a current managed-default worker on a supported
+managed target, the first valid HTML render downloads its exact verified browser
+and later calls reuse the verified cache. Older adopted workers retain their
+own policy; this does not change an already published wheel. Source checkouts
+keep their pinned default. Explicit `pinned`/`offline` render policies and
+`YAMPDF_OFFLINE=1` prevent browser downloads. An approved `YAMPDF_ENGINE` is
+optional operator configuration and the fallback for targets without a managed
+browser pin. See [engine management](../../../../docs/engine-management.md).
 
 ```python
 from yampdf import merge_bytes, render_job, save
