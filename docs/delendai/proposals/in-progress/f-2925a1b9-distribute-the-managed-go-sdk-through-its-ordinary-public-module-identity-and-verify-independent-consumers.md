@@ -2,7 +2,7 @@
 id: f-2925a1b9
 title: "Distribute the managed Go SDK through its ordinary public module identity and verify independent consumers"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
