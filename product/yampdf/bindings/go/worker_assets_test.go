@@ -198,3 +198,69 @@ func TestManagedWorkerPublicAssets(t *testing.T) {
 		t.Log("concurrent activation selected one verified worker and removed temporary files")
 	}
 }
+
+func TestManagedWorkerCacheProtection(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("Unix ownership and mode assertions")
+	}
+	base := t.TempDir()
+	ancestor := filepath.Join(base, "shared")
+	root := filepath.Join(ancestor, "cache")
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(ancestor, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privateWorkerDirectory(root, "workers"); err == nil {
+		t.Fatal("accepted replaceable nonsticky ancestor")
+	}
+	if err := os.Chmod(ancestor, 0777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privateWorkerDirectory(root, "workers"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(root, 0777|os.ModeSticky); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := privateWorkerDirectory(root, "workers"); err == nil {
+		t.Fatal("accepted writable cache root")
+	}
+	if err := os.Chmod(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	data := []byte("worker")
+	digest := sha256.Sum256(data)
+	asset := workerAsset{Bytes: int64(len(data)), SHA256: hex.EncodeToString(digest[:])}
+	path := filepath.Join(root, "workers", "worker")
+	if err := os.WriteFile(path, data, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if !verifiedWorker(path, asset) {
+		t.Fatal("rejected harmless worker")
+	}
+	if err := os.Chmod(path, 0777); err != nil {
+		t.Fatal(err)
+	}
+	if verifiedWorker(path, asset) {
+		t.Fatal("accepted writable worker")
+	}
+	if os.Geteuid() == 0 {
+		if err := os.Chmod(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chown(path, 65534, 65534); err != nil {
+			t.Fatal(err)
+		}
+		if verifiedWorker(path, asset) {
+			t.Fatal("accepted foreign owned worker")
+		}
+		if err := os.Chown(root, 65534, 65534); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := privateWorkerDirectory(root, "workers"); err == nil {
+			t.Fatal("accepted foreign owned cache directory")
+		}
+	}
+}

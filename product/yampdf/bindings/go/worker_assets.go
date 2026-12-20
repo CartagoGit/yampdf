@@ -123,7 +123,7 @@ func linuxWorkerLibc() string {
 
 func verifiedWorker(path string, asset workerAsset) bool {
 	before, err := os.Lstat(path)
-	if err != nil || !before.Mode().IsRegular() || before.Size() != asset.Bytes || (runtime.GOOS != "windows" && before.Mode().Perm()&0111 == 0) {
+	if err != nil || !before.Mode().IsRegular() || before.Size() != asset.Bytes || !secureCacheObject(path, before, false) || (runtime.GOOS != "windows" && before.Mode().Perm()&0111 == 0) {
 		return false
 	}
 	file, err := os.Open(path)
@@ -132,7 +132,7 @@ func verifiedWorker(path string, asset workerAsset) bool {
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !os.SameFile(before, info) {
+	if err != nil || !os.SameFile(before, info) || !secureCacheObject(path, info, false) {
 		return false
 	}
 	hash := sha256.New()
@@ -143,7 +143,7 @@ func verifiedWorker(path string, asset workerAsset) bool {
 func validateCacheAncestors(path string) error {
 	for dir := path; ; dir = filepath.Dir(dir) {
 		info, err := os.Lstat(dir)
-		if err != nil && !os.IsNotExist(err) || err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+		if err != nil && !os.IsNotExist(err) || err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0 || !secureCacheObject(dir, info, true)) {
 			return errors.New("unsafe worker cache ancestor")
 		}
 		if filepath.Dir(dir) == dir {
@@ -162,7 +162,7 @@ func privateWorkerDirectory(root string, parts ...string) (string, error) {
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
 	}
-	if info, err := os.Lstat(root); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+	if info, err := os.Lstat(root); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 || !secureCacheObject(root, info, false) {
 		return "", errors.New("unsafe worker cache root")
 	}
 	for _, part := range parts {
@@ -172,7 +172,7 @@ func privateWorkerDirectory(root string, parts ...string) (string, error) {
 		}
 		info, err := os.Lstat(root)
 		if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 ||
-			(runtime.GOOS != "windows" && info.Mode().Perm()&0022 != 0) {
+			!secureCacheObject(root, info, false) {
 			return "", errors.New("unsafe worker cache directory")
 		}
 	}
@@ -239,7 +239,7 @@ func managedWorker(ctx context.Context, allowDownload bool) (string, error) {
 	// Never use a symlinked managed cache directory, even for warm use.
 	for dir := filepath.Dir(path); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
 		info, err := os.Lstat(dir)
-		if err != nil && !os.IsNotExist(err) || err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0 || runtime.GOOS != "windows" && info.Mode().Perm()&0022 != 0) {
+		if err != nil && !os.IsNotExist(err) || err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0 || !secureCacheObject(dir, info, false)) {
 			return "", errors.New("unsafe worker cache directory")
 		}
 		if dir == root {
