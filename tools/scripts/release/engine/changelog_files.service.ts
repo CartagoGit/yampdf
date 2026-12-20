@@ -140,8 +140,9 @@ export function writeComponentChangelogs(
 			if (adoptedCore && !dependenciesChanged) {
 				const previousPath = historical?.manifest ?? def.manifest;
 				const previousManifest = previousPath ? readFile(baseline, previousPath, root) : null;
-				const previousRange = previousManifest === null ? null : parseCoreRange(previousManifest, historical?.kind ?? def.kind);
-				const preparedRange = readCoreRequirement(root, entry.component, def.kind, def.manifest).range;
+				const previousRange = def.workerManifest ? (previousAdoptedCore ? `=${previousAdoptedCore}` : null)
+					: previousManifest === null ? null : parseCoreRange(previousManifest, historical?.kind ?? def.kind);
+				const preparedRange = readCoreRequirement(root, entry.component, def.kind, def.manifest, def).range;
 				dependenciesChanged = previousRange !== null && preparedRange !== null && previousRange !== preparedRange;
 			}
 		}
