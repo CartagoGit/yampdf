@@ -9,9 +9,9 @@
 // Tools convention §3.1 (TS+Bun).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Registry } from './registry.helper.ts';
+import type { ComponentDef, Registry } from './registry.helper.ts';
 import { compareParsedVersions, parsePep440Version, type SemVer } from './version.helper.ts';
-import { phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
+import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
 
 /** The neutral contract version every component speaks. */
 export const CONTRACT_VERSION = 0;
@@ -66,7 +66,11 @@ export interface CoreRequirement {
  *   python  → pyproject.toml [tool.yampdf] core
  *   packagist → composer.json extra["yampdf-core"]
  */
-export function readCoreRequirement(root: string, componentId: string, kind: string, manifestPath: string | null): CoreRequirement {
+export function readCoreRequirement(root: string, componentId: string, kind: string, manifestPath: string | null, definition?: ComponentDef): CoreRequirement {
+	if (definition?.workerManifest) {
+		const pin = managedWorkerAdoptionFromWorkingTree(componentId, definition, root);
+		return { range: pin ? `=${pin.coreVersion}` : null, source: definition.workerManifest };
+	}
 	const source = manifestPath ?? '(no manifest)';
 	if (!manifestPath) return { range: null, source };
 	const abs = join(root, manifestPath);
@@ -134,14 +138,15 @@ export function buildCompatibility(
 		// (a developer tool) ships no package and declares nothing.
 		const isCore = def.kind === 'rust' && def.dependsOn.length === 0;
 		const ships = def.tagPrefix !== null;
-		const req = (isCore || !ships) ? { range: null, source: isCore ? '(core)' : '(unversioned)' } : readCoreRequirement(root, id, def.kind, def.manifest);
+		const req = (isCore || !ships) ? { range: null, source: isCore ? '(core)' : '(unversioned)' } : readCoreRequirement(root, id, def.kind, def.manifest, def);
+		const stagedCore = def.workerManifest && req.range?.startsWith('=') ? req.range.slice(1) : null;
 		components[id] = {
 			component: id,
 			title: def.title,
 			version,
 			registry: def.registry,
 			path: def.path,
-			coreVersion: (isCore || !ships) ? null : (id === 'php' ? phpAdoption! : (versions.core ?? null)),
+			coreVersion: (isCore || !ships) ? null : def.workerManifest ? stagedCore : id === 'php' ? phpAdoption! : (versions.core ?? null),
 			coreVersionRange: req.range,
 			contractVersions: [CONTRACT_VERSION],
 			workerProtocolVersions: [WORKER_PROTOCOL_VERSION],
@@ -232,7 +237,7 @@ export function checkCompatibility(
 		// A component that is never published ships no package: there is
 		// nothing to declare a core requirement for.
 		if (!def.publishable) continue;
-		const req = readCoreRequirement(root, id, def.kind, def.manifest);
+		const req = readCoreRequirement(root, id, def.kind, def.manifest, def);
 		if (!req.range) {
 			problems.push({ component: id, problem: `${id} does not declare the core version range it requires (${req.source})` });
 			continue;

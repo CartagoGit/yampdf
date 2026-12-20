@@ -20,7 +20,7 @@ import {
 } from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
-import { adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
+import { adoptedCoreVersionAtRelease, managedWorkerAdoptionAt, phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
 import { LIFECYCLE_STAGES, stageFrom, type LifecycleStage } from './lifecycle.helper.ts';
 import { composerAliasQualificationAt, type ComposerAliasQualification } from './composer-alias-qualification.service.ts';
 export type { LifecycleStage } from './lifecycle.helper.ts';
@@ -119,14 +119,17 @@ export function manifestVersion(revision: string, def: ComponentDef, root?: Root
 
 /** Read manifest-backed versions or the ledger for Git-only products. */
 export function componentVersionAt(revision: string, id: string, def: ComponentDef, root?: Root): string {
-	if (def.manifest && def.versionField) {
+	if (def.versionSource !== 'ledger' && def.manifest && def.versionField) {
 		const version = manifestVersion(revision, def, root);
 		return def.kind === 'python' ? formatVersion(parsePep440Version(version)) : version;
 	}
 	if (!releasesFromGit(def)) return '0.0.0';
 	const raw = readFile(revision, 'releases/state.json', root);
 	const version = raw ? (JSON.parse(raw) as { versions?: Record<string, string> }).versions?.[id] : undefined;
-	if (version === undefined) return '0.0.0';
+	if (version === undefined) {
+		if (def.versionSource === 'ledger' && def.publishable) throw new Error(`${id}: publishable staged SDK missing from the release ledger`);
+		return '0.0.0';
+	}
 	if (!tryParseVersion(version)) throw new Error(`${id}: invalid version ${version} in the release ledger`);
 	return version;
 }
@@ -301,13 +304,15 @@ export function planRelease(
 	for (const plan of plans) {
 		const def = registry.components[plan.component]!;
 		if (!def.dependsOn.includes('core')) continue;
-		plan.adoptedCoreVersion = plan.component === 'php'
-			? phpAdoption!
-			: corePlan?.nextVersion ?? null;
+		plan.adoptedCoreVersion = plan.component === 'php' ? phpAdoption!
+			: def.workerManifest ? managedWorkerAdoptionAt(plan.component, def, target, root ?? ROOT)?.coreVersion ?? null
+				: corePlan?.nextVersion ?? null;
 		const componentBaselineRevision = plan.baselineTag ? tagRevision(plan.baselineTag, root) : '';
-		plan.previousAdoptedCoreVersion = componentBaselineRevision
-			? adoptedCoreVersionAtRelease(plan.component, def, componentBaselineRevision, root ?? ROOT)
-			: plan.component === 'php' ? null : published.adopted[plan.component] ?? null;
+		plan.previousAdoptedCoreVersion = def.workerManifest
+			? (componentBaselineRevision ? managedWorkerAdoptionAt(plan.component, def, componentBaselineRevision, root ?? ROOT, false)?.coreVersion ?? null : null)
+			: componentBaselineRevision
+				? adoptedCoreVersionAtRelease(plan.component, def, componentBaselineRevision, root ?? ROOT)
+				: plan.component === 'php' ? null : published.adopted[plan.component] ?? null;
 		if (plan.adoptedCoreVersion && corePlan
 			&& compareVersions(plan.adoptedCoreVersion, corePlan.nextVersion) > 0) {
 			blockers.push(`${plan.component} adopts core ${plan.adoptedCoreVersion}, newer than planned core ${corePlan.nextVersion}`);
@@ -327,11 +332,12 @@ export function planRelease(
 			const depPlan = plans.find((p) => p.component === dep);
 			if (!depPlan || depPlan.bump === 'none') continue;
 			if (!releasesFromGit(def)) continue;
-			if (dep === 'core' && plan.component === 'php'
+			if (dep === 'core' && (plan.component === 'php' || def.workerManifest)
 				&& plan.adoptedCoreVersion !== depPlan.nextVersion) {
 				if (plan.bump === 'none') {
 					plan.rule = 'deferred-core-adoption';
-					plan.reason = `keeps certified worker core ${plan.adoptedCoreVersion} until its released manifest changes`;
+					plan.reason = plan.adoptedCoreVersion ? `keeps certified worker core ${plan.adoptedCoreVersion} until its released manifest changes`
+						: 'awaits an admitted managed worker manifest';
 				}
 				continue;
 			}

@@ -4,7 +4,7 @@ import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../
 import { git, readFile as readRevisionFile, type Root } from './git.helper.ts';
 import { legacyComponentLayout, loadRegistry, loadRegistryAt, type ComponentDef } from './registry.helper.ts';
 
-export interface PhpWorkerAdoption {
+export interface WorkerAdoption {
 	readonly coreVersion: string;
 	readonly releaseTag: string;
 	readonly revision: string;
@@ -21,31 +21,33 @@ function coreVersionAtRelease(revision: string, root: Root): string {
 	return match[1];
 }
 
-function verifyPublishedProjectRelease(manifest: WorkerAssetManifest, root: Root): void {
+export type PhpWorkerAdoption = WorkerAdoption;
+
+function verifyPublishedProjectRelease(manifest: WorkerAssetManifest, root: Root, componentLabel: string): void {
 	const tagRef = `refs/tags/${manifest.releaseTag}`;
 	if (git(['cat-file', '-t', tagRef], root).trim() !== 'tag') {
-		throw new Error(`PHP worker manifest release ${manifest.releaseTag} is not an annotated project tag`);
+		throw new Error(`${componentLabel} worker manifest release ${manifest.releaseTag} is not an annotated project tag`);
 	}
 	const taggedRevision = git(['rev-parse', '--verify', `${tagRef}^{commit}`], root).trim();
 	if (taggedRevision !== manifest.revision) {
-		throw new Error(`PHP worker manifest ${manifest.releaseTag} revision does not match its tag`);
+		throw new Error(`${componentLabel} worker manifest ${manifest.releaseTag} revision does not match its tag`);
 	}
 	try {
 		git(['merge-base', '--is-ancestor', taggedRevision, 'refs/remotes/origin/main'], root);
 	} catch {
-		throw new Error(`PHP worker manifest release ${manifest.releaseTag} is not on origin/main`);
+		throw new Error(`${componentLabel} worker manifest release ${manifest.releaseTag} is not on origin/main`);
 	}
 	const packageJson = readRevisionFile(taggedRevision, 'package.json', root);
-	if (!packageJson) throw new Error(`PHP worker release ${manifest.releaseTag} is missing the project manifest`);
+	if (!packageJson) throw new Error(`${componentLabel} worker release ${manifest.releaseTag} is missing the project manifest`);
 	let projectVersion: unknown;
 	try { projectVersion = (JSON.parse(packageJson) as { version?: unknown }).version; }
-	catch { throw new Error(`PHP worker release ${manifest.releaseTag} has invalid project metadata`); }
+	catch { throw new Error(`${componentLabel} worker release ${manifest.releaseTag} has invalid project metadata`); }
 	if (projectVersion !== manifest.releaseTag.slice(1)) {
-		throw new Error(`PHP worker manifest tag ${manifest.releaseTag} disagrees with the tagged project version`);
+		throw new Error(`${componentLabel} worker manifest tag ${manifest.releaseTag} disagrees with the tagged project version`);
 	}
 	const taggedCoreVersion = coreVersionAtRelease(taggedRevision, root);
 	if (taggedCoreVersion !== manifest.coreVersion) {
-		throw new Error(`PHP worker manifest ${manifest.releaseTag} core ${manifest.coreVersion} disagrees with tagged core ${taggedCoreVersion}`);
+		throw new Error(`${componentLabel} worker manifest ${manifest.releaseTag} core ${manifest.coreVersion} disagrees with tagged core ${taggedCoreVersion}`);
 	}
 }
 
@@ -55,19 +57,53 @@ function verifyPublishedProjectRelease(manifest: WorkerAssetManifest, root: Root
  * release admission separately compares this file with the attached manifest
  * digest, and the PHP runtime checks every downloaded worker's size and SHA.
  */
-export function admitPhpWorkerManifest(raw: string, root: Root): PhpWorkerAdoption {
+function parseManagedWorkerManifest(raw: string, componentLabel: string): WorkerAssetManifest {
 	let value: unknown;
 	try { value = JSON.parse(raw) as unknown; }
-	catch { throw new Error('PHP worker asset manifest is invalid JSON'); }
+	catch { throw new Error(`${componentLabel} worker asset manifest is invalid JSON`); }
 	const manifest = parseWorkerAssetManifest(value);
-	const canonical = `${JSON.stringify(manifest, null, 2)}\n`;
-	if (raw !== canonical) throw new Error('PHP worker asset manifest is not in canonical release form');
-	verifyPublishedProjectRelease(manifest, root);
-	return {
-		coreVersion: manifest.coreVersion,
-		releaseTag: manifest.releaseTag,
-		revision: manifest.revision,
-	};
+	if (raw !== `${JSON.stringify(manifest, null, 2)}\n`) {
+		throw new Error(`${componentLabel} worker asset manifest is not in canonical release form`);
+	}
+	return manifest;
+}
+
+function adoption(manifest: WorkerAssetManifest): WorkerAdoption {
+	return { coreVersion: manifest.coreVersion, releaseTag: manifest.releaseTag, revision: manifest.revision };
+}
+
+export function admitManagedWorkerManifest(raw: string, root: Root, componentLabel: string): WorkerAdoption {
+	const manifest = parseManagedWorkerManifest(raw, componentLabel);
+	verifyPublishedProjectRelease(manifest, root, componentLabel);
+	return adoption(manifest);
+}
+
+export function admitPhpWorkerManifest(raw: string, root: Root): PhpWorkerAdoption {
+	return admitManagedWorkerManifest(raw, root, 'PHP');
+}
+
+/** A staged source SDK may gain a pin before enabling its public registry. */
+export function managedWorkerAdoptionAt(componentId: string, definition: ComponentDef, revision: string, root: Root,
+	requireManifest = definition.publishable): WorkerAdoption | null {
+	if (!definition.workerManifest) return null;
+	const raw = readRevisionFile(revision, definition.workerManifest, root);
+	if (raw === null) {
+		if (requireManifest) throw new Error(`${componentId}: missing managed worker manifest ${definition.workerManifest}`);
+		return null;
+	}
+	return admitManagedWorkerManifest(raw, root, componentId);
+}
+
+export function managedWorkerAdoptionFromWorkingTree(componentId: string, definition: ComponentDef, root: Root,
+	requirePublishedRelease = false): WorkerAdoption | null {
+	if (!definition.workerManifest) return null;
+	const path = join(root, definition.workerManifest);
+	if (!existsSync(path)) {
+		if (definition.publishable) throw new Error(`${componentId}: missing managed worker manifest ${definition.workerManifest}`);
+		return null;
+	}
+	const raw = readFileSync(path, 'utf8');
+	return requirePublishedRelease ? admitManagedWorkerManifest(raw, root, componentId) : adoption(parseManagedWorkerManifest(raw, componentId));
 }
 
 function phpDefinitionAt(revision: string, root: Root): ComponentDef {
@@ -118,21 +154,8 @@ export function phpCoreAdoptionFromWorkingTree(root: Root, requirePublishedRelea
 }
 
 export function phpWorkerAdoptionFromWorkingTree(root: Root, requirePublishedRelease = false): PhpWorkerAdoption {
-	const path = phpManifestPath(root);
-	const raw = readFileSync(join(root, path), 'utf8');
-	if (requirePublishedRelease) return admitPhpWorkerManifest(raw, root);
-	let value: unknown;
-	try { value = JSON.parse(raw) as unknown; }
-	catch { throw new Error('PHP worker asset manifest is invalid JSON'); }
-	const manifest = parseWorkerAssetManifest(value);
-	if (raw !== `${JSON.stringify(manifest, null, 2)}\n`) {
-		throw new Error('PHP worker asset manifest is not in canonical release form');
-	}
-	return {
-		coreVersion: manifest.coreVersion,
-		releaseTag: manifest.releaseTag,
-		revision: manifest.revision,
-	};
+	const raw = readFileSync(join(root, phpManifestPath(root)), 'utf8');
+	return requirePublishedRelease ? admitPhpWorkerManifest(raw, root) : adoption(parseManagedWorkerManifest(raw, 'PHP'));
 }
 
 export function adoptedCoreVersionAtRelease(
@@ -153,5 +176,7 @@ export function adoptedCoreVersionAtRelease(
 		}
 		return pin.coreVersion;
 	}
+	const historical = loadRegistryAt(revision, root)?.components[componentId];
+	if (historical?.workerManifest) return managedWorkerAdoptionAt(componentId, historical, revision, root)?.coreVersion ?? null;
 	return coreVersionAtRelease(revision, root);
 }
