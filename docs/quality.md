@@ -951,3 +951,59 @@ proof logs and test-gate logs are retained at
 `.cache/yampdf/checkpoints/release-0.35.0/f-aa63255c-S2/`. The large run removed
 its 200,000 generated inputs and its private staged publication directory;
 only the requested synthetic evidence is retained.
+
+### Source-local immutable page-window feasibility (spike)
+
+The retained rich file-merge corpus has one independently verified page per
+ordered source. Its link destinations are source-local self-links, its widgets
+have local field parents and appearances, and its content, resources, rotation
+and crop geometry are known. Reconstruct the exact source sequence using the
+existing synthetic corpus generator, check the ordered framed source SHA-256,
+the corpus digest, the complete expectations digest and the original export
+SHA-256 before admitting a source-window probe. This admission is deliberately
+narrow: a general PDF is not qualified by this experiment. A real product
+implementation must reject unsupported source spans and global dependencies
+before choosing a derived view, and retain the original reader fallback for
+complex or unverified links and forms, XFA, encryption or signatures.
+
+The experiment invokes the existing native file merge on at most seven source
+PDFs around the requested page. Its derived artifact has a distinct digest,
+original export identity and local-to-global page mapping. It is read-only and
+served through the existing range-source and actual `renderPdfPageWindow`
+canvas path with the default native CSS scale and print annotation intent.
+There is no PDF.js vendor modification, annotation suppression or original
+export replacement. The independent small-window pypdf/qpdf/Poppler oracle
+checks each projected page, including source-local link targets and the
+renumbered field name, value, geometry, resources and widget appearance. A
+source-local field identity maps explicitly to its original global identity;
+this proves a visual projection, not interactive form-editing equivalence.
+
+On 2026-12-20 the actual 1,000-page rich balanced publication and retained
+paired flat publication matched their original export and ordered-source
+hashes. The same pinned Chromium 158.0.8127.107, PDF.js 6.5.438 and native
+worker SHA-256 `30bcf9925ca8afab607bd0dcec0abc3a6ba8cb990fc8505a84f94c7248641626`
+produced the following cold document measurements. Both original and window
+measurements destroy the existing reader cache before opening the requested
+page; native window derivation is separately measured, and the independent
+oracle time is excluded from window render latency.
+
+| Requested page | Original complete canvas | Source window derivation | Window complete canvas | Original / window response bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 365.8 ms | 17.86 ms | 97.5 ms | 991,456 / 4,297 |
+| 500 | 316.6 ms | 5.97 ms | 99.2 ms | 991,456 / 7,153 |
+| 900 | 303.0 ms | 6.62 ms | 91.3 ms | 991,456 / 7,153 |
+
+All three original/window RGBA hashes were byte-identical. The first and deep
+hashes also matched the retained flat and bounded browser receipts. The
+independent oracle verified all 18 derived pages and the original export SHA
+`42a1b65c9e8c4f312bee21568aae463f6bdc4d82eed7278ce879e2e1317b0f04`
+remained unchanged. A 1,000-source physical lease took 79.6 ms to reconstruct
+and recorded 1,311,750 logical bytes, 4,096,000 allocated data bytes and 1,000
+source-file inodes (excluding directory and filesystem metadata). The sampled
+owned probe plus browser-tree RSS peak was 479,371,264 bytes. The sampling
+interval was 100 ms and does not cover the synchronous native derivation's
+subprocess peak. Expired and cancelled leases, wrong source identity and
+unsupported spans were refused; the range server returned 410 for an expired
+artifact and 412 for an incorrect conditional identity. All temporary source
+and window files were removed after the run. The evidence receipt is retained
+at `.cache/yampdf/checkpoints/release-0.36.0/s-81fc25cf/1000-first/summary.json`.
