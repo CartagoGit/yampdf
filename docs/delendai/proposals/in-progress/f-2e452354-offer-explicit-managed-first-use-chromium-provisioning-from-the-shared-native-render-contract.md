@@ -2,7 +2,7 @@
 id: f-2e452354
 title: "Offer explicit managed first-use Chromium provisioning from the shared native render contract"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
