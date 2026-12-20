@@ -2,7 +2,7 @@
 id: x-c032dc66
 title: "Validate PHP provisioning against the adopted worker manifest and qualification"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
