@@ -10,7 +10,7 @@ import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../
 import { consumerRecord, readPublicConsumerReceipt, validatePublicConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
 
 export const COMPOSER_METADATA = 'https://repo.packagist.org/p2/yampdf/yampdf.json';
-const VERSION = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
+const VERSION = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
 const SHA = /^[a-f0-9]{64}$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
@@ -80,7 +80,7 @@ export async function composerVersions(read: RegistryRead = fetch): Promise<Map<
 		if (expanded.version_normalized !== normalized || source.type !== 'git' || dist.type !== 'zip'
 			|| !/^https:\/\/github\.com\/CartagoGit\/yampdf(?:\.git)?$/u.test(String(source.url))
 			|| typeof source.reference !== 'string' || !COMMIT.test(source.reference) || dist.reference !== source.reference
-			|| dist.url !== `https://api.github.com/repos/CartagoGit/yampdf/zipball/${source.reference}` || result.has(normalized)) throw new Error('Conflicting Composer stable identity');
+			|| dist.url !== `https://api.github.com/repos/CartagoGit/yampdf/zipball/${source.reference}` || result.has(normalized)) throw new Error('Conflicting Composer numeric identity');
 		result.set(normalized, { version: expanded.version, normalized, sourceReference: source.reference, distReference: source.reference });
 	}
 	return result;

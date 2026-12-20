@@ -279,7 +279,8 @@ authentication or unconfirmed removal stops further actions. Sanitized output
 retains completed actions for a later idempotent retry. The full package API can
 be cached for twelve hours, so it is not used to confirm deletion.
 
-Packagist soft-deletes stable numeric versions reversibly, while their identities
+Packagist soft-deletes tagged numeric versions (including alpha/beta) reversibly,
+while their identities
 remain immutable. Development-version deletion is permanent and is excluded.
 See the [official authentication and version deletion API](https://packagist.org/apidoc).
 After authorized cleanup, verify unqualified Composer installation and default
