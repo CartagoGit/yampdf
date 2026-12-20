@@ -30,7 +30,7 @@ const defaultDependencies: PublicProofDependencies = {
 export function parsePublicConsumerProofArgs(args: readonly string[]): PublicProofOptions | null {
 	if (args.length === 1 && args[0] === '--help') return null;
 	const [kind, version, commit, ...flags] = args;
-	if ((kind !== 'npm' && kind !== 'php') || !VERSION.test(version ?? '') || !COMMIT.test(commit ?? '')) throw new Error(PUBLIC_PROOF_USAGE);
+	if ((kind !== 'npm' && kind !== 'php') || !VERSION.test(version ?? '') || (version?.length ?? 0) > 64 || !COMMIT.test(commit ?? '')) throw new Error(PUBLIC_PROOF_USAGE);
 	const values = new Map<string, string>();
 	for (const flag of flags) {
 		const index = flag.indexOf('=');
@@ -118,7 +118,9 @@ async function readOfficialManifest(tag: string, read: RegistryRead): Promise<Bu
 }
 
 export async function producePublicConsumerProof(options: PublicProofOptions, root = ROOT, dependencies = defaultDependencies): Promise<Record<string, unknown>> {
-	ensure(options.live, 'Explicit --live is required');
+	ensure(options.live === true && (options.kind === 'npm' || options.kind === 'php')
+		&& VERSION.test(options.version) && options.version.length <= 64 && COMMIT.test(options.commit)
+		&& typeof options.exact === 'boolean' && !(options.kind === 'npm' && options.exact), 'Explicit --live and canonical public identity are required');
 	ensure(process.platform === 'linux' && process.arch === 'x64', 'Public producer currently supports Linux x64 glibc');
 	assertPublicProofOutput(root, options.output);
 	verifyPublicTags(options, root, dependencies.git);
@@ -133,7 +135,7 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 	let scratch: string;
 	try { scratch = dependencies.createFixture(root); }
 	catch {
-		Object.assign(result, { error: 'Owned consumer scratch unavailable', scratchRemoved: true, finishedAt: new Date().toISOString() });
+		Object.assign(result, { error: 'Owned consumer scratch creation failed; cleanup not verified', scratchRemoved: false, finishedAt: new Date().toISOString() });
 		try { writeFileSync(descriptor, JSON.stringify(result, null, 2) + '\n'); }
 		finally { closeSync(descriptor); }
 		return result;
@@ -170,7 +172,7 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 			ensure(installed.version === expected && lock?.version === expected && lock?.integrity === publicDist.integrity, 'Installed npm version or archive integrity differs from public registry');
 			const top = readdirSync(join(consumer,'node_modules')).filter(name => !name.startsWith('.'));
 			ensure(top.length === 1 && top[0] === 'yampdf', 'Unexpected top-level npm package');
-			result.registry = { tags, integrity: publicDist.integrity, installed: installed.version, topLevelPackages: top, runtime: run(['node','--version']).trim() };
+			result.registry = { tags: { latest: tags.latest }, integrity: publicDist.integrity, installed: installed.version, topLevelPackages: top, runtime: run(['node','--version']).trim() };
 			installedManifest = join(consumer, 'node_modules/yampdf/dist/worker-assets.json');
 			workerCache = join(scratch, 'home/.cache/yampdf/workers');
 			writeFileSync(join(consumer, 'probe.cjs'), `
@@ -316,7 +318,16 @@ export async function producePublicConsumerProof(options: PublicProofOptions, ro
 			try { ensure(validation, 'No measured public proof'); validatePublicConsumerReceipt(result, validation); }
 			catch { result.result = 'failed'; result.error = 'Completed public receipt did not pass its canonical validator'; }
 		}
-		try { writeFileSync(descriptor, JSON.stringify(result, null, 2) + '\n'); }
+		let serialized = JSON.stringify(result, null, 2) + '\n';
+		if (Buffer.byteLength(serialized) > 64 * 1024) {
+			delete result.registry;
+			delete result.cold;
+			delete result.warm;
+			result.result = 'failed';
+			result.error = 'Public consumer receipt exceeded its size bound';
+			serialized = JSON.stringify(result, null, 2) + '\n';
+		}
+		try { writeFileSync(descriptor, serialized); }
 		finally { closeSync(descriptor); }
 	}
 	return result;

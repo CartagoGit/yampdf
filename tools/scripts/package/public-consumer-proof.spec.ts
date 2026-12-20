@@ -82,7 +82,7 @@ function fixture(kind: 'npm' | 'php' = 'npm', options: { mismatch?: string; clea
 				put(join(engineRoot, 'browser/chrome-headless-shell'), engineBytes);
 				put(join(engineRoot, 'engine.lock.json'), { version: pin.version, sha256: options.mismatch === 'engine' ? 'f'.repeat(64) : pin.targets['linux-x64-glibc'].sha256, binarySha256: digest(engineBytes) });
 				put(join(path, 'consumer', warm ? 'warm.pdf' : 'cold.pdf'), '%PDF synthetic oracle fixture');
-				return Buffer.from(JSON.stringify({ version: { bindingVersion: version, coreVersion: manifest.coreVersion }, pages: 1, noWorkerProcessRemained: options.mismatch !== 'process' }));
+				return Buffer.from(JSON.stringify({ version: { bindingVersion: version, coreVersion: manifest.coreVersion, ...(options.mismatch === 'receipt-bound' ? { extra: 'x'.repeat(70 * 1024) } : {}) }, pages: 1, noWorkerProcessRemained: options.mismatch !== 'process' }));
 			} else if (command[0] === 'qpdf' && options.mismatch === 'qpdf') throw new Error('secret-bearing tool stderr');
 			else if (command[0] === 'pdfinfo') return Buffer.from('Pages: 1\nPage size: 419.528 x 595.276 pts\n');
 			else if (command[0] === 'pdftotext') return Buffer.from(`YamPdf public ${kind} installed default render`);
@@ -143,7 +143,7 @@ test('ordinary npm and exact/default Composer measured paths emit durable compat
 	}
 });
 test('source, lock, official assets, engine, oracle, process and cleanup failures never become passing evidence', async () => {
-	for (const mismatch of ['tag', 'lock', 'official-worker', 'official-manifest', 'engine', 'qpdf', 'process', 'cleanup', 'import', 'stale']) {
+	for (const mismatch of ['tag', 'lock', 'official-worker', 'official-manifest', 'engine', 'qpdf', 'process', 'cleanup', 'import', 'stale', 'receipt-bound']) {
 		const f = fixture('npm', { mismatch, cleanupFailure: mismatch === 'cleanup' });
 		try {
 			if (mismatch === 'tag') {
@@ -157,4 +157,15 @@ test('source, lock, official assets, engine, oracle, process and cleanup failure
 			}
 		} finally { f.cleanup(); }
 	}
+});
+
+
+test('partial scratch creation failure emits failed bounded evidence without claiming cleanup', async () => {
+	const f = fixture();
+	try {
+		f.deps.createFixture = () => { mkdirSync(f.scratch); throw new Error('injected partial creation'); };
+		expect(await runPublicConsumerProof([...f.args, '--live'], f.root, f.deps)).toMatchObject({ result: 'failed', scratchRemoved: false });
+		expect(f.urls).toHaveLength(0); expect(f.calls).toHaveLength(0);
+		expect(JSON.parse(readFileSync(f.output, 'utf8')).result).toBe('failed');
+	} finally { f.cleanup(); }
 });
