@@ -2,7 +2,7 @@
 id: x-d487b6aa
 title: "Use the native per-user cache root in installed SDK receipts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-20
