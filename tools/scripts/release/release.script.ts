@@ -408,8 +408,8 @@ export function dispatchNpmRelease(
 		console.log(`Existing exact npm dispatch for ts/v${tsVersion}: ${existing.map(run => `${run.databaseId} (${run.status})`).join(', ')}. Use release npm-status to observe it.`);
 		return true;
 	}
-	if (retry && existing.some(run => run.status !== 'completed'
-		|| !['failure', 'cancelled', 'timed_out', 'startup_failure', 'stale'].includes(run.conclusion ?? ''))) {
+	if (retry && (!existing.length || existing.some(run => run.status !== 'completed'
+		|| !['failure', 'cancelled', 'timed_out', 'startup_failure', 'stale'].includes(run.conclusion ?? '')))) {
 		throw new Error('An exact npm workflow is active or has succeeded; inspect its receipt before retrying');
 	}
 	const output = invoke(runner, 'gh', ['workflow', 'run', 'publish-npm.yml', '--ref', 'main', '-f', `project_tag=v${projectVersion}`,
@@ -474,7 +474,7 @@ export async function inspectNpmPublication(runner: CommandRunner, projectVersio
 
 async function retryNpmPublication(runner: CommandRunner, projectVersion: string, read: NpmRegistryRead): Promise<void> {
 	const observed = await inspectNpmPublication(runner, projectVersion, read);
-	if (observed.registry.status !== 'absent' || observed.runs.some(run => !run.consistent || run.status !== 'completed'
+	if (observed.registry.status !== 'absent' || !observed.runs.length || observed.runs.some(run => !run.consistent || run.status !== 'completed'
 		|| !['failure', 'cancelled', 'timed_out', 'startup_failure', 'stale'].includes(run.conclusion ?? ''))) {
 		throw new Error('Safe npm retry requires consistent terminal failures and a currently absent public version');
 	}

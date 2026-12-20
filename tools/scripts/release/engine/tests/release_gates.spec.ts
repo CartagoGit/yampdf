@@ -629,6 +629,12 @@ test('an absent version with a consistent terminal failure can be retried on exa
 	expect(scenario.calls.filter(call => call.startsWith('gh workflow run publish-npm.yml'))).toHaveLength(1);
 });
 
+test('an absent public version without an observed exact prior dispatch cannot authorize a retry', async () => {
+	const scenario = finishRunner(npmObservationScenario);
+	await expect(runRelease(['npm-retry', '0.20.2'], scenario.runner, absentNpmVersion)).rejects.toThrow('consistent terminal failures');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
 test('a present public version requires matching recorded integrity and commit before it is verified', async () => {
 	const read = async () => new Response(JSON.stringify({ name: 'yampdf', version: '0.11.3', gitHead: npmObservationScenario.main, dist: { integrity: 'sha512-fixture' } }));
 	const observed = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'success', jobs: 4 }] });
