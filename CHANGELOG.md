@@ -30,6 +30,9 @@ Lifecycle stage: pre-alpha.
 - Keep namespace escapes raw in generated probes
 - Align SDK setup with managed first-use renderer policy
 - Use direct source and canonical scratch paths
+- Certify 7.4 syntax and platform cache paths
+- Keep catches compatible with PHP 7.4
+- Align mac engine cache and Windows paths
 
 ## [0.38.0] - 2026-12-20
 

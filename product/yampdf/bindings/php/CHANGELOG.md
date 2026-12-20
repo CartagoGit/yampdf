@@ -8,12 +8,14 @@ nothing here is typed by hand.
 
 ### Compatibility
 - Changed production dependency requirements or locked versions.
-- Added: bindings/php/src/functions.php::function:str_contains, bindings/php/src/functions.php::function:str_starts_with.
-- Changed: bindings/php/src/functions.php::function:compose.
+- Changed: bindings/php/src/functions.php::function:compose, bindings/php/src/functions.php::function:mergeFiles.
 
 ### Fixed
 
 - Support SDK syntax on PHP 7.4+
+- Certify 7.4 syntax and platform cache paths
+- Keep catches compatible with PHP 7.4
+- Align mac engine cache and Windows paths
 
 ## 0.13.1 - 2026-12-20
 
