@@ -39,10 +39,10 @@ The Composer metadata currently requires PHP 8.0, while the SDK uses PHP 8-only 
   - "Run `php product/yampdf/bindings/php/tests/php74-compatibility.php` in the official toolbox and require the source compatibility probe to pass while argv-only proc_open, validation, and integrity guards remain present."
   - "Run `bun test tools/scripts/package/composer-root-compatibility.spec.ts --bail` and require both root and nested Composer manifests to declare PHP >=7.4 with unchanged core compatibility."
   - "Run `bun run typecheck` and `bun run validate`; record PHP 7.4 syntax evidence separately from hosted runtime certification and do not claim an upper PHP bound."
-- ledger: {"activeMs":100242,"agent":"gpt-5.6-luna","at":"2026-12-20T19:35:21.242Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-S1/support-php-7-4-in-the-sdk-without-weakening","wallMs":100242}
 - shipped-in: `65e93d2323e9`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
+- ledger: {"activeMs":1115000,"agent":"gpt-5.6-luna","at":"2026-12-20T19:35:21.242Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-475e70ac-S1/support-php-7-4-in-the-sdk-without-weakening","wallMs":8369000}
 
 ### S2 — Run an empirical Composer render matrix across PHP 7.4 through current 8.x
 - **Status**: review
