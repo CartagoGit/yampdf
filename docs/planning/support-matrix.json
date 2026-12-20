@@ -293,7 +293,7 @@
       "libc": "glibc",
       "runtime": "php 8.2 (toolbox)",
       "binding": "php worker",
-      "evidence": "php bindings/php/tests/contract.php ALL PASS (8.0-compatible syntax)",
+      "evidence": "php bindings/php/tests/php74-compatibility.php PASS in the official toolbox (PHP 7.4-compatible syntax and security invariants); full runtime certification remains matrix-specific",
       "date": "2026-12-03"
     },
     {

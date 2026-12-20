@@ -1,0 +1,62 @@
+name: PHP runtime matrix
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  composer-default-render:
+    name: PHP ${{ matrix.php }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, php: '7.4' }
+          - { os: ubuntu-24.04, php: '8.0' }
+          - { os: ubuntu-24.04, php: '8.1' }
+          - { os: ubuntu-24.04, php: '8.2' }
+          - { os: ubuntu-24.04, php: '8.3' }
+          - { os: ubuntu-24.04, php: '8.4' }
+          - { os: ubuntu-24.04, php: '8.5' }
+          - { os: ubuntu-24.04, php: '8.6' }
+          - { os: macos-14, php: '8.2' }
+          - { os: macos-14, php: '8.4' }
+          - { os: macos-14, php: '8.6' }
+          - { os: windows-2025, php: '8.2' }
+          - { os: windows-2025, php: '8.4' }
+          - { os: windows-2025, php: '8.6' }
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Set up the selected PHP runtime
+        uses: shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: json,mbstring,openssl
+          tools: composer
+          coverage: none
+      - name: Run Composer install and default render
+        env:
+          YAMPDF_RUNTIME_RECEIPT: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json
+        run: bun tools/scripts/package/php-runtime-matrix.script.ts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: php-runtime-${{ matrix.os }}-${{ matrix.php }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json
+          retention-days: 14
