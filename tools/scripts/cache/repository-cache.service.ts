@@ -48,6 +48,22 @@ function active(owner: Owner): boolean {
  if (current) return current === owner.processIdentity;
  try { process.kill(owner.pid, 0); return true; } catch (error) { return (error as NodeJS.ErrnoException).code !== 'ESRCH'; }
 }
+function targetProcessActive(path: string): boolean {
+ if (process.platform !== 'linux') return true;
+ const processes = readdirSync('/proc').filter(name => /^\d+$/.test(name));
+ if (processes.length > 32768) return true;
+ for (const pid of processes) {
+  try {
+   if (lstatSync(`/proc/${pid}`).uid !== uid()) continue;
+   const command = readFileSync(`/proc/${pid}/cmdline`);
+   if (command.length > 65536) return true;
+   if (command.toString().split('\0').some(argument => argument === path || argument.startsWith(`${path}/`))) return true;
+  } catch (error) {
+   if (!['ENOENT', 'ESRCH'].includes((error as NodeJS.ErrnoException).code ?? '')) return true;
+  }
+ }
+ return false;
+}
 function treeBytes(path: string): number {
  let count = 0, bytes = 0;
  const walk = (path: string, depth: number) => {
@@ -95,7 +111,7 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
     continue;
    }
    entry.lastUsedAt = owner.lastUsedAt;
-   if (active(owner)) { entry.state = 'active'; continue; }
+   if (active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path))) { entry.state = 'active'; continue; }
    try { entry.bytes = treeBytes(entry.path); } catch { entry.state = 'unsafe'; continue; }
    entry.state = now - owner.lastUsedAt < CACHE_POLICY.graceMs ? 'retained' : 'eligible';
   }
@@ -125,7 +141,7 @@ export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: s
  if (entry?.state !== 'eligible') return false;
  // Recheck the marker and complete bounded tree immediately before removing.
  const owner = marker(root, kind, key);
- if (!owner || active(owner)) return false;
+ if (!owner || active(owner) || (kind === 'all-targets' && targetProcessActive(entry.path))) return false;
  treeBytes(entry.path);
  rmSync(entry.path, { recursive: true });
  return true;

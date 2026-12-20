@@ -33,7 +33,9 @@ test('requires Cargo when the merge delta is unavailable', () => {
 });
 
 test('shares Rust targets across equal checkouts and isolates distinct or dirty inputs', () => {
-	const temporary = createRepositoryFixture(join(import.meta.dir, '../../..'));
+	const temporary = process.platform === 'linux'
+        ? createRepositoryFixture(join(import.meta.dir, '../../..'))
+        : mkdtempSync(join(tmpdir(), 'yampdf-rust-target-key-'));
 	const checkout = join(temporary, 'repo');
 	const same = join(temporary, 'same');
 	const core = 'product/yampdf/core';

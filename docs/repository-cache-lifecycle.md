@@ -29,7 +29,9 @@ On Linux, stable kernel lock files live outside deletable entries under
 `.cache/yampdf/repository-cache-locks`. Cargo checks hold an exclusive lock for
 the entire command; pruning takes the same lock nonblocking and rechecks the
 policy under it. A busy target is preserved even if its owner record looks dead.
-The small lock files remain to avoid replacing an inode still held by a caller.
+An independent bounded scan of same-user Linux process arguments also protects
+a target still used by an orphaned Cargo/compiler process. Unavailable process
+proof preserves the target. The small lock files remain to avoid replacing an inode still held by a caller.
 A clean tracked Rust input fingerprint shares its target; dirty inputs, unavailable
 locks, and legacy unmarked targets use owned disposable fixture directories.
 These are removed in `finally` on normal completion, with abandoned directories
@@ -41,5 +43,6 @@ All ownership, path and retention policy is defined in
 `tools/scripts/cache/repository-cache.service.ts`, rather than duplicated in
 release scripts. Explicit pruning and automatic post-check pruning share that
 service. Unsupported platforms preserve cache entries; shared Cargo locking is
-used only when Linux `flock` is available. This is repository maintenance, not a
+used only when Linux `flock` is available. Other platforms retain the existing
+OS temporary directory fallback and its immediate `finally` cleanup. This is repository maintenance, not a
 runtime SDK eviction policy.

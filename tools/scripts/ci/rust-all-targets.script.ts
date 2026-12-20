@@ -1,6 +1,7 @@
 #!/usr/bin/env bun
 import { createHash } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { cacheRoot, createRepositoryFixture, isOwnedRepositoryCache, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
@@ -82,7 +83,9 @@ function run(): number {
             catch (error) { console.error('Owned cache cleanup deferred:', String(error)); }
         }
     }
-	const target = createRepositoryFixture(sharedRoot ?? root);
+	const target = process.platform === 'linux'
+        ? createRepositoryFixture(sharedRoot ?? root)
+        : mkdtempSync(join(tmpdir(), 'yampdf-all-targets-'));
 	try {
 		return cargoCheck(root, coreManifest, target);
 	} finally {

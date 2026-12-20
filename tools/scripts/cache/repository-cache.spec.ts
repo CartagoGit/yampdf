@@ -4,13 +4,14 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, pruneRepositoryCaches } from './repository-cache.service.ts';
 const script = join(import.meta.dir, 'repository-cache.script.ts');
+const linuxTest = test.skipIf(process.platform !== 'linux');
 const key = (n: number) => n.toString(16).padStart(64, '0');
 function fixture(run: (root: string) => void): void {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-policy-'));
  try { run(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
-test('deterministic retention protects current, recent and active while pruning owned old caches only', () => fixture(root => {
+linuxTest('deterministic retention protects current, recent and active while pruning owned old caches only', () => fixture(root => {
  const now = Date.now();
  for (const n of [1, 2, 3, 4]) {
   const path = markRepositoryCache(root, 'all-targets', key(n), false, now - (10 - n) * CACHE_POLICY.graceMs);
@@ -35,7 +36,7 @@ test('deterministic retention protects current, recent and active while pruning 
  expect(readFileSync(join(evidence, 'receipt.json'), 'utf8')).toBe('evidence');
 }));
 
-test('grace protects new entries and stale inactive generated fixtures are reclaimed', () => fixture(root => {
+linuxTest('grace protects new entries and stale inactive generated fixtures are reclaimed', () => fixture(root => {
  const now = Date.now();
  markRepositoryCache(root, 'all-targets', key(1), false, now);
  markRepositoryCache(root, 'all-targets', key(2), false, now);
@@ -47,7 +48,7 @@ test('grace protects new entries and stale inactive generated fixtures are recla
  expect(existsSync(path)).toBe(false);
 }));
 
-test('a held kernel lock protects an old Cargo target even with a dead owner record', async () => {
+linuxTest('a held kernel lock protects an old Cargo target even with a dead owner record', async () => {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-lock-'));
  let child: ReturnType<typeof Bun.spawn> | undefined;
  try {
@@ -64,7 +65,7 @@ test('a held kernel lock protects an old Cargo target even with a dead owner rec
  } finally { if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; } rmSync(root, { recursive: true, force: true }); }
 });
 
-test('refuses symlink roots, lock symlinks, unknown adoption and moved foreign markers', () => fixture(root => {
+linuxTest('refuses symlink roots, lock symlinks, unknown adoption and moved foreign markers', () => fixture(root => {
  const outside = join(root, 'outside'); mkdirSync(outside);
  const base = join(root, '.cache/yampdf'); mkdirSync(base, { recursive: true });
  symlinkSync(outside, join(base, 'all-targets'));
@@ -78,7 +79,7 @@ test('refuses symlink roots, lock symlinks, unknown adoption and moved foreign m
 }));
 
 
-test('locked target wrapper preserves compiler exit code and records completed ownership', () => fixture(root => {
+linuxTest('locked target wrapper preserves compiler exit code and records completed ownership', () => fixture(root => {
  const path = join(cacheRoot(root, 'all-targets'), key(1));
  const result = Bun.spawnSync([process.execPath, script, '--run-target', root, key(1), '--', process.execPath, '-e',
   `const owner = JSON.parse(await Bun.file(${JSON.stringify(join(path, CACHE_OWNER_FILE))}).text()); if (!owner.active) process.exit(99); process.exit(7);`]);
@@ -86,3 +87,18 @@ test('locked target wrapper preserves compiler exit code and records completed o
  expect(JSON.parse(readFileSync(join(path, CACHE_OWNER_FILE), 'utf8')).active).toBe(false);
  expect(inventoryRepositoryCaches(root)[0]?.state).toBe('retained');
 }));
+
+
+linuxTest('orphaned compiler-like process arguments protect a target independently of owner liveness', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-orphan-'));
+ let child: ReturnType<typeof Bun.spawn> | undefined;
+ try {
+  for (const n of [1, 2, 3]) markRepositoryCache(root, 'all-targets', key(n), false, n);
+  const target = join(cacheRoot(root, 'all-targets'), key(1));
+  child = Bun.spawn([process.execPath, '-e', "console.log('ready'); await Bun.sleep(30000)", target], { stdout: 'pipe', detached: true });
+  if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected process witness');
+  const reader = child.stdout.getReader(); await reader.read(); reader.releaseLock();
+  expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('active');
+  expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
+ } finally { if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; } rmSync(root, { recursive: true, force: true }); }
+});
