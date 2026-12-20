@@ -40,7 +40,7 @@ export function cacheRoot(root: string, kind: CacheKind): string {
 	return join(resolve(root), '.cache/yampdf', kind);
 }
 
-function identity(pid: number): string {
+export function repositoryProcessIdentity(pid: number): string {
 	try {
 		const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
 		return stat.slice(stat.lastIndexOf(')') + 2).split(' ')[19] ?? '';
@@ -83,18 +83,21 @@ function marker(root: string, kind: CacheKind, key: string): Owner | null {
 	}
 }
 
-function active(owner: Owner): boolean {
-	if (!owner.active) return false;
+export function repositoryProcessIsActive(pid: number, processIdentity: string): boolean {
 	// Missing platform/process proof is conservative. Never infer inactivity from age.
-	if (process.platform !== 'linux' || !owner.processIdentity) return true;
-	const current = identity(owner.pid);
-	if (current) return current === owner.processIdentity;
+	if (process.platform !== 'linux' || !processIdentity || !Number.isSafeInteger(pid) || pid <= 0) return true;
+	const current = repositoryProcessIdentity(pid);
+	if (current) return current === processIdentity;
 	try {
-		process.kill(owner.pid, 0);
+		process.kill(pid, 0);
 		return true;
 	} catch (error) {
 		return (error as NodeJS.ErrnoException).code !== 'ESRCH';
 	}
+}
+
+function active(owner: Owner): boolean {
+	return owner.active && repositoryProcessIsActive(owner.pid, owner.processIdentity);
 }
 interface ProcessSnapshot {
 	activeTargets: Set<string>;
@@ -247,7 +250,7 @@ export function markRepositoryCache(root: string, kind: CacheKind, key: string, 
 		uid: uid(),
 		lastUsedAt: now,
 		pid: process.pid,
-		processIdentity: identity(process.pid),
+		processIdentity: repositoryProcessIdentity(process.pid),
 		active: isActive,
 	};
 	writeFileSync(join(path, CACHE_OWNER_FILE), JSON.stringify(owner), { mode: 0o600 });

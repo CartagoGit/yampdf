@@ -2,12 +2,14 @@
 
 `bun run cache:inventory` reports repository cache entries without changing them.
 `bun run cache:prune` removes only eligible entries owned by this mechanism.
-Neither command scans or deletes product worker/Chromium/Sass caches, release
-receipts, checkpoints, package archives, DelendAI worktrees or arbitrary `/tmp`
-files. Legacy unmarked Cargo output remains untouched.
+Neither command scans or deletes product worker/Chromium/Sass caches,
+DelendAI worktrees or arbitrary `/tmp` files. Historical checkpoints are inventoried
+read-only. Only explicitly owned proof scratch with verified teardown and exact
+registry candidate archives with publication evidence can be compacted. Release
+receipts, unique historical proofs and legacy unmarked Cargo output remain untouched.
 
-The shared Git repository determines the root. Only these immediate namespaces
-are eligible:
+The shared Git repository determines the root. The ordinary Cargo and generated
+test cache mechanism owns these immediate namespaces:
 
 - `.cache/yampdf/all-targets/<64-hex-input-fingerprint>`
 - `.cache/yampdf/generated-test-tmp/fixture-<UUID>`
@@ -85,3 +87,32 @@ of the kernel lock before checking contention and preserve current and pending
 candidates. Actual offline PHP candidate preparation and verification also
 confirmed that the owned marker is inactive when preparation finishes, including
 on a failed attempt. These lifecycle checks do not publish registry packages.
+
+
+## Native file stress proof artifacts
+
+The native file stress runner creates a private, uniquely owned output directory.
+Its summary records the exact corpus and runtime identity, request, expectations,
+output digests, independent oracle and container teardown. Successful and failed
+runs automatically dispose of their generated corpus and other reproducible
+artifacts when container teardown is verified. The receipt is written before
+disposal and records the final retention outcome. Explicit `--retain-artifacts`
+keeps the replay request, expectations, worker and output PDF for a downstream
+consumer while still disposing of generated input files. Unknown ownership,
+linked or foreign artifacts and unverified teardown preserve the generated files.
+
+The next native stress run retries interrupted default proof disposal only
+when the original process identity is demonstrably inactive and an atomic
+receipt attests successful container teardown. Maintenance uses the same
+stable external kernel lock and rechecks ownership, process identity and the
+receipt under lock. A busy lock, unverified receipt, incomplete summary,
+unverified container teardown or unknown owner preserves the proof. This
+shares the repository's existing Linux process identity mechanism.
+
+`bun run cache:inventory` also reports bounded, read-only historical
+checkpoint totals and verified byte-identical expectation files. Partial
+entries identify their inspection failure. Historical unmarked paths are
+preserved, including duplicate content whose ownership or durable replay
+reference cannot be established. `bun run cache:prune` retries eligible
+marked interrupted proofs in the checkpoint inventory and default benchmark
+directory; it does not infer deletion authority from duplicate bytes alone.

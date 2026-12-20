@@ -6,6 +6,12 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.40.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf package downloads 0.1.9. See [component changelog](apps/downloads/CHANGELOG.md).
+
 ## [0.39.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.
