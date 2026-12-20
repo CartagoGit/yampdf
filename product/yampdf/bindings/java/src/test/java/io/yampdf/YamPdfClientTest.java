@@ -78,6 +78,12 @@ public final class YamPdfClientTest {
         } catch (YamPdfException expected) { if (!expected.code().equals("ENGINE_UNAVAILABLE")) throw expected; }
         WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, false, deadline, download);
         if (calls.get() != 2 || !Arrays.equals(Files.readAllBytes(worker), bytes)) throw new AssertionError("Online repair failed");
+        Path unsafe = Files.createDirectory(scratch.resolve("foreign-writable"));
+        Files.setPosixFilePermissions(unsafe, java.nio.file.attribute.PosixFilePermissions.fromString("rwxrwxrwx"));
+        try {
+            WorkerProvisionService.provisionAsset(unsafe.resolve("cache"), "v0.1.0", asset, false, false, deadline, download);
+            throw new AssertionError("Foreign-writable cache ancestor accepted");
+        } catch (IOException expected) { }
         try {
             WorkerProvisionService.redirect(java.net.URI.create("https://github.com/CartagoGit/yampdf/releases/download/v0.1.0/worker"),
                 java.net.URI.create("https://github.com/CartagoGit/yampdf/releases/download/v0.1.0/worker"), "https://example.com/worker");

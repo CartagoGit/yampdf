@@ -199,6 +199,7 @@ final class WorkerProvisionService {
     /** No symlinks or reparse redirects are admitted in the cache path. */
     private static void directDirectory(Path directory, boolean create, boolean windows) throws IOException {
         Path current = directory.getRoot();
+        UserPrincipal owner = currentUser(directory);
         for (Path segment : directory) {
             current = current.resolve(segment);
             if (create && !Files.exists(current, LinkOption.NOFOLLOW_LINKS)) {
@@ -210,6 +211,14 @@ final class WorkerProvisionService {
             BasicFileAttributes info = Files.readAttributes(current, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
             if (!info.isDirectory() || info.isSymbolicLink() || !current.toRealPath().equals(current.toAbsolutePath()))
                 throw new IOException("Unsafe worker cache directory");
+            if (!windows) {
+                UserPrincipal ancestorOwner = Files.getOwner(current, LinkOption.NOFOLLOW_LINKS);
+                int mode = (Integer) Files.getAttribute(current, "unix:mode", LinkOption.NOFOLLOW_LINKS);
+                if ((!ancestorOwner.equals(owner) && !ancestorOwner.getName().equals("root"))
+                    || ((mode & 0022) != 0 && (mode & 01000) == 0)) {
+                    throw new IOException("Worker cache ancestor can be replaced by another user");
+                }
+            }
         }
     }
 
