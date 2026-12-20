@@ -43,14 +43,14 @@ The published v0.2.8 module is the older explicit-worker SDK. The managed SDK so
 - **Gate**: type
 - **Decisions**: Run S1 public proof against actual certified tagged semver using the existing toolbox, one bounded compilation at a time; only an exact successful receipt can feed canonical public distribution evidence. Verify proxy module checksums and pinned exact commit independently, no local substitute. Amend files to actual canonical publication schema before implementation.
 - acceptance:
-  - "Run `bun tools/scripts/package/go-public-consumer-proof.script.ts VERSION COMMIT --output=ABSOLUTE_CHECKPOINT --live` to verify ordinary public go get/real PDF oracles and network-none warmed run; record exact evidence and remove scratch."
+  - "Run `bun tools/scripts/package/go-public-consumer-proof.script.ts VERSION COMMIT --promotion=PR --output=ABSOLUTE_CHECKPOINT --live` to verify ordinary public go get/real PDF oracles and network-none warmed run; record exact evidence and remove scratch."
   - "Run `bun test tools/scripts/release/engine/tests/record-go.spec.ts` to ensure failure leaves publication status unverified."
 
 ## acceptance
 
 - Run `bun run release:plan --json` and `bun run validate`; registry flags only enable Go and exact staged ledger release plan leaves unrelated core version unchanged.
 - Run `bun test tools/scripts/package/go-public-consumer-proof.spec.ts` to reject wrong/missing tags, incorrect source pin or module identity, missing checksum evidence, cold/browser oracle and disconnected warm failures.
-- Run `bun tools/scripts/package/go-public-consumer-proof.script.ts VERSION COMMIT --output=ABSOLUTE_CHECKPOINT --live` to verify ordinary public go get/real PDF oracles and network-none warmed run; record exact evidence and remove scratch.
+- Run `bun tools/scripts/package/go-public-consumer-proof.script.ts VERSION COMMIT --promotion=PR --output=ABSOLUTE_CHECKPOINT --live` to verify ordinary public go get/real PDF oracles and network-none warmed run; record exact evidence and remove scratch.
 - Run `bun test tools/scripts/release/engine/tests/record-go.spec.ts` to ensure failure leaves publication status unverified.
 
 ## Ledger
