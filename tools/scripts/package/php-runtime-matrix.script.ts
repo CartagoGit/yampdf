@@ -39,7 +39,6 @@ function filesUnder(directory: string): string[] {
 
 function managedCacheRoot(consumer: string): string {
 	if (process.platform === 'win32') return join(consumer, 'LocalAppData');
-	if (process.platform === 'darwin') return join(consumer, 'Library', 'Caches');
 	return join(consumer, '.cache');
 }
 
@@ -93,7 +92,7 @@ try {
 	if (readFileSync(archive).subarray(0, 4).toString('hex') !== '504b0304') throw new Error('Candidate is not a ZIP archive');
 	writeFileSync(join(consumer, 'composer.json'), JSON.stringify({
 		name: 'fixture/php-runtime-consumer',
-		repositories: [{ type: 'package', package: { ...rootManifest, version: manifest.version, dist: { type: 'zip', url: pathToFileURL(archive).href, reference: sourceCommit } } }, { 'packagist.org': false }],
+		repositories: [{ type: 'package', package: { ...rootManifest, version: manifest.version, dist: { type: 'zip', url: pathToFileURL(archive).href.replace(/%7E/giu, '~'), reference: sourceCommit } } }, { 'packagist.org': false }],
 		require: { 'yampdf/yampdf': manifest.version },
 	}, null, 2));
 	const composerCommand = process.env.YAMPDF_COMPOSER ?? (process.platform === 'win32' ? 'composer.bat' : 'composer');
@@ -116,7 +115,7 @@ try {
 		packages: Array<{ name: string; source?: { reference?: string }; dist?: { type?: string; url?: string; reference?: string } }>;
 	};
 	const packageRow = lock.packages.find(({ name }) => name === 'yampdf/yampdf');
-	const expectedArchiveUrl = pathToFileURL(archive).href;
+	const expectedArchiveUrl = pathToFileURL(archive).href.replace(/%7E/giu, '~');
 	if (packageRow?.dist?.reference !== sourceCommit || packageRow?.dist?.type !== 'zip' || packageRow?.dist?.url !== expectedArchiveUrl) {
 		throw new Error(`Composer lock dist ${JSON.stringify(packageRow?.dist ?? null)} != candidate ${sourceCommit} archive ${expectedArchiveUrl}`);
 	}

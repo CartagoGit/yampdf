@@ -1,0 +1,90 @@
+# Shared read-only admission. Future registry authentication stays in the provider entry workflow.
+name: Immutable registry publication rehearsal
+
+on:
+  workflow_call:
+    inputs:
+      component:
+        required: true
+        type: string
+      tag:
+        required: true
+        type: string
+      promotion:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  candidate:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && contains(fromJSON('["python","core","dotnet","java"]'), inputs.component)
+    uses: ./.github/workflows/registry-candidate.yml
+    with:
+      component: ${{ inputs.component }}
+      tag: ${{ inputs.tag }}
+      promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+
+  rehearse:
+    needs: [candidate]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/registry-publication-candidate
+      - name: Require exact immutable candidate provenance and bytes
+        env:
+          # Built-in read-only repository token; never registry authentication or passed into the checker.
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_COMPONENT: ${{ inputs.component }}
+          PUBLICATION_TAG: ${{ inputs.tag }}
+          PUBLICATION_PR: ${{ inputs.promotion }}
+          CERTIFIED_COMMIT: ${{ needs.candidate.outputs.certified_commit }}
+        run: |
+          directory="$RUNNER_TEMP/registry-publication-candidate"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          jq -e --arg component "$PUBLICATION_COMPONENT" --arg tag "$PUBLICATION_TAG" \
+            --arg commit "$CERTIFIED_COMMIT" --argjson promotion "$PUBLICATION_PR" \
+            '.component == $component and .tag == $tag and .commit == $commit and .pullRequest == $promotion' \
+            "$directory/provenance.json" > /dev/null
+          bun tools/scripts/package/registry-publication-plan.script.ts \
+            "--component=$PUBLICATION_COMPONENT" "--candidate=$directory" \
+            "--tag=$PUBLICATION_TAG" "--promotion=$PUBLICATION_PR" > "$RUNNER_TEMP/registry-publication-plan.json"
+      - name: Prepare the one existing toolbox
+        run: bun run toolbox build
+      - name: Rehearse exact provider archives without network or credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLICATION_COMPONENT: ${{ inputs.component }}
+          PUBLICATION_TAG: ${{ inputs.tag }}
+          PUBLICATION_PR: ${{ inputs.promotion }}
+        run: |
+          bun tools/scripts/package/registry-publication-rehearsal.script.ts \
+            "--component=$PUBLICATION_COMPONENT" "--candidate=$RUNNER_TEMP/registry-publication-candidate" \
+            "--tag=$PUBLICATION_TAG" "--promotion=$PUBLICATION_PR" --rehearse \
+            > "$RUNNER_TEMP/registry-publication-rehearsal.json"
+          jq -e '.registryWrites == 0 and .authenticated == false and .published == false' \
+            "$RUNNER_TEMP/registry-publication-rehearsal.json" > /dev/null
+      - uses: actions/upload-artifact@v7
+        with:
+          name: registry-rehearsal-${{ inputs.component }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/registry-publication-plan.json
+            ${{ runner.temp }}/registry-publication-rehearsal.json
+          if-no-files-found: error
+          retention-days: 30

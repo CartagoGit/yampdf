@@ -106,7 +106,7 @@ final class WorkerProvisionService
         $contents = @file_get_contents($path);
         if ($contents === false) throw new \RuntimeException('The packaged worker manifest is missing.');
         try { $manifest = json_decode($contents, true, 32, JSON_THROW_ON_ERROR); }
-        catch (\JsonException) { throw new \RuntimeException('The packaged worker manifest is invalid JSON.'); }
+        catch (\JsonException $error) { throw new \RuntimeException('The packaged worker manifest is invalid JSON.'); }
         if (!is_array($manifest)) throw new \RuntimeException('The packaged worker manifest is invalid.');
         return $manifest;
     }
@@ -193,7 +193,7 @@ final class WorkerProvisionService
     private static function absolutePath(string $path): string
     {
         if ($path === '') throw new \RuntimeException('The worker cache path is empty.');
-        if (str_starts_with($path, DIRECTORY_SEPARATOR) || preg_match('/^[A-Za-z]:[\\\\\/]/', $path) === 1) return $path;
+        if (self::startsWith($path, DIRECTORY_SEPARATOR) || preg_match('/^[A-Za-z]:[\\\\\/]/', $path) === 1) return $path;
         $cwd = getcwd();
         if ($cwd === false) throw new \RuntimeException('Cannot resolve the worker cache path.');
         return $cwd . DIRECTORY_SEPARATOR . $path;

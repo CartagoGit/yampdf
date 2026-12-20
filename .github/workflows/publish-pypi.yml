@@ -1,0 +1,30 @@
+# Dormant: repository/candidate reads and offline rehearsal only. No registry auth/write job.
+# Future trusted-publisher environment: publish-pypi; owner authorization requires separate reviewed source.
+name: pypi publisher rehearsal
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact certified python component tag
+        required: true
+        type: string
+      promotion:
+        description: Merged develop-to-main promotion PR
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  pull-requests: read
+
+jobs:
+  rehearse:
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/registry-publication-common.yml
+    with:
+      component: python
+      tag: ${{ inputs.tag }}
+      promotion: ${{ inputs.promotion }}

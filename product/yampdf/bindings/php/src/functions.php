@@ -3,21 +3,6 @@ declare(strict_types=1);
 
 namespace YamPdf;
 
-// PHP 8 added these helpers; conditional namespace shims keep the SDK source
-// runnable on PHP 7.4 without redefining the native functions on newer PHP.
-if (!function_exists('str_contains')) {
-    function str_contains(string $haystack, string $needle): bool
-    {
-        return $needle === '' || strpos($haystack, $needle) !== false;
-    }
-}
-if (!function_exists('str_starts_with')) {
-    function str_starts_with(string $haystack, string $needle): bool
-    {
-        return $needle === '' || substr($haystack, 0, strlen($needle)) === $needle;
-    }
-}
-
 require_once __DIR__ . '/Client.php';
 require_once __DIR__ . '/InlinePdfLimitsConstant.php';
 require_once __DIR__ . '/VersionConstant.php';
@@ -157,7 +142,7 @@ function mergeFiles(
     string $outputPath,
     bool $overwrite = false,
     int $deadlineMs = InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS,
-    ?Client $client = null,
+    ?Client $client = null
 ): string {
     if ($deadlineMs < 1 || $deadlineMs > InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS) {
         throw new YamPdfException('INVALID_INPUT', 'mergeFiles', 'deadlineMs is outside the native file merge bounds');
