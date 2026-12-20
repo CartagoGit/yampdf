@@ -23,11 +23,12 @@ if (!existsSync(BIN)) {
 	if (r.status !== 0) process.exit(r.status ?? 1);
 }
 const cmd = ['status', 'pin', 'verify'].includes(process.argv[2] ?? '') ? (process.argv[2] as string) : 'ensure';
-const r = spawnSync(BIN, [cmd, 'pinned'], { cwd: ROOT, encoding: 'utf8' });
+const policy = process.env.YAMPDF_ENGINE_POLICY === 'offline' ? 'offline' : 'pinned';
+const r = spawnSync(BIN, [cmd, policy], { cwd: ROOT, encoding: 'utf8' });
 if (cmd === 'ensure') {
 	if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(r.status ?? 1); }
 	const j = JSON.parse(r.stdout) as { path: string };
-	const st = spawnSync(BIN, ['status', 'pinned'], { cwd: ROOT, encoding: 'utf8' });
+	const st = spawnSync(BIN, ['status', policy], { cwd: ROOT, encoding: 'utf8' });
 	const s = JSON.parse(st.stdout) as { version: string | null };
 	console.log(`engine ready: ${s.version ?? 'unknown'}`);
 	console.log(j.path);
