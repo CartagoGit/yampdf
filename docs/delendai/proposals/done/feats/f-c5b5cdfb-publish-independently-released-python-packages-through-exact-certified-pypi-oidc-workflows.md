@@ -2,12 +2,14 @@
 id: f-c5b5cdfb
 title: "Publish independently released Python packages through exact certified PyPI OIDC workflows"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
 delendai-version: 0.4.36
 createdAt: 2026-12-20T20:39:16.956Z
+shipped-in:
+  - "8d4d52a8a483af12f0f21fe4d691fd8a22b67b0d"
 ---
 
 # f-c5b5cdfb — Publish independently released Python packages through exact certified PyPI OIDC workflows
@@ -32,7 +34,7 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
 - global_gate: none
 
 ### S1 — Produce exact public Python metadata and ordinary installed default-render evidence
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/release/engine/pypi-metadata.service.ts`, `new:tools/scripts/release/engine/tests/pypi-metadata.spec.ts`, `tools/scripts/package/public-consumer-proof.script.ts`, `tools/scripts/package/public-consumer-proof.spec.ts`, `tools/scripts/package/public-consumer-receipt.service.ts`, `new:tools/scripts/package/public-consumer-receipt.spec.ts`, `new:tools/scripts/package/python-default-proof.script.ts`, `new:tools/scripts/package/python-default-proof.spec.ts`, `new:tools/scripts/package/python-consumer-proof.service.ts`
 - **Gate**: e2e
 - **Decisions**: Read-only shared service uses fixed anonymous PyPI project/version JSON and files.pythonhosted.org artifact endpoints with bounded time, bytes, redirects and inventory; validate exact normalized project, canonical SemVer-to-PEP440 mapping from existing version.helper, filename/version, size and SHA256 against both admitted wheel/sdist, rejecting duplicate normalized identities, yanked/unknown/conflicting files and off-origin/authenticated URLs. Project404 means absent only, never ownership or name reservation. Reuse canonical public-consumer producer, existing one toolbox helper, official adopted worker/build receipt and core engine pins. Add explicit python kind/receipt protocol while preserving every existing npm/PHP protocol and receipt unchanged. Actual authorized --live Python proof installs exact ordinary public wheel in a new private venv using public index, separately measures actual installed version/metadata and immutable file hashes, proves inert import, cold managed worker/browser default HTML with no executable override, physical disconnected warm render, A5/text/qpdf/core/version, activation archive/binary/cache record digests, process and scratch cleanup. Do not execute live installs here; injected fixtures and bounded CLI/no-credential tests only. A source tree/path/local archive install cannot satisfy public proof. Sources: https://docs.pypi.org/api/json/ and current durable npm/PHP producer; avoid copying ignored checkpoint code or duplicating metadata parsing. Bind package source identity to exact certified historical candidate archive SHA/bytes and adopted worker source; PyPI JSON itself has no Git source reference and must not be made to claim one. Keep workflow-code commit distinct from original package-source commit. Before the first public upload, require a real private exact-candidate default proof, not an impossible pre-existing public installation: python-default-proof admits the certified wheel/sdist receipt, installs that exact wheel with no registry fallback in a fresh private venv and measures actual cold managed HTML plus physical network-none warm output. It reuses one shared Python consumer harness with the public producer rather than duplicating behavior. Candidate and public evidence use distinct explicit protocols python-candidate-installed-default-render-v1 and python-public-installed-default-render-v1; neither can satisfy the other admission. Bind candidate proof to original package commit/version/adopted worker manifest and exact wheel/sdist bytes, and bind actual producer/harness input digests deterministically without any self-referential tracked candidate SHA. Proof remains outside tracked tree. Missing/failed candidate default rendering blocks upload; a genuine discovered package fix gets a mechanically computed next Python version, never a cosmetic publisher bump.
@@ -41,11 +43,13 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
   - "Run `bun run typecheck` and `bun run validate`; prove CLI default/help do not install or request auth, --live is explicit, actual private scratch is removed on success/failure, and Python proof cannot be forged from local candidate JSON."
   - "Run `bun tools/scripts/package/python-default-proof.script.ts --help`; no-install tests must reject candidate/public protocol substitution, mismatched source/archive/manifest and incomplete cold/warm proof. During implementation exercise a real admitted historical Python candidate in the one toolbox with actual cold default HTML and disconnected warm output before any publication; never require a public proof before the first upload or accept inspect-only candidate evidence."
 - shipped-in: `bdfba5533901`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: gpt-6.2-sol
+- review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 3/3: (1) Exact delivered source reviewed; focused canonical suite 100 passes, 1 host-bound core parser skip; metadata and public/private consumer evidence tests pass. (2) bun run validate passed in review unit; implementer typecheck passed and CLI inert/cleanup tests passed. (3) Actual admitted historical Python 0.15.0 private default render and physically disconnected warm PDF evidence verified, protocol substitution and mismatch test… — Independent exact delivery review; no registry write. Whole focused suite 100/101 executed, one pre-existing host-bound core parser skip.,
 
 ### S2 — Prepare disabled exact PyPI OIDC publication and record only verified public artifacts
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/publish-pypi.yml`, `.github/workflows/registry-publication-common.yml`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/package/pypi-publication.script.ts`, `new:tools/scripts/package/pypi-publication.spec.ts`, `new:tools/scripts/release/engine/record-pypi.script.ts`, `new:tools/scripts/release/engine/tests/record-pypi.spec.ts`, `docker/toolbox/Dockerfile`, `new:docker/toolbox/publisher-requirements.txt`, `libs/package-downloads/downloads.registry.ts`, `libs/package-downloads/downloads.model.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: e2e
@@ -54,11 +58,13 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
   - "Run `bun test tools/scripts/package/pypi-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/release/engine/tests/record-pypi.spec.ts tools/scripts/release/engine/tests/record-npm.spec.ts tools/scripts/release/engine/tests/record-packagist.spec.ts apps/docs/tests/distribution.spec.ts --bail`; prove authorizationfalse prevents every auth/upload executor and every non-npm dispatch, exact source/tag/main/PEP440/artifact mismatches fail before auth, safe resume/retry/conflict handling, sanitized errors and no token persistence. Use injected HTTP/runner only; no real OIDC, upload or consumer install. Explicitly reject missing/failed/inspect-only candidate default proof, mismatched archive/worker/input digest and candidate/public protocol substitution before any OIDC executor; fixture first upload may proceed without a pre-existing public release only when its real candidate proof is admitted."
   - "Run `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate`; with the single existing toolbox verify pinned Twine version and offline strict metadata checks without rebuilding workers/browser, and inspect held diff to confirm registryWriteAuthorized remainsfalse and old receipts remain byte-identical."
 - shipped-in: `2e7b3b2f827d`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: gpt-6.2-sol
+- review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 2/2: (1) Exact private candidate proof and distinct certified workflow authority guard OIDC; same-run public artifact, partial exact retry and sanitized failure tests p… (2) Canonical workflow audit and validate pass; implementer pinned isolated Twine7 toolbox with actual offline strict historical archive checks; S2 disabled state … — Independent exact delivery review; 100 focused passes, one host-bound core parser skip; prior registry receipts preserved.
 
 ### S3 — Enable owner-authorized PyPI bootstrap and automatic independent Python component publication
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `releases/distribution.json`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `docs/distribution.md`
 - **Gate**: e2e
@@ -67,8 +73,10 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/registry-publication-plan.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts --bail`; fixture explicit authorizationfalse/true, pending publisherwithoutconfirmation, changed/unchanged Python, project-only/npm/PHP/docs commits, historical package main lacking workflow with valid certified current workflow main (accepted bootstrap), missing/uncertified current workflow (rejected), nonancestor package source (rejected), mismatched main/tag/promotion, duplicate/pending/failed/successful exact run and receipt; prove only authorized new Python release yields exactly one injected dispatch and no real command/network write."
   - "Run `bun run typecheck` and `bun run validate`; record the explicit owner confirmation in the official decision, require coordinated certified main before dispatch,, preserve npm/PHP receipt/history and independent version behavior, and document exact first-run/read-only observation/recording commands without claiming an unexecuted public release."
 - shipped-in: `5d5eafaddaf6`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: gpt-6.2-sol
+- review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 2/2: (1) Independently reran final exact dispatch gate including terminal failure retry, duplicate/pending/successful skip, changed main and authorization refusal; hist… (2) Owner authorized first and future PyPI only; canonical validate passed, implementer typecheck passed; actual public proof and immutable recorder required, no p… — Independent exact delivery review; no registry write; no canonical delivery from reviewer.
 
 ## acceptance
 
