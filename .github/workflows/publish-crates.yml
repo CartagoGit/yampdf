@@ -1,4 +1,5 @@
 name: crates.io certified publisher
+run-name: crates.io ${{ inputs.tag }} (${{ inputs.mode }})
 on:
   workflow_dispatch:
     inputs:
@@ -138,7 +139,11 @@ jobs:
               let job = r#"{ "contractVersion": 0, "operation": "render", "html": "<p>Public crates.io YamPdf proof</p>", "size": "A5" }"#;
               let pdf = yampdf::render_json(job, None).expect("render public crate");
               assert!(pdf.starts_with(b"%PDF-"));
-              std::fs::write("proof.pdf", pdf).expect("save PDF");
+              assert_eq!(yampdf::pdf_service::inspect(&pdf, "inspect").expect("inspect PDF").pages, 1);
+              yampdf::save_service::save(&pdf, "proof.pdf", &yampdf::save_service::SaveOptions { overwrite: true }).expect("save PDF");
+              let merged = yampdf::pdf_service::merge_bytes(&[pdf.as_slice(), pdf.as_slice()], "merge").expect("merge PDF");
+              assert_eq!(yampdf::pdf_service::inspect(&merged, "inspect").expect("inspect merged PDF").pages, 2);
+              yampdf::save_service::save(&merged, "merged.pdf", &yampdf::save_service::SaveOptions { overwrite: true }).expect("save merged PDF");
           }
           RUST
           image=$(docker image inspect yampdf-toolbox --format '{{.Id}}')
@@ -148,6 +153,8 @@ jobs:
             python3 -c "import tomllib; x=tomllib.load(open(\"Cargo.lock\",\"rb\")); p=[p for p in x[\"package\"] if p[\"name\"]==\"yampdf\"]; assert len(p)==1 and p[0][\"source\"]==\"registry+https://github.com/rust-lang/crates.io-index\" and p[0][\"checksum\"]==\"$1\""
             cargo run --locked
             qpdf --check proof.pdf
+            qpdf --check merged.pdf
+            test "$(qpdf --show-npages merged.pdf)" = 2
             pdftotext proof.pdf - | grep -F "Public crates.io YamPdf proof"
             test "$(qpdf --show-npages proof.pdf)" = 1
             pdfinfo proof.pdf | grep -E "Page size: +4(1[8-9]|2[0-2])([.][0-9]+)? x 59[3-8]([.][0-9]+)? pts"
@@ -169,6 +176,8 @@ jobs:
           docker run "${docker_args[@]}" --network none -e YAMPDF_OFFLINE=1 "$image" bash -euc '
             cargo run --locked --offline
             qpdf --check proof.pdf
+            qpdf --check merged.pdf
+            test "$(qpdf --show-npages merged.pdf)" = 2
             pdftotext proof.pdf - | grep -F "Public crates.io YamPdf proof"
             test "$(qpdf --show-npages proof.pdf)" = 1
             pdfinfo proof.pdf | grep -E "Page size: +4(1[8-9]|2[0-2])([.][0-9]+)? x 59[3-8]([.][0-9]+)? pts"
@@ -178,7 +187,7 @@ jobs:
           commit=$(jq -er '.commit' "$directory/provenance.json")
           promotion=$(jq -er '.pullRequest' "$directory/provenance.json")
           certified=$(jq -er '.certifiedCandidate' "$directory/provenance.json")
-          jq -n --arg commit "$commit" --argjson promotion "$promotion" --arg certified "$certified" --arg workflowCommit "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" --arg engineRecord "$(cat "$proof/cold-engine.sha")" --arg version "$version" --arg digest "$expected" --arg image "$image" --arg cold "$(sha256sum "$proof/cold.pdf" | cut -d" " -f1)" --arg warm "$(sha256sum "$proof/proof.pdf" | cut -d" " -f1)" --arg lock "$(sha256sum "$proof/Cargo.lock" | cut -d" " -f1)" '{schemaVersion:1,kind:"crates-public-default-consumer",registry:"crates.io",package:"yampdf",commit:$commit,promotion:$promotion,certifiedCandidate:$certified,workflowCommit:$workflowCommit,run:$run,attempt:$attempt,version:$version,archiveSha256:$digest,toolboxImage:$image,cargoLockSha256:$lock,coldPdfSha256:$cold,warmPdfSha256:$warm,warmNetwork:"none",oracle:"qpdf+pdftotext",defaultRender:true,geometry:"A5",engineRecordSha256:$engineRecord,cleanup:true}' > "$RUNNER_TEMP/crates-public-consumer.json"
+          jq -n --arg commit "$commit" --argjson promotion "$promotion" --arg certified "$certified" --arg workflowCommit "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" --arg engineRecord "$(cat "$proof/cold-engine.sha")" --arg version "$version" --arg digest "$expected" --arg image "$image" --arg merged "$(sha256sum "$proof/merged.pdf" | cut -d" " -f1)" --arg cold "$(sha256sum "$proof/cold.pdf" | cut -d" " -f1)" --arg warm "$(sha256sum "$proof/proof.pdf" | cut -d" " -f1)" --arg lock "$(sha256sum "$proof/Cargo.lock" | cut -d" " -f1)" '{schemaVersion:1,kind:"crates-public-default-consumer",registry:"crates.io",package:"yampdf",commit:$commit,promotion:$promotion,certifiedCandidate:$certified,workflowCommit:$workflowCommit,run:$run,attempt:$attempt,version:$version,archiveSha256:$digest,toolboxImage:$image,cargoLockSha256:$lock,coldPdfSha256:$cold,warmPdfSha256:$warm,warmNetwork:"none",oracle:"qpdf+pdftotext",defaultRender:true,inspectPages:1,mergedPages:2,save:true,mergedPdfSha256:$merged,geometry:"A5",engineRecordSha256:$engineRecord,cleanup:true}' > "$RUNNER_TEMP/crates-public-consumer.json"
           rm -rf "$proof"
           trap - EXIT
       - uses: actions/upload-artifact@v7

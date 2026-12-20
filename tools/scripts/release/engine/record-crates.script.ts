@@ -21,8 +21,8 @@ export function validateCratesConsumerProof(proof: unknown, expected: CrateProof
 	const row = proof as Record<string, unknown>;
 	ensure(row.schemaVersion === 1 && row.kind === 'crates-public-default-consumer' && row.registry === 'crates.io' && row.package === 'yampdf'
 		&& Object.entries(expected).every(([key, value]) => row[key] === value)
-		&& row.defaultRender === true && row.warmNetwork === 'none' && row.oracle === 'qpdf+pdftotext' && row.geometry === 'A5' && row.cleanup === true
-		&& ['coldPdfSha256', 'warmPdfSha256', 'cargoLockSha256', 'engineRecordSha256'].every(key => typeof row[key] === 'string' && shaPattern.test(row[key] as string))
+		&& row.defaultRender === true && row.inspectPages === 1 && row.mergedPages === 2 && row.save === true && row.warmNetwork === 'none' && row.oracle === 'qpdf+pdftotext' && row.geometry === 'A5' && row.cleanup === true
+		&& ['coldPdfSha256', 'warmPdfSha256', 'cargoLockSha256', 'engineRecordSha256', 'mergedPdfSha256'].every(key => typeof row[key] === 'string' && shaPattern.test(row[key] as string))
 		&& typeof row.toolboxImage === 'string' && /^sha256:[a-f0-9]{64}$/u.test(row.toolboxImage), 'Public crate consumer proof differs');
 	return row;
 }
