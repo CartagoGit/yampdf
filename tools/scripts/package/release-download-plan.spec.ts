@@ -50,7 +50,7 @@ test('creates a deterministic offline plan bound to the recorded release and ver
 			certifiedCandidate: 'b'.repeat(40),
 			registryReleaseReference: {
 				registry: 'packagist', component, version: release.releasedVersion,
-				planned: false, status: 'candidate-unpublished',
+				planned: false, status: release.publishedVersion === release.releasedVersion ? 'published' : 'candidate-unpublished',
 			},
 			assetCount: 4,
 		});
@@ -70,10 +70,11 @@ test('creates a deterministic offline plan bound to the recorded release and ver
 	});
 });
 
-test('allows only declared future registries and counts every companion at the 1000 asset boundary', () => {
-	expect(resolveReleaseRegistry('go')).toEqual({ registry: 'go-modules', planned: true });
-	expect(resolveReleaseRegistry('dotnet')).toEqual({ registry: 'nuget.org', planned: true });
-	expect(resolveReleaseRegistry('java')).toEqual({ registry: 'maven-central', planned: true });
+test('allows only declared SDK registries and counts every companion at the 1000 asset boundary', () => {
+	for (const [component, registry] of [['go', 'go-modules'], ['dotnet', 'nuget.org'], ['java', 'maven-central']] as const) {
+		expect(resolveReleaseRegistry(component)).toEqual({ registry, planned: !catalog.components[component].publishable });
+	}
+	expect(resolveReleaseRegistry('go').planned).toBe(false);
 	expect(assertReleaseAssetCount(1000)).toBeUndefined();
 	expect(() => assertReleaseAssetCount(1001)).toThrow('at most 1000 assets');
 });

@@ -156,3 +156,41 @@ export function validatePythonConsumerReceipt(value: unknown, expected: PythonCo
 	}
 	return { sha256: createHash('sha256').update(JSON.stringify(value)).digest('hex'), version: expected.version, commit: expected.commit, protocol };
 }
+
+export interface MavenConsumerExpectation {
+	origin: 'candidate' | 'public';
+	package: string;
+	version: string;
+	commit: string;
+	promotion: number;
+	certifiedCandidate: string;
+	jarSha256: string;
+	pomSha256: string;
+	workerManifestSha256: string;
+	workerSha256: string;
+	engineVersion: string;
+	engineArchiveSha256: string;
+}
+
+/** Exact private or publicly resolved Maven installation and managed worker proof. */
+export function validateMavenConsumerReceipt(value: unknown, expected: MavenConsumerExpectation): PublicConsumerValidation {
+	const proof = consumerRecord(value);
+	const protocol = `maven-${expected.origin}-installed-default-render-v1`;
+	requireProof(proof.schemaVersion === 1 && proof.protocol === protocol && proof.kind === 'java'
+		&& proof.result === 'passed' && proof.platform === 'linux-x64-glibc'
+		&& proof.archiveSource === (expected.origin === 'public' ? 'central' : 'proof-candidate')
+		&& proof.importInert === true && proof.scratchRemoved === true && typeof proof.runtime === 'string' && proof.runtime.length > 0,
+	'Maven install source, runtime or cleanup');
+	for (const [key, expectedValue] of Object.entries(expected)) requireProof(proof[key] === expectedValue, `Maven ${key}`);
+	const network = consumerRecord(proof.network);
+	requireProof(network.cold === 'bridge' && network.warm === 'none'
+		&& typeof proof.engineSha256 === 'string' && SHA.test(proof.engineSha256), 'Maven engine or disconnected warm proof');
+	for (const mode of ['cold', 'warm']) {
+		const oracle = consumerRecord(proof[mode]);
+		requireProof(typeof oracle.sha256 === 'string' && SHA.test(oracle.sha256)
+			&& typeof oracle.bytes === 'number' && oracle.bytes > 0 && oracle.pages === 1 && oracle.size === 'A5'
+			&& oracle.mergedPages === 2 && oracle.noRuntimeProcessRemained === true, `Maven ${mode} PDF oracle or process cleanup`);
+		if (mode === 'cold') requireProof(oracle.pdfOnlyBeforeBrowser === true, 'Maven first PDF-only operation activated browser');
+	}
+	return { protocol, version: expected.version, commit: expected.commit, sha256: createHash('sha256').update(JSON.stringify(proof)).digest('hex') };
+}

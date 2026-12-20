@@ -1,8 +1,19 @@
-# YamPdf Go SDK (source distribution candidate) — changelog
+# YamPdf Go SDK — changelog
 
 Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan;
+Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: go-modules);
 nothing here is typed by hand.
+
+## 0.2.9 - 2026-12-20
+
+### Added
+
+- Lazily provision certified managed workers
+
+### Fixed
+
+- Provision native worker for first valid PDF operation
+- Enforce managed worker cache ownership and ACL safety
 
 ## 0.2.8 - 2026-12-20
 
