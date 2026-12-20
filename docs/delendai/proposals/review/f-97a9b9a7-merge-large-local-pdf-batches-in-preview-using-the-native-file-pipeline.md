@@ -2,7 +2,7 @@
 id: f-97a9b9a7
 title: "Merge large local PDF batches in Preview using the native file pipeline"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-16
@@ -64,13 +64,17 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - review-log: approved by gpt-5.6-luna — verified at dcf094e7ffc7, validate exit 0 and tests 19/19 claimed, no recorded run cited; acceptance 2/2: (1) Exact replay at dcf094e7 passed 19/19 tests with 201 expect assertions using the exact offline-built worker and pinned engine; this covered ordered inputs, rec… (2) bun run validate exited 0; exact S2 replay kept inline and file-backed repeat/range paths green. Hosted non-publishing certification PR run 50575922658 succeed… — Independent Luna review of exact S2 delivery dcf094e7ffc7b3daae7a6bc085ceba18d7045444. 19/19 and 201 assertions passed. Cancellation, publication lease, immutable receipt, Range/HEAD, origin/request limits, stale revision, neutral identity, retention and cleanup verified. Hosted PR run 50575922658 succeeded without registry/Pages/deploy publication. No S3/S4 transition.
 
 ### S3 — Add the local batch workflow to the ordered Preview merge editor
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Make the local native lane explicit in the merge dialog and keep installed SDK selection honest. Keep File references and virtualize the large queue; use the shared translation and BEM/interaction models. Show progress and cancellation, represent unknown per-input geometry honestly, and restore the immutable final ranged PDF after reload. Avoid holding full output bytes or showing placeholder measurements as exact. Stage the viewer range candidate using its existing prepare/publish boundary; preserve prior view on failure and update range export identity only after successful publication. S2 implementation dependency is fulfilled by dcf094e7ffc7b3daae7a6bc085ceba18d7045444; actual independent Luna replay was 19/19, 201 assertions with exact source worker. Canonical S2 review remains pending because DelendAI cannot claim the already-held review unit; no review status is changed by this amendment.
 - acceptance:
   - "Run `bun test apps/preview/tests/pdf-merge-model.spec.ts apps/preview/tests/browser.spec.ts --bail` with real desktop and mobile fixtures. Test enablement/labels in English and Spanish, ordering, duplicate inputs, virtual queue, cancellation and retention of the previous PDF, exact Open and Download and reload restoration with 206."
   - "Run `bun run typecheck` and `bun run validate` for the shared theme and navigation model."
+- ledger: {"activeMs":53074,"agent":"gpt-6.2-sol","at":"2026-12-20T04:03:56.074Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S3/merge-large-local-pdf-batches-in-preview-using","wallMs":767074}
+- shipped-in: `ec1ee97ade9c`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S4 — Measure and certify a realistic large local Preview merge
 - **Status**: pending

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { sdkSetupLabels, t, type Lang } from '../i18n.ui.ts';
-import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, planOutputPageRanges, type PdfMergeEntry } from '../pdf-merge.model.ts';
+import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, LocalPdfMergeModel, planOutputPageRanges, type PdfMergeEntry, type MergeSelection } from '../pdf-merge.model.ts';
+import { FILE_MERGE_MAX_FILES, FILE_MERGE_MAX_FILE_BYTES, FILE_MERGE_REQUEST_BYTES } from '../../domain/file-merge-upload.model.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
 import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
 import { sdkExampleSetup, sdkSetupRows } from '../../../../../libs/capabilities/sdk-source.registry.ts';
@@ -11,11 +12,11 @@ interface PdfMergeProps {
 	lang: Lang;
 	catalog: CompiledCapabilityCatalog | null;
 	countPages: (bytes: Uint8Array, signal: AbortSignal) => Promise<number>;
-	merge: (entries: readonly PdfMergeEntry[], signal: AbortSignal) => Promise<void>;
+	merge: (selection: MergeSelection, signal: AbortSignal) => Promise<void>;
 }
 
 export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMergeProps) {
-	const model = useRef(new PdfMergeModel());
+	const model = useRef<PdfMergeModel | LocalPdfMergeModel>(new PdfMergeModel());
 	const dialog = useRef<HTMLDialogElement>(null);
 	const trigger = useRef<HTMLButtonElement>(null);
 	const picker = useRef<HTMLInputElement>(null);
@@ -23,14 +24,26 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 	const operation = useRef<AbortController | null>(null);
 	const list = useRef<HTMLOListElement>(null);
 	const previousRows = useRef<Map<string, number> | null>(null);
-	const [snapshot, setSnapshot] = useState(() => model.current.read());
+	const [snapshot, setSnapshot] = useState<MergeSelection>(() => model.current.read());
+	const [page, setPage] = useState(0);
+	const pageSize = 50;
+	const pageCount = Math.max(1, Math.ceil(snapshot.entries.length / pageSize));
+	const currentPage = Math.min(page, pageCount - 1);
+	const local = snapshot.mode === 'local';
+	const offset = local ? currentPage * pageSize : 0;
+	const focusedMove = useRef<{ id: string; action: number } | null>(null);
 	const [status, setStatus] = useState<'idle' | 'reading' | 'merging'>('idle');
 	const [error, setError] = useState<'invalid' | 'limit' | 'merge'>();
 	const getText = (key: Parameters<typeof t>[0]) => t(key, lang);
 	const busy = status !== 'idle';
 	const { format: formatNumber } = new Intl.NumberFormat(lang);
-	const outputPageRanges = planOutputPageRanges(snapshot.entries);
-	const limitText = getText('mergePdfLimit')
+	const outputPageRanges = snapshot.mode === 'inline' ? planOutputPageRanges(snapshot.entries) : [];
+	const visibleEntries = snapshot.mode === 'local' ? snapshot.entries.slice(offset, offset + pageSize) : snapshot.entries;
+	const limitText = local ? getText('mergePdfLocalLimit')
+		.replace('{files}', formatNumber(FILE_MERGE_MAX_FILES))
+		.replace('{single}', formatNumber(FILE_MERGE_MAX_FILE_BYTES / 1024 ** 2))
+		.replace('{aggregate}', formatNumber(FILE_MERGE_REQUEST_BYTES / 1024 ** 2))
+		: getText('mergePdfLimit')
 		.replace('{files}', String(PDF_MERGE_LIMITS.maxInputs))
 		.replace('{single}', String(PDF_MERGE_LIMITS.maxPdfBytes / 1024 ** 2))
 		.replace('{aggregate}', String(PDF_MERGE_LIMITS.maxTotalBytes / 1024 ** 2))
@@ -66,10 +79,21 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 		}
 	}, [snapshot]);
 
+	useLayoutEffect(() => {
+		const target = focusedMove.current;
+		if (!target) return;
+		focusedMove.current = null;
+		const row = [...list.current?.querySelectorAll<HTMLLIElement>('.pdf-merge__row') ?? []].find((item) => item.dataset.entryId === target.id);
+		const button = row?.querySelectorAll<HTMLButtonElement>('.pdf-merge__row-actions button')[target.action];
+		if (button && !button.disabled) button.focus();
+		else row?.querySelector<HTMLButtonElement>('.pdf-merge__row-actions button:not(:disabled)')?.focus();
+	}, [snapshot, currentPage]);
+
 	function close(): void {
 		operation.current?.abort();
 		operation.current = null;
 		model.current = new PdfMergeModel();
+		setPage(0);
 		setSnapshot(model.current.read());
 		setStatus('idle');
 		setError(undefined);
@@ -103,7 +127,10 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 
 	function append(files: readonly File[]): void {
 		if (!files.length || operation.current) return;
-		void perform('reading', async (signal) => { await model.current.addFiles(files, (bytes) => countPages(bytes, signal)); });
+		void perform('reading', async (signal) => {
+			if (model.current instanceof LocalPdfMergeModel) model.current.addFiles(files);
+			else await model.current.addFiles(files, (bytes) => countPages(bytes, signal));
+		});
 	}
 
 	function update(run: () => void): void {
@@ -121,7 +148,11 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 	function moveEntry(entryId: string, index: number, button: HTMLButtonElement): void {
 		const row = button.closest<HTMLLIElement>('.pdf-merge__row');
 		const restoreFocus = document.activeElement === button;
+		if (local && restoreFocus && row) {
+			focusedMove.current = { id: entryId, action: [...row.querySelectorAll('button')].indexOf(button) };
+		}
 		update(() => model.current.move(entryId, index));
+		if (local) { setPage(Math.floor(index / pageSize)); return; }
 		if (!restoreFocus || !row) return;
 		queueMicrotask(() => {
 			if (!dialog.current?.open) return;
@@ -141,6 +172,16 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 		<dialog ref={dialog} className={busy ? 'pdf-merge pdf-merge--busy' : 'pdf-merge'} aria-labelledby="pdfMergeTitle" onClose={close}>
 			<h2 id="pdfMergeTitle">{getText('mergePdfAction')}</h2>
 			<div className="pdf-merge__body">
+			<fieldset className="pdf-merge__modes" disabled={busy || snapshot.entries.length > 0}>
+				<legend>{getText('mergePdfMode')}</legend>
+				<label><input type="radio" name="pdfMergeMode" value="inline" checked={!local} onChange={() => {
+					model.current = new PdfMergeModel(); setSnapshot(model.current.read()); setPage(0); setError(undefined);
+				}} />{getText('mergePdfInlineMode')}</label>
+				<label><input type="radio" name="pdfMergeMode" value="local" checked={local} onChange={() => {
+					model.current = new LocalPdfMergeModel(); setSnapshot(model.current.read()); setPage(0); setError(undefined);
+				}} />{getText('mergePdfLocalMode')}</label>
+			</fieldset>
+			{local && <p className="pdf-merge__mode-description">{getText('mergePdfLocalHelp')}</p>}
 			<div className="pdf-merge__drop" onDragOver={(event) => {
 				if (![...event.dataTransfer?.types ?? []].includes('Files')) return;
 				event.preventDefault();
@@ -166,15 +207,19 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 					{getText('mergePdfSortDescending')}
 				</button>
 			</div>}
-			{snapshot.entries.length > 0 && <ol ref={list} className="pdf-merge__list" aria-busy={busy}>
-				{outputPageRanges.map(({ entry, firstPage, lastPage }, index) => {
-					const first = formatNumber(firstPage);
-					const range = firstPage === lastPage ? first : `${first}–${formatNumber(lastPage)}`;
-					return <li className="pdf-merge__row" data-entry-id={entry.id} key={entry.id}>
+			{snapshot.entries.length > 0 && <ol ref={list} className="pdf-merge__list" start={offset + 1} aria-busy={busy}>
+				{visibleEntries.map((entry, visibleIndex) => {
+					const index = visibleIndex + offset;
+					const pages = outputPageRanges[index];
+					const range = pages && (pages.firstPage === pages.lastPage ? formatNumber(pages.firstPage)
+						: `${formatNumber(pages.firstPage)}–${formatNumber(pages.lastPage)}`);
+					return <li className="pdf-merge__row" data-entry-id={entry.id} key={entry.id} aria-posinset={index + 1} aria-setsize={snapshot.entries.length}>
 						<div className="pdf-merge__file">
 							<strong>{entry.name}</strong>
-							<span>{getText('pages')}: {formatNumber(entry.pageCount)}</span>
-							<span className="pdf-merge__output-range">{getText('mergePdfOutputPages').replace('{range}', range)}</span>
+							{'pageCount' in entry
+								? <><span>{getText('pages')}: {formatNumber(entry.pageCount)}</span>
+									<span className="pdf-merge__output-range">{getText('mergePdfOutputPages').replace('{range}', range!)}</span></>
+								: <span>{formatNumber(entry.byteLength)} {getText('mergePdfBytes')} · {getText('mergePdfPagesUnknown')}</span>}
 						</div>
 						<div className="pdf-merge__row-actions">
 							<button type="button" disabled={busy || index === 0} aria-label={`${getText('mergePdfUp')}: ${entry.name}`}
@@ -189,21 +234,32 @@ export function PdfMergeComponent({ lang, catalog, countPages, merge }: PdfMerge
 					</li>;
 				})}
 			</ol>}
+			{local && pageCount > 1 && <div className="pdf-merge__pagination" role="group" aria-label={getText('mergePdfQueuePage')}>
+				<button type="button" disabled={busy || currentPage === 0} onClick={() => setPage(currentPage - 1)}>{getText('mergePdfPrevious')}</button>
+				<label>{getText('mergePdfQueuePage')} <input type="number" min={1} max={pageCount} value={currentPage + 1} disabled={busy}
+					onChange={(event) => {
+						const value = event.currentTarget.valueAsNumber;
+						if (Number.isInteger(value) && value >= 1 && value <= pageCount) setPage(value - 1);
+						else event.currentTarget.value = String(currentPage + 1);
+					}} /> / {formatNumber(pageCount)}</label>
+				<button type="button" disabled={busy || currentPage === pageCount - 1} onClick={() => setPage(currentPage + 1)}>{getText('mergePdfNext')}</button>
+			</div>}
 			<div className={`pdf-merge__status${busy ? ' pdf-merge__status--waiting' : ''}`} role="status" aria-live="polite" aria-atomic="true">
 				{status === 'reading' ? getText('mergePdfReading') : status === 'merging' ? getText('mergePdfMerging')
 					: snapshot.entries.length < 2 ? getText(snapshot.entries.length === 0 ? 'mergePdfNeedTwo' : 'mergePdfNeedOne')
+						: local ? getText('mergePdfLocalSelection').replace('{files}', formatNumber(snapshot.entries.length))
 						: getText('mergePdfSelection')
 							.replace('{files}', formatNumber(snapshot.entries.length))
-							.replace('{pages}', formatNumber(snapshot.totalPages))}
+							.replace('{pages}', formatNumber(snapshot.totalPages ?? 0))}
 			</div>
 			{error && <p className="pdf-merge__error" role="alert">{error === 'limit' ? limitText
 				: getText(error === 'invalid' ? 'mergePdfInvalid' : 'mergePdfFailed')}</p>}
-			{snapshot.entries.length >= 2 && <MergeSdkExamplesComponent lang={lang} catalog={catalog} entries={snapshot.entries} disabled={busy} />}
+			{snapshot.mode === 'inline' && snapshot.entries.length >= 2 && <MergeSdkExamplesComponent lang={lang} catalog={catalog} entries={snapshot.entries} disabled={busy} />}
 			</div>
 			<div className="pdf-merge__footer">
 				<button type="button" onClick={() => dialog.current?.close()}>{getText('cancel')}</button>
 				<button type="button" className="btn primary" disabled={busy || snapshot.entries.length < 2}
-					onClick={() => void perform('merging', (signal) => merge(snapshot.entries, signal))}>{getText('mergePdfAction')}</button>
+					onClick={() => void perform('merging', (signal) => merge(snapshot, signal))}>{getText('mergePdfAction')}</button>
 			</div>
 		</dialog>
 	</>;
