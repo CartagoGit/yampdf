@@ -238,9 +238,11 @@ final class WorkerProvisionService
     {
         $normalized = str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $path);
         if (PHP_OS_FAMILY === 'Windows') {
-            if (preg_match('/^([A-Za-z]:\\)(.*)$/', $normalized, $match) === 1) {
-                $current = $match[1];
-                $parts = explode(DIRECTORY_SEPARATOR, $match[2]);
+            $drive = $normalized[0] ?? '';
+            if (isset($normalized[2]) && $normalized[1] === ':' && $normalized[2] === DIRECTORY_SEPARATOR
+                && (($drive >= 'A' && $drive <= 'Z') || ($drive >= 'a' && $drive <= 'z'))) {
+                $current = substr($normalized, 0, 3);
+                $parts = explode(DIRECTORY_SEPARATOR, substr($normalized, 3));
             } elseif (self::startsWith($normalized, DIRECTORY_SEPARATOR . DIRECTORY_SEPARATOR)) {
                 $parts = explode(DIRECTORY_SEPARATOR, ltrim($normalized, DIRECTORY_SEPARATOR));
                 if (count($parts) < 2) throw new \RuntimeException('The worker cache UNC path is incomplete.');
