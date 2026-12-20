@@ -2,7 +2,7 @@
 id: x-df19b46f
 title: "Make merge-session PDF observation resilient to vanished cache subtrees"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-20
@@ -31,13 +31,17 @@ Hosted Preview retry hit ENOENT in pdfFilesUnder while waitForUploadCleanup obse
 - global_gate: none
 
 ### S1 — S1
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/tests/merge-session.spec.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` proves a recursively vanished owned subtree is treated as absent only for `ENOENT`, while other filesystem errors still surface."
   - "`bun run typecheck` and `bun run validate` pass without changing cleanup assertions or runtime budgets."
+- ledger: {"activeMs":74598,"agent":"gpt-5.6-luna","at":"2026-12-20T16:29:33.598Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/x-df19b46f-S1/make-merge-session-pdf-observation-resilient-to","wallMs":74598}
+- shipped-in: `0550bae06284`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
