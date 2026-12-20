@@ -33,7 +33,7 @@ Go v0.2.8 is accessible through the public module proxy but New currently reject
 - **Status**: pending
 - **Files**: `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/go/README.md`, `new:product/yampdf/bindings/go/worker-assets.json`, `new:product/yampdf/bindings/go/worker_assets.go`, `new:product/yampdf/bindings/go/worker_assets_test.go`
 - **Gate**: type
-- **Decisions**: Adopt the exact tracked PHP worker manifest for v0.37.0/core0.15.0, use stdlib embedded manifest with strict platform mapping, Linux libc detection via OS evidence, fail closed for ambiguity. Preserve explicit and adjacent worker precedence. New without worker is inert; only valid render provisions, other operations verify warm cache without downloads. Private user cache, bounded HTTPS approved redirects, digest/length checks, temporary file and atomic activation with verified concurrent winner. No downloads when offline. Tests use synthetic manifests/cache and transport. Verify actual public installed Go consumer after release as a follow-up.
+- **Decisions**: Native worker can be provisioned on the first valid operation of any kind; import and construction remain inert. The core provisions browser only for HTML rendering. Preserve explicit and adjacent precedence, exact manifest, offline failure, safe activation and cache verification.
 - acceptance:
   - "Run `go test ./...` in the existing toolbox with controlled parallelism; verify inert creation, explicit precedence, platform and digest validation, offline cold refusal and warm reuse, atomic cleanup and redirect refusal."
   - "Run `bun run validate` and record actual evidence; publish only through later certified release and verify public install plus real PDF."
