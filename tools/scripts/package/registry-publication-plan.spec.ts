@@ -33,7 +33,7 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	const php = await planRegistryPublication('php');
 	expect(php.onboarding).toMatchObject({ package: 'yampdf/yampdf', packageManifest: 'composer.json', mode: 'repository-index', workflow: null });
 	const releasedPhp = state.components.php;
-	expect(php.versionForRegistry).toBe('composerTag' in releasedPhp ? releasedPhp.composerTag : null);
+	expect(php.versionForRegistry).toBe('composerTag' in releasedPhp && typeof releasedPhp.composerTag === 'string' ? releasedPhp.composerTag : null);
 	expect(php.composerTag).toBe(php.versionForRegistry);
 	expect(php.releasedVersion).toBe(releasedPhp.releasedVersion);
 	const go = await planRegistryPublication('go');
