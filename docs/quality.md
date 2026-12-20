@@ -168,7 +168,13 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   retained ancestor. Failed or cancelled runs never advance that base. A
   missing or expired record selects the functional suite. The always-on
   aggregator records exact-candidate and inherited evidence in an immutable
-  artifact after the required jobs succeed. Delendai proposal reviews and
+  artifact after the required jobs succeed. New runs use the SHA-256-checked,
+  bounded `yampdf-certification-v3-<attempt>` representation (2 MiB encoded,
+  1 MiB shared string dictionary, 64 MiB reconstructed output); historical v1 JSON
+  remains capped at 16 MiB. Selectors and release verification continue to read
+  v1 and v2 artifacts. Combined merge history avoids counting already-certified
+  parent changes twice, and exact retained-to-candidate tree deltas detect any
+  rollback to another parent. Delendai proposal reviews and
   release validation track their own evidence. The workflow audit runs a
   cancelled-functional-then-docs fixture to verify that untested changes
   still require the relevant suites. Nightly

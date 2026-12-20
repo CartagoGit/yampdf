@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { cacheRoot, createRepositoryFixture, isOwnedRepositoryCache, pruneRepositoryCaches } from '../cache/repository-cache.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const RUST_INPUT = /^(?:core\/|product\/yampdf\/core\/|fixtures\/|\.cargo\/|rust-toolchain(?:\.toml)?$|Cargo\.(?:toml|lock)$)/;
@@ -11,6 +12,8 @@ const GATE_INPUTS = new Set([
 	'delendai.config.json',
 	'.github/workflows/pr.yml',
 	'tools/scripts/ci/rust-all-targets.script.ts',
+	'tools/scripts/cache/repository-cache.service.ts',
+	'tools/scripts/cache/repository-cache.script.ts',
 ]);
 
 export function needsCargoCheck(changedPaths: readonly string[] | null): boolean {
@@ -65,10 +68,24 @@ function run(): number {
 		return 0;
 	}
 	const identity = sharedRoot ? rustTargetIdentity(root, core) : null;
-	if (sharedRoot && identity) {
-		return cargoCheck(root, coreManifest, join(sharedRoot, '.cache', 'yampdf', 'all-targets', identity));
-	}
-	const target = mkdtempSync(join(tmpdir(), 'yampdf-all-targets-'));
+	if (sharedRoot && identity && process.platform === 'linux'
+        && Bun.spawnSync(['flock', '--version']).exitCode === 0
+        && (!existsSync(join(cacheRoot(sharedRoot, 'all-targets'), identity)) || isOwnedRepositoryCache(sharedRoot, 'all-targets', identity))) {
+        const lifecycle = join(root, 'tools/scripts/cache/repository-cache.script.ts');
+        const target = join(cacheRoot(sharedRoot, 'all-targets'), identity);
+        try {
+            return Bun.spawnSync([process.execPath, lifecycle, '--run-target', sharedRoot, identity, '--',
+                'cargo', 'check', '--locked', '--all-targets', '--manifest-path', coreManifest, '--target-dir', target],
+                { cwd: root, stdout: 'inherit', stderr: 'inherit' }).exitCode;
+        } finally {
+            // Failures to reclaim space must never invalidate a successful compiler check.
+            try { pruneRepositoryCaches(sharedRoot, lifecycle, identity); }
+            catch (error) { console.error('Owned cache cleanup deferred:', String(error)); }
+        }
+    }
+	const target = process.platform === 'linux'
+        ? createRepositoryFixture(sharedRoot ?? root)
+        : mkdtempSync(join(tmpdir(), 'yampdf-all-targets-'));
 	try {
 		return cargoCheck(root, coreManifest, target);
 	} finally {
