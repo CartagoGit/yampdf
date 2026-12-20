@@ -5,7 +5,7 @@
  * certified worker and managed browser from the checked-in release manifests;
  * this script never supplies YAMPDF_ENGINE or YAMPDF_WORKER overrides.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -13,22 +13,16 @@ import { join, resolve } from 'node:path';
 
 const root = resolve(import.meta.dir, '../../..');
 const php = process.env.YAMPDF_PHP_RUNTIME ?? 'php';
-const composer = process.env.YAMPDF_COMPOSER ?? 'composer';
-const expectedWorkerTag = process.env.YAMPDF_EXPECTED_WORKER_TAG ?? 'v0.37.0';
-const expectedCoreVersion = process.env.YAMPDF_EXPECTED_CORE_VERSION ?? '0.15.0';
 
 function run(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string {
-	const result = spawnSync(command, [...args], { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 1024 * 1024 });
+	const result = spawnSync(command, [...args], { cwd, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 1024 * 1024,
+		shell: process.platform === 'win32' && /\.(?:bat|cmd)$/iu.test(command) });
 	if (result.status !== 0) throw new Error(`${command} ${args.join(' ')} failed: ${result.error ?? result.stderr.trim()}`);
 	return result.stdout.trim();
 }
 
 function digest(path: string): string {
 	return createHash('sha256').update(readFileSync(path)).digest('hex');
-}
-
-function requireFile(path: string, label: string): void {
-	if (!existsSync(path)) throw new Error(`Missing ${label}: ${path}`);
 }
 
 function filesUnder(directory: string): string[] {
@@ -42,40 +36,65 @@ function filesUnder(directory: string): string[] {
 	return files;
 }
 
+function managedCacheRoot(consumer: string): string {
+	if (process.platform === 'win32') return join(consumer, 'LocalAppData');
+	if (process.platform === 'darwin') return join(consumer, 'Library', 'Caches');
+	return join(consumer, '.cache');
+}
+
+function targetForPlatform(): string {
+	const target = `${process.platform}-${process.arch}`;
+	const mapped = ({
+		'linux-x64': 'linux-x64-glibc',
+		'linux-arm64': 'linux-arm64-glibc',
+		'darwin-x64': 'macos-x64',
+		'darwin-arm64': 'macos-arm64',
+		'win32-x64': 'windows-x64',
+	} as Record<string, string>)[target];
+	if (!mapped) throw new Error(`Unsupported runtime matrix target ${target}`);
+	return mapped;
+}
+
+function optional(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): { output: string; available: boolean } {
+	const result = spawnSync(command, [...args], { cwd, env, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024 });
+	if (result.error || result.status !== 0) return { output: '', available: false };
+	return { output: result.stdout.trim(), available: true };
+}
+
 const scratch = mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-'));
 try {
+	const sourceCommit = run('git', ['rev-parse', 'HEAD'], root);
 	const repository = join(scratch, 'repo');
 	const consumer = join(scratch, 'consumer');
-	const cache = join(consumer, '.cache');
-	mkdirSync(join(repository, 'product/yampdf/bindings/php'), { recursive: true });
 	mkdirSync(consumer, { recursive: true });
-	cpSync(join(root, 'composer.json'), join(repository, 'composer.json'));
-	cpSync(join(root, 'product/yampdf/bindings/php/composer.json'), join(repository, 'product/yampdf/bindings/php/composer.json'));
-	cpSync(join(root, 'product/yampdf/bindings/php/src'), join(repository, 'product/yampdf/bindings/php/src'), { recursive: true });
+	run('git', ['clone', '--quiet', '--no-hardlinks', root, repository], scratch);
+	if (run('git', ['rev-parse', 'HEAD'], repository) !== sourceCommit) throw new Error('Candidate Git clone does not match the committed source HEAD');
 	const manifest = JSON.parse(readFileSync(join(repository, 'product/yampdf/bindings/php/composer.json'), 'utf8')) as { version: string };
 	const workerManifestPath = join(repository, 'product/yampdf/bindings/php/src/worker-assets.json');
 	const workerManifest = JSON.parse(readFileSync(workerManifestPath, 'utf8')) as {
 		releaseTag: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
 	};
-	if (workerManifest.releaseTag !== expectedWorkerTag || workerManifest.coreVersion !== expectedCoreVersion) {
-		throw new Error(`Worker manifest ${workerManifest.releaseTag}/${workerManifest.coreVersion} is not the certified ${expectedWorkerTag}/${expectedCoreVersion}`);
-	}
+	const workerRevision = run('git', ['rev-parse', `${workerManifest.releaseTag}^{commit}`], repository);
+	if (workerRevision !== workerManifest.revision) throw new Error('Adopted worker manifest revision does not match its release tag');
+	const targetName = targetForPlatform();
+	const workerAsset = workerManifest.assets.find(asset => asset.target === targetName);
+	if (!workerAsset) throw new Error(`Adopted worker manifest has no asset for ${targetName}`);
+	const toolchain = JSON.parse(run('git', ['show', `${workerManifest.revision}:product/yampdf/core/toolchain/chrome-headless-shell.json`], repository)) as { version: string; targets: Record<string, { sha256: string }> };
+	const browserTarget = toolchain.targets[targetName];
+	if (!browserTarget) throw new Error(`Adopted browser pin has no target for ${targetName}`);
+	const cache = managedCacheRoot(consumer);
 	writeFileSync(join(consumer, 'composer.json'), JSON.stringify({
 		name: 'fixture/php-runtime-consumer',
 		repositories: [{ 'packagist.org': false }, { type: 'vcs', url: repository }],
 		require: { 'yampdf/yampdf': manifest.version },
 	}, null, 2));
-	run('git', ['init', '-q', '-b', 'main'], repository);
-	run('git', ['config', 'user.name', 'PHP runtime matrix'], repository);
-	run('git', ['config', 'user.email', 'php-runtime@example.invalid'], repository);
-	run('git', ['add', '.'], repository);
-	run('git', ['commit', '-qm', 'candidate PHP runtime fixture'], repository);
-	const revision = run('git', ['rev-parse', 'HEAD'], repository);
-	run('git', ['tag', manifest.version], repository);
+	const composerCommand = process.env.YAMPDF_COMPOSER ?? (process.platform === 'win32' ? 'composer.bat' : 'composer');
 	const env: NodeJS.ProcessEnv = {
 		...process.env,
 		HOME: consumer,
-		XDG_CACHE_HOME: cache,
+		USERPROFILE: consumer,
+		...(process.platform === 'linux' ? { XDG_CACHE_HOME: cache } : {}),
+		...(process.platform === 'win32' ? { LOCALAPPDATA: cache } : {}),
 		COMPOSER_HOME: join(scratch, 'composer-home'),
 		YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX ?? '1',
 	};
@@ -84,10 +103,10 @@ try {
 	delete env.YAMPDF_WORKER;
 	delete env.YAMPDF_OFFLINE;
 	delete env.YAMPDF_HOME;
-	run(composer, ['install', '--working-dir=' + consumer, '--no-interaction', '--no-scripts', '--no-plugins', '--no-cache'], scratch, env);
+	run(composerCommand, ['install', '--working-dir=' + consumer, '--no-interaction', '--no-scripts', '--no-plugins', '--no-cache'], scratch, env);
 	const lock = JSON.parse(readFileSync(join(consumer, 'composer.lock'), 'utf8')) as { packages: Array<{ name: string; source?: { reference?: string } }> };
 	const packageRow = lock.packages.find(({ name }) => name === 'yampdf/yampdf');
-	if (packageRow?.source?.reference !== revision) throw new Error(`Composer lock source ${packageRow?.source?.reference ?? 'missing'} != fixture ${revision}`);
+	if (packageRow?.source?.reference !== sourceCommit) throw new Error(`Composer lock source ${packageRow?.source?.reference ?? 'missing'} != candidate ${sourceCommit}`);
 	const phpScript = join(scratch, 'default-render.php');
 	writeFileSync(phpScript, `<?php
 declare(strict_types=1);
