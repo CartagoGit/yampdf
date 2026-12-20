@@ -26,8 +26,8 @@
   <properties>
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-    <jackson-core.version>3.1.9</jackson-core.version>
-    <jackson-core.sha256>dc6e0d853415795ada57874748af9bbe48ac20d402f8d327368569fa1732ddb6</jackson-core.sha256>
+    <jackson-core.version>3.1.10</jackson-core.version>
+    <jackson-core.sha256>c1afc3d8d6407af45b1c94d251f3f2f5fa5e84326be3e51f920bdad90e9be9b0</jackson-core.sha256>
   </properties>
   <dependencies>
     <dependency>
