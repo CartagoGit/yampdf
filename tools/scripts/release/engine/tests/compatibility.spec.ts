@@ -19,7 +19,7 @@ import {
 import { versionFilePath, versionFileSource } from '../version_files.service.ts';
 import { nativeDependencyDrift, writeNativeDependencies } from '../native_dependencies.service.ts';
 import { tryParseVersion } from '../version.helper.ts';
-import { phpCoreAdoptionAt, phpCoreAdoptionFromWorkingTree } from '../php-worker-adoption.service.ts';
+import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionAt, phpCoreAdoptionFromWorkingTree } from '../php-worker-adoption.service.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as {
@@ -52,7 +52,7 @@ test('every binding declares the core range it requires', () => {
 	for (const [id, def] of Object.entries(registry.components)) {
 		if (def.kind === 'rust' && def.dependsOn.length === 0) continue;
 		if (!def.publishable) continue; // a developer tool ships no package
-		const req = readCoreRequirement(ROOT, id, def.kind, def.manifest);
+		const req = readCoreRequirement(ROOT, id, def.kind, def.manifest, def);
 		const range = req.range;
 		expect(range, `${id} declares no core range (${req.source})`).toBeTruthy();
 		const adoptedCore = compatibility.components[id]?.coreVersion ?? ledger.versions.core ?? '';
@@ -123,6 +123,8 @@ test('the manifest records every component with its contract versions', () => {
 			expect(c.coreVersion, id).toBeNull();
 		} else if (id === 'php') {
 			expect(c.coreVersion, id).toBe(phpCoreAdoptionFromWorkingTree(ROOT));
+		} else if (registry.components[id]!.workerManifest) {
+			expect(c.coreVersion, id).toBe(managedWorkerAdoptionFromWorkingTree(id, registry.components[id]!, ROOT)?.coreVersion ?? null);
 		} else {
 			expect(c.coreVersion, id).toBe(ledger.versions.core ?? null);
 		}
