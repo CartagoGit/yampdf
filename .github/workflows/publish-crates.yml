@@ -77,7 +77,7 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
           CRATE_TAG: ${{ inputs.tag }}
           CRATE_PR: ${{ inputs.promotion }}
-        run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=bootstrap --publish
+        run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=bootstrap --publish > "$RUNNER_TEMP/crates-publication.json"
       - name: Exchange trusted publisher identity
         if: inputs.mode == 'oidc'
         uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
@@ -87,7 +87,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CRATE_TAG: ${{ inputs.tag }}
           CRATE_PR: ${{ inputs.promotion }}
-        run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=oidc --publish
+        run: bun tools/scripts/package/crates-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$CRATE_TAG" "--promotion=$CRATE_PR" --mode=oidc --publish > "$RUNNER_TEMP/crates-publication.json"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: crates-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/crates-publication.json
+          if-no-files-found: error
+          retention-days: 30
 
   public-consumer:
     needs: [candidate, publish]
@@ -143,6 +150,7 @@ jobs:
             qpdf --check proof.pdf
             pdftotext proof.pdf - | grep -F "Public crates.io YamPdf proof"
             test "$(qpdf --show-npages proof.pdf)" = 1
+            pdfinfo proof.pdf | grep -E "Page size: +4(1[8-9]|2[0-2])([.][0-9]+)? x 59[3-8]([.][0-9]+)? pts"
             mv proof.pdf cold.pdf
           ' bash "$expected"
           python3 - "$proof" <<'PYTHON'
@@ -163,10 +171,14 @@ jobs:
             qpdf --check proof.pdf
             pdftotext proof.pdf - | grep -F "Public crates.io YamPdf proof"
             test "$(qpdf --show-npages proof.pdf)" = 1
+            pdfinfo proof.pdf | grep -E "Page size: +4(1[8-9]|2[0-2])([.][0-9]+)? x 59[3-8]([.][0-9]+)? pts"
           '
           record=$(find "$proof/cache/yampdf/engine" -name engine.lock.json -type f)
           test "$(sha256sum "$record" | cut -d" " -f1)" = "$(cat "$proof/cold-engine.sha")"
-          jq -n --arg engineRecord "$(cat "$proof/cold-engine.sha")" --arg version "$version" --arg digest "$expected" --arg image "$image" --arg cold "$(sha256sum "$proof/cold.pdf" | cut -d" " -f1)" --arg warm "$(sha256sum "$proof/proof.pdf" | cut -d" " -f1)" --arg lock "$(sha256sum "$proof/Cargo.lock" | cut -d" " -f1)" '{registry:"crates.io",package:"yampdf",version:$version,archiveSha256:$digest,toolboxImage:$image,cargoLockSha256:$lock,coldPdfSha256:$cold,warmPdfSha256:$warm,warmNetwork:"none",oracle:"qpdf+pdftotext",defaultRender:true,engineRecordSha256:$engineRecord}' > "$RUNNER_TEMP/crates-public-consumer.json"
+          commit=$(jq -er '.commit' "$directory/provenance.json")
+          promotion=$(jq -er '.pullRequest' "$directory/provenance.json")
+          certified=$(jq -er '.certifiedCandidate' "$directory/provenance.json")
+          jq -n --arg commit "$commit" --argjson promotion "$promotion" --arg certified "$certified" --arg workflowCommit "$GITHUB_SHA" --argjson run "$GITHUB_RUN_ID" --argjson attempt "$GITHUB_RUN_ATTEMPT" --arg engineRecord "$(cat "$proof/cold-engine.sha")" --arg version "$version" --arg digest "$expected" --arg image "$image" --arg cold "$(sha256sum "$proof/cold.pdf" | cut -d" " -f1)" --arg warm "$(sha256sum "$proof/proof.pdf" | cut -d" " -f1)" --arg lock "$(sha256sum "$proof/Cargo.lock" | cut -d" " -f1)" '{schemaVersion:1,kind:"crates-public-default-consumer",registry:"crates.io",package:"yampdf",commit:$commit,promotion:$promotion,certifiedCandidate:$certified,workflowCommit:$workflowCommit,run:$run,attempt:$attempt,version:$version,archiveSha256:$digest,toolboxImage:$image,cargoLockSha256:$lock,coldPdfSha256:$cold,warmPdfSha256:$warm,warmNetwork:"none",oracle:"qpdf+pdftotext",defaultRender:true,geometry:"A5",engineRecordSha256:$engineRecord,cleanup:true}' > "$RUNNER_TEMP/crates-public-consumer.json"
           rm -rf "$proof"
           trap - EXIT
       - uses: actions/upload-artifact@v7

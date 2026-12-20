@@ -35,7 +35,9 @@ async function main() {
 		|| git(['ls-remote', '--heads', 'origin', 'refs/heads/main'], ROOT).trim() !== `${workflowCommit}\trefs/heads/main`)
 		throw new Error('Current workflow source differs from canonical main');
 	const result = await publishCertifiedCrate(archive, admitted.version, artifact.sha256, mode, process.env.CARGO_REGISTRY_TOKEN ?? '');
-	console.log(JSON.stringify({ ...result, registry: 'crates.io', commit: admitted.commit, promotion: admitted.promotion, mode }));
+	console.log(JSON.stringify({ ...result, kind: 'verified-crates-publication', registry: 'crates.io', package: 'yampdf',
+		commit: admitted.commit, promotion: admitted.promotion, certifiedCandidate: admitted.certifiedCandidate,
+		workflowCommit, run: Number(process.env.GITHUB_RUN_ID), attempt: Number(process.env.GITHUB_RUN_ATTEMPT), mode }));
 }
 
 if (import.meta.main) {
