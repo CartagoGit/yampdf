@@ -2,7 +2,7 @@
 id: c-744a45cb
 title: "Prepare the next certified pre-alpha release for guarded ecosystem publication"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
