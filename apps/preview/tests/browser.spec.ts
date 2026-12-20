@@ -2279,6 +2279,8 @@ test('local merge pages its file queue and restores the verified range publicati
 		await evaluateEventually(client, 'document.querySelectorAll(".pdf-merge__row").length === 50');
 		expect(await client.evaluate('window.localMergeReads')).toBe(0);
 		expect(await client.evaluate('document.querySelector(".pdf-merge__examples") === null')).toBe(true);
+		expect(await client.evaluate('document.querySelector(".pdf-merge__advanced input").checked')).toBe(false);
+		await client.evaluate('document.querySelector(".pdf-merge__advanced input").click()');
 		await client.evaluate('document.querySelector(".pdf-merge__footer button:last-child").click()');
 		await evaluateEventually(client, 'window.localMergeStarted');
 		await client.evaluate('document.querySelector(".pdf-merge__footer button:first-child").click()');
@@ -2335,6 +2337,129 @@ test('local merge pages its file queue and restores the verified range publicati
 		expect((await fetch(`${preview.url}/api/session`).then((response) => response.json())).generation).toEqual(generation);
 	} finally { await browser?.close(); preview.stop(); }
 }, 120_000);
+
+test('advanced local merge requires consent, acknowledges complete groups, cancels and restores exact publication', async () => {
+	const preview = await createPreviewServer({ port: 0, localMergeUploadLimits: { requestBytes: 55 * 1024 ** 2 } });
+	let browser: BrowserHarness | undefined;
+	try {
+		const initial = await fetch(`${preview.url}/api/merge`, {
+			method: 'POST', headers: { origin: preview.url, 'content-type': 'application/json', 'x-yampdf-expected-revision': '0' },
+			body: JSON.stringify({ inputsBase64: [onePagePdf(400)] }),
+		});
+		expect(initial.ok).toBe(true);
+		const previous = initial.headers.get('x-yampdf-publication-id')!;
+		await initial.arrayBuffer();
+		browser = await openBrowser(preview.url, 1440, 900);
+		const client = browser.client;
+		await evaluateEventually(client, `document.getElementById('pages')?.dataset.renderedPublicationId === ${JSON.stringify(previous)}`);
+		await client.evaluate(String.raw`(() => {
+			// Real PDF bytes, with legal comment-line whitespace before the xref. This exercises the 192 MiB threshold
+			// with four pages while keeping the uploaded source graph tiny and using the production client transport.
+			const padding = new Uint8Array(49 * 1024 ** 2); padding.fill(32);
+			for (let offset = 0; offset < padding.length; offset += 128) { padding[offset] = 37; padding[offset + 127] = 10; }
+			const comments = new Blob([padding]);
+			const fixtures = ${JSON.stringify([onePagePdf(400), onePagePdf(612), onePagePdf(500), onePagePdf(700)])};
+			window.advancedFiles = fixtures.map((fixture, index) => {
+				const text = atob(fixture);
+				const xref = text.indexOf('xref\n');
+				const tail = text.slice(xref).replace(/startxref\n[0-9]+/, 'startxref\n' + (xref + comments.size));
+				return new File([text.slice(0, xref), comments, tail], 'pdf-' + index + '.pdf', { type: 'application/pdf' });
+			});
+			window.advancedReads = 0;
+			const originalRead = File.prototype.arrayBuffer;
+			File.prototype.arrayBuffer = function () { window.advancedReads++; return originalRead.call(this); };
+			window.pickAdvanced = () => {
+				document.querySelector('#pdfMergeMount .pdf-merge__trigger').click();
+				document.querySelector('.pdf-merge input[value="local"]').click();
+				const transfer = new DataTransfer();
+				for (const file of window.advancedFiles) transfer.items.add(file);
+				const picker = document.querySelector('.pdf-merge input[type=file]');
+				picker.files = transfer.files; picker.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+			const originalFetch = window.fetch;
+			window.advancedState = { hold: true, puts: 0, acknowledgements: [], cleanup: 0, held: false, commits: 0 };
+			window.fetch = async (input, init) => {
+				const state = window.advancedState;
+				const path = new URL(String(input), location.href).pathname;
+				if (path === '/api/merge/upload' && init?.method === 'PUT') {
+					state.puts++;
+					if (state.hold && state.puts === 2) {
+						state.held = true;
+						return new Promise((resolve, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true }));
+					}
+					const response = await originalFetch(input, init);
+					if (response.ok) state.acknowledgements.push((await response.clone().json()).upload);
+					return response;
+				}
+				const response = await originalFetch(input, init);
+				if (path === '/api/merge/upload' && init?.method === 'DELETE' && response.ok) state.cleanup++;
+				if (path === '/api/merge/upload/commit' && response.ok) state.commits++;
+				return response;
+			};
+			window.pickAdvanced();
+		})()`);
+		await evaluateEventually(client, 'document.querySelectorAll(".pdf-merge__row").length === 4');
+		const thresholdState = await client.evaluate(`({ consent: document.querySelector('.pdf-merge__advanced input').checked,
+			disabled: document.querySelector('.pdf-merge__footer button:last-child').disabled,
+			total: window.advancedFiles.reduce((sum, file) => sum + file.size, 0), warning: !!document.querySelector('.pdf-merge__advanced-warning') })`);
+		expect(thresholdState).toMatchObject({ consent: false, disabled: true, warning: true });
+		expect((thresholdState as { total: number }).total).toBeGreaterThan(192 * 1024 ** 2);
+		await client.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+		expect(await client.evaluate(`(() => {
+			const root = document.documentElement;
+			const original = root.dataset.theme;
+			const advanced = document.querySelector('.pdf-merge__advanced');
+			const input = advanced.querySelector('input');
+			const layouts = ['brand', 'light', 'dark'].map(theme => {
+				root.dataset.theme = theme;
+				return advanced.scrollWidth <= advanced.clientWidth && input.labels.length === 1
+					&& document.getElementById(input.getAttribute('aria-describedby')) !== null;
+			});
+			root.dataset.theme = original;
+			return layouts;
+		})()`)).toEqual([true, true, true]);
+		await client.evaluate(`(() => { const lang = document.getElementById('lang'); lang.value = 'es'; lang.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+		await evaluateEventually(client, '/Permitir lotes superiores/.test(document.querySelector(".pdf-merge__advanced label").textContent)');
+		await client.evaluate('document.querySelector(".pdf-merge__advanced input").click()');
+		await client.evaluate('document.querySelector(".pdf-merge__footer button:last-child").click()');
+		await evaluateEventually(client, 'window.advancedState.held && document.getElementById("pdfMergeUploadProgress")?.value === window.advancedState.acknowledgements[0]?.receivedBytes', 30_000);
+		expect(await client.evaluate('window.advancedState.acknowledgements.map(ack => ack.nextIndex)')).toEqual([1]);
+		expect(await client.evaluate('document.querySelector("label[for=pdfMergeUploadProgress]").textContent.includes("archivos confirmados") && document.getElementById("pdfMergeUploadProgress").labels.length === 1')).toBe(true);
+		await client.evaluate('document.querySelector(".pdf-merge__footer button:first-child").click()');
+		await evaluateEventually(client, 'window.advancedState.cleanup === 1 && !document.querySelector(".pdf-merge").open', 30_000);
+		expect(await client.evaluate('document.getElementById("pages").dataset.renderedPublicationId')).toBe(previous);
+		expect((await fetch(`${preview.url}/api/session`).then(response => response.json())).generation.publicationId).toBe(previous);
+		await client.evaluate(`(() => { window.advancedState.hold = false; window.advancedState.puts = 0; window.advancedState.acknowledgements = []; window.pickAdvanced(); })()`);
+		await evaluateEventually(client, 'document.querySelectorAll(".pdf-merge__row").length === 4');
+		expect(await client.evaluate('document.querySelector(".pdf-merge__advanced input").checked')).toBe(false);
+		await client.evaluate('document.querySelector(".pdf-merge__sort button:last-child").click(); document.querySelector(".pdf-merge__advanced input").click()');
+		await client.evaluate('document.querySelector(".pdf-merge__footer button:last-child").click()');
+		await evaluateEventually(client, `!document.querySelector('.pdf-merge').open && document.getElementById('pages').dataset.renderedPublicationId !== ${JSON.stringify(previous)}`, 120_000);
+		const session = await fetch(`${preview.url}/api/session`).then(response => response.json());
+		expect(session).toMatchObject({ sourceKind: 'merge', pdfTransport: 'range', info: { pages: 4, boxesMm: [] } });
+		expect(session.generation.mergeTimings).toMatchObject({ uploadAndStagingMs: expect.any(Number), workerCallMs: expect.any(Number) });
+		await evaluateEventually(client, 'document.getElementById("status").textContent.includes("envío/preparación") && document.getElementById("status").textContent.includes("generación") && document.getElementById("status").textContent.includes("visor")');
+		await client.evaluate(`(() => { const lang = document.getElementById('lang'); lang.value = 'en'; lang.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+		await evaluateEventually(client, 'document.getElementById("status").textContent.includes("upload/staging") && document.getElementById("status").textContent.includes("generation") && document.getElementById("status").textContent.includes("viewer")');
+		const acknowledgements = await client.evaluate('window.advancedState.acknowledgements.map(ack => ({ nextIndex: ack.nextIndex, receivedBytes: ack.receivedBytes }))') as { nextIndex: number; receivedBytes: number }[];
+		expect(acknowledgements.map(ack => ack.nextIndex)).toEqual([1, 2, 3, 4]);
+		expect(acknowledgements.at(-1)?.receivedBytes).toBe(session.generation.sourceByteLength);
+		expect(await client.evaluate('window.advancedReads')).toBe(0);
+		expect(await client.evaluate('window.advancedState.commits')).toBe(1);
+		const url = `${preview.url}/api/pdf?publicationId=${encodeURIComponent(session.generation.publicationId)}`;
+		const pdf = Buffer.from(await (await fetch(`${url}&download=1`)).arrayBuffer());
+		expect(createHash('sha256').update(pdf).digest('hex')).toBe(session.generation.pdfSha256);
+		const [inspection] = await callWorkerAsync([{ contractVersion: 0, operation: 'inspect', bytesBase64: pdf.toString('base64') }]);
+		expect((inspection as { boxesMm: { w: number }[] }).boxesMm.map(({ w }) => w)).toEqual([246.944, 176.389, 215.9, 141.111]);
+		const exported = `document.getElementById('openPdf').href === ${JSON.stringify(url)} && document.getElementById('downloadPdf').href === ${JSON.stringify(url + '&download=1')}`;
+		await evaluateEventually(client, exported);
+		const previousNavigation = client.navigation.snapshot()!;
+		await client.send('Page.reload');
+		const reloaded = await waitForNextOwnedNavigation(client, previousNavigation);
+		expect(await evaluateAtOwnedNavigation(client, reloaded, exported)).toBe(true);
+		expect((await fetch(`${preview.url}/api/session`).then(response => response.json())).generation).toEqual(session.generation);
+	} finally { await browser?.close(); await preview.stop(); }
+}, 240_000);
 
 test('zoom during final verification preserves the verified publication', async () => {
 	const server = await createPreviewServer({ port: 0 });
