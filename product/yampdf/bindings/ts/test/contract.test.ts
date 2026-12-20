@@ -8,12 +8,12 @@ import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
 import compatibility from '../../../../../releases/compatibility.json';
 import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
-import { chromeTestPath, ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
+import { ensureTestChrome } from '../../../../../libs/native/chrome-toolchain.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const repoRoot = resolve(root, '../..');
-const ENGINE = chromeTestPath(repoRoot);
-const opts = { enginePath: ENGINE };
+let ENGINE = '';
+const opts = { enginePath: '' };
 const ENGINE_SCOPE = process.env.YAMPDF_TEST_ENGINE_SCOPE ?? `ts-contract-${process.pid}-${Date.now()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 let dir: string;
@@ -46,7 +46,8 @@ function refusalCode(run: () => unknown): string {
 }
 
 beforeAll(() => {
-	ensureTestChrome(repoRoot);
+	ENGINE = ensureTestChrome(repoRoot);
+	opts.enginePath = ENGINE;
 	dir = mkdtempSync(join(repoRoot, '.cache/yampdf/ts-binding-test-'));
 	const label = yampdf.render({
 		html: '<main style="width:100mm;height:50mm">B</main>',
