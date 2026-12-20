@@ -89,6 +89,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts."
   - "Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log."
   - "Run `bun test tools/scripts/benchmark/tests/runner.spec.ts --bail`; confirm the shared file fixture and framed 150,000-input corpus digest are unchanged by the extraction and existing tool exports remain usable."
+- ledger: {"activeMs":421863,"agent":"gpt-6.2-sol","at":"2026-12-20T04:37:25.863Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S4-G2/merge-large-local-pdf-batches-in-preview-using","wallMs":421863}
 
 ## acceptance
 
