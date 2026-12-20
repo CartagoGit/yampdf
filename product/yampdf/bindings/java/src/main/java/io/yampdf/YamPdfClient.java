@@ -271,10 +271,10 @@ public final class YamPdfClient {
             generator.writeNumberProperty("deadlineMs", deadlineMs);
             generator.writeEndObject();
         }, transportTimeout);
-        return publishedPath(receipt, operation);
+        return publishedPath(receipt, outputPath, operation);
     }
 
-    private static Path publishedPath(byte[] receipt, String operation) {
+    private static Path publishedPath(byte[] receipt, Path requestedOutput, String operation) {
         try (JsonParser parser = WorkerTransportService.jsonFactory().createParser(ObjectReadContext.empty(), receipt)) {
             if (parser.nextToken() != JsonToken.START_OBJECT) {
                 throw new YamPdfException("IO_ERROR", operation, "worker returned invalid file merge receipt");
@@ -295,12 +295,43 @@ public final class YamPdfClient {
             if (token != JsonToken.END_OBJECT || parser.nextToken() != null || path == null) {
                 throw new YamPdfException("IO_ERROR", operation, "worker returned no valid published path");
             }
-            return Path.of(path);
+            if (java.io.File.separatorChar != '\\') return Path.of(path);
+            String conventional = windowsReceiptPath(path);
+            Path published = Path.of(conventional);
+            if (!conventional.equals(path)) {
+                Path requested = requestedOutput.toRealPath();
+                if (!Files.isSameFile(published, requested)) {
+                    throw new YamPdfException("IO_ERROR", operation, "worker published path does not identify the requested destination");
+                }
+            }
+            return published;
         } catch (YamPdfException error) {
             throw error;
         } catch (Exception error) {
             throw new YamPdfException("IO_ERROR", operation, "worker returned invalid file merge receipt", error);
         }
+    }
+
+    /** Convert the native verbatim Windows string only at the Java NIO boundary. */
+    static String windowsReceiptPath(String path) {
+        if (path.startsWith("\\\\.\\")) throw new IllegalArgumentException("Windows device receipt path");
+        if (!path.startsWith("\\\\?\\")) return path;
+        String suffix = path.substring(4);
+        boolean unc = suffix.regionMatches(true, 0, "UNC\\", 0, 4);
+        boolean drive = suffix.length() >= 4 && Character.isLetter(suffix.charAt(0))
+            && suffix.charAt(0) <= 127 && suffix.charAt(1) == ':' && suffix.charAt(2) == '\\';
+        if (!unc && !drive) throw new IllegalArgumentException("unsupported Windows receipt namespace");
+        String components = suffix.substring(unc ? 4 : 3);
+        String[] parts = components.split("\\\\", -1);
+        // An extended UNC destination must include a server, share, and file.
+        if (unc && parts.length < 3) throw new IllegalArgumentException("incomplete Windows UNC receipt path");
+        for (String part : parts) {
+            if (part.isEmpty() || part.endsWith(".") || part.endsWith(" ")
+                || part.chars().anyMatch(character -> character < 32 || "<>:\"/|?*".indexOf(character) >= 0)) {
+                throw new IllegalArgumentException("ambiguous Windows receipt path component");
+            }
+        }
+        return unc ? "\\\\" + components : suffix;
     }
 
     /**
