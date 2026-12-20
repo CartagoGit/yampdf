@@ -118,6 +118,8 @@
       "title": "YamPdf Go SDK (source distribution candidate)",
       "path": "product/yampdf/bindings/go",
       "kind": "go",
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/go/worker-assets.json",
       "registry": null,
       "manifest": null,
       "versionField": null,
@@ -135,17 +137,19 @@
       ]
     },
     "dotnet": {
-      "title": "YamPdf .NET SDK (source distribution candidate)",
+      "title": "YamPdf .NET SDK",
       "path": "product/yampdf/bindings/dotnet",
       "kind": "dotnet",
-      "registry": null,
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/dotnet/src/worker-assets.json",
+      "registry": "nuget.org",
       "manifest": null,
       "versionField": null,
       "tagPrefix": "dotnet/v",
       "dependsOn": [
         "core"
       ],
-      "publishable": false,
+      "publishable": true,
       "publicApi": [
         "product/yampdf/bindings/dotnet/api.snapshot.json"
       ],
@@ -154,17 +158,19 @@
       ]
     },
     "java": {
-      "title": "YamPdf Java SDK (source distribution candidate)",
+      "title": "YamPdf Java SDK",
       "path": "product/yampdf/bindings/java",
       "kind": "java",
-      "registry": null,
+      "versionSource": "ledger",
+      "workerManifest": "product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json",
+      "registry": "maven-central",
       "manifest": null,
       "versionField": null,
       "tagPrefix": "java/v",
       "dependsOn": [
         "core"
       ],
-      "publishable": false,
+      "publishable": true,
       "publicApi": [
         "product/yampdf/bindings/java/api.snapshot.json"
       ],

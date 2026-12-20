@@ -1,6 +1,5 @@
-# Dormant: repository/candidate reads and offline rehearsal only. No registry auth/write job.
-# Future trusted-publisher environment: publish-nuget; owner authorization requires separate reviewed source.
-name: nuget publisher rehearsal
+name: NuGet certified publisher
+run-name: NuGet ${{ inputs.tag }} (${{ inputs.mode }})
 
 on:
   workflow_dispatch:
@@ -10,9 +9,15 @@ on:
         required: true
         type: string
       promotion:
-        description: Merged develop-to-main promotion PR
+        description: Original merged develop-to-main package promotion PR
         required: true
         type: string
+      mode:
+        description: Read-only qualification or owner-authorized publication
+        required: true
+        type: choice
+        options: [rehearse, publish]
+        default: rehearse
 
 permissions:
   contents: read
@@ -20,11 +25,181 @@ permissions:
   checks: read
   pull-requests: read
 
+concurrency:
+  group: nuget-yampdf
+  cancel-in-progress: false
+
 jobs:
-  rehearse:
+  candidate:
     if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
-    uses: ./.github/workflows/registry-publication-common.yml
+    uses: ./.github/workflows/registry-candidate.yml
     with:
       component: dotnet
       tag: ${{ inputs.tag }}
       promotion: ${{ inputs.promotion }}
+      release_orchestrated: true
+
+  qualify:
+    needs: [candidate]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    outputs:
+      authorized: ${{ steps.qualification.outputs.authorized }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/registry-publication-candidate
+      - name: Build current canonical toolbox
+        run: bun run toolbox build
+      - name: Prove exact private installed NuGet candidate before authentication
+        id: qualification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_TAG: ${{ inputs.tag }}
+          NUGET_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/registry-publication-candidate"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' "$directory/provenance.json")
+          version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))' "$directory/provenance.json")
+          source="$RUNNER_TEMP/nuget-qualified-source"
+          git clone --no-hardlinks --no-checkout . "$source"
+          trap 'rm -rf "$source"' EXIT
+          git -C "$source" checkout --detach "$commit"
+          output="$source/.cache/yampdf/checkpoints/nuget-private-proof.json"
+          mkdir -p "$(dirname "$output")"
+          (cd "$source" && bun tools/scripts/package/dotnet-default-proof.script.ts --live "--version=$version" "--candidate=$directory/YamPdf.$version.nupkg" "--output=$output")
+          cp "$output" "$RUNNER_TEMP/nuget-private-proof.json"
+          bun tools/scripts/package/nuget-publication.script.ts "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--proof=$RUNNER_TEMP/nuget-private-proof.json" > "$RUNNER_TEMP/nuget-qualification.json"
+          jq -e '.registryWrites == 0' "$RUNNER_TEMP/nuget-qualification.json" > /dev/null
+          authorized=$(jq -er '.registryAuthorized | tostring' "$RUNNER_TEMP/nuget-qualification.json")
+          echo "authorized=$authorized" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nuget-private-proof.json
+          if-no-files-found: error
+          retention-days: 30
+
+  publish:
+    needs: [candidate, qualify]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish' && needs.qualify.outputs.authorized == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: publish-nuget
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+      pull-requests: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/registry-publication-candidate
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget-candidate-proof-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nuget-qualified-proof
+      - name: Build current canonical toolbox
+        run: bun run toolbox build
+      - name: Verify exact candidate and signature-aware public preflight before OIDC
+        id: preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_TAG: ${{ inputs.tag }}
+          NUGET_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/registry-publication-candidate"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          jq -e '.publishers.dotnet.registryWriteAuthorized == true' releases/distribution.json > /dev/null
+          bun tools/scripts/package/nuget-publication.script.ts "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--proof=$RUNNER_TEMP/nuget-qualified-proof/nuget-private-proof.json" > "$RUNNER_TEMP/nuget-preflight.json"
+          jq -e '.registryAuthorized == true and .registryWrites == 0' "$RUNNER_TEMP/nuget-preflight.json" > /dev/null
+          echo "needs_write=$(jq -er '.needsWrite | tostring' "$RUNNER_TEMP/nuget-preflight.json")" >> "$GITHUB_OUTPUT"
+      - name: Exchange trusted publisher identity
+        id: nuget-login
+        if: steps.preflight.outputs.needs_write == 'true'
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ vars.NUGET_USER }}
+      - name: Publish exact admitted package or verify matching existing signed bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_TAG: ${{ inputs.tag }}
+          NUGET_PR: ${{ inputs.promotion }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
+        run: bun tools/scripts/package/nuget-publication.script.ts "--candidate=$RUNNER_TEMP/registry-publication-candidate" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--proof=$RUNNER_TEMP/nuget-qualified-proof/nuget-private-proof.json" --apply > "$RUNNER_TEMP/nuget-publication.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nuget-publication.json
+          if-no-files-found: error
+          retention-days: 30
+
+  public-consumer:
+    needs: [candidate, qualify, publish]
+    if: github.repository == 'CartagoGit/yampdf' && github.ref == 'refs/heads/main' && inputs.mode == 'publish'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ needs.candidate.outputs.artifact_name }}
+          path: ${{ runner.temp }}/registry-publication-candidate
+      - uses: actions/download-artifact@v8
+        with:
+          name: nuget-publication-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nuget-publication
+      - name: Build current canonical toolbox
+        run: bun run toolbox build
+      - name: Resolve actual public NuGet package and prove cold and disconnected warm behavior
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUGET_TAG: ${{ inputs.tag }}
+          NUGET_PR: ${{ inputs.promotion }}
+        run: |
+          set -euo pipefail
+          directory="$RUNNER_TEMP/registry-publication-candidate"
+          (cd "$directory" && sha256sum --strict --check SHA256SUMS)
+          commit=$(jq -er '.commit | select(test("^[0-9a-f]{40}$"))' "$directory/provenance.json")
+          version=$(jq -er '.version | select(test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$"))' "$directory/provenance.json")
+          source="$RUNNER_TEMP/nuget-public-source"
+          git clone --no-hardlinks --no-checkout . "$source"
+          trap 'rm -rf "$source"' EXIT
+          git -C "$source" checkout --detach "$commit"
+          output="$source/.cache/yampdf/checkpoints/nuget-public-proof.json"
+          mkdir -p "$(dirname "$output")"
+          (cd "$source" && bun tools/scripts/package/dotnet-default-proof.script.ts --live "--version=$version" "--output=$output")
+          bun tools/scripts/package/nuget-publication.script.ts "--candidate=$directory" "--tag=$NUGET_TAG" "--promotion=$NUGET_PR" "--publication-proof=$RUNNER_TEMP/nuget-publication/nuget-publication.json" "--public-proof=$output" > "$RUNNER_TEMP/nuget-public-consumer.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: nuget-public-consumer-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/nuget-public-consumer.json
+          if-no-files-found: error
+          retention-days: 30

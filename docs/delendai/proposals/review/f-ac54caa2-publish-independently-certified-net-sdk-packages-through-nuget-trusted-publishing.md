@@ -2,7 +2,7 @@
 id: f-ac54caa2
 title: "Publish independently certified .NET SDK packages through NuGet trusted publishing"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -31,18 +31,23 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
 - global_gate: none
 
 ### S1 — Admit and qualify exact candidate before owner-authorized OIDC publication
-- **Status**: pending
-- **DependsOn**: [f-76cccec8]
-- **Files**: `releases/distribution.json`, `docs/delendai/PROJECT-POLICY.md`, `.github/workflows/publish-nuget.yml`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/package/nuget-publication.script.ts`, `new:tools/scripts/package/nuget-publication.service.ts`, `new:tools/scripts/package/nuget-publication.spec.ts`, `docs/distribution.md`
+- **Status**: review
+- **DependsOn**: [f-76cccec8, f-9b40ec09]
+- **Files**: `releases/distribution.json`, `releases/components.json`, `releases/compatibility.json`, `docs/delendai/PROJECT-POLICY.md`, `.github/workflows/publish-nuget.yml`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/package/nuget-publication.script.ts`, `new:tools/scripts/package/nuget-publication.service.ts`, `new:tools/scripts/package/nuget-publication.spec.ts`, `docs/distribution.md`
 - **Gate**: type
 - **Decisions**: Reuse planRegistryPublication, verifyRegistryReceipt, registry-candidate workflow and verifyRegistryWorkflowSource to bind exact historical dotnet component tag, original promotion/certification, independently certified publisher main source, and immutable candidate artifact SHA. Verify the certified component includes embedded admitted worker manifest and managed default proof entry point; no legacy explicit-only version. Qualify the exact candidate from the historical source in an isolated private NuGet feed, actual install/cold and physically disconnected warm PDF render, inspect, merge, save, package/manifest/worker/engine record and cleanup. Only the canonical protected publish-nuget job has id-token:write, and only after qualification and owner catalog gate. Read anonymous NuGet flat-container exact version before auth; matching existing content is idempotent and conflicting package aborts. Use official NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 (v1.2.0) with configured NUGET_USER and short-lived key injected into dotnet nuget push via environment where supported; no credentials in logs, command arguments, fixtures or artifact receipts. No --skip-duplicate blind success. The registry repository-signs uploads, so compare every uncompressed package member and metadata with the original candidate excluding only its required .signature.p7s, reject duplicate, ambiguous, traversal, extra or missing paths, validate NuGet repository signature using dotnet nuget verify and trusted NuGet.org source, preserve distinct original/public digests. Verify actual official protocol using https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing, https://learn.microsoft.com/en-us/nuget/reference/signed-packages-reference and https://learn.microsoft.com/en-us/dotnet/core/tools/dotnet-nuget-verify; the existing one toolbox SDK is 10.0.405. Bind retry to terminal success/failure plus anonymous public content witness, never blindly overwrite.
 - acceptance:
   - "Run `bun test tools/scripts/package/nuget-publication.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/registry-publication-plan.spec.ts` with synthetic immutable ZIP, conflicting, repository-signature, path safety, missing managed source, credential ordering and retry cases. No real secret or upload."
   - "Require exact certified candidate private installed proof by `bun tools/scripts/package/dotnet-default-proof.script.ts` and confirm hash of the package before requesting OIDC identity; workflow qualification has read-only rights and no publish environment."
   - "Run `bun run typecheck` and `bun run validate` with exact main-policy audit. Only certified main guarded workflow may negotiate and apply write, with separate no-credentials consumer proof."
+- ledger: {"activeMs":645576,"agent":"gpt-6.2-sol","at":"2026-12-20T23:24:06.576Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ac54caa2-S1/nuget-exact-trusted-publisher","wallMs":645576}
+- shipped-in: `c6dd5528a0c5`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/package/nuget-publication.spec.ts,tools/scripts/package/registry-publication-workflows.spec.ts,tools/scripts/package/registry-publication-plan.spec.ts @b9decc4
 
 ### S2 — Record real public NuGet installation evidence and mechanically dispatch certified releases
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `new:tools/scripts/release/engine/record-nuget.script.ts`, `new:tools/scripts/release/engine/tests/record-nuget.spec.ts`, `releases/state.json`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/tests/distribution.spec.ts`
 - **Gate**: type
@@ -51,6 +56,11 @@ The owner configured the NuGet trusted publisher for CartagoGit/yampdf, publish-
   - "Run `bun test tools/scripts/release/engine/tests/record-nuget.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts apps/docs/tests/distribution.spec.ts` with exact source/artifacts/run mismatch, altered public package, historical receipt preservation and idempotent retry fixtures."
   - "Run `bun tools/scripts/package/dotnet-default-proof.script.ts` for an ordinary true public NuGet consumer only after the certified owner-authorized upload succeeds. Require actual installed package and both cold and offline warm render/inspect/merge/save with cleanup, record archive and signature evidence without secrets."
   - "Run `bun run validate` and `bun run typecheck` and check `git diff --check`; recorded receipt feeds canonical CLI/dashboard real public version, URL and proof."
+- ledger: {"activeMs":222112,"agent":"gpt-6.2-sol","at":"2026-12-20T23:25:36.112Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ac54caa2-S2/nuget-public-receipt-dispatch","wallMs":222112}
+- shipped-in: `d1fe69fbc8db`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/record-nuget.spec.ts,tools/scripts/release/engine/tests/release_gates.spec.ts,apps/docs/tests/distribution.spec.ts @f9b2465
 
 ## acceptance
 

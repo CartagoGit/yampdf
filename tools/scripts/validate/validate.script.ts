@@ -16,6 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { loadRegistry, type Registry } from '../release/engine/registry.helper.ts';
 import { checkCompatibility } from '../release/engine/compatibility.service.ts';
+import { managedWorkerAdoptionFromWorkingTree } from '../release/engine/php-worker-adoption.service.ts';
 import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
 import { formatManifestVersion, parsePep440Version, parseVersion, tryParseVersion } from '../release/engine/version.helper.ts';
 import { join, dirname, relative } from 'node:path';
@@ -684,7 +685,35 @@ function checkReleaseEngine(): void {
 		fail('releases', `registry/ledger not valid: ${(e as Error).message}`);
 		return;
 	}
+	const distribution = JSON.parse(readFileSync(join(root, 'releases/distribution.json'), 'utf8')) as {
+		candidateFormats: Record<string, { format: string; plannedRegistry?: string }>;
+		publishers: Record<string, { packageManifest?: string }>;
+	};
 	for (const [id, c] of Object.entries(componentRegistry.components)) {
+		if (c.versionSource === 'ledger') {
+			const version = ledgerVersions[id];
+			if ((version !== undefined && (!tryParseVersion(version) || version === '0.0.0')) || (c.publishable && !version)) {
+				fail('releases', `${id}: invalid staged release ledger version ${version}`);
+			}
+			const format = distribution.candidateFormats[id];
+			const packageManifest = distribution.publishers[id]?.packageManifest;
+			if (!format?.format || !packageManifest || !packageManifest.startsWith(`${c.path}/`)
+				|| packageManifest.includes('\\') || packageManifest.includes(':') || packageManifest.includes('\0')
+				|| packageManifest.split('/').some(part => !part || part === '.' || part === '..') || !existsSync(join(root, packageManifest))) {
+				fail('releases', `${id}: ledger-versioned SDK requires a declared candidate format and package manifest`);
+			}
+			if (c.publishable && (!format?.plannedRegistry || c.registry !== format.plannedRegistry
+				|| !c.workerManifest || !existsSync(join(root, c.workerManifest)))) {
+				fail('releases', `${id}: publishable staged SDK requires its planned registry and embedded worker manifest`);
+			}
+			if (c.workerManifest && existsSync(join(root, c.workerManifest))) {
+				try { managedWorkerAdoptionFromWorkingTree(id, c, root, true); }
+				catch (error) { fail('releases', `${id}: ${error instanceof Error ? error.message : String(error)}`); }
+			}
+			const published = ledgerPublished[id];
+			if (published !== undefined && (!c.publishable || !tryParseVersion(published))) fail('releases', `${id}: invalid staged registry publication ${published}`);
+			continue;
+		}
 		if (!c.publishable) {
 			const version = ledgerVersions[id];
 			if (version !== undefined && (!c.tagPrefix || !tryParseVersion(version) || version === '0.0.0')) {
