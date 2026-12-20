@@ -2,7 +2,7 @@
 id: c-94dc319c
 title: "Prepare YamPdf 0.38.0 with qualified PHP and verified npm packaging"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,14 +30,18 @@ PHP 0.13.1 default HTML installed candidate is qualified with the published v0.3
 - global_gate: none
 
 ### S1 — Regenerate and prove exact release candidate metadata
-- **Status**: pending
-- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/bindings/ts/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`
+- **Status**: review
+- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/bindings/ts/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/ci/preview-sdk-workflow.spec.ts`
 - **Gate**: type
 - **Decisions**: Use `release:plan` against final canonical source, assert qualification for the exact PHP0.13.1 source footprint remains valid. Run `prepare` mechanically, validate exact versions and full history; amend scope before generating any additional genuinely changed components. Require second prepare idempotent and all relevant tests/typecheck/validate. Exact hosted certification and normal main PR then tag/release; after actual public alias test, clean historical reservations with owner authorization using the guarded script.
 - acceptance:
   - "Run `bun run release:plan --json` and `bun tools/scripts/release/engine/prepare.script.ts --json` twice after final source integration, require zero blockers, exact independent PHP alias qualification, TS bump determined by the real packaging change, and second prepare changes=[] with no unrelated production changes."
   - "Run `bun test tools/scripts/release/engine/tests --bail`, `bun run typecheck`, and `bun run validate`. Preserve all prior Git and registry evidence and request independent review."
   - "After exact hosted certification, run `bun run release open 0.38.0` and `bun run release finish 0.38.0` with checked main PR and tags. Verify actual public Composer install and render, then guarded retirement of historical entries. Verify public npm OIDC separately."
+- ledger: {"activeMs":643294,"agent":"gpt-6.2-sol","at":"2026-12-20T17:53:23.294Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-94dc319c-S1-G19/prepare-0-38-0","wallMs":643294}
+- shipped-in: `3c559d8bc703`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
