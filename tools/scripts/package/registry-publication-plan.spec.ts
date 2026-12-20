@@ -11,14 +11,14 @@ import { planRegistryPublication } from './registry-publication-plan.script.ts';
 
 const guide = readFileSync(join(ROOT, 'docs/distribution.md'), 'utf8');
 
-test('publisher catalog describes every candidate without enabling another registry', async () => {
+test('publisher catalog describes every candidate with exact owner-authorized registries', async () => {
 	expect(Object.keys(distribution.publishers).sort()).toEqual(Object.keys(distribution.candidateFormats).sort());
 	for (const component of Object.keys(distribution.publishers)) {
 		const plan = await planRegistryPublication(component);
 		expect(plan.action).toBe('read-only-registry-publication-plan');
 		expect(plan.onboarding.owner).toBe('CartagoGit');
 		expect(plan.onboarding.repository).toBe('yampdf');
-		expect(plan.onboarding.registryWriteAuthorized).toBe(['ts', 'python', 'core'].includes(component));
+		expect(plan.onboarding.registryWriteAuthorized).toBe(['ts', 'python', 'core', 'java'].includes(component));
 		expect(plan.verifiedCandidate).toBeNull();
 		const { workflow, environment } = plan.onboarding;
 		if (workflow && environment) {
@@ -44,11 +44,14 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 	expect(dotnet.onboarding).toMatchObject({ package: 'YamPdf', workflow: 'publish-nuget.yml', environmentVariables: ['NUGET_USER'] });
 	const java = await planRegistryPublication('java');
 	expect(java.onboarding).toMatchObject({ package: 'io.yampdf:yampdf-java', namespace: 'io.yampdf', workflow: 'publish-maven.yml' });
-	for (const plan of [go, dotnet, java]) {
+	for (const plan of [go, dotnet]) {
 		expect(plan.configuredRegistry).toBeNull();
 		expect(plan.verifiedPublishedVersion).toBeNull();
 		expect(plan.onboarding.registryWriteAuthorized).toBe(false);
 	}
+	expect(java.configuredRegistry).toBe('maven-central');
+	expect(java.verifiedPublishedVersion).toBeNull();
+	expect(java.onboarding.registryWriteAuthorized).toBe(true);
 });
 
 test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {

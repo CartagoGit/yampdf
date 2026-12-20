@@ -532,7 +532,7 @@ function runCandidateCommand(command: string, args: string[], cwd: string, env =
 	return execFileSync(command, args, { cwd, env, timeout: 600_000, maxBuffer: 8 * 1024 * 1024 });
 }
 
-function mavenBundleLayout(version: string) {
+export function mavenBundleLayout(version: string) {
 	if (!/^[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?$/u.test(version)) throw new Error('Invalid Maven candidate version');
 	const name = `yampdf-java-${version}`;
 	const files = [`${name}.jar`, `${name}.pom`, `${name}-sources.jar`, `${name}-javadoc.jar`] as const;

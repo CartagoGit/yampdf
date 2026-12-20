@@ -158,19 +158,19 @@
       ]
     },
     "java": {
-      "title": "YamPdf Java SDK (source distribution candidate)",
+      "title": "YamPdf Java SDK",
       "path": "product/yampdf/bindings/java",
       "kind": "java",
       "versionSource": "ledger",
       "workerManifest": "product/yampdf/bindings/java/src/main/resources/io/yampdf/worker-assets.json",
-      "registry": null,
+      "registry": "maven-central",
       "manifest": null,
       "versionField": null,
       "tagPrefix": "java/v",
       "dependsOn": [
         "core"
       ],
-      "publishable": false,
+      "publishable": true,
       "publicApi": [
         "product/yampdf/bindings/java/api.snapshot.json"
       ],
