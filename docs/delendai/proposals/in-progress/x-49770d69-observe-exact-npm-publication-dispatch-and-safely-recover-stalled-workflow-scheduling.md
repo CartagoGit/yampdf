@@ -2,7 +2,7 @@
 id: x-49770d69
 title: "Observe exact npm publication dispatch and safely recover stalled workflow scheduling"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
