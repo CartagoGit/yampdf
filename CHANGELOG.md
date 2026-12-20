@@ -6,6 +6,17 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.38.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf PHP binding 0.13.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf package downloads 0.1.7. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Fixed
+
+- Adopt certified managed-renderer worker
+
 ## [0.37.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.
