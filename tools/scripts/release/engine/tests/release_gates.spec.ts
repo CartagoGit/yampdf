@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -370,6 +370,8 @@ interface FinishScenario {
 	readonly workflowExists: boolean;
 	readonly tsTagTarget?: string;
 	readonly dispatchStatuses?: readonly number[];
+	readonly npmRuns?: readonly { databaseId: number; status: string; conclusion: string | null; jobs: number; snapshotStatus?: string }[];
+	readonly npmReceipt?: { commit: string; integrity: string };
 }
 
 function finishRunner(scenario: FinishScenario): { readonly calls: string[]; readonly runner: CommandRunner } {
@@ -400,14 +402,27 @@ function finishRunner(scenario: FinishScenario): { readonly calls: string[]; rea
 				lastRelease: { versions: scenario.previousTsVersion ? { ts: scenario.previousTsVersion } : {} },
 			}), stderr: '' };
 		}
+		if (command === 'git' && args[0] === 'show' && args[1] === 'HEAD:releases/state.json') {
+			return { status: 0, stdout: JSON.stringify({ publicationReceipts: { ts: { versions: { [scenario.tsVersion]: scenario.npmReceipt } } } }), stderr: '' };
+		}
 		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--heads') {
 			return { status: 0, stdout: `${scenario.main}\trefs/heads/main`, stderr: '' };
 		}
 		if (command === 'git' && args[0] === 'ls-remote' && args[1] === '--tags') {
-			const tag = `ts/v${scenario.tsVersion}`;
+			const tag = args[3]!.replace(/^refs\/tags\//u, '');
 			const tagObject = 'c'.repeat(40);
-			const peeled = scenario.tsTagTarget ?? scenario.main;
+			const peeled = tag.startsWith('ts/') ? scenario.tsTagTarget ?? scenario.main : scenario.main;
 			return { status: 0, stdout: `${tagObject}\trefs/tags/${tag}\n${peeled}\trefs/tags/${tag}^{}\n`, stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') {
+			return { status: 0, stdout: JSON.stringify((scenario.npmRuns ?? []).map(run => ({ databaseId: run.databaseId,
+				attempt: 1, headSha: scenario.main, status: run.status, conclusion: run.conclusion,
+				url: `https://github.com/owner/repo/actions/runs/${run.databaseId}`, createdAt: '2026-01-01T00:00:00Z' }))), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'view') {
+			const run = scenario.npmRuns!.find(value => value.databaseId === Number(args[2]))!;
+			return { status: 0, stdout: JSON.stringify({ headSha: scenario.main, status: run.snapshotStatus ?? run.status,
+				conclusion: run.conclusion, jobs: Array.from({ length: run.jobs }, () => ({})) }), stderr: '' };
 		}
 		if (command === 'gh' && args[0] === 'workflow' && args[1] === 'run') {
 			const status = scenario.dispatchStatuses?.[dispatchAttempts++] ?? 0;
@@ -581,6 +596,73 @@ test('a dispatch failure surfaces and a retry reruns the idempotent tag step bef
 	runRelease(['finish', '0.20.2'], scenario.runner);
 	expect(scenario.calls.filter((call) => call.startsWith('bun tools/scripts/release/engine/tag.script.ts'))).toHaveLength(2);
 	expect(scenario.calls.filter((call) => call.startsWith('gh workflow run publish-npm.yml'))).toHaveLength(2);
+});
+
+const npmObservationScenario = {
+	projectVersion: '0.20.2', candidate: 'a'.repeat(40), main: 'b'.repeat(40),
+	tsVersion: '0.11.3', previousTsVersion: '0.11.2', workflowExists: true,
+};
+const absentNpmVersion = async () => new Response(null, { status: 404 });
+
+test('a repeated release finish observes the exact queued dispatch instead of starting another', () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'queued', conclusion: null, jobs: 0 }] });
+	runRelease(['finish', '0.20.2'], scenario.runner);
+	expect(scenario.calls.some(call => call.startsWith('gh run list --workflow publish-npm.yml'))).toBe(true);
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('queued workflow with zero jobs and contradictory snapshots are observable without inventing success', async () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [
+		{ databaseId: 99, status: 'queued', conclusion: null, jobs: 0 },
+		{ databaseId: 100, status: 'queued', snapshotStatus: 'completed', conclusion: 'failure', jobs: 0 },
+	] });
+	const result = await inspectNpmPublication(scenario.runner, '0.20.2', absentNpmVersion);
+	expect(result).toMatchObject({ mainSha: npmObservationScenario.main, registry: { status: 'absent' }, verified: false,
+		runs: [{ databaseId: 99, status: 'queued', jobs: 0, consistent: true }, { databaseId: 100, consistent: false }] });
+	await expect(runRelease(['npm-retry', '0.20.2'], scenario.runner, absentNpmVersion)).rejects.toThrow('consistent terminal failures');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('an absent version with a consistent terminal failure can be retried on exact main', async () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'failure', jobs: 3 }] });
+	await runRelease(['npm-retry', '0.20.2'], scenario.runner, absentNpmVersion);
+	expect(scenario.calls.filter(call => call.startsWith('gh workflow run publish-npm.yml'))).toHaveLength(1);
+});
+
+test('an absent public version without an observed exact prior dispatch cannot authorize a retry', async () => {
+	const scenario = finishRunner(npmObservationScenario);
+	await expect(runRelease(['npm-retry', '0.20.2'], scenario.runner, absentNpmVersion)).rejects.toThrow('consistent terminal failures');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('registry unavailability preserves the observable workflow state and cannot authorize a retry', async () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'failure', jobs: 3 }] });
+	const unavailable = async () => new Response(null, { status: 503 });
+	expect(await inspectNpmPublication(scenario.runner, '0.20.2', unavailable)).toMatchObject({ registry: { status: 'unavailable' }, verified: false,
+		runs: [{ databaseId: 99, status: 'completed', conclusion: 'failure' }] });
+	await expect(runRelease(['npm-retry', '0.20.2'], scenario.runner, unavailable)).rejects.toThrow('currently absent public version');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('retry refuses a dispatch history that changes after the terminal observation', async () => {
+	const scenario = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'failure', jobs: 3 }] });
+	let lists = 0;
+	const changing: CommandRunner = (command, args) => {
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list' && ++lists === 2) return { status: 0, stdout: '[]', stderr: '' };
+		return scenario.runner(command, args);
+	};
+	await expect(runRelease(['npm-retry', '0.20.2'], changing, absentNpmVersion)).rejects.toThrow('dispatch history changed');
+	expect(scenario.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
+});
+
+test('a present public version requires matching recorded integrity and commit before it is verified', async () => {
+	const read = async () => new Response(JSON.stringify({ name: 'yampdf', version: '0.11.3', gitHead: npmObservationScenario.main, dist: { integrity: 'sha512-fixture' } }));
+	const observed = finishRunner({ ...npmObservationScenario, npmRuns: [{ databaseId: 99, status: 'completed', conclusion: 'success', jobs: 4 }] });
+	expect((await inspectNpmPublication(observed.runner, '0.20.2', read)).verified).toBe(false);
+	const recorded = finishRunner({ ...npmObservationScenario, npmReceipt: { commit: npmObservationScenario.main, integrity: 'sha512-fixture' } });
+	expect((await inspectNpmPublication(recorded.runner, '0.20.2', read)).verified).toBe(true);
+	await expect(runRelease(['npm-retry', '0.20.2'], observed.runner, read)).rejects.toThrow('currently absent public version');
+	expect(observed.calls.some(call => call.startsWith('gh workflow run publish-npm.yml'))).toBe(false);
 });
 
 test('tag writer refuses a supplied alpha version against the exact pre-alpha revision policy', async () => {

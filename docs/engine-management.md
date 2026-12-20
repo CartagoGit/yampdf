@@ -20,9 +20,11 @@ worker startup, inspect, merge, or PDF-only work. For an installed SDK, the
 first valid HTML render with an omitted policy provisions the exact managed pin
 into the private user cache; source checkouts retain their pinned default.
 
-For a packaged SDK, install Chromium through a source you trust and set
-`YAMPDF_ENGINE` to the absolute path of its executable before starting your
-app. This POSIX example uses Chromium installed at `/usr/bin/chromium`.
+To use an explicit browser instead of managed provisioning, install Chromium
+through a source you trust and set `YAMPDF_ENGINE` to its absolute executable
+path before starting your app. This is optional on managed targets and is the
+fallback on targets without a managed pin. This POSIX example uses Chromium
+installed at `/usr/bin/chromium`.
 
 ```sh
 export YAMPDF_ENGINE=/usr/bin/chromium
@@ -48,19 +50,27 @@ Alpine is outside the managed browser target list.
 
 ## Managed provisioning policies
 
-These policies apply to the explicit provisioning operation.
+The render contract applies these policies. The selected worker owns the
+behavior; older independently adopted workers retain their original policy.
 
 | Policy | Behavior |
 |---|---|
-| omitted (installed SDK) | First valid HTML render provisions the exact managed pin in the private user cache; warm calls reuse the verified activation. |
-| `pinned` | Use a verified engine; on a cold cache fail closed without provisioning. |
-| `offline` | NEVER query the network. Provisioned engine → use it; absent → honest `ENGINE_UNAVAILABLE`. |
+| omitted (installed SDK with current worker) | First valid HTML render provisions the exact managed pin in the private user cache; warm calls reuse the verified activation. |
+| omitted (recognized source or explicit legacy layout) | Use the pinned cache without downloading during rendering. |
+| `managed` | Permit verified first-use provisioning for a valid HTML render; global offline still prevents downloads. |
+| `pinned` | Use the verified cache or an explicit approved browser; a cold cache without an override fails closed without provisioning. |
+| `offline` | Never download a browser. Use the verified cache or an explicit approved browser; otherwise return `ENGINE_UNAVAILABLE`. |
 
 The render contract accepts `pinned`, `offline`, and `managed` in `enginePolicy`.
 Rendering uses an explicit configured browser or verifies an existing managed
 cache. `managed` permits first-use provisioning for installed consumers;
-global offline still prevents downloads. To prepare the managed cache from a
-YamPdf checkout, run `bun run fetch-engine` before rendering.
+global offline still prevents downloads. Browser provisioning does not authorize
+document network access; the job's network permission is separate. To prepare
+the managed cache from a
+YamPdf checkout, run `bun run fetch-engine` before rendering. The engine-manager
+CLI's explicit `ensure pinned` operation also provisions the pin; it is distinct
+from a render using `enginePolicy: pinned`, which never provisions it. An explicit
+browser remains operator-approved rather than a managed activation.
 
 ## Guarantees (tested in `product/yampdf/core/tests/engine_trust_spec.rs`)
 

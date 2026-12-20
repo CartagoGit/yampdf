@@ -5,17 +5,19 @@ import { join } from 'node:path';
 import { git, readFile as revisionFile, ROOT } from './git.helper.ts';
 import { loadRegistryAt } from './registry.helper.ts';
 import { composerAliasQualificationAt } from './composer-alias-qualification.service.ts';
-import { MAX_METADATA_BYTES, normalizedPhpVersion, packagistExpectation, type PackagistExpectation, type RegistryRead } from './reconcile-packagist.script.ts';
+import { normalizedPhpVersion, packagistExpectation, type PackagistExpectation, type RegistryRead } from './reconcile-packagist.script.ts';
 import { parseWorkerAssetManifest, type WorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
 import { consumerRecord, readPublicConsumerReceipt, validatePublicConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
 
-export const COMPOSER_METADATA = 'https://repo.packagist.org/p2/yampdf/yampdf.json';
+import { composerVersions, readPublicMetadata, type VersionIdentity } from './composer-metadata.service.ts';
+export { COMPOSER_METADATA, composerVersions } from './composer-metadata.service.ts';
 const VERSION = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
 const SHA = /^[a-f0-9]{64}$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
+const ABSENCE_MAX_ATTEMPTS = 25;
+const ABSENCE_POLL_DELAY_MS = 1_000;
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const verifiedPlans = new WeakMap<object, { root: string; ledgerSha256: string; createdAt: number }>();
-interface VersionIdentity { version: string; normalized: string; sourceReference: string; distReference: string }
 interface Reservation extends VersionIdentity { firstObservedAt: string; firstBodySha256: string }
 export interface CleanupPlan {
 	reservationCommit: string;
@@ -28,66 +30,23 @@ export interface CleanupPlan {
 }
 
 async function jsonResponse(url: string, read: RegistryRead, fresh = false) {
-	const controller = new AbortController();
-	const timer = setTimeout(() => controller.abort(), 30_000);
-	try {
-		const response = await read(url, { method: 'GET', redirect: 'error', credentials: 'omit', signal: controller.signal,
-			headers: { 'user-agent': 'YamPdf-release-maintenance', 'cache-control': 'no-cache', accept: 'application/json' } });
-		if (response.status !== 200 || (response.url && response.url !== url)) throw new Error('Public metadata unavailable');
-		if (fresh) {
-			const date = Date.parse(response.headers.get('date') ?? '');
-			const age = Number(response.headers.get('age') ?? 0);
-			if (!Number.isFinite(date) || !Number.isFinite(age) || age < 0 || age > 300 || Date.now() - date > 300_000 || date > Date.now() + 60_000) throw new Error('Composer metadata is stale');
-		}
-		const chunks: Uint8Array[] = [];
-		let size = 0;
-		const reader = response.body?.getReader();
-		try {
-			if (!reader) throw new Error('Public metadata body missing');
-			for (;;) {
-				const part = await reader.read();
-				if (part.done) break;
-				size += part.value.byteLength;
-				if (size > MAX_METADATA_BYTES || chunks.length >= 4096) throw new Error('Public metadata exceeds bound');
-				chunks.push(part.value);
-			}
-		} finally { await reader?.cancel().catch(() => undefined); }
-		return consumerRecord(JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks))));
-	} catch { throw new Error(fresh ? 'Fresh Composer metadata unavailable or invalid' : 'Public metadata unavailable or invalid'); }
-	finally { clearTimeout(timer); }
+	return (await readPublicMetadata(url, read, fresh)).document;
 }
 
-/** Composer/2.0 carries omitted fields forward and removes fields marked __unset. */
-export async function composerVersions(read: RegistryRead = fetch): Promise<Map<string, VersionIdentity>> {
-	const document = await jsonResponse(COMPOSER_METADATA, read, true);
-	if (document.minified !== undefined && document.minified !== 'composer/2.0') throw new Error('Unsupported Composer minifier protocol');
-	const entries = consumerRecord(document.packages)['yampdf/yampdf'];
-	if (!Array.isArray(entries) || entries.length > 10_000) throw new Error('Invalid bounded Composer version list');
-	let previous: Record<string, unknown> = Object.create(null);
-	const result = new Map<string, VersionIdentity>();
-	for (const item of entries) {
-		const delta = consumerRecord(item);
-		const expanded: Record<string, unknown> = document.minified ? Object.assign(Object.create(null), previous) : Object.create(null);
-		for (const [key, value] of Object.entries(delta)) {
-			if (document.minified && value === '__unset') delete expanded[key]; else expanded[key] = value;
-		}
-		previous = expanded;
-		if (typeof expanded.version !== 'string' || (expanded.name !== undefined && expanded.name !== 'yampdf/yampdf')) throw new Error('Invalid Composer package identity');
-		if (!VERSION.test(expanded.version)) continue; // Development and unknown release forms are never targets.
-		const normalized = normalizedPhpVersion(expanded.version.replace(/^v/u, ''));
-		const source = consumerRecord(expanded.source);
-		const dist = consumerRecord(expanded.dist);
-		if (expanded.version_normalized !== normalized || source.type !== 'git' || dist.type !== 'zip'
-			|| !/^https:\/\/github\.com\/CartagoGit\/yampdf(?:\.git)?$/u.test(String(source.url))
-			|| typeof source.reference !== 'string' || !COMMIT.test(source.reference) || dist.reference !== source.reference
-			|| dist.url !== `https://api.github.com/repos/CartagoGit/yampdf/zipball/${source.reference}` || result.has(normalized)) throw new Error('Conflicting Composer numeric identity');
-		result.set(normalized, { version: expanded.version, normalized, sourceReference: source.reference, distReference: source.reference });
-	}
-	return result;
-}
 function verifyAlias(versions: Map<string, VersionIdentity>, expected: PackagistExpectation): void {
 	const alias = versions.get(normalizedPhpVersion(expected.phpVersion));
 	if (!alias || alias.version !== expected.phpVersion || alias.sourceReference !== expected.phpCommit || alias.distReference !== expected.phpCommit) throw new Error('Correct certified Composer alias is absent or mismatched');
+}
+type Sleeper = (milliseconds: number) => Promise<void>;
+const defaultSleeper: Sleeper = milliseconds => new Promise<void>(resolve => setTimeout(resolve, milliseconds));
+async function waitForAbsence(target: Reservation, expected: PackagistExpectation, read: RegistryRead, sleep: Sleeper = defaultSleeper): Promise<boolean> {
+	for (let attempt = 0; attempt < ABSENCE_MAX_ATTEMPTS; attempt++) {
+		const observed = await composerVersions(read);
+		verifyAlias(observed, expected);
+		if (!observed.has(target.normalized)) return true;
+		if (attempt + 1 < ABSENCE_MAX_ATTEMPTS) await sleep(ABSENCE_POLL_DELAY_MS);
+	}
+	return false;
 }
 function annotated(tag: string, root: string): string {
 	if (git(['cat-file', '-t', `refs/tags/${tag}`], root).trim() !== 'tag') throw new Error('Expected annotated certified release tag');
@@ -207,7 +166,7 @@ export async function planRetirement(root: string, projectTag: string, phpProof:
 }
 
 /** Only tests inject credentials/HTTP. The CLI reads env only after an explicitly confirmed fresh plan. */
-export async function applyRetirement(plan: CleanupPlan, read: RegistryRead = fetch, credentials = () => ({ username: process.env.PACKAGIST_USERNAME, token: process.env.PACKAGIST_MAIN_API_TOKEN })) {
+export async function applyRetirement(plan: CleanupPlan, read: RegistryRead = fetch, credentials = () => ({ username: process.env.PACKAGIST_USERNAME, token: process.env.PACKAGIST_MAIN_API_TOKEN }), sleep: Sleeper = defaultSleeper) {
 	const verified = verifiedPlans.get(plan);
 	const { digest, ...content } = plan;
 	if (!verified || Date.now() - verified.createdAt > 300_000 || sha(JSON.stringify(content)) !== digest) throw new Error('Apply requires a fresh unchanged plan verified in this process');
@@ -236,9 +195,7 @@ export async function applyRetirement(plan: CleanupPlan, read: RegistryRead = fe
 				await response.body?.cancel().catch(() => undefined);
 			} finally { clearTimeout(timer); }
 			if (status !== 204 && status !== 404) throw new Error('Version deletion not accepted');
-			const after = await composerVersions(read);
-			verifyAlias(after, plan.php);
-			if (after.has(target.normalized)) throw new Error('Removal not confirmed');
+			if (!(await waitForAbsence(target, plan.php, read, sleep))) throw new Error('Removal not confirmed within bounded mirror wait');
 			completed.push({ version: target.version, status: status === 404 ? 'already-absent' : 'removed' });
 		} catch { return { status: 'stopped' as const, completed, failedVersion: target.version, reason: 'Version action or fresh identity/absence verification failed; no further versions attempted' }; }
 	}

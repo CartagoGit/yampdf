@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { cpSync, mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, renameSync, rmdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { git } from '../git.helper.ts';
@@ -9,7 +9,7 @@ import { buildReleaseNotes } from '../release-notes.service.ts';
 import { buildCompatibility } from '../compatibility.service.ts';
 import { writeComponentChangelogs } from '../changelog_files.service.ts';
 import { dependenciesHash } from '../fingerprint.service.ts';
-import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
+import { copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG } from './fixture.helper.ts';
 
 test('project notes use the requested Git revision range and product paths', () => {
 	const fixture = createFixture();
@@ -246,12 +246,7 @@ test('preparation and exact release bodies attribute a shared production fix to 
 		expect(git(['diff-tree', '--no-commit-id', '--name-only', '-r', 'HEAD'], fixture.root).trim()).toBe(shared);
 
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
-		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
-		for (const dependency of ['libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-			const destination = join(fixture.root, dependency);
-			mkdirSync(dirname(destination), { recursive: true });
-			cpSync(join(ROOT, dependency), destination);
-		}
+		copyReleaseEngineFixture(fixture.root);
 		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
 		const dependencies = join(fixture.root, 'node_modules');
 		mkdirSync(dependencies);

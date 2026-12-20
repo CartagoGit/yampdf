@@ -33,11 +33,13 @@ final class Client
      * that would kill the caller.
      */
     private bool $workerOwnGroup = false;
+    private ?string $enginePath;
+    private float $timeout;
 
-    public function __construct(
-        private ?string $enginePath = null,
-        private float $timeout = 120.0,
-    ) {
+    public function __construct(?string $enginePath = null, float $timeout = 120.0)
+    {
+        $this->enginePath = $enginePath;
+        $this->timeout = $timeout;
         $this->packageRoot = dirname(__DIR__);
         // Workspace layout: product/yampdf/bindings/php/src/Client.php -> product root.
         $candidateRoot = dirname(__DIR__, 3);
@@ -105,7 +107,7 @@ final class Client
                         return rtrim($installedPath, '/') === rtrim($sourceWorkspace, '/');
                     }
                 }
-            } catch (\Throwable) {
+            } catch (\Throwable $error) {
                 // Composer may omit the package record for a root package or old runtime.
             }
         }
@@ -115,11 +117,11 @@ final class Client
             && (basename($vendorDirectory) === 'vendor' || is_file($vendorDirectory . '/composer/autoload_real.php'));
     }
 
-    private static function callerWorkerPath(string $path): string|false
+    private static function callerWorkerPath(string $path): ?string
     {
         if (PHP_OS_FAMILY === 'Windows') {
             $windows = str_replace('\\', '/', $path);
-            if (str_starts_with($windows, '//') || preg_match('~^[A-Za-z]:/~', $windows) === 1) {
+            if (self::startsWith($windows, '//') || preg_match('~^[A-Za-z]:/~', $windows) === 1) {
                 return $path;
             }
             if ($windows[0] === '/' || preg_match('~^[A-Za-z]:~', $windows) === 1) {
@@ -131,7 +133,7 @@ final class Client
         }
 
         $cwd = getcwd();
-        return $cwd === false ? false : $cwd . DIRECTORY_SEPARATOR . $path;
+        return $cwd === false ? null : $cwd . DIRECTORY_SEPARATOR . $path;
     }
 
     /**
@@ -200,6 +202,16 @@ final class Client
             $env['YAMPDF_CHROME'] = $this->enginePath;
         }
         return $env;
+    }
+
+    private static function startsWith(string $value, string $prefix): bool
+    {
+        return $prefix === '' || substr($value, 0, strlen($prefix)) === $prefix;
+    }
+
+    private static function contains(string $value, string $needle): bool
+    {
+        return $needle === '' || strpos($value, $needle) !== false;
     }
 
     /** @param list<array<string,mixed>> $jobs @return list<mixed> */
@@ -327,8 +339,8 @@ final class Client
             // that actually ran and returned the same exit status.
             $launchFailed = $stdout === '' && ($exitCode === 126 || $exitCode === 127)
                 && ($this->workerOwnGroup
-                    ? str_starts_with($stderr, 'setsid: ') && str_contains($stderr, $worker)
-                    : str_contains($stderr, 'proc_open(): Exec failed:'));
+                    ? self::startsWith($stderr, 'setsid: ') && self::contains($stderr, $worker)
+                    : self::contains($stderr, 'proc_open(): Exec failed:'));
             if ($launchFailed) {
                 throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
                     'native worker binary could not be started: ' . substr($stderr, 0, 300));
@@ -376,7 +388,7 @@ final class Client
             // diagnostic.
             try {
                 $header = json_decode(substr($buf, $pos + 4, $hlen), true, 512, JSON_THROW_ON_ERROR);
-            } catch (\JsonException) {
+            } catch (\JsonException $error) {
                 throw new YamPdfException('IO_ERROR', 'worker', 'frame header is not JSON');
             }
             if (!is_array($header)) {
@@ -439,7 +451,7 @@ final class Client
                 // broken frame, answered with the stable code.
                 try {
                     $results[] = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
-                } catch (\JsonException) {
+                } catch (\JsonException $error) {
                     throw new YamPdfException('IO_ERROR', 'worker', 'the frame payload is not JSON');
                 }
             }

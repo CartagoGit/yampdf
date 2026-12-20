@@ -17,11 +17,26 @@
 // That is what makes the hermeticity proof possible — the suite can only
 // be green if it read the fixture.
 // Tools convention §3.1 (TS+Bun).
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadRegistry, type Registry } from '../registry.helper.ts';
+import { loadRegistry, ROOT, type Registry } from '../registry.helper.ts';
+
+/** Copy the release command sources used by isolated CLI fixtures. */
+export function copyReleaseEngineFixture(root: string): void {
+	for (const path of [
+		'tools/scripts/release/engine',
+		'libs/native/platform-package.service.ts',
+		'libs/native/worker-assets.service.ts',
+		'tools/scripts/cache/repository-cache.service.ts',
+		'tools/scripts/cache/release-candidate-cache.service.ts',
+	]) {
+		const destination = join(root, path);
+		mkdirSync(dirname(destination), { recursive: true });
+		cpSync(join(ROOT, path), destination, { recursive: true });
+	}
+}
 
 /** The project tag the fixture carries — deliberately NOT a tag of this project. */
 export const FIXTURE_PROJECT_TAG = 'v0.0.1';

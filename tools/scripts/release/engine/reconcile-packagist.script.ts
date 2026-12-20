@@ -13,7 +13,8 @@ import { parseCoreRange, satisfiesRange } from './compatibility.service.ts';
 import { tryParseVersion } from './version.helper.ts';
 
 export const PACKAGIST_ENDPOINT = 'https://packagist.org/packages/yampdf/yampdf.json';
-export const MAX_METADATA_BYTES = 4 * 1024 * 1024;
+import { COMPOSER_METADATA, ComposerMetadataError, MAX_METADATA_BYTES, normalizedPhpVersion, readComposerMetadata } from './composer-metadata.service.ts';
+export { MAX_METADATA_BYTES, normalizedPhpVersion } from './composer-metadata.service.ts';
 const MAX_VERSIONS = 10_000;
 const CACHE_SECONDS = 12 * 60 * 60;
 const COMMIT = /^[a-f0-9]{40}$/;
@@ -34,13 +35,6 @@ function annotated(tag: string, root: string): string {
 	if (!COMMIT.test(commit)) throw new Error('Invalid tagged commit');
 	git(['merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main'], root);
 	return commit;
-}
-export function normalizedPhpVersion(version: string): string {
-	if (!tryParseVersion(version)) throw new Error('Expected canonical PHP component version');
-	const match = /^(\d+\.\d+\.\d+)(?:-(alpha|beta)\.(\d+))?$/.exec(version);
-	if (!match) throw new Error('Unsupported Composer component version');
-	// Restricted project vocabulary; the official normalized field is checked too.
-	return `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}`;
 }
 export class DeferredComposerAliasError extends Error {}
 
@@ -123,8 +117,8 @@ export interface ObservedVersion {
 }
 export interface PackagistObservation {
 	schemaVersion: 1;
-	kind: 'packagist-read-only-observation';
-	endpoint: typeof PACKAGIST_ENDPOINT;
+	kind: 'packagist-read-only-observation' | 'composer-p2-read-only-observation';
+	endpoint: typeof PACKAGIST_ENDPOINT | typeof COMPOSER_METADATA;
 	package: typeof PACKAGE;
 	observedAt: string;
 	bodySha256: string;
@@ -231,8 +225,25 @@ export async function observePackagistRelease(projectTag: string, root = ROOT, r
 	} catch (error) {
 		evidence = { projectTag, status: error instanceof DeferredComposerAliasError ? 'deferred' : 'missing-proof', reason: String(error).slice(0, 512) };
 	}
-	const observation = await observePackagist(expected, read);
-	return { ...observation, releaseEvidence: evidence };
+	const base: PackagistObservation = {
+		schemaVersion: 1, kind: 'composer-p2-read-only-observation', endpoint: COMPOSER_METADATA,
+		package: PACKAGE, observedAt: new Date().toISOString(), bodySha256: createHash('sha256').update('').digest('hex'),
+		status: 'unavailable', cacheAgeSeconds: null, versions: [], publication: null, releaseEvidence: evidence,
+	};
+	try {
+		const metadata = await readComposerMetadata(read);
+		const versions = [...metadata.versions.values()].sort((a, b) => a.normalized.localeCompare(b.normalized));
+		const current = { ...base, bodySha256: metadata.bodySha256, cacheAgeSeconds: metadata.cacheAgeSeconds, versions };
+		if (!expected) return { ...current, status: 'observed' };
+		const alias = metadata.versions.get(normalizedPhpVersion(expected.phpVersion));
+		if (!alias) return { ...current, status: 'alias-not-indexed' };
+		if (alias.version !== expected.phpVersion || alias.sourceReference !== expected.phpCommit || alias.distReference !== expected.phpCommit) {
+			return { ...current, status: 'conflict', diagnostic: 'Exact PHP alias reference mismatch' };
+		}
+		return { ...current, status: 'verified', publication: expected };
+	} catch (error) {
+		return { ...base, status: error instanceof ComposerMetadataError ? error.status : 'unavailable', diagnostic: 'Current Composer observation failed closed' };
+	}
 }
 
 

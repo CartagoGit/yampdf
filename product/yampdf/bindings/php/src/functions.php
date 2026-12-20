@@ -25,7 +25,7 @@ function _rejectPdfOnlyWorkerOptions(array $job): string
 }
 
 /** @return string */
-function _pdfResult(mixed $result, string $operation): string
+function _pdfResult($result, string $operation): string
 {
     if (!is_string($result)) {
         throw new YamPdfException('IO_ERROR', $operation, 'worker returned a non-PDF result');
@@ -69,7 +69,7 @@ function render(array $job, ?Client $client = null): string
     $c = $client ?? new Client();
     $neutral = array_merge($job, ['contractVersion' => 0, 'operation' => 'render']);
     _rejectPdfOnlyWorkerOptions($neutral);
-    return _pdfResult($c->call([$neutral], workingDirectory: '.')[0], 'render');
+    return _pdfResult($c->call([$neutral], null, '.')[0], 'render');
 }
 
 /** Send an already-formed neutral render job without adding or removing contract fields. */
@@ -77,7 +77,7 @@ function renderJob(array $job, ?Client $client = null): string
 {
     $operation = _rejectPdfOnlyWorkerOptions($job);
     $c = $client ?? new Client();
-    return _pdfResult($c->call([$job], workingDirectory: '.')[0], $operation);
+    return _pdfResult($c->call([$job], null, '.')[0], $operation);
 }
 
 /** @param list<array<string,mixed>> $documents */
@@ -89,7 +89,7 @@ function renderBatch(array $documents, ?Client $client = null): string
         $documents,
     );
     $job = ['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $docs];
-    return _pdfResult($c->call([$job], workingDirectory: '.')[0], 'renderBatch');
+    return _pdfResult($c->call([$job], null, '.')[0], 'renderBatch');
 }
 
 /**
@@ -112,7 +112,7 @@ function repeat(array $spec, ?Client $client = null): string
             'contractVersion' => 0, 'operation' => 'repeat', 'repeat' => ['count' => $spec['count']],
         ]);
         _rejectPdfOnlyWorkerOptions($job);
-        return _pdfResult($c->call([$job], workingDirectory: '.')[0], 'repeat');
+        return _pdfResult($c->call([$job], null, '.')[0], 'repeat');
     }
     if (!isset($spec['template']) || !is_callable($spec['template'])) {
         throw new YamPdfException('INVALID_INPUT', 'repeat', 'data requires a template callback');
@@ -133,7 +133,7 @@ function repeat(array $spec, ?Client $client = null): string
 function merge(array $inputs, ?Client $client = null): string
 {
     $c = $client ?? new Client();
-    return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]], workingDirectory: '.')[0];
+    return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]], null, '.')[0];
 }
 
 /** Merge ordered regular PDF files into an atomic destination. @param list<string> $filePaths */
@@ -142,13 +142,13 @@ function mergeFiles(
     string $outputPath,
     bool $overwrite = false,
     int $deadlineMs = InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS,
-    ?Client $client = null,
+    ?Client $client = null
 ): string {
     if ($deadlineMs < 1 || $deadlineMs > InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS) {
         throw new YamPdfException('INVALID_INPUT', 'mergeFiles', 'deadlineMs is outside the native file merge bounds');
     }
     $timeout = ($deadlineMs + InlinePdfLimitsConstant::FILE_MERGE_TRANSPORT_GRACE_MS) / 1000;
-    $c = $client ?? new Client(timeout: $timeout);
+    $c = $client ?? new Client(null, $timeout);
     $result = $c->call([[
         'contractVersion' => 0,
         'operation' => 'mergeFiles',
@@ -156,7 +156,7 @@ function mergeFiles(
         'outputPath' => $outputPath,
         'overwrite' => $overwrite,
         'deadlineMs' => $deadlineMs,
-    ]], workingDirectory: '.')[0];
+    ]], null, '.')[0];
     $path = is_array($result) ? ($result['path'] ?? null) : null;
     if (!is_string($path) || $path === '') {
         throw new YamPdfException('IO_ERROR', 'mergeFiles', 'worker returned no published path');
@@ -203,7 +203,7 @@ function split(string $pdfPath, array $ranges, ?Client $client = null): array
 {
     $c = $client ?? new Client();
     return $c->call([['contractVersion' => 0, 'operation' => 'split',
-        'inputs' => [$pdfPath], 'ranges' => $ranges]], count($ranges), workingDirectory: '.');
+        'inputs' => [$pdfPath], 'ranges' => $ranges]], count($ranges), '.');
 }
 
 /**
@@ -225,7 +225,7 @@ function arrangePages(array $inputs, array $selections, bool $discardTaggedStruc
     if ($selectionOrder !== null) {
         $job['selectionOrder'] = $selectionOrder;
     }
-    return $c->call([$job], workingDirectory: '.')[0];
+    return $c->call([$job], null, '.')[0];
 }
 
 function inspect(string $pdfPath, ?Client $client = null, bool $includeCatalog = false): array
@@ -233,7 +233,7 @@ function inspect(string $pdfPath, ?Client $client = null, bool $includeCatalog =
     $c = $client ?? new Client();
     $job = ['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]];
     if ($includeCatalog) $job['includeCatalog'] = true;
-    $result = $c->call([$job], workingDirectory: '.')[0];
+    $result = $c->call([$job], null, '.')[0];
     if ($includeCatalog && !is_array($result['catalog'] ?? null)) {
         throw new YamPdfException('UNSUPPORTED_CAPABILITY', 'inspect',
             'the selected YamPdf worker does not return a catalog inventory; update the worker or use ordinary inspection');
@@ -252,7 +252,7 @@ function verifySignatures(string $pdfPath, array $trustedRootsPem = [], ?Client 
     return ($client ?? new Client())->call([[
         'contractVersion' => 0, 'operation' => 'verifySignatures', 'inputs' => [$pdfPath],
         'trustedRootsPem' => $roots,
-    ]], workingDirectory: '.')[0];
+    ]], null, '.')[0];
 }
 
 /** @param list<string> $trustedRootsPem @return array{signatures:list<array{signedRevisionBytes:int,coversCurrentRevision:bool,cryptographicallyValid:bool,trustedChain:?bool,signerCertificateFingerprintsSha256:list<string>}>} */
@@ -306,7 +306,7 @@ function signPdf(string $pdfPath, string $signerAlias, string $signatureKind = '
     $fields = _signingFields($signerAlias, $signatureKind, $certifierAlias, $outputPath, $overwrite);
     return ($client ?? new Client())->call([array_merge([
         'contractVersion' => 0, 'operation' => 'signPdf', 'inputs' => [$pdfPath],
-    ], $fields)], workingDirectory: '.')[0];
+    ], $fields)], null, '.')[0];
 }
 
 /** Sign in-memory PDF bytes; optional outputPath uses the core's atomic save. */
@@ -322,7 +322,7 @@ function signPdfBytes(string $pdf, string $signerAlias, string $signatureKind = 
     $fields = _signingFields($signerAlias, $signatureKind, $certifierAlias, $outputPath, $overwrite);
     return ($client ?? new Client())->call([array_merge([
         'contractVersion' => 0, 'operation' => 'signPdf', 'bytesBase64' => base64_encode($pdf),
-    ], $fields)], workingDirectory: '.')[0];
+    ], $fields)], null, '.')[0];
 }
 
 /** @return array<string,mixed> */
@@ -345,13 +345,13 @@ function _signingFields(string $signerAlias, string $signatureKind, ?string $cer
 }
 
 /** @param list<string> $inputs */
-function compose(array $inputs, string|array $sheet, ?string $margin = null, ?string $gap = null, ?Client $client = null): string
+function compose(array $inputs, $sheet, ?string $margin = null, ?string $gap = null, ?Client $client = null): string
 {
     $c = $client ?? new Client();
     $job = ['contractVersion' => 0, 'operation' => 'compose', 'inputs' => $inputs, 'sheet' => $sheet];
     if ($margin !== null) { $job['margin'] = $margin; }
     if ($gap !== null) { $job['gap'] = $gap; }
-    return $c->call([$job], workingDirectory: '.')[0];
+    return $c->call([$job], null, '.')[0];
 }
 
 function save(string $pdf, string $path, bool $overwrite = false, ?Client $client = null): string
@@ -400,16 +400,20 @@ function version(): array
 function _platform_id(): string
 {
     $os = strtolower(PHP_OS);
-    $os = match ($os) {
-        'linux' => 'linux',
-        'darwin' => 'macos',
-        default => 'windows',
-    };
+    if ($os === 'linux') {
+        $os = 'linux';
+    } elseif ($os === 'darwin') {
+        $os = 'macos';
+    } else {
+        $os = 'windows';
+    }
     $machine = strtolower(php_uname('m'));
-    $arch = match ($machine) {
-        'x86_64', 'amd64' => 'x64',
-        'aarch64', 'arm64' => 'arm64',
-        default => $machine !== '' ? $machine : 'unknown',
-    };
+    if (in_array($machine, ['x86_64', 'amd64'], true)) {
+        $arch = 'x64';
+    } elseif (in_array($machine, ['aarch64', 'arm64'], true)) {
+        $arch = 'arm64';
+    } else {
+        $arch = $machine !== '' ? $machine : 'unknown';
+    }
     return $os . '-' . $arch;
 }

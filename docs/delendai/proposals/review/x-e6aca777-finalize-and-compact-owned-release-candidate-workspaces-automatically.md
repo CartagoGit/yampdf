@@ -2,7 +2,7 @@
 id: x-e6aca777
 title: "Finalize and compact owned release candidate workspaces automatically"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,13 +30,17 @@ User explicitly requested automatic cleanup as a normal project mechanism. Actua
 - global_gate: none
 
 ### S1 — Mark and finalize owned registry-candidate workspaces from exact source identity
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/cache/repository-cache.service.ts`, `tools/scripts/cache/repository-cache.spec.ts`, `tools/scripts/cache/repository-cache.script.ts`, `new:tools/scripts/cache/release-candidate-cache.service.ts`, `new:tools/scripts/cache/release-candidate-cache.spec.ts`, `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/record-npm.script.ts`, `docs/repository-cache-lifecycle.md`
 - **Gate**: e2e
 - **Decisions**: Use exact component/commit/version receipt and current release/distribution ledger semantics to classify active, pending, finalized and expired owned candidates. Add candidate kind to canonical ownership/lock API or reuse its stable lock and marker primitives with release-specific finalization predicate. Mark before preparation, hold stable lock across prepare/rehearse/verify and compact candidate only after normal successful recording confirms its historical lifecycle is final; no archive-only guess or age-only eviction. Current candidate, previous repository state necessary for pending publication, and active locks remain protected. Preserve compact atomic receipt manifest of exact version/source/path/digests, certification run/attempt, and any required reports before deleting reproducible generated package files; fail closed on missing/malformed receipt or ownership. Normal preparation/startup and successful record commands invoke cleanup automatically; not a separate user timer. Failed attempts retain bounded diagnostic receipts, inactive owned transient stages are cleaned after proven inactivity. Do not leak credentials or inspect arbitrary external directories; Linux lock implementation and conservative cross-platform equivalent/fallback align with existing cache service. Rejoin x-f5d1eadf and coordinate Preview/native lifecycle followups to avoid concurrent editing shared service.
 - acceptance:
   - "Run `bun test tools/scripts/cache/release-candidate-cache.spec.ts tools/scripts/cache/repository-cache.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail`; fixture models two successive exact release versions, current/pending/active candidates preserved, old finalized owned candidates are compacted by normal prepare/record entrypoint without manual cache prune, malformed/unknown/foreign/symlink/failed receipt remains protected, interrupted cleanup resumes safely."
   - "Run `bun run typecheck`, `bun run validate` and the existing release recording tests; demonstrate normal exact candidate preparation and Git/npm receipt recording fixture exercises automatic cleanup without registry writes or production deployment, with retained manifest digests and bounded bytes."
+- ledger: {"activeMs":728709,"agent":"gpt-6.2-sol","at":"2026-12-20T19:41:35.709Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e6aca777-S1/finalize-and-compact-owned-release-candidate","wallMs":728709}
+- shipped-in: `a2b3882fea4e`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 

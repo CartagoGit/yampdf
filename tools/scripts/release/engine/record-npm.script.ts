@@ -8,6 +8,7 @@ import { lifecycleStageAt, type LifecycleStage } from './lifecycle.helper.ts';
 import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
 import { verifyRegistryReceipt } from '../../package/registry-candidate.script.ts';
 import { git, ROOT } from './git.helper.ts';
+import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
 
 const repository = 'CartagoGit/yampdf';
@@ -404,7 +405,7 @@ export async function recordNpmPublication(
 	const candidate = await certifiedCandidate(workflow.zip, release, request);
 	const stage = lifecycleStageAt('HEAD', root);
 	const published = await publicPublication(release, candidate, fetchRegistry, stage);
-	return recordReceipt(root, {
+	const changed = recordReceipt(root, {
 		registry: 'npm', package: 'yampdf', version: release.version, commit: release.commit,
 		projectTag: request.projectTag, componentTag: request.tsTag, pullRequest: candidate.pullRequest,
 		certifiedCandidate: candidate.certifiedCandidate, ...candidate.artifact, integrity: candidate.integrity,
@@ -415,6 +416,8 @@ export async function recordNpmPublication(
 			...(workflow.attachmentAttempt === undefined ? {} : { attachmentAttempt: workflow.attachmentAttempt }),
 		},
 	}, stage);
+	compactReleaseCandidates(root, git(['rev-parse', 'HEAD'], root).trim());
+	return changed;
 }
 
 if (import.meta.main) {

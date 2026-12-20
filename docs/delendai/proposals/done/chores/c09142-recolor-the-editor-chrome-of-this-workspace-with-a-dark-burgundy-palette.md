@@ -2,12 +2,14 @@
 id: c09142
 title: "Recolor the editor chrome of this workspace with a dark burgundy palette"
 kind: chore
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T13:06:06.491Z
+shipped-in:
+  - "744e676da19ad51da4ae1d12e354d194c24d9170"
 ---
 
 # c09142 — Recolor the editor chrome of this workspace with a dark burgundy palette
@@ -31,7 +33,7 @@ The owner asked for it directly on 2026-12-20: the purple Peacock palette made t
 - global_gate: none
 
 ### S1 — Recolor the workspace editor chrome in burgundy
-- **Status**: review
+- **Status**: done
 - **Files**: `.vscode/settings.json`
 - **Gate**: none
 - **Decisions**: Only the Peacock accent and the workbench.colorCustomizations keys change; the base color theme is left to the owner.
@@ -39,8 +41,10 @@ The owner asked for it directly on 2026-12-20: the purple Peacock palette made t
   - "Run `node -e "JSON.parse(require('fs').readFileSync('.vscode/settings.json','utf8'))"`: the file parses as JSON."
   - "Run `bun run validate`: the gate passes and the file keeps the files.associations, files.watcherExclude, search.exclude and files.exclude entries it had before."
 - shipped-in: `744e676da19a`
-- review-state: in_review
+- review-state: done
 - review-implementer: minimax-m3.1-flash
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 744e676da19a, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 2/2: (1) Exact node JSON parse command exited 0 on delivered .vscode/settings.json. (2) bun run validate passed; delivered diff only adds Peacock and workbench color keys after existing files.associations, watcher, search and exclude settings. — Independent review: inspected exact delivered settings diff, verified JSON parse and validate PASS; base settings entries remain unchanged.
 
 ## acceptance
 
