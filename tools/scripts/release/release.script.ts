@@ -621,7 +621,10 @@ export function dispatchPythonRelease(runner: CommandRunner, mainSha: string): b
 	const matches = allPromotions(runner).filter(pr => pr.mergeCommit?.oid === commit);
 	if (matches.length !== 1) throw new Error('Python component requires one original merged promotion');
 	const runs = parseJson<{ displayTitle: string; status: string; conclusion: string | null }[]>(invoke(runner, 'gh', ['run', 'list', '--workflow', 'publish-pypi.yml', '--branch', 'main', '--event', 'workflow_dispatch', '--limit', '100', '--json', 'displayTitle,status,conclusion']), 'Python workflow history');
-	if (runs.some(run => run.displayTitle === `PyPI ${tag} (publish)`)) return false;
+	// A terminal failure may have uploaded bytes before the observer failed. The guarded workflow re-observes
+	// exact public hashes before requesting credentials, so a retry never overwrites a matching release.
+	if (runs.some(run => run.displayTitle === `PyPI ${tag} (publish)`
+		&& (run.status !== 'completed' || !['failure', 'cancelled'].includes(run.conclusion ?? '')))) return false;
 	invoke(runner, 'gh', ['workflow', 'run', 'publish-pypi.yml', '--ref', 'main', '-f', `tag=${tag}`, '-f', `promotion=${matches[0]!.number}`, '-f', 'mode=publish']);
 	return true;
 }

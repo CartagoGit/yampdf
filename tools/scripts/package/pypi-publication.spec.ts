@@ -29,3 +29,8 @@ function fixture(authorized = false) {
 test('unauthorized and private read-only paths never request credentials',async()=>{const f=fixture();await expect(publishPythonCandidate(f.request,f.root,f.deps)).rejects.toThrow('not authorized');expect(f.calls).toEqual([]);expect(await publishPythonCandidate({...f.request,apply:false},f.root,f.deps)).toHaveProperty('authenticated',false);expect(f.calls).toEqual([]);});
 test('exact candidate proof and source authority precede upload; retry does not acquire credentials',async()=>{const f=fixture(true);expect(await publishPythonCandidate(f.request,f.root,f.deps)).toHaveProperty('published',true);expect(f.calls).toEqual(['check','auth','upload']);expect(await publishPythonCandidate(f.request,f.root,f.deps)).toHaveProperty('uploadPerformed',false);expect(f.calls).toEqual(['check','auth','upload']);});
 test('wrong proof promotion and public protocol fail before OIDC',async()=>{const f=fixture(true);f.proof.candidate.promotion=2;await expect(publishPythonCandidate(f.request,f.root,f.deps)).rejects.toThrow('promotion identity');f.proof.candidate.promotion=1;f.proof.protocol='python-public-installed-default-render-v1';await expect(publishPythonCandidate(f.request,f.root,f.deps)).rejects.toThrow();expect(f.calls).toEqual([]);});
+test('terminal upload error is sanitized, no token-bearing exception escapes',async()=>{
+ const f=fixture(true); f.deps.upload=()=>{throw new Error('SECRET_TOKEN_SENTINEL');};
+ try { await publishPythonCandidate(f.request,f.root,f.deps); throw new Error('unexpected success'); }
+ catch(error){expect(String(error)).toContain('Exact Python files not verified public after upload');expect(String(error)).not.toContain('SECRET_TOKEN_SENTINEL');}
+});

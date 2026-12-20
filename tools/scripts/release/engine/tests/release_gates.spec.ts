@@ -801,7 +801,7 @@ test('Composer alias validates root generation and blocks manifest-bearing norma
 
 test('Python bootstrap dispatch is independently versioned and refuses duplicate, unauthorized and changed main', () => {
 	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'python/v0.15.0';
-	for (const mode of ['ready', 'recorded', 'duplicate', 'disabled', 'wrong-main'] as const) {
+	for (const mode of ['ready', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'wrong-main'] as const) {
 		const calls: string[][] = [];
 		const runner: CommandRunner = (command, args) => {
 			calls.push([command, ...args]);
@@ -814,14 +814,15 @@ test('Python bootstrap dispatch is independently versioned and refuses duplicate
 			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
 			if (args[0] === 'merge-base') return ok('');
 			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:source}}]));
-			if (args[0] === 'run') return ok(JSON.stringify(mode==='duplicate'?[{displayTitle:`PyPI ${tag} (publish)`,status:'completed',conclusion:'success'}]:[]));
+			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`PyPI ${tag} (publish)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
 			if (args[0] === 'workflow') return ok('');
 			throw new Error('Unexpected mocked command');
 		};
+		const shouldDispatch = ['ready','failure','cancelled'].includes(mode);
 		if (mode === 'wrong-main') expect(() => dispatchPythonRelease(runner,main)).toThrow('exact live main');
-		else expect(dispatchPythonRelease(runner,main)).toBe(mode==='ready');
+		else expect(dispatchPythonRelease(runner,main)).toBe(shouldDispatch);
 		const writes=calls.filter(call=>call[1]==='workflow');
-		expect(writes.length).toBe(mode==='ready'?1:0);
-		if(mode==='ready') expect(writes[0]).toContain('promotion=75');
+		expect(writes.length).toBe(shouldDispatch?1:0);
+		if(shouldDispatch) expect(writes[0]).toContain('promotion=75');
 	}
 });
