@@ -335,11 +335,15 @@ test('native stress help precedes release admission and preserves independent wo
 	const help = parseFileMergeStressArgs(['--profile=stress', '--help']);
 	expect(help).toHaveProperty('help');
 	expect(help.help).toContain('--expected-corpus-sha256');
+	expect(help.help).toContain('--retain-artifacts');
 	expect(() => parseFileMergeStressArgs(['--profile=stress', '--workload=merge-10-distinct-file'])).toThrow('exact annotated project tag');
 	expect(() => parseFileMergeStressArgs(['--profile=stress', '--release=latest'])).toThrow('exact annotated project tag');
 	expect(() => parseFileMergeStressArgs(['--profile=stress', '--release=v0.27.0', '--workload=merge-10-distinct-file', '--expected-corpus-sha256=bad'])).toThrow('SHA-256');
 	const parsed = parseFileMergeStressArgs(['--profile=stress', '--release=v0.27.0', '--workload=merge-10-repeated-file']);
-	expect(parsed).toMatchObject({ release: 'v0.27.0', workload: { id: 'merge-10-repeated-file' } });
+	expect(parsed).toMatchObject({ release: 'v0.27.0', workload: { id: 'merge-10-repeated-file' }, retainArtifacts: false });
+	const args = ['--profile=stress', '--release=v0.27.0', '--workload=merge-10-repeated-file', '--retain-artifacts'];
+	expect(parseFileMergeStressArgs(args)).toMatchObject({ retainArtifacts: true });
+	expect(() => parseFileMergeStressArgs([...args, '--retain-artifacts'])).toThrow('Invalid native file stress argument');
 });
 
 test('native stress admission rejects release, manifest and worker byte identity mismatches', () => {
