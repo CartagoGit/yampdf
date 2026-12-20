@@ -2,7 +2,7 @@
 id: x-d0d77f82
 title: "Qualify numeric Composer aliases with exact adopted-worker default-render evidence"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
