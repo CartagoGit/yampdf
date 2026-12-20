@@ -5,7 +5,8 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, posix } from 'node:path';
-import { canonicalRepositoryPath, composerTagAt, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
+import { composerAliasQualificationAt, qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
+import { canonicalRepositoryPath, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { readReleaseSectionBody } from './changelog-section.service.ts';
 import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
@@ -251,9 +252,11 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const sourceLink = componentSection !== null
 				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`
 				: projectSection !== null ? projectChangelog : null;
-			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : (goModuleTagAt(definition, version, revision, root) ?? composerTagAt(definition, version, revision, root));
+			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : (goModuleTagAt(definition, version, revision, root) ?? qualifiedComposerTagAt(definition, version, revision, root));
 			const moduleLink = moduleTag ? `${definition.composerVersionAlias ? 'Composer PHP' : 'Go module'} release: [${moduleTag}](${tagUrl(repositoryUrl, moduleTag)}).` : null;
-			const body = [text, backlink, moduleLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
+			const qualification = definition.composerVersionAlias ? composerAliasQualificationAt(definition, version, revision, root) : null;
+			const deferral = qualification?.status === 'deferred' ? `Composer numeric alias deferred: ${qualification.reason}. Canonical PHP component release remains available from Git.` : null;
+			const body = [text, backlink, moduleLink, deferral, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
 			components.push({ tag, title: definition.title, version, component: id, body });
 			if (moduleTag) {
 				const componentLink = `Component release: [${tag}](${tagUrl(repositoryUrl, tag)}).`;

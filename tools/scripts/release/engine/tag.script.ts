@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { composerTagAt, goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
+import { qualifiedComposerTagAt } from './composer-alias-qualification.service.ts';
+import { goModuleTagAt, loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
 import { githubRepository, readRemoteMainRevision } from './release-publication.service.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { buildReleaseNotes } from './release-notes.service.ts';
@@ -98,7 +99,7 @@ export function planTags(
 		const primary = { tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` };
 		if (definition.composerVersionAlias) {
 			if (!target) throw new Error('Composer alias tags require the certified release revision');
-			const alias = composerTagAt(definition, version, target.revision, target.root);
+			const alias = qualifiedComposerTagAt(definition, version, target.revision, target.root);
 			return alias ? [primary, { tag: alias, message: `YamPdf Composer PHP ${version} (BSD-3-Clause)` }] : [primary];
 		}
 		if (!definition.goModuleRepository) return [primary];
