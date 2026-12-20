@@ -81,10 +81,10 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 
 ### S4 — Measure and certify a realistic large local Preview merge
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`
+- **DependsOn**: [S3, S2]
+- **Files**: `apps/preview/tests/merge-performance.spec.ts`, `docs/quality.md`, `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/src/server/preview.script.ts`
 - **Gate**: e2e
-- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload, native merge and first visible canvas separately, including output bytes, memory and disk peaks. Exercise an opt-in 150,000-entry stress and record what the host/browser actually supports. Public support claims must match evidence, with full ordering, editable-form and link checks in an appropriate mixed batch and independent native stress receipts linked separately.
+- **Decisions**: Use the pinned managed browser and native worker with synthetic ordered distinct pages. Measure upload and staging together, worker provision and identity hashing, native merge call, output hashing and input cleanup, and first visible canvas separately using optional internal onLocalMergeMetrics benchmark observations, consistent with the existing onMergeMetrics seam. Preserve public APIs and range transport. Retain output bytes, sampled process RSS and disk peaks. Exercise an opt-in 150,000-entry stress using the existing native rich corpus, framed payload admission within the unchanged 192 MiB ceiling, and the same independent full ordering, editable-form and link oracle as the native stress. Use real disk File selections in bounded browser picker batches. Public support claims must match evidence, with independent native stress receipts linked separately.
 - acceptance:
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` for the normal realistic local workload and the explicit stress workload with retained process, phase, digest, page/order and range receipts."
   - "Run `bun run validate` and preserve the exact workload, platform, worker and chromium versions, ceilings and measured outcomes in the quality log."
