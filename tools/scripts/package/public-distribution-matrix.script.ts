@@ -14,10 +14,12 @@ import { readRegistryGithub, registryEvidenceSha256 } from '../release/engine/re
 
 type ComponentDefinition = { tagPrefix: string; registry: string | null };
 type MatrixCatalog = { components: Record<string, ComponentDefinition> };
-type DistributionCatalog = { candidateFormats: Record<string, { plannedRegistry?: string }> };
+type AdditionalChannel = { id: string; registry: string; packageName: string; format: string; status: string };
+type DistributionCatalog = { candidateFormats: Record<string, { plannedRegistry?: string; additionalChannels?: AdditionalChannel[] }> };
 type ReleaseVersions = { versions: Record<string, string> };
 export interface MatrixLane {
 	component: string;
+	channel?: string;
 	registry: string;
 	version: string;
 	componentTag: string;
@@ -30,7 +32,7 @@ export interface MatrixLane {
 /** The candidate catalog determines required lanes, including planned registries. */
 export function planMatrixLanes(catalog: MatrixCatalog, distribution: DistributionCatalog, release: ReleaseVersions,
 	packages: readonly PackageDistribution[], resolveTag: (tag: string) => string): MatrixLane[] {
-	return Object.entries(distribution.candidateFormats).map(([component, format]) => {
+	return Object.entries(distribution.candidateFormats).flatMap(([component, format]) => {
 		const definition = catalog.components[component];
 		const version = release.versions[component];
 		const registry = definition?.registry ?? format.plannedRegistry;
@@ -41,8 +43,16 @@ export function planMatrixLanes(catalog: MatrixCatalog, distribution: Distributi
 		const installation = item?.installation;
 		const verified = item?.identity.published === true && item.verifiedPublishedVersion === version
 			&& item.identity.registry === registry && item.releasedCommit === commit && installation?.kind === 'published' && installation.version === version;
-		return { component, registry, version, componentTag, commit, publicUrl: verified ? installation.url : null,
+		const primary: MatrixLane = { component, registry, version, componentTag, commit, publicUrl: verified ? installation.url : null,
 			installation: verified ? installation.command : null, status: verified ? 'ready' : 'unverified' };
+		const seen = new Set([registry]);
+		const additional = (format.additionalChannels ?? []).map((channel): MatrixLane => {
+			if (!/^[a-z0-9-]+$/u.test(channel.id) || !/^[a-z0-9-]+$/u.test(channel.registry) || seen.has(channel.registry)) throw new Error('Invalid or duplicate native distribution channel');
+			seen.add(channel.registry);
+			return { component, channel: channel.id, registry: channel.registry, version, componentTag, commit,
+				publicUrl: null, installation: null, status: 'unverified' };
+		});
+		return [primary, ...additional];
 	});
 }
 
@@ -56,13 +66,17 @@ export function planPublicDistributionMatrix(tag: string, root = ROOT) {
 	const commit = resolveTag(tag);
 	git(['merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main'], root);
 	const read = <T>(file: string): T => JSON.parse(git(['show', `${commit}:releases/${file}.json`], root));
-	const lanes = planMatrixLanes(read<MatrixCatalog>('components'), read<DistributionCatalog>('distribution'), read<ReleaseVersions>('state'),
+	const distribution = read<DistributionCatalog>('distribution');
+	const lanes = planMatrixLanes(read<MatrixCatalog>('components'), distribution, read<ReleaseVersions>('state'),
 		resolvePackageDistributions(root), name => {
 			const componentCommit = resolveTag(name);
 			git(['merge-base', '--is-ancestor', componentCommit, commit], root);
 			return componentCommit;
 		});
-	return { schemaVersion: 1, tag, commit, lanes };
+	const nativeChannels = distribution.candidateFormats.core?.additionalChannels ?? [];
+	const coverageBlockers = ['conan-center', 'vcpkg'].filter(registry => !nativeChannels.some(channel => channel.registry === registry))
+		.map(registry => `C and C++ public registry channel ${registry} is not yet declared in the certified catalog`);
+	return { schemaVersion: 1, tag, commit, lanes, coverageBlockers };
 }
 
 /** A verified listing is only a prerequisite; each live lane must return a fresh proof. */
@@ -154,10 +168,10 @@ if (import.meta.main) {
 				if (!proof || typeof proof !== 'object' || !('result' in proof) || proof.result !== 'passed') throw new Error('Consumer producer did not pass');
 				return { receiptSha256: createHash('sha256').update(readFileSync(path)).digest('hex'), receiptFile: basename(path) };
 			});
-			const report = { mode: 'live', ...plan, ...result };
+			const report = { mode: 'live', ...plan, ...result, complete: result.complete && plan.coverageBlockers.length === 0 };
 			writeFileSync(values.output, `${JSON.stringify(report, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
 			console.log(JSON.stringify(report, null, 2));
-			if (!result.complete) process.exitCode = 1;
+			if (!report.complete) process.exitCode = 1;
 		}
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : 'Public distribution proof failed');

@@ -42,3 +42,12 @@ test('Python replay only admits the exact wheel and sdist inventory', () => {
 	expect(() => pythonArtifactInventory({ ...receipt, files: [{ file: '../evil.whl' }, receipt.files[1]!] })).toThrow();
 	expect(() => pythonArtifactInventory({ ...receipt, files: [receipt.files[0]!, receipt.files[0]!] })).toThrow();
 });
+
+test('native package managers are separate required channels tied to the same core identity', () => {
+	const nativeCatalog = { components: { core: { tagPrefix: 'core/v', registry: 'crates.io' } } };
+	const channels = [{ id: 'conan', registry: 'conan-center', packageName: 'yampdf', format: 'conan-recipe', status: 'planned' },
+		{ id: 'vcpkg', registry: 'vcpkg', packageName: 'yampdf', format: 'vcpkg-port', status: 'planned' }];
+	const lanes = planMatrixLanes(nativeCatalog, { candidateFormats: { core: { additionalChannels: channels } } }, { versions: { core: '0.15.0' } }, [], () => commit);
+	expect(lanes.map(lane => [lane.registry, lane.version, lane.commit, lane.status])).toEqual(['crates.io', 'conan-center', 'vcpkg'].map(registry => [registry, '0.15.0', commit, 'unverified']));
+	expect(() => planMatrixLanes(nativeCatalog, { candidateFormats: { core: { additionalChannels: [channels[0]!, channels[0]!] } } }, { versions: { core: '0.15.0' } }, [], () => commit)).toThrow('duplicate');
+});
