@@ -45,6 +45,12 @@ describe('shared SDK operation examples', () => {
 		expect(buildSdkOperationExample(catalog, 'go', 'repeat')).toBeNull();
 		expect(buildSdkOperationExample(catalog, 'dotnet', 'renderBatch')).toBeNull();
 		expect(buildSdkOperationExample(catalog, 'java', 'save')).toBeNull();
+		const unavailable = structuredClone(catalog);
+		unavailable.operations.find(({ id }) => id === 'render')!.available = false;
+		expect(buildSdkOperationExample(unavailable, 'go', 'render')).toBeNull();
+		const mismatched = structuredClone(catalog);
+		mismatched.languages.find(({ id }) => id === 'java')!.operations.mergeFiles = 'mergeBytes';
+		expect(buildSdkOperationExample(mismatched, 'java', 'mergeFiles')).toBeNull();
 	});
 
 	test('uses exact descriptor exports and idiomatic binding signatures', () => {
