@@ -4,6 +4,7 @@ import {
 	FILE_MERGE_CONTENT_TYPE, FILE_MERGE_MAX_MANIFEST_BYTES, FILE_MERGE_REQUEST_BYTES,
 	FILE_MERGE_UPLOAD_COUNT_HEADER, FILE_MERGE_UPLOAD_ID_HEADER, FILE_MERGE_UPLOAD_INDEX_HEADER,
 	FILE_MERGE_UPLOAD_TIMEOUT_MS, parseFileMergeManifest, type FileMergeManifest,
+	type FileMergeUploadProgress,
 } from '../domain/file-merge-upload.model.ts';
 import { mergeLocalFileStream, type LocalFileMergePublication } from './local-file-merge.service.ts';
 import { reportOwnedPublicationCleanup } from './local-pdf-publication.service.ts';
@@ -88,15 +89,6 @@ interface UploadSession {
 
 type ReadyUploadSession = UploadSession & Required<Pick<UploadSession, 'manifest' | 'writer' | 'publication'>>;
 
-interface UploadProgress {
-	readonly uploadId: string;
-	readonly nextIndex: number;
-	readonly inputCount: number;
-	readonly inputBytes: number;
-	readonly receivedBytes: number;
-	readonly requestBytes: number;
-}
-
 export interface LocalFileMergeSessionLimits {
 	readonly requestBytes?: number;
 	readonly idleMs?: number;
@@ -128,7 +120,7 @@ export class LocalFileMergeSessions {
 
 	get active(): boolean { return this.current !== null; }
 
-	async begin(request: Request): Promise<UploadProgress> {
+	async begin(request: Request): Promise<FileMergeUploadProgress> {
 		if (this.stopped || this.current) throw stale('Another PDF upload is already in progress or the server is stopping');
 		const revision = expectedMergeRevision(request);
 		if (revision !== this.currentRevision()) throw stale('The preview changed before the merge');
@@ -166,7 +158,7 @@ export class LocalFileMergeSessions {
 		});
 	}
 
-	async append(request: Request): Promise<UploadProgress> {
+	async append(request: Request): Promise<FileMergeUploadProgress> {
 		const session = this.requireOwner(request);
 		return this.run(session, request, async () => {
 			this.assertRevision(session, request);
@@ -242,7 +234,7 @@ export class LocalFileMergeSessions {
 		return session as ReadyUploadSession;
 	}
 
-	private progress(session: ReadyUploadSession): UploadProgress {
+	private progress(session: ReadyUploadSession): FileMergeUploadProgress {
 		return { uploadId: session.id, nextIndex: session.nextIndex, inputCount: session.manifest.lengths.length,
 			inputBytes: session.manifest.inputBytes, receivedBytes: session.receivedBytes, requestBytes: this.requestBytes };
 	}

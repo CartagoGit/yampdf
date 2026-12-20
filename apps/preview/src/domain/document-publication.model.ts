@@ -63,6 +63,7 @@ export interface SessionGeneration extends PublicationFingerprints, PublicationI
 	readonly renderDurationMs: number;
 	readonly sourceRenderCount: number;
 	readonly mergeInputCount?: number;
+	readonly mergeTimings?: { readonly uploadAndStagingMs: number; readonly workerCallMs: number };
 	readonly finalPageCount: number;
 	readonly publicationId: string;
 	readonly generationRevision: number;
