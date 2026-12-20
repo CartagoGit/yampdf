@@ -242,3 +242,46 @@ Higher wrong public versions otherwise prevent a meaningful unqualified check.
 These are distinct public observations; local candidate proof neither publishes
 nor declares Packagist availability. A clean actual npm default render remains
 required before proceeding to Python publication.
+
+## Retire verified wrong Packagist listings
+
+The version-only helper defaults to a read-only plan:
+
+```sh
+bun tools/scripts/release/engine/retire-packagist-versions.script.ts --tag=vPROJECT_VERSION --php-proof=PUBLIC_PHP_EXACT_RECEIPT --npm-proof=PUBLIC_NPM_DEFAULT_RECEIPT
+```
+
+This requires the committed x13 observation/reservation ledger, the exact
+qualified Composer numeric alias and PHP source, and successful receipts from
+the ordinary public consumer runner. Private candidate, inspect-only, failed or
+incomplete receipts do not qualify. The current runner measures inert import,
+cold default A5 HTML, qpdf/text oracles, disconnected warm reuse, official worker
+and activated browser digests, process cleanup and removed scratch. Its receipt
+files must be bounded, owner-held, regular and recent. No package is installed
+by the cleanup helper. Land the held x13 observer correction and S3 ledger before
+using this helper; missing dependencies fail closed. PHP public exact-version
+and npm public default installation must already have passed.
+
+The plan selects only pre-observed wrong numeric project versions with exact
+historical source and current public references. It protects the corrected
+alias, PHP primary releases, unknown versions and development references.
+Immutable reservations remain after removal. Review the exact plan digest;
+explicit `--apply --confirm=PLAN_DIGEST` re-creates the plan and requires
+`PACKAGIST_USERNAME` and `PACKAGIST_MAIN_API_TOKEN` in the environment. The main
+token is sent only in the Bearer header, never a URL, output or ledger. Do not
+put credentials on the command line or in receipt files.
+
+Only `yampdf/yampdf` version endpoints can be called. Actions run sequentially,
+with fresh bounded Composer p2 identity checks before each request and confirmed
+absence afterward. Already absent versions are skipped. A 404 is successful only
+when fresh metadata confirms absence; stale metadata, changed sources, rejected
+authentication or unconfirmed removal stops further actions. Sanitized output
+retains completed actions for a later idempotent retry. The full package API can
+be cached for twelve hours, so it is not used to confirm deletion.
+
+Packagist soft-deletes stable numeric versions reversibly, while their identities
+remain immutable. Development-version deletion is permanent and is excluded.
+See the [official authentication and version deletion API](https://packagist.org/apidoc).
+After authorized cleanup, verify unqualified Composer installation and default
+HTML again in a separate clean public consumer. The helper does not claim that
+final default verification, delete Git tags, or delete the package.
