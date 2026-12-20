@@ -11,7 +11,7 @@ import jobSchema from '../../../product/yampdf/core/contract/job.schema.json';
 import { createPreviewServer } from '../src/server/preview.script.ts';
 import type { LocalMergeMetrics } from '../src/server/local-file-merge.service.ts';
 import { hashLocalFile } from '../src/server/local-pdf-publication.service.ts';
-import { FILE_MERGE_REQUEST_BYTES, fileMergeManifest } from '../src/domain/file-merge-upload.model.ts';
+import { FILE_MERGE_REQUEST_BYTES, FILE_MERGE_UPLOAD_PATH, FILE_MERGE_UPLOAD_COMMIT_PATH, fileMergeManifest, type FileMergeUploadProgress } from '../src/domain/file-merge-upload.model.ts';
 import { MAX_PDF_RENDER_PAGES } from '../src/client/pdfview.ui.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { fileStressOracleArguments, fileStressPdfFixture, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
@@ -284,6 +284,7 @@ test('Preview merge benchmark reuses the shared corpus through the UI and publis
 }, 600_000);
 
 const LARGE_LOCAL_STRESS = process.env.YAMPDF_PREVIEW_FILE_MERGE_STRESS === '1';
+const MULTIREQUEST_STRESS = process.env.YAMPDF_PREVIEW_MULTIREQUEST_STRESS === '1';
 const LOCAL_SELECTION_BATCH = 5_000;
 const SAMPLE_INTERVAL_MS = 250;
 
@@ -327,9 +328,9 @@ function sampleLocalResources(browserPid: number, directory: string, phase: () =
 	return () => { clearInterval(timer); sample(); return { ...peaks, sampleIntervalMs: SAMPLE_INTERVAL_MS, phasePeaks }; };
 }
 
-function framedCorpusIdentity(workload: BenchmarkWorkload) {
+function framedCorpusIdentity(workload: BenchmarkWorkload, multiRequest: boolean) {
 	const sizes = Array.from({ length: workload.corpus.sourceCount }, (_, index) => ({ size: fileStressPdfFixture(workload, index).byteLength }));
-	const manifest = fileMergeManifest(sizes);
+	const manifest = fileMergeManifest(sizes, multiRequest);
 	const hash = createHash('sha256').update(manifest);
 	let total = manifest.byteLength;
 	for (let index = 0; index < sizes.length; index++) {
@@ -413,11 +414,14 @@ interface LocalBrowserMetrics {
 	readonly firstRaster: RasterObservation;
 	readonly rangeRequests: readonly RangeRequestObservation[];
 	readonly fileReads: number;
+	readonly uploadRequests: readonly { method: string; path: string; bytes: number; startedAt: number; responseAt: number; status: number }[];
+	readonly acknowledgements: readonly FileMergeUploadProgress[];
+	readonly displayedProgress: readonly { value: number; max: number }[];
 }
 
 async function measureLocalPublication(client: MergeCdpClient, updatePhase: (phase: string) => void): Promise<LocalBrowserMetrics> {
 	await client.evaluate(`(() => {
-		const state = window.localMergeBenchmark = { submitAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, maxHeartbeatGapMs: 0, rangeRequests: [] };
+		const state = window.localMergeBenchmark = { submitAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, maxHeartbeatGapMs: 0, rangeRequests: [], uploadRequests: [], acknowledgements: [], displayedProgress: [] };
 		const originalFetch = window.fetch;
 		window.localMergeRaster = async (canvas, page) => {
 			const sample = document.createElement('canvas'); sample.width = 48; sample.height = 48;
@@ -447,13 +451,26 @@ async function measureLocalPublication(client: MergeCdpClient, updatePhase: (pha
 					startedAt, headersAt: performance.now() });
 				return response;
 			}
-			if (path !== '/api/merge') return originalFetch(input, init);
-			state.requestAt = performance.now();
-			state.payloadBytes = init.body instanceof Blob ? init.body.size : -1;
+			if (path !== '/api/merge' && path !== ${JSON.stringify(FILE_MERGE_UPLOAD_PATH)} && path !== ${JSON.stringify(FILE_MERGE_UPLOAD_COMMIT_PATH)}) return originalFetch(input, init);
+			const startedAt = performance.now();
+			if (!state.requestAt) state.requestAt = startedAt;
+			const bytes = init.body instanceof Blob ? init.body.size : init.body == null ? 0 : -1;
+			state.payloadBytes += bytes;
 			const response = await originalFetch(input, init);
-			state.responseAt = performance.now(); state.status = response.status;
+			const responseAt = performance.now();
+			state.uploadRequests.push({ method: init.method, path, bytes, startedAt, responseAt, status: response.status });
+			if (path === '/api/merge' || path === ${JSON.stringify(FILE_MERGE_UPLOAD_COMMIT_PATH)}) {
+				state.responseAt = responseAt; state.status = response.status;
+			} else if (response.ok && init.method !== 'DELETE') {
+				const receipt = await response.clone().json();
+				state.acknowledgements.push(receipt.upload);
+			}
 			return response;
 		};
+		new MutationObserver(() => {
+			const progress = document.getElementById('pdfMergeUploadProgress');
+			if (progress && state.displayedProgress.at(-1)?.value !== progress.value) state.displayedProgress.push({ value: progress.value, max: progress.max });
+		}).observe(document.querySelector('.pdf-merge'), { subtree: true, childList: true, attributes: true });
 		performance.setResourceTimingBufferSize(10000);
 		performance.clearResourceTimings();
 		state.submitAt = performance.now();
@@ -599,12 +616,12 @@ function verifyLocalPublication(workload: BenchmarkWorkload, directory: string, 
 	return { image, oracle };
 }
 
-async function runLocalMergeBenchmark(workloadId: string) {
+async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) {
 	const workload = selectFileMergeStressWorkload(workloadId);
 	const root = resolve(process.env.YAMPDF_PREVIEW_MERGE_EVIDENCE_DIR ?? join(ROOT, '.cache/yampdf/benchmarks'));
 	await mkdir(root, { recursive: true });
 	const directory = await mkdtemp(join(root, `preview-${workloadId}-`));
-	const receipt: Record<string, unknown> = { workloadId, workload, platform: platform(), architecture: arch(), kernel: release(), memoryBytes: totalmem(),
+	const receipt: Record<string, unknown> = { workloadId, workload, multiRequest, platform: platform(), architecture: arch(), kernel: release(), memoryBytes: totalmem(),
 		requestLimitBytes: FILE_MERGE_REQUEST_BYTES };
 	let browser: MergeBrowser | undefined;
 	let server: Awaited<ReturnType<typeof createPreviewServer>> | undefined;
@@ -621,7 +638,8 @@ async function runLocalMergeBenchmark(workloadId: string) {
 		const requiredBytes = count * Math.max(disk.bsize, 4096) * 3 + 128 * 1024 ** 2;
 		expect(disk.bavail * disk.bsize).toBeGreaterThan(requiredBytes);
 		if (disk.files > 0) expect(disk.ffree).toBeGreaterThan(count * 2 + 256);
-		const framed = framedCorpusIdentity(workload);
+		const framed = framedCorpusIdentity(workload, multiRequest);
+		expect(framed.bytes > FILE_MERGE_REQUEST_BYTES).toBe(multiRequest);
 		receipt.framed = framed;
 		const corpusStarted = performance.now();
 		stage = 'corpus';
@@ -638,6 +656,13 @@ async function runLocalMergeBenchmark(workloadId: string) {
 		const intake = await selectLocalFiles(browser.client, paths);
 		receipt.intakeMs = intake.totalMs;
 		receipt.intakeTiming = intake;
+		if (multiRequest) {
+			const consent = await browser.client.evaluate(`({ checked: document.querySelector('.pdf-merge__advanced input').checked,
+				disabled: document.querySelector('.pdf-merge__footer button:last-child').disabled })`);
+			expect(consent).toEqual({ checked: false, disabled: true });
+			await browser.client.evaluate('document.querySelector(".pdf-merge__advanced input").click()');
+			await evaluateEventually(browser.client, '!document.querySelector(".pdf-merge__footer button:last-child").disabled');
+		}
 		stage = 'client-prepare';
 		const visible = await measureLocalPublication(browser.client, (phase) => { stage = phase; });
 		receipt.browserTiming = { clientPrepareMs: visible.requestAt - visible.submitAt, requestToHeadersMs: visible.responseAt - visible.requestAt,
@@ -653,6 +678,44 @@ async function runLocalMergeBenchmark(workloadId: string) {
 		expect(visible.firstRaster.rgbaSha256).toMatch(/^[a-f0-9]{64}$/u);
 		expect(visible.status).toBe(200);
 		expect(visible.payloadBytes).toBe(framed.bytes);
+		receipt.upload = { requests: visible.uploadRequests, acknowledgements: visible.acknowledgements, displayedProgress: visible.displayedProgress };
+		if (multiRequest) {
+			const [begin, ...rest] = visible.uploadRequests;
+			const commit = rest.pop();
+			expect(begin).toMatchObject({ method: 'POST', path: FILE_MERGE_UPLOAD_PATH, bytes: (count + 1) * 4, status: 200 });
+			expect(commit).toMatchObject({ method: 'POST', path: FILE_MERGE_UPLOAD_COMMIT_PATH, bytes: 0, status: 200 });
+			expect(rest.length).toBeGreaterThan(1);
+			expect(visible.acknowledgements).toHaveLength(rest.length + 1);
+			let received = 0;
+			let priorIndex = 0;
+			const owner = visible.acknowledgements[0]!;
+			expect(owner).toMatchObject({ nextIndex: 0, receivedBytes: 0, inputCount: count, inputBytes: corpus.manifest.logicalBytes });
+			for (const [index, request] of rest.entries()) {
+				expect(request).toMatchObject({ method: 'PUT', path: FILE_MERGE_UPLOAD_PATH, status: 200 });
+				expect(request.bytes).toBeGreaterThan(0);
+				expect(request.bytes).toBeLessThanOrEqual(FILE_MERGE_REQUEST_BYTES);
+				received += request.bytes;
+				const acknowledgement = visible.acknowledgements[index + 1]!;
+				expect(acknowledgement).toMatchObject({ uploadId: owner.uploadId, inputCount: count,
+					inputBytes: corpus.manifest.logicalBytes, requestBytes: owner.requestBytes, receivedBytes: received });
+				expect(acknowledgement.nextIndex).toBeGreaterThan(priorIndex);
+				priorIndex = acknowledgement.nextIndex;
+			}
+			expect(priorIndex).toBe(count);
+			expect(received).toBe(corpus.manifest.logicalBytes);
+			expect(visible.displayedProgress.length).toBeGreaterThan(1);
+			expect(visible.displayedProgress.at(-1)).toEqual({ value: received, max: received });
+			let previous = -1;
+			for (const observation of visible.displayedProgress) {
+				expect(observation.value).toBeGreaterThan(previous);
+				expect(visible.acknowledgements.some(ack => ack.receivedBytes === observation.value && ack.inputBytes === observation.max)).toBe(true);
+				previous = observation.value;
+			}
+		} else {
+			expect(visible.uploadRequests).toHaveLength(1);
+			expect(visible.uploadRequests[0]).toMatchObject({ method: 'POST', path: '/api/merge', bytes: framed.bytes, status: 200 });
+			expect(visible.acknowledgements).toEqual([]);
+		}
 		expect(visible.fileReads).toBe(0);
 		expect(metrics).toHaveLength(1);
 		for (const measured of Object.values(metrics[0]!)) { expect(Number.isFinite(measured)).toBe(true); expect(measured).toBeGreaterThanOrEqual(0); }
@@ -720,4 +783,9 @@ test('Preview local file merge benchmark certifies 1000 distinct ordered rich PD
 
 test.skipIf(!LARGE_LOCAL_STRESS)('Preview local file merge stress verifies 150000 distinct ordered rich PDFs', async () => {
 	await runLocalMergeBenchmark('merge-150000-distinct-file');
+}, 1_800_000);
+
+
+test.skipIf(!MULTIREQUEST_STRESS)('Preview local multi-request merge verifies 200000 distinct ordered rich PDFs above the single request cap', async () => {
+	await runLocalMergeBenchmark('merge-200000-distinct-file', true);
 }, 1_800_000);
