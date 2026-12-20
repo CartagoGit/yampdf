@@ -711,5 +711,7 @@ test('Composer alias validates root generation and blocks manifest-bearing norma
   writeFileSync(join(root, 'composer.json'), JSON.stringify({ name: 'yampdf/yampdf', autoload: adapter.autoload }));
   git('add', '.'); git('commit', '-qm', 'legacy indexed adapter'); git('tag', '-f', 'v0.12.1');
   expect(() => composerTagAt(php, '0.12.1', final, root)).toThrow('immutable historical tag');
+  git('tag', '-d', 'v0.12.1'); git('tag', 'v0.12.1.0');
+  expect(() => composerTagAt(php, '0.12.1', final, root)).toThrow('immutable historical tag');
  } finally { rmSync(root, { recursive: true, force: true }); }
 });

@@ -47,6 +47,7 @@ export function releasesFromGit(component: ComponentDef): boolean {
 }
 
 export function parseReleaseTag(tag: string): { prefix: string; version: string } | null {
+	if (tryParseVersion(tag)) return { prefix: '', version: tag };
 	const match = /^((?:[a-z0-9][a-z0-9_-]*\/)*v)([^/]+)$/u.exec(tag);
 	const prefix = match?.[1];
 	const version = match?.[2];
@@ -79,14 +80,16 @@ export function composerTagAt(component: ComponentDef, version: string, revision
  // must not be reused even if its Packagist listing was later soft-deleted.
  for (const tag of git(['tag', '--list'], root).trim().split('\n').filter(Boolean)) {
   if (tag === version) continue;
-  const normalized = tag.startsWith('v') ? tag.slice(1) : tag;
-  if (normalized !== version) continue;
+  const candidate = tag.replace(/^v/i, '');
+  if (tryParseVersion(candidate) && candidate !== version) continue;
+  const base = version.split('-')[0]!;
+  if (candidate !== version && (!candidate.startsWith(base) || !/^[.\-_a-zA-Z]/.test(candidate.slice(base.length)))) continue;
   const commit = git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`], root).trim();
   if (commit === revision) continue;
   const raw = readRevisionFile(commit, 'composer.json', root);
   if (!raw) continue;
   const previous = JSON.parse(raw) as { name?: string; version?: string };
-  if (previous.name === adapter.name && (previous.version === undefined || previous.version === version)) {
+  if (previous.name === adapter.name && (previous.version === undefined || previous.version === version || !tryParseVersion(previous.version))) {
    throw new Error(`Composer version ${version} collides with immutable historical tag ${tag}`);
   }
  }
