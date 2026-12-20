@@ -2,7 +2,7 @@
 id: c-d70eadb7
 title: "Record the verified npm 0.16.1 publication and durable public consumer evidence"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -31,7 +31,7 @@ Workflow50663690281 attempt1 published yampdf0.16.1 at exact mainfeec4a1eaaaf559
 - global_gate: none
 
 ### S1 — Use existing exact workflow recorder and document distinct empirical public proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-0.16.1-publication.md`
 - **Gate**: type
 - **Decisions**: Run the existing record-npm command for exact projectv0.38.0, componentts/v0.16.1, run50663690281 attempt1 inside this isolated held unit. Existing recorder verifies annotated same-commit main tags, protected successful publisher/attachment jobs, exact candidateZIP and checksums/provenance, certified archive receipt and actual public tarball bytes/integrity plus lifecycle tags. Independently confirm both current latest and prealpha equal0.16.1 and archived GitHub TypeScript release asset digest matches the actual recorded tarball SHA. Preserve all prior npm receipt versions and PHP/public inventory facts. The current record schema has no consumer-proof admission option, so do not mutate its trusted format or inject arbitrary evidence; keep actual durable public default proof separately and document its exact protocol/source/fileSHA and physical cold/warm qpdf/A5/text/version/engine/worker/cleanup results. Consumer proof file is immutable and must retain SHA0c118210885679e599910afbc866c5e976bd0210a9e991d7c8da4b17ca0dcced. Commit and officially deliver, then verify owned integrated refs/worktree retired.
@@ -39,6 +39,9 @@ Workflow50663690281 attempt1 published yampdf0.16.1 at exact mainfeec4a1eaaaf559
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.38.0 ts/v0.16.1 50663690281 1`; exact successful workflow and real public archive admission must pass."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts --bail`, `bun run typecheck`, `bun run validate` and `git diff --check`; retain fail-closed recorder behavior."
   - "Run `git diff -- releases/state.json` and assert prior npm versions, PHP receipt/qualification/history/reservations and Git release unchanged; document actual public latest/prealpha and exact release asset/archive digest separately from durable consumer receipt SHA."
+- shipped-in: `d272cbd56a08`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
 
 ## acceptance
 
@@ -49,4 +52,4 @@ Workflow50663690281 attempt1 published yampdf0.16.1 at exact mainfeec4a1eaaaf559
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.1-sol","at":"2026-12-20T19:28:20.448Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.1-sol/c-d70eadb7-all-G10/record-public-npm-0-16-1"}
+- ledger: {"activeMs":239110,"agent":"gpt-6.1-sol","at":"2026-12-20T19:28:20.448Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.1-sol/c-d70eadb7-all-G10/record-public-npm-0-16-1","wallMs":239110}
