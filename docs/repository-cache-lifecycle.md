@@ -99,7 +99,13 @@ artifacts when container teardown is verified. The receipt is written before
 disposal and records the final retention outcome. Explicit `--retain-artifacts`
 keeps the replay request, expectations, worker and output PDF for a downstream
 consumer while still disposing of generated input files. Unknown ownership,
-linked or foreign artifacts and unverified teardown preserve the generated files.
+linked, writable or foreign artifacts and unverified teardown preserve the generated files.
+Before creation, receipt writes and recursive cleanup, every directory ancestor
+must be direct and owned by the current account or root. Group- or world-writable
+ancestors are permitted only when sticky and trusted, as with a standard
+Unix temporary directory. Foreign ownership or unverifiable permissions
+preserve existing proof files. The proof directory and its single-link
+ownership marker must retain their private identity and permissions.
 
 The next native stress run retries interrupted default proof disposal only
 when the original process identity is demonstrably inactive and an atomic

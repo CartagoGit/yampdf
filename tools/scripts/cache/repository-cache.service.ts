@@ -49,14 +49,30 @@ export function repositoryProcessIdentity(pid: number): string {
 	}
 }
 
+/** Every direct ancestor must be controlled by the account or root; sticky directories protect trusted child entries. */
+export function assertTrustedCacheAncestry(path: string): void {
+	const account = uid();
+	if (account < 0) throw new Error('Cache ancestry ownership cannot be verified on this platform');
+	const ancestors = [resolve(path)];
+	while (dirname(ancestors[ancestors.length - 1]!) !== ancestors[ancestors.length - 1]) {
+		ancestors.push(dirname(ancestors[ancestors.length - 1]!));
+	}
+	for (const ancestor of ancestors.reverse()) {
+		const info = lstatSync(ancestor);
+		if (!info.isDirectory() || info.isSymbolicLink() || (info.uid !== account && info.uid !== 0)
+			|| ((info.mode & 0o022) !== 0 && (info.mode & 0o1000) === 0)) {
+			throw new Error(`Unsafe or replaceable cache ancestor ${ancestor}`);
+		}
+	}
+}
+
 function directory(path: string, create = false): void {
 	if (!existsSync(path)) {
 		if (!create) throw new Error(`Missing directory ${path}`);
 		directory(dirname(path), true);
 		mkdirSync(path, { mode: 0o700 });
 	}
-	const info = lstatSync(path);
-	if (!info.isDirectory() || info.isSymbolicLink() || realpathSync(path) !== resolve(path)) throw new Error(`Unsafe directory ${path}`);
+	assertTrustedCacheAncestry(path);
 }
 
 function ownedDirectory(path: string, create = false): void {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, open, opendir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { cacheLockPath, repositoryProcessIdentity, repositoryProcessIsActive } from './repository-cache.service.ts';
+import { assertTrustedCacheAncestry, cacheLockPath, repositoryProcessIdentity, repositoryProcessIsActive } from './repository-cache.service.ts';
 
 const OWNER_FILE = '.yampdf-stress-proof-owner.json';
 const SUMMARY_FILE = 'summary.json';
@@ -33,8 +33,9 @@ function currentUid(): number {
 
 export async function createStressProofDirectory(path: string, runId: string, retainArtifacts: boolean): Promise<StressProofDirectory> {
 	const directory = resolve(path);
-	if (await realpath(dirname(directory)) !== dirname(directory)) throw new Error('Stress proof parent must be a direct directory.');
+	assertTrustedCacheAncestry(dirname(directory));
 	await mkdir(directory, { mode: 0o700 });
+	assertTrustedCacheAncestry(directory);
 	const info = await lstat(directory);
 	const owner: StressProofOwner = {
 		schemaVersion: 1, kind: 'yampdf-stress-proof', runId, directory,
@@ -46,15 +47,16 @@ export async function createStressProofDirectory(path: string, runId: string, re
 }
 
 async function assertOwnedDirectory(owner: StressProofDirectory): Promise<void> {
+	assertTrustedCacheAncestry(owner.directory);
 	const info = await lstat(owner.directory);
-	if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== currentUid()
+	if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== currentUid() || owner.uid !== currentUid()
 		|| info.dev !== owner.device || info.ino !== owner.inode || (info.mode & 0o077) !== 0
 		|| await realpath(owner.directory) !== owner.directory) {
 		throw new Error('Stress proof directory ownership changed.');
 	}
 	const marker = join(owner.directory, OWNER_FILE);
 	const markerInfo = await lstat(marker);
-	if (!markerInfo.isFile() || markerInfo.isSymbolicLink() || markerInfo.uid !== currentUid() || markerInfo.size > 4096
+	if (!markerInfo.isFile() || markerInfo.isSymbolicLink() || markerInfo.uid !== currentUid() || markerInfo.nlink !== 1 || (markerInfo.mode & 0o077) !== 0 || markerInfo.size > 4096
 		|| JSON.stringify(JSON.parse(await readFile(marker, 'utf8'))) !== JSON.stringify(owner)) {
 		throw new Error('Stress proof ownership marker changed.');
 	}
@@ -63,7 +65,7 @@ async function assertOwnedDirectory(owner: StressProofDirectory): Promise<void> 
 async function safeArtifactTree(path: string, budget: { count: number }, depth = 0): Promise<void> {
 	if (++budget.count > MAX_TREE_ENTRIES || depth > 64) throw new Error('Stress proof artifact tree exceeds its inspection bound.');
 	const info = await lstat(path);
-	if (info.isSymbolicLink() || info.uid !== currentUid()) throw new Error('Stress proof artifact is linked or foreign-owned.');
+	if (info.isSymbolicLink() || info.uid !== currentUid() || (info.mode & 0o022) !== 0) throw new Error('Stress proof artifact is linked, writable or foreign-owned.');
 	if (info.isDirectory()) {
 		for await (const entry of await opendir(path)) await safeArtifactTree(join(path, entry.name), budget, depth + 1);
 	} else if (!info.isFile() || info.nlink !== 1) {
@@ -96,11 +98,17 @@ async function writeReceipt(owner: StressProofDirectory, summary: Record<string,
 			await file.writeFile(`${JSON.stringify(summary, null, 2)}\n`);
 			await file.sync();
 		} finally { await file.close(); }
+		await assertOwnedDirectory(owner);
 		await rename(pending, destination);
 		const directory = await open(owner.directory, 'r');
 		try { await directory.sync(); }
 		finally { await directory.close(); }
-	} finally { await rm(pending, { force: true }); }
+	} finally {
+		if (await artifactExists(pending)) {
+			await assertOwnedDirectory(owner);
+			await rm(pending, { force: true });
+		}
+	}
 }
 
 /** Receipt precedes disposal. Missing proof of container teardown preserves all generated artifacts. */
@@ -122,8 +130,10 @@ export async function finalizeStressProof(owner: StressProofDirectory, summary: 
 			await safeArtifactTree(path, budget);
 			existing.push(path);
 		}
-		await assertOwnedDirectory(owner);
-		for (const path of existing) await rm(path, { recursive: true, force: true });
+		for (const path of existing) {
+			await assertOwnedDirectory(owner);
+			await rm(path, { recursive: true, force: true });
+		}
 		summary.artifactRetention = { retainArtifacts: owner.retainArtifacts, status: 'complete', teardownVerified };
 	} catch (error) {
 		summary.artifactRetention = { retainArtifacts: owner.retainArtifacts, status: 'failed', teardownVerified, reason: error instanceof Error ? error.message : String(error) };
@@ -136,12 +146,14 @@ export async function finalizeStressProof(owner: StressProofDirectory, summary: 
 
 async function readOwnedProof(path: string): Promise<StressProofOwner | null> {
 	try {
+		assertTrustedCacheAncestry(path);
 		const directory = await lstat(path);
 		if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== currentUid()
 			|| await realpath(path) !== resolve(path)) return null;
 		const marker = join(path, OWNER_FILE);
 		const info = await lstat(marker);
-		if (!info.isFile() || info.isSymbolicLink() || info.uid !== currentUid() || info.size > 4096) return null;
+		if (!info.isFile() || info.isSymbolicLink() || info.uid !== currentUid() || info.nlink !== 1
+			|| (info.mode & 0o077) !== 0 || info.size > 4096) return null;
 		const owner = JSON.parse(await readFile(marker, 'utf8')) as StressProofOwner;
 		if (owner.schemaVersion !== 1 || owner.kind !== 'yampdf-stress-proof' || owner.directory !== resolve(path)
 			|| !RUN_ID.test(owner.runId) || typeof owner.retainArtifacts !== 'boolean' || typeof owner.processIdentity !== 'string') return null;

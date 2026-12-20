@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test } from 'bun:test';
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, chown, link, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createStressProofDirectory, finalizeStressProof, inventoryHistoricalCheckpoints, retryInterruptedStressProof, retryOwnedStressProofs } from './checkpoint-artifact.service.ts';
@@ -73,6 +73,58 @@ test('directory replacement or pre-existing output cannot be adopted', async () 
 		await writeFile(join(owner.directory, 'unrelated.txt'), 'keep');
 		await expect(finalizeStressProof(owner, { status: 'failed' }, true)).rejects.toThrow();
 		expect(await readFile(join(owner.directory, 'unrelated.txt'), 'utf8')).toBe('keep');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test('creation rejects replaceable ancestors and accepts trusted sticky directories', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'yampdf-stress-ancestry-'));
+	try {
+		const parent = join(root, 'parent');
+		await mkdir(parent);
+		await chmod(root, 0o777);
+		await expect(createStressProofDirectory(join(parent, 'proof'), randomUUID(), false)).rejects.toThrow('replaceable cache ancestor');
+		expect(await readdir(parent)).toEqual([]);
+		await chmod(root, 0o1777);
+		const owner = await createStressProofDirectory(join(parent, 'proof'), randomUUID(), false);
+		await finalizeStressProof(owner, { status: 'validated' }, true);
+		expect((await readdir(owner.directory)).sort()).toEqual(['.yampdf-stress-proof-owner.json', 'summary.json']);
+		await symlink(parent, join(root, 'linked'));
+		await expect(createStressProofDirectory(join(root, 'linked', 'another'), randomUUID(), false)).rejects.toThrow('replaceable cache ancestor');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test('changed ancestor permissions prevent receipt and recursive removal', async () => {
+	const { root, owner } = await fixture();
+	try {
+		await chmod(root, 0o777);
+		await expect(finalizeStressProof(owner, { status: 'validated' }, true)).rejects.toThrow('replaceable cache ancestor');
+		expect(await retryInterruptedStressProof(owner.directory)).toBe(false);
+		expect(await readFile(join(owner.directory, 'output', 'proof.bin'), 'utf8')).toBe('output');
+		expect((await readdir(owner.directory))).not.toContain('summary.json');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test('writable generated artifact and hardlinked ownership marker fail closed', async () => {
+	const { root, owner } = await fixture();
+	try {
+		await chmod(join(owner.directory, 'output'), 0o777);
+		await expect(finalizeStressProof(owner, { status: 'validated' }, true)).rejects.toThrow('writable');
+		expect(await readFile(join(owner.directory, 'input', 'proof.bin'), 'utf8')).toBe('input');
+		await chmod(join(owner.directory, 'output'), 0o700);
+		await link(join(owner.directory, '.yampdf-stress-proof-owner.json'), join(root, 'linked-marker.json'));
+		await expect(finalizeStressProof(owner, { status: 'validated' }, true)).rejects.toThrow('ownership marker changed');
+		expect(await readFile(join(owner.directory, 'output', 'proof.bin'), 'utf8')).toBe('output');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test.skipIf(process.getuid?.() !== 0)('foreign-owned ancestor is rejected even with private mode', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'yampdf-stress-foreign-owner-'));
+	try {
+		const parent = join(root, 'parent');
+		await mkdir(parent, { mode: 0o700 });
+		await chown(parent, 65534, 65534);
+		await expect(createStressProofDirectory(join(parent, 'proof'), randomUUID(), false)).rejects.toThrow('replaceable cache ancestor');
+		expect(await readdir(parent)).toEqual([]);
 	} finally { await rm(root, { force: true, recursive: true }); }
 });
 

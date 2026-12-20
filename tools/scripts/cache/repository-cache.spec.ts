@@ -11,6 +11,14 @@ function fixture(run: (root: string) => void): void {
  try { run(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
+linuxTest('owned cache creation rejects replaceable ancestors while trusted sticky parent works', () => fixture(root => {
+ chmodSync(root, 0o777);
+ expect(() => markRepositoryCache(root, 'all-targets', key(1), false)).toThrow('replaceable cache ancestor');
+ expect(existsSync(join(root, '.cache'))).toBe(false);
+ chmodSync(root, 0o1777);
+ expect(existsSync(markRepositoryCache(root, 'all-targets', key(1), false))).toBe(true);
+}));
+
 linuxTest('deterministic retention protects current, recent and active while pruning owned old caches only', () => fixture(root => {
  const now = Date.now();
  for (const n of [1, 2, 3, 4]) {
