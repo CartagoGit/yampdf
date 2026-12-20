@@ -2,7 +2,7 @@
 id: x-2a45a166
 title: "Promote ordinary public consumer proofs into one durable shared repository runner"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
