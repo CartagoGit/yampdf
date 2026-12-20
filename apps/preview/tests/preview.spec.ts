@@ -19,7 +19,7 @@ import { createPublicationIdentity } from '../src/client/publication-identity.mo
 import { DOTNET_SDK_LAUNCHER } from '../src/server/projection-resource.service.ts';
 import type { SessionGeneration } from '../src/domain/document-publication.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
-import { createRepositoryFixture, releaseRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');

@@ -23,7 +23,7 @@ import { nativeEngineStatus, preparePreviewTestBrowser, verifyPinnedPreviewTestB
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { provisionPackagedWorker } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { PreviewChrome } from '../../../libs/app-shell/preview-chrome.component.tsx';
-import { createRepositoryFixture, releaseRepositoryFixture } from '../../../tools/scripts/cache/repository-cache.service.ts';
+import { createRepositoryFixture, releaseRepositoryFixture } from '../../../libs/native/repository-cache.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
