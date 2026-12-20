@@ -96,10 +96,10 @@ function cleanupFixture(second = false) {
 	};
 	const phpProof = receipt('php');
 	const npmProof = receipt('npm');
-	const state = { present: true, secondPresent: second, failSecond: false, remove: true, deleteStatus: 204, stale: false, wrongSource: false, secretFailure: false };
+	const state = { present: true, secondPresent: second, failSecond: false, remove: true, deleteStatus: 204, stale: false, wrongSource: false, secretFailure: false, aliasDrift: false, driftAfterDelete: false, mirrorDelayReads: 0, pendingAbsence: 0 };
 	const calls: Array<{ url: string; method: string; auth: boolean }> = [];
 	const row = (version: string, commit: string) => ({ name: 'yampdf/yampdf', version, version_normalized: normalizedPhpVersion(version.replace(/^v/u, '')), source: source(commit), dist: dist(commit) });
-	const rows = () => [row('0.1.1', phpCommit), ...(state.present ? [row('v9.0.0', state.wrongSource ? fixture.workerRevision : fixture.wrongRevision)] : []), ...(state.secondPresent ? [row('v9.0.1-alpha.1', fixture.secondWrongRevision)] : []), row('v10.0.0', fixture.workerRevision), { version: 'dev-main' }];
+	const rows = () => [row('0.1.1', state.aliasDrift ? fixture.workerRevision : phpCommit), ...((state.present || state.pendingAbsence > 0) ? [row('v9.0.0', state.wrongSource ? fixture.workerRevision : fixture.wrongRevision)] : []), ...(state.secondPresent ? [row('v9.0.1-alpha.1', fixture.secondWrongRevision)] : []), row('v10.0.0', fixture.workerRevision), { version: 'dev-main' }];
 	const read: RegistryRead = async (url, options) => {
 		calls.push({ url, method: options.method ?? 'GET', auth: new Headers(options.headers).has('authorization') });
 		if (options.method === 'DELETE') {
@@ -107,12 +107,19 @@ function cleanupFixture(second = false) {
 			const secondTarget = url.endsWith('/v9.0.1-alpha.1');
 			const status = secondTarget && state.failSecond ? 403 : state.deleteStatus;
 			if (state.remove && [204, 404].includes(status)) {
-				if (secondTarget) state.secondPresent = false; else state.present = false;
+				state.aliasDrift = state.driftAfterDelete;
+				if (secondTarget) state.secondPresent = false;
+				else if (state.mirrorDelayReads > 0) state.pendingAbsence = state.mirrorDelayReads;
+				else state.present = false;
 			}
 			return new Response(null, { status });
 		}
 		const headers = { date: new Date().toUTCString(), age: state.stale ? '301' : '0' };
-		if (url === COMPOSER_METADATA) return new Response(JSON.stringify({ packages: { 'yampdf/yampdf': rows() } }), { headers });
+		if (url === COMPOSER_METADATA) {
+			const response = new Response(JSON.stringify({ packages: { 'yampdf/yampdf': rows() } }), { headers });
+			if (state.pendingAbsence > 0 && --state.pendingAbsence === 0) state.present = false;
+			return response;
+		}
 		if (url === 'https://packagist.org/packages/yampdf/yampdf.json') throw new Error('Cached UI inventory must not gate current Composer truth');
 		if (url.endsWith('/dist-tags')) return new Response(JSON.stringify({ latest: '0.1.0' }), { headers });
 		if (url === 'https://registry.npmjs.org/yampdf/0.1.0') return new Response(JSON.stringify({ name: 'yampdf', version: '0.1.0', gitHead: fixture.workerRevision, dist: { integrity } }), { headers });
@@ -152,6 +159,38 @@ test('explicit apply is sequential version-only and re-observes absence; rerun s
 		expect(await applyRetirement(again, fixture.read, credentials)).toMatchObject({ status: 'completed', completed: [{ status: 'already-absent' }] });
 		expect(fixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
 	} finally { fixture.cleanup(); }
+}, 30_000);
+
+test('bounded polling tolerates delayed Packagist disappearance without repeating DELETE', async () => {
+	const fixture = cleanupFixture();
+	try {
+		const plan = await planRetirement(fixture.root, 'v0.2.0', fixture.phpProof, fixture.npmProof, fixture.read);
+		fixture.state.mirrorDelayReads = 2;
+		const result = await applyRetirement(plan, fixture.read, credentials);
+		expect(result).toEqual({ status: 'completed', completed: [{ version: 'v9.0.0', status: 'removed' }] });
+		expect(fixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
+	} finally { fixture.cleanup(); }
+}, 30_000);
+
+test('bounded polling stops on timeout or certified alias drift and never advances', async () => {
+	const timeoutFixture = cleanupFixture(true);
+	try {
+		const plan = await planRetirement(timeoutFixture.root, 'v0.2.0', timeoutFixture.phpProof, timeoutFixture.npmProof, timeoutFixture.read);
+		timeoutFixture.state.mirrorDelayReads = 20;
+		const result = await applyRetirement(plan, timeoutFixture.read, credentials);
+		expect(result).toMatchObject({ status: 'stopped', completed: [], failedVersion: 'v9.0.0' });
+		expect(timeoutFixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
+	} finally { timeoutFixture.cleanup(); }
+
+	const driftFixture = cleanupFixture(true);
+	try {
+		const plan = await planRetirement(driftFixture.root, 'v0.2.0', driftFixture.phpProof, driftFixture.npmProof, driftFixture.read);
+		driftFixture.state.driftAfterDelete = true;
+		const result = await applyRetirement(plan, driftFixture.read, credentials);
+		expect(result).toMatchObject({ status: 'stopped', completed: [], failedVersion: 'v9.0.0' });
+		expect(driftFixture.calls.filter(call => call.method === 'DELETE')).toHaveLength(1);
+		expect(JSON.stringify(result)).not.toContain('NEVER_LOG_THIS_SECRET');
+	} finally { driftFixture.cleanup(); }
 }, 30_000);
 
 test('404 needs absence confirmation; auth failures, stale responses, unconfirmed deletion and secret-bearing errors stop safely', async () => {

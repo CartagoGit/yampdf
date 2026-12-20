@@ -14,6 +14,8 @@ export { COMPOSER_METADATA, composerVersions } from './composer-metadata.service
 const VERSION = /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-(?:alpha|beta)\.(0|[1-9]\d*))?$/u;
 const SHA = /^[a-f0-9]{64}$/u;
 const COMMIT = /^[a-f0-9]{40}$/u;
+const ABSENCE_MAX_ATTEMPTS = 8;
+const ABSENCE_POLL_DELAY_MS = 250;
 const sha = (value: string | Uint8Array) => createHash('sha256').update(value).digest('hex');
 const verifiedPlans = new WeakMap<object, { root: string; ledgerSha256: string; createdAt: number }>();
 interface Reservation extends VersionIdentity { firstObservedAt: string; firstBodySha256: string }
@@ -34,6 +36,15 @@ async function jsonResponse(url: string, read: RegistryRead, fresh = false) {
 function verifyAlias(versions: Map<string, VersionIdentity>, expected: PackagistExpectation): void {
 	const alias = versions.get(normalizedPhpVersion(expected.phpVersion));
 	if (!alias || alias.version !== expected.phpVersion || alias.sourceReference !== expected.phpCommit || alias.distReference !== expected.phpCommit) throw new Error('Correct certified Composer alias is absent or mismatched');
+}
+async function waitForAbsence(target: Reservation, expected: PackagistExpectation, read: RegistryRead): Promise<boolean> {
+	for (let attempt = 0; attempt < ABSENCE_MAX_ATTEMPTS; attempt++) {
+		const observed = await composerVersions(read);
+		verifyAlias(observed, expected);
+		if (!observed.has(target.normalized)) return true;
+		if (attempt + 1 < ABSENCE_MAX_ATTEMPTS) await new Promise<void>(resolve => setTimeout(resolve, ABSENCE_POLL_DELAY_MS));
+	}
+	return false;
 }
 function annotated(tag: string, root: string): string {
 	if (git(['cat-file', '-t', `refs/tags/${tag}`], root).trim() !== 'tag') throw new Error('Expected annotated certified release tag');
@@ -182,9 +193,7 @@ export async function applyRetirement(plan: CleanupPlan, read: RegistryRead = fe
 				await response.body?.cancel().catch(() => undefined);
 			} finally { clearTimeout(timer); }
 			if (status !== 204 && status !== 404) throw new Error('Version deletion not accepted');
-			const after = await composerVersions(read);
-			verifyAlias(after, plan.php);
-			if (after.has(target.normalized)) throw new Error('Removal not confirmed');
+			if (!(await waitForAbsence(target, plan.php, read))) throw new Error('Removal not confirmed within bounded mirror wait');
 			completed.push({ version: target.version, status: status === 404 ? 'already-absent' : 'removed' });
 		} catch { return { status: 'stopped' as const, completed, failedVersion: target.version, reason: 'Version action or fresh identity/absence verification failed; no further versions attempted' }; }
 	}
