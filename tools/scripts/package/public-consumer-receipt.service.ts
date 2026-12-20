@@ -22,8 +22,23 @@ function requireProof(condition: unknown, detail: string): asserts condition {
 	if (!condition) throw new Error(`Public consumer proof rejected: ${detail}`);
 }
 
-export function validatePublicConsumerReceipt(value: unknown, expected: PublicConsumerExpectation): { sha256: string; version: string; commit: string } {
+export interface PublicConsumerValidation { sha256: string; version: string; commit: string; protocol: string }
+
+export function validatePublicConsumerReceipt(value: unknown, expected: PublicConsumerExpectation): PublicConsumerValidation {
 	const proof = consumerRecord(value);
+	const legacy = proof.schemaVersion === undefined && proof.protocol === undefined;
+	const protocol = legacy ? 'public-consumer-checkpoint-v1' : proof.protocol;
+	requireProof(legacy || (proof.schemaVersion === 1 && protocol === 'public-installed-default-render-v1'), 'unknown producer protocol');
+	if (protocol === 'public-installed-default-render-v1') {
+		const started = typeof proof.startedAt === 'string' ? Date.parse(proof.startedAt) : NaN;
+		const finished = typeof proof.finishedAt === 'string' ? Date.parse(proof.finishedAt) : NaN;
+		const network = consumerRecord(proof.network);
+		requireProof(typeof proof.producerSourceSha256 === 'string' && SHA.test(proof.producerSourceSha256)
+			&& Number.isFinite(started) && Number.isFinite(finished) && started <= finished && finished <= Date.now() + 60_000
+			&& Date.now() - finished <= 24 * 60 * 60 * 1000 && proof.platform === 'linux-x64-glibc'
+			&& network.cold === 'bridge' && network.warm === 'none', 'durable producer identity/time or disconnected warm evidence missing');
+	}
+
 	requireProof(proof.kind === expected.kind && proof.result === 'passed' && proof.expectedVersion === expected.version
 		&& proof.expectedCommit === expected.commit && proof.exactConstraint === (expected.exactConstraint ?? (expected.kind === 'php'))
 		&& proof.importInert === true && proof.scratchRemoved === true && !('error' in proof), 'ordinary public identity, inert import and completed cleanup required');
@@ -51,6 +66,7 @@ export function validatePublicConsumerReceipt(value: unknown, expected: PublicCo
 	for (const stage of ['cold', 'warm']) {
 		const render = consumerRecord(proof[stage]);
 		const version = consumerRecord(render.version);
+		if (protocol === 'public-installed-default-render-v1') requireProof(render.qpdf === 'passed', `${stage} qpdf oracle missing`);
 		requireProof(version.bindingVersion === expected.version && version.coreVersion === expected.worker.coreVersion
 			&& render.noWorkerProcessRemained === true && render.pages === 1 && render.size === 'A5'
 			&& Number.isSafeInteger(render.bytes) && Number(render.bytes) > 0 && Number(render.bytes) <= 512 * 1024 * 1024
@@ -59,7 +75,7 @@ export function validatePublicConsumerReceipt(value: unknown, expected: PublicCo
 			&& typeof render.milliseconds === 'number' && Number.isFinite(render.milliseconds) && render.milliseconds >= 0,
 			`${stage} actual A5/text/qpdf/runtime/cleanup evidence missing`);
 	}
-	return { sha256: createHash('sha256').update(JSON.stringify(value)).digest('hex'), version: expected.version, commit: expected.commit };
+	return { sha256: createHash('sha256').update(JSON.stringify(value)).digest('hex'), version: expected.version, commit: expected.commit, protocol: protocol as string };
 }
 
 /** Existing runner receipts lack a timestamp: use the owned regular output file's fresh mtime. */

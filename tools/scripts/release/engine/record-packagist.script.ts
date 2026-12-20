@@ -6,7 +6,7 @@ import { git, readFile as revisionFile, ROOT } from './git.helper.ts';
 import { normalizedPhpVersion, observePackagist, observePackagistRelease, PACKAGIST_ENDPOINT, type PackagistObservation } from './reconcile-packagist.script.ts';
 
 import { COMPOSER_METADATA } from './composer-metadata.service.ts';
-import { readPublicConsumerReceipt, validatePublicConsumerReceipt } from '../../package/public-consumer-receipt.service.ts';
+import { readPublicConsumerReceipt, validatePublicConsumerReceipt, type PublicConsumerValidation } from '../../package/public-consumer-receipt.service.ts';
 import { parseWorkerAssetManifest } from '../../../../libs/native/worker-assets.service.ts';
 import { loadRegistryAt } from './registry.helper.ts';
 
@@ -74,7 +74,7 @@ export async function preparePackagistRecord(root: string, projectTag?: string, 
 		const current = ledger.components?.php;
 		if (ledger.versions?.php !== publication.phpVersion || current?.releasedVersion !== publication.phpVersion
 			|| current.releasedCommit !== publication.phpCommit) throw new Error('Public alias is not the current recorded PHP component release');
-		let defaultConsumer: { sha256: string; version: string; commit: string } | undefined;
+		let defaultConsumer: PublicConsumerValidation | undefined;
 		if (consumerProof !== undefined) {
 			const definition = loadRegistryAt(publication.phpCommit, root)?.components.php;
 			if (!definition) throw new Error('Public consumer PHP source missing');
@@ -93,7 +93,7 @@ export async function preparePackagistRecord(root: string, projectTag?: string, 
 			componentTag: publication.phpTag, composerTag: publication.composerTag, commit: publication.phpCommit,
 			projectTag: publication.projectTag, projectCommit: publication.projectCommit, componentProjectTag: publication.componentProjectTag,
 			coreVersion: publication.coreVersion, workerReleaseTag: publication.workerReleaseTag, workerRevision: publication.workerRevision,
-			...(defaultConsumer ? { publicDefaultConsumer: { protocol: 'public-consumer-checkpoint-v1', ...defaultConsumer } } : carriedDefault ? { publicDefaultConsumer: carriedDefault } : {}),
+			...(defaultConsumer ? { publicDefaultConsumer: defaultConsumer } : carriedDefault ? { publicDefaultConsumer: carriedDefault } : {}),
 			endpoint: observation.endpoint, bodySha256: observation.bodySha256, observedAt: observation.observedAt,
 		};
 		const receipts = ledger.publicationReceipts ??= {};
@@ -103,7 +103,7 @@ export async function preparePackagistRecord(root: string, projectTag?: string, 
 		const samePublication = existing?.version === receipt.version && existing.commit === receipt.commit
 			&& existing.bodySha256 === receipt.bodySha256;
 		const sameConsumer = !defaultConsumer || JSON.stringify(existing?.publicDefaultConsumer)
-			=== JSON.stringify({ protocol: 'public-consumer-checkpoint-v1', ...defaultConsumer });
+			=== JSON.stringify(defaultConsumer);
 		if (!samePublication || !sameConsumer) receipts.php = receipt;
 		const history = ledger.publicationHistory ??= {};
 		const phpHistory = history.php ??= {};

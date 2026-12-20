@@ -309,3 +309,29 @@ ordinary unqualified public Composer install and cold/default plus offline/warm
 render against the exact tagged worker and browser pin. This records local
 evidence only; it sends no registry writes or credentials. Existing exact-version
 PHP cleanup proofs remain separate and continue to require an exact constraint.
+
+
+Use the tracked ordinary-public consumer producer for new evidence:
+
+```text
+bun tools/scripts/package/public-consumer-proof.script.ts npm <version> <certified-component-commit> --output=<absolute-new-checkpoint.json>
+bun tools/scripts/package/public-consumer-proof.script.ts php <version> <certified-component-commit> --exact --output=<absolute-new-checkpoint.json> --live
+```
+
+The measured runner currently supports Linux x64 glibc through the toolbox.
+The first command only plans. Add `--live` to permit an ordinary public install
+and cold worker/browser activation inside the existing toolbox. npm always
+installs the default public package. PHP `--exact` verifies a corrected alias
+before retiring historical wrong versions; omit it afterward to verify the
+ordinary unqualified Composer default. Every run requires a new output file
+below this checkout's `.cache/yampdf/checkpoints/`; existing evidence is never
+overwritten. No host credentials, dependency caches or runtime overrides enter
+the private consumer. Warm rendering uses a separate container with no network.
+
+New successful receipts use `public-installed-default-render-v1`, identify the
+producer source digest and timestamps, and require qpdf, physical A5 geometry,
+text, exact worker/browser digests and complete cleanup. The canonical receipt
+validator and Packagist recorder accept this protocol and preserve its identity.
+Existing unversioned checkpoint receipts remain supported as
+`public-consumer-checkpoint-v1`; their files and historical producer stay frozen.
+A failed receipt cannot authorize publication or version retirement.
