@@ -38,12 +38,14 @@ Archived f-12fd78c1 and f-8b014190 are only partly covered. Current Go Client.Re
   - "Run `bun test libs/capabilities/sdk-operation-examples.service.spec.ts tools/scripts/capabilities/capabilities.spec.ts apps/external-mcp/tests/mcp.spec.ts apps/preview/tests/capabilities.spec.ts apps/preview/tests/sdk-truth.spec.ts --bail`; prove correct source method and setup, actual runtime availability separate from example, existing merge and output handling."
   - "Compile and execute generated Go and .NET render examples with pinned worker and browser in the existing toolbox, inspect actual A6 output and compare semantic result, and execute each additional advertised local file API in its supported language. Run `bun run typecheck` and `bun run validate`."
   - "Run `bun tools/scripts/package/java-sdk-smoke.script.ts --source` and compile/execute generated Java examples using the existing JDK --release 17 offline toolbox, including ordered destination-backed merge, original source geometry, inspect and verified render operations. Verify capability compiler and MCP both expose only supported actual methods."
+  - "Run `bun tools/scripts/package/compiled-sdk-examples-smoke.script.ts` with the checksum-verified managed worker and browser; require every compiled SDK descriptor operation to compile and execute offline with independent PDF geometry, text, count, byte and destination checks."
 
 ## acceptance
 
 - Run `bun test libs/capabilities/sdk-operation-examples.service.spec.ts tools/scripts/capabilities/capabilities.spec.ts apps/external-mcp/tests/mcp.spec.ts apps/preview/tests/capabilities.spec.ts apps/preview/tests/sdk-truth.spec.ts --bail`; prove correct source method and setup, actual runtime availability separate from example, existing merge and output handling.
 - Compile and execute generated Go and .NET render examples with pinned worker and browser in the existing toolbox, inspect actual A6 output and compare semantic result, and execute each additional advertised local file API in its supported language. Run `bun run typecheck` and `bun run validate`.
 - Run `bun tools/scripts/package/java-sdk-smoke.script.ts --source` and compile/execute generated Java examples using the existing JDK --release 17 offline toolbox, including ordered destination-backed merge, original source geometry, inspect and verified render operations. Verify capability compiler and MCP both expose only supported actual methods.
+- Run `bun tools/scripts/package/compiled-sdk-examples-smoke.script.ts` with the checksum-verified managed worker and browser; require every compiled SDK descriptor operation to compile and execute offline with independent PDF geometry, text, count, byte and destination checks.
 
 ## Ledger
 
