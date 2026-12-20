@@ -921,6 +921,99 @@ fn worker_repeat_large_file_exact_count() {
         receipt["byteLength"], result.len());
 }
 
+fn assert_bounded_page_tree(document: &lopdf::Document, expected_widths: &[i64]) {
+    fn walk(
+        document: &lopdf::Document,
+        id: lopdf::ObjectId,
+        parent: Option<lopdf::ObjectId>,
+        visited: &mut std::collections::HashSet<lopdf::ObjectId>,
+        widths: &mut Vec<i64>,
+    ) -> usize {
+        assert!(visited.insert(id), "page tree cycle or duplicate reference {id:?}");
+        let node = document.get_object(id).unwrap().as_dict().unwrap();
+        assert_eq!(node.get(b"Parent").ok().map(|value| value.as_reference().unwrap()), parent);
+        match node.get(b"Type").unwrap().as_name().unwrap() {
+            b"Page" => {
+                let box_values = node.get(b"MediaBox").unwrap().as_array().unwrap();
+                widths.push(box_values[2].as_i64().unwrap());
+                1
+            }
+            b"Pages" => {
+                let kids = node.get(b"Kids").unwrap().as_array().unwrap();
+                assert!(!kids.is_empty() && kids.len() <= 128);
+                let count = kids.iter().map(|child| walk(document, child.as_reference().unwrap(), Some(id), visited, widths)).sum::<usize>();
+                assert_eq!(node.get(b"Count").unwrap().as_i64().unwrap(), count as i64);
+                count
+            }
+            other => panic!("unexpected page tree type {other:?}"),
+        }
+    }
+    let root = document.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap();
+    let mut visited = std::collections::HashSet::new();
+    let mut widths = Vec::new();
+    assert_eq!(walk(document, root, None, &mut visited, &mut widths), expected_widths.len());
+    assert_eq!(widths, expected_widths);
+    assert_eq!(document.get_pages().len(), expected_widths.len());
+    let tree_objects = document.objects.values().filter(|object| object.as_dict().is_ok_and(|dict| dict.has_type(b"Pages") || dict.has_type(b"Page"))).count();
+    assert_eq!(visited.len(), tree_objects, "all output page tree nodes are reachable");
+}
+
+#[test]
+fn file_merge_page_tree_boundaries_and_resource_limits_are_exact() {
+    use std::sync::atomic::AtomicBool;
+    use yampdf::pdf_service::{BulkMergeLimits, merge_files_to_path_with_receipt};
+    let directory = repeat_test_directory();
+    let first = directory.0.join("a.pdf");
+    let second = directory.0.join("b.pdf");
+    let output = directory.0.join("merged.pdf");
+    std::fs::write(&first, minimal_pdf_with_width(400)).unwrap();
+    std::fs::write(&second, minimal_pdf_with_width(612)).unwrap();
+    let cancelled = AtomicBool::new(false);
+    for count in [1, 128, 129, 16_384, 16_385] {
+        let inputs = (0..count).map(|index| if index % 2 == 0 { &first } else { &second }).collect::<Vec<_>>();
+        let widths = (0..count).map(|index| if index % 2 == 0 { 400 } else { 612 }).collect::<Vec<_>>();
+        let limits = BulkMergeLimits::conservative(count, 1024, 1024 * count as u64, count * 2 + 8, count, 16 * 1024 * 1024, (count * 2 + 8) * 16, 1024 * 1024, 1024 * 1024);
+        let receipt = merge_files_to_path_with_receipt(&inputs, &output, true, limits, &cancelled).unwrap();
+        assert_eq!(receipt.pages, count);
+        let bytes = std::fs::read(&output).unwrap();
+        assert_eq!(receipt.byte_length, bytes.len() as u64);
+        let document = lopdf::Document::load_mem(&bytes).unwrap();
+        assert_bounded_page_tree(&document, &widths);
+        if count == 129 {
+            // Exactly one fewer object than the successful tree, including
+            // its two leaf nodes, cannot fit even though a flat tree would.
+            let needed = document.objects.len();
+            for tight in [BulkMergeLimits { max_objects: needed - 1, ..limits }, BulkMergeLimits { max_xref_bytes: (needed - 1) * 16, ..limits }] {
+                let error = merge_files_to_path_with_receipt(&inputs, &output, true, tight, &cancelled).unwrap_err();
+                assert_eq!(error.code, "INVALID_INPUT");
+                assert!(error.message.contains("object count"), "{}", error.message);
+                assert_eq!(std::fs::read(&output).unwrap(), bytes);
+                assert_eq!(std::fs::read_dir(&directory.0).unwrap().count(), 3);
+            }
+        }
+    }
+    // The source's tree order differs from object emission order and straddles
+    // a leaf boundary. Parents must be assigned in page order before import.
+    let mixed = directory.0.join("mixed.pdf");
+    let mut source = lopdf::Document::load_mem(&minimal_pdf_with_width(400)).unwrap();
+    let original_page = source.get_pages()[&1];
+    let pages = source.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap();
+    let mut new_page = source.get_object(original_page).unwrap().as_dict().unwrap().clone();
+    new_page.set("MediaBox", vec![0.into(), 0.into(), 612.into(), 792.into()]);
+    let later_id = source.add_object(new_page);
+    let node = source.get_object_mut(pages).unwrap().as_dict_mut().unwrap();
+    node.set("Kids", vec![lopdf::Object::Reference(later_id), lopdf::Object::Reference(original_page)]);
+    node.set("Count", 2);
+    source.save(&mixed).unwrap();
+    let mut inputs = vec![&first; 127];
+    inputs.push(&mixed);
+    let limits = BulkMergeLimits::conservative(128, 4096, 1024 * 1024, 1024, 129, 1024 * 1024, 1024 * 16, 1024 * 1024, 1024 * 1024);
+    merge_files_to_path_with_receipt(&inputs, &output, true, limits, &cancelled).unwrap();
+    let mut widths = vec![400; 127];
+    widths.extend([612, 400]);
+    assert_bounded_page_tree(&lopdf::Document::load(&output).unwrap(), &widths);
+}
+
 #[test]
 fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default() {
     let root = std::env::temp_dir().join(format!("yampdf-file-worker-{}", std::process::id()));
@@ -954,6 +1047,7 @@ fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default()
     let legacy: Value = serde_json::from_slice(&successful_payload(opted, "json")).unwrap();
     assert_eq!(legacy, result);
     let before = std::fs::read(&output).unwrap();
+    assert_bounded_page_tree(&lopdf::Document::load_mem(&before).unwrap(), &[400, 600]);
     let inspected = successful_payload(
         json!({"contractVersion": 0, "operation": "inspect", "inputs": [&output]}),
         "json",
