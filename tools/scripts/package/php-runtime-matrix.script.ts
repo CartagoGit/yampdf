@@ -62,7 +62,7 @@ try {
 	}
 	writeFileSync(join(consumer, 'composer.json'), JSON.stringify({
 		name: 'fixture/php-runtime-consumer',
-		repositories: [{ 'packagist.org': false }, { type: 'vcs', url: '/work/repo' }],
+		repositories: [{ 'packagist.org': false }, { type: 'vcs', url: repository }],
 		require: { 'yampdf/yampdf': manifest.version },
 	}, null, 2));
 	run('git', ['init', '-q', '-b', 'main'], repository);
