@@ -155,11 +155,13 @@ try {
 		}
 	};
 	const start = performance.now();
+	let sampledSetupRss = process.memoryUsage().rss;
 	try {
 		writePacked(manifest);
 		let batch: Uint8Array[] = [];
 		for (let index = 0; index < count; index++) {
 			const bytes = fileStressPdfFixture(workload, index);
+			if (index % 1024 === 0) sampledSetupRss = Math.max(sampledSetupRss, process.memoryUsage().rss);
 			length.writeUInt32BE(bytes.byteLength); corpusHash.update(length).update(bytes); framed.update(bytes);
 			expectationsHash.update(`${JSON.stringify(fileStressPageExpectation(workload, index))}\n`);
 			if (offsets) offsets[index] = manifest.byteLength + logicalBytes;
@@ -182,11 +184,12 @@ try {
 		packedLease = { bytes: packedInfo.size, allocatedBytes: packedInfo.blocks * 512, indexBytes: offsets.byteLength, sourceFilesRead: 0, sourceBytesRead: 0, manifestBytes: manifest.byteLength, materializationMs: 0 };
 	}
 	const setupMs = performance.now() - start;
+	sampledSetupRss = Math.max(sampledSetupRss, process.memoryUsage().rss);
 	requireProof(logicalBytes === receipt.corpus.logicalBytes && corpusHash.digest('hex') === receipt.corpus.corpusSha256 && framed.digest('hex') === receipt.framed.sha256 && receipt.framed.sha256 === receipt.generation.sourceSha256 && logicalBytes + manifest.byteLength === receipt.framed.bytes, 'Regenerated source corpus identity mismatch');
 	requireProof(expectationsHash.digest('hex') === await fileDigest(join(retained, 'expectations.jsonl')), 'Retained semantic expectations differ');
 	const block = statfsSync(scratch).bsize;
 	const lease = { stagedFiles: staged.size, stagedBytes, allocatedBytes, expectedFullLeaseFiles: count, expectedFullLeaseLogicalBytes: logicalBytes, estimatedFullAllocatedDataBytes: sizes.reduce((sum, item) => sum + Math.ceil(item.size / block) * block, 0), filesystemBlockBytes: block, estimateExcludesDirectoryMetadata: true, packedStore: packedLease };
-	result.admission = { originalSha256: originalDigest, sourceSha256: receipt.framed.sha256, workload: receipt.workloadId, pinned, workerSha256: await fileDigest(worker), setupMs, lease };
+	result.admission = { originalSha256: originalDigest, sourceSha256: receipt.framed.sha256, workload: receipt.workloadId, pinned, workerSha256: await fileDigest(worker), setupMs, sampledSetupRss, lease };
 	result.fallback = { unsupported: ['arbitrary/unverified source graph', 'multi-page source spans without exact receipt', 'links outside verified source-local page mapping', 'global AcroForm calculations, dependencies or XFA', 'signature-preserving editing', 'encryption'], fullOriginalExport: true, productionTransportChanged: false };
 	result.retainedBaseline = { first: receipt.browserTiming, deep: receipt.deepJump, source: 'prior exact retained real browser publication' };
 	const expiresAt = Date.now() + 10 * 60_000;
