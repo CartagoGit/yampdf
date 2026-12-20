@@ -2,7 +2,7 @@
 id: c-e6ddaec7
 title: "Record verified npm 0.16.2 and Composer 0.14.0 publications"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ PR77 main75a28ef2 produced project0.39.0, TS0.16.2 and PHP0.14.0. OIDC npm run50
 - global_gate: none
 
 ### S1 — Record verified exact registry identities and consumer evidence
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [c-11d06467, c-d70eadb7, x-4e6e56f2]
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/npm-0.16.2-php-0.14.0-publication.md`
 - **Gate**: type
@@ -38,6 +38,9 @@ PR77 main75a28ef2 produced project0.39.0, TS0.16.2 and PHP0.14.0. OIDC npm run50
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.39.0 ts/v0.16.2 50680590308 1` and `bun tools/scripts/release/engine/record-packagist.script.ts --live --tag=v0.39.0 --consumer-proof=FILE --record` with actual proof; verify exact versions, main commit, prior history and independent consumer proofs."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts tools/scripts/release/engine/tests/record-packagist.spec.ts` and `bun run validate` and `git diff --check`; confirm registry projection and no write operations."
+- shipped-in: `73fad1026a17`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -47,4 +50,4 @@ PR77 main75a28ef2 produced project0.39.0, TS0.16.2 and PHP0.14.0. OIDC npm run50
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T21:44:14.411Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-e6ddaec7-all/record-v039-publications"}
+- ledger: {"activeMs":159402,"agent":"gpt-6.2-sol","at":"2026-12-20T21:44:14.411Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-e6ddaec7-all/record-v039-publications","wallMs":159402}
