@@ -31,8 +31,10 @@ the entire command; pruning takes the same lock nonblocking and rechecks the
 policy under it. A busy target is preserved even if its owner record looks dead.
 One bounded Linux process snapshot per inventory protects targets used by
 orphaned Cargo/compiler processes through either arguments or `CARGO_TARGET_DIR`,
-including relative environment paths resolved against that process’s working
-directory. The under-lock policy check takes a fresh snapshot. Only relevant
+including split/joined `--target-dir` arguments and relative paths resolved
+against that process’s working directory. The under-lock policy check takes a
+fresh snapshot; a final fresh process snapshot follows tree preflight immediately
+before deletion. Only relevant
 cache identities are retained; environments, other keys and secret values are
 never included in inventory, diagnostics or evidence. Unreadable or oversized
 same-user compiler records preserve targets rather than implying inactivity.

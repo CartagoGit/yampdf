@@ -141,3 +141,28 @@ linuxTest('a marked target made accessible to other users becomes unknown and is
  expect(entry?.state).toBe('unknown');
  expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
 }));
+
+
+linuxTest('split and joined target-dir arguments resolve relative to the compiler cwd', async () => {
+ const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-relative-argument-'));
+ let child: ReturnType<typeof Bun.spawn> | undefined;
+ try {
+  for (const n of [1, 2, 3]) markRepositoryCache(root, 'all-targets', key(n), false, n);
+  const target = join(cacheRoot(root, 'all-targets'), key(1));
+  const relative = `.cache/yampdf/all-targets/${key(1)}`;
+  for (const args of [['--target-dir', relative], ['--target-dir', target], [`--target-dir=${relative}`]]) {
+   child = Bun.spawn([process.execPath, '-e', "console.log('ready'); await Bun.sleep(30000)", '--', ...args], {
+    cwd: root, stdout: 'pipe', detached: true,
+   });
+   if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected process witness');
+   const reader = child.stdout.getReader(); await reader.read(); reader.releaseLock();
+   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('active');
+   expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
+   process.kill(-child.pid, 'SIGKILL'); await child.exited; child = undefined;
+   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+  }
+ } finally {
+  if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; }
+  rmSync(root, { recursive: true, force: true });
+ }
+});

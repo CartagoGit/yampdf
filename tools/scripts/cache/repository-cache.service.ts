@@ -157,11 +157,18 @@ function processSnapshot(root: string): ProcessSnapshot {
 			if (/^State:\s+[ZX]\b/m.test(status)) continue;
 			if (!userIds.slice(1).some(value => Number(value) === uid())) continue;
 			const command = boundedProcessRecord(`/proc/${pid}/cmdline`);
-			for (const argument of command.toString().split('\0')) {
+			const arguments_ = command.toString().split('\0');
+			const resolveProcessTarget = (value: string) => {
+				if (!value) throw new Error('Empty compiler target argument');
+				return value.startsWith('/') ? value : resolve(readlinkSync(`/proc/${pid}/cwd`), value);
+			};
+			for (let index = 0; index < arguments_.length; index++) {
+				const argument = arguments_[index]!;
 				if (argument.startsWith('/')) rememberTarget(argument);
-				else if (argument.startsWith('--target-dir=')) {
-					const value = argument.slice('--target-dir='.length);
-					rememberTarget(resolve(readlinkSync(`/proc/${pid}/cwd`), value));
+				else if (argument === '--target-dir') {
+					rememberTarget(resolveProcessTarget(arguments_[++index] ?? ''));
+				} else if (argument.startsWith('--target-dir=')) {
+					rememberTarget(resolveProcessTarget(argument.slice('--target-dir='.length)));
 				}
 			}
 			let environment: Buffer;
@@ -321,6 +328,9 @@ export function pruneLockedRepositoryEntry(root: string, kind: CacheKind, key: s
 	const owner = marker(root, kind, key);
 	if (!owner || active(owner)) return false;
 	treeBytes(entry.path);
+	// Tree preflight can take time. Recheck process use immediately before
+	// deletion while the stable entry lock is still held by the caller.
+	if (kind === 'all-targets' && targetProcessActive(entry.path, processSnapshot(root))) return false;
 	rmSync(entry.path, { recursive: true });
 	return true;
 }
