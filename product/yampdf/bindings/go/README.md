@@ -1,19 +1,25 @@
 # YamPdf Go SDK
 
-Create a client with the path to the native worker from the YamPdf archive.
-The worker can also be selected with `YAMPDF_WORKER`. Importing the package
-has no effect on the process or filesystem.
+Install using Go modules from the public module proxy and checksum database:
+
+```sh
+go get github.com/CartagoGit/yampdf/product/yampdf/bindings/go
+```
+
+Import `github.com/CartagoGit/yampdf/product/yampdf/bindings/go` as `yampdf`. The module has an independent version; pin an exact managed SDK release with `@vVERSION`. The native worker is selected automatically for the consumer platform.
+
+Create a client with `yampdf.Config{}`. Importing and creating a client are inert. The first valid operation downloads the single certified worker for the current supported platform. A user-local verified cache supports subsequent operations and offline use. The cache rejects unsafe ownership, writable ancestors and symbolic links. Independent processes may download concurrently and activate only a complete verified worker. Explicit WorkerPath, YAMPDF_WORKER and an adjacent worker retain priority.
 
 ```go
-client, err := yampdf.New(yampdf.Config{WorkerPath: "/opt/yampdf/yampdf-worker"})
+client, err := yampdf.New(yampdf.Config{})
 if err != nil {
     return err
 }
-merged, err := client.MergeBytes(ctx, [][]byte{first, second})
+rendered, err := client.Render(ctx, yampdf.Job{"html": "<p>Hello YamPdf</p>", "size": "A5"})
 if err != nil {
     return err
 }
-_, err = client.Save(ctx, merged, "/absolute/path/output.pdf", false)
+_, err = client.Save(ctx, rendered, "/absolute/path/output.pdf", false)
 return err
 ```
 
@@ -23,7 +29,7 @@ HTML render provisions the exact verified browser and reuses its cache.
 An explicit approved browser is optional. Offline use of the managed browser
 needs a warmed verified cache. Recognized source checkouts and older workers
 retain their own policy.
-The SDK still requires the local worker configured above.
+PDF-only operations provision only the native worker; the core provisions the browser separately when HTML rendering is needed.
 Use `errors.As` with `*yampdf.Diagnostic` for a stable error code.
 
 The current native distribution and cancellation checks target Linux x64.

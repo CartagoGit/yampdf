@@ -6,6 +6,38 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.41.0] - 2026-12-20
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Go SDK 0.2.9. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK 0.2.9. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK 0.3.2. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf package downloads 0.1.10. See [component changelog](apps/downloads/CHANGELOG.md).
+
+### Added
+
+- Lazily provision certified native worker
+- Adopt managed worker on first render
+- Lazily provision certified managed workers
+- Enable ledger-versioned public module and exact consumer qualification
+
+### Changed
+
+- Clarify independent consumer probe lifecycle
+
+### Fixed
+
+- Reject replaceable cache ancestors
+- Include managed provider in all SDK build paths
+- Reject unsafe cached executable permissions and Windows ancestors
+- Secure cache roots and prove first PDF-only operation
+- Verify managed first-use worker and installed package lifecycle
+- Enforce cache ownership and ACL safety
+- Provision native worker for first valid PDF operation
+- Enforce managed worker cache ownership and ACL safety
+- Reproduce certified wheel and source archive bytes
+
 ## [0.40.0] - 2026-12-20
 
 Lifecycle stage: pre-alpha.
