@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, processSnapshot, pruneRepositoryCaches } from './repository-cache.service.ts';
+import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createRepositoryFixture, inventoryRepositoryCaches, markRepositoryCache, processSnapshot, pruneRepositoryCaches, releaseRepositoryFixture } from './repository-cache.service.ts';
 const script = join(import.meta.dir, 'repository-cache.script.ts');
 const linuxTest = test.skipIf(process.platform !== 'linux');
 const key = (n: number) => n.toString(16).padStart(64, '0');
@@ -203,11 +203,25 @@ linuxTest('registry candidate ownership is commit-scoped and does not adopt exis
  expect(() => markRepositoryCache(root, 'registry-candidates', unknown, false)).toThrow('unmarked');
 }));
 
+linuxTest('fixture release is restricted to an existing owned path from this process', () => fixture(root => {
+ const unknown = join(cacheRoot(root, 'generated-test-tmp'), 'fixture-00000000-0000-0000-0000-000000000000');
+ expect(() => releaseRepositoryFixture(unknown)).toThrow('unknown or foreign');
+ expect(existsSync(unknown)).toBe(false);
+ const owned = createRepositoryFixture(root);
+ releaseRepositoryFixture(owned);
+ expect(JSON.parse(readFileSync(join(owned, CACHE_OWNER_FILE), 'utf8')).active).toBe(false);
+ const markerPath = join(owned, CACHE_OWNER_FILE);
+ const marker = JSON.parse(readFileSync(markerPath, 'utf8'));
+ writeFileSync(markerPath, JSON.stringify({ ...marker, pid: process.pid + 1 }));
+ expect(() => releaseRepositoryFixture(owned)).toThrow('unknown or foreign');
+}));
+
 linuxTest('a live child user-data-dir protects an owned fixture', async () => {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-browser-child-'));
  let child: ReturnType<typeof Bun.spawn> | undefined;
  try {
   const fixturePath = createRepositoryFixture(root);
+  releaseRepositoryFixture(fixturePath, Date.now() - 2 * CACHE_POLICY.graceMs);
   child = Bun.spawn([process.execPath, '-e', "console.log('ready'); await Bun.sleep(30000)", `--user-data-dir=${fixturePath}`], { stdout: 'pipe', detached: true });
   if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected process witness');
   const reader = child.stdout.getReader(); await reader.read(); reader.releaseLock();

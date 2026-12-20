@@ -301,11 +301,15 @@ export function createRepositoryFixture(root: string, sharedRepository = true): 
 
 /** Mark a fixture idle after its child processes have been stopped. */
 export function releaseRepositoryFixture(path: string, now = Date.now()): void {
-	const fixtureRoot = dirname(dirname(dirname(dirname(resolve(path)))));
-	const key = basename(path);
-	if (!keyValid('generated-test-tmp', key) || markRepositoryCache(fixtureRoot, 'generated-test-tmp', key, false, now) !== resolve(path)) {
-		throw new Error(`Refusing to release an unknown repository fixture ${path}`);
+	const directory = resolve(path);
+	const fixtureRoot = dirname(dirname(dirname(dirname(directory))));
+	const key = basename(directory);
+	const owner = keyValid('generated-test-tmp', key) && join(cacheRoot(fixtureRoot, 'generated-test-tmp'), key) === directory
+		? marker(fixtureRoot, 'generated-test-tmp', key) : null;
+	if (!owner || owner.pid !== process.pid || owner.processIdentity !== repositoryProcessIdentity(process.pid)) {
+		throw new Error(`Refusing to release an unknown or foreign repository fixture ${path}`);
 	}
+	markRepositoryCache(fixtureRoot, 'generated-test-tmp', key, false, now);
 }
 
 export function inventoryRepositoryCaches(root: string, current?: string, now = Date.now()): CacheEntry[] {
