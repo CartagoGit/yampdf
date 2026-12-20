@@ -7,7 +7,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -57,7 +57,11 @@ function targetForPlatform(): string {
 
 function optional(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv): { output: string; available: boolean } {
 	const result = spawnSync(command, [...args], { cwd, env, encoding: 'utf8', timeout: 30_000, maxBuffer: 1024 * 1024 });
-	if (result.error || result.status !== 0) return { output: '', available: false };
+	if (result.error) {
+		if ((result.error as NodeJS.ErrnoException).code === 'ENOENT') return { output: '', available: false };
+		throw result.error;
+	}
+	if (result.status !== 0) throw new Error(`${command} failed: ${result.stderr.trim()}`);
 	return { output: result.stdout.trim(), available: true };
 }
 
@@ -72,7 +76,7 @@ try {
 	const manifest = JSON.parse(readFileSync(join(repository, 'product/yampdf/bindings/php/composer.json'), 'utf8')) as { version: string };
 	const workerManifestPath = join(repository, 'product/yampdf/bindings/php/src/worker-assets.json');
 	const workerManifest = JSON.parse(readFileSync(workerManifestPath, 'utf8')) as {
-		releaseTag: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
+		releaseTag: string; revision: string; coreVersion: string; assets: Array<{ target: string; filename: string; bytes: number; sha256: string }>;
 	};
 	const workerRevision = run('git', ['rev-parse', `${workerManifest.releaseTag}^{commit}`], repository);
 	if (workerRevision !== workerManifest.revision) throw new Error('Adopted worker manifest revision does not match its release tag');
@@ -114,28 +118,30 @@ require ${JSON.stringify(join(consumer, 'vendor/autoload.php'))};
 $pdf = \YamPdf\render(['html' => '<main>PHP RUNTIME MATRIX COLD</main>', 'size' => 'A5']);
 if (!is_string($pdf) || substr($pdf, 0, 5) !== '%PDF-') { exit(18); }
 file_put_contents(${JSON.stringify(join(consumer, 'default.pdf'))}, $pdf);
+$info = \\YamPdf\\inspect(${JSON.stringify(join(consumer, 'default.pdf'))});
+if (($info['pages'] ?? 0) !== 1 || abs(($info['boxesMm'][0]['w'] ?? 0) - 148) > 1 || abs(($info['boxesMm'][0]['h'] ?? 0) - 210) > 1) { exit(20); }
 `);
 	run(php, [phpScript], consumer, env);
 	const pdf = join(consumer, 'default.pdf');
 	const pdfBytes = readFileSync(pdf);
 	if (pdfBytes.length < 5 || pdfBytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('Default render did not produce a PDF');
-	const workerCache = join(consumer, '.cache/yampdf/workers');
+	const managedRoot = join(cache, 'yampdf');
+	const workerCache = join(managedRoot, 'workers');
 	const downloadedWorkers = filesUnder(workerCache).filter((path) => path.includes('yampdf-worker-'));
 	if (downloadedWorkers.length !== 1) throw new Error(`Expected one managed worker, found ${downloadedWorkers.length}`);
 	const installedWorker = downloadedWorkers[0]!;
-	const workerAsset = workerManifest.assets.find((asset) => asset.filename === installedWorker.split(/[\\/]/u).pop());
-	if (!workerAsset || statSize(installedWorker) !== workerAsset.bytes || digest(installedWorker) !== workerAsset.sha256) {
+	if (installedWorker.split(/[\\/]/u).pop() !== workerAsset.filename || statSize(installedWorker) !== workerAsset.bytes || digest(installedWorker) !== workerAsset.sha256) {
 		throw new Error('Managed worker differs from the certified worker manifest');
 	}
-	const lockFiles = filesUnder(join(consumer, '.cache/yampdf/engine')).filter((path) => path.endsWith('engine.lock.json'));
+	const engineCache = join(managedRoot, 'engine');
+	const lockFiles = filesUnder(engineCache).filter((path) => path.endsWith('engine.lock.json'));
 	if (lockFiles.length !== 1) throw new Error(`Expected one managed engine activation, found ${lockFiles.length}`);
 	const lockPath = lockFiles[0]!;
 	const activation = JSON.parse(readFileSync(lockPath, 'utf8')) as { version: string; sha256: string; binarySha256: string };
-	const toolchain = JSON.parse(readFileSync(join(root, 'product/yampdf/core/toolchain/chrome-headless-shell.json'), 'utf8')) as { version: string; targets: Record<string, { sha256: string }> };
-	if (activation.version !== toolchain.version || !Object.values(toolchain.targets).some((target) => target.sha256 === activation.sha256)) {
+	if (activation.version !== toolchain.version || activation.sha256 !== browserTarget.sha256) {
 		throw new Error('Managed engine activation does not match the checked-in browser pin');
 	}
-	const engineBinaries = filesUnder(join(consumer, '.cache/yampdf/engine')).filter((path) => !path.endsWith('engine.lock.json'));
+	const engineBinaries = filesUnder(engineCache).filter((path) => !path.endsWith('engine.lock.json'));
 	const engineExecutable = engineBinaries.find((path) => digest(path) === activation.binarySha256);
 	if (!engineExecutable) throw new Error('Managed engine activation binary digest does not match any isolated executable');
 	const lockBeforeWarm = readFileSync(lockPath, 'utf8');
@@ -150,8 +156,9 @@ file_put_contents(${JSON.stringify(join(consumer, 'warm.pdf'))}, $pdf);
 	const warmEnv = { ...env, YAMPDF_OFFLINE: '1' };
 	run(php, [warmScript], consumer, warmEnv);
 	if (!existsSync(join(consumer, 'warm.pdf')) || readFileSync(lockPath, 'utf8') !== lockBeforeWarm) throw new Error('Warm offline render changed the managed activation');
-	const qpdf = spawnSync('qpdf', ['--check', pdf], { encoding: 'utf8', timeout: 30_000 });
-	if (qpdf.error === undefined && qpdf.status !== 0) throw new Error(`qpdf rejected default render: ${qpdf.stderr.trim()}`);
+	optional('qpdf', ['--check', pdf], consumer, env);
+	const pdftotext = optional('pdftotext', [pdf, '-'], consumer, env);
+	if (pdftotext.available && !pdftotext.output.includes('PHP RUNTIME MATRIX COLD')) throw new Error('pdftotext text oracle failed');
 	const runtime = run(php, ['-r', 'echo PHP_VERSION;'], consumer, env);
 	const receipt = {
 		schemaVersion: 1,
@@ -159,7 +166,7 @@ file_put_contents(${JSON.stringify(join(consumer, 'warm.pdf'))}, $pdf);
 		runtime,
 		phpExecutable: php,
 		platform: process.platform + '-' + process.arch,
-		composerSourceRevision: revision,
+		composerSourceRevision: sourceCommit,
 		workerSha256: workerAsset.sha256,
 		pdfSha256: digest(pdf),
 		pdfBytes: pdfBytes.length,
@@ -167,6 +174,7 @@ file_put_contents(${JSON.stringify(join(consumer, 'warm.pdf'))}, $pdf);
 		engine: 'managed-manifest-default',
 		engineActivation: { version: activation.version, archiveSha256: activation.sha256, binarySha256: activation.binarySha256, lockPath: lockPath.replace(consumer, '<consumer>'), executablePath: engineExecutable.replace(consumer, '<consumer>') },
 		warmOffline: true,
+		warmIsolation: 'offline-policy-and-managed-cache-reuse; host network isolation not independently asserted',
 	};
 	writeFileSync(process.env.YAMPDF_RUNTIME_RECEIPT ?? join(root, '.cache/yampdf/php-runtime-matrix.json'), JSON.stringify(receipt, null, 2));
 	console.log(JSON.stringify(receipt, null, 2));

@@ -16,14 +16,19 @@ test('PHP runtime matrix declares the empirical version and platform lanes', asy
 test('PHP matrix proof installs the local Composer fixture and verifies default output', async () => {
 	const script = await readFile(join(root, 'tools/scripts/package/php-runtime-matrix.script.ts'), 'utf8');
 	for (const evidence of [
-		"composer, ['install'",
-		"packageRow?.source?.reference !== revision",
-		"workerManifest.releaseTag !== expectedWorkerTag",
-		"digest(installedWorker) !== workerAsset.sha256",
+		"run(composerCommand, ['install'",
+		"packageRow?.source?.reference !== sourceCommit",
+		"git', ['clone', '--quiet', '--no-hardlinks'",
+		"workerRevision !== workerManifest.revision",
+		"activation.sha256 !== browserTarget.sha256",
 		"pdfBytes.subarray(0, 5)",
+		"YamPdf\\\\inspect",
+		"warmIsolation: 'offline-policy-and-managed-cache-reuse",
 		"workerTransport: 'managed-manifest-default'",
 		"warmOffline: true",
 	]) expect(script).toContain(evidence);
+	expect(script).not.toContain('YAMPDF_EXPECTED_WORKER_TAG');
+	expect(script).not.toContain('YAMPDF_EXPECTED_CORE_VERSION');
 	expect(script).toContain('--no-scripts');
 	expect(script).toContain('--no-plugins');
 	expect(script).toContain('delete env.YAMPDF_ENGINE');
