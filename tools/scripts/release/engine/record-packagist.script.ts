@@ -100,7 +100,7 @@ export async function preparePackagistRecord(root: string, projectTag?: string, 
 		const existing = receipts.php;
 		if (existing?.version === receipt.version && existing.commit !== receipt.commit) throw new Error('Existing PHP publication receipt conflicts with immutable source');
 		// Re-observing identical bytes does not replace the first verified receipt.
-		if (!(existing?.version === receipt.version && existing.commit === receipt.commit && existing.bodySha256 === receipt.bodySha256 && (!defaultConsumer || JSON.stringify(existing.publicDefaultConsumer) === JSON.stringify(receipt.publicDefaultConsumer)))) receipts.php = receipt;
+		if (!(existing?.version === receipt.version && existing.commit === receipt.commit && existing.bodySha256 === receipt.bodySha256 && (!defaultConsumer || JSON.stringify(existing.publicDefaultConsumer) === JSON.stringify({ protocol: 'public-consumer-checkpoint-v1', ...defaultConsumer })))) receipts.php = receipt;
 		const history = ledger.publicationHistory ??= {};
 		const phpHistory = history.php ??= {};
 		if (existing?.version && !phpHistory[existing.version]) phpHistory[existing.version] = existing;
