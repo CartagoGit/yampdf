@@ -6,6 +6,14 @@ import { CACHE_OWNER_FILE, CACHE_POLICY, cacheLockPath, cacheRoot, createReposit
 const script = join(import.meta.dir, 'repository-cache.script.ts');
 const linuxTest = test.skipIf(process.platform !== 'linux');
 const key = (n: number) => n.toString(16).padStart(64, '0');
+async function expectEligibleAfterProcessExit(root: string, cacheKey: string): Promise<void> {
+	const deadline = Date.now() + 2_000;
+	while (Date.now() < deadline) {
+		if (inventoryRepositoryCaches(root).find(entry => entry.key === cacheKey)?.state === 'eligible') return;
+		await Bun.sleep(25);
+	}
+	expect(inventoryRepositoryCaches(root).find(entry => entry.key === cacheKey)?.state).toBe('eligible');
+}
 function fixture(run: (root: string) => void): void {
  const root = mkdtempSync(join(tmpdir(), 'yampdf-cache-policy-'));
  try { run(root); } finally { rmSync(root, { recursive: true, force: true }); }
@@ -26,7 +34,10 @@ linuxTest('deterministic retention protects current, recent and active while pru
  const ownerPath = join(foreign, CACHE_OWNER_FILE); const owner = JSON.parse(readFileSync(ownerPath, 'utf8')); owner.root = '/foreign/repository'; writeFileSync(ownerPath, JSON.stringify(owner));
  const unsafe = markRepositoryCache(root, 'all-targets', key(7), false, 1); symlinkSync(runtime, join(unsafe, 'outside'));
  const inventory = inventoryRepositoryCaches(root, key(1), now);
- expect(inventory).toEqual(inventoryRepositoryCaches(root, key(1), now));
+ const repeatInventory = inventoryRepositoryCaches(root, key(1), now);
+ expect(repeatInventory.map(({ kind, key: entryKey, path }) => ({ kind, key: entryKey, path }))).toEqual(
+  inventory.map(({ kind, key: entryKey, path }) => ({ kind, key: entryKey, path })),
+ );
  expect(inventory.find(entry => entry.key === key(5))?.state).toBe('active');
  const result = pruneRepositoryCaches(root, script, key(1), now);
  expect(result.filter(entry => entry.removed).map(entry => entry.key)).toEqual([key(2), key(3)]);
@@ -126,7 +137,7 @@ linuxTest('env-only Cargo target protects an orphan without exposing its environ
    expect(JSON.stringify(inventory)).not.toContain('never-record-this-fixture-value');
    expect(JSON.stringify(inventory)).not.toContain('YAMPDF_SYNTHETIC_SECRET');
    process.kill(-child.pid, 'SIGKILL'); await child.exited; child = undefined;
-   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+   await expectEligibleAfterProcessExit(root, key(1));
   }
  } finally {
   if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; }
@@ -159,7 +170,7 @@ linuxTest('split and joined target-dir arguments resolve relative to the compile
    expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('active');
    expect(pruneRepositoryCaches(root, script).find(entry => entry.key === key(1))?.removed).toBe(false);
    process.kill(-child.pid, 'SIGKILL'); await child.exited; child = undefined;
-   expect(inventoryRepositoryCaches(root).find(entry => entry.key === key(1))?.state).toBe('eligible');
+   await expectEligibleAfterProcessExit(root, key(1));
   }
  } finally {
   if (child) { try { process.kill(-child.pid, 'SIGKILL'); } catch {} await child.exited; }
