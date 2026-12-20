@@ -2,7 +2,7 @@
 id: c09142
 title: "Recolor the editor chrome of this workspace with a dark burgundy palette"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-20
@@ -31,13 +31,16 @@ The owner asked for it directly on 2026-12-20: the purple Peacock palette made t
 - global_gate: none
 
 ### S1 — Recolor the workspace editor chrome in burgundy
-- **Status**: pending
+- **Status**: review
 - **Files**: `.vscode/settings.json`
 - **Gate**: none
 - **Decisions**: Only the Peacock accent and the workbench.colorCustomizations keys change; the base color theme is left to the owner.
 - acceptance:
   - "Run `node -e "JSON.parse(require('fs').readFileSync('.vscode/settings.json','utf8'))"`: the file parses as JSON."
   - "Run `bun run validate`: the gate passes and the file keeps the files.associations, files.watcherExclude, search.exclude and files.exclude entries it had before."
+- shipped-in: `744e676da19a`
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ## acceptance
 
@@ -47,4 +50,4 @@ The owner asked for it directly on 2026-12-20: the purple Peacock palette made t
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"minimax-m3.1-flash","at":"2026-12-20T13:06:13.246Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"phase":"create","unit":"wip/create/minimax-m3.1-flash/c09142-all/editor-theme-burgundy"}
+- ledger: {"activeMs":118773,"agent":"minimax-m3.1-flash","at":"2026-12-20T13:06:13.246Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/minimax-m3.1-flash/c09142-all/editor-theme-burgundy","wallMs":118773}
