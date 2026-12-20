@@ -621,6 +621,16 @@ fn managed_admission_validates_jobs_before_engine_selection() {
         let header = header_of(&yampdf::worker_service::handle(&input.to_string(), None));
         assert_eq!(header["code"], "INVALID_INPUT", "{header}");
     }
+    let repeat = |output: &PathBuf, overwrite| serde_json::json!({
+        "contractVersion": 0, "operation": "repeat", "enginePolicy": "managed", "html":"<p>a</p>",
+        "repeat": {"count": 1, "allowLargeOutput": true}, "outputPath": output, "overwrite": overwrite,
+    });
+    let missing_parent = cache.home.join("missing-parent/output.pdf");
+    let header = header_of(&yampdf::worker_service::handle(&repeat(&missing_parent, false).to_string(), None));
+    assert_eq!(header["code"], "RESOURCE_MISSING", "{header}");
+    let header = header_of(&yampdf::worker_service::handle(&repeat(&cache.home, true).to_string(), None));
+    assert_eq!(header["code"], "IO_ERROR", "{header}");
+    assert!(header["message"].as_str().unwrap().contains("directory"));
     let valid = serde_json::json!({"contractVersion": 0, "operation": "render", "enginePolicy": "managed", "html":"<p>a</p>"});
     let header = header_of(&yampdf::worker_service::handle(&valid.to_string(), None));
     assert_eq!(header["code"], "ENGINE_UNAVAILABLE", "{header}");

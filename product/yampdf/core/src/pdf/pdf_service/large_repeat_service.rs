@@ -115,10 +115,16 @@ pub(crate) fn preflight_repeat_destination(output: &Path, overwrite: bool) -> Re
     if !parent.is_dir() {
         return Err(error(RESOURCE_MISSING, format!("output directory does not exist: {}", parent.display())));
     }
-    if !overwrite && output.exists() {
-        return Err(YamPdfError::new(IO_ERROR, "save", format!(
+    match fs::symlink_metadata(output) {
+        Ok(_) if !overwrite => return Err(YamPdfError::new(IO_ERROR, "save", format!(
             "refusing to overwrite existing file (pass overwrite:true): {}", output.display(),
-        )));
+        ))),
+        Ok(metadata) if metadata.is_dir() => return Err(YamPdfError::new(IO_ERROR, "save", format!(
+            "output path is a directory: {}", output.display(),
+        ))),
+        Ok(_) => {},
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {},
+        Err(error) => return Err(YamPdfError::new(IO_ERROR, "save", format!("inspect output: {error}"))),
     }
     Ok(parent)
 }
