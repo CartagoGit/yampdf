@@ -26,7 +26,7 @@ mod bulk_merge_form_service;
 pub(super) use bulk_merge_form_service::copy_unsigned_signing_form;
 #[path = "pdf_service/bulk_merge_service.rs"]
 mod bulk_merge_service;
-pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
+pub use bulk_merge_service::{BulkMergeLimits, FileMergeReceipt, merge_files_to_path, merge_files_to_path_with_receipt};
 #[path = "pdf_service/large_repeat_service.rs"]
 mod large_repeat_service;
 pub use large_repeat_service::{LargeRepeatLimits, LargeRepeatResult, repeat_to_path};

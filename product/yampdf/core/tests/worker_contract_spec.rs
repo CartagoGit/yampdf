@@ -597,6 +597,18 @@ fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default()
         std::path::Path::new(result["path"].as_str().unwrap()),
         output.canonicalize().unwrap()
     );
+    assert_eq!(result, json!({"path": output.canonicalize().unwrap()}));
+    let mut opted = job.clone();
+    opted["includeFileMergeReceipt"] = json!(true);
+    opted["overwrite"] = json!(true);
+    let receipt: Value = serde_json::from_slice(&successful_payload(opted.clone(), "json")).unwrap();
+    let before = std::fs::read(&output).unwrap();
+    assert_eq!(receipt, json!({
+        "path": output.canonicalize().unwrap(), "pages": 2, "byteLength": before.len()
+    }));
+    opted["includeFileMergeReceipt"] = json!(false);
+    let legacy: Value = serde_json::from_slice(&successful_payload(opted, "json")).unwrap();
+    assert_eq!(legacy, result);
     let before = std::fs::read(&output).unwrap();
     let inspected = successful_payload(
         json!({"contractVersion": 0, "operation": "inspect", "inputs": [&output]}),
@@ -614,6 +626,7 @@ fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default()
 
     let mut invalid_late = job;
     invalid_late["overwrite"] = json!(true);
+    invalid_late["includeFileMergeReceipt"] = json!(true);
     let invalid = root.join("invalid.pdf");
     std::fs::write(&invalid, b"%PDF-1.4\nbroken").unwrap();
     invalid_late["filePaths"] = json!([first, invalid]);
@@ -632,12 +645,20 @@ fn file_merge_diagnoses_malformed_requests_before_io() {
         ("outputPath", json!(null)),
         ("deadlineMs", json!(600001)),
         ("overwrite", json!("yes")),
+        ("includeFileMergeReceipt", json!(null)),
+        ("includeFileMergeReceipt", json!("true")),
     ] {
         let mut job = json!({"contractVersion": 0, "operation": "mergeFiles", "filePaths": ["not-read.pdf"], "outputPath": "unused.pdf"});
         job[field] = invalid;
         let (code, diagnostic) = refusal(&job.to_string());
         assert_eq!(code, "INVALID_INPUT");
         assert!(diagnostic.contains(field), "{diagnostic}");
+    }
+    for value in [json!(false), json!(true)] {
+        let job = json!({"contractVersion": 0, "operation": "merge", "inputs": ["not-read.pdf"], "includeFileMergeReceipt": value});
+        let (code, diagnostic) = refusal(&job.to_string());
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(diagnostic.contains("includeFileMergeReceipt"), "{diagnostic}");
     }
 }
 

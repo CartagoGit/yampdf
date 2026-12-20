@@ -145,6 +145,7 @@
 		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/arrangePages/inspect/verifySignatures/signPdf/compose: explicit PDF paths." },
 		"discardTaggedStructure": { "type": "boolean", "default": false, "description": "arrangePages only: explicitly discard catalog tagged-structure metadata and page StructParents. Omission refuses tagged PDFs." },
 		"filePaths": { "type": "array", "minItems": 1, "maxItems": 200000, "items": { "type": "string", "minLength": 1 }, "description": "mergeFiles: paths of existing regular PDFs in source order." },
+		"includeFileMergeReceipt": { "type": "boolean", "default": false, "description": "mergeFiles: include native page count and staged output byte length in the path receipt." },
 		"outputPath": { "type": "string", "minLength": 1, "description": "mergeFiles/signPdf/file-backed repeat: local destination path for atomic publication." },
 		"overwrite": { "type": "boolean", "default": false, "description": "mergeFiles/signPdf/file-backed repeat: explicitly replace an existing destination." },
 		"deadlineMs": { "type": "integer", "minimum": 1, "maximum": 600000, "description": "mergeFiles/file-backed repeat: optional shorter cooperative native deadline." },
@@ -213,6 +214,7 @@
 				"not": {
 					"anyOf": [
 						{ "required": ["filePaths"] },
+						{ "required": ["includeFileMergeReceipt"] },
 						{ "required": ["deadlineMs"], "properties": { "operation": { "not": { "const": "repeat" } } } }
 					]
 				}

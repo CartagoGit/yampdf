@@ -8,7 +8,7 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};
-use crate::pdf::pdf_service::{merge_files_to_path, BulkMergeLimits};
+use crate::pdf::pdf_service::{merge_files_to_path_with_receipt, BulkMergeLimits};
 
 pub(super) const OPERATION: &str = "mergeFiles";
 
@@ -78,6 +78,11 @@ pub(super) fn max_input_path_bytes() -> usize {
 }
 
 pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
+    let include_receipt = match job.get("includeFileMergeReceipt") {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(invalid("includeFileMergeReceipt must be a boolean")),
+    };
     let limits = request_limits();
     let resources = &limits.resources;
     if job.get("inputs").is_some() {
@@ -127,7 +132,7 @@ pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
     }
     let mut native = native_limits(limits.max_paths);
     native.max_duration = Duration::from_millis(deadline_ms);
-    let output = merge_files_to_path(
+    let receipt = merge_files_to_path_with_receipt(
         &files,
         Path::new(requested_output),
         overwrite,
@@ -135,7 +140,12 @@ pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
         &AtomicBool::new(false),
     )
     .map_err(|error| YamPdfError::new(error.code, OPERATION, error.message))?;
-    Ok(json!({ "path": output.to_str().unwrap_or(requested_output) }))
+    let path = receipt.path.to_str().unwrap_or(requested_output);
+    if include_receipt {
+        Ok(json!({ "path": path, "pages": receipt.pages, "byteLength": receipt.byte_length }))
+    } else {
+        Ok(json!({ "path": path }))
+    }
 }
 
 fn path(value: &Value, max_bytes: usize) -> Option<&str> {
