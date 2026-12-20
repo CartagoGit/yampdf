@@ -32,6 +32,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: ${{ env.DOCS_REVISION }}
+          fetch-depth: 0
           persist-credentials: false
       - name: Require exact-revision Docs action support
         shell: bash
