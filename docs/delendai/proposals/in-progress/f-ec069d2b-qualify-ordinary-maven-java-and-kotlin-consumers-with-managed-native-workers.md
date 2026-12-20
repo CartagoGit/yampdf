@@ -2,7 +2,7 @@
 id: f-ec069d2b
 title: "Qualify ordinary Maven Java and Kotlin consumers with managed native workers"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: sdk
 date: 2026-12-20
