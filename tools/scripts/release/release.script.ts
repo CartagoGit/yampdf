@@ -9,6 +9,7 @@ import { basename, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { SURFACES } from '../ci/certification.script.ts';
+import { decodeCertificationAudit } from '../ci/certification.service.ts';
 import { tryParseVersion } from './engine/version.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -62,7 +63,11 @@ export function assertCertification(raw: string, expectedSha: string): Certifica
 }
 
 function assertCertificationSurfaces(raw: string, expectedSha: string, expectedSurfaces: readonly string[]): CertificationRecord {
-	const record = parseJson<CertificationRecord>(raw, 'CI certification artifact');
+	const parsed = parseJson<unknown>(raw, 'CI certification artifact');
+	const record = typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+		&& [2, 3].includes((parsed as Record<string, unknown>).version as number)
+		? decodeCertificationAudit(parsed) as unknown as CertificationRecord
+		: parsed as CertificationRecord;
 	const actualSurfaces = Array.isArray(record.surfaces) ? record.surfaces.map((surface) => surface.name).sort() : [];
 	if (record.candidateSha !== expectedSha || record.covered !== true || !Array.isArray(record.surfaces)
 		|| actualSurfaces.length !== expectedSurfaces.length
@@ -213,8 +218,15 @@ function verifyCertification(runner: CommandRunner, candidateSha: string, expect
 	}
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-release-cert-'));
 	try {
-		invoke(runner, 'gh', ['run', 'download', String(run.databaseId),
-			'--name', `yampdf-certification-v1-${run.attempt}`, '--dir', directory]);
+		for (const version of [3, 2, 1]) {
+			try {
+				invoke(runner, 'gh', ['run', 'download', String(run.databaseId),
+					'--name', `yampdf-certification-v${version}-${run.attempt}`, '--dir', directory]);
+				break;
+			} catch (error) {
+				if (version === 1 || !(error instanceof Error) || !/(?:no|could not find|not found).{0,80}artifacts?/iu.test(error.message)) throw error;
+			}
+		}
 		const artifact = findFiles(directory).find((path) => path.endsWith('yampdf-certification.json'));
 		if (!artifact) throw new Error('CI certification artifact does not contain yampdf-certification.json');
 		assertCertificationSurfaces(readFileSync(artifact, 'utf8'), candidateSha, expectedSurfaces);

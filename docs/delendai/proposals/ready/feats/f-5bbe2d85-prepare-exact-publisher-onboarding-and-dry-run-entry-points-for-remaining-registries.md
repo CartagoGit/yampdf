@@ -1,0 +1,57 @@
+---
+id: f-5bbe2d85
+title: "Prepare exact publisher onboarding and dry-run entry points for remaining registries"
+kind: feat
+status: ready
+type: proposal
+track: release
+date: 2026-12-20
+delendai-version: 0.4.35
+createdAt: 2026-12-20T10:26:34.097Z
+---
+
+# f-5bbe2d85 — Prepare exact publisher onboarding and dry-run entry points for remaining registries
+
+## goal
+
+Enable the owner to configure each future package registry from a precise reusable, single-repository publication workflow and rehearse the exact package candidate before any separate registry authorization.
+
+## why
+
+Registry candidate staging already builds verified Python, Rust, PHP, Go, .NET and Java artifacts, but distribution documentation still says 'approved workflow filename when available' for PyPI/crates/NuGet and only the npm publishing workflow exists. The owner needs exact field values and a terminal entry point, while current authorization remains npm only. Prepare provider-specific onboarding, a common verified candidate plan, and dormant explicit publication routes without executing them. Official provider requirements checked against PyPI trusted publishers, crates.io Trusted Publishing, NuGet Trusted Publishing, and Sonatype Central token/GPG requirements.
+
+## non-goals
+
+- Do not publish to any non-npm registry, submit a package/account, create a token, change repository environment protection, deploy production or charge credits. No automatic dispatch of non-npm workflows from the current release lifecycle.
+- Do not introduce a mirror repository or change normal Composer install; Packagist remains root monorepo indexing and Go uses its nested Git module tag. No secret values in repository or logs; do not claim a package publicly distributed until its actual verified receipt exists.
+
+## slices
+
+- global_gate: none
+
+### S1 — Declare one exact registry onboarding and verified candidate publication plan
+- **Status**: pending
+- **Files**: `releases/distribution.json`, `new:tools/scripts/package/registry-publication-plan.script.ts`, `new:tools/scripts/package/registry-publication-plan.spec.ts`, `docs/distribution.md`, `package.json`, `libs/package-downloads/downloads.registry.ts`, `apps/docs/tests/distribution.spec.ts`
+- **Gate**: type
+- **Decisions**: Extend existing distribution catalog with prospective publisher identity, workflow filename/environment and credential kind. Keep current authorization and actual distribution status distinct; only npm active. Exact proposed conventional filenames publish-pypi.yml, publish-crates.yml, publish-nuget.yml, publish-maven.yml match existing intended environments, verify actual workflow names before user setup instructions claim readiness. Use existing candidate provenance/receipt verification and exact component/project tag/promotion, shared CLI command defaults to read-only dry-run and displays provider fields and exact archive receipt. No new toolbox image or account. Describe first-time PyPI pending OIDC, crates initial owner bootstrap then trusted publishing, NuGet trusted policy including package pattern, Maven namespace and owner-approved PGP/token, Composer root one-time submit and no workflow token, Go nested Git path. Use official provider documentation links near instructions and {{shellEnvs}} if local credentials relevant; provide exact UI field names from shared catalog and current setup status without hardcoding package versions or secret values. Keep .NET/Java Git-only actual identity until separately qualified and authorized, distinguish candidate format from published package.
+- acceptance:
+  - "Run `bun test tools/scripts/package/registry-publication-plan.spec.ts tools/scripts/package/registry-candidate.spec.ts apps/docs/tests/distribution.spec.ts --bail`; prove exact provider field and archive plan, incorrect tag/promotion/receipt rejection, read-only dry-run with no auth/publish commands, current authorization only npm, Composer root package and Go nested tag. Run `bun run typecheck` and `bun run validate`."
+
+### S2 — Prepare dormant provider-specific publisher workflows and credential-free release rehearsals
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `new:.github/workflows/publish-pypi.yml`, `new:.github/workflows/publish-crates.yml`, `new:.github/workflows/publish-nuget.yml`, `new:.github/workflows/publish-maven.yml`, `new:.github/workflows/registry-publication-common.yml`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/package/registry-publication-workflows.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Reuse existing registry-candidate workflow and common exact certified tag/receipt/consumer proof before any auth. Thin provider entrypoints with explicit main-only workflow_dispatch, status disabled until owner separately authorizes each registry; no push/tag/PR trigger and no current dispatch. Rehearsal default and CI prove no credential request or publish path; verify provider-specific OIDC and PGP requirements against current primary docs. Separate least-privilege auth/write job only when authorized provider plan authorizes the exact release and its guarded environment; immutable archive/checksum and provenance, retry detects already-published exact version without mutable overwrite. Maven owner signature differs from disposable rehearsal; do not sign with fixtures in actual publishing. Preserve npm existing automatic path and single-package worker artifact architecture. Keep external workflow action pins aligned with project policy, no new tooling images. No secret or token setup/reading during rehearsal.
+- acceptance:
+  - "Run `bun test tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate`. Prove every non-npm route is dormant/read-only by default and cannot request registry-auth/write or publish unauthorized, exact candidate proof required, valid provider-specific dry-run plan, no secrets. Rehearse all available actual candidate archives using the existing network-disabled toolbox/local mock publisher; do not dispatch a publishing workflow or contact a write endpoint."
+
+## acceptance
+
+- Run `bun test tools/scripts/package/registry-publication-plan.spec.ts tools/scripts/package/registry-candidate.spec.ts apps/docs/tests/distribution.spec.ts --bail`; prove exact provider field and archive plan, incorrect tag/promotion/receipt rejection, read-only dry-run with no auth/publish commands, current authorization only npm, Composer root package and Go nested tag. Run `bun run typecheck` and `bun run validate`.
+- Run `bun test tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/registry-candidate.spec.ts --bail`, `bun tools/scripts/ci/workflows.script.ts`, `bun run typecheck`, `bun run validate`. Prove every non-npm route is dormant/read-only by default and cannot request registry-auth/write or publish unauthorized, exact candidate proof required, valid provider-specific dry-run plan, no secrets. Rehearse all available actual candidate archives using the existing network-disabled toolbox/local mock publisher; do not dispatch a publishing workflow or contact a write endpoint.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T10:26:40.109Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-5bbe2d85-all-G4/work"}

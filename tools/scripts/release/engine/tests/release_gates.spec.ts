@@ -16,6 +16,7 @@ import { SURFACES } from '../../../ci/certification.script.ts';
 import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
 import { checkChangelogs, changelogPath, renderChangelog, writeComponentChangelogs } from '../changelog_files.service.ts';
 import { extractSurface, sdkSnapshotSymbols } from '../surface.analyzer.ts';
+import { encodeCertificationAudit } from '../../../ci/certification.service.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
@@ -214,6 +215,18 @@ test('release certification requires the exact candidate and every recorded surf
 		candidateSha: candidate, covered: true,
 		surfaces: SURFACES.map(({ name }) => ({ name, covered: name !== 'preview' })),
 	}), candidate)).toThrow('exact candidate');
+});
+
+test('release certification accepts compact v3 while keeping its exact surface checks', () => {
+	const candidate = 'a'.repeat(40);
+	const valid = encodeCertificationAudit({
+		candidateSha: candidate,
+		covered: true,
+		advancedRecords: [],
+		surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+	});
+	expect(assertCertification(valid, candidate).covered).toBe(true);
+	expect(() => assertCertification(valid, 'b'.repeat(40))).toThrow('exact candidate');
 });
 
 test('release checks recognize skipped certification surfaces by their actual workflow names', () => {
@@ -514,6 +527,7 @@ function previewDispatchRunner(options: { readonly changed?: boolean; readonly p
 		}
 		if (command === 'git' && args[0] === 'merge-base') return success();
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
+			if (args.includes('yampdf-certification-v3-1') || args.includes('yampdf-certification-v2-1')) return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
 			const directory = args[args.indexOf('--dir') + 1]!;
 			writeFileSync(join(directory, 'proof-receipt.json'), '{}');
 			writeFileSync(join(directory, 'project-rehearsal.json'), '{}');
@@ -628,6 +642,9 @@ test.each([
 			] }), stderr: '' };
 		}
 		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
+			if (args.some((arg) => arg.startsWith('yampdf-certification-v3-') || arg.startsWith('yampdf-certification-v2-'))) {
+				return { status: 1, stdout: '', stderr: 'no artifacts found for workflow run' };
+			}
 			const directory = args[args.indexOf('--dir') + 1]!;
 			writeFileSync(join(directory, 'yampdf-certification.json'), JSON.stringify({
 				candidateSha: candidate, covered: true, surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
@@ -652,6 +669,6 @@ test.each([
 	runRelease(['open', ...options], fake);
 	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
 	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
-	expect(calls.some((call) => call.startsWith('gh run download 99'))).toBe(true);
+	expect(calls.some((call) => call.includes('yampdf-certification-v1-1'))).toBe(true);
 	expect(calls.some((call) => call === 'git push origin develop')).toBe(false);
 });

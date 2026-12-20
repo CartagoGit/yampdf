@@ -2,10 +2,11 @@
 import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evaluateCumulativeCertification } from './certification.service';
+import { decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service';
 import { loadRegistry, productionInputPaths } from '../release/engine/registry.helper.ts';
 import type {
 	CertificationJobResult,
+	ICertificationAudit,
 	ICertificationCommit,
 	ICertificationJobResult,
 	ICertificationRecord,
@@ -95,12 +96,32 @@ export const SURFACES = [
 	},
 ] as const;
 
-const ARTIFACT_PREFIX = 'yampdf-certification-v1-';
+const ARTIFACT_PREFIXES = ['yampdf-certification-v3-', 'yampdf-certification-v2-', 'yampdf-certification-v1-'] as const;
 const MAX_AUDIT_ARCHIVE_BYTES = 4 * 1024 * 1024;
 // The decoded audit repeats ancestry and evidence for each certified surface.
 const MAX_AUDIT_JSON_BYTES = 16 * 1024 * 1024;
 const SHA = /^[a-f0-9]{40}$/;
 const RESULT = new Set(['success', 'failure', 'cancelled', 'skipped']);
+
+export interface ICertificationArtifactDescriptor {
+	readonly id: number;
+	readonly name: string;
+	readonly expired: boolean;
+}
+
+/** Prefer the newest unique live supported artifact for this exact attempt. */
+export function selectCertificationArtifact(
+	artifacts: readonly ICertificationArtifactDescriptor[],
+	attempt: number,
+): ICertificationArtifactDescriptor | undefined {
+	for (const prefix of ARTIFACT_PREFIXES) {
+		const name = `${prefix}${attempt}`;
+		const matching = artifacts.filter((artifact) => artifact.name === name && !artifact.expired);
+		if (matching.length > 1) throw new Error(`Duplicate live certification artifacts named ${name}`);
+		if (matching.length === 1) return matching[0];
+	}
+	return undefined;
+}
 
 interface IRetainedBase {
 	readonly name: string;
@@ -126,38 +147,19 @@ interface IWorkflowJob {
 	readonly conclusion: string | null;
 }
 
-interface ICertificationAudit {
-	readonly candidateSha: string;
-	readonly sourceRun?: string;
-	readonly advancedRecords: readonly unknown[];
-	readonly surfaces?: readonly unknown[];
-}
-
 function env(name: string): string {
 	const value = process.env[name];
 	if (!value) throw new Error(`Missing ${name}`);
 	return value;
 }
 
-function isUnchangedPromotionMerge(candidate: string, parents: readonly string[], cwd: string): boolean {
-	const [base, head] = parents;
-	if (parents.length !== 2 || !base || !head || !SHA.test(base) || !SHA.test(head)) return false;
-	const ancestry = Bun.spawnSync(['git', 'merge-base', '--is-ancestor', base, head], { cwd });
-	if (ancestry.exitCode !== 0) return false;
-
-	const trees = Bun.spawnSync(['git', 'rev-parse', `${candidate}^{tree}`, `${head}^{tree}`], { cwd });
-	if (trees.exitCode !== 0) return false;
-	const [candidateTree, headTree] = trees.stdout.toString().trim().split('\n');
-	return candidateTree !== undefined && SHA.test(candidateTree) && candidateTree === headTree;
-}
-
 export function readCertificationHistory(candidate: string, cwd = process.cwd()): ICertificationCommit[] {
 	if (!SHA.test(candidate)) throw new Error('Invalid candidate Git SHA');
 	// Prefix the parent list so it stays distinct from the record separator for an empty root.
-	// First-parent diffs include merge resolutions, while the log walks every parent.
+	// Combined diffs retain merge-only resolutions without repeating certified parent changes.
 	const log = Bun.spawnSync([
 		'git', 'log', '--format=format:%x00%x00%H%x00:%P',
-		'--name-only', '-z', '--no-renames', '--diff-merges=first-parent', '--root', candidate,
+		'--name-only', '-z', '--no-renames', '--diff-merges=combined', '--root', candidate,
 	], { cwd });
 	if (log.exitCode !== 0) throw new Error('Unable to read complete certification history');
 	return log.stdout.toString().split(/\0{2,}(?=[a-f0-9]{40}\0)/).filter(Boolean).map((entry) => {
@@ -167,13 +169,25 @@ export function readCertificationHistory(candidate: string, cwd = process.cwd())
 		const delimiter = metadata.indexOf('\n');
 		const parents = (delimiter === -1 ? metadata : metadata.slice(0, delimiter)).split(' ').filter(Boolean);
 		const firstPath = delimiter === -1 ? [] : [metadata.slice(delimiter + 1)];
-		// If the candidate only wraps a fast-forward, the head's DAG already
-		// accounts for all source changes without adding a merge-node delta.
-		const changedPaths = sha === candidate && isUnchangedPromotionMerge(candidate, parents, cwd)
-			? []
-			: [...firstPath, ...otherPaths].filter(Boolean);
+		const changedPaths = [...firstPath, ...otherPaths].filter(Boolean);
 		return { sha, parents, changedPaths };
 	});
+}
+
+/** Tree comparison prevents a merge that selects an older parent's file from hiding a rollback. */
+export function compareCertificationTrees(candidate: string, cwd = process.cwd()): (base: string) => readonly string[] {
+	if (!SHA.test(candidate)) throw new Error('Invalid candidate Git SHA');
+	const cache = new Map<string, readonly string[]>();
+	return (base) => {
+		if (!SHA.test(base)) throw new Error('Invalid retained Git SHA');
+		const existing = cache.get(base);
+		if (existing) return existing;
+		const result = Bun.spawnSync(['git', 'diff', '--name-only', '-z', '--no-renames', base, candidate, '--'], { cwd });
+		if (result.exitCode !== 0) throw new Error('Unable to compare exact retained certification tree');
+		const paths = result.stdout.toString().split('\0').filter(Boolean);
+		cache.set(base, paths);
+		return paths;
+	};
 }
 
 function coverage(commits: ReadonlyMap<string, ICertificationCommit>, sha: string): string[] {
@@ -285,11 +299,7 @@ export async function extractAuditArchive(archive: Uint8Array): Promise<ICertifi
 			throw new Error('Certification audit artifact must contain exactly yampdf-certification.json');
 		}
 		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], MAX_AUDIT_JSON_BYTES);
-		const raw = JSON.parse(new TextDecoder().decode(extracted)) as Partial<ICertificationAudit>;
-		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords) || (raw.surfaces !== undefined && !Array.isArray(raw.surfaces))) {
-			throw new Error('Malformed certification audit artifact');
-		}
-		return raw as ICertificationAudit;
+		return decodeCertificationAuditJson(new TextDecoder().decode(extracted));
 	} finally {
 		rmSync(directory, { recursive: true, force: true });
 	}
@@ -379,16 +389,15 @@ async function loadBases(commits: readonly ICertificationCommit[], candidate: st
 	for (let index = 0; index < candidates.length && bases.size < SURFACES.length; index += 4) {
 		const batch = await Promise.all(candidates.slice(index, index + 4).map(async (run) => {
 			try {
-				const artifactName = `${ARTIFACT_PREFIX}${run.run_attempt}`;
 				const { artifacts } = await github<{ artifacts: { id: number; name: string; expired: boolean }[] }>(
-					`runs/${run.id}/artifacts?name=${artifactName}`,
+					`runs/${run.id}/artifacts?per_page=100`,
 				);
-				const matchingArtifacts = artifacts.filter((artifact) => artifact.name === artifactName && artifact.expired === false);
-				if (matchingArtifacts.length !== 1) return [];
+				const artifact = selectCertificationArtifact(artifacts, run.run_attempt);
+				if (!artifact) return [];
 				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
 					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
 				);
-				const audit = await downloadAuditArtifact(matchingArtifacts[0]!.id);
+				const audit = await downloadAuditArtifact(artifact.id);
 				return reusableSurfaceBases(run, jobs, audit, candidate, commits, SURFACES, integrationBranch);
 			} catch {
 				return [];
@@ -403,6 +412,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 	const candidateSha = env('GITHUB_SHA');
 	const sourceRun = `${env('GITHUB_RUN_ID')}.${env('GITHUB_RUN_ATTEMPT')}`;
 	const commits = readCertificationHistory(candidateSha);
+	const changedPathsSince = compareCertificationTrees(candidateSha);
 	if (mode === 'select') {
 		let bases: IRetainedBase[] = [];
 		try {
@@ -411,7 +421,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 			console.warn('Retained Actions evidence unavailable; selecting conservatively');
 		}
 		const decision = evaluateCumulativeCertification({
-			candidateSha, sourceRun, commits, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
+			candidateSha, sourceRun, commits, changedPathsSince, surfaces: SURFACES, retainedRecords: retainedRecords(bases, commits), jobResults: [],
 		});
 		if (decision.diagnostics.length > 0) throw new Error(decision.diagnostics.join(', '));
 		const outputs = decision.surfaces.map(({ name, selected }) => `${name}=${selected}`);
@@ -434,11 +444,11 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		return result && RESULT.has(result) ? [{ name, sha: candidateSha, sourceRun, result: result as CertificationJobResult }] : [];
 	});
 	const verdict = evaluateCumulativeCertification({
-		candidateSha, sourceRun, commits, surfaces: SURFACES,
+		candidateSha, sourceRun, commits, changedPathsSince, surfaces: SURFACES,
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
-	writeFileSync(outputPath, JSON.stringify({ ...verdict, sourceRun }));
+	writeFileSync(outputPath, encodeCertificationAudit({ ...verdict, sourceRun }));
 	appendFileSync(env('GITHUB_OUTPUT'), 'audit_upload=true\n');
 	if (!verdict.covered) throw new Error(`Incomplete certification for ${candidateSha}`);
 }

@@ -1,9 +1,10 @@
 import { expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, SURFACES } from './certification.script.ts';
+import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
+import { boundedCommandOutput, compareCertificationTrees, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -93,6 +94,105 @@ test('artifact command output is bounded while streaming', async () => {
 test('archive admission rejects empty or oversized compressed audit input before extraction', async () => {
 	await expect(extractAuditArchive(new Uint8Array(0))).rejects.toThrow('invalid size');
 	await expect(extractAuditArchive(new Uint8Array(4 * 1024 * 1024 + 1))).rejects.toThrow('invalid size');
+});
+
+test('certification artifact selection prefers a unique live v2 and falls back only to a unique live exact-attempt v1', () => {
+	const v2 = { id: 2, name: 'yampdf-certification-v2-3', expired: false };
+	const v1 = { id: 1, name: 'yampdf-certification-v1-3', expired: false };
+	expect(selectCertificationArtifact([v2, v1], 3)).toEqual(v2);
+	expect(selectCertificationArtifact([{ ...v2, expired: true }, v1], 3)).toEqual(v1);
+	expect(selectCertificationArtifact([{ ...v2, name: 'yampdf-certification-v2-2' }, v1], 3)).toEqual(v1);
+	expect(selectCertificationArtifact([{ ...v2, expired: true }, { ...v1, expired: true }], 3)).toBeUndefined();
+	expect(() => selectCertificationArtifact([v2, { ...v2, id: 3 }, v1], 3)).toThrow(/duplicate live certification artifacts/iu);
+	const selected = selectCertificationArtifact([v2, v1], 3);
+	expect(selected?.name).toBe('yampdf-certification-v2-3');
+});
+
+test('compact certification v3 losslessly interns repeated arrays and retains v1 records', () => {
+	const coveredCommits = Array.from({ length: 10_000 }, (_, index) => `${index.toString(16).padStart(40, '0')}`);
+	const audit = {
+		candidateSha: CANDIDATE_SHA,
+		sourceRun: '12345.1',
+		covered: true,
+		advancedRecords: [{ surface: 'core', sha: CANDIDATE_SHA, sourceRun: '12345.1', coveredCommits, requiredJobNames: ['core-suite'] }],
+		surfaces: [{ name: 'core', selected: false, covered: true, changedCommits: coveredCommits, evidence: { record: { coveredCommits } } }],
+		diagnostics: [],
+	};
+	const encoded = encodeCertificationAudit(audit);
+	expect(encoded.length).toBeLessThan(JSON.stringify(audit).length / 2);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+	expect(decodeCertificationAudit(audit)).toEqual(audit);
+});
+
+test('compact certification v3 accepts a finite expanded graph above the legacy v1 ceiling', () => {
+	const coveredCommits = ['a'.repeat(65_000)];
+	const audit = {
+		candidateSha: CANDIDATE_SHA,
+		sourceRun: '12345.1',
+		advancedRecords: Array.from({ length: 320 }, (_, index) => ({
+			surface: `surface-${index}`,
+			sha: CANDIDATE_SHA,
+			sourceRun: '12345.1',
+			coveredCommits,
+		})),
+		surfaces: [],
+	};
+	const expandedBytes = Buffer.byteLength(JSON.stringify(audit));
+	const encoded = encodeCertificationAudit(audit);
+	expect(expandedBytes).toBeGreaterThan(16 * 1024 * 1024);
+	expect(Buffer.byteLength(encoded)).toBeLessThan(2 * 1024 * 1024);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+	const legacy = JSON.stringify({ candidateSha: CANDIDATE_SHA, advancedRecords: [], surfaces: [], diagnostics: ['x'.repeat(16 * 1024 * 1024)] });
+	expect(() => decodeCertificationAuditJson(legacy)).toThrow(/decoded size limit/u);
+});
+
+test('compact certification v2 rejects unsupported, malformed, tampered, unused and oversized references', () => {
+	const audit = { candidateSha: CANDIDATE_SHA, advancedRecords: [{ coveredCommits: ['a'.repeat(600)] }], surfaces: [] };
+	const encoded = JSON.parse(encodeCertificationAudit(audit)) as { strings: string[]; arrays: { sha256: string; byteLength: number; indices: number[] }[]; payload: unknown };
+	const valid = { version: 2, arrays: encoded.arrays.map(({ sha256, byteLength, indices }) => ({ sha256, byteLength, values: indices.map((index) => encoded.strings[index]!) })), payload: encoded.payload };
+	expect(decodeCertificationAudit(valid)).toEqual(audit);
+	expect(() => decodeCertificationAudit({ ...valid, version: 4 })).toThrow(/unsupported/iu);
+	expect(() => decodeCertificationAudit({ ...valid, arrays: [{ sha256: '0'.repeat(64), byteLength: 1, values: ['wrong'] }] })).toThrow(/hash or length/u);
+	const firstEntry = (valid.arrays as { sha256: string; byteLength: number; values: string[] }[])[0]!;
+	expect(() => decodeCertificationAudit({
+		...valid,
+		arrays: [{ ...firstEntry, byteLength: firstEntry.byteLength + 1 }, ...(valid.arrays as unknown[]).slice(1)],
+	})).toThrow(/hash or length/u);
+	expect(() => decodeCertificationAudit({ ...valid, arrays: [] })).toThrow(/reference is missing/u);
+	expect(() => decodeCertificationAuditJson(`${JSON.stringify(valid)}${' '.repeat(2 * 1024 * 1024)}`)).toThrow(/compact input exceeds/u);
+	const unusedValues = ['x'];
+	const unusedBytes = new TextEncoder().encode(JSON.stringify(unusedValues));
+	const unusedHash = createHash('sha256').update(unusedBytes).digest('hex');
+	expect(() => decodeCertificationAudit({
+		...valid,
+		arrays: [...valid.arrays as unknown[], { sha256: unusedHash, byteLength: unusedBytes.byteLength, values: unusedValues }],
+	})).toThrow(/unused/u);
+	const values = ['a'.repeat(500_000)];
+	const bytes = new TextEncoder().encode(JSON.stringify(values));
+	const sha256 = createHash('sha256').update(bytes).digest('hex');
+	const oversized = {
+		version: 2,
+		arrays: [{ sha256, byteLength: bytes.byteLength, values }],
+		payload: {
+			candidateSha: CANDIDATE_SHA,
+			advancedRecords: Array.from({ length: 140 }, () => ({ coveredCommits: ['$yampdf-array-v2', sha256] })),
+			surfaces: [],
+		},
+	};
+	expect(() => decodeCertificationAudit(oversized)).toThrow(/reconstructed output exceeds/u);
+});
+
+test('compact v3 shares overlapping ancestry arrays and rejects invalid indexes', () => {
+	const common = Array.from({ length: 11_000 }, (_, index) => index.toString(16).padStart(40, '0'));
+	const covers = Array.from({ length: 4 }, (_, index) => [...common, String(index).repeat(40)]);
+	const audit = { candidateSha: CANDIDATE_SHA, advancedRecords: Array.from({ length: 24 }, (_, index) => ({ coveredCommits: covers[index % 4] })), surfaces: [] };
+	const encoded = encodeCertificationAudit(audit);
+	const wire = JSON.parse(encoded);
+	expect(wire.version).toBe(3);
+	expect(Buffer.byteLength(encoded)).toBeLessThan(1024 * 1024);
+	expect(decodeCertificationAuditJson(encoded)).toEqual(audit);
+	expect(() => decodeCertificationAudit({ ...wire, arrays: [{ ...wire.arrays[0], indices: [-1] }, ...wire.arrays.slice(1)] })).toThrow(/string reference/u);
+	expect(() => decodeCertificationAudit({ ...wire, strings: [...wire.strings, 'unused'] })).toThrow(/unused strings/u);
 });
 
 test('failed-attempt reuse rejects gate failures and non-success or mismatched exact-attempt evidence', () => {
@@ -206,7 +306,18 @@ test('a fast-forward-equivalent promotion introduces no extra changes and needs 
 
 		const divergent = git('commit-tree', git('rev-parse', `${base}^{tree}`), '-p', base, '-m', 'Independent main commit');
 		const realMerge = git('commit-tree', headTree, '-p', divergent, '-p', head, '-m', 'Merge of diverged parents');
-		expect(readCertificationHistory(realMerge, root).find(({ sha }) => sha === realMerge)?.changedPaths).toEqual(['core/worker.rs']);
+		expect(readCertificationHistory(realMerge, root).find(({ sha }) => sha === realMerge)?.changedPaths).toEqual([]);
+		expect(compareCertificationTrees(realMerge, root)(head)).toEqual([]);
+		const rollback = git('commit-tree', git('rev-parse', `${base}^{tree}`), '-p', divergent, '-p', head, '-m', 'Retain the older parent tree');
+		const rollbackHistory = readCertificationHistory(rollback, root);
+		expect(rollbackHistory.find(({ sha }) => sha === rollback)?.changedPaths).toEqual([]);
+		const endpoint = compareCertificationTrees(rollback, root);
+		expect(endpoint(head)).toEqual(['core/worker.rs']);
+		const rollbackVerdict = evaluateCumulativeCertification({
+			candidateSha: rollback, sourceRun: 'rollback-run', commits: rollbackHistory, changedPathsSince: endpoint,
+			surfaces: [CORE_SURFACE], jobResults: [], retainedRecords: [record(CORE_SURFACE, head, 'success', [base, head])],
+		});
+		expect(rollbackVerdict.surfaces[0]).toMatchObject({ selected: true, covered: false, changedPaths: ['core/worker.rs'] });
 	} finally {
 		rmSync(root, { force: true, recursive: true });
 	}
