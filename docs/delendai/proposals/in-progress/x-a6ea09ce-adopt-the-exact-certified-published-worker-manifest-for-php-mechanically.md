@@ -2,7 +2,7 @@
 id: x-a6ea09ce
 title: "Adopt the exact certified published worker manifest for PHP mechanically"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
