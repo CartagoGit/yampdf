@@ -115,12 +115,12 @@
       "composerAliasQualification": "installed-default-render-v1"
     },
     "go": {
-      "title": "YamPdf Go SDK (source distribution candidate)",
+      "title": "YamPdf Go SDK",
       "path": "product/yampdf/bindings/go",
       "kind": "go",
       "versionSource": "ledger",
       "workerManifest": "product/yampdf/bindings/go/worker-assets.json",
-      "registry": null,
+      "registry": "go-modules",
       "manifest": null,
       "versionField": null,
       "tagPrefix": "go/v",
@@ -128,7 +128,7 @@
       "dependsOn": [
         "core"
       ],
-      "publishable": false,
+      "publishable": true,
       "publicApi": [
         "product/yampdf/bindings/go/api.snapshot.json"
       ],
