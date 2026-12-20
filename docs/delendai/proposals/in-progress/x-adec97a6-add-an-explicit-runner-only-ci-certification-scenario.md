@@ -2,7 +2,7 @@
 id: x-adec97a6
 title: "Add an explicit runner-only CI certification scenario"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-20
