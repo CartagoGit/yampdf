@@ -1,5 +1,13 @@
 # YamPdf Go SDK
 
+Install using Go modules from the public module proxy and checksum database:
+
+```sh
+go get github.com/CartagoGit/yampdf/product/yampdf/bindings/go
+```
+
+Import `github.com/CartagoGit/yampdf/product/yampdf/bindings/go` as `yampdf`. The module has an independent version; pin an exact managed SDK release with `@vVERSION`. The native worker is selected automatically for the consumer platform.
+
 Create a client with `yampdf.Config{}`. Importing and creating a client are inert. The first valid operation downloads the single certified worker for the current supported platform. A user-local verified cache supports subsequent operations and offline use. The cache rejects unsafe ownership, writable ancestors and symbolic links. Independent processes may download concurrently and activate only a complete verified worker. Explicit WorkerPath, YAMPDF_WORKER and an adjacent worker retain priority.
 
 ```go
