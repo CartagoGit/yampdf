@@ -2,7 +2,7 @@
 id: c-243f0bfb
 title: "Record verified crates.io YamPdf 0.15.0 publication and actual public Rust consumer proof"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -29,13 +29,16 @@ Owner-authorized bootstrap workflow 50689327172 attempt 2 on certified project m
 - global_gate: none
 
 ### S1 — Persist official actual public crate receipt without changing historical evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `new:docs/delendai/evidence/crates-0.15.0-publication.md`
 - **Gate**: type
 - **Decisions**: Run the existing record-crates.script.ts against the exact completed attempt 2, candidate directory and historical component promotion 75 plus workflow authority promotion 78. Downloaded evidence is read-only, strict SHA256 checked; the recorder re-reads the exact hosted artifact digests and anonymous registry archive. Use --record only in this isolated unit, then confirm only core publishedVersion, published.core, publicationReceipts.core and publicationHistory.core[0.15.0] changed. Preserve all prior npm/PHP receipts, component releases, version and historical qualifications. Add concise human evidence linked to official crate and run, including observed cold/warm proof and user-confirmed OIDC configuration state separately from first publication.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record-crates.script.ts` with exact candidate/tag/promotion/workflow-promotion/run/attempt and --record in isolated unit; require recorded=true and exact public digest, source, proof and cleanup fields."
   - "Run `bun test tools/scripts/release/engine/tests/record-crates.spec.ts` and `bun run validate`; compare previous ledger except four core receipt fields byte-equivalent, `git diff --check` passes, and source contains no credentials."
+- shipped-in: `66521f1c6998`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -45,4 +48,4 @@ Owner-authorized bootstrap workflow 50689327172 attempt 2 on certified project m
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T22:53:20.227Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-243f0bfb-all/crates-bootstrap-public-receipt"}
+- ledger: {"activeMs":82330,"agent":"gpt-6.2-sol","at":"2026-12-20T22:53:20.227Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-243f0bfb-all/crates-bootstrap-public-receipt","wallMs":82330}
