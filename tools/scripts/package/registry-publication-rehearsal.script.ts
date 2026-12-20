@@ -177,7 +177,8 @@ export async function rehearseRegistryPublication(component: string, request: Ca
 	selected(component);
 	const plan = await deps.plan(component, request, root);
 	const candidate = candidateIdentity(plan);
-	const receipt = JSON.parse(readFileSync(join(request.directory, 'receipt.json'), 'utf8'));
+	const receiptBytes = readFileSync(join(request.directory, 'receipt.json'));
+	const receipt = JSON.parse(receiptBytes.toString('utf8'));
 	const expected = { component, version: candidate.version, commit: candidate.commit };
 	await verifyRegistryReceipt(request.directory, expected, receipt);
 	const scratch = deps.fixture(root);
@@ -187,7 +188,7 @@ export async function rehearseRegistryPublication(component: string, request: Ca
 		for (const artifact of receipt.artifacts as { file: string; sha256: string }[]) {
 			copyFileSync(join(request.directory, artifact.file), join(scratch, 'candidate', artifact.file));
 		}
-		writeFileSync(join(scratch, 'candidate/receipt.json'), JSON.stringify(receipt));
+		writeFileSync(join(scratch, 'candidate/receipt.json'), receiptBytes);
 		await verifyRegistryReceipt(join(scratch, 'candidate'), expected, receipt);
 		const filenames = (receipt.artifacts as { file: string }[]).map(artifact => artifact.file);
 		const providerVersion = formatManifestVersion(parseVersion(candidate.version), component === 'python' ? 'python' : component);
@@ -200,7 +201,7 @@ export async function rehearseRegistryPublication(component: string, request: Ca
 		return {
 			action: 'credential-free-registry-rehearsal', component, registry: plan.registry,
 			onboarding: plan.onboarding, candidate,
-			receiptSha256: createHash('sha256').update(JSON.stringify(receipt)).digest('hex'),
+			receiptSha256: createHash('sha256').update(receiptBytes).digest('hex'),
 			providerCheck: result, ...(component === 'python' ? { twine: 'strict-check-passed' } : {}),
 			...(component === 'java' ? { signing: 'verified-rehearsal-key-only; owner PGP required for any future publication' } : {}),
 			registryWrites: 0, authenticated: false, published: false,

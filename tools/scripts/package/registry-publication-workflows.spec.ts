@@ -73,6 +73,7 @@ test('rehearsal copies only admitted bytes, retains exact identity and removes p
 	const result = await rehearseRegistryPublication('core', fixture.request, ROOT, fixture.dependencies);
 	expect(result).toMatchObject({ component: 'core', authenticated: false, published: false, registryWrites: 0 });
 	expect(result.candidate.tag).toBe('core/v0.1.0');
+	expect(result.receiptSha256).toBe(createHash('sha256').update(readFileSync(join(fixture.directory, 'receipt.json'))).digest('hex'));
 	expect(fixture.calls).toHaveLength(1);
 	expect(fixture.calls[0]!.slice(0, 2)).toEqual(['python3', '-c']);
 	expect(existsSync(fixture.scratch)).toBe(false);
