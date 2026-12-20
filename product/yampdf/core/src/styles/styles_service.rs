@@ -3,7 +3,7 @@
 //! or the development toolbox. External CSS preserves its own resource origin
 //! when it is snapshotted for Chromium.
 
-use cssparser::{serialize_string, ParseError, Parser, ParserInput, Token};
+use cssparser::{serialize_string, ParseError, Parser, Token};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
@@ -331,15 +331,16 @@ impl CssRebase<'_> {
 }
 
 // Bound recursive block traversal independently from stylesheet length.
-const MAX_CSS_REBASE_DEPTH: usize = 128;
+const MAX_CSS_REBASE_DEPTH: u8 = 128;
 
 pub(crate) fn rebase_stylesheet(css: String, base: &Url, limit: usize) -> Result<String, YamPdfError> {
     let mut rebase = CssRebase {
         source: &css, base, output: String::new(), copied_until: 0, limit, exceeded: false,
     };
     let parsed = {
-        let mut input = ParserInput::new(&css);
-        rebase_css_tokens(&mut Parser::new(&mut input), &mut rebase, false, 0).is_ok()
+        let mut input = Parser::new(&css);
+        input.set_nested_block_limit(MAX_CSS_REBASE_DEPTH);
+        rebase_css_tokens(&mut input, &mut rebase, false).is_ok()
     };
     if rebase.exceeded {
         return Err(compiler_error(format!("rebased stylesheet exceeds its {limit}-byte limit")));
@@ -357,15 +358,11 @@ pub(crate) fn rebase_stylesheet(css: String, base: &Url, limit: usize) -> Result
     Ok(rebase.output)
 }
 
-fn rebase_css_tokens<'i>(
-    input: &mut Parser<'i, '_>,
+fn rebase_css_tokens(
+    input: &mut Parser<'_>,
     rebase: &mut CssRebase<'_>,
     string_urls: bool,
-    depth: usize,
-) -> Result<(), ParseError<'i, ()>> {
-    if depth > MAX_CSS_REBASE_DEPTH {
-        return Err(input.new_custom_error(()));
-    }
+) -> Result<(), ParseError<()>> {
     let mut import_target = false;
     loop {
         let start = input.position().byte_index();
@@ -379,14 +376,14 @@ fn rebase_css_tokens<'i>(
             Token::Function(name) => {
                 let string_urls = ["url", "src", "image", "image-set", "-webkit-image-set"]
                     .iter().any(|kind| name.eq_ignore_ascii_case(kind));
-                input.parse_nested_block(|block| rebase_css_tokens(block, rebase, string_urls, depth + 1))?;
+                input.parse_nested_block(|block| rebase_css_tokens(block, rebase, string_urls))?;
             }
             Token::CurlyBracketBlock | Token::ParenthesisBlock | Token::SquareBracketBlock => {
-                input.parse_nested_block(|block| rebase_css_tokens(block, rebase, false, depth + 1))?;
+                input.parse_nested_block(|block| rebase_css_tokens(block, rebase, false))?;
             }
             _ => {}
         }
-        if rebase.exceeded { return Err(input.new_custom_error(())); }
+        if rebase.exceeded { return Err(ParseError::custom(())); }
     }
 }
 
@@ -749,6 +746,30 @@ mod source_budget_tests {
 
         let next_staging = TempDir::create(&temp, "yampdf-sass-limit-stage-").unwrap();
         assert!(stage_stylesheet(next_staging.path(), &style, None, Some(&source), text.len()).is_err());
+    }
+
+    #[test]
+    fn stylesheet_snapshot_rebase_preserves_the_existing_nesting_limit() {
+        let base = Url::parse("file:///document/assets/theme.css").unwrap();
+        let nested = |depth: usize, url: &str| format!("{}{}{}", "{".repeat(depth), url, "}".repeat(depth));
+        let maximum = usize::from(MAX_CSS_REBASE_DEPTH);
+        let input = nested(maximum, "url(x.png)");
+        let expected = nested(maximum, "url(\"file:///document/assets/x.png\")");
+        assert_eq!(rebase_stylesheet(input, &base, 8192).unwrap(), expected);
+        assert!(rebase_stylesheet(nested(maximum + 1, "url(x.png)"), &base, 8192).is_err());
+    }
+
+    #[test]
+    fn stylesheet_snapshot_rebase_keeps_invalid_and_literal_tokens() {
+        let base = Url::parse("file:///document/assets/theme.css").unwrap();
+        let sources = [
+            r#"/* url(comment.png) */ body { content: "url(literal.png)"; bad: url(invalid"quote); good: url(x.png) }"#,
+            "body { content: \"broken\n; background: url(x.png) }",
+        ];
+        for original in sources {
+            let expected = original.replace("url(x.png)", "url(\"file:///document/assets/x.png\")");
+            assert_eq!(rebase_stylesheet(original.to_owned(), &base, 8192).unwrap(), expected);
+        }
     }
 
     #[test]
