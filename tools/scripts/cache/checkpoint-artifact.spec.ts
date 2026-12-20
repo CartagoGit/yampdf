@@ -1,12 +1,14 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test } from 'bun:test';
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createStressProofDirectory, finalizeStressProof } from './checkpoint-artifact.service.ts';
+import { createStressProofDirectory, finalizeStressProof, inventoryHistoricalCheckpoints, retryInterruptedStressProof, retryOwnedStressProofs } from './checkpoint-artifact.service.ts';
+import { cacheLockPath } from './repository-cache.service.ts';
 
 async function fixture(retainArtifacts = false) {
 	const root = await mkdtemp(join(tmpdir(), 'yampdf-stress-proof-test-'));
-	const owner = await createStressProofDirectory(join(root, 'proof'), 'test-run', retainArtifacts);
+	const owner = await createStressProofDirectory(join(root, 'proof'), randomUUID(), retainArtifacts);
 	for (const directory of ['worker', 'input', 'output']) {
 		await mkdir(join(owner.directory, directory));
 		await writeFile(join(owner.directory, directory, 'proof.bin'), directory);
@@ -71,5 +73,70 @@ test('directory replacement or pre-existing output cannot be adopted', async () 
 		await writeFile(join(owner.directory, 'unrelated.txt'), 'keep');
 		await expect(finalizeStressProof(owner, { status: 'failed' }, true)).rejects.toThrow();
 		expect(await readFile(join(owner.directory, 'unrelated.txt'), 'utf8')).toBe('keep');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test('historical inventory measures owned files, reports byte-identical expectations and preserves links', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'yampdf-checkpoint-inventory-'));
+	try {
+		const checkpoints = join(root, '.cache/yampdf/checkpoints');
+		for (const [name, content] of [['one', 'same'], ['two', 'same'], ['three', 'diff']]) {
+			const directory = join(checkpoints, name!);
+			await mkdir(directory, { recursive: true });
+			await writeFile(join(directory, 'expectations.jsonl'), content!);
+		}
+		await symlink(join(checkpoints, 'one'), join(checkpoints, 'linked'));
+		const inventory = await inventoryHistoricalCheckpoints(root);
+		expect(inventory.complete).toBe(false);
+		expect(inventory.entries.find(entry => entry.path.endsWith('/linked'))?.state).toBe('partial');
+		expect(inventory.duplicateExpectations).toHaveLength(1);
+		expect(inventory.duplicateExpectations[0]).toMatchObject({ bytes: 4, paths: [
+			join(checkpoints, 'one/expectations.jsonl'), join(checkpoints, 'two/expectations.jsonl'),
+		] });
+		expect(await readFile(join(checkpoints, 'two/expectations.jsonl'), 'utf8')).toBe('same');
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test.skipIf(process.platform !== 'linux' || !Bun.which('flock'))('interrupted proof retries only after owner exit and under its stable lock', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'yampdf-stress-proof-retry-'));
+	const runId = randomUUID();
+	const path = join(root, 'proof');
+	const module = join(import.meta.dir, 'checkpoint-artifact.service.ts');
+	const child = Bun.spawnSync([process.execPath, '-e', `
+		import { createStressProofDirectory } from ${JSON.stringify(module)};
+		import { mkdir, writeFile } from 'node:fs/promises';
+		const path = ${JSON.stringify(path)};
+		const runId = ${JSON.stringify(runId)};
+		await createStressProofDirectory(path, runId, false);
+		await mkdir(path + '/output');
+		await writeFile(path + '/output/merged.pdf', 'generated');
+		await writeFile(path + '/summary.json', JSON.stringify({
+			runId, status: 'validated', artifactRetention: { status: 'pending', retainArtifacts: false, teardownVerified: true },
+		}));
+	`]);
+	try {
+		expect(child.exitCode).toBe(0);
+		const lock = cacheLockPath(root, 'generated-test-tmp', `fixture-${runId}`);
+		const busy = Bun.spawnSync(['flock', '--exclusive', lock, process.execPath, '-e', `
+			import { retryOwnedStressProofs } from ${JSON.stringify(module)};
+			console.log(await retryOwnedStressProofs(${JSON.stringify(root)}, [${JSON.stringify(path)}]));
+		`]);
+		expect(busy.exitCode).toBe(0);
+		expect(busy.stdout.toString().trim()).toBe('0');
+		expect(await readFile(join(path, 'output/merged.pdf'), 'utf8')).toBe('generated');
+		expect(await retryOwnedStressProofs(root, [path])).toBe(1);
+		expect((await readdir(path)).sort()).toEqual(['.yampdf-stress-proof-owner.json', 'summary.json']);
+		expect(await retryInterruptedStressProof(path)).toBe(false);
+	} finally { await rm(root, { force: true, recursive: true }); }
+});
+
+test('a live owner with a pending receipt cannot be compacted by maintenance', async () => {
+	const { root, owner } = await fixture();
+	try {
+		await writeFile(join(owner.directory, 'summary.json'), JSON.stringify({
+			runId: owner.runId, status: 'validated', artifactRetention: { status: 'pending', retainArtifacts: false, teardownVerified: true },
+		}));
+		expect(await retryInterruptedStressProof(owner.directory)).toBe(false);
+		expect(await readFile(join(owner.directory, 'output', 'proof.bin'), 'utf8')).toBe('output');
 	} finally { await rm(root, { force: true, recursive: true }); }
 });

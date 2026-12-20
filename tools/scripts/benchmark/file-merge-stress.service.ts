@@ -6,7 +6,7 @@ import type { BenchmarkWorkload } from '../../../libs/benchmark-contract/workloa
 import { FILE_STRESS_BUCKET_SIZE, fileMergeStressWorkloads, fileStressOracleArguments, fileStressSourceCount, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 import { FILE_STRESS_RESOURCE_POLICY as RESOURCE_POLICY, fileStressContainerArgs, parseToolboxPins } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
 import { stageFileStressWorkerRelease } from '../benchmark-artifacts/provenance.service.ts';
-import { createStressProofDirectory, finalizeStressProof } from '../cache/checkpoint-artifact.service.ts';
+import { createStressProofDirectory, finalizeStressProof, retryDefaultStressProofs } from '../cache/checkpoint-artifact.service.ts';
 
 export { fileMergeStressWorkloads, fileStressOracleArguments, fileStressPageExpectation, fileStressPdfFixture, fileStressSourceCount, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 
@@ -101,6 +101,7 @@ export async function runFileMergeStress(argv: readonly string[], runtime: FileS
 		return;
 	}
 	if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('The native file stress profile requires a Linux x64 host.');
+	await retryDefaultStressProofs(runtime.root);
 	const runId = randomUUID();
 	const runDir = resolve(args.output ?? join(runtime.root, '.cache/yampdf/benchmarks', `stress-${runId}`));
 	if (!args.output) await mkdir(dirname(runDir), { recursive: true });

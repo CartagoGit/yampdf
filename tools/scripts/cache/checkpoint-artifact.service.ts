@@ -1,11 +1,16 @@
-import { randomUUID } from 'node:crypto';
-import { lstat, mkdir, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { createHash, randomUUID } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { lstat, mkdir, open, readFile, readdir, realpath, rename, rm, writeFile } from 'node:fs/promises';
+import { basename, dirname, join, resolve } from 'node:path';
+import { cacheLockPath, repositoryProcessIdentity, repositoryProcessIsActive } from './repository-cache.service.ts';
 
 const OWNER_FILE = '.yampdf-stress-proof-owner.json';
 const SUMMARY_FILE = 'summary.json';
 const GENERATED_ARTIFACTS = ['input', 'request.json', 'expectations.jsonl', 'worker', 'output'] as const;
 const MAX_TREE_ENTRIES = 250_000;
+const MAX_CHECKPOINT_HASH_BYTES = 256 * 1024 * 1024;
+const MAX_EXPECTATION_BYTES = 64 * 1024 * 1024;
+const RUN_ID = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/u;
 
 interface StressProofOwner {
 	schemaVersion: 1;
@@ -16,6 +21,8 @@ interface StressProofOwner {
 	device: number;
 	inode: number;
 	retainArtifacts: boolean;
+	pid: number;
+	processIdentity: string;
 }
 
 export type StressProofDirectory = Readonly<StressProofOwner>;
@@ -32,6 +39,7 @@ export async function createStressProofDirectory(path: string, runId: string, re
 	const owner: StressProofOwner = {
 		schemaVersion: 1, kind: 'yampdf-stress-proof', runId, directory,
 		uid: currentUid(), device: info.dev, inode: info.ino, retainArtifacts,
+		pid: process.pid, processIdentity: repositoryProcessIdentity(process.pid),
 	};
 	await writeFile(join(directory, OWNER_FILE), JSON.stringify(owner), { flag: 'wx', mode: 0o600 });
 	return owner;
@@ -82,15 +90,24 @@ async function writeReceipt(owner: StressProofDirectory, summary: Record<string,
 		}
 	}
 	const pending = join(owner.directory, `.summary-${randomUUID()}.pending`);
-	await writeFile(pending, `${JSON.stringify(summary, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-	try { await rename(pending, destination); }
-	finally { await rm(pending, { force: true }); }
+	try {
+		const file = await open(pending, 'wx', 0o600);
+		try {
+			await file.writeFile(`${JSON.stringify(summary, null, 2)}\n`);
+			await file.sync();
+		} finally { await file.close(); }
+		await rename(pending, destination);
+		const directory = await open(owner.directory, 'r');
+		try { await directory.sync(); }
+		finally { await directory.close(); }
+	} finally { await rm(pending, { force: true }); }
 }
 
 /** Receipt precedes disposal. Missing proof of container teardown preserves all generated artifacts. */
 export async function finalizeStressProof(owner: StressProofDirectory, summary: Record<string, unknown>, teardownVerified: boolean): Promise<void> {
+	summary.runId = owner.runId;
 	summary.artifactRetention = {
-		retainArtifacts: owner.retainArtifacts,
+		retainArtifacts: owner.retainArtifacts, teardownVerified,
 		status: teardownVerified ? 'pending' : 'preserved-unverified-teardown',
 	};
 	await writeReceipt(owner, summary);
@@ -107,12 +124,173 @@ export async function finalizeStressProof(owner: StressProofDirectory, summary: 
 		}
 		await assertOwnedDirectory(owner);
 		for (const path of existing) await rm(path, { recursive: true, force: true });
-		summary.artifactRetention = { retainArtifacts: owner.retainArtifacts, status: 'complete' };
+		summary.artifactRetention = { retainArtifacts: owner.retainArtifacts, status: 'complete', teardownVerified };
 	} catch (error) {
-		summary.artifactRetention = { retainArtifacts: owner.retainArtifacts, status: 'failed', reason: error instanceof Error ? error.message : String(error) };
+		summary.artifactRetention = { retainArtifacts: owner.retainArtifacts, status: 'failed', teardownVerified, reason: error instanceof Error ? error.message : String(error) };
 		summary.status = 'failed';
 		throw error;
 	} finally {
 		await writeReceipt(owner, summary);
 	}
+}
+
+async function readOwnedProof(path: string): Promise<StressProofOwner | null> {
+	try {
+		const directory = await lstat(path);
+		if (!directory.isDirectory() || directory.isSymbolicLink() || directory.uid !== currentUid()
+			|| await realpath(path) !== resolve(path)) return null;
+		const marker = join(path, OWNER_FILE);
+		const info = await lstat(marker);
+		if (!info.isFile() || info.isSymbolicLink() || info.uid !== currentUid() || info.size > 4096) return null;
+		const owner = JSON.parse(await readFile(marker, 'utf8')) as StressProofOwner;
+		if (owner.schemaVersion !== 1 || owner.kind !== 'yampdf-stress-proof' || owner.directory !== resolve(path)
+			|| !RUN_ID.test(owner.runId) || typeof owner.retainArtifacts !== 'boolean' || typeof owner.processIdentity !== 'string') return null;
+		await assertOwnedDirectory(owner);
+		return owner;
+	} catch { return null; }
+}
+
+async function pendingReceipt(owner: StressProofOwner): Promise<Record<string, unknown> | null> {
+	const receipt = join(owner.directory, SUMMARY_FILE);
+	try {
+		const info = await lstat(receipt);
+		if (!info.isFile() || info.isSymbolicLink() || info.uid !== owner.uid || info.nlink !== 1 || info.size > 1024 * 1024) return null;
+		const summary = JSON.parse(await readFile(receipt, 'utf8')) as Record<string, unknown>;
+		const retention = summary.artifactRetention as { status?: string; teardownVerified?: boolean; retainArtifacts?: boolean } | undefined;
+		return summary.runId === owner.runId && retention?.teardownVerified === true && retention.status === 'pending'
+			&& retention.retainArtifacts === owner.retainArtifacts ? summary : null;
+	} catch { return null; }
+}
+
+/** Internal lock-held retry: only a terminal owned process and a durable teardown receipt admit disposal. */
+export async function retryInterruptedStressProof(path: string): Promise<boolean> {
+	const owner = await readOwnedProof(path);
+	if (!owner || repositoryProcessIsActive(owner.pid, owner.processIdentity)) return false;
+	const summary = await pendingReceipt(owner);
+	if (!summary) return false;
+	try {
+		await finalizeStressProof(owner, summary, true);
+		return true;
+	} catch { return false; }
+}
+
+/** Stable external lock is shared with explicit maintenance; a live or unverifiable owner is never retried. */
+export async function retryOwnedStressProofs(root: string, paths: readonly string[]): Promise<number> {
+	if (process.platform !== 'linux' || !Bun.which('flock')) return 0;
+	let compacted = 0;
+	for (const path of paths) {
+		const owner = await readOwnedProof(path);
+		if (!owner || repositoryProcessIsActive(owner.pid, owner.processIdentity) || !await pendingReceipt(owner)) continue;
+		try {
+			const lock = cacheLockPath(root, 'generated-test-tmp', `fixture-${owner.runId}`);
+			const result = Bun.spawnSync(['flock', '--nonblock', '--exclusive', '--conflict-exit-code', '75', lock,
+			process.execPath, join(import.meta.dir, 'repository-cache.script.ts'), '--locked-compact-stress', owner.directory],
+		{ stdout: 'pipe', stderr: 'pipe' });
+			if (result.exitCode === 0 && result.stdout.toString().trim() === 'compacted') compacted++;
+		} catch { /* Missing lock authority or an unavailable cache preserves the proof. */ }
+	}
+	return compacted;
+}
+
+export async function retryDefaultStressProofs(root: string): Promise<number> {
+	const directory = join(resolve(root), '.cache/yampdf/benchmarks');
+	try {
+		const info = await lstat(directory);
+		if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== currentUid() || await realpath(directory) !== directory) return 0;
+		const names = await readdir(directory);
+		if (names.length > 4096) return 0;
+		return retryOwnedStressProofs(root, names.filter(name => name.startsWith('stress-') && RUN_ID.test(name.slice(7)))
+			.map(name => join(directory, name)));
+	} catch { return 0; }
+}
+
+interface CheckpointEntry {
+	path: string;
+	bytes: number;
+	files: number;
+	state: 'measured' | 'partial';
+	issue?: string;
+}
+interface ExpectationFile { path: string; bytes: number }
+
+export interface CheckpointInventory {
+	entries: CheckpointEntry[];
+	duplicateExpectations: Array<{ sha256: string; bytes: number; paths: string[] }>;
+	ownedProofs: string[];
+	complete: boolean;
+}
+
+/** Read-only historical inventory. Unknown or unreadable data is never deletion authority. */
+export async function inventoryHistoricalCheckpoints(root: string): Promise<CheckpointInventory> {
+	const directory = join(resolve(root), '.cache/yampdf/checkpoints');
+	const inventory: CheckpointInventory = { entries: [], duplicateExpectations: [], ownedProofs: [], complete: true };
+	const expectations = new Map<number, ExpectationFile[]>();
+	let visited = 0;
+	const walk = async (path: string, entry: CheckpointEntry, depth: number): Promise<void> => {
+		try {
+			if (++visited > MAX_TREE_ENTRIES || depth > 64) throw new Error('Checkpoint inspection bound exceeded.');
+			const info = await lstat(path);
+			if (info.isSymbolicLink() || info.uid !== currentUid()) throw new Error('Unsafe or foreign checkpoint member.');
+			if (info.isDirectory()) {
+				for (const name of (await readdir(path)).sort()) {
+					if (visited >= MAX_TREE_ENTRIES) { entry.state = 'partial'; entry.issue ??= 'Checkpoint inspection bound exceeded.'; break; }
+					await walk(join(path, name), entry, depth + 1);
+				}
+			} else if (info.isFile()) {
+				entry.bytes += info.size;
+				entry.files++;
+				if (basename(path) === OWNER_FILE) inventory.ownedProofs.push(dirname(path));
+				if (basename(path) === 'expectations.jsonl' && info.nlink === 1 && info.size > 0 && info.size <= MAX_EXPECTATION_BYTES) {
+					const group = expectations.get(info.size) ?? [];
+					group.push({ path, bytes: info.size });
+					expectations.set(info.size, group);
+				}
+			} else throw new Error('Special checkpoint member.');
+		} catch (error) {
+			entry.state = 'partial';
+			entry.issue ??= (error as NodeJS.ErrnoException).code ?? (error instanceof Error ? error.message : 'Inspection failed.');
+		}
+	};
+	try {
+		if (await realpath(directory) !== directory) throw new Error('Unsafe historical checkpoint directory.');
+		const roots = await readdir(directory);
+		for (const name of roots.sort()) {
+			const entry: CheckpointEntry = { path: join(directory, name), bytes: 0, files: 0, state: 'measured' };
+			await walk(entry.path, entry, 0);
+			inventory.entries.push(entry);
+		}
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') inventory.complete = false;
+	}
+	let hashed = 0;
+	for (const [bytes, files] of expectations) {
+		if (files.length < 2) continue;
+		if (hashed + bytes * files.length > MAX_CHECKPOINT_HASH_BYTES) { inventory.complete = false; continue; }
+		hashed += bytes * files.length;
+		const hashes = new Map<string, string[]>();
+		for (const file of files) {
+			try {
+				const info = await lstat(file.path);
+				if (!info.isFile() || info.isSymbolicLink() || info.uid !== currentUid() || info.size !== file.bytes
+					|| info.nlink !== 1 || await realpath(file.path) !== file.path) { inventory.complete = false; continue; }
+				const hash = createHash('sha256');
+				let length = 0;
+				for await (const chunk of createReadStream(file.path)) {
+					length += chunk.length;
+					if (length > file.bytes) throw new Error('Historical expectation size changed.');
+					hash.update(chunk);
+				}
+				if (length !== file.bytes) throw new Error('Historical expectation size changed.');
+				const digest = hash.digest('hex');
+				const paths = hashes.get(digest) ?? [];
+				paths.push(file.path);
+				hashes.set(digest, paths);
+			} catch { inventory.complete = false; }
+		}
+		for (const [sha256, paths] of hashes) {
+			if (paths.length > 1) inventory.duplicateExpectations.push({ sha256, bytes, paths });
+		}
+	}
+	inventory.complete &&= inventory.entries.every(entry => entry.state === 'measured');
+	return inventory;
 }
