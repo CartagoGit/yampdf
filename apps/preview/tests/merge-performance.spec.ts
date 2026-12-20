@@ -12,6 +12,7 @@ import { createPreviewServer } from '../src/server/preview.script.ts';
 import type { LocalMergeMetrics } from '../src/server/local-file-merge.service.ts';
 import { hashLocalFile } from '../src/server/local-pdf-publication.service.ts';
 import { FILE_MERGE_REQUEST_BYTES, fileMergeManifest } from '../src/domain/file-merge-upload.model.ts';
+import { MAX_PDF_RENDER_PAGES } from '../src/client/pdfview.ui.ts';
 import { verifyPinnedPreviewTestBrowser } from '../../../libs/native/native.helper.ts';
 import { fileStressOracleArguments, fileStressPdfFixture, materializeFileStressCorpus, selectFileMergeStressWorkload } from '../../../libs/benchmark-contract/pdf-corpus.service.ts';
 import { cleanupWasVerified, FILE_STRESS_RESOURCE_POLICY, fileStressContainerArgs, parseToolboxPins } from '../../../libs/benchmark-contract/toolbox-evidence.service.ts';
@@ -377,6 +378,20 @@ async function selectLocalFiles(client: MergeCdpClient, paths: readonly string[]
 	return { totalMs: performance.now() - started, chooserMs, applicationQueueMs: Number(await client.evaluate('window.mergeQueueMs')) };
 }
 
+interface RasterObservation {
+	readonly page: number;
+	readonly width: number;
+	readonly height: number;
+	readonly rgbaSha256: string;
+}
+
+interface RangeRequestObservation {
+	readonly range: string;
+	readonly contentRange: string;
+	readonly startedAt: number;
+	readonly headersAt: number;
+}
+
 interface LocalBrowserMetrics {
 	readonly submitAt: number;
 	readonly requestAt: number;
@@ -394,7 +409,9 @@ interface LocalBrowserMetrics {
 	readonly documentStartedAt: number;
 	readonly documentOpenedAt: number;
 	readonly openRangeResponseBytes: number;
-	readonly rangeRequests: readonly { range: string; contentRange: string; startedAt: number; headersAt: number }[];
+	readonly openRanges: number;
+	readonly firstRaster: RasterObservation;
+	readonly rangeRequests: readonly RangeRequestObservation[];
 	readonly fileReads: number;
 }
 
@@ -402,6 +419,19 @@ async function measureLocalPublication(client: MergeCdpClient, updatePhase: (pha
 	await client.evaluate(`(() => {
 		const state = window.localMergeBenchmark = { submitAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, maxHeartbeatGapMs: 0, rangeRequests: [] };
 		const originalFetch = window.fetch;
+		window.localMergeRaster = async (canvas, page) => {
+			const sample = document.createElement('canvas'); sample.width = 48; sample.height = 48;
+			const context = sample.getContext('2d'); context.drawImage(canvas, 0, 0, 48, 48);
+			const pixels = context.getImageData(0, 0, 48, 48).data;
+			let nonBlank = false;
+			for (let index = 0; index < pixels.length; index += 4) {
+				if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) { nonBlank = true; break; }
+			}
+			if (!nonBlank) return null;
+			const rgba = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+			const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', rgba));
+			return { page, width: canvas.width, height: canvas.height, rgbaSha256: Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('') };
+		};
 		let heartbeatAt = performance.now();
 		window.localMergeHeartbeat = setInterval(() => {
 			const now = performance.now();
@@ -431,10 +461,10 @@ async function measureLocalPublication(client: MergeCdpClient, updatePhase: (pha
 	})()`);
 	try {
 		const result = await waitFor(async () => {
-			const observed = await client.evaluate(`(() => {
+			const observed = await client.evaluate(`(async () => {
 			const state = window.localMergeBenchmark;
 			const pages = document.getElementById('pages');
-			const canvas = pages.querySelector('canvas');
+			const canvas = pages.querySelector('.pdf-sheet[data-page="1"] canvas');
 			const dialog = document.querySelector('.pdf-merge');
 			const error = dialog.querySelector('.pdf-merge__error');
 			if (error) return { error: 'Merge failed: ' + error.textContent + ' HTTP ' + state.status };
@@ -444,20 +474,17 @@ async function measureLocalPublication(client: MergeCdpClient, updatePhase: (pha
 			if (!entries.length) return { phase: 'range-viewer' };
 			const documentStartedAt = performance.getEntriesByName('preview-range-document-start').at(-1)?.startTime;
 			const documentOpenedAt = performance.getEntriesByName('preview-range-document-open').at(-1)?.startTime;
-			const sample = document.createElement('canvas'); sample.width = 48; sample.height = 48;
-			const context = sample.getContext('2d'); context.drawImage(canvas, 0, 0, 48, 48);
-			const pixels = context.getImageData(0, 0, 48, 48).data;
-			let nonBlank = false;
-			for (let index = 0; index < pixels.length; index += 4) {
-				if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) { nonBlank = true; break; }
-			}
-			if (!nonBlank) return { phase: 'range-viewer' };
-			return { ...state, firstCanvasAt: performance.now(), publicationId: pages.dataset.renderedPublicationId,
+			const firstCanvasAt = performance.now();
+			const rangeRequests = [...state.rangeRequests];
+			const firstRaster = await window.localMergeRaster(canvas, 1);
+			if (!firstRaster) return { phase: 'range-viewer' };
+			return { ...state, firstCanvasAt, rangeRequests, firstRaster, publicationId: pages.dataset.renderedPublicationId,
 				openUrl: url, downloadUrl: document.getElementById('downloadPdf').href, ranges: entries.length,
 				rangeResponseBytes: entries.reduce((sum, entry) => sum + entry.decodedBodySize, 0),
 				rangeTransferBytes: entries.reduce((sum, entry) => sum + entry.transferSize, 0),
 				documentStartedAt, documentOpenedAt,
 				openRangeResponseBytes: entries.filter(entry => entry.responseEnd <= documentOpenedAt).reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+				openRanges: entries.filter(entry => entry.responseEnd <= documentOpenedAt).length,
 				fileReads: window.mergeFileReads };
 		})()`) as LocalBrowserMetrics | { error: string } | { phase: string };
 			if ('phase' in observed) { updatePhase(observed.phase); return null; }
@@ -466,6 +493,64 @@ async function measureLocalPublication(client: MergeCdpClient, updatePhase: (pha
 		if ('error' in result) throw new Error(result.error);
 		return result;
 	} finally { await client.evaluate('clearInterval(window.localMergeHeartbeat)').catch(() => undefined); }
+}
+
+interface DeepJumpObservation {
+	readonly page: number;
+	readonly durationMs: number;
+	readonly beforeRanges: number;
+	readonly beforeResponseBytes: number;
+	readonly afterRanges: number;
+	readonly afterResponseBytes: number;
+	readonly addedRanges: number;
+	readonly addedResponseBytes: number;
+	readonly addedTransferBytes: number;
+	readonly raster: RasterObservation;
+	readonly rangeRequests: readonly RangeRequestObservation[];
+	readonly mountedSheets: number;
+	readonly mountedCanvases: number;
+}
+
+/** Exercise a real page-jump control well beyond the initially visible window. */
+async function measureDeepJump(client: MergeCdpClient, page: number, publication: LocalBrowserMetrics): Promise<DeepJumpObservation> {
+	const url = JSON.stringify(publication.openUrl);
+	const identity = JSON.stringify(publication.publicationId);
+	await client.evaluate(`(() => {
+		const jump = document.getElementById('pageJump');
+		const ranges = performance.getEntriesByType('resource').filter(entry => entry.name === ${url} && entry.responseStatus === 206);
+		window.localMergeDeepJump = { startedAt: performance.now(), beforeRanges: ranges.length,
+			beforeResponseBytes: ranges.reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+			beforeTransferBytes: ranges.reduce((sum, entry) => sum + entry.transferSize, 0),
+			requestOffset: window.localMergeBenchmark.rangeRequests.length };
+		jump.value = '${page}';
+		jump.dispatchEvent(new Event('input', { bubbles: true }));
+		jump.dispatchEvent(new Event('change', { bubbles: true }));
+	})()`);
+	return evaluateEventually<DeepJumpObservation>(client, `(async () => {
+		const pages = document.getElementById('pages');
+		const sheet = pages.querySelector('.pdf-sheet[data-page="${page}"]');
+		const canvas = sheet?.querySelector('canvas');
+		const viewer = document.getElementById('viewer');
+		if (!canvas || document.getElementById('pageJump').value !== '${page}' || pages.dataset.renderedPublicationId !== ${identity}
+			|| document.getElementById('openPdf').href !== ${url}) return false;
+		const viewerRect = viewer.getBoundingClientRect();
+		const sheetRect = sheet.getBoundingClientRect();
+		const center = viewerRect.top + viewerRect.height / 2;
+		if (viewer.scrollTop <= 0 || center < sheetRect.top || center > sheetRect.bottom) return false;
+		const observation = window.localMergeDeepJump;
+		const canvasAt = performance.now();
+		const entries = performance.getEntriesByType('resource').filter(entry => entry.name === ${url} && entry.responseStatus === 206);
+		const afterResponseBytes = entries.reduce((sum, entry) => sum + entry.decodedBodySize, 0);
+		const afterTransferBytes = entries.reduce((sum, entry) => sum + entry.transferSize, 0);
+		const rangeRequests = window.localMergeBenchmark.rangeRequests.slice(observation.requestOffset);
+		const raster = await window.localMergeRaster(canvas, ${page});
+		if (!raster) return false;
+		return { page: ${page}, durationMs: canvasAt - observation.startedAt, beforeRanges: observation.beforeRanges,
+			beforeResponseBytes: observation.beforeResponseBytes, afterRanges: entries.length, afterResponseBytes,
+			addedRanges: entries.length - observation.beforeRanges, addedResponseBytes: afterResponseBytes - observation.beforeResponseBytes,
+			addedTransferBytes: afterTransferBytes - observation.beforeTransferBytes, raster, rangeRequests,
+			mountedSheets: pages.querySelectorAll('.pdf-sheet').length, mountedCanvases: pages.querySelectorAll('canvas').length };
+	})()`, 120_000);
 }
 
 async function downloadPublication(url: string, output: string) {
@@ -559,10 +644,13 @@ async function runLocalMergeBenchmark(workloadId: string) {
 			firstCanvasAfterHeadersMs: visible.firstCanvasAt - visible.responseAt, submitToFirstCanvasMs: visible.firstCanvasAt - visible.submitAt,
 			maxHeartbeatGapMs: visible.maxHeartbeatGapMs, ranges: visible.ranges, rangeResponseBytes: visible.rangeResponseBytes,
 			rangeTransferBytes: visible.rangeTransferBytes, documentOpenMs: visible.documentOpenedAt - visible.documentStartedAt,
-			openRangeResponseBytes: visible.openRangeResponseBytes, documentOpenToCanvasMs: visible.firstCanvasAt - visible.documentOpenedAt,
+			openRangeResponseBytes: visible.openRangeResponseBytes, openRanges: visible.openRanges,
+			documentOpenToCanvasMs: visible.firstCanvasAt - visible.documentOpenedAt, firstRaster: visible.firstRaster,
 			rangeRequests: visible.rangeRequests };
 		expect(visible.rangeResponseBytes).toBeGreaterThan(0);
 		expect(visible.documentOpenedAt).toBeGreaterThan(visible.documentStartedAt);
+		expect(visible.firstRaster.page).toBe(1);
+		expect(visible.firstRaster.rgbaSha256).toMatch(/^[a-f0-9]{64}$/u);
 		expect(visible.status).toBe(200);
 		expect(visible.payloadBytes).toBe(framed.bytes);
 		expect(visible.fileReads).toBe(0);
@@ -580,6 +668,18 @@ async function runLocalMergeBenchmark(workloadId: string) {
 		const exportUrl = `${server.url}/api/pdf?publicationId=${encodeURIComponent(generation.publicationId)}`;
 		expect(visible.openUrl).toBe(exportUrl);
 		expect(visible.downloadUrl).toBe(`${exportUrl}&download=1`);
+		stage = 'deep-jump';
+		const deepPage = Math.floor(count * 0.9);
+		const deepJump = await measureDeepJump(browser.client, deepPage, visible);
+		receipt.deepJump = deepJump;
+		expect(deepJump.raster.page).toBe(deepPage);
+		expect(deepJump.raster.rgbaSha256).toMatch(/^[a-f0-9]{64}$/u);
+		expect(deepJump.afterResponseBytes).toBeGreaterThanOrEqual(visible.rangeResponseBytes);
+		expect(deepJump.addedRanges).toBeGreaterThanOrEqual(0);
+		expect(deepJump.mountedCanvases).toBeGreaterThan(0);
+		expect(deepJump.mountedCanvases).toBeLessThanOrEqual(MAX_PDF_RENDER_PAGES);
+		expect(deepJump.mountedCanvases).toBeLessThanOrEqual(deepJump.mountedSheets);
+		expect(deepJump.mountedSheets).toBeLessThan(count);
 		stage = 'export';
 		const head = await fetch(exportUrl, { method: 'HEAD' });
 		expect(head.status).toBe(200);
