@@ -269,6 +269,7 @@ mod windows_security {
     // rights permit replacement or privilege changes on cache ancestors.
     const REPLACEMENT_RIGHTS: u32 = 0x40 | 0x0001_0000 | 0x0004_0000
         | 0x0008_0000 | 0x4000_0000 | 0x1000_0000 | 0x0200_0000;
+    const WRITE_RIGHTS: u32 = REPLACEMENT_RIGHTS | 0x2 | 0x4 | 0x10 | 0x100;
 
     fn error() -> io::Error {
         io::Error::other("Windows cache owner or ACL does not protect it from other users")
@@ -346,7 +347,7 @@ mod windows_security {
     // Inspect the security descriptor of an already-opened object, avoiding
     // a separate path-based ACL lookup. System/admin owners are trusted OS
     // principals. All nonordinary ACE types fail closed.
-    fn validate_handle(file: &File, user: &UserSid, _ancestor: bool) -> io::Result<()> {
+    fn validate_handle(file: &File, user: &UserSid, ancestor: bool) -> io::Result<()> {
         let mut data = security_buffer(|buffer, length, required| unsafe {
             GetKernelObjectSecurity(file.as_raw_handle(), OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
                 buffer, length, required)
@@ -370,11 +371,9 @@ mod windows_security {
         if !current_owner && !privileged(owner) {
             return Err(error());
         }
-        // Ancestors only need to admit creation of the already-private leaf;
-        // data-write rights are harmless there.  Replacement rights remain
-        // forbidden for unrelated principals because they can remove or
-        // reparent the cache leaf itself.
-        let rights = REPLACEMENT_RIGHTS;
+        // Ancestors need only be protected against replacement of the cache
+        // leaf; actual cache objects also reject ordinary data-write grants.
+        let rights = if ancestor { REPLACEMENT_RIGHTS } else { WRITE_RIGHTS };
         let mut size = ACL_SIZE_INFORMATION::default();
         if unsafe { GetAclInformation(acl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
             size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) } == 0 || size.AceCount > ACE_LIMIT {
@@ -410,8 +409,8 @@ mod windows_security {
             let inherit_only = header.AceFlags as u32 & INHERIT_ONLY_ACE != 0;
             // System-owned ancestors may grant rights on other users' future
             // child objects. Every actual component is checked separately.
-            let safe_inheritance = inherit_only && ((ancestor && !current_owner)
-                || unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) } != 0);
+            let creator_owner = unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) } != 0;
+            let safe_inheritance = creator_owner && (current_owner || inherit_only && ancestor);
             if ace.Mask & rights != 0 && !user.matches(sid) && !privileged(sid) && !safe_inheritance {
                 return Err(error());
             }
@@ -457,7 +456,7 @@ mod windows_security {
 
         // Create the leaf with inheritance disabled; setting an ACL after
         // creation leaves a race in which another user can access the cache.
-        let sddl: Vec<u16> = "D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+        let sddl: Vec<u16> = "D:P(A;OICI;FA;;;CO)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
             .encode_utf16().chain(Some(0)).collect();
         let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
         if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(
@@ -526,6 +525,15 @@ mod tests {
         grant(&file);
         assert!(open_owned_regular_file(&file).is_err());
         fs::remove_file(&file).unwrap();
+
+        // A data-write grant without delete-child must still be rejected for
+        // an activated cache member, even though the parent remains private.
+        let write_only = cache.join("write-only.json");
+        fs::write(&write_only, b"record").unwrap();
+        assert!(Command::new("icacls.exe").arg(&write_only).args(["/grant", "*S-1-1-0:(W)"])
+            .output().unwrap().status.success());
+        assert!(open_owned_regular_file(&write_only).is_err());
+        fs::remove_file(&write_only).unwrap();
 
         grant(&cache);
         assert!(ensure_private_directory(&cache).is_err());
