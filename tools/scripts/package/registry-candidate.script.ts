@@ -1,5 +1,6 @@
 /** Verify local packaging receipts without permitting registry publication. */
 import { createHash } from 'node:crypto';
+import { buildDeterministicPythonArchives } from './python-archive-builder.service.ts';
 import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { copyFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -714,11 +715,9 @@ export async function rehearsePython({ source, staged, scratch, license, core }:
 	const { data, asset, worker } = await pythonWorkerInput(identity.commit);
 	const manifestPath = join(source, 'src/yampdf', pythonWorkerManifest);
 	await writeFile(manifestPath, data);
-	runCandidateCommand('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
-	const files = (await readdir(staged)).sort();
-	const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
-	const sdist = files.find((file) => file.endsWith('.tar.gz'));
-	if (files.length !== 2 || !wheel || !sdist) throw new Error('Expected exactly a portable wheel and a source distribution');
+	const sourceEpoch = Number(git(['show', '-s', '--format=%ct', identity.commit], ROOT).trim());
+	const files = buildDeterministicPythonArchives(source, staged, sourceEpoch);
+	const [wheel, sdist] = files;
 	runCandidateCommand('python3', ['-m', 'twine', 'check', '--strict', wheel, sdist], staged);
 	const consumer = join(scratch, 'consumer');
 	runCandidateCommand('python3', ['-m', 'venv', consumer], scratch);
