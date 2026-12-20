@@ -42,7 +42,7 @@ import { renderPreviewPdf } from './preview-pdf.service.ts';
 import { renderLocalRepeatToFile, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { reportOwnedPublicationCleanup, type LocalPdfPublication } from './local-pdf-publication.service.ts';
-import { mergeLocalFiles, type LocalFileMergePublication } from './local-file-merge.service.ts';
+import { mergeLocalFiles, type LocalFileMergePublication, type LocalMergeMetrics } from './local-file-merge.service.ts';
 import { FILE_MERGE_CONTENT_TYPE } from '../domain/file-merge-upload.model.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
@@ -385,6 +385,7 @@ function compactSupersededStage(staged: StagedSession): StageEntry {
 export async function createPreviewServer(opts: {
 	port?: number;
 	onMergeMetrics?: (metrics: MergeWork) => void;
+	onLocalMergeMetrics?: (metrics: LocalMergeMetrics) => void;
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
 	clientSourceRoot?: string;
@@ -796,6 +797,7 @@ export async function createPreviewServer(opts: {
 			});
 			const guard = mergePublicationGuard(expectedRevision, signal);
 			if (guard) return guard;
+			opts.onLocalMergeMetrics?.(file.metrics);
 			const revision = (finalSession?.revision ?? 0) + 1;
 			const identity = createNeutralPublicationIdentity(`merge:${randomUUID()}`);
 			const publication = createDocumentPublicationModel(nextPublicationId('merge'), revision, identity, {

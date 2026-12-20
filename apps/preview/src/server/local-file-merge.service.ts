@@ -14,7 +14,18 @@ function invalid(message: string): YamPdfBindingError {
 	return new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'merge', message });
 }
 
+/** Internal wall-clock observations. Upload and staging overlap by design. */
+export interface LocalMergeMetrics {
+	readonly uploadAndStagingMs: number;
+	readonly workerProvisionMs: number;
+	readonly workerIdentityHashMs: number;
+	readonly workerCallMs: number;
+	readonly inputCleanupMs: number;
+	readonly outputHashMs: number;
+}
+
 export interface LocalFileMergePublication extends LocalPdfPublication {
+	readonly metrics: LocalMergeMetrics;
 	readonly pages: number;
 	readonly inputCount: number;
 	readonly inputBytes: number;
@@ -117,24 +128,37 @@ export async function mergeLocalFiles(request: Request, signal: AbortSignal, scr
 	try {
 		const inputDirectory = join(directory, 'inputs');
 		await mkdir(inputDirectory, { mode: 0o700 });
+		const uploadStarted = performance.now();
 		const { filePaths, inputCount, inputBytes, sourceSha256 } = await stageBatch(request, inputDirectory, signal);
+		const uploadAndStagingMs = performance.now() - uploadStarted;
 		afterUpload();
 		const path = join(directory, 'publication.pdf');
 		const timeoutMs = nativeDeadline + limits.transportGraceMs;
+		const provisionStarted = performance.now();
 		const worker = await provisionPackagedWorker(timeoutMs, signal);
+		const workerProvisionMs = performance.now() - provisionStarted;
+		const identityStarted = performance.now();
 		const workerSha256 = await hashLocalFile(worker.cmd, signal);
+		const workerIdentityHashMs = performance.now() - identityStarted;
+		const workerStarted = performance.now();
 		const frames = await callWorkerAsync([{
 			contractVersion: 0, operation: 'mergeFiles', filePaths, outputPath: path, overwrite: false,
 			deadlineMs: nativeDeadline, includeFileMergeReceipt: true,
 		}], { signal, timeoutMs, linuxOwnedProcessGroup: true }, 1, '.');
+		const workerCallMs = performance.now() - workerStarted;
 		const raw = frames[0];
 		if (!raw || typeof raw !== 'object' || Buffer.isBuffer(raw) || Array.isArray(raw)) throw invalid('Worker returned an invalid file merge receipt');
 		const receipt = raw as { path?: unknown; pages?: unknown; byteLength?: unknown };
 		if (typeof receipt.pages !== 'number' || !Number.isSafeInteger(receipt.pages) || receipt.pages < 1 || receipt.pages > limits.pages) throw invalid('Worker returned an invalid page count');
+		const cleanupStarted = performance.now();
 		await rm(inputDirectory, { recursive: true, force: true });
+		const inputCleanupMs = performance.now() - cleanupStarted;
 		if (typeof receipt.byteLength !== 'number' || receipt.byteLength > limits.outputBytes) throw invalid('Worker returned an invalid output byte length');
+		const hashStarted = performance.now();
 		const publication = await localPdfPublication(directory, path, receipt, signal, invalid);
-		return { ...publication, pages: receipt.pages, inputCount, inputBytes, sourceSha256, workerSha256 };
+		const outputHashMs = performance.now() - hashStarted;
+		const metrics = { uploadAndStagingMs, workerProvisionMs, workerIdentityHashMs, workerCallMs, inputCleanupMs, outputHashMs };
+		return { ...publication, pages: receipt.pages, inputCount, inputBytes, sourceSha256, workerSha256, metrics };
 	} catch (error) {
 		await removeOwnedDirectory(directory).catch(reportOwnedPublicationCleanup);
 		throw error;
