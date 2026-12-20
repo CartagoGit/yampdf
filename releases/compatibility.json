@@ -78,9 +78,9 @@
     },
     "go": {
       "component": "go",
-      "title": "YamPdf Go SDK (source distribution candidate)",
+      "title": "YamPdf Go SDK",
       "version": "0.2.8",
-      "registry": null,
+      "registry": "go-modules",
       "path": "product/yampdf/bindings/go",
       "coreVersion": "0.15.0",
       "coreVersionRange": "=0.15.0",

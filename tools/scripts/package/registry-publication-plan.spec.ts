@@ -51,9 +51,8 @@ test('root Composer, Git Go module and prospective NuGet/Maven identities use ac
 		if (!state.components[plan.component].publishedVersion) expect(plan.verifiedPublishedVersion).toBeNull();
 		expect(plan.onboarding.registryWriteAuthorized).toBe(distribution.publishers[plan.component].registryWriteAuthorized && definition.publishable && plan.configuredRegistry === plan.registry);
 	}
-	expect(java.configuredRegistry).toBe('maven-central');
-	expect(java.verifiedPublishedVersion).toBeNull();
-	expect(java.onboarding.registryWriteAuthorized).toBe(true);
+	expect(go.configuredRegistry).toBe('go-modules');
+	expect(go.onboarding.registryWriteAuthorized).toBe(false);
 });
 
 test('Composer publication planning accepts only the recorded numeric and component aliases on the exact revision', async () => {
