@@ -337,7 +337,7 @@ repository root, use a fresh output directory and perform the same profile.
 merge_dir="$PWD/.cache/yampdf/editable-merge-profile"
 signing_target="$PWD/.cache/yampdf/editable-signing-target"
 bun tools/scripts/benchmark/run.script.ts --profile=stress --release=v0.29.0 \
-  --workload=merge-200000-distinct-file --output="$merge_dir" \
+  --workload=merge-200000-distinct-file --output="$merge_dir" --retain-artifacts \
   --expected-corpus-sha256=8a765a9af7746d48744177ba2740b91252db7c3946b9cbffe59a45c97ae40b8a
 cargo build --release --locked --manifest-path product/yampdf/core/Cargo.toml \
   --target-dir "$signing_target" --features pdf-signatures --bin yampdf-worker
