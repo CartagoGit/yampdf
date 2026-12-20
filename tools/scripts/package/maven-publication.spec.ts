@@ -160,7 +160,7 @@ test('failure before upload leaves durable ready journal and can retry signing w
 test('transient public observation failure is recorded as no upload and never reads credentials', async () => {
 	const item = fixture();
 	let journal: MavenJournal | null = null, authenticated = 0;
-	const request = (async () => new Response(null, { status: 503 })) as typeof fetch;
+	const request = (async (_url: string) => new Response(null, { status: 503 })) as typeof fetch;
 	const deps = { request, sleep: async () => {}, readJournal: () => journal, writeJournal: (value: MavenJournal) => { journal = value; },
 		authorization: () => { authenticated++; return 'Bearer fixture'; }, signedBundle: () => Buffer.from('unused') };
 	await expect(publishCertifiedMaven(item.candidate, fingerprint, deps)).rejects.toThrow('public repository unavailable');
