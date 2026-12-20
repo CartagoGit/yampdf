@@ -69,7 +69,8 @@ async function main() {
  const workflow = JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}`).toString());
  ensure(workflow.id === run && workflow.run_attempt === attempt && workflow.path === '.github/workflows/publish-pypi.yml' && workflow.event === 'workflow_dispatch'
   && workflow.status === 'completed' && workflow.conclusion === (recovery ? 'failure' : 'success') && workflow.head_branch === 'main'
-  && workflow.repository?.full_name === repository && workflow.head_repository?.full_name === repository && /^[a-f0-9]{40}$/u.test(workflow.head_sha),
+  && workflow.repository?.full_name === repository && workflow.head_repository?.full_name === repository && /^[a-f0-9]{40}$/u.test(workflow.head_sha)
+  && (!recovery || workflow.display_title === `PyPI ${values.tag} (publish)`),
   'Expected exact protected Python workflow');
  const jobs = JSON.parse(readGithub(`actions/runs/${run}/attempts/${attempt}/jobs?per_page=100`).toString());
  assertPythonPublisherJobs(jobs, recovery);
