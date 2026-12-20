@@ -1,10 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { recordNpmPublication } from '../record-npm.script.ts';
+import { markRepositoryCache } from '../../../cache/repository-cache.service.ts';
 
 const roots: string[] = [];
 afterEach(() => {
@@ -389,4 +390,23 @@ test('refuses a concurrent ledger update and can retry when the lock is released
 	rmSync(lock);
 	expect(await setup.record()).toBe(true);
 	expect(() => readFileSync(lock)).toThrow('ENOENT');
+});
+
+
+test.skipIf(process.platform !== 'linux')('successful ordinary npm recording compacts a finalized historical candidate only', async () => {
+ const setup = fixture();
+ const oldCommit = 'a'.repeat(40);
+ const candidate = join(markRepositoryCache(setup.root, 'registry-candidates', oldCommit, false), 'php');
+ mkdirSync(candidate);
+ const archive = 'synthetic previously verified Composer archive';
+ const sha256 = createHash('sha256').update(archive).digest('hex');
+ const path = join(candidate, 'package.zip');
+ writeFileSync(path, archive);
+ writeFileSync(join(candidate, 'receipt.json'), JSON.stringify({ schemaVersion: 1, component: 'php', version: '0.1.0', commit: oldCommit, artifacts: [{ file: 'package.zip', bytes: archive.length, sha256 }], consumers: [{ platform: 'linux', archives: [sha256] }] }));
+ setup.ledger.publicationHistory = { php: { '0.1.0': { registry: 'packagist', kind: 'verified-composer-p2-publication', version: '0.1.0', commit: oldCommit, bodySha256: 'b'.repeat(64), publicDefaultConsumer: { sha256: 'c'.repeat(64) } } } };
+ setup.save();
+ expect(await setup.record()).toBe(true);
+ expect(existsSync(path)).toBe(false);
+ expect(existsSync(join(candidate, 'compacted-receipt.json'))).toBe(true);
+ expect(JSON.parse(setup.state()).publicationHistory.php).toEqual(setup.ledger.publicationHistory.php);
 });

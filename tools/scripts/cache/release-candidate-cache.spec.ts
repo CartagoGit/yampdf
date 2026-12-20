@@ -75,9 +75,12 @@ linuxTest('normal lifecycle sweep uses the stable external lock and compacts aft
  const lock = join(root, '.cache/yampdf/repository-cache-locks/registry-candidates-' + old + '.lock');
  mkdirSync(join(root, '.cache/yampdf/repository-cache-locks'));
  writeFileSync(lock, '', { mode: 0o600 });
- const child = Bun.spawn(['flock', '--exclusive', '--no-fork', lock, 'sleep', '30']);
+ const child = Bun.spawn(['flock', '--exclusive', '--no-fork', lock, process.execPath, '-e', "console.log('locked'); await Bun.sleep(30000)"], { stdout: 'pipe' });
  try {
-  await Bun.sleep(100);
+  const reader = child.stdout.getReader();
+  const first = await reader.read();
+  reader.releaseLock();
+  expect(new TextDecoder().decode(first.value)).toContain('locked');
   compactReleaseCandidates(root, current);
   expect(existsSync(join(component, 'package.zip'))).toBe(true);
  } finally {

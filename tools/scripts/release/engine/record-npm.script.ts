@@ -405,7 +405,7 @@ export async function recordNpmPublication(
 	const candidate = await certifiedCandidate(workflow.zip, release, request);
 	const stage = lifecycleStageAt('HEAD', root);
 	const published = await publicPublication(release, candidate, fetchRegistry, stage);
-	return recordReceipt(root, {
+	const changed = recordReceipt(root, {
 		registry: 'npm', package: 'yampdf', version: release.version, commit: release.commit,
 		projectTag: request.projectTag, componentTag: request.tsTag, pullRequest: candidate.pullRequest,
 		certifiedCandidate: candidate.certifiedCandidate, ...candidate.artifact, integrity: candidate.integrity,
@@ -416,6 +416,8 @@ export async function recordNpmPublication(
 			...(workflow.attachmentAttempt === undefined ? {} : { attachmentAttempt: workflow.attachmentAttempt }),
 		},
 	}, stage);
+	compactReleaseCandidates(root, git(['rev-parse', 'HEAD'], root).trim());
+	return changed;
 }
 
 if (import.meta.main) {
@@ -425,7 +427,6 @@ if (import.meta.main) {
 			throw new Error('Usage: record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT');
 		}
 		const changed = await recordNpmPublication({ projectTag, tsTag, run: Number(run), attempt: Number(attempt) });
-		compactReleaseCandidates(ROOT, git(['rev-parse', 'HEAD'], ROOT).trim());
 		console.log(changed ? `Recorded the verified npm receipt for ${tsTag}` : `Verified the existing npm receipt for ${tsTag}`);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
