@@ -192,8 +192,10 @@ reciprocally; recording verifies the alias and preserves historical releases.
 The alias route is enabled by component registry metadata. Historical releases
 without that capability retain their original unversioned root metadata and tag
 behavior. A historical numeric tag without a root Composer manifest did not
-index this package. A package-bearing historical tag reserves its numeric
-identity and is rejected as a normalized collision; existing raw tags are never
+index this package. A historical package-bearing tag with an omitted or matching root version
+reserves its numeric identity and is rejected as a normalized collision. A tag
+with a different explicit PHP version is ignored by Composer and does not
+reserve that numeric identity; existing raw tags are never
 repointed. Prior public stable versions remain immutable even after maintainer
 soft-deletion. Public collision/deletion observations must remain separate from
 local Composer fixtures and must be reconciled before public correction.
