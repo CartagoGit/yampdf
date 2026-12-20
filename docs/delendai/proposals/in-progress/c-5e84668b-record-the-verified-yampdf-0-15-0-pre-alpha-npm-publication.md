@@ -2,7 +2,7 @@
 id: c-5e84668b
 title: "Record the verified YamPdf 0.15.0 pre-alpha npm publication"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
