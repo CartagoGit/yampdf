@@ -2,7 +2,7 @@
 id: f-97a9b9a7
 title: "Merge large local PDF batches in Preview using the native file pipeline"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-16
