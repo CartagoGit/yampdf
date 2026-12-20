@@ -2,7 +2,7 @@
 id: f-97a9b9a7
 title: "Merge large local PDF batches in Preview using the native file pipeline"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-16
@@ -62,8 +62,11 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - shipped-in: `dcf094e7ffc7`
 - review-state: done
 - review-implementer: gpt-6.2-sol
-- review-reviewer: gpt-5.6-luna
+- review-reviewer: gpt-6-luna
 - review-log: approved by gpt-5.6-luna — verified at dcf094e7ffc7, validate exit 0 and tests 19/19 claimed, no recorded run cited; acceptance 2/2: (1) Exact replay at dcf094e7 passed 19/19 tests with 201 expect assertions using the exact offline-built worker and pinned engine; this covered ordered inputs, rec… (2) bun run validate exited 0; exact S2 replay kept inline and file-backed repeat/range paths green. Hosted non-publishing certification PR run 50575922658 succeed… — Independent Luna review of exact S2 delivery dcf094e7ffc7b3daae7a6bc085ceba18d7045444. 19/19 and 201 assertions passed. Cancellation, publication lease, immutable receipt, Range/HEAD, origin/request limits, stale revision, neutral identity, retention and cleanup verified. Hosted PR run 50575922658 succeeded without registry/Pages/deploy publication. No S3/S4 transition.
+- review-log: resubmitted by gpt-6.2-sol — resubmitted; delivered again by a8b6bbe035bd; the approvals above judged the delivery it replaced
+- review-log: approved by gpt-6-luna — verified at a8b6bbe035bd, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 2/2: (1) exact declared eight-path blob equivalence to candidate a8b6bbe035bdad72494a5931e9e25b8e71ca93db; current two-file acceptance replay passed 13/13 with 149 asse… (2) bun run typecheck and bun run validate both exited 0; inline and file-backed tests included in exact replay — Independently reviewed S2 at replacement candidate a8b6bbe035bdad72494a5931e9e25b8e71ca93db. All eight declared S2 paths are blob-identical between that commit and the current checkout. Exact acceptance commands passed: two-file suite 13/13 (149 assertions), typecheck, validate. Approval is of the replacement candidate, not an additional verdict for original dcf094e7.
+- review-attribution: gpt-6.2-sol from commit a8b6bbe035bd names refs/heads/wip/implement/gpt-6.2-sol/f-97a9b9a7-S4-G2/merge-large-local-pdf-batches-in-preview-using (a8b6bbe035bdad72494a5931e9e25b8e71ca93db), opened by gpt-6-luna
 
 ### S3 — Add the local batch workflow to the ordered Preview merge editor
 - **Status**: done
