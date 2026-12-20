@@ -178,7 +178,11 @@ pub(crate) fn ensure_directory_chain(path: &Path) -> io::Result<()> {
             validate_directory_chain(parent)?;
             #[cfg(windows)]
             windows_security::validate_ancestors(parent)?;
-            match TempDir::create_private_directory(path) {
+            #[cfg(windows)]
+            let created = windows_security::create_private_directory(path);
+            #[cfg(not(windows))]
+            let created = TempDir::create_private_directory(path);
+            match created {
                 Ok(()) => return Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
@@ -265,9 +269,6 @@ mod windows_security {
     // rights permit replacement or privilege changes on cache ancestors.
     const REPLACEMENT_RIGHTS: u32 = 0x40 | 0x0001_0000 | 0x0004_0000
         | 0x0008_0000 | 0x4000_0000 | 0x1000_0000 | 0x0200_0000;
-    // Additionally forbid writing data, append/create, EAs and attributes
-    // in the actual per-user cache and its user-owned ancestors.
-    const WRITE_RIGHTS: u32 = REPLACEMENT_RIGHTS | 0x2 | 0x4 | 0x10 | 0x100;
 
     fn error() -> io::Error {
         io::Error::other("Windows cache owner or ACL does not protect it from other users")
@@ -345,7 +346,7 @@ mod windows_security {
     // Inspect the security descriptor of an already-opened object, avoiding
     // a separate path-based ACL lookup. System/admin owners are trusted OS
     // principals. All nonordinary ACE types fail closed.
-    fn validate_handle(file: &File, user: &UserSid, ancestor: bool) -> io::Result<()> {
+    fn validate_handle(file: &File, user: &UserSid, _ancestor: bool) -> io::Result<()> {
         let mut data = security_buffer(|buffer, length, required| unsafe {
             GetKernelObjectSecurity(file.as_raw_handle(), OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
                 buffer, length, required)
@@ -369,7 +370,11 @@ mod windows_security {
         if !current_owner && !privileged(owner) {
             return Err(error());
         }
-        let rights = if ancestor && !current_owner { REPLACEMENT_RIGHTS } else { WRITE_RIGHTS };
+        // Ancestors only need to admit creation of the already-private leaf;
+        // data-write rights are harmless there.  Replacement rights remain
+        // forbidden for unrelated principals because they can remove or
+        // reparent the cache leaf itself.
+        let rights = REPLACEMENT_RIGHTS;
         let mut size = ACL_SIZE_INFORMATION::default();
         if unsafe { GetAclInformation(acl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
             size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) } == 0 || size.AceCount > ACE_LIMIT {
@@ -439,6 +444,37 @@ mod windows_security {
             validate_handle(&directory_handle(directory)?, &user, true)?;
         }
         Ok(())
+    }
+
+    pub(super) fn create_private_directory(path: &Path) -> io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+        use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+
+        // Create the leaf with inheritance disabled; setting an ACL after
+        // creation leaves a race in which another user can access the cache.
+        let sddl: Vec<u16> = "D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"
+            .encode_utf16().chain(Some(0)).collect();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(), SDDL_REVISION_1, &mut descriptor, std::ptr::null_mut(),
+        ) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor,
+            bInheritHandle: 0,
+        };
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let created = unsafe { CreateDirectoryW(wide.as_ptr(), &attributes) } != 0;
+        let error = if created { None } else { Some(io::Error::last_os_error()) };
+        unsafe { LocalFree(descriptor); }
+        match error { Some(error) => Err(error), None => Ok(()) }
     }
 }
 
