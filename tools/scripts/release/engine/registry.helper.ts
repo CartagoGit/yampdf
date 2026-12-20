@@ -21,6 +21,10 @@ export interface ComponentDef {
 	registry: string | null;
 	manifest: string | null;
 	versionField: string | null;
+	/** Staged packages derive their exact version from the release ledger, never a development manifest. */
+	versionSource?: 'ledger' | 'manifest';
+	/** Embedded, admitted worker manifest for independently pinned native SDKs. */
+	workerManifest?: string;
 	tagPrefix: string | null;
 	/** Repository import prefix for a Go module that also ships a nested Git tag. */
 	goModuleRepository?: string;
@@ -139,6 +143,8 @@ export function legacyComponentLayout(component: ComponentDef): ComponentDef {
 		goModuleRepository: undefined,
 		composerVersionAlias: undefined,
 		composerAliasQualification: undefined,
+		versionSource: undefined,
+		workerManifest: undefined,
 		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
 		publicApi: component.publicApi.map(canonicalRepositoryPath),
 		productionInputs: component.productionInputs?.map(canonicalRepositoryPath),
@@ -152,6 +158,21 @@ function parseRegistry(raw: string): Registry {
 	const parsed = JSON.parse(raw) as Registry;
 	for (const [id, c] of Object.entries(parsed.components)) {
 		if (!c.path || !c.kind) throw new Error(`component ${id}: missing path/kind`);
+		if (c.versionSource !== undefined && c.versionSource !== 'ledger' && c.versionSource !== 'manifest') {
+			throw new Error(`component ${id}: unsupported versionSource`);
+		}
+		if (c.versionSource === 'ledger' && (c.manifest !== null || c.versionField !== null || !c.tagPrefix)) {
+			throw new Error(`component ${id}: ledger version source requires a Git tag and no mutable manifest version`);
+		}
+		if (c.versionSource === 'manifest' && (!c.manifest || !c.versionField)) {
+			throw new Error(`component ${id}: manifest version source requires manifest and versionField`);
+		}
+		if (c.workerManifest !== undefined && (c.versionSource !== 'ledger' || !c.dependsOn.includes('core')
+			|| typeof c.workerManifest !== 'string' || !c.workerManifest.startsWith(`${c.path}/`)
+			|| !c.workerManifest.endsWith('/worker-assets.json') || c.workerManifest.includes('\\') || c.workerManifest.includes(':') || c.workerManifest.includes('\0')
+			|| c.workerManifest.split('/').some(part => !part || part === '.' || part === '..' || part !== part.trim()))) {
+			throw new Error(`component ${id}: workerManifest must be a repository-relative embedded manifest within a ledger-versioned native SDK`);
+		}
 		if (c.composerAliasQualification !== undefined && (c.composerAliasQualification !== 'installed-default-render-v1' || !c.composerVersionAlias)) {
 			throw new Error(`component ${id}: unsupported Composer alias qualification protocol`);
 		}

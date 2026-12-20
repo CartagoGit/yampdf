@@ -21,15 +21,16 @@ public sealed class YamPdfClient
     private const int HeaderLimit = 64 * 1024;
     private const int ResultLimit = 512 * 1024 * 1024;
     private const int ErrorLimit = 4096;
-    private readonly string worker;
+    private readonly string? configuredWorker;
     private readonly TimeSpan? timeout;
 
     public YamPdfClient(string? workerPath = null, TimeSpan? timeout = null)
     {
         var configured = workerPath ?? Environment.GetEnvironmentVariable("YAMPDF_WORKER");
         var executable = OperatingSystem.IsWindows() ? "yampdf-worker.exe" : "yampdf-worker";
-        worker = Path.GetFullPath(configured ?? Path.Combine(AppContext.BaseDirectory, executable));
-        if (!File.Exists(worker))
+        var adjacent = Path.Combine(AppContext.BaseDirectory, executable);
+        configuredWorker = configured is not null ? Path.GetFullPath(configured) : File.Exists(adjacent) ? adjacent : null;
+        if (configuredWorker is not null && (!File.Exists(configuredWorker) || Directory.Exists(configuredWorker)))
             throw new YamPdfException("ENGINE_UNAVAILABLE", "worker", "native worker missing or not a regular file");
         this.timeout = timeout;
         if (timeout is { } duration && (duration <= TimeSpan.Zero || duration.TotalMilliseconds >= uint.MaxValue))
@@ -42,6 +43,8 @@ public sealed class YamPdfClient
         cancellationToken.ThrowIfCancellationRequested();
         if (fields["includeImageEvidence"]?.GetValueKind() == JsonValueKind.True)
             throw new YamPdfException("INVALID_INPUT", operation, "PDF-only render helpers do not return image evidence");
+        if (configuredWorker is null && (fields["html"] is not JsonValue html || !html.TryGetValue<string>(out var source) || string.IsNullOrWhiteSpace(source)))
+            throw new YamPdfException("INVALID_INPUT", operation, "render requires nonempty HTML");
         return ExecuteAsync(operation, "pdf", (JsonObject)fields.DeepClone(), cancellationToken);
     }
 
@@ -180,6 +183,13 @@ public sealed class YamPdfClient
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(timeout ?? operationTimeout ?? TimeSpan.FromMinutes(2));
+        string worker;
+        try { worker = await ResolveWorkerAsync(operation, deadline.Token).ConfigureAwait(false); }
+        catch (OperationCanceledException error) when (deadline.IsCancellationRequested)
+        {
+            var code = cancellationToken.IsCancellationRequested ? "CANCELLED" : "RENDER_TIMEOUT";
+            throw new YamPdfException(code, operation, "native worker provisioning was interrupted", error);
+        }
         var startInfo = new ProcessStartInfo(worker) {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         };
@@ -219,6 +229,15 @@ public sealed class YamPdfClient
         {
             Stop(process);
         }
+    }
+
+    private async Task<string> ResolveWorkerAsync(string operation, CancellationToken cancellationToken)
+    {
+        if (configuredWorker is not null) return configuredWorker;
+        try { return await WorkerProvisionService.ResolveAsync(true, cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception error) when (error is IOException or HttpRequestException or InvalidDataException or UnauthorizedAccessException or PlatformNotSupportedException)
+        { throw new YamPdfException("ENGINE_UNAVAILABLE", operation, error.Message, error); }
     }
 
     private static void Stop(Process process)

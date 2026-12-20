@@ -21,7 +21,7 @@ import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts'
 import { applyBump, compareVersions, formatManifestVersion, formatPep440Version, formatVersion, parseVersion, tryParseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 import { componentReleasePaths, insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
-import { phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
+import { managedWorkerAdoptionFromWorkingTree, phpCoreAdoptionFromWorkingTree } from './php-worker-adoption.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -59,6 +59,20 @@ if (phpPlan) {
 	const admittedPhpCore = phpCoreAdoptionFromWorkingTree(ROOT, true);
 	if (phpPlan.adoptedCoreVersion !== admittedPhpCore) {
 		throw new Error(`PHP plan adopts ${phpPlan.adoptedCoreVersion ?? '(none)'} but the admitted worker manifest pins ${admittedPhpCore}`);
+	}
+}
+
+for (const component of plan.components) {
+	const definition = registry.components[component.component]!;
+	if (!definition.workerManifest) continue;
+	const path = join(ROOT, definition.workerManifest);
+	const workingManifest = existsSync(path) ? readFileSync(path, 'utf8') : null;
+	if (workingManifest !== readFile(plan.target, definition.workerManifest, ROOT)) {
+		throw new Error(`${component.component}: embedded worker manifest differs from the planned source revision`);
+	}
+	const pin = managedWorkerAdoptionFromWorkingTree(component.component, definition, ROOT, true);
+	if (component.adoptedCoreVersion !== (pin?.coreVersion ?? null)) {
+		throw new Error(`${component.component}: plan does not match the admitted worker manifest`);
 	}
 }
 
@@ -149,7 +163,7 @@ function prepareProject(): void {
 
 const prepared = plan.components.filter((component) => component.publish).map((component) => {
 	const def = registry.components[component.component]!;
-	const path = def.manifest && def.versionField ? join(ROOT, def.manifest) : null;
+	const path = def.versionSource !== 'ledger' && def.manifest && def.versionField ? join(ROOT, def.manifest) : null;
 	const before = path ? readFileSync(path, 'utf8') : null;
 	const versioned = path ? writeManifestVersion(def, component.nextVersion) : null;
 	const after = versioned && component.adoptedCoreVersion
