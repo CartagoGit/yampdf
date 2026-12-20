@@ -30,7 +30,7 @@ The published v0.2.8 module is the older explicit-worker SDK. The managed SDK so
 
 ### S1 — Enable Go registry identity and prepare exact public consumer proof
 - **Status**: pending
-- **Files**: `releases/components.json`, `releases/compatibility.json`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `product/yampdf/bindings/go/README.md`, `new:tools/scripts/package/go-public-consumer-proof.script.ts`, `new:tools/scripts/package/go-public-consumer-proof.spec.ts`
+- **Files**: `releases/components.json`, `releases/compatibility.json`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `product/yampdf/bindings/go/README.md`, `new:tools/scripts/package/go-public-consumer-proof.script.ts`, `new:tools/scripts/package/go-public-consumer-proof.spec.ts`, `tools/scripts/package/release-download-plan.spec.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`
 - **Gate**: type
 - **Decisions**: Use ledger and exact nested module tag with existing staged worker pin admission. Go public access needs no registry write authorization. Reuse shared owned fixture, bounded toolbox, pinned manifest and PDF oracle, and derive module identity from catalog. Require canonical annotated component and nested tags at one promoted commit, ordinary public proxy plus checksum database, no fallback/direct credentials, exact source and module sums, no replace. Independently installed external Go consumer activates worker for PDF-only first operation without browser, then HTML render A5, save/inspect/merge, real text and page oracle, warm disconnected process with verified cached worker/browser, scratch cleanup. Public execution is explicit and requires a certified published tag already on main; default invocation inert.
 - acceptance:
