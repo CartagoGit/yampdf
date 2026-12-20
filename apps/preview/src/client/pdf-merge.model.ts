@@ -1,4 +1,4 @@
-import { fileMergeManifest } from '../domain/file-merge-upload.model.ts';
+import { validateFileMergeSizes } from '../domain/file-merge-upload.model.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 
 const limits = jobSchema['x-yampdf-inline-pdf-limits'];
@@ -258,7 +258,7 @@ export type MergeSelection = PdfMergeSnapshot | LocalPdfMergeSnapshot;
 /** Native file intake retains browser-owned File references without inspecting bytes. */
 export class LocalPdfMergeModel extends OrderedPdfQueue<LocalPdfMergeEntry> {
 	protected checkLimits(entries: readonly LocalPdfMergeEntry[]): void {
-		try { fileMergeManifest(entries.map(({ file }) => file)); }
+		try { validateFileMergeSizes(entries, (entry) => entry.byteLength); }
 		catch (error) { throw invalid(String(error)); }
 	}
 
