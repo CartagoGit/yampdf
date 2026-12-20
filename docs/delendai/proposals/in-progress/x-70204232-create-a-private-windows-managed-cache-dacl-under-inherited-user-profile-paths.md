@@ -2,7 +2,7 @@
 id: x-70204232
 title: "Create a private Windows managed cache DACL under inherited user profile paths"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-20
