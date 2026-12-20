@@ -293,3 +293,19 @@ See the [official authentication and version deletion API](https://packagist.org
 After authorized cleanup, verify unqualified Composer installation and default
 HTML again in a separate clean public consumer. The helper does not claim that
 final default verification, delete Git tags, or delete the package.
+
+
+Current PHP publication observation uses anonymous Composer p2 metadata from
+`https://repo.packagist.org/p2/yampdf/yampdf.json`, including Composer's minified
+field inheritance. The full Packagist package API remains historical inventory;
+its cached listings cannot override current Composer source/dist identity or
+remove immutable reservations. P2 receipts retain their own endpoint and body
+digest rather than being labelled as full-API evidence.
+
+After Git release recording, run
+`bun tools/scripts/release/engine/record-packagist.script.ts --live --tag=<project-tag> --consumer-proof=<public-default-receipt> --record`
+in an owned DelendAI unit. The optional consumer receipt must prove an actual
+ordinary unqualified public Composer install and cold/default plus offline/warm
+render against the exact tagged worker and browser pin. This records local
+evidence only; it sends no registry writes or credentials. Existing exact-version
+PHP cleanup proofs remain separate and continue to require an exact constraint.

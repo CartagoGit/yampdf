@@ -109,7 +109,8 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 	const match = version && /^(\d+\.\d+\.\d+)(?:-(alpha|beta)\.(\d+))?$/.exec(version);
 	const normalized = match ? `${match[1]}.0${match[2] ? `-${match[2]}${match[3]}` : ''}` : null;
 	if (!receipt || !version || !normalized || version !== releasedVersion || packageName !== 'yampdf/yampdf'
-		|| receipt.schemaVersion !== 1 || receipt.kind !== 'verified-packagist-publication' || receipt.registry !== 'packagist'
+		|| receipt.schemaVersion !== 1 || !((receipt.kind === 'verified-packagist-publication' && receipt.endpoint === 'https://packagist.org/packages/yampdf/yampdf.json')
+			|| (receipt.kind === 'verified-composer-p2-publication' && receipt.endpoint === 'https://repo.packagist.org/p2/yampdf/yampdf.json')) || receipt.registry !== 'packagist'
 		|| receipt.package !== packageName || receipt.version !== version || receipt.versionNormalized !== normalized
 		|| receipt.composerTag !== version || receipt.componentTag !== `php/v${version}`
 		|| receipt.commit !== commit || !commit || !COMMIT.test(commit)
@@ -119,7 +120,6 @@ function packagistPublicationIdentity(receipt: Record<string, unknown> | undefin
 		|| receipt.coreVersion !== coreVersion || !coreVersion
 		|| typeof receipt.workerReleaseTag !== 'string' || !PROJECT_TAG.test(receipt.workerReleaseTag)
 		|| typeof receipt.workerRevision !== 'string' || !COMMIT.test(receipt.workerRevision)
-		|| receipt.endpoint !== 'https://packagist.org/packages/yampdf/yampdf.json'
 		|| typeof receipt.bodySha256 !== 'string' || !SHA256.test(receipt.bodySha256)
 		|| typeof receipt.observedAt !== 'string' || !Number.isFinite(Date.parse(receipt.observedAt))) return null;
 	return { version, tag: receipt.componentProjectTag, commit };

@@ -448,3 +448,12 @@ test('bare PHP publication pointers, wrong project versions and forged or mismat
 	const changed = { ...inputs, compatibility: { components: { ...inputs.compatibility!.components, php: { version: '0.11.3', coreVersion: '0.11.2' } } } };
 	expect(installDistribution('php', changed).installation).toEqual({ kind: 'local', version: '0.11.3' });
 });
+
+
+test('current Composer p2 receipt projects PHP independently and cannot masquerade as full API provenance', () => {
+	const receipt = { ...phpPublication, kind: 'verified-composer-p2-publication', endpoint: 'https://repo.packagist.org/p2/yampdf/yampdf.json' };
+	expect(installDistribution('php', phpInstallationInputs(receipt)).verifiedPublishedVersion).toBe('0.11.2');
+	for (const wrong of [{ ...receipt, endpoint: phpPublication.endpoint }, { ...phpPublication, endpoint: receipt.endpoint }]) {
+		expect(installDistribution('php', phpInstallationInputs(wrong)).verifiedPublishedVersion).toBeNull();
+	}
+});
