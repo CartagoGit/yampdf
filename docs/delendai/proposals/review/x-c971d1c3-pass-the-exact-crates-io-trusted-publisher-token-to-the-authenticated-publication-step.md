@@ -2,7 +2,7 @@
 id: x-c971d1c3
 title: "Pass the exact crates.io trusted publisher token to the authenticated publication step"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,13 +30,16 @@ Independent free DeepSeek review of delivering merge 1a68a83adeeb87d723e42db1a8e
 - global_gate: none
 
 ### S1 — Connect scoped OIDC token output and reject incomplete or broadened wiring
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/publish-crates.yml`, `tools/scripts/package/registry-publication-rehearsal.script.ts`, `tools/scripts/package/registry-publication-workflows.spec.ts`
 - **Gate**: type
 - **Decisions**: Give the existing pinned identity exchange an explicit stable step id; map only its token output into CARGO_REGISTRY_TOKEN on the following oidc-only publisher step, preserving exact same-run candidate admission, bootstrap-only secret, protected main environment and public consumer isolation. Extend the canonical parsed YAML workflow audit to require the exact exchange id and output mapping, bootstrap secret identity and no other job or step receiving CARGO_REGISTRY_TOKEN. Mutation tests reject missing exchange id, wrong output, accidental persistent bootstrap secret in oidc, and token exposure to admission. No real credentials or hosted writes in tests.
 - acceptance:
   - "Run `bun test tools/scripts/package/registry-publication-workflows.spec.ts tools/scripts/package/crates-publication.spec.ts`; workflow audit must reject each malformed token handoff and valid guarded workflows must pass."
   - "Run `bun run validate` and `git diff --check`; retain owner authorization guards and exact certified archive/public proof behavior. Verify current pinned upstream action metadata rather than assuming environment export."
+- shipped-in: `cf93fd2fb44e`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ Independent free DeepSeek review of delivering merge 1a68a83adeeb87d723e42db1a8e
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-20T22:38:24.938Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-c971d1c3-all-G2/crates-oidc-output-fix"}
+- ledger: {"activeMs":392062,"agent":"gpt-6.2-sol","at":"2026-12-20T22:38:24.938Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-c971d1c3-all-G2/crates-oidc-output-fix","wallMs":392062}
