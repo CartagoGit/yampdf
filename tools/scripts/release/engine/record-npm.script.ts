@@ -8,6 +8,7 @@ import { lifecycleStageAt, type LifecycleStage } from './lifecycle.helper.ts';
 import { npmChannel, npmLatest } from '../../package/npm-release.script.ts';
 import { verifyRegistryReceipt } from '../../package/registry-candidate.script.ts';
 import { git, ROOT } from './git.helper.ts';
+import { compactReleaseCandidates } from '../../cache/release-candidate-cache.service.ts';
 import { compareVersions, tryParseVersion } from './version.helper.ts';
 
 const repository = 'CartagoGit/yampdf';
@@ -424,6 +425,7 @@ if (import.meta.main) {
 			throw new Error('Usage: record-npm.script.ts PROJECT_TAG TS_TAG WORKFLOW_RUN WORKFLOW_ATTEMPT');
 		}
 		const changed = await recordNpmPublication({ projectTag, tsTag, run: Number(run), attempt: Number(attempt) });
+		compactReleaseCandidates(ROOT, git(['rev-parse', 'HEAD'], ROOT).trim());
 		console.log(changed ? `Recorded the verified npm receipt for ${tsTag}` : `Verified the existing npm receipt for ${tsTag}`);
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
