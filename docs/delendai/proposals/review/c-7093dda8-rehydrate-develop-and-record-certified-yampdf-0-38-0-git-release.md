@@ -2,7 +2,7 @@
 id: c-7093dda8
 title: "Rehydrate develop and record certified YamPdf 0.38.0 Git release"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,13 +30,16 @@ PR76 released v0.38.0 at feec4a1eaaaf559400cea4782e4422b7b7a8d599; develop must 
 - global_gate: none
 
 ### S1 — Merge certified main and record exact released Git identities
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`, `docs/distribution.md`
 - **Gate**: type
 - **Decisions**: Fetch exact main and annotated tags; merge the certified main release into this isolated official unit, then run record.script.ts --revision=feec4a1eaaaf559400cea4782e4422b7b7a8d599 --tag=v0.38.0 according to its actual CLI. Preserve registry evidence and immutable qualifications byte-for-byte; only generated Git release projections change. Validate and officially deliver before observer implementation. Document the distinct post-tag rehydration/Git recording step and retention of separately verified registry publication evidence in the existing distribution procedure.
 - acceptance:
   - "Run `bun tools/scripts/release/engine/record.script.ts --revision=feec4a1eaaaf559400cea4782e4422b7b7a8d599 --tag=v0.38.0` and `bun run validate`; exact released source must be feec4a1eaaaf559400cea4782e4422b7b7a8d599."
   - "Run `git diff -- releases/state.json` and compare prior npm receipt/history, qualifications and reservation evidence before/after; retain npm public0.15.1 with no inferred PHP publication."
+- shipped-in: `814fca75556b`
+- review-state: in_review
+- review-implementer: gpt-6.1-sol
 
 ## acceptance
 
@@ -46,4 +49,4 @@ PR76 released v0.38.0 at feec4a1eaaaf559400cea4782e4422b7b7a8d599; develop must 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.1-sol","at":"2026-12-20T18:40:42.287Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.1-sol/c-7093dda8-all-G7/rehydrate-record-0-38"}
+- ledger: {"activeMs":695406,"agent":"gpt-6.1-sol","at":"2026-12-20T18:40:42.287Z","generation":1,"models":[{"model":"gpt-6.1-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.1-sol/c-7093dda8-all-G7/rehydrate-record-0-38","wallMs":695406}
