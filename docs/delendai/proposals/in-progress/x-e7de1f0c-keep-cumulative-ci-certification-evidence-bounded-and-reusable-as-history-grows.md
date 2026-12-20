@@ -2,7 +2,7 @@
 id: x-e7de1f0c
 title: "Keep cumulative CI certification evidence bounded and reusable as history grows"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-20
