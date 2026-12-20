@@ -19,8 +19,9 @@ Inspection never follows a symlink. Unsafe roots cause refusal. Inventory order
 and retention tie-breaking are deterministic.
 
 The current Rust fingerprint and one most recent owned fingerprint are retained;
-other fingerprints require at least 24 hours since their last use before removal.
-Recent fixtures receive the same grace. Active fixture process identity includes
+other safe inactive Cargo fingerprints are eligible immediately after their
+owning command ends. Recent fixtures retain a separate 24-hour grace because
+abandoned test evidence/process teardown can still need it. Active fixture process identity includes
 Linux process start time, protecting against PID reuse. Missing activity proof
 preserves entries. Fixtures created by this helper are for bounded synchronous
 tests; they must not launch detached children that outlive their owning test.
