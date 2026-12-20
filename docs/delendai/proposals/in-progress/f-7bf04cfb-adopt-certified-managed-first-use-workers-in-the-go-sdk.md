@@ -2,7 +2,7 @@
 id: f-7bf04cfb
 title: "Adopt certified managed first-use workers in the Go SDK"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-20
