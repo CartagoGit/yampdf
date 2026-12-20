@@ -15,7 +15,7 @@
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { dirname, join } from 'node:path';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +26,7 @@ import { formatPep440Version, parseVersion } from '../version.helper.ts';
 import { buildInputHash, dependenciesHash, implementationHash, packageHash } from '../fingerprint.service.ts';
 import { ROOT } from '../registry.helper.ts';
 import { planTags } from '../tag.script.ts';
-import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
+import { copyReleaseEngineFixture, createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 import { admitPhpWorkerManifest, adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from '../php-worker-adoption.service.ts';
 import { buildCompatibility, compatibilityJson } from '../compatibility.service.ts';
 import { versionFileSource } from '../version_files.service.ts';
@@ -350,12 +350,7 @@ test('prepare notes and core range match PHP adoption across the deferred and ce
 		fixture.write(phpManifest, readFileSync(join(fixture.root, phpManifest), 'utf8').replace('>=0.11.0 <0.12.0', oldRange));
 		fixture.commit('test(fixture): bound PHP compatibility below the upcoming core');
 		const engine = join(fixture.root, 'tools/scripts/release/engine');
-		cpSync(join(ROOT, 'tools/scripts/release/engine'), engine, { recursive: true });
-		for (const dependency of ['libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-			const destination = join(fixture.root, dependency);
-			mkdirSync(dirname(destination), { recursive: true });
-			cpSync(join(ROOT, dependency), destination);
-		}
+		copyReleaseEngineFixture(fixture.root);
 		const typescript = dirname(createRequire(import.meta.url).resolve('typescript/package.json'));
 		mkdirSync(join(fixture.root, 'node_modules'));
 		symlinkSync(typescript, join(fixture.root, 'node_modules/typescript'), process.platform === 'win32' ? 'junction' : 'dir');
@@ -599,9 +594,7 @@ test('pre-alpha prepare recovers only from the exact published annotated alpha a
 	const { root } = fixture;
 	try {
 		const enginePath = 'tools/scripts/release/engine';
-		for (const path of [enginePath, 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-			cpSync(join(ROOT, path), join(root, path), { recursive: true });
-		}
+		copyReleaseEngineFixture(root);
 		const write = (file: string, value: unknown) => writeFileSync(join(root, file), JSON.stringify(value));
 		const coreOnly = { ...fixture.registry, components: { core: fixture.registry.components.core } };
 		write('releases/components.json', coreOnly);
@@ -657,9 +650,7 @@ test('only an explicit plan CLI option previews alpha or beta and projects to Py
 	const fixture = createFixture();
 	try {
 		const enginePath = 'tools/scripts/release/engine';
-		for (const path of [enginePath, 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-			cpSync(join(ROOT, path), join(fixture.root, path), { recursive: true });
-		}
+		copyReleaseEngineFixture(fixture.root);
 		const coreOnly = { ...fixture.registry, components: { core: fixture.registry.components.core } };
 		writeFileSync(join(fixture.root, 'releases/components.json'), JSON.stringify(coreOnly));
 		git(['commit', '-am', 'test: plan a core-only candidate'], fixture.root);
@@ -886,9 +877,7 @@ test('prepare and record a Preview Git release without writing registry state', 
 	const fixture = createFixture();
 	try {
 		const enginePath = 'tools/scripts/release/engine';
-		for (const path of [enginePath, 'libs/native/platform-package.service.ts', 'libs/native/worker-assets.service.ts']) {
-			cpSync(join(ROOT, path), join(fixture.root, path), { recursive: true });
-		}
+		copyReleaseEngineFixture(fixture.root);
 		const write = (file: string, value: unknown) => writeFileSync(join(fixture.root, file), JSON.stringify(value));
 		const preview = { ...registry.components.preview!, dependsOn: [], contract: undefined };
 		write('releases/components.json', { schemaVersion: 1, components: { preview } });
