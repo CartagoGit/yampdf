@@ -2,7 +2,7 @@
 id: x-adec97a6
 title: "Add an explicit runner-only CI certification scenario"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: ci
 date: 2026-12-20
@@ -29,7 +29,7 @@ Current CI has bindings-tier1 and runs `bun test apps/runner/tests/ --timeout 60
 - global_gate: none
 
 ### S1 — Model and assert runner-only bindings certification
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: Add a deterministic runner-only scenario to the existing workflow audit, assert it selects bindings-tier1 and the job runs apps/runner/tests after current core/engine setup, and keep the existing aggregate/cancellation scenarios unchanged. Keep workflow and certification adapter unchanged if existing routing matches the scenario; assert the actual workflow commands and their order from parsed YAML.
@@ -37,6 +37,10 @@ Current CI has bindings-tier1 and runs `bun test apps/runner/tests/ --timeout 60
   - "Run `bun tools/scripts/ci/workflows.script.ts runner-only` and verify the scenario selects bindings-tier1 and checks `bun test apps/runner/tests/ --timeout 60000` after core/engine provisioning."
   - "Run `bun tools/scripts/ci/workflows.script.ts` and verify all existing certification scenarios remain green."
   - "Run `bun run typecheck` and `bun run validate`."
+- ledger: {"activeMs":35940,"agent":"gpt-6.2-sol","at":"2026-12-20T08:06:33.940Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-adec97a6-S1/add-an-explicit-runner-only-ci-certification","wallMs":788940}
+- shipped-in: `d7645d88b6e7`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
