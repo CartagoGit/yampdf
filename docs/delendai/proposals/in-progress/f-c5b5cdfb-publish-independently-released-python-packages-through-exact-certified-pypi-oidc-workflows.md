@@ -2,7 +2,7 @@
 id: f-c5b5cdfb
 title: "Publish independently released Python packages through exact certified PyPI OIDC workflows"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
