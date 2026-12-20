@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T05:10:52.155Z
+shipped-in:
+  - "989e96b6f1c6c1e4acd879b6dddca370948074d5"
 ---
 
 # v-c2c635eb — Reduce large Preview file-merge staging time and first visible page latency
@@ -31,7 +33,7 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
 - global_gate: none
 
 ### S1 — Pipeline small-file staging with bounded memory and deterministic cleanup
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/server/local-file-merge.service.ts`, `apps/preview/tests/merge-session.spec.ts`
 - **Gate**: type
 - **Decisions**: Preserve the framed single request, source digest order, private paths, exclusive writes, path and byte budgets. Measure overhead, use bounded asynchronous staging for small files only if real data improves, retain streamed large-file handling, and wait for every in-flight write before cleanup or worker invocation. Abort and partial failure preserve the previous publication and cannot leak staged files.
@@ -40,9 +42,11 @@ The genuine 150,000 distinct-file rich PDF browser stress in f-97a9b9a7 produced
   - "Run `bun test apps/preview/tests/merge-performance.spec.ts --bail` with the same 1,000-file and opt-in same 150,000-file corpus, record actual comparable timing and memory/disk, and require complete independent oracle. Preserve the previous result if no measured improvement; do not lower correctness thresholds."
   - "Run `bun run typecheck` and `bun run validate`."
 - ledger: {"activeMs":643359,"agent":"gpt-6.2-sol","at":"2026-12-20T06:03:04.359Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-c2c635eb-S1/reduce-large-preview-file-merge-staging-time-and","wallMs":2813359}
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
 - shipped-in: `11cb5a424bcc`
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 989e96b6f1c6, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 3/3: (1) Retained exact-source run `release-0.35.0/s1-session.log` passes 16 tests / 237 assertions / 0 failures, including malformed, ordered, stale, interrupted, repe… (2) Retained evidence `s1-staging-evidence.md` and exact receipts cover 1,000 baseline/candidate and 150,000 candidate. Candidate browser receipt is validated: 150… (3) Independent `bun run typecheck` exited 0 and `bun run validate` exited 0 (`validate: PASS`) in exact review worktree. — Independent exact review of v-c2c635eb S1 owner 989e96b6 and canonical product 11cb5a424bcc5da483b8231ac8c5da28af01f06c. Exact two-file diff only adds bounded <=64KiB small-file buffers, 32 concurrent exclusive writes, immediate staging-failure cancellation and drain-before-cleanup, with three focused regression tests. Retained exact 150k browser receipt and independent oracle plus ABBA/8/16/32 direct receipts all preserve frame/output identity. Host-variable timing is reported truthfully; no unsupported end-to-end speedup claim.
 
 ### S2 — Reduce browser queue work and diagnose bounded first-page range loading
 - **Status**: review
