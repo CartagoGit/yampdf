@@ -2,7 +2,7 @@
 id: f-9b40ec09
 title: "Version staged native SDK registry packages from the independent release ledger and certified worker adoption"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
