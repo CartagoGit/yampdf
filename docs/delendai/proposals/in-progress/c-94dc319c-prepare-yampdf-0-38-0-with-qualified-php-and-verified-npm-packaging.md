@@ -2,7 +2,7 @@
 id: c-94dc319c
 title: "Prepare YamPdf 0.38.0 with qualified PHP and verified npm packaging"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
