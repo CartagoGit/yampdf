@@ -54,6 +54,7 @@ test('a held kernel lock protects an old Cargo target even with a dead owner rec
   for (const n of [1, 2, 3]) markRepositoryCache(root, 'all-targets', key(n), false, n);
   const lock = cacheLockPath(root, 'all-targets', key(1));
   child = Bun.spawn(['flock', '--exclusive', lock, process.execPath, '-e', "console.log('locked'); await Bun.sleep(30000)"], { stdout: 'pipe', detached: true });
+  if (!child.stdout || typeof child.stdout === 'number') throw new Error('Expected piped lock witness');
   const reader = child.stdout.getReader();
   const first = await reader.read(); expect(new TextDecoder().decode(first.value)).toContain('locked');
   const result = pruneRepositoryCaches(root, script, undefined, Date.now());
