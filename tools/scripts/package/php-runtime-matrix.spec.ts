@@ -45,3 +45,12 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 	expect(script).toContain('delete env.YAMPDF_ENGINE');
 	expect(script).toContain('delete env.YAMPDF_WORKER');
 });
+
+test('PHP 7.4 production sources avoid PHP 8-only shims and parameter commas', async () => {
+	const functionsSource = await readFile(join(root, 'product/yampdf/bindings/php/src/functions.php'), 'utf8');
+	const workerSource = await readFile(join(root, 'product/yampdf/bindings/php/src/WorkerProvisionService.php'), 'utf8');
+	expect(functionsSource).not.toContain("function str_contains(");
+	expect(functionsSource).not.toContain("function str_starts_with(");
+	expect(functionsSource).not.toMatch(/\?Client \$client = null,\s*\)\s*:/u);
+	expect(workerSource).not.toContain('str_starts_with(');
+});
