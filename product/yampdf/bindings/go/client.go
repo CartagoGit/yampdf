@@ -226,7 +226,7 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 		if operation == "render" && strings.TrimSpace(html) == "" {
 			return nil, &Diagnostic{"INVALID_INPUT", operation, "render requires nonempty HTML"}
 		}
-		worker, err = managedWorker(ctx, operation == "render")
+		worker, err = managedWorker(ctx, true)
 		if err != nil {
 			return nil, &Diagnostic{"ENGINE_UNAVAILABLE", operation, err.Error()}
 		}

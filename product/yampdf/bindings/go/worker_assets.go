@@ -22,6 +22,9 @@ import (
 //go:embed worker-assets.json
 var workerManifest []byte
 
+// Bound concurrent downloads within one application; independent processes publish only verified atomic winners.
+var workerDownloadSlot = make(chan struct{}, 1)
+
 const workerReleaseBase = "https://github.com/CartagoGit/yampdf/releases/download/"
 const maxWorkerBytes = 64 * 1024 * 1024
 
@@ -137,9 +140,24 @@ func verifiedWorker(path string, asset workerAsset) bool {
 	return err == nil && count == asset.Bytes && hex.EncodeToString(hash.Sum(nil)) == asset.SHA256
 }
 
+func validateCacheAncestors(path string) error {
+	for dir := path; ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil && !os.IsNotExist(err) || err == nil && (!info.IsDir() || info.Mode()&os.ModeSymlink != 0) {
+			return errors.New("unsafe worker cache ancestor")
+		}
+		if filepath.Dir(dir) == dir {
+			return nil
+		}
+	}
+}
+
 func privateWorkerDirectory(root string, parts ...string) (string, error) {
 	if !filepath.IsAbs(root) {
 		return "", errors.New("worker cache root must be absolute")
+	}
+	if err := validateCacheAncestors(root); err != nil {
+		return "", err
 	}
 	if err := os.MkdirAll(root, 0700); err != nil {
 		return "", err
@@ -214,6 +232,9 @@ func managedWorker(ctx context.Context, allowDownload bool) (string, error) {
 		return "", errors.New("worker cache root must be absolute")
 	}
 	root = filepath.Clean(root)
+	if err := validateCacheAncestors(root); err != nil {
+		return "", err
+	}
 	path := filepath.Join(root, "yampdf", "workers", release, asset.SHA256, asset.Filename)
 	// Never use a symlinked managed cache directory, even for warm use.
 	for dir := filepath.Dir(path); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
@@ -230,7 +251,16 @@ func managedWorker(ctx context.Context, allowDownload bool) (string, error) {
 	}
 	offline := strings.ToLower(strings.TrimSpace(os.Getenv("YAMPDF_OFFLINE")))
 	if !allowDownload || offline == "1" || offline == "true" || offline == "yes" {
-		return "", fmt.Errorf("certified worker unavailable in cache; render online first or set YAMPDF_WORKER")
+		return "", fmt.Errorf("certified worker unavailable in cache; use an online operation or set YAMPDF_WORKER")
+	}
+	select {
+	case workerDownloadSlot <- struct{}{}:
+		defer func() { <-workerDownloadSlot }()
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+	if verifiedWorker(path, asset) {
+		return path, nil
 	}
 	dir, err := privateWorkerDirectory(root, "yampdf", "workers", release, asset.SHA256)
 	if err != nil {

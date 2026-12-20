@@ -1,6 +1,6 @@
 # YamPdf Go SDK
 
-Create a client with `yampdf.Config{}`. Importing and creating a client are inert. The first valid HTML render downloads the single certified worker for the current supported platform. A user-local verified cache supports subsequent operations and offline use. Explicit WorkerPath, YAMPDF_WORKER and an adjacent worker retain priority.
+Create a client with `yampdf.Config{}`. Importing and creating a client are inert. The first valid operation downloads the single certified worker for the current supported platform. A user-local verified cache supports subsequent operations and offline use. Explicit WorkerPath, YAMPDF_WORKER and an adjacent worker retain priority.
 
 ```go
 client, err := yampdf.New(yampdf.Config{})
@@ -21,7 +21,7 @@ HTML render provisions the exact verified browser and reuses its cache.
 An explicit approved browser is optional. Offline use of the managed browser
 needs a warmed verified cache. Recognized source checkouts and older workers
 retain their own policy.
-For other operations before the first render, provide an approved local worker or provision the verified cache with an online render.
+PDF-only operations provision only the native worker; the core provisions the browser separately when HTML rendering is needed.
 Use `errors.As` with `*yampdf.Diagnostic` for a stable error code.
 
 The current native distribution and cancellation checks target Linux x64.

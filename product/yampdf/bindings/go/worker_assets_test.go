@@ -125,6 +125,29 @@ func TestManagedWorkerPublicAssets(t *testing.T) {
 		t.Fatal(client, err)
 	}
 	ctx := context.Background()
+	if mode == "cold" {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "fixture.pdf")
+		if err := os.WriteFile(path, fixture(174), 0600); err != nil {
+			t.Fatal(err)
+		}
+		inspection, err := client.InspectWithOptions(ctx, path, InspectOptions{})
+		if err != nil || inspection.Pages != 1 {
+			t.Fatal(inspection, err)
+		}
+		merged, err := client.MergeBytes(ctx, [][]byte{fixture(174), fixture(250)})
+		if err != nil || !bytes.HasPrefix(merged, []byte("%PDF-")) {
+			t.Fatal(err)
+		}
+		root, err := os.UserCacheDir()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(filepath.Join(root, "yampdf", "engine")); !os.IsNotExist(err) {
+			t.Fatal("PDF-only operations activated browser", err)
+		}
+		t.Log("cold inspect and merge succeeded without browser activation")
+	}
 	pdf, err := client.Render(ctx, Job{"html": "<p>YamPdf Go managed consumer</p>", "size": "A5"})
 	if err != nil || !bytes.HasPrefix(pdf, []byte("%PDF-")) {
 		t.Fatal("managed render", err)
