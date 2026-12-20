@@ -3,7 +3,7 @@ import { mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { createRepositoryFixture } from '../cache/repository-cache.service.ts';
 import { ROOT } from '../release/engine/git.helper.ts';
-import { assertOneA5Page, producePhpDefaultRenderProof, runPhpProofToolbox } from './php-default-render-proof.script.ts';
+import { assertOneA5Page, assertRenderedText, producePhpDefaultRenderProof, runPhpProofToolbox } from './php-default-render-proof.script.ts';
 
 test('A5 proof accepts rounded and fractional PDF point geometry', () => {
 	expect(() => assertOneA5Page('Pages:           1\nPage size:       420 x 595 pts (A5)\n')).not.toThrow();
@@ -18,6 +18,11 @@ test('A5 proof rejects wrong page count, geometry, orientation and missing measu
 		'Pages: 1\nPage size: 422 x 595 pts\n',
 		'Pages: 1\n',
 	]) expect(() => assertOneA5Page(info)).toThrow('not one A5 page');
+});
+
+test('text oracle accepts layout wrapping and rejects missing content', () => {
+	expect(() => assertRenderedText('YamPdf isolated\nComposer default render\nqualification\f', 'YamPdf isolated Composer default render qualification')).not.toThrow();
+	expect(() => assertRenderedText('YamPdf isolated Composer', 'YamPdf isolated Composer default render qualification')).toThrow('Default HTML text oracle failed');
 });
 
 test('cold proof requires explicit download authorization before creating a consumer', async () => {

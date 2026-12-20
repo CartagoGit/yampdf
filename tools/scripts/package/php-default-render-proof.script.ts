@@ -62,6 +62,11 @@ export function assertOneA5Page(info: string): void {
 	}
 }
 
+/** PDF text extraction may insert line breaks when a heading wraps. */
+export function assertRenderedText(text: string, expected: string): void {
+	if (!text.replace(/\s+/gu, ' ').includes(expected)) throw new Error('Default HTML text oracle failed');
+}
+
 export async function producePhpDefaultRenderProof(root = ROOT, allowDownloads = false): Promise<PhpDefaultRenderProof> {
 	if (process.platform !== 'linux' || process.arch !== 'x64') throw new Error('The measured producer currently supports Linux x64 glibc only');
 	if (!allowDownloads) throw new Error('Explicit --allow-downloads is required for a cold official worker/renderer qualification');
@@ -105,7 +110,7 @@ export async function producePhpDefaultRenderProof(root = ROOT, allowDownloads =
 		const info = runPhpProofToolbox(scratch, ['pdfinfo', '/proof/output.pdf'], false).toString();
 		assertOneA5Page(info);
 		const text = runPhpProofToolbox(scratch, ['pdftotext', '/proof/output.pdf', '-'], false).toString();
-		if (!text.includes(sentinel)) throw new Error('Default HTML text oracle failed');
+		assertRenderedText(text, sentinel);
 		const measured = JSON.parse(readFileSync(join(scratch, 'installed.json'), 'utf8'));
 		if (measured.reference !== sourceCommit || measured.rootComposerSha256 !== digest(adapterRaw)) throw new Error('Installed source/adapter differs from the candidate');
 		const downloadedWorker = join(scratch, 'runtime-cache/yampdf/workers', worker.releaseTag, asset.sha256, asset.filename);
