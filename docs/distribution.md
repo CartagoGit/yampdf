@@ -74,6 +74,22 @@ Open the successful run and download its registry candidate from **Artifacts** b
 
 GitHub Actions currently publishes the npm SDK through its protected environment. The other targets below describe registry setup and the steps for a separately authorized publisher. To manage an existing environment, open **GitHub repository → Settings → Environments**, then select its name. For a future authorized workflow that needs a secret, use **Environment secrets → Add environment secret**. Restrict its deployment refs under **Deployment branches and tags**. Shared setup information can include usernames, package IDs, namespace verification status, and workflow and environment names. Enter credential values directly in the authorized environment or supply local credentials from `{{shellEnvs}}`. [GitHub environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
 
+### Read the exact publisher configuration
+
+The [distribution catalog](../releases/distribution.json) defines the prospective workflow filename, environment and credential names. Use the same read-only command for any component, without installing additional publishing tools:
+
+```sh
+bun run release:publisher-plan --component=python
+```
+
+The result identifies the package, exact recorded release, workflow filename, environment, whether the workflow exists, and whether registry writes are authorized. Only npm currently has registry write authorization. A planned workflow name is an onboarding configuration value and is ready to configure when `workflowPresent` is true. To verify a prepared candidate against its exact merged promotion, pass its component tag, promotion number and artifact directory:
+
+```sh
+bun run release:publisher-plan --component=python --tag=python/vVERSION --promotion=PR_NUMBER --candidate=/path/to/verified-candidate
+```
+
+This command performs read-only provenance and artifact verification. It never authenticates to or uploads to a package registry.
+
 ## Configure the authorized npm publisher
 
 The registry-candidate workflow stages expiring GitHub Actions artifacts and has no registry write credentials. The owner has authorized one direct npm publication path: the guarded Git release flow dispatches `publish-npm.yml` on `main` for an exact new TypeScript component tag. That workflow verifies the promotion and package receipt, then publishes only `yampdf` with GitHub Actions OIDC through the `publish-npm` environment. No npm token or other OIDC token secret is stored in GitHub, and future certified releases require no per-release approval.
@@ -114,7 +130,7 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PyPI
 
-1. For the first upload, open **Your account → Publishing** on PyPI. Enter the project name from the [Python manifest](../product/yampdf/bindings/python/pyproject.toml). For an existing project, open **Your projects → Manage → Publishing**. Select **GitHub Actions**, enter owner `CartagoGit` and repository `yampdf`, then use the exact filename and environment of the approved PyPI publisher when available. Choose **Add**. TestPyPI has a separate account and publisher configuration. OIDC supplies the publishing credential. [Existing project publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+1. For the first upload, open **Your account → Publishing** on PyPI. Enter the project name from the [Python manifest](../product/yampdf/bindings/python/pyproject.toml). For an existing project, open **Your projects → Manage → Publishing**. Select **GitHub Actions**, enter owner `CartagoGit` and repository `yampdf`, workflow filename `publish-pypi.yml` and environment `publish-pypi` once the planned publisher exists. Choose **Add**. TestPyPI has a separate account and publisher configuration. OIDC supplies the publishing credential. [Existing project publisher](https://docs.pypi.org/trusted-publishers/adding-a-publisher/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 2. Review the exact wheel and sdist with `python3 -m twine check --strict WHEEL SDIST`. The registry identity uses the projected PEP 440 version, such as `0.11.0a1`.
 3. With authorization, give the verified archives to the PyPA publishing action configured for the destination and trusted workflow. Then install the exact version in an empty virtual environment and run the real worker smoke. [PyPI publishing](https://docs.pypi.org/publishing/publishing-to-pypi/) · [Pending trusted publishers](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
 
@@ -153,7 +169,7 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ### crates.io
 
 1. Sign in to crates.io with GitHub and confirm the crate name in the [Rust manifest](../product/yampdf/core/Cargo.toml). For an approved first release, open **Account Settings → API Tokens → New Token**, grant the new-crate publication scope needed for bootstrap, and authenticate Cargo for that release. Build and verify the locked crate in a clean staging directory before approval.
-2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, the approved workflow filename and its environment if applicable. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
+2. For later versions, open the crate page and choose **Settings → Trusted Publishing**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-crates.yml` and environment `publish-crates` once the planned publisher exists. The publishing job requests `id-token: write` and exchanges its identity with `rust-lang/crates-io-auth-action@v1`. Revoke the bootstrap token once it is no longer needed.
 3. Verify that Cargo resolves the exact public version in a fresh consumer and compiles the worker. [Cargo publishing](https://doc.rust-lang.org/cargo/reference/publishing.html) · [crates.io trusted publishing](https://blog.rust-lang.org/2025/07/11/crates-io-development-update-2025-07/)
 
 ### Go modules
@@ -164,14 +180,14 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 
 ### NuGet
 
-1. On NuGet.org, open your account menu and select **Trusted Publishing → Add new policy**. Enter GitHub owner `CartagoGit`, repository `yampdf`, the approved workflow filename, and its environment if applicable. Grant the new-package scope for an approved initial publication and limit the package pattern to `YamPdf`.
+1. On NuGet.org, open your account menu and select **Trusted Publishing → Add new policy**. Enter GitHub owner `CartagoGit`, repository `yampdf`, workflow filename `publish-nuget.yml` and environment `publish-nuget` once the planned publisher exists. In the GitHub environment, open **Environment variables → Add environment variable**, then enter `NUGET_USER` and your NuGet account username. Grant the new-package scope for an approved initial publication and limit the package pattern to `YamPdf`.
 2. Verify the `.nupkg` against its receipt. The approved workflow requests `id-token: write`, passes the NuGet profile username to `NuGet/login@v1`, and uses the returned short-lived API key to push the package.
 3. Restore the exact public version in a new project and verify native worker resolution. [NuGet trusted publishing](https://learn.microsoft.com/en-us/nuget/nuget-org/trusted-publishing)
 
 ### Maven Central
 
 1. Sign in to the Central Portal and open **Namespaces → Add Namespace**. Enter the group ID from the [Java coordinates](../product/yampdf/bindings/java/pom.xml) and complete the ownership challenge shown by the portal. [Namespace ownership](https://central.sonatype.org/faq/verify-ownership/)
-2. Open **Account → Generate User Token**, choose a display name and expiration, and save the username and password securely when the portal presents them. Prepare the approved OpenPGP signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload.
+2. Open **Account → Generate User Token**, choose a display name and expiration, and save the username and password securely when the portal presents them. Prepare the approved OpenPGP signing identity. The offline rehearsal signs the JAR, POM, sources and Javadoc with a disposable local OpenPGP key. It checks the Maven coordinate paths, MD5 and SHA-1 sidecars, and all four signatures against the included rehearsal public key. Prepare the owner-approved signatures for the actual upload. The planned `publish-maven.yml` workflow uses environment `publish-maven`. Once it exists and is authorized, configure environment secret names `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `MAVEN_GPG_PRIVATE_KEY` and `MAVEN_GPG_PASSPHRASE` with your approved credentials and signing identity.
 3. In Central Portal, open **Namespaces → Publish Component**, select the release ZIP, and review the validated deployment before publishing it after approval. Resolve the exact coordinates from a separate Maven project and run the worker smoke. [Central requirements](https://central.sonatype.org/publish/requirements/) · [Central Portal token](https://central.sonatype.org/publish/generate-portal-token/) · [Central Portal upload](https://central.sonatype.org/publish/publish-portal-upload/)
 
 ## Add a distribution target

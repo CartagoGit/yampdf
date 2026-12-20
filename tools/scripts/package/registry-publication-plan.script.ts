@@ -1,0 +1,111 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import type distribution from '../../../releases/distribution.json';
+import type state from '../../../releases/state.json';
+import { CANONICAL_RELEASE_REPOSITORY, resolvePackageDistributions } from '../../../libs/package-downloads/downloads.registry.ts';
+import { goModuleTagAt, loadRegistry, ROOT } from '../release/engine/registry.helper.ts';
+import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
+import { planRegistryReleaseAssets } from './registry-candidate.script.ts';
+
+const usage = 'Usage: bun run release:publisher-plan --component=<id> [--candidate=<verified-directory> --tag=<component-tag> --promotion=<merged-pr>]\n'
+	+ 'Read-only onboarding and candidate verification. This command never authenticates to or writes a package registry.';
+
+type Component = keyof typeof distribution.publishers;
+interface CandidateRequest {
+	readonly directory: string;
+	readonly tag: string;
+	readonly promotion: number;
+}
+
+const candidateVerification = {
+	provenance: verifyRegistryCandidateProvenance,
+	assets: planRegistryReleaseAssets,
+};
+
+export async function planRegistryPublication(componentValue: string, candidate?: CandidateRequest, root = ROOT,
+	verify = candidateVerification) {
+	const catalog = JSON.parse(readFileSync(join(root, 'releases/distribution.json'), 'utf8')) as typeof distribution;
+	if (!Object.hasOwn(catalog.publishers, componentValue)) throw new Error(`Unknown publisher component: ${componentValue}`);
+	const component = componentValue as Component;
+	const publisher = catalog.publishers[component];
+	if (typeof publisher.registryWriteAuthorized !== 'boolean' || (publisher.workflow !== null && !/^[a-z0-9-]+\.yml$/u.test(publisher.workflow))
+		|| (publisher.environment !== null && !/^[a-z0-9-]+$/u.test(publisher.environment))) throw new Error('Invalid publisher configuration');
+	const definition = loadRegistry(root).components[component];
+	if (!definition) throw new Error(`Unknown release component: ${component}`);
+	const target = resolvePackageDistributions(root).find(({ identity }) => identity.componentId === component);
+	if (!target?.identity.registry) throw new Error(`Incomplete registry package identity for ${component}`);
+	const { identity, configuredRegistry, verifiedPublishedVersion } = target;
+	const packageName = identity.packageName;
+	if (!packageName) throw new Error(`Incomplete package name for ${component}`);
+	const [owner, repository] = CANONICAL_RELEASE_REPOSITORY.split('/');
+	const ledger = JSON.parse(readFileSync(join(root, 'releases/state.json'), 'utf8')) as typeof state;
+	const released = ledger.components[component];
+	const componentTag = released?.releasedVersion && definition.tagPrefix ? `${definition.tagPrefix}${released.releasedVersion}` : null;
+	const moduleTag = released?.releasedVersion && released.releasedCommit
+		? goModuleTagAt(definition, released.releasedVersion, released.releasedCommit, root) : null;
+	const workflowPresent = publisher.workflow !== null && existsSync(join(root, '.github/workflows', publisher.workflow));
+	const registryWriteAuthorized = publisher.registryWriteAuthorized === true && definition.publishable && configuredRegistry === identity.registry;
+	const packageManifest = 'packageManifest' in publisher ? publisher.packageManifest : definition.manifest;
+	const versionForRegistry = publisher.mode === 'repository-index' ? ledger.lastRelease.tag?.replace(/^v/u, '') || null : identity.releasedVersion;
+	const namespace = publisher.mode === 'portal-token-pgp' ? packageName.split(':')[0] : null;
+	const onboarding = {
+		mode: publisher.mode,
+		owner, repository, workflow: publisher.workflow, environment: publisher.environment, workflowPresent,
+		package: packageName, packageManifest, namespace,
+		environmentVariables: 'environmentVariables' in publisher ? publisher.environmentVariables : [],
+		environmentSecrets: 'environmentSecrets' in publisher ? publisher.environmentSecrets : [],
+		registryWriteAuthorized,
+	};
+	let verifiedCandidate = null;
+	if (candidate) {
+		const provenance = verify.provenance({ component, tag: candidate.tag, pullRequest: candidate.promotion }, root);
+		const verified = await verify.assets(candidate.directory, {
+			component, tag: candidate.tag, promotion: candidate.promotion, commit: provenance.commit, version: provenance.version,
+		});
+		if (verified.commit !== provenance.commit || verified.certifiedCandidate !== provenance.certifiedCandidate) {
+			throw new Error('Candidate archive does not match the exact certified promotion');
+		}
+		verifiedCandidate = {
+			version: provenance.version, tag: provenance.tag, commit: provenance.commit,
+			promotion: provenance.pullRequest, certifiedCandidate: provenance.certifiedCandidate,
+			status: verified.status, archives: verified.assets.filter(({ kind }) => kind === 'archive'),
+		};
+	}
+	return {
+		action: 'read-only-registry-publication-plan' as const,
+		component,
+		registry: identity.registry,
+		configuredRegistry,
+		releasedVersion: identity.releasedVersion,
+		projectTag: ledger.lastRelease.tag,
+		projectCommit: ledger.lastRelease.revision,
+		versionForRegistry,
+		verifiedPublishedVersion,
+		componentTag,
+		moduleTag,
+		onboarding,
+		verifiedCandidate,
+	};
+}
+
+async function main(): Promise<void> {
+	const { values, positionals } = parseArgs({
+		args: process.argv.slice(2), allowPositionals: true,
+		options: { component: { type: 'string' }, candidate: { type: 'string' }, tag: { type: 'string' }, promotion: { type: 'string' }, 'dry-run': { type: 'boolean' }, help: { type: 'boolean' } },
+	});
+	if (values.help) { console.log(usage); return; }
+	if (positionals.length || !values.component) throw new Error(usage);
+	const anyCandidateOption = values.candidate !== undefined || values.tag !== undefined || values.promotion !== undefined;
+	const fullCandidate = values.candidate && values.tag && values.promotion && /^[1-9]\d*$/u.test(values.promotion);
+	if (anyCandidateOption && !fullCandidate) throw new Error(usage);
+	const candidate = fullCandidate ? { directory: values.candidate!, tag: values.tag!, promotion: Number(values.promotion) } : undefined;
+	console.log(JSON.stringify(await planRegistryPublication(values.component, candidate), null, 2));
+}
+
+if (import.meta.main) {
+	main().catch((error: unknown) => {
+		console.error(error instanceof Error ? error.message : String(error));
+		process.exitCode = 1;
+	});
+}

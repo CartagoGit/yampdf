@@ -68,3 +68,19 @@ test('exposes both JavaScript runtime and TypeScript declaration compatibility u
 	const row = distribution.rows.find(({ id }) => id === 'ts');
 	expect(row?.runtimes.map(({ id }) => id)).toEqual(['js', 'typescript']);
 });
+
+test('planned registry identities use their package manifests without claiming publication', () => {
+	const packages = resolvePackageDistributions(resolve(import.meta.dir, '../../..'));
+	for (const [id, name] of [
+		['go', 'github.com/CartagoGit/yampdf/product/yampdf/bindings/go'],
+		['dotnet', 'YamPdf'],
+		['java', 'io.yampdf:yampdf-java'],
+	] as const) {
+		const evidence = packages.find(({ identity }) => identity.componentId === id)!;
+		expect(evidence.identity.packageName).toBe(name);
+		expect(evidence.identity.published).toBe(false);
+		expect(evidence.identity.currentVersion).toBeNull();
+		expect(evidence.verifiedPublishedVersion).toBeNull();
+		expect(evidence.installation.kind).toBe('source');
+	}
+});

@@ -8,5 +8,55 @@
     "go": { "format": "go-module", "plannedRegistry": "go-modules" },
     "dotnet": { "format": "nuget-package", "plannedRegistry": "nuget.org" },
     "java": { "format": "maven-bundle", "plannedRegistry": "maven-central" }
+  },
+  "publishers": {
+    "core": {
+      "mode": "trusted-publisher-after-bootstrap",
+      "workflow": "publish-crates.yml",
+      "environment": "publish-crates",
+      "registryWriteAuthorized": false
+    },
+    "ts": {
+      "mode": "trusted-publisher",
+      "workflow": "publish-npm.yml",
+      "environment": "publish-npm",
+      "registryWriteAuthorized": true
+    },
+    "python": {
+      "mode": "trusted-publisher",
+      "workflow": "publish-pypi.yml",
+      "environment": "publish-pypi",
+      "registryWriteAuthorized": false
+    },
+    "php": {
+      "mode": "repository-index",
+      "packageManifest": "composer.json",
+      "workflow": null,
+      "environment": null,
+      "registryWriteAuthorized": false
+    },
+    "go": {
+      "mode": "git-module",
+      "packageManifest": "product/yampdf/bindings/go/go.mod",
+      "workflow": null,
+      "environment": null,
+      "registryWriteAuthorized": false
+    },
+    "dotnet": {
+      "mode": "trusted-publisher",
+      "packageManifest": "product/yampdf/bindings/dotnet/src/YamPdf.csproj",
+      "workflow": "publish-nuget.yml",
+      "environment": "publish-nuget",
+      "environmentVariables": ["NUGET_USER"],
+      "registryWriteAuthorized": false
+    },
+    "java": {
+      "mode": "portal-token-pgp",
+      "packageManifest": "product/yampdf/bindings/java/pom.xml",
+      "workflow": "publish-maven.yml",
+      "environment": "publish-maven",
+      "environmentSecrets": ["MAVEN_CENTRAL_USERNAME", "MAVEN_CENTRAL_PASSWORD", "MAVEN_GPG_PRIVATE_KEY", "MAVEN_GPG_PASSPHRASE"],
+      "registryWriteAuthorized": false
+    }
   }
 }

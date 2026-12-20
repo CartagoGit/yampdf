@@ -67,11 +67,16 @@ function parseManifestText(path: string, text: string): unknown {
 	return null;
 }
 
-export function loadPackageManifests(root: string, registry = components): Readonly<Record<string, unknown>> {
+function packageManifestPath(id: string, releaseManifest: string | null, catalog: typeof distribution): string | null {
+	const publisher = catalog.publishers?.[id as keyof typeof catalog.publishers];
+	return releaseManifest ?? (publisher && 'packageManifest' in publisher ? publisher.packageManifest : null);
+}
+
+export function loadPackageManifests(root: string, registry = components, catalog = distribution): Readonly<Record<string, unknown>> {
 	const manifests: Record<string, unknown> = {};
-	for (const definition of Object.values(registry.components)) {
-		if (!definition.manifest) continue;
-		const path = definition.manifest;
+	for (const [id, definition] of Object.entries(registry.components)) {
+		const path = packageManifestPath(id, definition.manifest, catalog);
+		if (!path) continue;
 		manifests[path] = parseManifestText(path, readFileSync(join(root, path), 'utf8'));
 	}
 	return manifests;
@@ -164,7 +169,7 @@ function installationForRelease(
 }
 
 export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = readDistributionInputs(root)): readonly PackageDistribution[] {
-	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components);
+	const manifests = inputs.manifests ?? loadPackageManifests(root, inputs.components, inputs.distribution);
 	const releasedComponents: Partial<Record<ComponentId, (typeof state.components)[keyof typeof state.components]>> = inputs.state.components;
 	const releaseTag = projectReleaseIdentity(inputs.state);
 	return Object.entries(inputs.components.components).map(([id, definition]) => {
@@ -173,13 +178,13 @@ export function resolvePackageDistributions(root = REPOSITORY_ROOT, inputs = rea
 		const configuredRegistry = packageRegistry(definition.registry);
 		const plannedRegistry = packageRegistry((candidate as { plannedRegistry?: string } | undefined)?.plannedRegistry);
 		const registry = configuredRegistry ?? plannedRegistry;
-		const manifest = manifests[definition.manifest ?? ''];
+		const manifest = manifests[packageManifestPath(id, definition.manifest, inputs.distribution) ?? ''];
 		const packageName = manifestName(manifest);
 		const componentState = releasedComponents[componentId];
 		const publishedVersion = componentState?.publishedVersion ?? inputs.state.published[componentId as keyof typeof inputs.state.published] ?? null;
 		const receipt = inputs.state.publicationReceipts?.[componentId as keyof typeof inputs.state.publicationReceipts] as Record<string, unknown> | undefined;
 		const matchedNpmReceipt = registry === 'npm' && componentId === 'ts' ? npmReceipt(receipt, packageName, publishedVersion) : null;
-		const published = Boolean(candidate && registry && packageName && publishedVersion
+		const published = Boolean(candidate && definition.publishable && configuredRegistry && registry && packageName && publishedVersion
 			&& (registry === 'npm' ? matchedNpmReceipt : publishedVersion));
 		if (componentId === 'ts' && repositoryFromManifest(manifest) !== CANONICAL_RELEASE_REPOSITORY) {
 			throw new Error(`TypeScript package repository must be ${CANONICAL_RELEASE_REPOSITORY}`);
