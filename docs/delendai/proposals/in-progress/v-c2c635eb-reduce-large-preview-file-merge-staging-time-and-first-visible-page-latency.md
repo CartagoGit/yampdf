@@ -2,7 +2,7 @@
 id: v-c2c635eb
 title: "Reduce large Preview file-merge staging time and first visible page latency"
 kind: perf
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
