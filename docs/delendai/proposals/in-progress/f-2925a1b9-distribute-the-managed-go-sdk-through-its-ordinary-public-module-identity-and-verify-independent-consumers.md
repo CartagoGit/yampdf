@@ -39,7 +39,8 @@ The published v0.2.8 module is the older explicit-worker SDK. The managed SDK so
 
 ### S2 — Verify released ordinary Go module in isolated public consumer and record exact distribution evidence
 - **Status**: pending
-- **Files**: `releases/state.json`, `new:tools/scripts/release/engine/record-go.script.ts`, `new:tools/scripts/release/engine/tests/record-go.spec.ts`
+- **DependsOn**: [S1]
+- **Files**: `releases/state.json`, `new:tools/scripts/release/engine/record-go.script.ts`, `new:tools/scripts/release/engine/tests/record-go.spec.ts`, `tools/scripts/package/go-public-consumer-proof.script.ts`, `tools/scripts/package/go-public-consumer-proof.spec.ts`
 - **Gate**: type
 - **Decisions**: Run S1 public proof against actual certified tagged semver using the existing toolbox, one bounded compilation at a time; only an exact successful receipt can feed canonical public distribution evidence. Verify proxy module checksums and pinned exact commit independently, no local substitute. Amend files to actual canonical publication schema before implementation.
 - acceptance:
