@@ -30,16 +30,19 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   its exact OS, architecture and Linux libc worker from the matching GitHub
   Release on first use. It verifies the size and SHA-256 before caching the
   executable. It never searches `PATH`.
-- After installation, run `npx --no-install yampdf setup` to provision the worker
-  before the first PDF operation. Set `YAMPDF_OFFLINE=1`, `true`, or `yes` to work
+- Optionally run `npx --no-install yampdf setup` after installation to prewarm
+  the worker cache before the first PDF operation. Set `YAMPDF_OFFLINE=1`, `true`, or `yes` to work
   from a verified cache (a cold miss fails before network access), or supply a local
   executable with `YAMPDF_WORKER`. Use `YAMPDF_WORKER_CACHE` to set the cache
   directory. This setting governs worker provisioning only; it does not disable
   document network access when a render job explicitly enables it.
-- Install and configure a browser before rendering HTML. Set `YAMPDF_ENGINE`
-  to the absolute path of your Chromium executable, or pass `enginePath` when
-  `YAMPDF_ENGINE` is unset. See the [browser setup guide](https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md).
-  Pure PDF operations continue to work without Chromium.
+- On managed targets, the current installed worker provisions its exact verified
+  browser on the first valid HTML render and reuses the verified cache afterward.
+  No browser is needed for pure PDF operations. Source checkouts keep their pinned
+  default; `enginePolicy: 'pinned'` and `'offline'` never download during rendering.
+  An explicit `YAMPDF_ENGINE` or `enginePath` is optional operator configuration
+  and is needed on targets without a managed browser pin. See the
+  [browser setup guide](https://github.com/CartagoGit/yampdf/blob/main/docs/engine-management.md).
 - `renderNative` and `nativeVersion` are optional direct C-ABI calls that
   require Bun's `bun:ffi`; Node callers should use the worker-backed API.
 - The npm tarball carries the SDK and the platform worker manifest. The

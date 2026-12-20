@@ -3,8 +3,9 @@
 // Tools convention §3.1. Produces dist/yampdf-linux-x64-<version>-slim.tar.gz
 // with the NATIVE Rust worker + C ABI library (no bun needed at install), the
 // neutral contract schema, Python/PHP/TS bindings, pinned Dart Sass, LICENSE, THIRD-PARTY.md,
-// SHA256SUMS and a README. Slim ships WITHOUT the HTML runtime: the engine is
-// provisioned explicitly (YAMPDF_ENGINE) — honest ENGINE_UNAVAILABLE otherwise.
+// SHA256SUMS and a README. Slim ships WITHOUT a bundled HTML runtime: installed
+// consumers may provision the verified pin on first HTML render; source/explicit
+// legacy layouts remain pinned, and cold offline rendering fails honestly.
 // Full variant (bundled engine) is deferred pending Chrome-for-Testing
 // redistribution license review (docs/packaging.md).
 import { spawnSync } from 'node:child_process';
@@ -287,7 +288,7 @@ This slim distribution contains the pinned Dart Sass compiler runtime and option
 
 | Component | Role | License | How obtained |
 |---|---|---|---|
-| chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned ${chromeToolchain.version}, SHA-256 verified) |
+| chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | verified first-use provisioning on managed installed targets, or an explicit approved browser; source checkouts use the pinned fetch script (pin ${chromeToolchain.version}, SHA-256 verified) |
 | lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
 | jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
 | jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
@@ -320,10 +321,13 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
 - LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 
 ## Requirements (slim = no bundled HTML runtime)
-- Engine: provision chrome-headless-shell explicitly and point YAMPDF_ENGINE
-  at it (or place it at <pkg>/.cache/yampdf/engine/${chromeTarget.archiveRoot}/${chromeTarget.executable}).
-  Without it, render jobs fail with
-  ENGINE_UNAVAILABLE. Never a PATH search, never a download on import.
+- Engine: the first valid HTML render in an installed layout provisions the
+  exact verified browser pin (${chromeToolchain.version}) in the private user cache.
+  Later calls reuse the verified activation. No browser is bundled.
+  YAMPDF_ENGINE is an optional approved override. Explicit pinned/offline render
+  policies never download; a cold cache returns ENGINE_UNAVAILABLE. Recognized
+  source checkouts and explicit legacy layouts retain their pinned default.
+  Never a PATH search, never a download on import or for pure PDF operations.
 - Pure PDF operations (merge, split, inspect, and compose) run in the native
   core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.
   The installed worker uses neither Docker nor Bun.
@@ -331,7 +335,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
   for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=7.4 (no artificial upper bound).
 
 ${signingReadme}## Smoke
-  YAMPDF_ENGINE=/path/to/chrome-headless-shell ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
+  ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
 `;
 writeFileSync(join(STAGE, 'README.md'), README);
 
