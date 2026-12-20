@@ -45,8 +45,12 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
 ## Slim vs full
 
-- **slim (ships now)**: no HTML runtime bundled. The engine is provisioned
-  explicitly (`YAMPDF_ENGINE`, or the pinned fetch script in a repo checkout).
+- **slim (ships now)**: no HTML runtime bundled. With the current worker on
+  managed targets, an installed consumer's first valid HTML render provisions
+  the exact verified browser in its private user cache. An explicit approved
+  `YAMPDF_ENGINE` remains optional and is the fallback without a managed pin.
+  Source checkouts and explicit legacy layouts keep their pinned default; use
+  the pinned fetch script to prepare those caches.
   Pure PDF operations use the native core, including compose imposition.
   The archive keeps its checksum-verified Linux x64 glibc Dart Sass runtime;
   other supported consumer targets provision only their matching verified
@@ -83,9 +87,13 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
 1. `YAMPDF_HOME` (explicit install dir containing the `core/` marker).
 2. `CARGO_MANIFEST_DIR` / cwd walk-up to the repo root (native binaries).
-Engine: `YAMPDF_ENGINE` → `<home>/.cache/yampdf/engine/…` →
-`<home>/engine/chrome-headless-shell` (packaged) → worktree walk-up.
-Missing engine = `null` = honest `ENGINE_UNAVAILABLE`, never a guess.
+An explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` is operator-approved. Otherwise,
+the current worker verifies its managed cache and may provision the exact pin
+for a valid installed HTML render. Source/explicit legacy layouts retain their
+pinned cache. Managed activation verifies the archive, activation record and
+actual executable digest; copying a binary into a cache does not activate it.
+Offline or pinned rendering with a cold cache returns `ENGINE_UNAVAILABLE`.
+No engine is guessed from `PATH`.
 
 The worker resolves the packaged Sass runtime beside its executable when
 called from an external project. Direct native clients can point

@@ -18,7 +18,12 @@ return err
 ```
 
 `Merge` also accepts ordered paths. `Inspect` returns the neutral JSON
-metadata. Rendering requires an explicitly provisioned approved engine.
+metadata. With a current native worker on a managed target, the first valid
+HTML render provisions the exact verified browser and reuses its cache.
+An explicit approved browser is optional. Offline use of the managed browser
+needs a warmed verified cache. Recognized source checkouts and older workers
+retain their own policy.
+The SDK still requires the local worker configured above.
 Use `errors.As` with `*yampdf.Diagnostic` for a stable error code.
 
 The current native distribution and cancellation checks target Linux x64.

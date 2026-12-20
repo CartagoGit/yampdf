@@ -20,14 +20,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-24.04, php: '7.4' }
-          - { os: ubuntu-24.04, php: '8.0' }
-          - { os: ubuntu-24.04, php: '8.1' }
-          - { os: ubuntu-24.04, php: '8.2' }
-          - { os: ubuntu-24.04, php: '8.3' }
-          - { os: ubuntu-24.04, php: '8.4' }
-          - { os: ubuntu-24.04, php: '8.5' }
-          - { os: ubuntu-24.04, php: '8.6' }
+          - { os: ubuntu-22.04, php: '7.4' }
+          - { os: ubuntu-22.04, php: '8.0' }
+          - { os: ubuntu-22.04, php: '8.1' }
+          - { os: ubuntu-22.04, php: '8.2' }
+          - { os: ubuntu-22.04, php: '8.3' }
+          - { os: ubuntu-22.04, php: '8.4' }
+          - { os: ubuntu-22.04, php: '8.5' }
+          - { os: ubuntu-22.04, php: '8.6' }
           - { os: macos-15, php: '8.2' }
           - { os: macos-15-intel, php: '8.4' }
           - { os: macos-15, php: '8.6' }
@@ -44,12 +44,13 @@ jobs:
         with:
           bun-version: 1.4.3
       - name: Set up the selected PHP runtime
-        uses: shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a
         with:
           php-version: ${{ matrix.php }}
           extensions: json,mbstring,openssl
           tools: composer
           coverage: none
+          verbose: true
       - name: Run Composer install and default render
         env:
           YAMPDF_RUNTIME_RECEIPT: ${{ runner.temp }}/yampdf-php-runtime-${{ matrix.php }}.json

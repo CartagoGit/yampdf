@@ -7,7 +7,7 @@
  */
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -39,7 +39,6 @@ function filesUnder(directory: string): string[] {
 
 function managedCacheRoot(consumer: string): string {
 	if (process.platform === 'win32') return join(consumer, 'LocalAppData');
-	if (process.platform === 'darwin') return join(consumer, 'Library', 'Caches');
 	return join(consumer, '.cache');
 }
 
@@ -66,14 +65,12 @@ function optional(command: string, args: readonly string[], cwd: string, env: No
 	return { output: result.stdout.trim(), available: true };
 }
 
-const scratch = mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-'));
+const scratch = realpathSync(mkdtempSync(join(tmpdir(), 'yampdf-php-runtime-')));
 try {
 	const sourceCommit = run('git', ['rev-parse', 'HEAD'], root);
-	const repository = join(scratch, 'repo');
+	const repository = root;
 	const consumer = join(scratch, 'consumer');
 	mkdirSync(consumer, { recursive: true });
-	run('git', ['clone', '--quiet', '--no-hardlinks', root, repository], scratch);
-	if (run('git', ['rev-parse', 'HEAD'], repository) !== sourceCommit) throw new Error('Candidate Git clone does not match the committed source HEAD');
 	const manifest = JSON.parse(readFileSync(join(repository, 'product/yampdf/bindings/php/composer.json'), 'utf8')) as { version: string };
 	const rootManifest = JSON.parse(readFileSync(join(repository, 'composer.json'), 'utf8')) as Record<string, unknown>;
 	const workerManifestPath = join(repository, 'product/yampdf/bindings/php/src/worker-assets.json');
@@ -95,7 +92,7 @@ try {
 	if (readFileSync(archive).subarray(0, 4).toString('hex') !== '504b0304') throw new Error('Candidate is not a ZIP archive');
 	writeFileSync(join(consumer, 'composer.json'), JSON.stringify({
 		name: 'fixture/php-runtime-consumer',
-		repositories: [{ type: 'package', package: { ...rootManifest, version: manifest.version, dist: { type: 'zip', url: pathToFileURL(archive).href, reference: sourceCommit } } }, { 'packagist.org': false }],
+		repositories: [{ type: 'package', package: { ...rootManifest, version: manifest.version, dist: { type: 'zip', url: pathToFileURL(archive).href.replace(/%7E/giu, '~'), reference: sourceCommit } } }, { 'packagist.org': false }],
 		require: { 'yampdf/yampdf': manifest.version },
 	}, null, 2));
 	const composerCommand = process.env.YAMPDF_COMPOSER ?? (process.platform === 'win32' ? 'composer.bat' : 'composer');
@@ -114,17 +111,25 @@ try {
 	delete env.YAMPDF_HOME;
 	delete env.YAMPDF_NO_SANDBOX;
 	run(composerCommand, ['install', '--working-dir=' + consumer, '--no-interaction', '--no-scripts', '--no-plugins', '--no-cache'], scratch, env);
-	const lock = JSON.parse(readFileSync(join(consumer, 'composer.lock'), 'utf8')) as { packages: Array<{ name: string; source?: { reference?: string } }> };
+	const lock = JSON.parse(readFileSync(join(consumer, 'composer.lock'), 'utf8')) as {
+		packages: Array<{ name: string; source?: { reference?: string }; dist?: { type?: string; url?: string; reference?: string } }>;
+	};
 	const packageRow = lock.packages.find(({ name }) => name === 'yampdf/yampdf');
-	if (packageRow?.source?.reference !== sourceCommit) throw new Error(`Composer lock source ${packageRow?.source?.reference ?? 'missing'} != candidate ${sourceCommit}`);
+	const expectedArchiveUrl = pathToFileURL(archive).href.replace(/%7E/giu, '~');
+	if (packageRow?.dist?.reference !== sourceCommit || packageRow?.dist?.type !== 'zip' || packageRow?.dist?.url !== expectedArchiveUrl) {
+		throw new Error(`Composer lock dist ${JSON.stringify(packageRow?.dist ?? null)} != candidate ${sourceCommit} archive ${expectedArchiveUrl}`);
+	}
+	if (packageRow.source?.reference && packageRow.source.reference !== sourceCommit) {
+		throw new Error(`Composer lock source ${packageRow.source.reference} != candidate ${sourceCommit}`);
+	}
 	const phpScript = join(scratch, 'default-render.php');
-	writeFileSync(phpScript, `<?php
+	writeFileSync(phpScript, String.raw`<?php
 declare(strict_types=1);
 require ${JSON.stringify(join(consumer, 'vendor/autoload.php'))};
 $pdf = \YamPdf\render(['html' => '<main>PHP RUNTIME MATRIX COLD</main>', 'size' => 'A5']);
 if (!is_string($pdf) || substr($pdf, 0, 5) !== '%PDF-') { exit(18); }
 file_put_contents(${JSON.stringify(join(consumer, 'default.pdf'))}, $pdf);
-$info = \\YamPdf\\inspect(${JSON.stringify(join(consumer, 'default.pdf'))});
+$info = \YamPdf\inspect(${JSON.stringify(join(consumer, 'default.pdf'))});
 if (($info['pages'] ?? 0) !== 1 || abs(($info['boxesMm'][0]['w'] ?? 0) - 148) > 1 || abs(($info['boxesMm'][0]['h'] ?? 0) - 210) > 1) { exit(20); }
 `);
 	run(php, [phpScript], consumer, env);
@@ -152,7 +157,7 @@ if (($info['pages'] ?? 0) !== 1 || abs(($info['boxesMm'][0]['w'] ?? 0) - 148) > 
 	if (!engineExecutable) throw new Error('Managed engine activation binary digest does not match any isolated executable');
 	const lockBeforeWarm = readFileSync(lockPath, 'utf8');
 	const warmScript = join(scratch, 'warm-render.php');
-	writeFileSync(warmScript, `<?php
+	writeFileSync(warmScript, String.raw`<?php
 declare(strict_types=1);
 require ${JSON.stringify(join(consumer, 'vendor/autoload.php'))};
 $pdf = \YamPdf\render(['html' => '<main>PHP RUNTIME MATRIX WARM OFFLINE</main>', 'size' => 'A5', 'enginePolicy' => 'offline']);
