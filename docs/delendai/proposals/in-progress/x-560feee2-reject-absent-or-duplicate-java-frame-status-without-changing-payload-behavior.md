@@ -2,7 +2,7 @@
 id: x-560feee2
 title: "Reject absent or duplicate Java frame status without changing payload behavior"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-20
