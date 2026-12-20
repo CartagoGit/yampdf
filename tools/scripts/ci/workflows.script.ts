@@ -168,7 +168,7 @@ if (pr) {
 				'fail-fast'?: boolean;
 				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
 			};
-			steps?: Array<{ name?: string; if?: string; run?: string; uses?: string; 'continue-on-error'?: boolean | string }>;
+			steps?: Array<{ name?: string; if?: string; run?: string; uses?: string; with?: Record<string, string | boolean>; 'continue-on-error'?: boolean | string }>;
 		}>;
 	};
 	const concurrency = workflow.concurrency;
@@ -215,27 +215,56 @@ if (pr) {
 	const docsJob = workflow.jobs['docs-suite'];
 	const docsAction = './.github/actions/build-docs';
 	const docsWorkflow = read('docs.yml');
+	type DocsStep = {
+		run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
+		with?: Record<string, string | boolean>; env?: Record<string, string>;
+	};
 	const docsBuild = Bun.YAML.parse(readFileSync(join(ROOT, docsAction, 'action.yml'), 'utf8')) as {
-		runs?: { using?: string; steps?: Array<{
-			run?: string; shell?: string; uses?: string; if?: string; 'continue-on-error'?: boolean | string;
-			with?: { path?: string; 'if-no-files-found'?: string };
-		}> };
+		inputs?: Record<string, { default?: string }>;
+		runs?: { using?: string; steps?: DocsStep[] };
 	};
 	const docsSteps = docsBuild.runs?.steps ?? [];
+	const docsHeadCheck = 'test "$(git rev-parse HEAD)" = "$DOCS_PLAYGROUND_REVISION"\necho "Verified Docs source revision: $DOCS_PLAYGROUND_REVISION"';
+	const docsProofCommand = 'bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$DOCS_PLAYGROUND_REVISION"';
 	const docsCommands = [
+		docsHeadCheck,
 		'bun install --frozen-lockfile',
 		'bun run fetch-engine',
 		'bun test apps/docs/tests/ libs/app-shell/tests/ tools/scripts/docs/playground-output.spec.ts --bail',
 		'bun run toolbox build',
-		'bun run toolbox run --offline bun tools/scripts/docs/playground-output.script.ts --verify --revision "$GITHUB_SHA"',
+		docsProofCommand,
 		'bun run docs:build',
 		'bun run validate',
 	];
 	const orderedDocsSteps = docsCommands.map((command) => docsSteps.findIndex((step) =>
-		step.run === command && step.shell === 'bash' && !step.if && !step['continue-on-error']));
+		step.run?.trim() === command && step.shell === 'bash' && !step.if && !step['continue-on-error']));
 	const docsCheckout = docsJob?.steps?.findIndex(({ uses }) => uses?.startsWith('actions/checkout@')) ?? -1;
 	const actionSteps = docsJob?.steps?.filter(({ uses }) => uses === docsAction) ?? [];
 	const docsActionIndex = docsJob?.steps?.findIndex(({ uses }) => uses === docsAction) ?? -1;
+	const docsRefresh = (docsWorkflow ? Bun.YAML.parse(docsWorkflow) : null) as {
+		jobs?: { build?: { env?: Record<string, string>; steps?: DocsStep[] } };
+	} | null;
+	const refreshJob = docsRefresh?.jobs?.build;
+	const refreshSteps = refreshJob?.steps ?? [];
+	const refreshCheckout = refreshSteps.findIndex(({ uses }) => uses?.startsWith('actions/checkout@'));
+	const refreshAction = refreshSteps.findIndex(({ uses }) => uses === docsAction);
+	const refreshPreflight = refreshSteps.findIndex(({ run }) => run === "grep -q '^  revision:' .github/actions/build-docs/action.yml");
+	const triggeringRevision = "${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}";
+	const refreshRevision = '${{ env.DOCS_REVISION }}';
+	const proofRevision = '${{ inputs.revision }}';
+	if (refreshJob?.env?.DOCS_REVISION !== triggeringRevision || refreshCheckout < 0
+		|| refreshSteps[refreshCheckout]?.with?.ref !== refreshRevision
+		|| refreshSteps[refreshCheckout]?.with?.['persist-credentials'] !== false
+		|| refreshPreflight <= refreshCheckout || refreshAction <= refreshPreflight
+		|| refreshSteps[refreshPreflight]?.if || refreshSteps[refreshPreflight]?.['continue-on-error']
+		|| refreshSteps[refreshAction]?.with?.revision !== refreshRevision
+		|| refreshSteps[refreshAction]?.if || refreshSteps[refreshAction]?.['continue-on-error']
+		|| docsBuild.inputs?.revision?.default !== '${{ github.sha }}'
+		|| actionSteps[0]?.with?.revision !== undefined || docsJob?.steps?.[docsCheckout]?.with?.ref !== undefined
+		|| ![docsHeadCheck, docsProofCommand, 'bun run docs:build'].every((command) =>
+			docsSteps.find((step) => step.run?.trim() === command)?.env?.DOCS_PLAYGROUND_REVISION === proofRevision)) {
+		fail('Docs must use one triggering revision for its checkout, verified source, offline proof and static build, preserving the PR revision default');
+	} else ok('Docs binds refresh checkout, proof and static output to exactly one triggering revision');
 	if (docsJob?.name || docsJob?.needs !== 'changes' || docsJob?.['continue-on-error']
 		|| docsCheckout < 0 || actionSteps.length !== 1 || actionSteps[0]?.if || actionSteps[0]?.['continue-on-error']
 		|| docsActionIndex <= docsCheckout
