@@ -50,6 +50,17 @@ C binding metadata and yampdf.h exist, and native archive packaging provides a L
   - "Run the hosted certified matrix in rehearsal mode, assemble and test C/C++ installed native archives with actual PDF geometry/text, qpdf and cleanup; retain exact receipts and no release uploads during rehearsal."
   - "Run the release preparation tests and verify core version, generated vcpkg metadata and project/core tag linkage are mechanical and repeatable."
 
+### S3 — Qualify public Conan Center and vcpkg recipes in isolated consumer containers
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `docker/toolbox/Dockerfile`, `product/yampdf/bindings/c/conanfile.py`, `product/yampdf/bindings/c/ports/yampdf/portfile.cmake`, `product/yampdf/bindings/c/README.md`, `new:tools/scripts/package/c-native-consumer-proof.script.ts`
+- **Gate**: type
+- **Decisions**: Pin CMake, C++ compiler, Conan 2 and vcpkg tools in the existing single cumulative toolbox, with integrity checks and no host install. Conan Center policy generally requires builds from immutable source; adapt the local recipe to checksum-locked source and Conan CI binaries. For vcpkg prefer certified per-target prebuilt C ABI archive if registry maintainers accept; otherwise use the same immutable source fallback. Submit community recipe pull requests only with authorization and from the certified release. Use clean dedicated consumers with standard public registry resolution, compile the C and C++ examples, verify exact core version/registry identity, real PDF geometry/text and process cleanup, and record channel-qualified receipts. Local overlay/package proofs are necessary but are not public distribution evidence.
+- acceptance:
+  - "Run `conan create` and `vcpkg install yampdf` with author-controlled local recipe and overlay, then repeat against accepted community registries in isolated containers and compare resolved versions and native ABI."
+  - "Run `bun run validate` and the real public installed C/C++ consumer proof, including PDF geometry, text, qpdf, runtime cleanup and receipt."
+  - "Document public channels and exact tested operating systems; leave this slice pending while community PRs are unaccepted or public installations are unavailable."
+
 ## acceptance
 
 - Run `conan create` followed by a clean CMake C and C++ consumer installation, build and actual A5 PDF render, qpdf/text/ownership cleanup; run `vcpkg install yampdf` via the local overlay port and independent CMake consumer before submission.
@@ -58,6 +69,9 @@ C binding metadata and yampdf.h exist, and native archive packaging provides a L
 - Run `bun test tools/scripts/package/c-abi-artifacts.spec.ts` with wrong target, incorrect digest/length, wrong core/project tag and immutable asset conflict fixtures; run `bun run validate`.
 - Run the hosted certified matrix in rehearsal mode, assemble and test C/C++ installed native archives with actual PDF geometry/text, qpdf and cleanup; retain exact receipts and no release uploads during rehearsal.
 - Run the release preparation tests and verify core version, generated vcpkg metadata and project/core tag linkage are mechanical and repeatable.
+- Run `conan create` and `vcpkg install yampdf` with author-controlled local recipe and overlay, then repeat against accepted community registries in isolated containers and compare resolved versions and native ABI.
+- Run `bun run validate` and the real public installed C/C++ consumer proof, including PDF geometry, text, qpdf, runtime cleanup and receipt.
+- Document public channels and exact tested operating systems; leave this slice pending while community PRs are unaccepted or public installations are unavailable.
 
 ## Ledger
 
