@@ -39,6 +39,8 @@ A committed-source plan run took 47.54 seconds and spawned 1,053 execve calls; r
   - "`bun test tools/scripts/release/engine/tests/git.helper.spec.ts` proves bounded one-process caching of successful revision/path reads, deterministic hit/miss diagnostics, exact list ordering, and unchanged missing/error semantics."
   - "`bun test tools/scripts/release/engine/tests/engine.spec.ts` proves fingerprint outputs are byte-identical for current and historical revisions, including malformed, missing, and out-of-root reads."
   - "`bun run typecheck` and `bun run validate` pass, and the recorded release-plan receipt compares Git child-process counts before and after without asserting a hard wall-time guarantee."
+- criterion-evidence: 1 pass tools/scripts/release/engine/tests/git.helper.spec.ts @6c47882
+- criterion-evidence: 2 pass tools/scripts/release/engine/tests/engine.spec.ts @6c47882
 
 ## acceptance
 
