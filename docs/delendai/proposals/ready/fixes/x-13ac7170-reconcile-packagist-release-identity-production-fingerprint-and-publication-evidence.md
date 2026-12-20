@@ -22,8 +22,8 @@ Retired x-c9a28286 at 5e04a6ecd7abebd4559d10e1ff7217c083f2fbd9 proposed the miss
 
 ## non-goals
 
-- Do not register, submit, update, publish or configure Packagist, contact it with credentials, modify public release assets or dispatch publication.
-- Keep the release state, publicationReceipts, downloads identity and component fingerprints unchanged; a separate authorized ledger-recording task would consume verified evidence if a public version is ever observed.
+- This observer and recorder do not register, submit, update, delete or configure Packagist, access credentials, modify public release assets or dispatch publication. Certified repository indexing and separately authorized correction follow the narrow project-policy exception; no general registry permission is implied.
+- The owner authorizes exact local recording only after actual verified independent PHP alias observation. Keep wrong public project numbers as immutable reservation evidence, never as PHP publishedVersion. Root production fingerprinting and independent version generation are supplied by x-06ad72c7; do not duplicate that implementation.
 - Do not infer Packagist publication from a Git tag, archive, non-npm version string or local Composer fixture.
 
 ## slices
