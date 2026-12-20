@@ -2,7 +2,7 @@
 id: c-7093dda8
 title: "Rehydrate develop and record certified YamPdf 0.38.0 Git release"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
