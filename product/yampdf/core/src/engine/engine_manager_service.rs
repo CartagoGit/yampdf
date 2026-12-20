@@ -4,9 +4,9 @@
 //! symlink-safe extraction, atomic activation + engine.prev recovery, honest
 //! stable error codes. NEVER fakes "latest", NEVER downloads under offline.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 #[cfg(not(windows))]
 use std::process::{Child as BrowserChild, Stdio};
@@ -22,6 +22,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::io::process_guard::capture_pipe;
+use crate::io::user_cache_service::{ensure_private_directory, offline_requested, valid_member_path};
 #[cfg(test)]
 use crate::io::process_guard::CapturedPipe;
 use crate::engine::engine_service::{cache_dir, package_home};
@@ -248,42 +249,105 @@ pub fn engine_status(policy: &str) -> EngineStatus {
     }
 }
 
-/// Traversal- and symlink-safe extraction with the zip crate (no external unzip).
-fn safe_unzip(zip_path: &Path, dest: &Path) -> Result<(), YamPdfError> {
-    let file = fs::File::open(zip_path).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("zip open: {e}")))?;
-    let mut archive = zip::ZipArchive::new(file).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("zip read: {e}")))?;
+// The pinned archives contain a few dozen entries. Bound expansion well
+// above the current native trees, including their executable dependencies.
+const ENGINE_MAX_ARCHIVE_ENTRIES: usize = 4096;
+const ENGINE_MAX_EXPANDED_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+fn archive_error(message: impl Into<String>) -> YamPdfError {
+    YamPdfError::new(SECURITY_POLICY, "engine", message)
+}
+
+/// Stream only regular files in a private extraction tree. The ZIP reader
+/// verifies header consistency (including duplicate central names) before
+/// any entry is written. Independently validate portable paths and the
+/// actual expanded byte count, not just central-directory declarations.
+fn safe_unzip_bounded(zip_path: &Path, dest: &Path, max_entries: usize, max_expanded: u64, deadline: Instant) -> Result<(), YamPdfError> {
+    let checkpoint = || {
+        if Instant::now() >= deadline {
+            return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "engine extraction exceeded its deadline"));
+        }
+        Ok(())
+    };
+    checkpoint()?;
+    let file = fs::File::open(zip_path).map_err(|e| archive_error(format!("zip open: {e}")))?;
+    if file.metadata().map_err(|e| archive_error(format!("zip metadata: {e}")))?.len() > ENGINE_MAX_BYTES {
+        return Err(archive_error("engine archive exceeds its byte limit"));
+    }
+    let mut archive = zip::ZipArchive::new(file).map_err(|e| archive_error(format!("zip read: {e}")))?;
+    if archive.len() > max_entries { return Err(archive_error("engine archive has too many entries")); }
+    archive.validate_header_consistency().map_err(|e| archive_error(format!("inconsistent engine ZIP headers: {e}")))?;
+    checkpoint()?;
+    ensure_private_directory(dest).map_err(|e| archive_error(format!("unsafe engine extraction directory: {e}")))?;
+    let mut expanded = 0u64;
+    let mut entries = HashSet::new();
+    let mut path_components = HashMap::<String, String>::new();
+    let mut buffer = [0u8; 65536];
     for i in 0..archive.len() {
-        let mut entry = archive.by_index(i).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("zip entry: {e}")))?;
-        // zip 9: entry.name() returns Result<Cow<str>, ZipError> (invalid
-        // UTF-8 names are an error, never silently replaced).
-        let name = entry.name().map_err(|e| YamPdfError::new(SECURITY_POLICY, "engine", format!("zip entry name: {e}")))?.to_string();
-        if name.starts_with('/') || name.split('/').any(|c| c == "..") {
-            return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("zip entry escapes destination: {name}")));
+        checkpoint()?;
+        let mut entry = archive.by_index(i).map_err(|e| archive_error(format!("zip entry: {e}")))?;
+        let name = entry.name().map_err(|e| archive_error(format!("zip entry name: {e}")))?.to_string();
+        let name = if entry.is_dir() { name.strip_suffix('/').unwrap_or(&name) } else { &name };
+        if !valid_member_path(name) { return Err(archive_error("engine ZIP contains an unsafe path")); }
+        if !entries.insert(name.to_lowercase()) { return Err(archive_error("engine ZIP contains duplicate paths")); }
+        // ZIPs from all platforms are admitted under the same case-insensitive
+        // collision rule, including implicit parent directories.
+        for (end, _) in name.match_indices('/').chain(std::iter::once((name.len(), ""))) {
+            let prefix = &name[..end];
+            let previous = path_components.entry(prefix.to_lowercase()).or_insert_with(|| prefix.to_string());
+            if previous.as_str() != prefix { return Err(archive_error("engine ZIP contains case-colliding paths")); }
         }
-        // symlink defense: the pinned archive contains none; reject any
-        if let Some(mode) = entry.unix_mode() {
-            if mode & 0o170000 == 0o120000 {
-                return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("symlink in engine archive: {name}")));
-            }
-        }
-        let out = dest.join(&name);
+        let mode = entry.unix_mode().unwrap_or(0);
+        let file_type = mode & 0o170000;
+        let out = dest.join(name);
         if entry.is_dir() {
-            fs::create_dir_all(&out).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("mkdir: {e}")))?;
-        } else {
-            if let Some(parent) = out.parent() { fs::create_dir_all(parent).ok(); }
-            let mut buf = Vec::new();
-            entry.read_to_end(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("extract read: {e}")))?;
-            fs::write(&out, &buf).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("extract write: {e}")))?;
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                if let Some(mode) = entry.unix_mode() {
-                    let _ = fs::set_permissions(&out, fs::Permissions::from_mode(mode & 0o7777));
-                }
+            if (file_type != 0 && file_type != 0o040000) || entry.size() != 0 {
+                return Err(archive_error("engine ZIP contains an invalid directory entry"));
             }
+            fs::create_dir_all(&out).map_err(|e| archive_error(format!("engine ZIP directory: {e}")))?;
+            continue;
+        }
+        if file_type != 0 && file_type != 0o100000 {
+            return Err(archive_error("engine ZIP contains a non-regular file"));
+        }
+        let size = entry.size();
+        expanded = expanded.checked_add(size).filter(|bytes| *bytes <= max_expanded)
+            .ok_or_else(|| archive_error("engine archive expansion exceeds its limit"))?;
+        if let Some(parent) = out.parent() {
+            fs::create_dir_all(parent).map_err(|e| archive_error(format!("engine ZIP parent directory: {e}")))?;
+        }
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options.open(&out).map_err(|e| archive_error(format!("engine ZIP entry creation: {e}")))?;
+        let mut written = 0u64;
+        loop {
+            checkpoint()?;
+            let n = entry.read(&mut buffer).map_err(|e| archive_error(format!("engine ZIP entry read: {e}")))?;
+            if n == 0 { break; }
+            written = written.checked_add(n as u64).filter(|bytes| *bytes <= size)
+                .ok_or_else(|| archive_error("engine ZIP entry exceeds its declared expansion"))?;
+            file.write_all(&buffer[..n]).map_err(|e| archive_error(format!("engine ZIP entry write: {e}")))?;
+        }
+        if written != size { return Err(archive_error("engine ZIP entry size does not match declaration")); }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let permissions = if mode & 0o111 != 0 { 0o700 } else { 0o600 };
+            file.set_permissions(fs::Permissions::from_mode(permissions))
+                .map_err(|e| archive_error(format!("engine ZIP entry permissions: {e}")))?;
         }
     }
-    Ok(())
+    checkpoint()
+}
+
+fn safe_unzip(zip_path: &Path, dest: &Path) -> Result<(), YamPdfError> {
+    safe_unzip_bounded(zip_path, dest, ENGINE_MAX_ARCHIVE_ENTRIES, ENGINE_MAX_EXPANDED_BYTES,
+        Instant::now() + Duration::from_millis(ENGINE_DOWNLOAD_TIMEOUT_MS))
 }
 
 /// The digest the pin expects (an env override allows a mirror, the pin is
@@ -856,6 +920,7 @@ fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
 /// Provision the pinned engine. 'offline' NEVER downloads. Returns the binary
 /// path; stable YamPdfError on any failure. Atomic activation + engine.prev.
 pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
+    let offline = offline_requested(policy == "offline", std::env::var("YAMPDF_OFFLINE").ok().as_deref());
     let _pin = require_host_target()?;
     // The status is NOT read here: it compares the digest of the installed
     // binary, and the verification below compares it again. The status is a
@@ -866,7 +931,7 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
         match verify_installed(&bin_path()) {
             Ok(()) => return Ok(bin_path()),
             Err(e) => {
-                if policy == "offline" {
+                if offline {
                     // offline never downloads: the honest answer is the error.
                     return Err(e);
                 }
@@ -878,7 +943,7 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
             }
         }
     }
-    if policy == "offline" {
+    if offline {
         return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "offline policy: no provisioned engine and no download permitted"));
     }
     if pin_is_revoked(engine_version()) {
@@ -1004,6 +1069,81 @@ pub fn home() -> PathBuf { package_home() }
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn zip_fixture(path: &Path, members: &[(&str, &[u8])]) {
+        let mut writer = zip::ZipWriter::new(fs::File::create(path).unwrap());
+        let options = zip::write::SimpleFileOptions::default().unix_permissions(0o755);
+        for (name, bytes) in members {
+            writer.start_file(*name, options).unwrap();
+            writer.write_all(bytes).unwrap();
+        }
+        writer.finish().unwrap();
+    }
+
+    #[test]
+    fn engine_zip_streams_regular_members_with_limits_and_private_permissions() {
+        let temp = crate::io::process_guard::TempDir::create(&std::env::temp_dir(), "engine-zip-").unwrap();
+        let archive = temp.path().join("engine.zip");
+        let first = vec![b'x'; 65_537];
+        zip_fixture(&archive, &[("engine/shell", &first), ("engine/locales/en.pak", b"pack")]);
+        let out = temp.path().join("extract");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        safe_unzip_bounded(&archive, &out, 2, 65_541, deadline).unwrap();
+        assert_eq!(fs::read(out.join("engine/shell")).unwrap(), first);
+        assert_eq!(fs::read(out.join("engine/locales/en.pak")).unwrap(), b"pack");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(fs::metadata(out.join("engine/shell")).unwrap().permissions().mode() & 0o7777, 0o700);
+        }
+        let error = safe_unzip_bounded(&archive, &temp.path().join("entry-limit"), 1, 65_541, deadline).unwrap_err();
+        assert!(error.message.contains("too many entries"));
+        let error = safe_unzip_bounded(&archive, &temp.path().join("byte-limit"), 2, 65_540, deadline).unwrap_err();
+        assert!(error.message.contains("expansion exceeds"));
+        let error = safe_unzip_bounded(&archive, &temp.path().join("deadline"), 2, 65_541, Instant::now()).unwrap_err();
+        assert!(error.message.contains("deadline"));
+        assert!(!temp.path().join("deadline").exists());
+    }
+
+    #[test]
+    fn engine_zip_refuses_portable_path_conflicts_and_duplicate_headers() {
+        let temp = crate::io::process_guard::TempDir::create(&std::env::temp_dir(), "engine-zip-path-").unwrap();
+        let archive = temp.path().join("engine.zip");
+        let deadline = Instant::now() + Duration::from_secs(30);
+        for (index, unsafe_name) in ["C:/outside", "engine/../outside", "engine/..\\outside", "engine/NUL.txt"].into_iter().enumerate() {
+            zip_fixture(&archive, &[(unsafe_name, b"bad")]);
+            let error = safe_unzip_bounded(&archive, &temp.path().join(format!("bad-{index}")), 10, 1024, deadline).unwrap_err();
+            assert!(error.message.contains("unsafe path"), "{}", error.message);
+        }
+        zip_fixture(&archive, &[("Engine/first", b"x"), ("engine/second", b"y")]);
+        let error = safe_unzip_bounded(&archive, &temp.path().join("case"), 10, 1024, deadline).unwrap_err();
+        assert!(error.message.contains("case-colliding"));
+        zip_fixture(&archive, &[("engine/first", b"x"), ("engine/other", b"y")]);
+        // Replace the same-length name in both local and central headers to
+        // construct an exact duplicate that ZipWriter itself refuses to create.
+        let mut bytes = fs::read(&archive).unwrap();
+        let from = b"engine/other";
+        let to = b"engine/first";
+        let mut at = 0;
+        let mut replacements = 0;
+        while let Some(offset) = bytes[at..].windows(from.len()).position(|window| window == from) {
+            at += offset;
+            bytes[at..at + to.len()].copy_from_slice(to);
+            at += to.len();
+            replacements += 1;
+        }
+        assert_eq!(replacements, 2);
+        fs::write(&archive, bytes).unwrap();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("duplicate"), 10, 1024, deadline).unwrap_err();
+        assert!(error.message.contains("duplicate"));
+        assert!(!temp.path().join("duplicate").exists());
+        let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        writer.add_symlink("engine/link", "../../outside", zip::write::SimpleFileOptions::default()).unwrap();
+        writer.finish().unwrap();
+        let error = safe_unzip_bounded(&archive, &temp.path().join("symlink"), 10, 1024, deadline).unwrap_err();
+        assert!(error.message.contains("non-regular file"));
+        assert!(!temp.path().join("symlink/engine/link").exists());
+    }
 
     #[cfg(unix)]
     #[test]
