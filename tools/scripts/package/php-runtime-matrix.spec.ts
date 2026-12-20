@@ -9,7 +9,7 @@ test('PHP runtime matrix declares the empirical version and platform lanes', asy
 	for (const version of ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']) {
 		expect(workflow).toContain(`php: '${version}'`);
 	}
-	for (const platform of ['ubuntu-24.04', 'macos-14', 'windows-2025']) expect(workflow).toContain(platform);
+	for (const platform of ['ubuntu-24.04', 'macos-15', 'macos-15-intel', 'windows-2022']) expect(workflow).toContain(platform);
 	expect(workflow).toContain('shivammathur/setup-php@b2f833f7d1c070621af195c088d275c4cd60ef8f');
 	expect(workflow).toContain('fetch-depth: 0');
 	expect(workflow).toContain('fetch-tags: true');
@@ -23,6 +23,8 @@ test('PHP matrix proof installs the local Composer fixture and verifies default 
 		"run(composerCommand, ['install'",
 		"packageRow?.source?.reference !== sourceCommit",
 		"git', ['clone', '--quiet', '--no-hardlinks'",
+		"type: 'package'",
+		"pathToFileURL(archive).href",
 		"workerRevision !== workerManifest.revision",
 		"cat-file', '-t', `refs/tags/${workerManifest.releaseTag}`",
 		"activation.sha256 !== browserTarget.sha256",
