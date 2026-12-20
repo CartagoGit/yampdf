@@ -2,7 +2,7 @@
 id: f-aa63255c
 title: "Stream large local Preview merge selections across bounded requests"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-20
