@@ -2,7 +2,7 @@
 id: f-bc165d55
 title: "Publish certified Java and Kotlin SDK artifacts through Maven Central with owner-approved namespace and signing"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
