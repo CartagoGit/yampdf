@@ -654,3 +654,62 @@ in `.cache/yampdf/checkpoints/v-c2c635eb-S2/{synchronous,chunked}/`, including
 individual request ranges, actual transfer sizes, document-open marks and
 phase-tagged RSS. The same normal and opt-in benchmark commands above generate
 comparable evidence.
+
+### Bounded small-file staging measurement
+
+Proposal `v-c2c635eb` S1 compared serial staging with bounded exclusive writes
+for files up to 64 KiB. The selected width is 32 writes (at most 2 MiB of
+owned small-file buffers); larger files retain the streaming path. The direct
+measurement passed one `Request` backed by the same locally materialized
+197,362,504-byte framed corpus to `mergeLocalFiles` in each run, exercising
+private input staging, worker execution, input cleanup and output hashing.
+It excluded Chromium selection, HTTP upload and viewer work. The frame file's
+SHA-256 was checked before every measurement and the output identity after
+worker completion. All nine runs used the pinned worker digest above and
+produced the exact 150,000-page, 154,485,925-byte PDF with the same framed and
+output SHA-256 values as the paired browser measurements. Baseline and width-32
+measurements were ordered A-B-B-A before additional width comparisons.
+
+| Direct staging width | Upload and staging observations (s) | Entire service call observations (s) | Sampled Bun process RSS (bytes) |
+| --- | --- | --- | --- |
+| Serial baseline | 47.881, 40.769 | 65.382, 108.087 | 185,548,800; 162,131,968 |
+| 8 | 10.138, 10.521 | 57.961, 28.346 | 191,954,944; 162,476,032 |
+| 16 | 7.654, 15.298 | 25.359, 56.421 | 190,476,288; 193,265,664 |
+| 32 | 7.065, 6.814, 9.010 | 51.188, 26.081, 51.489 | 180,457,472; 169,885,696; 167,559,168 |
+
+Across these samples width 32 produced consistently shorter staging than the
+serial baseline, with the highest width-32 staging time 9.010 s compared with
+40.769 s for the fastest serial sample. The lower widths also improved staging, with the two width-16 samples showing
+particularly large variation. The
+250 ms RSS samples here measure only the direct Bun service process, excluding
+the native worker; they are not comparable to the browser benchmark's
+process-tree peaks. Receipts capture host load, available memory, filesystem
+free space and dirty/cached pages at admission, upload completion and return.
+The host load and native worker duration varied substantially, so these
+observations establish the staging improvement without implying a general
+end-to-end acceleration.
+
+The full browser S1 qualification retained synchronous client preparation to
+isolate server staging. Its exact-worker 1,000-file baseline and candidate
+staging observations were 0.339 s and 0.172 s, respectively, and both
+independent oracles verified all 1,000 pages. Against the 150,000-file
+synchronous-client baseline above, observed staging fell from 71.926 s to
+57.907 s, but submit-to-first-canvas rose from 162.001 s to 184.184 s and the
+native worker call varied from 12.346 s to 56.625 s. The browser and Preview
+plus worker sampled tree RSS peaks were 4,034,379,776 bytes and 699,334,656 bytes
+in the S1 candidate. The complete independent oracle verified each of the
+150,000 output pages, including geometry, order, links and forms. The export
+hash was unchanged. These full browser observations do not establish an
+end-to-end improvement. The separate direct measurements support retaining the
+bounded staging implementation.
+
+The focused merge-session and PDF-range suite passed 16 tests (237 assertions),
+including interrupted, stale and failed writes with deterministic cleanup. The
+normal performance suite passed two tests (208 assertions) with the opt-in case
+skipped, and the separate 150,000-file browser stress passed (36 assertions).
+`bun run typecheck` and `bun run validate` both passed.
+
+The browser receipts, independent oracles, nine direct receipts, direct harness
+and host measurements are retained under
+`.cache/yampdf/checkpoints/release-0.35.0/s1-*`. The exact matched synchronous
+baseline receipts are also retained there as `s1-s2-comparable-baseline-*`.
