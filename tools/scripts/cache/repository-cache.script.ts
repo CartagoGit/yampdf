@@ -3,11 +3,16 @@ import { dirname, join, resolve } from 'node:path';
 import { cacheLockPath, inventoryRepositoryCaches, markRepositoryCache, pruneLockedRepositoryEntry, pruneRepositoryCaches, type CacheKind } from './repository-cache.service.ts';
 import { compactLockedReleaseCandidate, compactReleaseCandidates } from './release-candidate-cache.service.ts';
 import { rustTargetIdentity } from '../ci/rust-all-targets.script.ts';
+import { inventoryHistoricalCheckpoints, retryDefaultStressProofs, retryInterruptedStressProof, retryOwnedStressProofs } from './checkpoint-artifact.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 const script = import.meta.path;
 const [action, ...args] = process.argv.slice(2);
 try {
- if (action === '--locked-compact-candidate') {
+ if (action === '--locked-compact-stress') {
+  const [path] = args;
+  if (!path || args.length !== 1) throw new Error('Invalid internal stress proof compaction invocation');
+  console.log(await retryInterruptedStressProof(path) ? 'compacted' : 'preserved');
+ } else if (action === '--locked-compact-candidate') {
   const [root, commit, ledger, current] = args;
   if (!root || !commit || !ledger || !current || args.length !== 4) throw new Error('Invalid candidate compaction invocation');
   console.log(await compactLockedReleaseCandidate(root, commit, ledger, current));
@@ -33,10 +38,13 @@ try {
   if (git.exitCode !== 0) throw new Error('Cannot identify the shared repository');
   const root = dirname(git.stdout.toString().trim());
   const current = rustTargetIdentity(root, productPaths(root).core) ?? undefined;
+  const checkpoints = await inventoryHistoricalCheckpoints(root);
+  let stressProofsCompacted = 0;
   if (action === '--prune') {
    const revision = Bun.spawnSync(['git', 'rev-parse', 'HEAD'], { cwd: checkout });
    if (revision.exitCode === 0) compactReleaseCandidates(checkout, revision.stdout.toString().trim());
+   stressProofsCompacted = await retryDefaultStressProofs(root) + await retryOwnedStressProofs(root, checkpoints.ownedProofs);
   }
-  console.log(JSON.stringify({ root, current, policy: { targets: 'current and one most recent owned target; other inactive targets are eligible immediately', fixtures: 'owned inactive fixtures after 24h' }, entries: action === '--prune' ? pruneRepositoryCaches(root, script, current) : inventoryRepositoryCaches(root, current) }, null, 2));
+  console.log(JSON.stringify({ root, current, checkpoints, stressProofsCompacted, policy: { targets: 'current and one most recent owned target; other inactive targets are eligible immediately', fixtures: 'owned inactive fixtures after 24h' }, entries: action === '--prune' ? pruneRepositoryCaches(root, script, current) : inventoryRepositoryCaches(root, current) }, null, 2));
  }
 } catch (error) { console.error(String(error)); process.exitCode = 1; }
