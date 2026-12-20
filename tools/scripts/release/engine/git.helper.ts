@@ -4,7 +4,7 @@
 // working tree: the same revision always yields the same analysis.
 // Tools convention §3.1 (TS+Bun).
 import { spawnSync } from 'node:child_process';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { compareParsedVersions, tryParseVersion, type SemVer } from './version.helper.ts';
 
@@ -25,16 +25,58 @@ export function git(args: string[], root: Root = ROOT): string {
 	return r.stdout ?? '';
 }
 
+// Only complete object IDs are immutable within a release analysis. Keep the
+// original Git output (including an empty blob/tree) and bound both entry count
+// and retained string memory. Symbolic refs and unsuccessful reads stay live.
+const immutableRevision = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/u;
+const cacheLimits = { entries: 2048, bytes: 32 * 1024 * 1024 } as const;
+const immutableReads = new Map<string, { output: string; bytes: number }>();
+let retainedBytes = 0;
+let hits = 0;
+let misses = 0;
+let evictions = 0;
+
+export function immutableGitReadDiagnostics() {
+	return { hits, misses, evictions, entries: immutableReads.size, bytes: retainedBytes, limits: { ...cacheLimits } };
+}
+
+function immutableRead(revision: string, args: string[], root: Root): string {
+	if (!immutableRevision.test(revision)) return git(args, root);
+	const key = JSON.stringify([resolve(root), ...args]);
+	const cached = immutableReads.get(key);
+	if (cached) {
+		hits++;
+		immutableReads.delete(key);
+		immutableReads.set(key, cached);
+		return cached.output;
+	}
+	misses++;
+	const output = git(args, root);
+	// UTF-16 upper bound for both the key and output; large individual reads
+	// retain their old behaviour without entering the cache.
+	const bytes = 2 * (key.length + output.length);
+	if (bytes > cacheLimits.bytes) return output;
+	while (immutableReads.size >= cacheLimits.entries || retainedBytes + bytes > cacheLimits.bytes) {
+		const oldest = immutableReads.entries().next().value!;
+		immutableReads.delete(oldest[0]);
+		retainedBytes -= oldest[1].bytes;
+		evictions++;
+	}
+	immutableReads.set(key, { output, bytes });
+	retainedBytes += bytes;
+	return output;
+}
+
 /** List files under a path at a revision (repo-relative, sorted). */
 export function listFiles(revision: string, path: string, root: Root = ROOT): string[] {
-	const out = git(['ls-tree', '-r', '--name-only', revision, '--', path], root);
+	const out = immutableRead(revision, ['ls-tree', '-r', '--name-only', revision, '--', path], root);
 	return out.split('\n').map((l) => l.trim()).filter(Boolean).sort();
 }
 
 /** Read one file at a revision (returns null when absent). */
 export function readFile(revision: string, path: string, root: Root = ROOT): string | null {
 	try {
-		return git(['show', `${revision}:${path}`], root);
+		return immutableRead(revision, ['show', `${revision}:${path}`], root);
 	} catch {
 		return null;
 	}
