@@ -2,7 +2,7 @@
 id: f-f22fa4ed
 title: "Expose verified Go, .NET and Java render and local PDF operations in Preview and MCP examples"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-20
@@ -30,7 +30,7 @@ Archived f-12fd78c1 and f-8b014190 are only partly covered. Current Go Client.Re
 - global_gate: none
 
 ### S1 — Compile and expose verified package-owned API examples
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/go/capability.json`, `product/yampdf/bindings/dotnet/capability.json`, `product/yampdf/bindings/java/capability.json`, `libs/capabilities/sdk-source.registry.ts`, `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `libs/capabilities/capability-compiler.service.ts`, `apps/external-mcp/src/catalog.service.ts`, `apps/external-mcp/tests/mcp.spec.ts`, `apps/preview/src/client/operation-sdk-example.ui.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `tools/scripts/capabilities/capabilities.spec.ts`, `apps/external-mcp/src/server.script.ts`, `new:tools/scripts/package/compiled-sdk-examples-smoke.script.ts`
 - **Gate**: e2e
 - **Decisions**: Derive operation names only from existing verified package public exports; use existing neutral examples and language-specific code generation. Support real Go and .NET render method examples while keeping the installed .NET runtime status and code-only Go status truthful; expose other verified local PDF APIs with correct path, JSON and PDF result semantics. Preserve existing mergeBytes examples without conflating them with destination-backed merge. Expose genuine Java inspect and destination merge only after matching actual String/Path public signatures (widen exact descriptor export pattern carefully), and Java render/repeat/batch after independently verified neutral render API delivery. Do not equate code example availability with configured installed Preview execution unless actual Java runtime path is separately implemented. MCP and Preview consume one shared operation example source. Reuse existing installed SDK smoke and network-isolated toolbox for compiling/running generated source.
@@ -39,6 +39,10 @@ Archived f-12fd78c1 and f-8b014190 are only partly covered. Current Go Client.Re
   - "Compile and execute generated Go and .NET render examples with pinned worker and browser in the existing toolbox, inspect actual A6 output and compare semantic result, and execute each additional advertised local file API in its supported language. Run `bun run typecheck` and `bun run validate`."
   - "Run `bun tools/scripts/package/java-sdk-smoke.script.ts --source` and compile/execute generated Java examples using the existing JDK --release 17 offline toolbox, including ordered destination-backed merge, original source geometry, inspect and verified render operations. Verify capability compiler and MCP both expose only supported actual methods."
   - "Run `bun tools/scripts/package/compiled-sdk-examples-smoke.script.ts` with the checksum-verified managed worker and browser; require every compiled SDK descriptor operation to compile and execute offline with independent PDF geometry, text, count, byte and destination checks."
+- ledger: {"activeMs":1188351,"agent":"gpt-6.2-sol","at":"2026-12-20T08:11:55.351Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-f22fa4ed-S1/expose-verified-go-net-and-java-render-and-local","wallMs":1188351}
+- shipped-in: `a816e3e4cc25`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
