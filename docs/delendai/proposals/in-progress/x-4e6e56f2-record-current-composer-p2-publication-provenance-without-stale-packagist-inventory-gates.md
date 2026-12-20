@@ -2,7 +2,7 @@
 id: x-4e6e56f2
 title: "Record current Composer p2 publication provenance without stale Packagist inventory gates"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
