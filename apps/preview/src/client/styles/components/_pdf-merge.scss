@@ -16,6 +16,29 @@
 		overscroll-behavior: contain;
 	}
 
+	&__modes {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-3);
+		margin-block-end: var(--space-3);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+
+		label { display: flex; align-items: center; gap: var(--space-1); }
+	}
+
+	&__mode-description { color: var(--muted); }
+
+	&__pagination {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		align-items: center;
+
+		input { width: 5rem; max-width: 100%; }
+		button { transition: color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard); }
+	}
+
 	&__drop {
 		display: flex;
 		flex-wrap: wrap;

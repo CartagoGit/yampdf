@@ -233,11 +233,7 @@ export class PdfViewerController {
 		this.clearSheets();
 		this.rebuildGeometry(null);
 		this.renderPageSummary();
-		this.exportable = true;
-		this.revokeFinalPdfUrl();
-		this.finalPdfUrl = source.url;
-		this.syncExportLinks();
-		this.downloadPdf.href = source.url + (source.url.includes('?') ? '&' : '?') + 'download=1';
+		this.installRangeExports(source);
 	}
 
 	invalidate(): void {
@@ -370,6 +366,7 @@ export class PdfViewerController {
 		this.renderPageSummary();
 		this.pages.dataset.renderedPublicationId = prepared.publicationId;
 		this.suppressBackgroundUntilPublish = false;
+		if (prepared.replacePdf && 'fetchRange' in prepared.pdf) this.installRangeExports(prepared.pdf);
 		return true;
 	}
 
@@ -729,7 +726,9 @@ export class PdfViewerController {
 			void destroyPdfRenderCache();
 		});
 		window.addEventListener('pageshow', (event) => {
-			if (event.persisted && this.finalPdfBlob) {
+			if (event.persisted && this.pdf && 'fetchRange' in this.pdf) {
+				this.installRangeExports(this.pdf);
+			} else if (event.persisted && this.finalPdfBlob) {
 				this.replaceFinalPdfUrl();
 				this.syncExportLinks();
 			}
@@ -756,6 +755,14 @@ export class PdfViewerController {
 		}
 	}
 
+	private installRangeExports(source: PdfRangeSource): void {
+		this.exportable = true;
+		this.revokeFinalPdfUrl();
+		this.finalPdfBlob = null;
+		this.finalPdfUrl = source.url;
+		this.syncExportLinks();
+	}
+
 	private replaceFinalPdfUrl(): void {
 		this.revokeFinalPdfUrl();
 		if (!this.finalPdfBlob) return;
@@ -768,7 +775,7 @@ export class PdfViewerController {
 
 	private revokeFinalPdfUrl(): void {
 		if (!this.finalPdfUrl) return;
-		URL.revokeObjectURL(this.finalPdfUrl);
+		if (this.finalPdfUrl.startsWith('blob:')) URL.revokeObjectURL(this.finalPdfUrl);
 		this.finalPdfUrl = null;
 	}
 

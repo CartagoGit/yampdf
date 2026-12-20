@@ -22,12 +22,24 @@ import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
-import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
+import type { MergeSelection } from '../client/pdf-merge.model.ts';
+import { FILE_MERGE_CONTENT_TYPE, fileMergeManifest } from '../domain/file-merge-upload.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
 import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
+
+interface LocalMergeReceipt {
+	readonly ok: boolean;
+	readonly final: boolean;
+	readonly revision: number;
+	readonly sourceKind: 'merge';
+	readonly pdfTransport: 'range';
+	readonly info: PdfSessionInfo;
+	readonly generation: SessionGeneration & { workerSha256: string };
+	readonly pdfUrl: string;
+}
 
 export interface PreviewCommandDependencies {
 	readonly documentState: DocumentStateStore;
@@ -398,19 +410,30 @@ export class PreviewCommandService {
 		await this.restorePublishedSession();
 	}
 
-	async mergePdfs(entries: readonly PdfMergeEntry[], signal: AbortSignal): Promise<void> {
+	async mergePdfs(selection: MergeSelection, signal: AbortSignal): Promise<void> {
 		this.mergePending = true;
 		try {
 			const revision = this.displayedRevision;
+			const local = selection.mode === 'local';
+			const files = selection.mode === 'local' ? selection.entries.map(({ file }) => file) : null;
+			const body = files
+				? new Blob([fileMergeManifest(files), ...files])
+				: JSON.stringify({ inputsBase64: selection.mode === 'inline' ? selection.entries.map((entry) => toBase64(entry.bytes.copy())) : [] });
 			const response = await fetch('/api/merge', {
 				method: 'POST',
-				headers: { 'content-type': 'application/json', 'x-yampdf-expected-revision': String(revision) },
-				body: JSON.stringify({ inputsBase64: entries.map((entry) => toBase64(entry.bytes.copy())) }),
-				signal,
+				headers: { 'content-type': local ? FILE_MERGE_CONTENT_TYPE : 'application/json', 'x-yampdf-expected-revision': String(revision) },
+				body, signal,
 			});
-			if (!response.ok || !(await this.restorePublishedSession({ response, signal }))) {
-				throw new Error('Merge publication could not be verified');
-			}
+			if (!response.ok) throw new Error('Merge publication could not be verified');
+			if (local) {
+				const receipt = await response.json() as LocalMergeReceipt;
+				if (receipt.ok !== true || receipt.final !== true || receipt.sourceKind !== 'merge' || receipt.pdfTransport !== 'range'
+					|| receipt.revision !== revision + 1 || receipt.generation?.mergeInputCount !== selection.entries.length
+					|| receipt.generation.sourceByteLength !== selection.inputByteLength
+					|| !/^[0-9a-f]{64}$/u.test(receipt.generation.workerSha256)
+					|| receipt.pdfUrl !== `/api/pdf?publicationId=${encodeURIComponent(receipt.generation.publicationId)}`
+					|| !await this.restorePublishedSession({ receipt, signal })) throw new Error('Merge publication could not be verified');
+			} else if (!await this.restorePublishedSession({ response, signal })) throw new Error('Merge publication could not be verified');
 		} finally {
 			this.mergePending = false;
 			if (!signal.aborted) void this.refreshMergedSession();
@@ -421,7 +444,7 @@ export class PreviewCommandService {
 		if (!this.mergePending) await this.restorePublishedSession({});
 	}
 
-	private async restorePublishedSession(mergeOnly?: { response?: Response; signal?: AbortSignal }): Promise<boolean> {
+	private async restorePublishedSession(mergeOnly?: { response?: Response; receipt?: LocalMergeReceipt; signal?: AbortSignal }): Promise<boolean> {
 		const attempt = ++this.sessionAttempt;
 		const state = this.dependencies.documentState;
 		const restoreToken = mergeOnly ? null : state.capture();
@@ -446,10 +469,13 @@ export class PreviewCommandService {
 			}
 			const merged = session.sourceKind === 'merge';
 			if (mergeOnly && (!merged || session.revision < this.displayedRevision)) return false;
-			if (mergeOnly && !mergeOnly.response && merged && this.displayedMerge && session.revision === this.displayedRevision) {
+			if (mergeOnly && !mergeOnly.response && !mergeOnly.receipt && merged && this.displayedMerge && session.revision === this.displayedRevision) {
 				return true;
 			}
-			const rangeBacked = !merged && session.pdfTransport === 'range';
+			const rangeBacked = session.pdfTransport === 'range';
+			if (mergeOnly?.receipt && (!rangeBacked || !merged || session.revision !== mergeOnly.receipt.revision
+				|| JSON.stringify(session.generation) !== JSON.stringify(mergeOnly.receipt.generation)
+				|| JSON.stringify(session.info) !== JSON.stringify(mergeOnly.receipt.info))) return false;
 			const pdfResponse = rangeBacked ? null : (mergeOnly?.response ?? await fetch('/api/pdf', request));
 			if (rangeBacked) {
 				const generation = session.generation;
@@ -463,11 +489,16 @@ export class PreviewCommandService {
 				const confirmed = await confirmedResponse.json() as {
 					revision: number;
 					pdfTransport?: 'bytes' | 'range' | null;
+					sourceKind?: 'render' | 'merge' | null;
 					info?: PdfSessionInfo | null;
 					generation?: SessionGeneration | null;
 				};
 				if (!confirmed.info || !confirmed.generation || confirmed.pdfTransport !== session.pdfTransport
 					|| confirmed.revision !== session.revision
+					|| confirmed.sourceKind !== session.sourceKind
+					|| (merged && (JSON.stringify(confirmed.generation) !== JSON.stringify(generation)
+						|| JSON.stringify(confirmed.info) !== JSON.stringify(session.info)
+						|| !/^[0-9a-f]{64}$/u.test((generation as LocalMergeReceipt['generation']).workerSha256)))
 					|| confirmed.generation.generationRevision !== generation.generationRevision
 					|| confirmed.generation.publicationId !== generation.publicationId
 					|| confirmed.generation.pdfSha256 !== generation.pdfSha256
@@ -484,11 +515,20 @@ export class PreviewCommandService {
 				const measurementInfo = session.info.repeatGeometry || !generation.repeat
 					? session.info
 					: { ...session.info, repeatGeometry: generation.repeat };
-				this.dependencies.pdfViewer.setRangeSource(source, measurementInfo, generation.publicationId);
-				if (!await this.dependencies.pdfViewer.render() || !isCurrent() || session.revision < this.displayedRevision) return false;
+				if (merged) {
+					const viewer = await this.prepareFinalViewer({
+						pdf: source, info: measurementInfo, publicationId: generation.publicationId, verifiedPdfSha256: generation.pdfSha256,
+					}, isCurrent);
+					if (!viewer || !isCurrent() || session.revision < this.displayedRevision || !this.dependencies.pdfViewer.publish(viewer)) return false;
+					this.dependencies.cancelAutoPreview();
+					this.cancelPendingProjection();
+				} else {
+					this.dependencies.pdfViewer.setRangeSource(source, measurementInfo, generation.publicationId);
+					if (!await this.dependencies.pdfViewer.render() || !isCurrent() || session.revision < this.displayedRevision) return false;
+				}
 				this.finalReady = true;
 				this.displayedRevision = session.revision;
-				this.displayedMerge = false;
+				this.displayedMerge = merged;
 				this.dependencies.pdfViewer.setEnabled(true, true);
 				const imageEvidence = imageEvidenceForPublication(session.imageEvidence, generation.publicationId);
 				this.dependencies.publishMeasurements(measurementInfo, imageEvidence);
@@ -497,7 +537,9 @@ export class PreviewCommandService {
 						revision: session.revision, info: measurementInfo, job: session.job, generation, imageEvidence,
 					}, null);
 				}
-				this.dependencies.markMeasurementsPrevious();
+				if (merged) {
+					this.dependencies.setStatus('mergePdfReady', 'ok', ` (${formatByteSize(generation.byteLength)} · ${formatRenderDuration(generation.renderDurationMs)})`);
+				} else this.dependencies.markMeasurementsPrevious();
 				return true;
 			}
 			if (!pdfResponse) return false;

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import jobSchema from '../../../product/yampdf/core/contract/job.schema.json';
-import { PdfMergeInputError, PdfMergeModel, planOutputPageRanges, type PdfMergeErrorCode } from '../src/client/pdf-merge.model.ts';
+import { PdfMergeInputError, PdfMergeModel, LocalPdfMergeModel, planOutputPageRanges, type PdfMergeErrorCode } from '../src/client/pdf-merge.model.ts';
 
 function file(name: string, values: number[], declaredSize?: number): File {
 	const result = new File([Uint8Array.from(values)], name, { type: 'application/pdf' });
@@ -103,4 +103,27 @@ describe('ordered PDF merge intake model', () => {
 		expectCode(() => model.duplicate(id!), 'INVALID_INPUT');
 		expect(model.read()).toMatchObject({ entries: [{ id }], totalPages: jobSchema['x-yampdf-inline-pdf-limits'].pages });
 	});
+});
+
+test('large local selection retains File references, ordered duplicates and unknown geometry', () => {
+	const model = new LocalPdfMergeModel();
+	const files = Array.from({ length: 67 }, (_, index) => file(`item${index}.pdf`, [index + 1]));
+	for (const source of files) Object.defineProperty(source, 'arrayBuffer', { value: () => { throw new Error('unexpected eager read'); } });
+	const ids = model.addFiles(files);
+	expect(model.read()).toMatchObject({ mode: 'local', inputByteLength: 67, totalPages: null });
+	model.move(ids[50]!, 49);
+	const duplicate = model.duplicate(ids[50]!);
+	expect(model.read().entries[49]?.file).toBe(files[50]!);
+	expect(model.read().entries.at(-1)).toMatchObject({ id: duplicate, file: files[50] });
+	expect(model.read().totalPages).toBeNull();
+	const before = model.read();
+	const tooLarge = file('too-large.pdf', [1], jobSchema['x-yampdf-file-merge-limits'].inputFileBytes + 1);
+	expectCode(() => model.addFiles([tooLarge]), 'INVALID_INPUT');
+	expect(model.read()).toEqual(before);
+	const large = new LocalPdfMergeModel();
+	const max = jobSchema['x-yampdf-file-merge-limits'].inputFileBytes;
+	const one = file('large.pdf', [1], max);
+	large.addFiles([one, one]);
+	expectCode(() => large.addFiles([one]), 'INVALID_INPUT'); // framing is included in the 192 MiB cap
+	expect(large.read().entries).toHaveLength(2);
 });
