@@ -304,19 +304,26 @@ function processTreeRss(pid: number, excluded = new Set<number>(), seen = new Se
 	} catch { return 0; } // A process can exit between samples.
 }
 
-function sampleLocalResources(browserPid: number, directory: string) {
+function sampleLocalResources(browserPid: number, directory: string, phase: () => string) {
 	const availableBytes = () => { const disk = statfsSync(directory); return disk.bavail * disk.bsize; };
 	const initialDiskBytes = availableBytes();
 	const peaks = { browserTreeRssBytes: 0, previewAndWorkerTreeRssBytes: 0, sharedFilesystemUsedDeltaBytes: 0, samples: 0 };
+	const phasePeaks: Record<string, { browserTreeRssBytes: number; previewAndWorkerTreeRssBytes: number; samples: number }> = {};
 	const sample = () => {
-		peaks.browserTreeRssBytes = Math.max(peaks.browserTreeRssBytes, processTreeRss(browserPid));
-		peaks.previewAndWorkerTreeRssBytes = Math.max(peaks.previewAndWorkerTreeRssBytes, processTreeRss(process.pid, new Set([browserPid])));
+		const browserRss = processTreeRss(browserPid);
+		const serverRss = processTreeRss(process.pid, new Set([browserPid]));
+		const current = phasePeaks[phase()] ??= { browserTreeRssBytes: 0, previewAndWorkerTreeRssBytes: 0, samples: 0 };
+		current.browserTreeRssBytes = Math.max(current.browserTreeRssBytes, browserRss);
+		current.previewAndWorkerTreeRssBytes = Math.max(current.previewAndWorkerTreeRssBytes, serverRss);
+		current.samples++;
+		peaks.browserTreeRssBytes = Math.max(peaks.browserTreeRssBytes, browserRss);
+		peaks.previewAndWorkerTreeRssBytes = Math.max(peaks.previewAndWorkerTreeRssBytes, serverRss);
 		peaks.sharedFilesystemUsedDeltaBytes = Math.max(peaks.sharedFilesystemUsedDeltaBytes, initialDiskBytes - availableBytes());
 		peaks.samples++;
 	};
 	sample();
 	const timer = setInterval(sample, SAMPLE_INTERVAL_MS);
-	return () => { clearInterval(timer); sample(); return { ...peaks, sampleIntervalMs: SAMPLE_INTERVAL_MS }; };
+	return () => { clearInterval(timer); sample(); return { ...peaks, sampleIntervalMs: SAMPLE_INTERVAL_MS, phasePeaks }; };
 }
 
 function framedCorpusIdentity(workload: BenchmarkWorkload) {
@@ -333,25 +340,41 @@ function framedCorpusIdentity(workload: BenchmarkWorkload) {
 }
 
 /** Use Chromium's file chooser backend with real disk paths and bounded CDP payloads. */
-async function selectLocalFiles(client: MergeCdpClient, paths: readonly string[]): Promise<number> {
+async function selectLocalFiles(client: MergeCdpClient, paths: readonly string[]): Promise<{ totalMs: number; chooserMs: number; applicationQueueMs: number }> {
 	await client.evaluate(`(() => {
 		document.querySelector('#pdfMergeMount .pdf-merge__trigger').click();
 		document.querySelector('.pdf-merge input[value="local"]').click();
 		window.mergeFileReads = 0;
+		window.mergeQueueMs = 0;
+		window.mergeQueueStart = null;
+		document.addEventListener('change', event => {
+			if (!event.target.matches('.pdf-merge input[type=file]')) return;
+			window.mergeQueueExpected = Number(document.querySelector('.pdf-merge__row')?.getAttribute('aria-setsize') ?? 0) + event.target.files.length;
+			window.mergeQueueStart = performance.now();
+		}, true);
+		new MutationObserver(() => {
+			if (window.mergeQueueStart === null || document.querySelector('.pdf-merge input[type=file]').disabled
+				|| Number(document.querySelector('.pdf-merge__row')?.getAttribute('aria-setsize')) !== window.mergeQueueExpected) return;
+			window.mergeQueueMs += performance.now() - window.mergeQueueStart;
+			window.mergeQueueStart = null;
+		}).observe(document.querySelector('.pdf-merge'), { subtree: true, childList: true, attributes: true });
 		const original = File.prototype.arrayBuffer;
 		File.prototype.arrayBuffer = function () { window.mergeFileReads++; return original.call(this); };
 	})()`);
 	const started = performance.now();
+	let chooserMs = 0;
 	for (let offset = 0; offset < paths.length; offset += LOCAL_SELECTION_BATCH) {
 		const batch = paths.slice(offset, offset + LOCAL_SELECTION_BATCH);
 		const document = await client.send('DOM.getDocument', { depth: 0 }) as unknown as { root: { nodeId: number } };
 		const { nodeId } = await client.send('DOM.querySelector', { nodeId: document.root.nodeId, selector: '.pdf-merge input[type=file]' }) as unknown as { nodeId: number };
+		const chooserStarted = performance.now();
 		await client.send('DOM.setFileInputFiles', { nodeId, files: batch });
+		chooserMs += performance.now() - chooserStarted;
 		await evaluateEventually(client, `document.querySelector('.pdf-merge__row')?.getAttribute('aria-setsize') === '${offset + batch.length}'
 			&& document.querySelectorAll('.pdf-merge__row').length <= 50 && !document.querySelector('.pdf-merge input[type=file]').disabled`, 120_000);
 	}
 	expect(await client.evaluate('window.mergeFileReads')).toBe(0);
-	return performance.now() - started;
+	return { totalMs: performance.now() - started, chooserMs, applicationQueueMs: Number(await client.evaluate('window.mergeQueueMs')) };
 }
 
 interface LocalBrowserMetrics {
@@ -366,12 +389,18 @@ interface LocalBrowserMetrics {
 	readonly openUrl: string;
 	readonly downloadUrl: string;
 	readonly ranges: number;
+	readonly rangeResponseBytes: number;
+	readonly rangeTransferBytes: number;
+	readonly documentStartedAt: number;
+	readonly documentOpenedAt: number;
+	readonly openRangeResponseBytes: number;
+	readonly rangeRequests: readonly { range: string; contentRange: string; startedAt: number; headersAt: number }[];
 	readonly fileReads: number;
 }
 
-async function measureLocalPublication(client: MergeCdpClient): Promise<LocalBrowserMetrics> {
+async function measureLocalPublication(client: MergeCdpClient, updatePhase: (phase: string) => void): Promise<LocalBrowserMetrics> {
 	await client.evaluate(`(() => {
-		const state = window.localMergeBenchmark = { submitAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, maxHeartbeatGapMs: 0 };
+		const state = window.localMergeBenchmark = { submitAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, maxHeartbeatGapMs: 0, rangeRequests: [] };
 		const originalFetch = window.fetch;
 		let heartbeatAt = performance.now();
 		window.localMergeHeartbeat = setInterval(() => {
@@ -380,29 +409,41 @@ async function measureLocalPublication(client: MergeCdpClient): Promise<LocalBro
 			heartbeatAt = now;
 		}, 25);
 		window.fetch = async (input, init) => {
-			if (new URL(String(input), location.href).pathname !== '/api/merge') return originalFetch(input, init);
+			const path = new URL(String(input), location.href).pathname;
+			if (path === '/api/pdf' && new Headers(init?.headers).has('range')) {
+				const startedAt = performance.now();
+				const response = await originalFetch(input, init);
+				state.rangeRequests.push({ range: new Headers(init.headers).get('range'), contentRange: response.headers.get('content-range'),
+					startedAt, headersAt: performance.now() });
+				return response;
+			}
+			if (path !== '/api/merge') return originalFetch(input, init);
 			state.requestAt = performance.now();
 			state.payloadBytes = init.body instanceof Blob ? init.body.size : -1;
 			const response = await originalFetch(input, init);
 			state.responseAt = performance.now(); state.status = response.status;
 			return response;
 		};
+		performance.setResourceTimingBufferSize(10000);
 		performance.clearResourceTimings();
 		state.submitAt = performance.now();
 		document.querySelector('.pdf-merge__footer button:last-child').click();
 	})()`);
 	try {
-		const result = await evaluateEventually<LocalBrowserMetrics | { error: string }>(client, `(() => {
+		const result = await waitFor(async () => {
+			const observed = await client.evaluate(`(() => {
 			const state = window.localMergeBenchmark;
 			const pages = document.getElementById('pages');
 			const canvas = pages.querySelector('canvas');
 			const dialog = document.querySelector('.pdf-merge');
 			const error = dialog.querySelector('.pdf-merge__error');
 			if (error) return { error: 'Merge failed: ' + error.textContent + ' HTTP ' + state.status };
-			if (!canvas || !pages.dataset.renderedPublicationId || dialog.open || !state.responseAt) return false;
+			if (!canvas || !pages.dataset.renderedPublicationId || dialog.open || !state.responseAt) return { phase: !state.requestAt ? 'client-prepare' : !state.responseAt ? 'upload-and-merge' : 'range-viewer' };
 			const url = document.getElementById('openPdf').href;
-			const ranges = performance.getEntriesByType('resource').filter(entry => entry.name === url && entry.responseStatus === 206).length;
-			if (!ranges) return false;
+			const entries = performance.getEntriesByType('resource').filter(entry => entry.name === url && entry.responseStatus === 206);
+			if (!entries.length) return { phase: 'range-viewer' };
+			const documentStartedAt = performance.getEntriesByName('preview-range-document-start').at(-1)?.startTime;
+			const documentOpenedAt = performance.getEntriesByName('preview-range-document-open').at(-1)?.startTime;
 			const sample = document.createElement('canvas'); sample.width = 48; sample.height = 48;
 			const context = sample.getContext('2d'); context.drawImage(canvas, 0, 0, 48, 48);
 			const pixels = context.getImageData(0, 0, 48, 48).data;
@@ -410,10 +451,18 @@ async function measureLocalPublication(client: MergeCdpClient): Promise<LocalBro
 			for (let index = 0; index < pixels.length; index += 4) {
 				if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) { nonBlank = true; break; }
 			}
-			if (!nonBlank) return false;
+			if (!nonBlank) return { phase: 'range-viewer' };
 			return { ...state, firstCanvasAt: performance.now(), publicationId: pages.dataset.renderedPublicationId,
-				openUrl: url, downloadUrl: document.getElementById('downloadPdf').href, ranges, fileReads: window.mergeFileReads };
-		})()`, 900_000);
+				openUrl: url, downloadUrl: document.getElementById('downloadPdf').href, ranges: entries.length,
+				rangeResponseBytes: entries.reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+				rangeTransferBytes: entries.reduce((sum, entry) => sum + entry.transferSize, 0),
+				documentStartedAt, documentOpenedAt,
+				openRangeResponseBytes: entries.filter(entry => entry.responseEnd <= documentOpenedAt).reduce((sum, entry) => sum + entry.decodedBodySize, 0),
+				fileReads: window.mergeFileReads };
+		})()`) as LocalBrowserMetrics | { error: string } | { phase: string };
+			if ('phase' in observed) { updatePhase(observed.phase); return null; }
+			return observed;
+		}, 900_000);
 		if ('error' in result) throw new Error(result.error);
 		return result;
 	} finally { await client.evaluate('clearInterval(window.localMergeHeartbeat)').catch(() => undefined); }
@@ -499,14 +548,21 @@ async function runLocalMergeBenchmark(workloadId: string) {
 		server = await createPreviewServer({ port: 0, onLocalMergeMetrics: (observation) => { metrics.push(observation); receipt.serverTiming = observation; } });
 		browser = await openMergeBrowser(server.url);
 		await evaluateEventually(browser.client, 'Boolean(document.querySelector("#pdfMergeMount .pdf-merge__trigger"))');
-		stopSampling = sampleLocalResources(browser.process.pid, directory);
 		stage = 'intake';
-		receipt.intakeMs = await selectLocalFiles(browser.client, paths);
-		stage = 'merge-and-viewer';
-		const visible = await measureLocalPublication(browser.client);
+		stopSampling = sampleLocalResources(browser.process.pid, directory, () => stage);
+		const intake = await selectLocalFiles(browser.client, paths);
+		receipt.intakeMs = intake.totalMs;
+		receipt.intakeTiming = intake;
+		stage = 'client-prepare';
+		const visible = await measureLocalPublication(browser.client, (phase) => { stage = phase; });
 		receipt.browserTiming = { clientPrepareMs: visible.requestAt - visible.submitAt, requestToHeadersMs: visible.responseAt - visible.requestAt,
 			firstCanvasAfterHeadersMs: visible.firstCanvasAt - visible.responseAt, submitToFirstCanvasMs: visible.firstCanvasAt - visible.submitAt,
-			maxHeartbeatGapMs: visible.maxHeartbeatGapMs, ranges: visible.ranges };
+			maxHeartbeatGapMs: visible.maxHeartbeatGapMs, ranges: visible.ranges, rangeResponseBytes: visible.rangeResponseBytes,
+			rangeTransferBytes: visible.rangeTransferBytes, documentOpenMs: visible.documentOpenedAt - visible.documentStartedAt,
+			openRangeResponseBytes: visible.openRangeResponseBytes, documentOpenToCanvasMs: visible.firstCanvasAt - visible.documentOpenedAt,
+			rangeRequests: visible.rangeRequests };
+		expect(visible.rangeResponseBytes).toBeGreaterThan(0);
+		expect(visible.documentOpenedAt).toBeGreaterThan(visible.documentStartedAt);
 		expect(visible.status).toBe(200);
 		expect(visible.payloadBytes).toBe(framed.bytes);
 		expect(visible.fileReads).toBe(0);

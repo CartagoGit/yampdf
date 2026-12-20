@@ -23,7 +23,7 @@ import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../c
 import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { MergeSelection } from '../client/pdf-merge.model.ts';
-import { FILE_MERGE_CONTENT_TYPE, fileMergeManifest } from '../domain/file-merge-upload.model.ts';
+import { FILE_MERGE_CONTENT_TYPE, assembleFileMergeBlob } from '../domain/file-merge-upload.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SessionGeneration } from '../domain/document-publication.model.ts';
 import { createPdfRangeSource } from '../client/pdf-range-source.ui.ts';
@@ -417,7 +417,7 @@ export class PreviewCommandService {
 			const local = selection.mode === 'local';
 			const files = selection.mode === 'local' ? selection.entries.map(({ file }) => file) : null;
 			const body = files
-				? new Blob([fileMergeManifest(files), ...files])
+				? await assembleFileMergeBlob(files, signal)
 				: JSON.stringify({ inputsBase64: selection.mode === 'inline' ? selection.entries.map((entry) => toBase64(entry.bytes.copy())) : [] });
 			const response = await fetch('/api/merge', {
 				method: 'POST',
