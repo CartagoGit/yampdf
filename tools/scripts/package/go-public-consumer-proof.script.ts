@@ -202,7 +202,10 @@ export async function provePublicGo(options: GoProofOptions, root = ROOT): Promi
 			'GOMODCACHE=/proof/module-cache','GOCACHE=/proof/build-cache','GOPRIVATE=','GONOSUMDB=','GONOPROXY=','GOVCS=*:off','GOSUMDB=sum.golang.org',
 			`GOPROXY=${network ? 'https://proxy.golang.org' : 'off'}`,'go',...args],network);
 		go(['mod','init','proof.yampdf/consumer']);
-		go(['get',`${module}@v${options.version}`],true);
+		// Go selects the highest ordinary numeric version by default. Explicit
+		// prereleases may coexist with a preferred numeric version.
+		const installTarget = options.version.includes('-') ? `${module}@v${options.version}` : module;
+		go(['get', installTarget], true);
 		const downloaded = JSON.parse(go(['mod','download','-json',`${module}@v${options.version}`],true));
 		verifyGoDownload(downloaded,module,options.version,options.commit,nestedTag,readFileSync(join(consumer,'go.sum'),'utf8'));
 		const installed = JSON.parse(go(['list','-m','-json',module]));
@@ -214,7 +217,7 @@ export async function provePublicGo(options: GoProofOptions, root = ROOT): Promi
 		verifyGoModuleFiles(local(downloaded.Dir),files);
 		go(['mod','verify']);
 		result.registry = { module, version: downloaded.Version, sum: downloaded.Sum, goModSum: downloaded.GoModSum, archiveSha256: sha(readFileSync(local(downloaded.Zip))),
-			runtime:go(['env','GOVERSION']).trim(), proxy:'https://proxy.golang.org', sumdb:'sum.golang.org', exactSourceFiles:files.size };
+			runtime:go(['env','GOVERSION']).trim(), installTarget, proxy:'https://proxy.golang.org', sumdb:'sum.golang.org', exactSourceFiles:files.size };
 		go(['build','-o','consumer','.']);
 		run(['./consumer','inert']); result.importInert = true;
 		const workerPath = join(scratch,'runtime-cache/yampdf/workers',worker.releaseTag,asset.sha256,asset.filename);
