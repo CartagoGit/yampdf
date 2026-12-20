@@ -18,8 +18,14 @@ import { encryptedOnePagePdf, onePagePdf } from './synthetic-pdf.helper.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
 
 function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints')): string[] {
-	if (!existsSync(root)) return [];
-	return readdirSync(root, { withFileTypes: true }).flatMap((entry) => {
+	let entries;
+	try {
+		entries = readdirSync(root, { withFileTypes: true });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
+		throw error;
+	}
+	return entries.flatMap((entry) => {
 		const path = join(root, entry.name);
 		// Checkpoints contain validation artifacts, outside the Preview cache lifecycle.
 		if (path === checkpointArchive) return [];
@@ -27,6 +33,18 @@ function pdfFilesUnder(root: string, checkpointArchive = join(root, 'checkpoints
 		return entry.isFile() && entry.name.toLowerCase().endsWith('.pdf') ? [path] : [];
 	}).sort();
 }
+
+test('PDF observation tolerates only a vanished subtree', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-merge-observer-'));
+	try {
+		expect(pdfFilesUnder(join(root, 'removed-by-cleanup'))).toEqual([]);
+		const regular = join(root, 'regular-file');
+		writeFileSync(regular, 'not a directory');
+		expect(() => pdfFilesUnder(regular)).toThrow(/ENOTDIR/u);
+	} finally {
+		rmSync(root, { recursive: true, force: true });
+	}
+});
 
 function requestWithBody(body: string): Request {
 	return new Request('http://127.0.0.1/api/merge', { method: 'POST', body });
