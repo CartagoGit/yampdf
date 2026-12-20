@@ -2,12 +2,14 @@
 id: x-e199e69b
 title: "Revalidate Chromium startup disconnect diagnostics and one bounded startup deadline"
 kind: fix
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-20
 delendai-version: 0.4.35
 createdAt: 2026-12-20T04:17:52.123Z
+shipped-in:
+  - "4cebf804a1ebb7333ab02bab19adad5cea598b46"
 ---
 
 # x-e199e69b — Revalidate Chromium startup disconnect diagnostics and one bounded startup deadline
@@ -31,7 +33,7 @@ Current RenderSession::start uses a channel of String and maps stderr EOF or rea
 - global_gate: none
 
 ### S1 — Bound startup phases and classify confirmed engine exit
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/engine_startup_spec.rs`
 - **Gate**: type
 - **Decisions**: Carry a bounded sanitized reader result (success, EOF/exit, or read error) through the startup channel. Use ENGINE_UNAVAILABLE only for confirmed pre-DevTools process exit/read failure and preserve RENDER_TIMEOUT for a silent process. Compute one Instant deadline and pass only remaining time to URL wait, TCP connect and handshake.
@@ -40,8 +42,10 @@ Current RenderSession::start uses a channel of String and maps stderr EOF or rea
   - "Run `bun run validate` and verify successful render behavior with the pinned worker and engine."
 - ledger: {"activeMs":30620,"agent":"gpt-6.2-sol","at":"2026-12-20T04:42:59.620Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e199e69b-S1/revalidate-chromium-startup-disconnect","wallMs":1044620}
 - shipped-in: `4cebf804a1eb`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 4cebf804a1eb, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 2/2: (1) Exact command passed 5/5 startup tests: immediate exit unavailable, silent timeout, valid synthetic startup, delayed handshake single deadline, nonblocking soc… (2) bun run validate PASS; hosted native-consumer run 50582240750 at exact b1821fe2b passed all Linux x64/arm64, macOS x64/arm64 and Windows x64 jobs, including pi…
 
 ## acceptance
 
