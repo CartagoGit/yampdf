@@ -47,6 +47,8 @@ public final class YamPdfClientTest {
                 || !WorkerProvisionService.target("Mac OS X", architecture, null).equals("macos-" + cpu))
                 throw new AssertionError("Desktop target selection");
         }
+        try { new YamPdfClient(scratch.resolve("missing-worker")); throw new AssertionError("Missing explicit worker accepted"); }
+        catch (YamPdfException expected) { if (!expected.code().equals("ENGINE_UNAVAILABLE")) throw expected; }
         var invalid = new YamPdfClient();
         try { invalid.render("["); throw new AssertionError("Malformed render accepted"); }
         catch (YamPdfException expected) { if (!expected.code().equals("INVALID_INPUT")) throw expected; }
@@ -61,6 +63,11 @@ public final class YamPdfClientTest {
             Files.write(destination, bytes);
         };
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        try {
+            WorkerProvisionService.provisionAsset(cache, "v0.1.0", asset, false, true, deadline, download);
+            throw new AssertionError("Offline cold cache accepted");
+        } catch (YamPdfException expected) { if (!expected.code().equals("ENGINE_UNAVAILABLE")) throw expected; }
+        if (Files.exists(cache) || calls.get() != 0) throw new AssertionError("Offline cold miss created cache or downloaded");
         var pool = Executors.newFixedThreadPool(2);
         Path worker;
         try {
