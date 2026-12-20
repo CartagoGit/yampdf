@@ -31,7 +31,7 @@ PHP 0.13.1 default HTML installed candidate is qualified with the published v0.3
 
 ### S1 — Regenerate and prove exact release candidate metadata
 - **Status**: pending
-- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/bindings/ts/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`
+- **Files**: `package.json`, `CHANGELOG.md`, `releases/state.json`, `releases/compatibility.json`, `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/version.constant.ts`, `product/yampdf/bindings/ts/CHANGELOG.md`, `apps/runner/CHANGELOG.md`, `apps/downloads/CHANGELOG.md`, `product/yampdf/bindings/php/CHANGELOG.md`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/ci/preview-sdk-workflow.spec.ts`
 - **Gate**: type
 - **Decisions**: Use `release:plan` against final canonical source, assert qualification for the exact PHP0.13.1 source footprint remains valid. Run `prepare` mechanically, validate exact versions and full history; amend scope before generating any additional genuinely changed components. Require second prepare idempotent and all relevant tests/typecheck/validate. Exact hosted certification and normal main PR then tag/release; after actual public alias test, clean historical reservations with owner authorization using the guarded script.
 - acceptance:
