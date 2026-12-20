@@ -83,9 +83,10 @@ test('creation rejects replaceable ancestors and accepts trusted sticky director
 		await mkdir(parent);
 		await chmod(root, 0o777);
 		await expect(createStressProofDirectory(join(parent, 'proof'), randomUUID(), false)).rejects.toThrow('replaceable cache ancestor');
+		await expect(createStressProofDirectory(join(parent, 'new-default-parent', 'proof'), randomUUID(), false, true)).rejects.toThrow('replaceable cache ancestor');
 		expect(await readdir(parent)).toEqual([]);
 		await chmod(root, 0o1777);
-		const owner = await createStressProofDirectory(join(parent, 'proof'), randomUUID(), false);
+		const owner = await createStressProofDirectory(join(parent, 'new-default-parent', 'proof'), randomUUID(), false, true);
 		await finalizeStressProof(owner, { status: 'validated' }, true);
 		expect((await readdir(owner.directory)).sort()).toEqual(['.yampdf-stress-proof-owner.json', 'summary.json']);
 		await symlink(parent, join(root, 'linked'));

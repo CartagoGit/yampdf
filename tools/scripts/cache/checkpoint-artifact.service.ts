@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { lstat, mkdir, open, opendir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
-import { assertTrustedCacheAncestry, cacheLockPath, repositoryProcessIdentity, repositoryProcessIsActive } from './repository-cache.service.ts';
+import { assertOwnedCacheDirectory, assertTrustedCacheAncestry, cacheLockPath, repositoryProcessIdentity, repositoryProcessIsActive } from './repository-cache.service.ts';
 
 const OWNER_FILE = '.yampdf-stress-proof-owner.json';
 const SUMMARY_FILE = 'summary.json';
@@ -31,9 +31,10 @@ function currentUid(): number {
 	return process.getuid?.() ?? -1;
 }
 
-export async function createStressProofDirectory(path: string, runId: string, retainArtifacts: boolean): Promise<StressProofDirectory> {
+export async function createStressProofDirectory(path: string, runId: string, retainArtifacts: boolean, createParent = false): Promise<StressProofDirectory> {
 	const directory = resolve(path);
-	assertTrustedCacheAncestry(dirname(directory));
+	if (createParent) assertOwnedCacheDirectory(dirname(directory), true);
+	else assertTrustedCacheAncestry(dirname(directory));
 	await mkdir(directory, { mode: 0o700 });
 	assertTrustedCacheAncestry(directory);
 	const info = await lstat(directory);

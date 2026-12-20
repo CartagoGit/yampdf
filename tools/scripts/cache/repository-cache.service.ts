@@ -75,7 +75,7 @@ function directory(path: string, create = false): void {
 	assertTrustedCacheAncestry(path);
 }
 
-function ownedDirectory(path: string, create = false): void {
+export function assertOwnedCacheDirectory(path: string, create = false): void {
 	directory(path, create);
 	const info = lstatSync(path);
 	if (info.uid !== uid() || (info.mode & 0o022) !== 0) throw new Error(`Foreign or writable cache directory ${path}`);
@@ -84,7 +84,7 @@ function ownedDirectory(path: string, create = false): void {
 function marker(root: string, kind: CacheKind, key: string): Owner | null {
 	try {
 		const path = join(cacheRoot(root, kind), key);
-		ownedDirectory(path);
+		assertOwnedCacheDirectory(path);
 		if ((lstatSync(path).mode & 0o077) !== 0) return null;
 		const file = join(path, CACHE_OWNER_FILE);
 		const info = lstatSync(file);
@@ -253,10 +253,10 @@ function treeBytes(path: string): number {
 export function markRepositoryCache(root: string, kind: CacheKind, key: string, isActive: boolean, now = Date.now()): string {
 	if (!keyValid(kind, key)) throw new Error('Invalid owned cache identity');
 	const parent = cacheRoot(root, kind);
-	ownedDirectory(parent, true);
+	assertOwnedCacheDirectory(parent, true);
 	const path = join(parent, key);
 	if (existsSync(path) && !marker(root, kind, key)) throw new Error('Refusing to adopt an unmarked or foreign cache');
-	ownedDirectory(path, true);
+	assertOwnedCacheDirectory(path, true);
 	const owner: Owner = {
 		schema: 1,
 		owner: 'yampdf-repository-cache',
@@ -302,7 +302,7 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 	for (const kind of ['all-targets', 'generated-test-tmp'] as const) {
 		const parent = cacheRoot(root, kind);
 		if (!existsSync(parent)) continue;
-		ownedDirectory(parent);
+		assertOwnedCacheDirectory(parent);
 		const names = readdirSync(parent).sort();
 		if (names.length > 4096) throw new Error('Cache root exceeds inventory bound');
 		for (const key of names) {
@@ -342,7 +342,7 @@ export function inventoryRepositoryCaches(root: string, current?: string, now = 
 export function cacheLockPath(root: string, kind: CacheKind, key: string): string {
 	if (!keyValid(kind, key)) throw new Error('Invalid lock identity');
 	const locks = join(resolve(root), '.cache/yampdf/repository-cache-locks');
-	ownedDirectory(locks, true);
+	assertOwnedCacheDirectory(locks, true);
 	const path = join(locks, `${kind}-${key}.lock`);
 	if (existsSync(path)) {
 		const info = lstatSync(path);
