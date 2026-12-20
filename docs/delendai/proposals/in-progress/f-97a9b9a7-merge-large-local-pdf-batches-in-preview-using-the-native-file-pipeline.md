@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-16
 delendai-version: 0.4.27
 createdAt: 2026-12-16T07:06:50.271Z
+shipped-in:
+  - "5f372990dc3fa8947f7cd2fcaa8a86b6f6285343"
 ---
 
 # f-97a9b9a7 — Merge large local PDF batches in Preview using the native file pipeline
@@ -31,7 +33,7 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
 - global_gate: none
 
 ### S1 — Expose the native file merge page count without parsing its output
-- **Status**: review
+- **Status**: done
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: Carry the page count already calculated by the streaming writer and the staged file byte length through the successful atomic publication. Add an opt-in includeFileMergeReceipt field to mergeFiles only. Preserve the exact historic path-only result and existing Rust and binding APIs. Keep every native budget and failure boundary.
@@ -40,8 +42,10 @@ The current browser queue is limited to 64 Base64 inputs. The native file merge 
   - "Run `cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and `bun run validate` with the native bounds and atomic publication unchanged."
 - ledger: {"activeMs":630129,"agent":"gpt-6.2-sol","at":"2026-12-20T03:04:58.129Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-97a9b9a7-S1-G2/merge-large-local-pdf-batches-in-preview-using","wallMs":630129}
 - shipped-in: `5f372990dc3f`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 5f372990dc3f, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 2/2: (1) Independent exact-SHA rerun in the delivered checkout: 2 passed (file_merge_diagnoses_malformed_requests_before_io; file_merge_publishes_one_ordered_local_pdf_… (2) Independent exact-SHA rerun: bulk_merge_service 7 passed; bun run validate exited 0 with validate: PASS. Existing native bounds and atomic publication tests re… — Independent Luna review. Exact delivery verified; acceptance rerun offline at delivered source SHA. No S2/S3/S4 transition performed.
 
 ### S2 — Stream ordered local selections into an owned native merge and ranged result
 - **Status**: pending
