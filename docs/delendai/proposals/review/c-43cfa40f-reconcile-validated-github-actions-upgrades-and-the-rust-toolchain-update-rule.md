@@ -2,7 +2,7 @@
 id: c-43cfa40f
 title: "Reconcile validated GitHub Actions upgrades and the Rust toolchain update rule"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ Dependabot PRs 65, 67, 70 and 72 have passing checks and published upstream acti
 - global_gate: none
 
 ### S1 — Integrate compatible action upgrades and keep compiler changes coordinated
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/dependabot.yml`, `.github/workflows/preview-sdk-proof.yml`, `.github/workflows/publish-npm.yml`, `.github/workflows/worker-artifacts.yml`, `.github/workflows/native-consumer.yml`, `.github/workflows/pages.yml`
 - **Gate**: type
 - **Decisions**: Apply exact compatible action-major changes from PRs 65, 67, 70 and 72 only, retaining the existing inputs, artifact names, compression, permissions and triggers. Declare the compiler-specific dtolnay/rust-toolchain ref managed deliberately rather than automatic dependency bumps, so the toolbox and release jobs can move together after an official compiler release and reproducibility tests. Keep Pages dispatch-only.
@@ -38,6 +38,10 @@ Dependabot PRs 65, 67, 70 and 72 have passing checks and published upstream acti
   - "Run `bun tools/scripts/ci/workflows.script.ts` and `bun run validate` with expected v8 artifact download, v5 Pages actions, v7 setup-go and unchanged release gates."
   - "Inspect the exact changes with `git diff` and verify current official upstream release notes, retained build and deploy guards, unchanged Rust 1.99.0 release and toolbox pin, and supported Dependabot ignore configuration."
   - "Run `bun test tools/scripts/release/engine/tests tools/scripts/package/registry-candidate.spec.ts --bail` and wait for exact non-publishing hosted certification before marking the compatible bot changes integrated."
+- ledger: {"activeMs":283044,"agent":"gpt-6.2-sol","at":"2026-12-20T03:34:26.044Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-43cfa40f-S1/reconcile-validated-github-actions-upgrades-and","wallMs":283044}
+- shipped-in: `bd414d0d82da`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
