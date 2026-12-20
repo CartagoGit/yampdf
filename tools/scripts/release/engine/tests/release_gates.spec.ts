@@ -9,7 +9,7 @@ import { test, expect } from 'bun:test';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, dispatchPythonRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, dispatchPreviewProof, dispatchPythonRelease, dispatchCratesRelease, inspectNpmPublication, releasePlan, runRelease } from '../../release.script.ts';
 import { resolveTag, runTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
@@ -824,5 +824,33 @@ test('Python bootstrap dispatch is independently versioned and refuses duplicate
 		const writes=calls.filter(call=>call[1]==='workflow');
 		expect(writes.length).toBe(shouldDispatch?1:0);
 		if(shouldDispatch) expect(writes[0]).toContain('promotion=75');
+	}
+});
+
+test('Crates bootstrap and OIDC dispatch is independently versioned and refuses duplicate, unauthorized and changed main', () => {
+	const main = 'a'.repeat(40), source = 'b'.repeat(40), tag = 'core/v0.15.0';
+	for (const mode of ['ready', 'oidc', 'recorded', 'duplicate', 'active', 'failure', 'cancelled', 'disabled', 'wrong-main'] as const) {
+		const calls: string[][] = [];
+		const runner: CommandRunner = (command, args) => {
+			calls.push([command, ...args]);
+			const ok = (value: string): CommandResult => ({ status: 0, stdout: value, stderr: '' });
+			if (args[0] === 'ls-tree') return ok('.github/workflows/publish-crates.yml');
+			if (args[0] === 'show' && args[1]?.endsWith('distribution.json')) return ok(JSON.stringify({publishers:{core:{workflow:'publish-crates.yml',environment:'publish-crates',registryWriteAuthorized:mode!=='disabled'}}}));
+			if (args[0] === 'show') return ok(JSON.stringify({versions:{core:'0.15.0'},publicationReceipts:['recorded','oidc'].includes(mode)?{core:{version:mode==='oidc'?'0.14.0':'0.15.0',kind:'verified-crates-publication'}}:{}}));
+			if (args[0] === 'ls-remote' && args.includes('--heads')) return ok(`${mode==='wrong-main'?source:main}\trefs/heads/main`);
+			if (args[0] === 'rev-parse') return ok(source);
+			if (args[0] === 'ls-remote') return ok(`${'c'.repeat(40)}\trefs/tags/${tag}\n${source}\trefs/tags/${tag}^{}`);
+			if (args[0] === 'merge-base') return ok('');
+			if (args[0] === 'pr') return ok(JSON.stringify([{number:75,mergeCommit:{oid:source}}]));
+			if (args[0] === 'run') return ok(JSON.stringify(['duplicate','active','failure','cancelled'].includes(mode)?[{displayTitle:`crates.io ${tag} (bootstrap)`,status:mode==='active'?'in_progress':'completed',conclusion:mode==='duplicate'?'success':mode==='active'?null:mode}]:[]));
+			if (args[0] === 'workflow') return ok('');
+			throw new Error('Unexpected mocked command');
+		};
+		const shouldDispatch = ['ready','oidc','failure','cancelled'].includes(mode);
+		if (mode === 'wrong-main') expect(() => dispatchCratesRelease(runner,main)).toThrow('exact live main');
+		else expect(dispatchCratesRelease(runner,main)).toBe(shouldDispatch);
+		const writes=calls.filter(call=>call[1]==='workflow');
+		expect(writes.length).toBe(shouldDispatch?1:0);
+		if(shouldDispatch) { expect(writes[0]).toContain('promotion=75'); expect(writes[0]).toContain(mode==='oidc'?'mode=oidc':'mode=bootstrap'); }
 	}
 });

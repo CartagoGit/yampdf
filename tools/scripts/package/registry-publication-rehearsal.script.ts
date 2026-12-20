@@ -127,6 +127,32 @@ export function auditRegistryRehearsalWorkflows(sources: Record<string, string>)
 			if (Object.keys(workflow.on ?? {}).join(',') !== (common ? 'workflow_call' : 'workflow_dispatch')) throw new Error('unexpected trigger');
 			const permissions = workflow.permissions;
 			if (!permissions || Object.values(permissions).some(grant => grant !== 'read')) throw new Error('write permission');
+			if (name === 'publish-crates.yml') {
+				const jobs = workflow.jobs;
+				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,public-consumer,publish') throw new Error('unexpected crates jobs');
+				for (const job of Object.values(jobs)) {
+					if (!job.if?.includes("github.repository == 'CartagoGit/yampdf'") || !job.if?.includes("github.ref == 'refs/heads/main'")) throw new Error('missing crates main repository guard');
+					if (job !== jobs.publish && (job.environment || job.secrets || Object.values(job.permissions ?? {}).some(grant => grant !== 'read'))) throw new Error('crates registry authority outside publish job');
+				}
+				if (distribution.publishers.core.registryWriteAuthorized !== true || jobs.publish!.environment !== 'publish-crates' || jobs.publish!.permissions?.['id-token'] !== 'write') throw new Error('crates publisher authorization differs');
+				if (jobs.candidate!.uses !== './.github/workflows/registry-candidate.yml' || jobs.candidate!.with?.component !== 'core' || jobs.candidate!.with?.tag !== '${{ inputs.tag }}' || jobs.candidate!.with?.promotion !== '${{ inputs.promotion }}' || jobs.candidate!.with?.release_orchestrated !== true) throw new Error('crates candidate identity wiring');
+				if (jobs.publish!.needs?.join(',') !== 'candidate' || jobs['public-consumer']!.needs?.join(',') !== 'candidate,publish') throw new Error('crates candidate dependencies differ');
+				for (const job of [jobs.publish!, jobs['public-consumer']!]) {
+					const steps = job.steps ?? [];
+					const download = steps.find(step => step.uses === 'actions/download-artifact@v8');
+					if (download?.with?.name !== '${{ needs.candidate.outputs.artifact_name }}' || download?.with?.['run-id'] || download?.with?.['github-token']) throw new Error('crates candidate must be same-run artifact');
+					if (steps.some(step => step['continue-on-error'])) throw new Error('optional crates admission');
+				}
+				const steps = jobs.publish!.steps ?? [];
+				const admission = steps.findIndex(step => step.run?.includes('sha256sum --strict --check SHA256SUMS') && step.run.includes('crates-publication.script.ts') && !step.run.includes('--publish'));
+				const bootstrap = steps.findIndex(step => step.run?.includes('--mode=bootstrap --publish'));
+				const exchange = steps.findIndex(step => step.uses === 'rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9');
+				const oidc = steps.findIndex(step => step.run?.includes('--mode=oidc --publish'));
+				if (admission < 0 || bootstrap <= admission || exchange <= admission || oidc <= exchange || steps[bootstrap]?.if !== "inputs.mode == 'bootstrap'" || steps[exchange]?.if !== "inputs.mode == 'oidc'" || steps[oidc]?.if !== "inputs.mode == 'oidc'") throw new Error('crates authentication ordering differs');
+				const consumer = jobs['public-consumer']!.steps?.flatMap(step => step.run ? [step.run] : []).join('\n') ?? '';
+				for (const required of ['cargo generate-lockfile', 'cargo run --locked --offline', '--network none', 'qpdf --check', 'pdftotext', 'Cargo.lock']) if (!consumer.includes(required)) throw new Error('missing public crate consumer evidence');
+				continue;
+			}
 			if (name === 'publish-pypi.yml') {
 				const jobs = workflow.jobs;
 				if (!jobs || Object.keys(jobs).sort().join(',') !== 'candidate,observe,publish,qualify') throw new Error('unexpected Python job');
