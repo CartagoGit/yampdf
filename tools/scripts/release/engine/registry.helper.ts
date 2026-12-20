@@ -26,6 +26,8 @@ export interface ComponentDef {
 	goModuleRepository?: string;
 	/** Plain numeric Composer tag for the versioned root PHP adapter. */
 	composerVersionAlias?: boolean;
+	/** Explicit admission protocol; absent on historical alias-capable releases. */
+	composerAliasQualification?: 'installed-default-render-v1';
 	dependsOn: string[];
 	publishable: boolean;
 	publicApi: string[];
@@ -136,6 +138,7 @@ export function legacyComponentLayout(component: ComponentDef): ComponentDef {
 		path: canonicalRepositoryPath(component.path),
 		goModuleRepository: undefined,
 		composerVersionAlias: undefined,
+		composerAliasQualification: undefined,
 		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
 		publicApi: component.publicApi.map(canonicalRepositoryPath),
 		productionInputs: component.productionInputs?.map(canonicalRepositoryPath),
@@ -149,6 +152,9 @@ function parseRegistry(raw: string): Registry {
 	const parsed = JSON.parse(raw) as Registry;
 	for (const [id, c] of Object.entries(parsed.components)) {
 		if (!c.path || !c.kind) throw new Error(`component ${id}: missing path/kind`);
+		if (c.composerAliasQualification !== undefined && (c.composerAliasQualification !== 'installed-default-render-v1' || !c.composerVersionAlias)) {
+			throw new Error(`component ${id}: unsupported Composer alias qualification protocol`);
+		}
 		if (c.composerVersionAlias !== undefined && (c.composerVersionAlias !== true || c.kind !== 'php' || c.registry !== 'packagist')) {
 			throw new Error(`component ${id}: composerVersionAlias requires the PHP Packagist adapter`);
 		}

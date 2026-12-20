@@ -22,6 +22,7 @@ import { contractHash, dependenciesHash, implementationHash, packageHash, stripV
 import { canonicalRepositoryPath, dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 import { adoptedCoreVersionAtRelease, phpCoreAdoptionAt } from './php-worker-adoption.service.ts';
 import { LIFECYCLE_STAGES, stageFrom, type LifecycleStage } from './lifecycle.helper.ts';
+import { composerAliasQualificationAt, type ComposerAliasQualification } from './composer-alias-qualification.service.ts';
 export type { LifecycleStage } from './lifecycle.helper.ts';
 
 export interface PublishedState {
@@ -65,6 +66,8 @@ export interface ComponentPlan {
 	adoptedCoreVersion: string | null;
 	/** Core adopted at this component's published baseline, when known. */
 	previousAdoptedCoreVersion: string | null;
+	/** Offline decision for this changed PHP candidate; Git release may proceed while alias is deferred. */
+	composerAlias?: ComposerAliasQualification;
 }
 
 export interface ReleasePlan {
@@ -386,6 +389,12 @@ export function planRelease(
 		: applyBump(numericVersion(projectReference), projectBump, policy.preReleaseBumpAsMinor);
 	const nextVersion = firstProduction ? '1.0.0' : formatVersion(planned);
 	const project = { currentVersion: projectVersion, nextVersion, stage, ...(prerelease ? { prerelease } : {}) };
+	for (const plan of plans) {
+		const definition = registry.components[plan.component];
+		if (plan.publish && definition?.composerVersionAlias) {
+			plan.composerAlias = composerAliasQualificationAt(definition, plan.nextVersion, target, root);
+		}
+	}
 	return { baseline, target, project, components: plans, publishOrder, blockers, componentBaselines };
 }
 

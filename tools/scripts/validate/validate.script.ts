@@ -725,6 +725,7 @@ function checkReleaseEngine(): void {
 		if (c.publishable && !ledgerVersions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
 	}
 	if (componentRegistry.components.php?.composerVersionAlias) {
+		if (componentRegistry.components.php.composerAliasQualification !== 'installed-default-render-v1') fail('releases', 'current PHP aliases require installed default-render qualification');
 		const adapter = JSON.parse(readFileSync(join(root, 'composer.json'), 'utf8'));
 		if (adapter.version !== ledgerVersions.php) fail('releases', 'root Composer version must be generated from the PHP component');
 	}
