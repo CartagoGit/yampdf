@@ -2,7 +2,7 @@
 id: x-3a9c1285
 title: "Bind the Docs workflow to its triggering commit and one exact proof revision"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-20
