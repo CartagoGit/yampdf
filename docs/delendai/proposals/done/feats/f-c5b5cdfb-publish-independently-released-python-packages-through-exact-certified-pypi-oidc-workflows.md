@@ -2,7 +2,7 @@
 id: f-c5b5cdfb
 title: "Publish independently released Python packages through exact certified PyPI OIDC workflows"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-20
@@ -64,7 +64,7 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
 - review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 2/2: (1) Exact private candidate proof and distinct certified workflow authority guard OIDC; same-run public artifact, partial exact retry and sanitized failure tests p… (2) Canonical workflow audit and validate pass; implementer pinned isolated Twine7 toolbox with actual offline strict historical archive checks; S2 disabled state … — Independent exact delivery review; 100 focused passes, one host-bound core parser skip; prior registry receipts preserved.
 
 ### S3 — Enable owner-authorized PyPI bootstrap and automatic independent Python component publication
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `releases/distribution.json`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/registry-publication-plan.spec.ts`, `docs/distribution.md`
 - **Gate**: e2e
@@ -73,8 +73,10 @@ The owner is configuring pending PyPI project yampdf for CartagoGit/yampdf, work
   - "Run `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/package/registry-publication-plan.spec.ts tools/scripts/package/registry-publication-workflows.spec.ts --bail`; fixture explicit authorizationfalse/true, pending publisherwithoutconfirmation, changed/unchanged Python, project-only/npm/PHP/docs commits, historical package main lacking workflow with valid certified current workflow main (accepted bootstrap), missing/uncertified current workflow (rejected), nonancestor package source (rejected), mismatched main/tag/promotion, duplicate/pending/failed/successful exact run and receipt; prove only authorized new Python release yields exactly one injected dispatch and no real command/network write."
   - "Run `bun run typecheck` and `bun run validate`; record the explicit owner confirmation in the official decision, require coordinated certified main before dispatch,, preserve npm/PHP receipt/history and independent version behavior, and document exact first-run/read-only observation/recording commands without claiming an unexecuted public release."
 - shipped-in: `5d5eafaddaf6`
-- review-state: in_review
+- review-state: done
 - review-implementer: gpt-6.1-sol
+- review-reviewer: gpt-6.2-sol
+- review-log: approved by gpt-6.2-sol — verified at 8d4d52a8a483, validate exit 0 and tests 100/101 claimed, no recorded run cited; acceptance 2/2: (1) Independently reran final exact dispatch gate including terminal failure retry, duplicate/pending/successful skip, changed main and authorization refusal; hist… (2) Owner authorized first and future PyPI only; canonical validate passed, implementer typecheck passed; actual public proof and immutable recorder required, no p… — Independent exact delivery review; no registry write; no canonical delivery from reviewer.
 
 ## acceptance
 
