@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { decodeCertificationAudit, decodeCertificationAuditJson, encodeCertificationAudit, evaluateCumulativeCertification } from './certification.service.ts';
-import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, extractAuditArchive, readCertificationHistory, reusableSurfaceBases, selectCertificationArtifact, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
@@ -94,6 +94,18 @@ test('artifact command output is bounded while streaming', async () => {
 test('archive admission rejects empty or oversized compressed audit input before extraction', async () => {
 	await expect(extractAuditArchive(new Uint8Array(0))).rejects.toThrow('invalid size');
 	await expect(extractAuditArchive(new Uint8Array(4 * 1024 * 1024 + 1))).rejects.toThrow('invalid size');
+});
+
+test('certification artifact selection prefers a unique live v2 and falls back only to a unique live exact-attempt v1', () => {
+	const v2 = { id: 2, name: 'yampdf-certification-v2-3', expired: false };
+	const v1 = { id: 1, name: 'yampdf-certification-v1-3', expired: false };
+	expect(selectCertificationArtifact([v2, v1], 3)).toEqual(v2);
+	expect(selectCertificationArtifact([{ ...v2, expired: true }, v1], 3)).toEqual(v1);
+	expect(selectCertificationArtifact([{ ...v2, name: 'yampdf-certification-v2-2' }, v1], 3)).toEqual(v1);
+	expect(selectCertificationArtifact([{ ...v2, expired: true }, { ...v1, expired: true }], 3)).toBeUndefined();
+	expect(() => selectCertificationArtifact([v2, { ...v2, id: 3 }, v1], 3)).toThrow(/duplicate live certification artifacts/iu);
+	const selected = selectCertificationArtifact([v2, v1], 3);
+	expect(selected?.name).toBe('yampdf-certification-v2-3');
 });
 
 test('compact certification v2 losslessly interns repeated arrays and retains v1 records', () => {

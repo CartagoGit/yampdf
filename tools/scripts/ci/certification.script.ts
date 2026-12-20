@@ -103,6 +103,26 @@ const MAX_AUDIT_JSON_BYTES = 16 * 1024 * 1024;
 const SHA = /^[a-f0-9]{40}$/;
 const RESULT = new Set(['success', 'failure', 'cancelled', 'skipped']);
 
+export interface ICertificationArtifactDescriptor {
+	readonly id: number;
+	readonly name: string;
+	readonly expired: boolean;
+}
+
+/** Prefer a unique live v2 artifact; use v1 only when no live v2 exists for this attempt. */
+export function selectCertificationArtifact(
+	artifacts: readonly ICertificationArtifactDescriptor[],
+	attempt: number,
+): ICertificationArtifactDescriptor | undefined {
+	for (const prefix of ARTIFACT_PREFIXES) {
+		const name = `${prefix}${attempt}`;
+		const matching = artifacts.filter((artifact) => artifact.name === name && !artifact.expired);
+		if (matching.length > 1) throw new Error(`Duplicate live certification artifacts named ${name}`);
+		if (matching.length === 1) return matching[0];
+	}
+	return undefined;
+}
+
 interface IRetainedBase {
 	readonly name: string;
 	readonly sha: string;
@@ -372,11 +392,7 @@ async function loadBases(commits: readonly ICertificationCommit[], candidate: st
 				const { artifacts } = await github<{ artifacts: { id: number; name: string; expired: boolean }[] }>(
 					`runs/${run.id}/artifacts?per_page=100`,
 				);
-				const v2Name = `${ARTIFACT_PREFIXES[0]}${run.run_attempt}`;
-				const v2 = artifacts.filter((artifact) => artifact.name === v2Name);
-				const selected = v2.length > 0 ? v2 : artifacts.filter((artifact) =>
-					artifact.name === `${ARTIFACT_PREFIXES[1]}${run.run_attempt}`);
-				const artifact = selected.length === 1 && !selected[0]!.expired ? selected[0] : undefined;
+				const artifact = selectCertificationArtifact(artifacts, run.run_attempt);
 				if (!artifact) return [];
 				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
 					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
