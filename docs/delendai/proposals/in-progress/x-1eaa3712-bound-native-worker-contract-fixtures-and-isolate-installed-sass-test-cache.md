@@ -47,6 +47,7 @@ The retired implementation contained a bounded owned-worker harness with a 4 KiB
 - acceptance:
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test styles_package_spec -- --test-threads=1` from a machine that has a previously populated user Sass cache as well as an empty cache; existing tampered/missing bundle assertions must both pass."
   - "Run `bun run validate` and verify the actual fixture only changes its isolated test environment."
+- ledger: {"activeMs":453288,"agent":"gpt-6.2-sol","at":"2026-12-20T04:45:28.288Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1eaa3712-S2/bound-native-worker-contract-fixtures-and","wallMs":453288}
 
 ## acceptance
 
