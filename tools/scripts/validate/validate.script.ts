@@ -724,6 +724,10 @@ function checkReleaseEngine(): void {
 		}
 		if (c.publishable && !ledgerVersions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
 	}
+	if (componentRegistry.components.php?.composerVersionAlias) {
+		const adapter = JSON.parse(readFileSync(join(root, 'composer.json'), 'utf8'));
+		if (adapter.version !== ledgerVersions.php) fail('releases', 'root Composer version must be generated from the PHP component');
+	}
 	if (!failures.some((f) => f.startsWith('releases: '))) ok('release engine registry, policy and ledger agree (versions are engine-decided)');
 
 	// The compatibility manifest and the per-component changelogs are

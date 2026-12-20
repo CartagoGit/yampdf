@@ -120,15 +120,15 @@ YAMPDF_RELEASE_WORKER_DIR=/absolute/path/to/worker-assets \
 
 ### PHP, Symfony and Laravel
 
-YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Packagist derives the package version from the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
+YamPdf uses one Composer package, `yampdf/yampdf`, for plain PHP, Symfony and Laravel. The [root Composer manifest](../composer.json) exposes the PHP SDK in this repository. Corrected releases derive the root package version from the PHP component and expose a plain numeric Composer alias, independent of the project tag. The [PHP component manifest](../product/yampdf/bindings/php/composer.json) supplies the SDK metadata for release candidates.
 
-Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then complete Packagist setup once.
+Use `lastRelease.tag` and `components.php.releasedVersion` in the [release ledger](../releases/state.json) to find the project tag and current PHP SDK version. Confirm that the release includes the tested root Composer package and its pinned worker manifest, then verify the existing Packagist registration; submitting a second package is unnecessary.
 
-1. Sign in to Packagist with GitHub and select **Submit**.
-2. Enter `https://github.com/CartagoGit/yampdf` and submit it.
-3. Open `yampdf/yampdf`, verify that the project tag is indexed, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
+1. Sign in to Packagist with GitHub and open the existing `yampdf/yampdf` package.
+2. Confirm its source repository is `https://github.com/CartagoGit/yampdf`; keep the same repository and package.
+3. Open `yampdf/yampdf`, verify that the exact bare numeric PHP alias is indexed at the same certified commit as its php/v component tag, and check that GitHub synchronization is active. [Packagist submission and GitHub synchronization](https://packagist.org/about#github-hook)
 
-After Packagist indexes the verified project tag, install it in a PHP, Symfony or Laravel project.
+After Packagist indexes the verified numeric PHP alias, install it in a PHP, Symfony or Laravel project.
 
 ```sh
 composer require yampdf/yampdf
@@ -177,3 +177,30 @@ See the [project publication policy](delendai/PROJECT-POLICY.md) for the authori
 ## Add a distribution target
 
 Add its release identity and path to the component catalog, then declare its archive format and registry in the distribution catalog. Pin the packaging tool in the cumulative toolbox. Add an exact artifact consumer proof before describing a platform as supported. Update the generated distribution surface from the catalog and ledger fields. An unverified package stays in rehearsal until the public install evidence can be recorded.
+
+## Independent PHP versions in the same repository
+
+For corrected future PHP releases the root `composer.json` version is generated
+from the PHP component by the Release Engine. Consumers use the ordinary
+`yampdf/yampdf` package; no additional repository or branch is required.
+The canonical `php/vVERSION` tag and plain numeric `VERSION` Composer alias must
+point to the same certified main commit. The project keeps its independent
+`vPROJECT_VERSION` tag. Composer ignores a project tag whose numeric version
+disagrees with the explicit root PHP version. Release notes link all identities
+reciprocally; recording verifies the alias and preserves historical releases.
+
+The alias route is enabled by component registry metadata. Historical releases
+without that capability retain their original unversioned root metadata and tag
+behavior. A historical numeric tag without a root Composer manifest did not
+index this package. A historical package-bearing tag with an omitted or matching root version
+reserves its numeric identity and is rejected as a normalized collision. A tag
+with a different explicit PHP version is ignored by Composer and does not
+reserve that numeric identity; existing raw tags are never
+repointed. Prior public stable versions remain immutable even after maintainer
+soft-deletion. Public collision/deletion observations must remain separate from
+local Composer fixtures and must be reconciled before public correction.
+
+This change does not publish a corrected package or mutate the currently indexed
+Packagist versions. The owner can soft-delete incorrect historical Packagist
+listings after a corrected certified alias is available, preserving public Git
+history. Cold first-render provisioning has its own acceptance gates.
