@@ -29,6 +29,7 @@ Lifecycle stage: pre-alpha.
 - Validate archive lock and generated scripts
 - Keep namespace escapes raw in generated probes
 - Align SDK setup with managed first-use renderer policy
+- Use direct source and canonical scratch paths
 
 ## [0.38.0] - 2026-12-20
 
