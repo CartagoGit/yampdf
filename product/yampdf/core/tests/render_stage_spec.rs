@@ -27,7 +27,7 @@ fn job(html: &str, css: &str) -> RenderJob {
         network: false,
         wait_for_network: false,
         image_optimization: Default::default(),
-        engine_policy: "pinned".into(),
+        engine_policy: yampdf::contract::job_contract::EnginePolicy::Pinned,
         recycle_every: None,
     }
 }

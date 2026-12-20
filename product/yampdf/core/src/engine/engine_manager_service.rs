@@ -22,7 +22,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::io::process_guard::{capture_pipe, create_private_file, TempDir};
-use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, offline_requested, preflight_zip_directory, read_bounded_record, user_cache_base, valid_member_path};
+use crate::io::user_cache_service::{cache_ancestors_are_safe, ensure_private_directory, open_owned_regular_file, offline_requested, preflight_zip_directory, read_bounded_record, user_cache_base, valid_member_path};
 #[cfg(test)]
 use crate::io::process_guard::CapturedPipe;
 use crate::engine::engine_service::package_home;
@@ -172,14 +172,27 @@ struct EnginePaths {
 pub(crate) fn engine_cache_uses_legacy_home(home: &Path) -> bool {
     let recognized = home.join("core").is_dir() || home.join("product/yampdf/core").is_dir();
     let explicit = std::env::var_os("YAMPDF_HOME").is_some_and(|path| Path::new(&path) == home);
-    let source_checkout = home.join(".git").exists() && home.join("product/yampdf/core/Cargo.toml").is_file();
+    let source_checkout = is_source_checkout(home);
     (recognized && explicit) || source_checkout
+}
+
+fn is_source_checkout(home: &Path) -> bool {
+    home.join(".git").exists() && home.join("product/yampdf/core/Cargo.toml").is_file()
 }
 
 fn engine_paths() -> Result<EnginePaths, YamPdfError> {
     let pin = require_host_target()?;
     let home = package_home();
-    let legacy = engine_cache_uses_legacy_home(&home);
+    let requested_legacy = engine_cache_uses_legacy_home(&home);
+    // A normal Windows source checkout is commonly under a CI/workspace
+    // directory whose inherited ACL grants unrelated users replacement
+    // rights. Keep the historical source path when its existing ancestors
+    // are safe, otherwise select the private per-user cache. Explicit package
+    // homes remain fail-closed in ensure_private_directory and never fall
+    // back silently.
+    let legacy = requested_legacy && (!cfg!(windows)
+        || !is_source_checkout(&home)
+        || cache_ancestors_are_safe(&home.join(".cache/yampdf/engine")));
     let root = if legacy {
         home.join(".cache/yampdf/engine")
     } else {
@@ -191,6 +204,15 @@ fn engine_paths() -> Result<EnginePaths, YamPdfError> {
     let bin = root.join(archive_relative_path(pin));
     let record = root.join("engine.lock.json");
     Ok(EnginePaths { root, bin, record, legacy })
+}
+
+/// Discover the versioned or legacy pinned candidate without creating a cache.
+pub(crate) fn pinned_engine_candidate() -> Result<PathBuf, YamPdfError> {
+    Ok(engine_paths()?.bin)
+}
+
+pub(crate) fn provisioning_deadline() -> Instant {
+    Instant::now() + ENGINE_PROVISION_TIMEOUT
 }
 
 static TEST_LIFECYCLE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
@@ -945,7 +967,7 @@ fn lock_file_for(bin: &Path) -> Option<PathBuf> {
 /// recorded at activation. A binary found elsewhere (an operator override, a
 /// packaged copy without a record) is NOT a managed cache and is not
 /// verified here — the caller decides what an explicit approval means.
-pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
+pub(crate) fn verify_managed_engine_controlled(bin: &Path, deadline: Instant, cancel: &AtomicBool) -> Result<(), YamPdfError> {
     let lock = lock_file_for(bin).ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -967,7 +989,7 @@ pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
         ));
     }
     // The automatic renderer can never inherit a CLI mirror or digest override.
-    verify_installed_at(bin, &lock, ENGINE_SHA256)
+    verify_installed_controlled(bin, &lock, ENGINE_SHA256, ProvisionContext { deadline, cancel: Some(cancel) })
 }
 
 /// Download within a request budget and compute the archive hash before extraction.
@@ -1228,7 +1250,7 @@ fn chrono_lite_now() -> String {
 }
 
 /// CLI entry used by tools/scripts/engine/*.script.ts (thin Bun wrappers).
-/// args: status [policy] | ensure [policy]  → JSON on stdout, exit 0/1.
+/// args: status|path [policy] | ensure [policy]  → JSON on stdout, exit 0/1.
 pub fn cli(args: &[String]) -> i32 {
     let cmd = args.first().map(String::as_str).unwrap_or("status");
     let policy = args.get(1).map(String::as_str).unwrap_or("pinned");
@@ -1237,6 +1259,10 @@ pub fn cli(args: &[String]) -> i32 {
             println!("{}", engine_status(policy).to_json());
             0
         }
+        "path" => match engine_paths() {
+            Ok(paths) => { println!("{}", json!({"path":paths.bin.to_string_lossy()})); 0 }
+            Err(e) => { eprintln!("{}", e.to_json()); 1 }
+        },
         "ensure" => match ensure_engine_managed(policy) {
             Ok(p) => { println!("{}", json!({"ok":true,"path":p.to_string_lossy()})); 0 }
             Err(e) => { eprintln!("{}", e.to_json()); 1 }
@@ -1261,7 +1287,7 @@ pub fn cli(args: &[String]) -> i32 {
             }
             Err(e) => { eprintln!("{}", e.to_json()); 1 }
         },
-        _ => { eprintln!("usage: yampdf-engine <status|ensure|pin|verify> [policy]"); 2 }
+        _ => { eprintln!("usage: yampdf-engine <status|path|ensure|pin|verify> [policy]"); 2 }
     }
 }
 
@@ -1295,6 +1321,17 @@ mod tests {
         assert!(engine_cache_uses_legacy_home(&source));
         assert!(!engine_cache_uses_legacy_home(&installed));
         assert!(!installed.join(".cache").exists());
+    }
+
+    #[test]
+    fn source_classifier_requires_the_core_manifest() {
+        let temp = TempDir::create(&std::env::temp_dir(), "engine-source-classifier-").unwrap();
+        let candidate = temp.path().join("candidate");
+        fs::create_dir_all(candidate.join(".git")).unwrap();
+        fs::create_dir_all(candidate.join("product/yampdf/core")).unwrap();
+        assert!(!is_source_checkout(&candidate));
+        fs::write(candidate.join("product/yampdf/core/Cargo.toml"), b"[package]\n").unwrap();
+        assert!(is_source_checkout(&candidate));
     }
 
     #[test]

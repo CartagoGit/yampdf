@@ -28,6 +28,45 @@ pub(crate) fn user_cache_base() -> Option<PathBuf> {
     Some(base.join("yampdf"))
 }
 
+/// Read-only check for a legacy cache location before the engine resolver
+/// selects it. On Windows this deliberately walks only existing components;
+/// a missing leaf may be created later with its own protected DACL.
+pub(crate) fn cache_ancestors_are_safe(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        match fs::symlink_metadata(path) {
+            Ok(metadata) => {
+                if !regular_directory(&metadata) { return false; }
+                let Some(parent) = path.parent() else { return false; };
+                windows_security::validate_directory(path).is_ok()
+                    && windows_security::validate_ancestors(parent).is_ok()
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let mut existing = path;
+                loop {
+                    let Some(parent) = existing.parent() else { return false; };
+                    if parent == existing { return false; }
+                    existing = parent;
+                    match fs::symlink_metadata(existing) {
+                        Ok(metadata) => {
+                            if !regular_directory(&metadata) { return false; }
+                            return windows_security::validate_ancestors(existing).is_ok();
+                        }
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+                        Err(_) => return false,
+                    }
+                }
+            }
+            Err(_) => false,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        true
+    }
+}
+
 /// Offline is an explicit opt-in, normalized identically for both toolchains.
 pub(crate) fn offline_requested(explicit: bool, environment: Option<&str>) -> bool {
     explicit || environment.is_some_and(|value| matches!(value.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"))
@@ -178,7 +217,11 @@ pub(crate) fn ensure_directory_chain(path: &Path) -> io::Result<()> {
             validate_directory_chain(parent)?;
             #[cfg(windows)]
             windows_security::validate_ancestors(parent)?;
-            match TempDir::create_private_directory(path) {
+            #[cfg(windows)]
+            let created = windows_security::create_private_directory(path);
+            #[cfg(not(windows))]
+            let created = TempDir::create_private_directory(path);
+            match created {
                 Ok(()) => return Ok(()),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(error),
@@ -265,12 +308,17 @@ mod windows_security {
     // rights permit replacement or privilege changes on cache ancestors.
     const REPLACEMENT_RIGHTS: u32 = 0x40 | 0x0001_0000 | 0x0004_0000
         | 0x0008_0000 | 0x4000_0000 | 0x1000_0000 | 0x0200_0000;
-    // Additionally forbid writing data, append/create, EAs and attributes
-    // in the actual per-user cache and its user-owned ancestors.
     const WRITE_RIGHTS: u32 = REPLACEMENT_RIGHTS | 0x2 | 0x4 | 0x10 | 0x100;
 
     fn error() -> io::Error {
         io::Error::other("Windows cache owner or ACL does not protect it from other users")
+    }
+
+    fn contextual_error(path: &Path, rights: u32) -> io::Error {
+        io::Error::other(format!(
+            "Windows cache owner or ACL does not protect {} from other users (relevant rights mask 0x{rights:08x})",
+            path.display()
+        ))
     }
 
     // Aligned bounded storage for Win32's variable-length structures, with
@@ -317,6 +365,21 @@ mod windows_security {
 
         fn matches(&self, sid: PSID) -> bool {
             unsafe { EqualSid(self.sid, sid) != 0 }
+        }
+
+        fn sddl_sid(&self) -> io::Result<String> {
+            use windows_sys::Win32::Foundation::LocalFree;
+            use windows_sys::Win32::Security::Authorization::ConvertSidToStringSidW;
+            let mut value = std::ptr::null_mut();
+            if unsafe { ConvertSidToStringSidW(self.sid, &mut value) } == 0 || value.is_null() {
+                return Err(io::Error::last_os_error());
+            }
+            let mut length = 0usize;
+            unsafe { while *value.add(length) != 0 { length += 1; } }
+            let result = String::from_utf16(unsafe { std::slice::from_raw_parts(value, length) })
+                .map_err(|_| error());
+            unsafe { LocalFree(value.cast()); }
+            result
         }
     }
 
@@ -369,7 +432,9 @@ mod windows_security {
         if !current_owner && !privileged(owner) {
             return Err(error());
         }
-        let rights = if ancestor && !current_owner { REPLACEMENT_RIGHTS } else { WRITE_RIGHTS };
+        // Ancestors need only be protected against replacement of the cache
+        // leaf; actual cache objects also reject ordinary data-write grants.
+        let rights = if ancestor { REPLACEMENT_RIGHTS } else { WRITE_RIGHTS };
         let mut size = ACL_SIZE_INFORMATION::default();
         if unsafe { GetAclInformation(acl, (&mut size as *mut ACL_SIZE_INFORMATION).cast(),
             size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) } == 0 || size.AceCount > ACE_LIMIT {
@@ -405,8 +470,12 @@ mod windows_security {
             let inherit_only = header.AceFlags as u32 & INHERIT_ONLY_ACE != 0;
             // System-owned ancestors may grant rights on other users' future
             // child objects. Every actual component is checked separately.
-            let safe_inheritance = inherit_only && ((ancestor && !current_owner)
-                || unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) } != 0);
+            let creator_owner = unsafe { IsWellKnownSid(sid, WinCreatorOwnerSid) } != 0;
+            // An inherit-only ACE affects future children, not this ancestor
+            // object. It is therefore safe while validating an ancestor even
+            // when its principal is Everyone; effective rights on cache
+            // objects remain subject to WRITE_RIGHTS below.
+            let safe_inheritance = (ancestor && inherit_only) || (creator_owner && current_owner);
             if ace.Mask & rights != 0 && !user.matches(sid) && !privileged(sid) && !safe_inheritance {
                 return Err(error());
             }
@@ -430,15 +499,49 @@ mod windows_security {
     }
 
     pub(super) fn validate_directory(path: &Path) -> io::Result<()> {
-        validate_file(&directory_handle(path)?)
+        validate_file(&directory_handle(path)?).map_err(|_| contextual_error(path, WRITE_RIGHTS))
     }
 
     pub(super) fn validate_ancestors(path: &Path) -> io::Result<()> {
         let user = UserSid::current()?;
         for directory in path.ancestors().filter(|directory| !directory.as_os_str().is_empty()) {
-            validate_handle(&directory_handle(directory)?, &user, true)?;
+            validate_handle(&directory_handle(directory)?, &user, true)
+                .map_err(|_| contextual_error(directory, REPLACEMENT_RIGHTS))?;
         }
         Ok(())
+    }
+
+    pub(super) fn create_private_directory(path: &Path) -> io::Result<()> {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Foundation::LocalFree;
+        use windows_sys::Win32::Security::Authorization::{
+            ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
+        };
+        use windows_sys::Win32::Security::{PSECURITY_DESCRIPTOR, SECURITY_ATTRIBUTES};
+        use windows_sys::Win32::Storage::FileSystem::CreateDirectoryW;
+
+        let user = UserSid::current()?;
+        let user_sid = user.sddl_sid()?;
+        // Create the leaf with inheritance disabled; setting an ACL after
+        // creation leaves a race in which another user can access the cache.
+        let sddl_text = format!("D:P(A;OICI;FA;;;{user_sid})(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)");
+        let sddl: Vec<u16> = sddl_text.encode_utf16().chain(Some(0)).collect();
+        let mut descriptor: PSECURITY_DESCRIPTOR = std::ptr::null_mut();
+        if unsafe { ConvertStringSecurityDescriptorToSecurityDescriptorW(
+            sddl.as_ptr(), SDDL_REVISION_1, &mut descriptor, std::ptr::null_mut(),
+        ) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let attributes = SECURITY_ATTRIBUTES {
+            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+            lpSecurityDescriptor: descriptor,
+            bInheritHandle: 0,
+        };
+        let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+        let created = unsafe { CreateDirectoryW(wide.as_ptr(), &attributes) } != 0;
+        let error = if created { None } else { Some(io::Error::last_os_error()) };
+        unsafe { LocalFree(descriptor); }
+        match error { Some(error) => Err(error), None => Ok(()) }
     }
 }
 
@@ -483,15 +586,35 @@ mod tests {
         open_owned_regular_file(&file).unwrap();
 
         // Everyone's numeric SID is independent of the OS language.
-        let grant = |path: &Path| {
-            assert!(Command::new("icacls.exe").arg(path).args(["/grant", "*S-1-1-0:(M)"])
+        let grant = |path: &Path, rights: &str| {
+            assert!(Command::new("icacls.exe").arg(path).args(["/grant", rights])
                 .output().unwrap().status.success());
         };
-        grant(&file);
+        // A non-replacement write grant on an inherited parent is compatible
+        // with creating a newly protected leaf, and the creator can use it.
+        grant(temp.path(), "*S-1-1-0:(WD)");
+        let inherited_parent = temp.path().join("inherited-parent");
+        ensure_private_directory(&inherited_parent).unwrap();
+        let inherited_file = inherited_parent.join("record.json");
+        fs::write(&inherited_file, b"record").unwrap();
+        open_owned_regular_file(&inherited_file).unwrap();
+        fs::remove_file(&inherited_file).unwrap();
+        fs::remove_dir(&inherited_parent).unwrap();
+
+        grant(&file, "*S-1-1-0:(M)");
         assert!(open_owned_regular_file(&file).is_err());
         fs::remove_file(&file).unwrap();
 
-        grant(&cache);
+        // A data-write grant without delete-child must still be rejected for
+        // an activated cache member, even though the parent remains private.
+        let write_only = cache.join("write-only.json");
+        fs::write(&write_only, b"record").unwrap();
+        assert!(Command::new("icacls.exe").arg(&write_only).args(["/grant", "*S-1-1-0:(W)"])
+            .output().unwrap().status.success());
+        assert!(open_owned_regular_file(&write_only).is_err());
+        fs::remove_file(&write_only).unwrap();
+
+        grant(&cache, "*S-1-1-0:(M)");
         assert!(ensure_private_directory(&cache).is_err());
         let child = cache.join("child");
         assert!(ensure_private_directory(&child).is_err());

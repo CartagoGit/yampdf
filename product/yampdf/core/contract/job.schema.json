@@ -187,7 +187,7 @@
 				}
 			}
 		},
-		"enginePolicy": { "enum": ["pinned", "offline"], "default": "pinned", "description": "S1: pinned verified engine only; auto/latest-compatible arrive with the S7 updater." },
+		"enginePolicy": { "enum": ["pinned", "offline", "managed"], "description": "On-demand pinned engine provisioning: omitted uses managed in installed user caches and pinned in recognized source or explicit legacy layouts. Pinned and offline never download. Does not authorize document network." },
 		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
 	},
 	"definitions": {

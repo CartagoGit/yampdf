@@ -23,6 +23,7 @@ type RenderFields = {
 	styles?: { type: 'css' | 'scss' | 'sass'; content?: string; file?: string }[];
 	size?: string | [string, string]; margin?: string; js?: boolean; network?: boolean; waitForNetwork?: boolean;
 	imageOptimization?: ImageOptimization;
+	enginePolicy?: 'pinned' | 'offline' | 'managed';
 };
 
 /** An exact neutral render request. Unlike renderBatch/repeat convenience helpers, this preserves contract fields such as renderBatch.repeatOrder. */
