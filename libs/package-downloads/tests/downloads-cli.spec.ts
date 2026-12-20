@@ -457,3 +457,26 @@ test('current Composer p2 receipt projects PHP independently and cannot masquera
 		expect(installDistribution('php', phpInstallationInputs(wrong)).verifiedPublishedVersion).toBeNull();
 	}
 });
+
+test('Maven publication requires the exact public consumer and all independently versioned archives', () => {
+	const version = '0.99.0';
+	const archives = ['.jar', '.pom', '-sources.jar', '-javadoc.jar'].map(suffix => ({ name: `yampdf-java-${version}${suffix}`, sha256: packageDigest }));
+	const receipt = { schemaVersion: 1, kind: 'verified-maven-publication', registry: 'maven-central', package: 'io.yampdf:yampdf-java', version,
+		commit: releaseCommit, componentTag: `java/v${version}`, projectTag: 'v0.33.0', archives,
+		publicConsumer: { protocol: 'maven-public-installed-default-render-v1', version, commit: releaseCommit, jarSha256: packageDigest,
+			pomSha256: packageDigest, archiveSource: 'central', result: 'passed', scratchRemoved: true } };
+	const base = installationInputs();
+	const withReceipt = (value: unknown) => ({ ...base, state: { ...base.state, published: { ...base.state.published, java: version },
+		components: { ...base.state.components, java: { releasedVersion: version, releasedCommit: releaseCommit, publishedVersion: version } },
+		publicationReceipts: { ...base.state.publicationReceipts, java: value } },
+		compatibility: { components: { ...base.compatibility?.components, java: { version } } },
+		manifests: { ...base.manifests, [distribution.publishers.java.packageManifest]: { name: receipt.package } } }) as unknown as DistributionInputs;
+	const installed = installDistribution('java', withReceipt(receipt));
+	expect(installed.identity.published).toBe(true);
+	expect(installed.verifiedPublishedVersion).toBe(version);
+	expect(installed.installation).toMatchObject({ kind: 'published', command: `mvn dependency:get -Dartifact=io.yampdf:yampdf-java:${version}` });
+	for (const value of [undefined, { ...receipt, archives: archives.slice(0, 3) },
+		{ ...receipt, publicConsumer: { ...receipt.publicConsumer, archiveSource: 'proof-candidate' } },
+		{ ...receipt, publicConsumer: { ...receipt.publicConsumer, jarSha256: 'c'.repeat(64) } }])
+		expect(installDistribution('java', withReceipt(value)).identity.published).toBe(false);
+});

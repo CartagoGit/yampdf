@@ -34,6 +34,7 @@ test('Staged SDKs preserve independent ledger release identities', () => {
 		const component = registry.components[id]!;
 		expect(component.tagPrefix).toBe(prefix);
 		expect(component.registry).toBe(component.publishable ? channel : null);
+		if (id === 'go') expect(component.publishable).toBe(true);
 		expect(component.manifest).toBeNull();
 		expect(component.versionSource).toBe('ledger');
 		expect(component.workerManifest?.startsWith(`${component.path}/`)).toBe(true);
