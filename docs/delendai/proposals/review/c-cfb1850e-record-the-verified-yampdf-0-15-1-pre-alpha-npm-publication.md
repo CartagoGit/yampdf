@@ -2,7 +2,7 @@
 id: c-cfb1850e
 title: "Record the verified YamPdf 0.15.1 pre-alpha npm publication"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-20
@@ -30,7 +30,7 @@ Protected YamPdf v0.36.0 carries TS v0.15.1. The Git release has its own verifie
 - global_gate: none
 
 ### S1 — Record the exact public npm tarball and lifecycle receipt
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/state.json`
 - **Gate**: type
 - **Decisions**: Use the existing npm recorder, including the original successful attempt, integrity and the paired GitHub Release attachment. Preserve all earlier receipts and confirm the Git release pointer remains v0.36.0.
@@ -38,6 +38,9 @@ Protected YamPdf v0.36.0 carries TS v0.15.1. The Git release has its own verifie
   - "Run `npm view yampdf dist-tags --json` and independently verify `0.15.1` is actually exposed at latest and prealpha with the historical alpha tag preserved."
   - "Run `bun tools/scripts/release/engine/record-npm.script.ts v0.36.0 ts/v0.15.1 50610696242 1` twice, confirming exact certified commit and tarball SHA-256, byte idempotence, and preservation of the prior versions and receipts."
   - "Run `bun test tools/scripts/release/engine/tests/record-npm.spec.ts apps/docs/tests/distribution.spec.ts --bail`, `bun run typecheck` and `bun run validate` before independent review."
+- shipped-in: `710b1a914e33`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
