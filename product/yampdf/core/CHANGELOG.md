@@ -4,6 +4,20 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (distribution registry: crates.io);
 nothing here is typed by hand.
 
+## 0.14.0 - 2026-12-20
+
+### Compatibility
+- Changed production dependency requirements or locked versions.
+
+### Added
+
+- Report native file merge metadata on opt-in
+
+### Fixed
+
+- Update CSS parser and compatible native dependencies
+- Bound Chromium startup and classify early exits
+
 ## 0.13.1 - 2026-12-16
 
 ### Fixed
