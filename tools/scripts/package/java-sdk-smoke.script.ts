@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { basename, delimiter, dirname, join, resolve } from 'node:path';
+import { chromeTestPath } from '../../../libs/native/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -29,9 +30,9 @@ const consumerSource = join(SOURCE, 'src/test/java/io/yampdf/YamPdfClientTest.ja
 const compilerOptions = ['--release', '17', '-proc:none'];
 const consumerClass = 'io.yampdf.YamPdfClientTest';
 
-function run(command: string, args: string[], label: string, env = process.env): void {
+function run(command: string, args: string[], label: string, env = process.env, timeoutMs = 180_000): void {
 	const result = spawnSync(command, args, {
-		cwd: scratch, env, encoding: 'utf8', timeout: 180_000, maxBuffer: 1024 * 1024,
+		cwd: scratch, env, encoding: 'utf8', timeout: timeoutMs, maxBuffer: 1024 * 1024,
 	});
 	const report = `${result.stdout ?? ''}${result.stderr ?? ''}`;
 	if (report.trim()) process.stdout.write(report);
@@ -48,9 +49,8 @@ function runSourceSmoke(environmentOnly = false): void {
 		'-e', `YAMPDF_HOME=${process.env.YAMPDF_HOME ?? scratch}`,
 		'-e', `YAMPDF_OFFLINE=${process.env.YAMPDF_OFFLINE ?? '1'}`, '-e', 'YAMPDF_SIGNER_CONFIG=synthetic-signer-secret',
 		'-e', 'YAMPDF_UNRELATED_TEST_MARKER=synthetic-unrelated-secret',
-		IMAGE,
 	];
-	const docker = (args: string[], label: string) => run('/usr/bin/docker', [...container, ...args], label);
+	const docker = (args: string[], label: string, extra: string[] = []) => run('/usr/bin/docker', [...container, ...extra, IMAGE, ...args], label);
 	const jackson = '/opt/yampdf/java/jackson-core.jar';
 	docker(['java', '-version'], 'pinned toolbox Java runtime');
 	docker(['javac', '-version'], 'pinned toolbox Java compiler');
@@ -62,7 +62,36 @@ function runSourceSmoke(environmentOnly = false): void {
 		...(fixtureWorker ? [resolve(fixtureWorker)] : [])], 'Java packaged worker environment fixture');
 	if (environmentOnly) return;
 	docker(['java', '-ea', '-cp', [classes, sdkJar, jackson].join(':'), consumerClass, output], 'offline native worker contract test');
-	console.log('Java worker source smoke: ALL PASS (network disabled)');
+	const pinEnv: NodeJS.ProcessEnv = { ...process.env, YAMPDF_HOME: ROOT };
+	delete pinEnv.YAMPDF_ENGINE;
+	delete pinEnv.YAMPDF_CHROME;
+	const browser = chromeTestPath(ROOT, pinEnv);
+	const engineTool = join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts');
+	if (!existsSync(browser)) run(process.execPath, [engineTool], 'provision the pinned browser', pinEnv, 300_000);
+	run(process.execPath, [engineTool, 'verify'], 'verify the pinned render browser', pinEnv);
+	const executable = realpathSync(browser);
+	const renderOutput = join(output, 'render');
+	docker(['java', '-ea', '-cp', [classes, sdkJar, jackson].join(':'), consumerClass, '--render', renderOutput],
+		'offline native render, batch and repeat in the external Java consumer', [
+			'-v', `${dirname(executable)}:/yampdf-render-engine:ro`,
+			'-e', `YAMPDF_ENGINE=/yampdf-render-engine/${basename(executable)}`,
+			'-e', 'YAMPDF_NO_SANDBOX=1',
+		]);
+	const expected = {
+		render: ['JAVA_RENDER_A5'],
+		neutral: ['JAVA_RENDER_A5'],
+		batch: ['JAVA_RENDER_A5', 'JAVA_BATCH_A4'],
+		repeat: ['JAVA_REPEAT_PAGE', 'JAVA_REPEAT_PAGE', 'JAVA_REPEAT_PAGE'],
+	};
+	for (const [name, markers] of Object.entries(expected)) {
+		const text = join(renderOutput, `${name}.txt`);
+		docker(['pdftotext', '-layout', join(renderOutput, `${name}.pdf`), text], `independently extract ${name} page markers`);
+		const pages = readFileSync(text, 'utf8').split('\f').map((page) => page.trim()).filter(Boolean);
+		if (pages.length !== markers.length || pages.some((page, index) => !page.includes(markers[index]!))) {
+			throw new Error(`Java ${name} output did not contain the expected ordered page markers`);
+		}
+	}
+	console.log('Java worker source smoke: ALL PASS (network disabled, independent rendered page markers verified)');
 }
 
 function runInstalledSmoke(environmentOnly = false): void {

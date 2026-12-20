@@ -49,6 +49,13 @@ public final class YamPdfClientTest {
             System.out.println("Java legacy catalog capability guard: PASS");
             return;
         }
+        if (args.length == 2 && "--render".equals(args[0])) {
+            Path temp = Path.of(args[1]);
+            Files.createDirectories(temp);
+            verifyNeutralRendering(temp);
+            System.out.println("Java neutral render, ordered batch, repeat, malformed request and timeout/reap: PASS");
+            return;
+        }
         boolean installed = args.length == 2 && "--installed".equals(args[0]);
         boolean environmentOnly = args.length >= 2 && args.length <= 3 && "--environment".equals(args[0]);
         if (!installed && !environmentOnly && args.length != 1) throw new IllegalArgumentException("expected [--installed|--environment] and one temporary directory");
@@ -104,6 +111,91 @@ public final class YamPdfClientTest {
         verifyMissingWorker(temp);
         if (java.io.File.separatorChar == '/') verifyWorkerEnvironmentLaunch(temp, null);
         System.out.println("Java worker smoke: ordered merge bytes/paths/destination, overwrite, geometry, receipts, inspection, concurrency, limits, diagnostic, explicit frame status, timeout/reap, missing worker: PASS");
+    }
+
+    private static void verifyNeutralRendering(Path temp) throws Exception {
+        YamPdfClient client = new YamPdfClient();
+        String a5 = "{\"html\":\"<p>JAVA_RENDER_A5</p>\",\"size\":\"A5\",\"network\":false}";
+        String a4 = "{\"html\":\"<p>JAVA_BATCH_A4</p>\",\"size\":\"A4\",\"network\":false}";
+        Path single = temp.resolve("render.pdf");
+        Files.write(single, client.render(a5));
+        List<Box> a5Boxes = boxes(client.inspect(single));
+        assertPaper(a5Boxes, 148, 210, "A5 render");
+
+        Path neutral = temp.resolve("neutral.pdf");
+        Files.write(neutral, client.renderNeutral("{\"contractVersion\":0,\"operation\":\"render\"," + a5.substring(1)));
+        assertBoxes(a5Boxes, boxes(client.inspect(neutral)), "exact neutral render");
+
+        Path batch = temp.resolve("batch.pdf");
+        Files.write(batch, client.renderBatch("{\"documents\":[" + a5 + "," + a4 + "],\"repeatOrder\":\"sequential\"}"));
+        List<Box> batchBoxes = boxes(client.inspect(batch));
+        if (batchBoxes.size() != 2) throw new AssertionError("batch must render two ordered pages");
+        assertBoxes(a5Boxes, List.of(batchBoxes.get(0)), "first batch page");
+        assertPaper(List.of(batchBoxes.get(1)), 210, 297, "second batch page");
+
+        Path repeat = temp.resolve("repeat.pdf");
+        Files.write(repeat, client.repeat("{\"html\":\"<p>JAVA_REPEAT_PAGE</p>\",\"size\":\"A5\",\"network\":false,\"repeat\":{\"count\":3}}"));
+        assertBoxes(List.of(a5Boxes.get(0), a5Boxes.get(0), a5Boxes.get(0)), boxes(client.inspect(repeat)), "three repeated pages");
+        expectCode("INVALID_INPUT", () -> client.render("{\"html\":42}"));
+        expectCode("INVALID_INPUT", () -> client.renderBatch("{\"documents\":[42]}"));
+        expectCode("INVALID_INPUT", () -> client.repeat("{\"html\":\"<p>bad count</p>\",\"repeat\":{\"count\":0}}"));
+        verifyRenderPreflightAndTransport(temp);
+    }
+
+    private static void assertPaper(List<Box> boxes, double width, double height, String label) {
+        if (boxes.size() != 1 || Math.abs(boxes.get(0).width - width) > 1 || Math.abs(boxes.get(0).height - height) > 1) {
+            throw new AssertionError(label + " has incorrect page geometry: " + boxes);
+        }
+    }
+
+    private static void verifyRenderPreflightAndTransport(Path temp) throws Exception {
+        Path request = temp.resolve("captured-render.json");
+        Path frame = temp.resolve("render-diagnostic.bin");
+        Files.write(frame, errorFrame("INVALID_INPUT", "render", "captured render"));
+        Path worker = script(temp.resolve("render-capture-worker"),
+            "cat > " + shellQuote(request.toString()) + "\ncat " + shellQuote(frame.toString()) + "\n");
+        YamPdfClient capture = new YamPdfClient(worker);
+        for (String invalid : List.of("[]", "{", "{}{}", "{\"operation\":\"merge\"}", "{\"contractVersion\":1}",
+                "{\"contractVersion\":0,\"contractVersion\":0}", "{\"data\":{\"a\":1,\"a\":2}}")) {
+            expectCode("INVALID_INPUT", () -> capture.render(invalid));
+        }
+        expectCode("INVALID_INPUT", () -> capture.renderNeutral("{\"operation\":\"render\"}"));
+        expectCode("INVALID_INPUT", () -> capture.renderNeutral("{\"contractVersion\":0,\"operation\":\"merge\"}"));
+        YamPdfException large = expectCode("INVALID_INPUT", () -> capture.repeat("{\"repeat\":{\"count\":100000,\"allowLargeOutput\":true}}"));
+        if (!"repeat".equals(large.operation()) || !large.getMessage().contains("file receipt")) throw new AssertionError("missing large repeat diagnostic");
+        if (Files.exists(request)) throw new AssertionError("malformed render input launched the worker");
+
+        String decimal = "0.123456789012345678901234567890";
+        YamPdfException captured = expectCode("INVALID_INPUT", () -> capture.render("{\"operation\":\"render\",\"contractVersion\":0,\"html\":\"<p>capture</p>\",\"data\":{\"decimal\":" + decimal + "}}"));
+        if (!"render".equals(captured.operation()) || !captured.getMessage().contains("captured render")) throw new AssertionError("render diagnostic was lost");
+        try (JsonParser parser = WorkerTransportService.requestJsonFactory().createParser(ObjectReadContext.empty(), Files.readString(request))) {
+            if (parser.nextToken() != JsonToken.START_OBJECT) throw new AssertionError("captured request root is not an object");
+            Map<String, Object> fields = new LinkedHashMap<>();
+            boolean decimalSeen = false;
+            while (parser.nextToken() == JsonToken.PROPERTY_NAME) {
+                String name = parser.currentName();
+                JsonToken value = parser.nextToken();
+                if ("data".equals(name)) {
+                    if (value != JsonToken.START_OBJECT || parser.nextToken() != JsonToken.PROPERTY_NAME || !"decimal".equals(parser.currentName())) throw new AssertionError("missing nested decimal");
+                    if (parser.nextToken() != JsonToken.VALUE_NUMBER_FLOAT || parser.getDecimalValue().compareTo(new java.math.BigDecimal(decimal)) != 0) throw new AssertionError("neutral number lost precision");
+                    if (parser.nextToken() != JsonToken.END_OBJECT) throw new AssertionError("invalid nested object");
+                    decimalSeen = true;
+                } else if (value == JsonToken.VALUE_STRING) fields.put(name, parser.getString());
+                else if (value == JsonToken.VALUE_NUMBER_INT) fields.put(name, parser.getIntValue());
+                else throw new AssertionError("unexpected request field: " + name);
+            }
+            if (!decimalSeen || !fields.equals(Map.of("contractVersion", 0, "operation", "render", "html", "<p>capture</p>")) || parser.nextToken() != null) {
+                throw new AssertionError("neutral render fields changed: " + fields);
+            }
+        }
+        Path pidFile = temp.resolve("render-timeout.pid");
+        Path sleeper = script(temp.resolve("render-timeout-worker"), "echo $$ > " + shellQuote(pidFile.toString()) + "\nexec sleep 30\n");
+        YamPdfException timeout = expectCode("RENDER_TIMEOUT", () -> new YamPdfClient(sleeper, Duration.ofMillis(200)).render("{\"html\":\"<p>timeout</p>\"}"));
+        if (!"render".equals(timeout.operation())) throw new AssertionError("render timeout lost operation");
+        long pid = Long.parseLong(Files.readString(pidFile).trim());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2);
+        while (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false) && System.nanoTime() < deadline) Thread.sleep(10);
+        if (ProcessHandle.of(pid).map(ProcessHandle::isAlive).orElse(false)) throw new AssertionError("render worker was not reaped");
     }
 
     private static void verifyDestinationMerge(YamPdfClient client, Path temp, Path first, Path second, List<Box> expected) throws IOException {
