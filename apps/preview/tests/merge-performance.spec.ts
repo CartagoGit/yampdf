@@ -760,7 +760,7 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 		receipt.exported = exported;
 		receipt.resources = stopSampling(); stopSampling = undefined;
 		await browser.close(); browser = undefined;
-		await server.stop(); server = undefined;
+		await server.stopAndWaitForClientBuild(); server = undefined;
 		stage = 'oracle';
 		receipt.independentOracle = verifyLocalPublication(workload, directory, output, corpus.expectationPath);
 		receipt.status = 'validated';
@@ -770,7 +770,7 @@ async function runLocalMergeBenchmark(workloadId: string, multiRequest = false) 
 	} finally {
 		if (stopSampling) receipt.resources = stopSampling();
 		await browser?.close();
-		await server?.stop();
+		await server?.stopAndWaitForClientBuild();
 		await rm(join(directory, 'input'), { recursive: true, force: true });
 		await writeFile(join(directory, 'summary.json'), `${JSON.stringify(receipt, null, 2)}\n`);
 		console.info(`merge-performance-local ${JSON.stringify({ directory, ...receipt })}`);

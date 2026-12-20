@@ -2458,7 +2458,7 @@ test('advanced local merge requires consent, acknowledges complete groups, cance
 		const reloaded = await waitForNextOwnedNavigation(client, previousNavigation);
 		expect(await evaluateAtOwnedNavigation(client, reloaded, exported)).toBe(true);
 		expect((await fetch(`${preview.url}/api/session`).then(response => response.json())).generation).toEqual(session.generation);
-	} finally { await browser?.close(); await preview.stop(); }
+	} finally { await browser?.close(); await preview.stopAndWaitForClientBuild(); }
 }, 240_000);
 
 test('zoom during final verification preserves the verified publication', async () => {
