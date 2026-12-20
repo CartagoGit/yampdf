@@ -2,7 +2,7 @@
 id: x-45bf54bc
 title: "x-e7de1f0c S1 follow-up: Bound and normalize compact cross-surface certification records"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-20
