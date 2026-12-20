@@ -2,7 +2,7 @@
 id: x-2643a5ce
 title: "Use the secure per-user cache when a Windows source checkout legacy root is unsafe"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-20
@@ -30,7 +30,7 @@ The exact hosted native-consumer Windows run 50638434391 at canonical 04bdeb3a b
 - global_gate: none
 
 ### S1 — Resolve safe Windows source cache fallback
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/io/user_cache_service.rs`, `libs/native/chrome-toolchain.helper.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `tools/scripts/rust/chrome-toolchain.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Recognized source checkouts on Windows may use the per-user cache when the repository legacy cache ancestry cannot safely protect a new leaf; explicit non-source package homes retain fail-closed legacy behavior. Centralize the resolver so status, ensure and discovery agree. Do not change pinned/offline policy.
@@ -41,6 +41,10 @@ The exact hosted native-consumer Windows run 50638434391 at canonical 04bdeb3a b
   - "ACL diagnostics identify the rejected path and relevant replacement/write rights mask; inherit-only ancestor ACEs are accepted only for child-creation validation, never for actual cache objects."
   - "Run `bun run validate`."
   - "Scenario: hosted native-consumer Windows x64 runs `bun run fetch-engine` from the normal source checkout without an alternate LOCALAPPDATA override, selects the secure per-user cache when legacy ancestry is unsafe, and reaches the existing native ACL refusal test."
+- ledger: {"activeMs":691495,"agent":"gpt-5.6-luna","at":"2026-12-20T14:56:35.495Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-5.6-luna/x-2643a5ce-all/work","wallMs":691495}
+- shipped-in: `c4b9dcbb70c6`
+- review-state: in_review
+- review-implementer: gpt-5.6-luna
 
 ## acceptance
 
