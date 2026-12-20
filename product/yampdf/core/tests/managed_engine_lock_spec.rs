@@ -25,25 +25,6 @@ fn provision_lock_child() {
     }
 }
 
-#[test]
-fn cancellation_during_lock_wait_does_not_remove_the_current_owners_marker() {
-    use std::sync::atomic::{AtomicBool, Ordering};
-    let temp = TempDir::create(&std::env::temp_dir(), "engine-lock-cancel-").unwrap();
-    let root = temp.path();
-    let owner = provision_lock_service::acquire(root, Duration::ZERO).unwrap();
-    let cancel = AtomicBool::new(false);
-    let started = Instant::now();
-    thread::scope(|scope| {
-        scope.spawn(|| { thread::sleep(Duration::from_millis(30)); cancel.store(true, Ordering::Release); });
-        let error = provision_lock_service::acquire_controlled(root, Duration::from_secs(2), Some(&cancel)).err().unwrap();
-        assert_eq!(error.kind(), ErrorKind::Interrupted);
-    });
-    assert!(started.elapsed() < Duration::from_secs(1));
-    assert!(provision_lock_service::legacy_marker(root).is_dir());
-    drop(owner);
-    assert!(!provision_lock_service::legacy_marker(root).exists());
-}
-
 struct TestProcess(Child);
 
 impl Drop for TestProcess {

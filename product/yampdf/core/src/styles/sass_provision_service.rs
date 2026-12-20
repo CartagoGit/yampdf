@@ -1,7 +1,7 @@
 //! On-demand verified Dart Sass provisioning for the current host only.
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use flate2::read::GzDecoder;
 use serde::{Deserialize, Serialize};
@@ -9,14 +9,11 @@ use sha2::{Digest, Sha256};
 
 use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, IO_ERROR, SECURITY_POLICY, UNSUPPORTED_PLATFORM};
 use crate::styles::sass_toolchain::{host_target_key, manifest, target, SassTarget};
-use crate::io::user_cache_service::{ensure_private_directory, open_owned_regular_file, preflight_zip_directory, secure_existing_private_directory, user_cache_base, valid_member_path};
-#[cfg(all(test, unix, not(target_os = "macos")))]
-use crate::io::user_cache_service::unix_cache_base;
+use crate::io::process_guard::TempDir;
 
 const MAX_ARCHIVE_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_EXPANDED_BYTES: u64 = 32 * 1024 * 1024;
 const MAX_ARCHIVE_ENTRIES: usize = 256;
-const MAX_CENTRAL_DIRECTORY_SPAN: u64 = 512 * 1024;
 const MAX_ACTIVATION_BYTES: u64 = 4096;
 const DOWNLOAD_TIMEOUT_MS: u64 = 120_000;
 const CONNECT_TIMEOUT_MS: u64 = 30_000;
@@ -44,11 +41,11 @@ fn target_files(pin: &SassTarget) -> [(&str, u64, &str); 3] {
 }
 
 fn hash_file(path: &Path, expected_size: u64, expected_hash: &str) -> io::Result<()> {
-    let mut file = open_owned_regular_file(path)?;
-    let meta = file.metadata()?;
-    if meta.len() != expected_size || meta.len() > MAX_EXPANDED_BYTES {
+    let meta = fs::symlink_metadata(path)?;
+    if !meta.is_file() || meta.len() != expected_size || meta.len() > MAX_EXPANDED_BYTES {
         return Err(io::Error::other("Sass cache member has an unexpected type or size"));
     }
+    let mut file = File::open(path)?;
     let mut hash = Sha256::new();
     let mut count = 0u64;
     let mut buf = [0; 65536];
@@ -87,7 +84,20 @@ fn activation_size(metadata: &fs::Metadata) -> io::Result<usize> {
 }
 
 fn open_activation(path: &Path) -> io::Result<(File, usize)> {
-    let file = open_owned_regular_file(path)?;
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+    }
+    let file = options.open(path)?;
     let size = activation_size(&file.metadata()?)?;
     Ok((file, size))
 }
@@ -119,17 +129,90 @@ fn verify_activation(root: &Path, version: &str, key: &str, pin: &SassTarget) ->
     Ok(())
 }
 
+#[cfg(all(unix, not(target_os = "macos")))]
+fn unix_cache_base(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    xdg.filter(|path| path.is_absolute())
+        .or_else(|| home.filter(|path| !path.as_os_str().is_empty()).map(|path| path.join(".cache")))
+}
+
 /// A stable per-user cache independent of the installed package's writability.
 pub(crate) fn user_cache_root() -> Option<PathBuf> {
     #[cfg(test)]
     if let Some(path) = std::env::var_os("YAMPDF_SASS_CACHE_DIR") {
         return Some(PathBuf::from(path));
     }
-    user_cache_base().map(|base| base.join("sass"))
+    #[cfg(target_os = "windows")]
+    let base = std::env::var_os("LOCALAPPDATA").filter(|value| !value.is_empty()).map(PathBuf::from)?;
+    #[cfg(target_os = "macos")]
+    let base = std::env::var_os("HOME").filter(|value| !value.is_empty()).map(PathBuf::from)?.join("Library/Caches");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let base = unix_cache_base(
+        std::env::var_os("XDG_CACHE_HOME").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+    )?;
+    Some(base.join("yampdf/sass"))
 }
 
 fn cache_root(parent: &Path, version: &str, key: &str) -> PathBuf {
     parent.join(version).join(key)
+}
+
+fn ensure_directory_chain(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => {}
+        Ok(_) => return Err(io::Error::other("path contains a symlink or non-directory component")),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            let parent = path.parent().ok_or_else(|| io::Error::other("invalid Sass cache path"))?;
+            ensure_directory_chain(parent)?;
+            match TempDir::create_private_directory(path) {
+                Ok(()) => return Ok(()),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(error) => return Err(error),
+    }
+    if let Some(parent) = path.parent().filter(|parent| *parent != path) {
+        ensure_directory_chain(parent)?;
+    }
+    let metadata = fs::symlink_metadata(path)?;
+    if !metadata.is_dir() || metadata.file_type().is_symlink() {
+        return Err(io::Error::other("path contains a symlink or non-directory component"));
+    }
+    Ok(())
+}
+
+/// Create or repair a cache-owned directory. Only the Sass cache leaf and its
+/// lock directories are restricted; existing ancestors such as XDG_CACHE_HOME
+/// may use their normal user-owned permissions.
+fn ensure_private_directory(path: &Path) -> io::Result<()> {
+    ensure_directory_chain(path)?;
+    let metadata = fs::symlink_metadata(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        if metadata.uid() != unsafe { libc::geteuid() } {
+            return Err(io::Error::other("directory is not owned by the current user"));
+        }
+        if metadata.permissions().mode() & 0o777 != 0o700 {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o700))?;
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        // Windows ACLs are inherited from the per-user cache parent and are
+        // not inspected here. Symlink/reparse-point checks still apply.
+        let _ = metadata;
+    }
+    Ok(())
+}
+
+fn secure_existing_private_directory(path: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => ensure_private_directory(path),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error),
+    }
 }
 
 fn download_archive(pin: &SassTarget, path: &Path) -> Result<(), YamPdfError> {
@@ -150,6 +233,10 @@ fn download_archive(pin: &SassTarget, path: &Path) -> Result<(), YamPdfError> {
     Ok(())
 }
 
+fn valid_member_path(name: &str) -> bool {
+    let path = Path::new(name);
+    !path.is_absolute() && path.components().all(|part| matches!(part, Component::Normal(_)))
+}
 
 fn member_lookup<'a>(pin: &'a SassTarget, name: &str) -> Option<(&'a str, u64, &'a str)> {
     target_files(pin).into_iter().find(|(path, _, _)| *path == name)
@@ -179,11 +266,9 @@ fn write_member<R: Read>(mut source: R, destination: &Path, expected_size: u64, 
 }
 
 fn extract_zip(archive_path: &Path, destination: &Path, pin: &SassTarget) -> io::Result<()> {
-    let mut file = File::open(archive_path)?;
-    preflight_zip_directory(&mut file, MAX_ARCHIVE_ENTRIES, MAX_CENTRAL_DIRECTORY_SPAN, || Ok(()))?;
+    let file = File::open(archive_path)?;
     let mut archive = zip::ZipArchive::new(file).map_err(io::Error::other)?;
     if archive.len() > MAX_ARCHIVE_ENTRIES { return Err(io::Error::other("Sass archive has too many entries")); }
-    archive.validate_header_consistency().map_err(io::Error::other)?;
     let mut expanded = 0u64;
     let mut found = [false; 3];
     for i in 0..archive.len() {

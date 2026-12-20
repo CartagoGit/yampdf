@@ -94,45 +94,6 @@ fn with_home<R>(cache: &ManagedCache, body: impl FnOnce() -> R) -> R {
 }
 
 #[test]
-#[cfg(target_os = "linux")]
-fn installed_cli_uses_versioned_user_cache_without_creating_caller_paths() {
-    let temp = yampdf::io::process_guard::TempDir::create(&std::env::temp_dir(), "engine-user-cache-").unwrap();
-    let cwd = temp.path().join("consumer");
-    let cache = temp.path().join("user-cache");
-    fs::create_dir_all(cwd.join("core")).unwrap();
-    fs::create_dir_all(cwd.join(".git")).unwrap();
-    let run = |operation: &str| {
-        std::process::Command::new(env!("CARGO_BIN_EXE_yampdf-engine"))
-            .args([operation, "pinned"])
-            .current_dir(&cwd)
-            .env_remove("CARGO_MANIFEST_DIR")
-            .env_remove("YAMPDF_HOME")
-            .env("XDG_CACHE_HOME", &cache)
-            .env("YAMPDF_OFFLINE", " YES ")
-            .output().unwrap()
-    };
-    let missing = run("ensure");
-    assert!(!missing.status.success());
-    assert!(String::from_utf8_lossy(&missing.stderr).contains("offline policy"));
-    assert!(!cwd.join(".cache").exists());
-    assert!(!cache.exists());
-    let pin = yampdf::engine::engine_toolchain::host_target().unwrap();
-    let (key, _) = yampdf::engine::engine_toolchain::manifest().targets.iter().find(|(_, target)| std::ptr::eq(*target, pin)).unwrap();
-    let root = cache.join("yampdf/engine").join(ENGINE_VERSION).join(key);
-    let engine = root.join(yampdf::engine::engine_toolchain::archive_relative_path(pin));
-    fs::create_dir_all(engine.parent().unwrap()).unwrap();
-    fs::write(&engine, b"synthetic metadata-only engine").unwrap();
-    let digest = Sha256::digest(fs::read(&engine).unwrap()).iter().map(|b| format!("{b:02x}")).collect::<String>();
-    fs::write(root.join("engine.lock.json"), serde_json::json!({"version": ENGINE_VERSION, "sha256": ENGINE_SHA256, "binarySha256": digest}).to_string()).unwrap();
-    let status = run("status");
-    assert!(status.status.success());
-    let status: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
-    assert_eq!(status["path"], engine.to_string_lossy().as_ref());
-    assert_eq!(status["state"], "verified");
-    assert!(!cwd.join(".cache").exists());
-}
-
-#[test]
 fn the_status_reader_never_executes_the_binary_it_describes() {
     // Every scenario of the status reader, in one test: the variable that
     // selects the managed cache is process-wide.

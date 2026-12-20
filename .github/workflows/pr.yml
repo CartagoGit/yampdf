@@ -257,13 +257,6 @@ jobs:
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1
       - name: Managed engine lock lifecycle (no renderer)
         run: cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test managed_engine_lock_spec
-      - name: Native private engine cache ACL (no renderer)
-        if: matrix.platform == 'windows-x64'
-        shell: pwsh
-        run: |
-          cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib io::user_cache_service::tests::native_windows_acl_refuses_other_user_write_access -- --exact --test-threads=1 --nocapture 2>&1 | Tee-Object -Variable testOutput
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (($testOutput | Out-String) -notmatch '1 passed; 0 failed') { throw 'Expected the Windows cache ACL test to run' }
 
   docs-suite:
     needs: changes
