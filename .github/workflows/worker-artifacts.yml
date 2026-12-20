@@ -157,9 +157,17 @@ jobs:
       - name: Fetch locked Rust dependencies
         run: cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
       - name: Build the release worker for the matrix target
+        if: ${{ !endsWith(matrix.triple, '-pc-windows-msvc') }}
         env:
           TARGET_TRIPLE: ${{ matrix.triple }}
         run: cargo build --locked --offline --release --target "$TARGET_TRIPLE" --bin yampdf-worker --manifest-path product/yampdf/core/Cargo.toml
+      - name: Build the release worker with deterministic MSVC linkage
+        if: ${{ endsWith(matrix.triple, '-pc-windows-msvc') }}
+        shell: pwsh
+        env:
+          TARGET_TRIPLE: ${{ matrix.triple }}
+        # Record the selected linker and Windows SDK paths in the build log.
+        run: cargo rustc --locked --offline --release --target "$env:TARGET_TRIPLE" --bin yampdf-worker --manifest-path product/yampdf/core/Cargo.toml -- -C link-arg=/Brepro --print=link-args
       - name: Record native worker proof
         env:
           TARGET_ID: ${{ matrix.target }}
@@ -194,7 +202,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.99.0
       - name: Fetch the locked graph for license reconciliation
         run: cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
           pattern: worker-*
           path: ${{ runner.temp }}/worker-input

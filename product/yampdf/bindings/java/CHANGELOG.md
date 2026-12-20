@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.6 - 2026-12-20
+
+### Compatibility
+- Updated YamPdf Core to 0.14.0.
+
+### Fixed
+
+- Update Jackson Core and verified artifact digest
+- Reject missing and duplicate worker response status
+
 ## 0.2.5 - 2026-12-16
 
 ### Changed

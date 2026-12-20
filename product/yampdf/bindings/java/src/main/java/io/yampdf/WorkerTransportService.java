@@ -244,6 +244,7 @@ final class WorkerTransportService {
 
     private static FrameHeader parseHeader(byte[] bytes, String operation) {
         boolean ok = false;
+        boolean hasOk = false;
         String kind = "";
         String code = "";
         String workerOperation = "";
@@ -259,7 +260,9 @@ final class WorkerTransportService {
                 if (token == null) throw io(operation, "malformed frame header");
                 switch (name) {
                     case "ok" -> {
+                        if (hasOk) throw io(operation, "frame header has duplicate ok flag");
                         if (token != JsonToken.VALUE_TRUE && token != JsonToken.VALUE_FALSE) throw io(operation, "frame header has invalid ok flag");
+                        hasOk = true;
                         ok = token == JsonToken.VALUE_TRUE;
                     }
                     case "kind" -> { if (token == JsonToken.VALUE_STRING) kind = parser.getString(); }
@@ -273,6 +276,7 @@ final class WorkerTransportService {
                     default -> parser.skipChildren();
                 }
             }
+            if (!hasOk) throw io(operation, "frame header is missing ok flag");
             if (parser.nextToken() != null) throw io(operation, "frame header contains trailing JSON");
         } catch (YamPdfException error) {
             throw error;

@@ -64,3 +64,6 @@ updates:
     schedule:
       interval: "weekly"
     labels: ["dependencies"]
+    ignore:
+      # Update the compiler together with the toolbox and certified workers.
+      - dependency-name: "dtolnay/rust-toolchain"

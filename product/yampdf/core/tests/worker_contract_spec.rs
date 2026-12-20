@@ -8,8 +8,11 @@
 //! cargo test --release --test worker_contract_spec -- --test-threads=1
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
-use std::io::{Read, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::io::{self, Read, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitStatus, Stdio};
+use std::sync::{mpsc, Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
 use yampdf::transport::worker_service::handle;
 
 /// The diagnostic a frame carries, when the frame is a refusal.
@@ -76,15 +79,269 @@ fn successful_payload(job: Value, kind: &str) -> Vec<u8> {
     frame[header_end..].to_vec()
 }
 
-struct WorkerChild(Child);
+const WORKER_FIXTURE_TIMEOUT: Duration = Duration::from_secs(120);
+const WORKER_REAP_TIMEOUT: Duration = Duration::from_secs(2);
+const STDERR_PREFIX_BYTES: usize = 4 * 1024;
+
+struct WorkerChild {
+    child: Option<Child>,
+    own_group: bool,
+}
+
+impl WorkerChild {
+    fn new(child: Child, own_group: bool) -> Self {
+        Self { child: Some(child), own_group }
+    }
+
+    fn child_mut(&mut self) -> &mut Child {
+        self.child.as_mut().expect("owned child has not been reaped")
+    }
+
+    fn wait_until(&mut self, deadline: Instant) -> io::Result<ExitStatus> {
+        loop {
+            if let Some(status) = self.child_mut().try_wait()? {
+                self.child = None;
+                return Ok(status);
+            }
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "owned worker did not exit after stdin closed"));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn kill_and_reap(&mut self) -> bool {
+        let Some(mut child) = self.child.take() else { return true; };
+        // Signal the private group before reaping its leader, while its PID
+        // still identifies the owned group. A descendant can inherit the pipes.
+        if self.own_group {
+            #[cfg(unix)]
+            // SAFETY: this is the group created for this owned child at spawn.
+            unsafe { libc::kill(-(child.id() as i32), libc::SIGKILL); }
+        }
+        let _ = child.kill();
+        let deadline = Instant::now() + WORKER_REAP_TIMEOUT;
+        loop {
+            match child.try_wait() {
+                Ok(Some(_)) => return true,
+                Ok(None) if Instant::now() < deadline => thread::sleep(Duration::from_millis(5)),
+                _ => {
+                    // An OS-stalled child must not extend the caller's deadline.
+                    // Transfer ownership to a reaper, and report the incomplete reap.
+                    let _ = thread::Builder::new().spawn(move || child.wait());
+                    return false;
+                }
+            }
+        }
+    }
+}
 
 impl Drop for WorkerChild {
     fn drop(&mut self) {
-        if self.0.try_wait().ok().flatten().is_none() {
-            let _ = self.0.kill();
-        }
-        let _ = self.0.wait();
+        let _ = self.kill_and_reap();
     }
+}
+
+// Read only available bytes so an inherited pipe cannot strand a reader thread.
+#[cfg(unix)]
+fn prepare_pipe(pipe: &impl std::os::fd::AsRawFd) -> io::Result<()> {
+    let fd = pipe.as_raw_fd();
+    // SAFETY: fcntl is applied to an owned, open pipe descriptor.
+    let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
+    if flags == -1 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } == -1 {
+        return Err(io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+trait FixturePipe: Read {
+    fn read_available(&mut self, bytes: &mut [u8]) -> io::Result<usize>;
+}
+
+#[cfg(unix)]
+impl<T: Read + std::os::fd::AsRawFd> FixturePipe for T {
+    fn read_available(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        self.read(bytes)
+    }
+}
+
+#[cfg(windows)]
+impl<T: Read + std::os::windows::io::AsRawHandle> FixturePipe for T {
+    fn read_available(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        use std::ptr::null_mut;
+        use windows_sys::Win32::{Foundation::ERROR_BROKEN_PIPE, System::Pipes::PeekNamedPipe};
+        let mut available = 0;
+        // SAFETY: the owned pipe has a sole reader; peeking bounds the read.
+        if unsafe { PeekNamedPipe(self.as_raw_handle(), null_mut(), 0, null_mut(), &mut available, null_mut()) } == 0 {
+            let error = io::Error::last_os_error();
+            return if error.raw_os_error() == Some(ERROR_BROKEN_PIPE as i32) { Ok(0) } else { Err(error) };
+        }
+        if available == 0 { return Err(io::ErrorKind::WouldBlock.into()); }
+        let count = bytes.len().min(available as usize);
+        self.read(&mut bytes[..count])
+    }
+}
+
+struct DeadlineReader<R> {
+    pipe: R,
+    deadline: Instant,
+    phase: Arc<Mutex<&'static str>>,
+}
+
+impl<R> DeadlineReader<R> {
+    fn set_phase(&self, phase: &'static str) {
+        *self.phase.lock().unwrap() = phase;
+    }
+}
+
+impl<R: FixturePipe> Read for DeadlineReader<R> {
+    fn read(&mut self, bytes: &mut [u8]) -> io::Result<usize> {
+        if bytes.is_empty() { return Ok(0); }
+        loop {
+            if Instant::now() >= self.deadline {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "worker pipe deadline exceeded"));
+            }
+            match self.pipe.read_available(bytes) {
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(2)),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                result => return result,
+            }
+        }
+    }
+}
+
+struct DeadlineWriter {
+    pipe: ChildStdin,
+    deadline: Instant,
+}
+
+impl Write for DeadlineWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        loop {
+            if Instant::now() >= self.deadline {
+                return Err(io::Error::new(io::ErrorKind::TimedOut, "worker request deadline exceeded"));
+            }
+            match self.pipe.write(bytes) {
+                Err(error) if error.kind() == io::ErrorKind::WouldBlock => thread::sleep(Duration::from_millis(2)),
+                Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+                result => return result,
+            }
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.pipe.flush()
+    }
+}
+
+#[derive(Debug)]
+struct WorkerFixtureFailure {
+    reason: String,
+    phase: &'static str,
+    stderr: Vec<u8>,
+    pid: u32,
+    child_reaped: bool,
+}
+
+impl std::fmt::Display for WorkerFixtureFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} during {}; worker PID {} reaped: {}\nworker stderr (capped prefix): {}", self.reason, self.phase, self.pid, self.child_reaped, String::from_utf8_lossy(&self.stderr))
+    }
+}
+
+fn run_owned_worker_fixture<T: Send + 'static>(
+    mut command: Command,
+    timeout: Duration,
+    initial_phase: &'static str,
+    scenario: impl FnOnce(DeadlineWriter, DeadlineReader<ChildStdout>) -> T + Send + 'static,
+) -> Result<T, WorkerFixtureFailure> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let child = command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().expect("spawn owned worker fixture");
+    let pid = child.id();
+    let mut child = WorkerChild::new(child, cfg!(unix));
+    let stdin = child.child_mut().stdin.take().expect("piped fixture stdin");
+    let stdout = child.child_mut().stdout.take().expect("piped fixture stdout");
+    let stderr = child.child_mut().stderr.take().expect("piped fixture stderr");
+    #[cfg(unix)]
+    {
+        prepare_pipe(&stdin).expect("nonblocking fixture stdin");
+        prepare_pipe(&stdout).expect("nonblocking fixture stdout");
+        prepare_pipe(&stderr).expect("nonblocking fixture stderr");
+    }
+    let deadline = Instant::now() + timeout;
+    let phase = Arc::new(Mutex::new(initial_phase));
+    let diagnostics = Arc::new(Mutex::new(Vec::new()));
+    let (diagnostic_done, diagnostic_result) = mpsc::channel();
+    let mut stderr = DeadlineReader { pipe: stderr, deadline, phase: Arc::clone(&phase) };
+    let captured = Arc::clone(&diagnostics);
+    thread::spawn(move || {
+        let mut chunk = [0; 1024];
+        let result = loop {
+            match stderr.read(&mut chunk) {
+                Ok(0) => break Ok(()),
+                Ok(count) => {
+                    let mut prefix = captured.lock().unwrap();
+                    let keep = count.min(STDERR_PREFIX_BYTES - prefix.len());
+                    prefix.extend_from_slice(&chunk[..keep]);
+                }
+                Err(error) => break Err(error),
+            }
+        };
+        let _ = diagnostic_done.send(result);
+    });
+    let (driver_done, driver_result) = mpsc::channel();
+    let stdout = DeadlineReader { pipe: stdout, deadline, phase: Arc::clone(&phase) };
+    let stdin = DeadlineWriter { pipe: stdin, deadline };
+    thread::spawn(move || {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scenario(stdin, stdout)));
+        let _ = driver_done.send(result);
+    });
+
+    let remaining = || deadline.saturating_duration_since(Instant::now());
+    let result = (|| {
+        let value = match driver_result.recv_timeout(remaining()) {
+            Ok(Ok(value)) => value,
+            Ok(Err(payload)) => {
+                let detail = payload.downcast_ref::<String>().map(String::as_str)
+                    .or_else(|| payload.downcast_ref::<&str>().copied()).unwrap_or("worker scenario panicked");
+                return Err(detail.to_owned());
+            }
+            Err(error) => return Err(format!("worker scenario deadline or disconnect: {error}")),
+        };
+        // Do not reap the leader before both output pipes are finished: it may
+        // have left a descendant holding stderr. The private group remains ours.
+        *phase.lock().unwrap() = "worker stderr completion";
+        match diagnostic_result.recv_timeout(remaining()) {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => return Err(format!("worker stderr did not finish: {error}")),
+            Err(error) => return Err(format!("worker stderr completion deadline or disconnect: {error}")),
+        }
+        *phase.lock().unwrap() = "worker exit";
+        match child.wait_until(deadline) {
+            Ok(status) if status.success() => Ok(value),
+            Ok(status) => Err(format!("owned worker exited with {status}")),
+            Err(error) => Err(error.to_string()),
+        }
+    })();
+    result.map_err(|reason| {
+        let phase = *phase.lock().unwrap();
+        let child_reaped = child.kill_and_reap();
+        // Give the diagnostic reader a bounded chance to collect the last bytes
+        // after termination; never join a thread that may still own a pipe.
+        let _ = diagnostic_result.recv_timeout(Duration::from_millis(100));
+        WorkerFixtureFailure {
+            reason,
+            phase,
+            stderr: diagnostics.lock().unwrap().clone(),
+            pid,
+            child_reaped,
+        }
+    })
 }
 
 struct WorkerTestDirectory(std::path::PathBuf);
@@ -96,20 +353,23 @@ impl Drop for WorkerTestDirectory {
 }
 
 fn request_worker(
-    stdin: &mut ChildStdin,
-    stdout: &mut ChildStdout,
+    stdin: &mut DeadlineWriter,
+    stdout: &mut DeadlineReader<ChildStdout>,
     job: Value,
     frame_count: usize,
     kind: &str,
 ) -> Vec<Vec<u8>> {
+    stdout.set_phase("write worker request");
     writeln!(stdin, "{job}").expect("write one worker request");
     stdin.flush().expect("flush worker request");
     (0..frame_count)
         .map(|_| {
+            stdout.set_phase("worker frame header length");
             let mut length = [0; 4];
             stdout.read_exact(&mut length).expect("worker frame header length");
             let header_len = u32::from_be_bytes(length) as usize;
             assert!(header_len > 0 && header_len <= 64 * 1024, "bounded worker header");
+            stdout.set_phase("worker frame header");
             let mut header_bytes = vec![0; header_len];
             stdout.read_exact(&mut header_bytes).expect("worker frame header");
             let header: Value = serde_json::from_slice(&header_bytes).expect("worker JSON header");
@@ -117,6 +377,7 @@ fn request_worker(
             assert_eq!(header["kind"], kind, "{header}");
             let payload_len = header["payloadLength"].as_u64().expect("worker payload length") as usize;
             assert!(payload_len <= 16 * 1024 * 1024, "bounded test PDF payload");
+            stdout.set_phase("worker frame payload");
             let mut payload = vec![0; payload_len];
             stdout.read_exact(&mut payload).expect("worker frame payload");
             payload
@@ -124,19 +385,100 @@ fn request_worker(
         .collect()
 }
 
-fn refuse_worker(stdin: &mut ChildStdin, stdout: &mut ChildStdout, job: Value) -> Value {
+fn refuse_worker(stdin: &mut DeadlineWriter, stdout: &mut DeadlineReader<ChildStdout>, job: Value) -> Value {
+    stdout.set_phase("write worker request");
     writeln!(stdin, "{job}").expect("write one worker request");
     stdin.flush().expect("flush worker request");
+    stdout.set_phase("worker refusal header length");
     let mut length = [0; 4];
     stdout.read_exact(&mut length).expect("worker refusal header length");
     let header_len = u32::from_be_bytes(length) as usize;
     assert!(header_len > 0 && header_len <= 64 * 1024, "bounded worker header");
+    stdout.set_phase("worker refusal header");
     let mut header_bytes = vec![0; header_len];
     stdout.read_exact(&mut header_bytes).expect("worker refusal header");
     let header: Value = serde_json::from_slice(&header_bytes).expect("worker JSON header");
     assert_eq!(header["ok"], false, "{header}");
     assert_eq!(header["payloadLength"].as_u64().unwrap_or(0), 0, "refusal has no PDF payload");
     header
+}
+
+#[test]
+fn owned_worker_fixture_bounds_silent_child_and_reaps_it() {
+    let started = Instant::now();
+    let failure = run_owned_worker_fixture(
+        Command::new(env!("CARGO_BIN_EXE_yampdf-worker")),
+        Duration::from_millis(250),
+        "silent worker response",
+        |stdin, mut stdout| {
+            let mut byte = [0; 1];
+            // With stdin still open and no request, the worker remains silent.
+            let read = stdout.read(&mut byte).expect("read silent worker stdout");
+            drop(stdin);
+            assert_eq!(read, 0, "silent worker writes no output");
+        },
+    ).expect_err("the silent worker must exceed the deadline");
+    assert_eq!(failure.phase, "silent worker response", "{failure}");
+    assert!(failure.child_reaped, "{failure}");
+    assert!(started.elapsed() < Duration::from_secs(3), "{failure}");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn owned_worker_fixture_bounds_inherited_stderr_and_caps_diagnostics() {
+    let directory = repeat_test_directory();
+    let descendant = directory.0.join("descendant.pid");
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", r#"
+        i=0
+        while [ "$i" -lt 5000 ]; do printf x >&2; i=$((i + 1)); done
+        printf 'beyond the diagnostic cap' >&2
+        sleep 30 </dev/null >/dev/null &
+        printf '%s' "$!" > "$YAMPDF_FIXTURE_DESCENDANT"
+        exit 0
+    "#]).env("YAMPDF_FIXTURE_DESCENDANT", &descendant);
+    let started = Instant::now();
+    let failure = run_owned_worker_fixture(command, Duration::from_millis(500), "fixture stdout EOF", |stdin, mut stdout| {
+        drop(stdin);
+        assert_eq!(stdout.read(&mut [0; 1]).unwrap(), 0);
+    }).expect_err("an inherited stderr pipe must exceed the deadline");
+    assert_eq!(failure.phase, "worker stderr completion", "{failure}");
+    assert_eq!(failure.stderr.len(), STDERR_PREFIX_BYTES);
+    assert!(failure.stderr.iter().all(|byte| *byte == b'x'));
+    assert!(failure.child_reaped, "{failure}");
+    assert!(started.elapsed() < Duration::from_secs(3), "{failure}");
+    assert!(!std::path::Path::new(&format!("/proc/{}", failure.pid)).exists(), "leader was not reaped");
+    let descendant_pid = std::fs::read_to_string(descendant).unwrap();
+    let stat = format!("/proc/{descendant_pid}/stat");
+    let deadline = Instant::now() + Duration::from_secs(1);
+    loop {
+        let running = std::fs::read_to_string(&stat).ok().and_then(|line| {
+            line.rsplit_once(") ")?.1.split_whitespace().next().map(|state| state != "Z")
+        }).unwrap_or(false);
+        if !running { break; }
+        assert!(Instant::now() < deadline, "owned descendant still running after fixture timeout");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn owned_worker_fixture_bounds_exit_after_both_pipes_close() {
+    let mut command = Command::new("/bin/sh");
+    command.args(["-c", "exec >/dev/null 2>/dev/null; exec sleep 30"]);
+    let started = Instant::now();
+    let failure = run_owned_worker_fixture(
+        command,
+        Duration::from_millis(250),
+        "fixture stdout EOF",
+        |stdin, mut stdout| {
+            drop(stdin);
+            assert_eq!(stdout.read(&mut [0; 1]).unwrap(), 0);
+        },
+    ).expect_err("a worker must exit after closing its pipes");
+    assert_eq!(failure.phase, "worker exit", "{failure}");
+    assert!(failure.child_reaped, "{failure}");
+    assert!(started.elapsed() < Duration::from_secs(3), "{failure}");
 }
 
 #[test]
@@ -400,18 +742,20 @@ fn two_page_file_repeat(output: &std::path::Path, copies: usize) -> Value {
 }
 
 fn one_repeat_worker_request(job: Value, kind: &str) -> Vec<u8> {
-    let child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("spawn native repeat worker");
-    let mut child = WorkerChild(child);
-    let mut stdin = child.0.stdin.take().unwrap();
-    let mut stdout = child.0.stdout.take().unwrap();
-    let frame = request_worker(&mut stdin, &mut stdout, job, 1, kind).remove(0);
-    drop(stdin);
-    let mut remaining = Vec::new();
-    stdout.read_to_end(&mut remaining).unwrap();
-    assert!(remaining.is_empty(), "a repeat request returned an extra frame");
-    assert!(child.0.wait().unwrap().success());
-    frame
+    one_repeat_worker_request_with_timeout(job, kind, WORKER_FIXTURE_TIMEOUT)
+}
+
+fn one_repeat_worker_request_with_timeout(job: Value, kind: &str, timeout: Duration) -> Vec<u8> {
+    let kind = kind.to_owned();
+    let command = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"));
+    run_owned_worker_fixture(command, timeout, "repeat request", move |mut stdin, mut stdout| {
+        let frame = request_worker(&mut stdin, &mut stdout, job, 1, &kind).remove(0);
+        drop(stdin);
+        stdout.set_phase("repeat frame EOF");
+        let mut extra = [0; 1];
+        assert_eq!(stdout.read(&mut extra).expect("bounded repeat EOF"), 0, "a repeat request returned an extra frame");
+        frame
+    }).unwrap_or_else(|failure| panic!("{failure}"))
 }
 
 #[test]
@@ -550,7 +894,7 @@ fn worker_repeat_large_file_exact_count() {
     let directory = repeat_test_directory();
     let output = directory.0.join("repeat.pdf");
     let started = std::time::Instant::now();
-    let result = one_repeat_worker_request(two_page_file_repeat(&output, 200_000), "json");
+    let result = one_repeat_worker_request_with_timeout(two_page_file_repeat(&output, 200_000), "json", Duration::from_secs(600));
     let receipt: Value = serde_json::from_slice(&result).unwrap();
     assert_eq!(receipt["copies"], 200000);
     assert_eq!(receipt["pages"], 400000);
@@ -597,6 +941,18 @@ fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default()
         std::path::Path::new(result["path"].as_str().unwrap()),
         output.canonicalize().unwrap()
     );
+    assert_eq!(result, json!({"path": output.canonicalize().unwrap()}));
+    let mut opted = job.clone();
+    opted["includeFileMergeReceipt"] = json!(true);
+    opted["overwrite"] = json!(true);
+    let receipt: Value = serde_json::from_slice(&successful_payload(opted.clone(), "json")).unwrap();
+    let before = std::fs::read(&output).unwrap();
+    assert_eq!(receipt, json!({
+        "path": output.canonicalize().unwrap(), "pages": 2, "byteLength": before.len()
+    }));
+    opted["includeFileMergeReceipt"] = json!(false);
+    let legacy: Value = serde_json::from_slice(&successful_payload(opted, "json")).unwrap();
+    assert_eq!(legacy, result);
     let before = std::fs::read(&output).unwrap();
     let inspected = successful_payload(
         json!({"contractVersion": 0, "operation": "inspect", "inputs": [&output]}),
@@ -614,6 +970,7 @@ fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default()
 
     let mut invalid_late = job;
     invalid_late["overwrite"] = json!(true);
+    invalid_late["includeFileMergeReceipt"] = json!(true);
     let invalid = root.join("invalid.pdf");
     std::fs::write(&invalid, b"%PDF-1.4\nbroken").unwrap();
     invalid_late["filePaths"] = json!([first, invalid]);
@@ -632,12 +989,20 @@ fn file_merge_diagnoses_malformed_requests_before_io() {
         ("outputPath", json!(null)),
         ("deadlineMs", json!(600001)),
         ("overwrite", json!("yes")),
+        ("includeFileMergeReceipt", json!(null)),
+        ("includeFileMergeReceipt", json!("true")),
     ] {
         let mut job = json!({"contractVersion": 0, "operation": "mergeFiles", "filePaths": ["not-read.pdf"], "outputPath": "unused.pdf"});
         job[field] = invalid;
         let (code, diagnostic) = refusal(&job.to_string());
         assert_eq!(code, "INVALID_INPUT");
         assert!(diagnostic.contains(field), "{diagnostic}");
+    }
+    for value in [json!(false), json!(true)] {
+        let job = json!({"contractVersion": 0, "operation": "merge", "inputs": ["not-read.pdf"], "includeFileMergeReceipt": value});
+        let (code, diagnostic) = refusal(&job.to_string());
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(diagnostic.contains("includeFileMergeReceipt"), "{diagnostic}");
     }
 }
 
@@ -739,159 +1104,150 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     std::fs::write(&second, minimal_pdf_with_width(600)).unwrap();
 
     let absent_engine = root.join("no-engine-installed");
-    let child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
-        .env("YAMPDF_HOME", &root)
+    let mut command = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"));
+    command.env("YAMPDF_HOME", &root)
         .env("YAMPDF_ENGINE", &absent_engine)
         .env("YAMPDF_CHROME", &absent_engine)
         .env(
             "YAMPDF_TEST_REVOKE_ENGINE_PIN",
             yampdf::engine_manager_service::ENGINE_VERSION,
-        )
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("spawn the real native worker");
-    let mut child = WorkerChild(child);
-    let mut stdin = child.0.stdin.take().unwrap();
-    let mut stdout = child.0.stdout.take().unwrap();
-
-    let merged = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "contractVersion": 0,
-            "operation": "merge",
-            "inputs": [first.to_string_lossy(), second.to_string_lossy()],
-        }),
-        1,
-        "pdf",
-    )
-    .remove(0);
-
-    let saved = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "operation": "save",
-            "path": merged_path.to_string_lossy(),
-            "bytesBase64": STANDARD.encode(&merged),
-        }),
-        1,
-        "json",
-    )
-    .remove(0);
-    let saved: Value = serde_json::from_slice(&saved).unwrap();
-    assert_eq!(
-        std::path::Path::new(saved["path"].as_str().unwrap()),
-        merged_path.canonicalize().unwrap()
-    );
-    assert_eq!(std::fs::read(&merged_path).unwrap(), merged);
-    let refusal = refuse_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "operation": "save",
-            "path": merged_path.to_string_lossy(),
-            "bytesBase64": STANDARD.encode(minimal_pdf()),
-        }),
-    );
-    assert_eq!(refusal["code"], "IO_ERROR");
-    assert_eq!(std::fs::read(&merged_path).unwrap(), merged, "default save refusal preserves existing bytes");
-
-    let inspected = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "contractVersion": 0,
-            "operation": "inspect",
-            "inputs": [merged_path.to_string_lossy()],
-        }),
-        1,
-        "json",
-    )
-    .remove(0);
-    let inspected: Value = serde_json::from_slice(&inspected).unwrap();
-    assert_eq!(inspected["pages"], 2);
-    assert!(inspected["boxesMm"][0]["w"].as_f64().unwrap() < inspected["boxesMm"][1]["w"].as_f64().unwrap());
-
-    let split = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "contractVersion": 0,
-            "operation": "split",
-            "inputs": [merged_path.to_string_lossy()],
-            "ranges": ["1-1", "2-2"],
-        }),
-        2,
-        "pdf",
-    );
-    assert_eq!(split.len(), 2);
-    for (index, pdf) in split.iter().enumerate() {
-        let report = request_worker(
+        );
+    run_owned_worker_fixture(command, WORKER_FIXTURE_TIMEOUT, "PDF-only worker requests", move |mut stdin, mut stdout| {
+        let merged = request_worker(
             &mut stdin,
             &mut stdout,
             json!({
                 "contractVersion": 0,
-                "operation": "inspect",
-                "bytesBase64": STANDARD.encode(pdf),
+                "operation": "merge",
+                "inputs": [first.to_string_lossy(), second.to_string_lossy()],
+            }),
+            1,
+            "pdf",
+        )
+        .remove(0);
+
+        let saved = request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "operation": "save",
+                "path": merged_path.to_string_lossy(),
+                "bytesBase64": STANDARD.encode(&merged),
             }),
             1,
             "json",
         )
         .remove(0);
-        let report: Value = serde_json::from_slice(&report).unwrap();
-        assert_eq!(report["pages"], 1);
-        let expected_width = [141.111, 211.667][index];
-        let actual_width = report["boxesMm"][0]["w"].as_f64().unwrap();
-        assert!((actual_width - expected_width).abs() < 0.001);
-    }
+        let saved: Value = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(
+            std::path::Path::new(saved["path"].as_str().unwrap()),
+            merged_path.canonicalize().unwrap()
+        );
+        assert_eq!(std::fs::read(&merged_path).unwrap(), merged);
+        let refusal = refuse_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "operation": "save",
+                "path": merged_path.to_string_lossy(),
+                "bytesBase64": STANDARD.encode(minimal_pdf()),
+            }),
+        );
+        assert_eq!(refusal["code"], "IO_ERROR");
+        assert_eq!(std::fs::read(&merged_path).unwrap(), merged, "default save refusal preserves existing bytes");
 
-    let composed = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "contractVersion": 0,
-            "operation": "compose",
-            "inputs": [first.to_string_lossy()],
-            "sheet": "A4",
-        }),
-        1,
-        "pdf",
-    )
-    .remove(0);
-    let composed_info = request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "contractVersion": 0,
-            "operation": "inspect",
-            "bytesBase64": STANDARD.encode(&composed),
-        }),
-        1,
-        "json",
-    )
-    .remove(0);
-    let composed_info: Value = serde_json::from_slice(&composed_info).unwrap();
-    assert_eq!(composed_info["pages"], 1);
+        let inspected = request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "contractVersion": 0,
+                "operation": "inspect",
+                "inputs": [merged_path.to_string_lossy()],
+            }),
+            1,
+            "json",
+        )
+        .remove(0);
+        let inspected: Value = serde_json::from_slice(&inspected).unwrap();
+        assert_eq!(inspected["pages"], 2);
+        assert!(inspected["boxesMm"][0]["w"].as_f64().unwrap() < inspected["boxesMm"][1]["w"].as_f64().unwrap());
 
-    request_worker(
-        &mut stdin,
-        &mut stdout,
-        json!({
-            "operation": "save",
-            "path": composed_path.to_string_lossy(),
-            "bytesBase64": STANDARD.encode(&composed),
-        }),
-        1,
-        "json",
-    );
-    assert_eq!(std::fs::read(&composed_path).unwrap(), composed);
+        let split = request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "contractVersion": 0,
+                "operation": "split",
+                "inputs": [merged_path.to_string_lossy()],
+                "ranges": ["1-1", "2-2"],
+            }),
+            2,
+            "pdf",
+        );
+        assert_eq!(split.len(), 2);
+        for (index, pdf) in split.iter().enumerate() {
+            let report = request_worker(
+                &mut stdin,
+                &mut stdout,
+                json!({
+                    "contractVersion": 0,
+                    "operation": "inspect",
+                    "bytesBase64": STANDARD.encode(pdf),
+                }),
+                1,
+                "json",
+            )
+            .remove(0);
+            let report: Value = serde_json::from_slice(&report).unwrap();
+            assert_eq!(report["pages"], 1);
+            let expected_width = [141.111, 211.667][index];
+            let actual_width = report["boxesMm"][0]["w"].as_f64().unwrap();
+            assert!((actual_width - expected_width).abs() < 0.001);
+        }
 
-    drop(stdin);
-    drop(stdout);
-    assert!(child.0.wait().unwrap().success(), "the worker exits cleanly after stdin closes");
+        let composed = request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "contractVersion": 0,
+                "operation": "compose",
+                "inputs": [first.to_string_lossy()],
+                "sheet": "A4",
+            }),
+            1,
+            "pdf",
+        )
+        .remove(0);
+        let composed_info = request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "contractVersion": 0,
+                "operation": "inspect",
+                "bytesBase64": STANDARD.encode(&composed),
+            }),
+            1,
+            "json",
+        )
+        .remove(0);
+        let composed_info: Value = serde_json::from_slice(&composed_info).unwrap();
+        assert_eq!(composed_info["pages"], 1);
+
+        request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "operation": "save",
+                "path": composed_path.to_string_lossy(),
+                "bytesBase64": STANDARD.encode(&composed),
+            }),
+            1,
+            "json",
+        );
+        assert_eq!(std::fs::read(&composed_path).unwrap(), composed);
+
+        // Returning drops stdin and stdout; the fixture requires a clean child exit.
+    }).unwrap_or_else(|failure| panic!("the worker exits cleanly after stdin closes: {failure}"));
     assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
 }
 
@@ -911,7 +1267,7 @@ cat "/proc/$$/stat" "/proc/$child/stat" > "$YAMPDF_TEST_WORKER_IDENTITIES"
 wait "$child"
 "#).unwrap();
     fs::set_permissions(&worker, fs::Permissions::from_mode(0o700)).unwrap();
-    let mut control = WorkerChild(Command::new("sleep").arg("4").spawn().unwrap());
+    let mut control = WorkerChild::new(Command::new("sleep").arg("4").spawn().unwrap(), false);
     let started = Instant::now();
     let status = Command::new("/bin/sh")
         .args(["-c", r#"exec timeout --kill-after=1s 4s "$@" 3>"$YAMPDF_TEST_WORKER_STATUS""#, "supervisor-fixture"])
@@ -951,5 +1307,5 @@ wait "$child"
         assert!(Instant::now() < deadline, "the native owner left its leader unreaped or a descendant running");
         std::thread::sleep(Duration::from_millis(5));
     }
-    assert!(control.0.try_wait().unwrap().is_none());
+    assert!(control.child_mut().try_wait().unwrap().is_none());
 }

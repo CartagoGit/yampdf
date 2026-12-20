@@ -438,7 +438,7 @@ function renderMergeControl(): void {
 		lang,
 		catalog: installedCapabilityCatalog,
 		countPages: inspectUploadPageCount,
-		merge: (entries, signal) => previewCommand.mergePdfs(entries, signal),
+		merge: (selection, signal) => previewCommand.mergePdfs(selection, signal),
 	}), mount);
 }
 function applyTheme(animate = false): void {

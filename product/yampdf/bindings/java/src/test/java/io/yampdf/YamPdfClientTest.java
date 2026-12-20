@@ -96,11 +96,12 @@ public final class YamPdfClientTest {
         verifyConcurrentCalls(client, firstBytes, secondBytes, expected);
         verifyInputLimits(client, firstBytes);
         verifyDiagnosticFrame(temp, firstBytes);
+        verifyExplicitFrameStatus(temp, firstBytes);
         verifyStderrIsNotExposed(temp, firstBytes);
         verifyTimeoutAndReap(temp, firstBytes);
         verifyMissingWorker(temp);
         if (java.io.File.separatorChar == '/') verifyWorkerEnvironmentLaunch(temp, null);
-        System.out.println("Java worker smoke: ordered merge bytes/paths, inspection, concurrency, limits, diagnostic, timeout/reap, missing worker: PASS");
+        System.out.println("Java worker smoke: ordered merge bytes/paths, inspection, concurrency, limits, diagnostic, explicit frame status, timeout/reap, missing worker: PASS");
     }
 
     private static void verifyConcurrentCalls(YamPdfClient client, byte[] first, byte[] second, List<Box> expected) throws Exception {
@@ -136,6 +137,33 @@ public final class YamPdfClientTest {
         YamPdfException error = expectCode("INVALID_INPUT", () -> new YamPdfClient(worker).mergeBytes(List.of(requestPdf)));
         if (!"merge".equals(error.operation()) || !error.getMessage().contains("synthetic diagnostic")) {
             throw new AssertionError("worker diagnostic fields were not preserved");
+        }
+    }
+
+    private static void verifyExplicitFrameStatus(Path temp, byte[] requestPdf) throws Exception {
+        String diagnostic = "\"code\":\"INVALID_INPUT\",\"operation\":\"merge\",\"message\":\"synthetic diagnostic\"";
+        String success = "\"kind\":\"pdf\",\"payloadLength\":0";
+        List<String> malformed = List.of(
+            "{" + diagnostic + "}",
+            "{" + success + "}",
+            "{\"ok\":false,\"ok\":false," + diagnostic + "}",
+            "{\"ok\":true,\"ok\":false," + diagnostic + "}",
+            "{\"ok\":false,\"ok\":true," + success + "}",
+            "{\"ok\":true,\"ok\":true," + success + "}",
+            "{\"ok\":\"false\"," + diagnostic + "}"
+        );
+        Path frame = temp.resolve("invalid-status-frame.bin");
+        Path worker = script(temp.resolve("invalid-status-worker"), "cat >/dev/null\ncat " + shellQuote(frame.toString()) + "\n");
+        for (String header : malformed) {
+            Files.write(frame, headerFrame(header.getBytes(StandardCharsets.UTF_8)));
+            YamPdfException error = expectCode("IO_ERROR", () -> new YamPdfClient(worker).mergeBytes(List.of(requestPdf)));
+            if (!"merge".equals(error.operation()) || !error.getMessage().contains("ok flag")) {
+                throw new AssertionError("malformed status was not rejected by the frame parser: " + header, error);
+            }
+        }
+        Files.write(frame, headerFrame(("{\"ok\":true," + success + "}").getBytes(StandardCharsets.UTF_8)));
+        if (new YamPdfClient(worker).mergeBytes(List.of(requestPdf)).length != 0) {
+            throw new AssertionError("valid explicit success status changed payload handling");
         }
     }
 
@@ -329,8 +357,12 @@ public final class YamPdfClientTest {
             generator.writeStringProperty("message", message);
             generator.writeEndObject();
         }
-        ByteBuffer frame = ByteBuffer.allocate(4 + header.size()).order(ByteOrder.BIG_ENDIAN);
-        frame.putInt(header.size()).put(header.toByteArray());
+        return headerFrame(header.toByteArray());
+    }
+
+    private static byte[] headerFrame(byte[] header) {
+        ByteBuffer frame = ByteBuffer.allocate(4 + header.length).order(ByteOrder.BIG_ENDIAN);
+        frame.putInt(header.length).put(header);
         return frame.array();
     }
 

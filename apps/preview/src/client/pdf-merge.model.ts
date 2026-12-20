@@ -1,3 +1,4 @@
+import { fileMergeManifest } from '../domain/file-merge-upload.model.ts';
 import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 
 const limits = jobSchema['x-yampdf-inline-pdf-limits'];
@@ -52,6 +53,7 @@ export interface PdfMergeEntry {
 }
 
 export interface PdfMergeSnapshot {
+	readonly mode: 'inline';
 	readonly entries: readonly PdfMergeEntry[];
 	readonly inputByteLength: number;
 	readonly retainedByteLength: number;
@@ -72,7 +74,7 @@ function invalid(message: string): PdfMergeInputError {
 	return new PdfMergeInputError('INVALID_INPUT', message);
 }
 
-function inputBytes(entries: readonly PdfMergeEntry[]): number {
+function inputBytes(entries: readonly { byteLength: number }[]): number {
 	return entries.reduce((total, entry) => total + entry.byteLength, 0);
 }
 
@@ -98,6 +100,7 @@ export function planOutputPageRanges(entries: readonly PdfMergeEntry[]): readonl
 
 function snapshot(entries: readonly PdfMergeEntry[]): PdfMergeSnapshot {
 	return Object.freeze({
+		mode: 'inline',
 		entries: Object.freeze([...entries]),
 		inputByteLength: inputBytes(entries),
 		retainedByteLength: uniqueBytes(entries),
@@ -113,10 +116,59 @@ function checkLimits(entries: readonly PdfMergeEntry[]): void {
 	if (pages > MAX_TOTAL_PAGES) throw invalid(`inputsBase64 exceeds pages (${MAX_TOTAL_PAGES})`);
 }
 
+interface OrderedPdfEntry {
+	readonly id: string;
+	readonly name: string;
+	readonly byteLength: number;
+}
+
+abstract class OrderedPdfQueue<Entry extends OrderedPdfEntry> {
+	protected entries: Entry[] = [];
+	protected nextId = 1;
+	protected abstract checkLimits(entries: readonly Entry[]): void;
+
+	duplicate(id: string): string {
+		const source = this.entries.find((entry) => entry.id === id);
+		if (!source) throw invalid(`unknown PDF entry: ${id}`);
+		const duplicate = Object.freeze({ ...source, id: `pdf-${this.nextId}` });
+		const next = [...this.entries, duplicate];
+		this.checkLimits(next);
+		this.entries = next;
+		this.nextId++;
+		return duplicate.id;
+	}
+
+	remove(id: string): boolean {
+		const index = this.entries.findIndex((entry) => entry.id === id);
+		if (index < 0) return false;
+		this.entries = this.entries.filter((entry) => entry.id !== id);
+		return true;
+	}
+
+	move(id: string, toIndex: number): void {
+		const fromIndex = this.entries.findIndex((entry) => entry.id === id);
+		if (fromIndex < 0) throw invalid(`unknown PDF entry: ${id}`);
+		if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= this.entries.length) {
+			throw invalid(`destination index must be between 0 and ${this.entries.length - 1}`);
+		}
+		if (fromIndex === toIndex) return;
+		const next = [...this.entries];
+		const [entry] = next.splice(fromIndex, 1);
+		next.splice(toIndex, 0, entry!);
+		this.entries = next;
+	}
+
+	sortByName(direction: PdfMergeSortDirection, locale: string): void {
+		const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+		const order = direction === 'ascending' ? 1 : -1;
+		this.entries = [...this.entries].sort((left, right) => order * collator.compare(left.name, right.name));
+	}
+
+}
+
 /** Ordered browser-side intake state. No file paths, workers, or network calls. */
-export class PdfMergeModel {
-	private entries: PdfMergeEntry[] = [];
-	private nextId = 1;
+export class PdfMergeModel extends OrderedPdfQueue<PdfMergeEntry> {
+	protected checkLimits(entries: readonly PdfMergeEntry[]): void { checkLimits(entries); }
 
 	read(): PdfMergeSnapshot {
 		return snapshot(this.entries);
@@ -185,44 +237,47 @@ export class PdfMergeModel {
 		return Object.freeze(additions.map((entry) => entry.id));
 	}
 
-	duplicate(id: string): string {
-		const source = this.entries.find((entry) => entry.id === id);
-		if (!source) throw invalid(`unknown PDF entry: ${id}`);
-		const duplicate = Object.freeze({ ...source, id: `pdf-${this.nextId}` });
-		const next = [...this.entries, duplicate];
-		checkLimits(next);
-		this.entries = next;
-		this.nextId++;
-		return duplicate.id;
-	}
-
-	remove(id: string): boolean {
-		const index = this.entries.findIndex((entry) => entry.id === id);
-		if (index < 0) return false;
-		this.entries = this.entries.filter((entry) => entry.id !== id);
-		return true;
-	}
-
-	move(id: string, toIndex: number): void {
-		const fromIndex = this.entries.findIndex((entry) => entry.id === id);
-		if (fromIndex < 0) throw invalid(`unknown PDF entry: ${id}`);
-		if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= this.entries.length) {
-			throw invalid(`destination index must be between 0 and ${this.entries.length - 1}`);
-		}
-		if (fromIndex === toIndex) return;
-		const next = [...this.entries];
-		const [entry] = next.splice(fromIndex, 1);
-		next.splice(toIndex, 0, entry!);
-		this.entries = next;
-	}
-
-	sortByName(direction: PdfMergeSortDirection, locale: string): void {
-		const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
-		const order = direction === 'ascending' ? 1 : -1;
-		this.entries = [...this.entries].sort((left, right) => order * collator.compare(left.name, right.name));
-	}
-
 	copyInputs(): readonly Uint8Array[] {
 		return Object.freeze(this.entries.map((entry) => entry.bytes.copy()));
+	}
+}
+
+export interface LocalPdfMergeEntry extends OrderedPdfEntry {
+	readonly file: File;
+}
+
+export interface LocalPdfMergeSnapshot {
+	readonly mode: 'local';
+	readonly entries: readonly LocalPdfMergeEntry[];
+	readonly inputByteLength: number;
+	readonly totalPages: null;
+}
+
+export type MergeSelection = PdfMergeSnapshot | LocalPdfMergeSnapshot;
+
+/** Native file intake retains browser-owned File references without inspecting bytes. */
+export class LocalPdfMergeModel extends OrderedPdfQueue<LocalPdfMergeEntry> {
+	protected checkLimits(entries: readonly LocalPdfMergeEntry[]): void {
+		try { fileMergeManifest(entries.map(({ file }) => file)); }
+		catch (error) { throw invalid(String(error)); }
+	}
+
+	read(): LocalPdfMergeSnapshot {
+		return Object.freeze({
+			mode: 'local', entries: Object.freeze([...this.entries]),
+			inputByteLength: inputBytes(this.entries), totalPages: null,
+		});
+	}
+
+	addFiles(files: readonly File[]): readonly string[] {
+		if (!files.length || files.some((file) => !(file instanceof File))) throw invalid('at least one PDF file is required');
+		const additions = files.map((file, index) => Object.freeze({
+			id: `pdf-${this.nextId + index}`, name: file.name, byteLength: file.size, file,
+		}));
+		const next = [...this.entries, ...additions];
+		this.checkLimits(next);
+		this.entries = next;
+		this.nextId += additions.length;
+		return Object.freeze(additions.map(({ id }) => id));
 	}
 }
