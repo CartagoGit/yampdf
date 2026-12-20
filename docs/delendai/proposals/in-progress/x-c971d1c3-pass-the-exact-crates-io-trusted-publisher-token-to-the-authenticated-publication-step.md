@@ -2,7 +2,7 @@
 id: x-c971d1c3
 title: "Pass the exact crates.io trusted publisher token to the authenticated publication step"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-20
