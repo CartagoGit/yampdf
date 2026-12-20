@@ -39,6 +39,7 @@ Matched real 150,000 distinct-file browser baseline (same worker SHA 45c2ff8d...
   - "Run `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib bulk_merge_service` and existing large-repeat suite, plus `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec -- --test-threads=1`; cover fanout boundaries, multiple sources/page order, inherited boxes/resources, form and link semantics, strict object/xref/byte limits and cancellation."
   - "Run `bun run validate` and native hosted platform checks. Prove complete PDF semantics with independent qpdf+pypdf oracle on real 1,000 and 150,000 distinct-file corpora, including deep page jumps and visual markers."
   - "Run the existing native stress oracle on the legacy flat baseline and new balanced output, independently validating ordered leaf traversal, each Parent backlink, exact subtree Counts, cycle/duplicate rejection and observed maximum fanout/depth. Retain all original field, link, geometry, marker and appearance checks."
+- ledger: {"activeMs":378884,"agent":"gpt-6.2-sol","at":"2026-12-20T06:46:43.884Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/v-1ce5b491-S1/bound-large-merged-pdf-page-tree-fanout-and","wallMs":1047884}
 
 ### S2 — Quantify reader locality and isolate remaining global form costs
 - **Status**: pending
